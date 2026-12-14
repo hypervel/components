@@ -47,6 +47,8 @@ use Hypervel\Ai\Providers\Tools\WebFetch;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Contracts\Events\Dispatcher;
 
+use function array_filter;
+
 class OpenRouterProvider extends Provider implements AudioProvider, ClassificationProvider, EmbeddingProvider, FileProvider, ImageProvider, RerankingProvider, SupportsWebFetch, SupportsWebSearch, TextProvider, TranscriptionProvider
 {
     use Classifies;

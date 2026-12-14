@@ -11,6 +11,12 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use Override;
 
+use function min;
+use function str_ends_with;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+
 class StreamRoundTripTest extends TestCase
 {
     protected const string STREAM_SCHEME = 'ssh-round-trip-test';

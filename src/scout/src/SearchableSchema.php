@@ -8,6 +8,15 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Grammars\Grammar;
 use InvalidArgumentException;
 
+use function hash;
+use function in_array;
+use function is_int;
+use function mb_strcut;
+use function preg_match;
+use function strlen;
+use function strtoupper;
+use function substr;
+
 class SearchableSchema
 {
     /**

@@ -7,6 +7,15 @@ namespace Hypervel\Prompts\Support;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_search;
+use function chr;
+use function intdiv;
+use function ord;
+use function pack;
+use function strlen;
+use function substr;
+use function unpack;
+
 /**
  * Encode and incrementally decode Task transport frames.
  *

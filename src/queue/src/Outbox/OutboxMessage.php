@@ -8,6 +8,8 @@ readonly class OutboxMessage
 {
     /**
      * Create a claimed outgoing message without retaining its database connection.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         public int $id,

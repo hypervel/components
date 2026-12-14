@@ -9,6 +9,11 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function file_exists;
+use function preg_replace;
+use function str_replace;
+use function trim;
+
 #[AsCommand(
     name: 'make:mcp-server',
     description: 'Create a new MCP server class'

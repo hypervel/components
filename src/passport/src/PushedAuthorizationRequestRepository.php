@@ -14,6 +14,11 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use LogicException;
 use RuntimeException;
 
+use function array_map;
+use function hash;
+use function is_array;
+use function str_starts_with;
+
 class PushedAuthorizationRequestRepository
 {
     protected const string URI_PREFIX = 'urn:ietf:params:oauth:request_uri:';
@@ -36,7 +41,7 @@ class PushedAuthorizationRequestRepository
     /**
      * Store validated parameters without retaining client authentication credentials.
      *
-     * @param array<string, list<string>|string> $parameters
+     * @param array<array-key, list<string>|string> $parameters
      */
     public function store(array $parameters, AuthorizationRequestInterface $authorization): string
     {

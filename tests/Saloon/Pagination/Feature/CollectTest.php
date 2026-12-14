@@ -13,6 +13,8 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Connectors\PagedConnector;
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroPagedRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 
+use function array_map;
+
 class CollectTest extends PaginationTestCase
 {
     public function testCanCollectThroughPaginatedResponsesAndNotItems(): void

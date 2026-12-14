@@ -19,6 +19,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function class_exists;
+use function json_encode;
+use function sprintf;
+
 #[IgnoreDeprecations]
 class Ably2BroadcasterTest extends TestCase
 {

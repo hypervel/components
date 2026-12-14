@@ -23,6 +23,11 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Traversable;
 
+use function get_debug_type;
+use function is_a;
+use function is_array;
+use function iterator_to_array;
+
 class DataCollectableFactory
 {
     /**

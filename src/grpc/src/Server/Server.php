@@ -33,6 +33,13 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function array_key_exists;
+use function is_string;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function trim;
+
 /**
  * Serve the isolated gRPC router on its dedicated HTTP/2 listener.
  *
@@ -296,11 +303,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
         ];
 
         foreach ($request->header as $name => $value) {
-            if (! is_string($name)) {
-                throw new ProtocolException('A gRPC request header name is malformed.');
-            }
-
-            $name = strtolower($name);
+            $name = strtolower((string) $name);
 
             if ($name !== 'host' && ! str_starts_with($name, ':')) {
                 $headers[$name] = $value;

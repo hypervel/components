@@ -15,6 +15,12 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\SkippedTest;
 
+use function array_key_exists;
+use function getenv;
+use function is_file;
+use function putenv;
+use function touch;
+
 class ParallelDatabaseRequirementsTest extends TestCase
 {
     /**

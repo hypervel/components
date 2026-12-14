@@ -48,6 +48,15 @@ use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_filter;
+use function in_array;
+use function is_numeric;
+use function is_string;
+use function preg_match;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+
 class GeminiProvider extends Provider implements AudioProvider, ClassificationProvider, EmbeddingProvider, FileProvider, ImageProvider, StoreProvider, SupportsStoreFileListing, SupportsCodeExecution, SupportsFileSearch, SupportsWebFetch, SupportsWebSearch, TextProvider, TranscriptionProvider
 {
     use Classifies;

@@ -7,6 +7,8 @@ namespace Hypervel\Testbench\Console;
 use Hypervel\Testbench\Foundation\Console\Kernel as ConsoleKernel;
 use Throwable;
 
+use function get_class;
+
 final class Kernel extends ConsoleKernel
 {
     /**

@@ -11,6 +11,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use Override;
 
+use function file_exists;
+use function touch;
+
 #[RequiresDatabase('sqlite')]
 abstract class SqliteTestCase extends DatabaseTestCase
 {

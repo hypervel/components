@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

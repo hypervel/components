@@ -40,6 +40,9 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Command\Command;
 use Throwable;
 
+use function array_keys;
+use function array_map;
+
 class DoctorTest extends TestCase
 {
     public function testRegistersDiagnostics(): void

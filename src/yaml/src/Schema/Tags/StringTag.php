@@ -6,6 +6,8 @@ namespace Hypervel\Yaml\Schema\Tags;
 
 use Hypervel\Yaml\Parsing\ParseContext;
 
+use function is_string;
+
 class StringTag extends ScalarTag
 {
     /**

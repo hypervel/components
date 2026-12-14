@@ -6,6 +6,8 @@ namespace Hypervel\Inertia\Ssr;
 
 use Hypervel\Foundation\Events\Dispatchable;
 
+use function array_filter;
+
 class SsrRenderFailed
 {
     use Dispatchable;

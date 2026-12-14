@@ -11,6 +11,10 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Support\Facades\Config;
 
+use function get_class;
+use function in_array;
+use function is_object;
+
 /**
  * Observer that handles search index updates for Eloquent models.
  *

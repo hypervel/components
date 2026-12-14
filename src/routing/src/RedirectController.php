@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function str_starts_with;
+
 class RedirectController extends Controller
 {
     /**

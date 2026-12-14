@@ -11,6 +11,11 @@ use Hypervel\Yaml\Parsing\Input;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function mb_chr;
+use function mb_convert_encoding;
+use function sprintf;
+use function strlen;
+
 class InputTest extends TestCase
 {
     #[DataProvider('literalCharacters')]

@@ -29,6 +29,13 @@ use Hypervel\Yaml\Schema\Tags\Yaml11\FloatTag as Yaml11FloatTag;
 use Hypervel\Yaml\Schema\Tags\Yaml11\IntegerTag as Yaml11IntegerTag;
 use InvalidArgumentException;
 
+use function array_merge;
+use function array_values;
+use function spl_object_id;
+use function sprintf;
+use function str_starts_with;
+use function substr;
+
 class Schema
 {
     /** @var list<CollectionTag|ScalarTag> */

@@ -6,7 +6,6 @@ namespace Hypervel\PHPStan\Internal;
 
 use Closure;
 use Hypervel\Config\Repository as ConfigRepository;
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\PHPStan\Rules\Coroutine\WorkerStateHelper;
 use Hypervel\PHPStan\Support\ConfigParser;
@@ -49,9 +48,13 @@ use UnitEnum;
 
 use function array_all;
 use function array_any;
+use function count;
 use function in_array;
 use function sprintf;
+use function str_starts_with;
 use function strtolower;
+use function substr;
+use function ucfirst;
 
 /** @internal */
 #[AutowiredService]
@@ -475,8 +478,6 @@ class ConfigHelper
         // The booted aliases decide which abstracts name the repository.
         $this->runtimeInputs->track($scope);
 
-        // The analysis always runs on the framework container: the booted application or a test's own.
-        /** @var Container $container */
         $container = $this->workerStateHelper->getContainer();
 
         return array_all($abstracts, static fn (string $abstract): bool => $container->getAlias($abstract) === 'config');

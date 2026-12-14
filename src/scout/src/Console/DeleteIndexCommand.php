@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Console;
 
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Scout\EngineManager;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function class_exists;
 
 /**
  * Delete a search index.

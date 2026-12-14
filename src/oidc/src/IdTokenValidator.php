@@ -15,6 +15,12 @@ use Lcobucci\JWT\UnencryptedToken;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use SensitiveParameter;
 
+use function array_any;
+use function array_is_list;
+use function count;
+use function is_array;
+use function is_string;
+
 class IdTokenValidator
 {
     /**

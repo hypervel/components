@@ -8,10 +8,14 @@ use Exception;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function call_user_func;
+
 class AuthenticationException extends Exception
 {
     /**
      * All of the guards that were checked.
+     *
+     * @var array<int, ?string>
      */
     protected array $guards;
 
@@ -29,6 +33,8 @@ class AuthenticationException extends Exception
 
     /**
      * Create a new authentication exception.
+     *
+     * @param array<int, ?string> $guards
      */
     public function __construct(string $message = 'Unauthenticated.', array $guards = [], ?string $redirectTo = null)
     {
@@ -40,6 +46,8 @@ class AuthenticationException extends Exception
 
     /**
      * Get the guards that were checked.
+     *
+     * @return array<int, ?string>
      */
     public function guards(): array
     {

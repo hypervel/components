@@ -18,14 +18,15 @@ use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
-use Hypervel\Queue\Attributes\RetryFor;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\SerializesModels;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Throwable;
+
+use function method_exists;
+use function property_exists;
 
 class SendQueuedNotifications implements ShouldQueue
 {
@@ -36,6 +37,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * The notifiable entities that should receive the notification.
+     *
+     * @var Collection<array-key, mixed>
      */
     public Collection $notifiables;
 
@@ -46,6 +49,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * All of the channels to send the notification to.
+     *
+     * @var null|array<array-key, string>
      */
     public ?array $channels = null;
 
@@ -86,6 +91,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param null|array<array-key, string> $channels
      */
     public function __construct(mixed $notifiables, mixed $notification, ?array $channels = null)
     {
@@ -120,6 +127,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * Wrap the notifiable(s) in a collection.
+     *
+     * @return Collection<array-key, mixed>
      */
     protected function wrapNotifiables(mixed $notifiables): Collection
     {
@@ -146,7 +155,7 @@ class SendQueuedNotifications implements ShouldQueue
      */
     public function displayName(): string
     {
-        return get_class($this->notification);
+        return $this->notification::class;
     }
 
     /**
@@ -179,9 +188,7 @@ class SendQueuedNotifications implements ShouldQueue
     public function retryUntil(): ?DateTimeInterface
     {
         if (! method_exists($this->notification, 'retryUntil') && ! isset($this->notification->retryUntil)) {
-            $retryFor = $this->getAttributeValue($this->notification, RetryFor::class);
-
-            return is_null($retryFor) ? null : CarbonImmutable::now()->addSeconds($retryFor);
+            return $this->retryForDeadline($this->notification);
         }
 
         return $this->notification->retryUntil ?? $this->notification->retryUntil();

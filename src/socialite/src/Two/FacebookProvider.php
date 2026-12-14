@@ -12,6 +12,15 @@ use Hypervel\Socialite\Two\Exceptions\InvalidNonceException;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function count;
+use function explode;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+
 class FacebookProvider extends AbstractProvider implements ProviderInterface
 {
     use InteractsWithJwks;

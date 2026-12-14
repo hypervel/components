@@ -19,6 +19,8 @@ use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationExcep
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_replace;
+
 #[ResetRefreshDatabaseState]
 class TokenPersistenceTest extends TestCase
 {

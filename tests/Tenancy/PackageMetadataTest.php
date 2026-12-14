@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\TestCase;
 
+use function dirname;
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     public function testInstallingTheTenancyPackageEnablesDiscovery(): void

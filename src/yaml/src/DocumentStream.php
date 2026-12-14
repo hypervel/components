@@ -13,6 +13,8 @@ use Hypervel\Yaml\Serialization\StringFormatter;
 use Hypervel\Yaml\Serialization\Stringifier;
 use IteratorAggregate;
 
+use function count;
+
 /** @implements IteratorAggregate<int, Document> */
 class DocumentStream implements Countable, IteratorAggregate
 {

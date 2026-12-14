@@ -8,13 +8,16 @@ use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
+use function is_null;
+
 /**
  * These methods are typically the same across all guards.
  *
  * In Hypervel, guards are process-global singletons (cached in AuthManager::$guards),
  * so per-request user state cannot be stored as instance properties. Each guard must
- * implement its own coroutine-safe user(), setUser(), and hasUser() using Context.
- * This trait provides only the methods that are truly universal across all guards.
+ * implement its own coroutine-safe user(), hasUser(), setUser(), and forgetUser()
+ * using Context. This trait provides only the methods that are truly universal across
+ * all guards.
  *
  * @template TProvider of UserProvider = UserProvider
  */

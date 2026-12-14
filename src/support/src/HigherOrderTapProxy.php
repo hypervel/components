@@ -22,6 +22,7 @@ class HigherOrderTapProxy
     /**
      * Dynamically pass method calls to the target.
      *
+     * @param array<array-key, mixed> $parameters
      * @return TTarget
      */
     public function __call(string $method, array $parameters): mixed

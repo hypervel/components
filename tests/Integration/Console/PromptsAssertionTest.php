@@ -34,6 +34,9 @@ use function Hypervel\Prompts\table;
 use function Hypervel\Prompts\text;
 use function Hypervel\Prompts\textarea;
 use function Hypervel\Prompts\warning;
+use function implode;
+use function sprintf;
+use function str_contains;
 
 class PromptsAssertionTest extends TestCase
 {

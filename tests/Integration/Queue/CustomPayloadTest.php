@@ -12,6 +12,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function random_int;
+
 class CustomPayloadTest extends TestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

@@ -7,6 +7,8 @@ namespace Hypervel\Tenancy\Database\Archive;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 
+use function array_key_exists;
+
 class TenantRootTransformer implements TenantTableTransformer
 {
     /**
@@ -33,9 +35,6 @@ class TenantRootTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant root row for export.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function export(array $row): array
     {
@@ -44,9 +43,6 @@ class TenantRootTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant root row for import.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function import(array $row): array
     {
@@ -59,9 +55,6 @@ class TenantRootTransformer implements TenantTableTransformer
 
     /**
      * Return destination-owned fields excluded from root equality.
-     *
-     * @param array<string, mixed> $row
-     * @return list<string>
      */
     public function destinationOwnedFields(array $row): array
     {
@@ -70,9 +63,6 @@ class TenantRootTransformer implements TenantTableTransformer
 
     /**
      * Ensure every importer-owned root field is present.
-     *
-     * @param array<string, mixed> $archiveRow
-     * @param array<string, mixed> $destinationRow
      */
     public function ensureDestinationStateIsValid(
         array $archiveRow,

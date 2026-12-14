@@ -19,6 +19,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_sum;
 use function Hypervel\Coroutine\parallel;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]

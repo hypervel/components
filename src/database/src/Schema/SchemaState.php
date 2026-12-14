@@ -10,6 +10,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Traits\GuardsProcessOutput;
 use Symfony\Component\Process\Process;
 
+use function call_user_func;
+
 abstract class SchemaState
 {
     use GuardsProcessOutput;

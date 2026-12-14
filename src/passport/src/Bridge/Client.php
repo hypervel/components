@@ -10,6 +10,8 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\Traits\ClientTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
 
+use function in_array;
+
 class Client implements ClientEntityInterface, Transient
 {
     use ClientTrait;
@@ -20,6 +22,7 @@ class Client implements ClientEntityInterface, Transient
      *
      * @param non-empty-string $identifier
      * @param string[] $redirectUri
+     * @param array<int, string> $grantTypes
      */
     public function __construct(
         string $identifier,

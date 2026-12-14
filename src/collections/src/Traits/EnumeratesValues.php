@@ -8,6 +8,7 @@ use BackedEnum;
 use CachingIterator;
 use Closure;
 use Exception;
+use Generator;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Arr;
@@ -15,14 +16,55 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\HigherOrderCollectionProxy;
+use Hypervel\Support\LazyCollection;
 use JsonException;
 use JsonSerializable;
 use Stringable;
+use Traversable;
 use UnexpectedValueException;
 use UnitEnum;
+use WeakMap;
 
+use function array_combine;
+use function array_diff_key;
+use function array_filter;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_shift;
+use function array_udiff;
+use function array_uintersect;
+use function array_values;
+use function call_user_func_array;
+use function count;
+use function end;
+use function func_get_args;
+use function func_num_args;
+use function get_debug_type;
+use function gettype;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function is_scalar;
+use function is_string;
+use function is_subclass_of;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function max;
+use function reset;
+use function round;
+use function sprintf;
 
 /**
  * @template TKey of array-key
@@ -191,7 +233,10 @@ trait EnumeratesValues
     /**
      * Create a new collection by decoding a JSON string.
      *
-     * @return static<TKey, TValue>
+     * Differs from Laravel's `@return static<TKey, TValue>`, which references
+     * class templates that do not exist on a static factory method.
+     *
+     * @return static<array-key, mixed>
      */
     public static function fromJson(string $json, int $depth = 513, int $flags = 0, mixed ...$args): static
     {
@@ -202,7 +247,7 @@ trait EnumeratesValues
     /**
      * Get the average value of a given key.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
     public function avg(callable|int|string|null $callback = null): float|int|null
     {
@@ -223,9 +268,9 @@ trait EnumeratesValues
     /**
      * Alias for the "avg" method.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
-    public function average(callable|string|null $callback = null): float|int|null
+    public function average(callable|int|string|null $callback = null): float|int|null
     {
         return $this->avg($callback);
     }
@@ -233,7 +278,7 @@ trait EnumeratesValues
     /**
      * Alias for the "contains" method.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function some(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -290,7 +335,7 @@ trait EnumeratesValues
     /**
      * Determine if all items pass the given truth test.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function every(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -314,7 +359,7 @@ trait EnumeratesValues
      *
      * @return null|TValue
      */
-    public function firstWhere(callable|string $key, mixed $operator = null, mixed $value = null): mixed
+    public function firstWhere(callable|int|string $key, mixed $operator = null, mixed $value = null): mixed
     {
         return $this->first($this->operatorForWhere(...func_get_args()));
     }
@@ -322,9 +367,9 @@ trait EnumeratesValues
     /**
      * Determine if the collection contains multiple items, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasMany(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasMany(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -340,12 +385,10 @@ trait EnumeratesValues
     /**
      * Get a single key's value from the first matching item in the collection.
      *
-     * @template TValueDefault
-     *
-     * @param (Closure(): TValueDefault)|TValueDefault $default
-     * @return TValue|TValueDefault
+     * Differs from Laravel's `@return TValue|TValueDefault`: `data_get()` returns the
+     * nested key value rather than the collection item itself, so the type is mixed.
      */
-    public function value(string $key, mixed $default = null): mixed
+    public function value(int|string $key, mixed $default = null): mixed
     {
         $value = $this->first(function ($target) use ($key) {
             return data_has($target, $key);
@@ -357,10 +400,24 @@ trait EnumeratesValues
     /**
      * Ensure that every item in the collection is of the expected type.
      *
-     * @template TEnsureOfType
+     * Differs from Laravel's unbounded `@template TEnsureOfType` with `class-string<TEnsureOfType>`,
+     * which lets PHPStan collapse the built-in type-name literals into `class-string` and treat
+     * `'int'` as an object class name. Bounding `TEnsureOfType of object` preserves the literals,
+     * checking `class-string` first resolves generic `class-string<T>` callers cleanly, and the
+     * `array{}` branch keeps empty lists from matching the first conditional branch as `never`.
      *
-     * @param 'array'|'bool'|'float'|'int'|'null'|'string'|array<array-key, class-string<TEnsureOfType>>|class-string<TEnsureOfType> $type
-     * @return static<TKey, TEnsureOfType>
+     * @template TEnsureOfType of object
+     * @template TEnsureTypeName of 'array'|'bool'|'float'|'int'|'null'|'string'|class-string<TEnsureOfType>
+     *
+     * @param array<array-key, TEnsureTypeName>|TEnsureTypeName $type
+     * @return ($type is array{} ? static<TKey, never> : static<TKey, (
+     *     TEnsureTypeName is class-string ? TEnsureOfType : (
+     *     TEnsureTypeName is 'array' ? array<array-key, mixed> : (
+     *     TEnsureTypeName is 'bool' ? bool : (
+     *     TEnsureTypeName is 'float' ? float : (
+     *     TEnsureTypeName is 'int' ? int : (
+     *     TEnsureTypeName is 'null' ? null : string
+     * ))))))>)
      *
      * @throws UnexpectedValueException
      */
@@ -464,7 +521,7 @@ trait EnumeratesValues
      *
      * @template TMinResult = mixed
      *
-     * @param null|(callable(TValue): TMinResult)|string $callback
+     * @param null|(callable(TValue): TMinResult)|int|string $callback
      * @return ($callback is callable ? ?TMinResult : ($callback is null ? ?TValue : mixed))
      */
     public function min(callable|int|string|null $callback = null): mixed
@@ -481,7 +538,7 @@ trait EnumeratesValues
      *
      * @template TMaxResult = mixed
      *
-     * @param null|(callable(TValue): TMaxResult)|string $callback
+     * @param null|(callable(TValue): TMaxResult)|int|string $callback
      * @return ($callback is callable ? ?TMaxResult : ($callback is null ? ?TValue : mixed))
      */
     public function max(callable|int|string|null $callback = null): mixed
@@ -508,7 +565,7 @@ trait EnumeratesValues
     /**
      * Partition the collection into two arrays using the given callback or key.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      * @return static<int<0, 1>, static<TKey, TValue>>
      */
     public function partition(mixed $key, mixed $operator = null, mixed $value = null): Collection|static
@@ -545,8 +602,8 @@ trait EnumeratesValues
      *
      * @template TReturnType
      *
-     * @param null|(callable(TValue, TKey): TReturnType)|string $callback
-     * @return ($callback is string ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
+     * @param null|(callable(TValue, TKey): TReturnType)|int|string $callback
+     * @return ($callback is (int|string) ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
      */
     public function sum(callable|int|string|null $callback = null): mixed
     {
@@ -616,7 +673,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function where(callable|string|null $key, mixed $operator = null, mixed $value = null): static
+    public function where(callable|int|string|null $key, mixed $operator = null, mixed $value = null): static
     {
         return $this->filter($this->operatorForWhere(...func_get_args()));
     }
@@ -624,7 +681,7 @@ trait EnumeratesValues
     /**
      * Filter items where the value for the given key is null.
      */
-    public function whereNull(?string $key = null): static
+    public function whereNull(int|string|null $key = null): static
     {
         return $this->whereStrict($key, null);
     }
@@ -632,7 +689,7 @@ trait EnumeratesValues
     /**
      * Filter items where the value for the given key is not null.
      */
-    public function whereNotNull(?string $key = null): static
+    public function whereNotNull(int|string|null $key = null): static
     {
         return $this->where($key, '!==', null);
     }
@@ -640,7 +697,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereStrict(callable|string|null $key, mixed $value): static
+    public function whereStrict(callable|int|string|null $key, mixed $value): static
     {
         return $this->where($key, '===', $value);
     }
@@ -648,9 +705,9 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function whereIn(string $key, Arrayable|iterable $values, bool $strict = false): static
+    public function whereIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->filter(fn ($item) => in_array(data_get($item, $key), $values, $strict));
     }
@@ -658,7 +715,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereInStrict(string $key, Arrayable|iterable $values): static
+    public function whereInStrict(int|string $key, Arrayable|iterable $values): static
     {
         return $this->whereIn($key, $values, true);
     }
@@ -666,9 +723,9 @@ trait EnumeratesValues
     /**
      * Filter items such that the value of the given key is between the given values.
      */
-    public function whereBetween(string $key, Arrayable|iterable $values): static
+    public function whereBetween(int|string $key, Arrayable|iterable $values): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->where($key, '>=', reset($values))->where($key, '<=', end($values));
     }
@@ -676,9 +733,9 @@ trait EnumeratesValues
     /**
      * Filter items such that the value of the given key is not between the given values.
      */
-    public function whereNotBetween(string $key, Arrayable|iterable $values): static
+    public function whereNotBetween(int|string $key, Arrayable|iterable $values): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
         $minimum = reset($values);
         $maximum = end($values);
 
@@ -692,9 +749,9 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function whereNotIn(string $key, Arrayable|iterable $values, bool $strict = false): static
+    public function whereNotIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->reject(fn ($item) => in_array(data_get($item, $key), $values, $strict));
     }
@@ -702,7 +759,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereNotInStrict(string $key, Arrayable|iterable $values): static
+    public function whereNotInStrict(int|string $key, Arrayable|iterable $values): static
     {
         return $this->whereNotIn($key, $values, true);
     }
@@ -870,10 +927,10 @@ trait EnumeratesValues
     /**
      * Chunk the collection into chunks by comparing adjacent values using the given key or callback.
      *
-     * @param (callable(TValue, TKey): mixed)|string $key
+     * @param (callable(TValue, TKey): mixed)|int|string $key
      * @return static<int, static<TKey, TValue>>
      */
-    public function chunkBy(callable|string $key): static
+    public function chunkBy(callable|int|string $key): static
     {
         $callback = $this->valueRetriever($key);
 
@@ -899,7 +956,7 @@ trait EnumeratesValues
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
@@ -919,9 +976,9 @@ trait EnumeratesValues
     /**
      * Return only unique items from the collection array using strict comparison.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
-    public function uniqueStrict(callable|string|null $key = null): static
+    public function uniqueStrict(callable|int|string|null $key = null): static
     {
         return $this->unique($key, true);
     }
@@ -1066,9 +1123,251 @@ trait EnumeratesValues
     }
 
     /**
+     * Results array of values from Collection, Arrayable, or another iterable whose keys are irrelevant.
+     *
+     * Lazy sources may repeat keys, so traversables keep every value instead of overwriting repeated keys.
+     *
+     * @return array<array-key, TValue>
+     */
+    protected function getArrayableValues(mixed $items): array
+    {
+        return $this->mayRepeatKeys($items)
+            ? iterator_to_array($items, false)
+            : $this->getArrayableItems($items);
+    }
+
+    /**
+     * Prepare items for array_merge(), appending every integer-keyed row in a stream.
+     *
+     * @template TMergeValue
+     *
+     * @param Arrayable<array<TKey, TMergeValue>>|iterable<TKey, TMergeValue> $items
+     * @return array<int|TKey, TMergeValue>
+     */
+    protected function getItemsForMerge(mixed $items): array
+    {
+        if (! $this->mayRepeatKeys($items)) {
+            return $this->getArrayableItems($items);
+        }
+
+        $result = [];
+
+        foreach ($items as $key => $value) {
+            $key = is_int($key) ? $key : array_key_first([$key => null]);
+
+            if (is_int($key)) {
+                $result[] = $value;
+            } else {
+                $result[$key] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Filter the source by key and string value, retaining every pair from a traversable argument.
+     *
+     * @param iterable<TKey, TValue> $source
+     * @return Generator<TKey, TValue>
+     */
+    protected function filterByKeyAndValue(iterable $source, mixed $items, bool $keepMatches): Generator
+    {
+        $repeated = [];
+
+        if ($this->mayRepeatKeys($items)) {
+            $compared = [];
+
+            foreach ($items as $key => $value) {
+                if (array_key_exists($key, $compared)) {
+                    $repeated[$key][] = $value;
+                } else {
+                    $compared[$key] = $value;
+                }
+            }
+        } else {
+            $compared = $this->getArrayableItems($items);
+        }
+
+        $sets = [];
+
+        foreach ($source as $key => $value) {
+            // Only matching keys require string conversion. Index repeated values once per key.
+            if (isset($repeated[$key])) {
+                $sets[$key] = [(string) $compared[$key] => true];
+
+                foreach ($repeated[$key] as $other) {
+                    $sets[$key][(string) $other] = true;
+                }
+
+                unset($repeated[$key]);
+            }
+
+            $matches = isset($sets[$key])
+                ? isset($sets[$key][(string) $value])
+                : array_key_exists($key, $compared) && (string) $compared[$key] === (string) $value;
+
+            if ($matches === $keepMatches) {
+                yield $key => $value;
+            }
+        }
+    }
+
+    /**
+     * Buffer items without losing rows when a source yields the same key more than once.
+     *
+     * @template TItemKey of array-key
+     * @template TItem
+     *
+     * @param iterable<TItemKey, TItem> $source
+     * @return array{array<TItemKey, TItem>, null}|array{list<TItem>, list<TItemKey>}
+     */
+    protected function bufferKeyedItems(iterable $source): array
+    {
+        $items = [];
+        $keys = null;
+
+        foreach ($source as $key => $value) {
+            if ($keys === null) {
+                if (! array_key_exists($key, $items)) {
+                    $items[$key] = $value;
+
+                    continue;
+                }
+
+                $keys = array_keys($items);
+                $items = array_values($items);
+            }
+
+            $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
+            $items[] = $value;
+        }
+
+        return [$items, $keys];
+    }
+
+    /**
+     * Filter pairs by their string value and the caller's key comparison.
+     *
+     * @param array<array-key, TValue> $source
+     * @param null|list<TKey> $sourceKeys
+     * @return array<array-key, TValue>
+     */
+    protected function filterByKeyAndValueUsing(array $source, ?array $sourceKeys, mixed $items, callable $callback, bool $keepMatches): array
+    {
+        [$compared, $comparedKeys] = $this->mayRepeatKeys($items)
+            ? $this->bufferKeyedItems($items)
+            : [$this->getArrayableItems($items), null];
+
+        if ($source === [] || $compared === []) {
+            return $keepMatches ? [] : $source;
+        }
+
+        $firstKeys = [];
+        $additionalKeys = [];
+
+        foreach ($this->comparableItems($compared, $comparedKeys, $source, $sourceKeys, $callback) as $position => $value) {
+            $key = $comparedKeys[$position] ?? $position;
+            $value = (string) $value;
+
+            if (isset($firstKeys[$value])) {
+                $additionalKeys[$value][] = $key;
+            } else {
+                $firstKeys[$value] = $key;
+            }
+        }
+
+        $eligible = $this->comparableItems($source, $sourceKeys, $compared, $comparedKeys, $callback);
+        $result = $keepMatches ? $eligible : $source;
+        $groups = [];
+
+        foreach ($eligible as $position => $value) {
+            $key = $sourceKeys[$position] ?? $position;
+            $value = (string) $value;
+
+            if (isset($additionalKeys[$value])) {
+                if ($sourceKeys === null) {
+                    $groups[$value][] = $key;
+                } else {
+                    $groups[$value][$position] = $key;
+                }
+
+                continue;
+            }
+
+            // Native set comparisons also preserve PHP's argument coercion for key callbacks.
+            $matches = isset($firstKeys[$value]) && array_uintersect([$key], [$firstKeys[$value]], $callback) !== [];
+
+            if ($matches !== $keepMatches) {
+                unset($result[$position]);
+            }
+        }
+
+        // Compare all keys sharing a value together so a common value never requires a scan per row.
+        foreach ($groups as $value => $keys) {
+            $additionalKeys[$value][] = $firstKeys[$value];
+            $remove = $keepMatches
+                ? array_udiff($keys, $additionalKeys[$value], $callback)
+                : array_uintersect($keys, $additionalKeys[$value], $callback);
+
+            foreach ($remove as $position => $key) {
+                unset($result[$sourceKeys === null ? $key : $position]);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Exclude non-scalar values whose keys cannot match before casting them to strings.
+     *
+     * @template TItem
+     *
+     * @param array<array-key, TItem> $items
+     * @param null|list<array-key> $keys
+     * @param array<array-key, mixed> $other
+     * @param null|list<array-key> $otherKeys
+     * @return array<array-key, TItem>
+     */
+    protected function comparableItems(array $items, ?array $keys, array $other, ?array $otherKeys, callable $callback): array
+    {
+        $nonScalar = array_filter($items, static fn ($value) => $value !== null && ! is_scalar($value));
+
+        if ($nonScalar === []) {
+            return $items;
+        }
+
+        if ($keys === null) {
+            $positions = array_keys($nonScalar);
+            $keysToCheck = array_combine($positions, $positions);
+        } else {
+            $keysToCheck = array_intersect_key($keys, $nonScalar);
+        }
+
+        $missing = array_udiff($keysToCheck, $otherKeys ?? array_keys($other), $callback);
+
+        return $missing === [] ? $items : array_diff_key($items, $missing);
+    }
+
+    /**
+     * Determine if the given items are traversed lazily and so may yield the same key more than once.
+     *
+     * @phpstan-assert-if-true =Traversable<array-key, mixed> $items
+     */
+    protected function mayRepeatKeys(mixed $items): bool
+    {
+        if ($items instanceof LazyCollection) {
+            return $items::class !== LazyCollection::class || ! is_array($items->source);
+        }
+
+        // WeakMap keys are objects, so Arr::from() already takes its values.
+        return $items instanceof Traversable && ! $items instanceof Arrayable && ! $items instanceof WeakMap;
+    }
+
+    /**
      * Get an operator checker callback.
      */
-    protected function operatorForWhere(callable|string|null $key, mixed $operator = null, mixed $value = null): callable
+    protected function operatorForWhere(callable|int|string|null $key, mixed $operator = null, mixed $value = null): callable
     {
         if ($this->useAsCallable($key)) {
             return $key;
@@ -1129,14 +1428,89 @@ trait EnumeratesValues
 
     /**
      * Get a value retrieving callback.
+     *
+     * @param null|array<array-key, int|string>|callable|int|string $value
      */
-    protected function valueRetriever(callable|int|string|null $value): callable
+    protected function valueRetriever(array|callable|int|string|null $value): callable
     {
         if ($this->useAsCallable($value)) {
             return $value;
         }
 
         return fn ($item) => data_get($item, $value);
+    }
+
+    /**
+     * Group items from an array or a lazy source using the caller's collection factory.
+     *
+     * @param iterable<TKey, TValue> $items
+     * @param array<array-key, callable|int|string>|callable|int|string $groupBy
+     * @param Closure(array<array-key, mixed>=): Collection<array-key, mixed> $newCollection
+     * @param null|list<array-key> $originalKeys
+     * @return Collection<array-key, mixed>
+     */
+    protected function groupItems(iterable $items, callable|array|int|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
+    {
+        if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
+            $nextGroups = $groupBy;
+
+            $groupBy = array_shift($nextGroups);
+        }
+
+        $nested = ! empty($nextGroups);
+        $recordKeys = $nested && $preserveKeys && ! is_array($items);
+        $normalizeKeys = ! is_array($items) && ($recordKeys || $this->useAsCallable($groupBy));
+        $groupBy = $this->valueRetriever($groupBy);
+
+        $results = [];
+        $nextPosition = 0;
+
+        foreach ($items as $position => $value) {
+            $key = $normalizeKeys && ! is_int($position) ? array_key_first([$position => null]) : $position;
+
+            if ($recordKeys) {
+                // Intermediate groups need distinct positions until every grouping criterion has run.
+                $originalKeys[] = $key;
+                $position = $nextPosition++;
+            } elseif ($originalKeys !== null) {
+                $key = $originalKeys[$position];
+            }
+
+            $groupItemKey = $nested && $originalKeys !== null ? $position : $key;
+            $groupKeys = $groupBy($value, $key);
+
+            if (! is_array($groupKeys)) {
+                $groupKeys = [$groupKeys];
+            }
+
+            foreach ($groupKeys as $groupKey) {
+                $groupKey = match (true) {
+                    is_bool($groupKey) => (int) $groupKey,
+                    $groupKey instanceof UnitEnum => enum_value($groupKey),
+                    $groupKey instanceof Stringable => (string) $groupKey,
+                    is_null($groupKey) => (string) $groupKey,
+                    default => $groupKey,
+                };
+
+                if (! array_key_exists($groupKey, $results)) {
+                    $results[$groupKey] = $newCollection();
+                }
+
+                $results[$groupKey]->offsetSet($preserveKeys ? $groupItemKey : null, $value);
+            }
+        }
+
+        $result = $newCollection($results);
+
+        if ($nested && $originalKeys !== null) {
+            return $result->map(fn (Collection $group) => $this->groupItems($group->all(), $nextGroups, true, $newCollection, $originalKeys));
+        }
+
+        if ($nested) {
+            return $result->map->groupBy($nextGroups, $preserveKeys);
+        }
+
+        return $result;
     }
 
     /**

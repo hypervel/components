@@ -8,6 +8,8 @@ use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 
+use function round;
+
 class ConvertTemperature implements Tool
 {
     /**

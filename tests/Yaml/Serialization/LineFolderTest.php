@@ -13,6 +13,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function explode;
+use function mb_strlen;
+use function str_repeat;
+
 class LineFolderTest extends TestCase
 {
     #[DataProvider('foldedLines')]

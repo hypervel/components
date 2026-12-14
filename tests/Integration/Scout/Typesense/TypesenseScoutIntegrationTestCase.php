@@ -9,6 +9,8 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Tests\Support\TypesenseIntegrationTestCase;
 
+use function dirname;
+
 /**
  * Base test case for Typesense Scout integration tests.
  *

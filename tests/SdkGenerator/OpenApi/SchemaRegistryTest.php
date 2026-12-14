@@ -14,6 +14,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function iterator_to_array;
+
 class SchemaRegistryTest extends TestCase
 {
     #[DataProvider('featureLines')]

@@ -11,6 +11,10 @@ use Hypervel\Routing\Route as RoutingRoute;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Head\TestCase;
 
+use function array_values;
+use function serialize;
+use function unserialize;
+
 class WithHeadTest extends TestCase
 {
     public function testDefinesHeadMetadataFluentlyOnRoutes(): void

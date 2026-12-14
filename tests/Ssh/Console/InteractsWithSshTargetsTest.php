@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh\Console;
 
 use ErrorException;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\Credential;
@@ -24,6 +24,8 @@ use Hypervel\Tests\Ssh\TestCase;
 use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Tester\CommandTester;
+
+use function file_put_contents;
 
 class InteractsWithSshTargetsTest extends TestCase
 {

@@ -10,6 +10,21 @@ use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function explode;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_null;
+use function is_string;
+use function pathinfo;
+use function strtolower;
+
 /**
  * @phpstan-consistent-constructor
  *

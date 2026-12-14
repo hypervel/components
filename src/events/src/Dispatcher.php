@@ -38,19 +38,18 @@ use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
-use Hypervel\Queue\Attributes\RetryFor;
+use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\Attributes\UniqueFor;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Support\Traits\ReadsClassAttributes;
 use Hypervel\Support\Traits\ReflectsClosures;
 use LogicException;
 use ReflectionClass;
@@ -58,12 +57,33 @@ use ReflectionException;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_push;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function class_implements;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function str_contains;
+use function str_replace;
 
 class Dispatcher implements DispatcherContract
 {
     use Macroable;
-    use ReadsClassAttributes;
+    use ReadsQueueAttributes;
     use ReflectsClosures;
     use ResolvesQueueRoutes;
 
@@ -95,14 +115,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event listeners.
      *
-     * @var array<array-key, array<int, null|array|callable|string>>
+     * @var array<string, array<int, null|array{class-string|object, string}|object|string>>
      */
     protected array $listeners = [];
 
     /**
      * The wildcard listeners.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $wildcards = [];
 
@@ -130,14 +150,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event observers.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $observers = [];
 
     /**
      * The wildcard observers.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $observerWildcards = [];
 
@@ -151,14 +171,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The prepared event observers keyed by registered event name.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedObservers = [];
 
     /**
      * The prepared wildcard observers keyed by registered pattern.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedWildcardObservers = [];
 
@@ -242,6 +262,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Set up a wildcard listener callback.
+     *
+     * @param array{class-string|object, string}|object|string $listener
      */
     protected function setupWildcardListen(string $event, array|object|string $listener): void
     {
@@ -280,6 +302,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Set up a wildcard observer callback.
+     *
+     * @param array{class-string|object, string}|object|string $observer
      */
     protected function setupWildcardObserver(string $event, array|object|string $observer): void
     {
@@ -304,10 +328,32 @@ class Dispatcher implements DispatcherContract
      */
     public function hasListeners(string $eventName): bool
     {
+        // With an empty list neither call can find a listener. A subclass may answer hasWildcardListeners()
+        // from elsewhere, so only this class skips it.
         return isset($this->listeners[$eventName])
-            || isset($this->wildcards[$eventName])
-            || $this->hasWildcardListeners($eventName)
-            || $this->hasInterfaceListeners($eventName);
+            || (($this->wildcards !== [] || static::class !== self::class)
+                && (isset($this->wildcards[$eventName]) || $this->hasWildcardListeners($eventName)))
+            || ($this->interfaceListeners !== [] && $this->hasInterfaceListeners($eventName));
+    }
+
+    /**
+     * Determine whether dispatching the given event name is sure to do nothing.
+     *
+     * The answer leaves the payload out: one that broadcasts is always dispatched, which the caller checks.
+     *
+     * @internal
+     */
+    public function ignores(string $eventName): bool
+    {
+        // Covers every receiver dispatch() would call. Its early return gives up on any wildcard or
+        // interface listener; this is asked once for many events, so it matches them against the name.
+        return static::class === self::class
+            && ! isset($this->listeners[$eventName])
+            && ! isset($this->observers[$eventName])
+            && ($this->wildcards === [] || ! $this->hasWildcardListeners($eventName))
+            && ($this->observerWildcards === [] || ! $this->hasWildcardObservers($eventName))
+            && ($this->interfaceListeners === [] || ! $this->hasInterfaceListeners($eventName))
+            && ! $this->shouldDeferEvent($eventName);
     }
 
     /**
@@ -326,9 +372,23 @@ class Dispatcher implements DispatcherContract
     }
 
     /**
+     * Determine if the given event has any wildcard observers.
+     */
+    protected function hasWildcardObservers(string $eventName): bool
+    {
+        foreach ($this->observerWildcards as $key => $observers) {
+            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Determine if the event class implements an interface with listeners.
      */
-    protected function hasInterfaceListeners(string $eventName): bool
+    private function hasInterfaceListeners(string $eventName): bool
     {
         if (! $this->shouldResolveInterfaceListeners($eventName)) {
             return false;
@@ -394,7 +454,7 @@ class Dispatcher implements DispatcherContract
             foreach ($events as $event => $listeners) {
                 foreach (Arr::wrap($listeners) as $listener) {
                     if (is_string($listener) && method_exists($subscriber, $listener)) {
-                        $this->listen($event, [get_class($subscriber), $listener]);
+                        $this->listen($event, [$subscriber::class, $listener]);
 
                         continue;
                     }
@@ -429,8 +489,6 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Fire an event and call the listeners.
-     *
-     * @return ($halt is true ? mixed : null|list<mixed>)
      */
     public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
     {
@@ -465,9 +523,9 @@ class Dispatcher implements DispatcherContract
             return null;
         }
 
-        // Unlike Laravel, an event that nothing can receive returns here: a model fires one for each
-        // row it hydrates. Any wildcard or interface listener sends every event down the usual path,
-        // as does a subclass, which may supply listeners of its own.
+        // Unlike Laravel, an event that nothing can receive returns here: a model fires many of them.
+        // Any wildcard or interface listener sends every event down the usual path, as does a subclass,
+        // which may supply listeners of its own. ignores() covers the same receivers and changes with them.
         if (static::class === self::class
             && ! isset($this->listeners[$parsedEvent])
             && ! isset($this->observers[$parsedEvent])
@@ -483,6 +541,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Broadcast an event and call its listeners.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeListeners(string $event, array $payload, bool $halt = false): mixed
     {
@@ -522,6 +582,8 @@ class Dispatcher implements DispatcherContract
      *
      * An ordinary active listener failure remains primary after every observer is
      * attempted. Cancellation from either path stops observation and escapes.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeListenersAndObservers(string $event, array $payload, bool $halt = false): mixed
     {
@@ -557,6 +619,8 @@ class Dispatcher implements DispatcherContract
      * Every observer is attempted after ordinary failure, their return values are
      * ignored, and the first ordinary failure is rethrown. Cancellation stops the
      * observer sequence immediately.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeObservers(string $event, array $payload): void
     {
@@ -582,7 +646,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Parse the given event and payload and prepare them for dispatching.
      *
-     * @return array{string, array}
+     * @return array{string, array<array-key, mixed>}
      */
     protected function parseEventAndPayload(object|string $event, mixed $payload): array
     {
@@ -595,6 +659,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Determine if the payload has a broadcastable event.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function shouldBroadcast(array $payload): bool
     {
@@ -640,6 +706,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get the wildcard listeners for the event.
+     *
+     * @return list<Closure>
      */
     protected function getWildcardListeners(string $eventName): array
     {
@@ -657,7 +725,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the listeners for a registered wildcard pattern.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareWildcardListeners(string $eventName): array
     {
@@ -674,6 +742,9 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Add the listeners for the event's interfaces to the given array.
+     *
+     * @param list<Closure> $listeners
+     * @return list<Closure>
      */
     protected function addInterfaceListeners(string $eventName, array $listeners = []): array
     {
@@ -689,7 +760,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the listeners for a given event.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareListeners(string $eventName): array
     {
@@ -710,6 +781,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get all observers for a given event name.
+     *
+     * @return list<Closure>
      */
     public function getObservers(string $eventName): array
     {
@@ -726,7 +799,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the observers for a given event.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareObservers(string $eventName): array
     {
@@ -747,6 +820,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get the wildcard observers for the event.
+     *
+     * @return list<Closure>
      */
     protected function getWildcardObservers(string $eventName): array
     {
@@ -764,7 +839,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the observers for a registered wildcard pattern.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareWildcardObservers(string $eventName): array
     {
@@ -809,6 +884,8 @@ class Dispatcher implements DispatcherContract
      * Unlike makeListener(), this never consults queue or after-commit logic.
      * Observers are always invoked synchronously and always receive the
      * wildcard-style (string $event, array $payload) arguments.
+     *
+     * @param array{class-string|object, string}|object|string $observer
      */
     protected function makeObserver(array|object|string $observer): Closure
     {
@@ -831,6 +908,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Create a class based listener using the IoC container.
+     *
+     * @param array{class-string, string}|string $listener
      */
     public function createClassListener(array|string $listener, bool $wildcard = false): Closure
     {
@@ -953,6 +1032,7 @@ class Dispatcher implements DispatcherContract
      * Determine if the event handler wants to be queued.
      *
      * @param class-string $class
+     * @param array<int, mixed> $arguments
      */
     protected function handlerWantsToBeQueued(string $class, array $arguments): bool
     {
@@ -969,6 +1049,7 @@ class Dispatcher implements DispatcherContract
      * Queue the handler class.
      *
      * @param class-string $class
+     * @param array<int, mixed> $arguments
      */
     protected function queueHandler(string $class, string $method, array $arguments): void
     {
@@ -983,6 +1064,15 @@ class Dispatcher implements DispatcherContract
 
         if ($job->shouldBeUnique
             && ! (new UniqueLock($this->container->make(Cache::class)))->acquireForDispatch($job)) {
+            $isUniqueJobSkipped = ($arguments[0] ?? null) instanceof UniqueJobSkipped
+                || (($arguments[0] ?? null) === UniqueJobSkipped::class
+                    && is_array($arguments[1] ?? null)
+                    && ($arguments[1][0] ?? null) instanceof UniqueJobSkipped);
+
+            if (! $isUniqueJobSkipped && $this->hasListeners(UniqueJobSkipped::class)) {
+                $this->dispatch(new UniqueJobSkipped($job));
+            }
+
             return;
         }
 
@@ -1005,9 +1095,7 @@ class Dispatcher implements DispatcherContract
                 ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
-            if (is_null($queue)) {
-                $queue = $this->resolveQueueFromQueueRoute($listener);
-            }
+            $queue ??= $this->resolveQueueFromQueueRoute($listener);
 
             if ($queue instanceof UnitEnum) {
                 $queue = (string) enum_value($queue);
@@ -1043,6 +1131,7 @@ class Dispatcher implements DispatcherContract
      * @template TListener
      *
      * @param class-string<TListener> $class
+     * @param array<int, mixed> $arguments
      * @return array{TListener, CallQueuedListener}
      *
      * @throws ReflectionException
@@ -1083,11 +1172,9 @@ class Dispatcher implements DispatcherContract
 
             $job->backoff = method_exists($listener, 'backoff') ? $listener->backoff(...$data) : $this->getAttributeValue($listener, Backoff::class, 'backoff');
             $job->maxExceptions = $this->getAttributeValue($listener, MaxExceptions::class, 'maxExceptions');
-            $job->retryUntil = match (true) {
-                method_exists($listener, 'retryUntil') => $listener->retryUntil(...$data),
-                ! is_null($job->retryFor = $this->getAttributeValue($listener, RetryFor::class)) => CarbonImmutable::now()->addSeconds($job->retryFor),
-                default => null,
-            };
+            $job->retryUntil = method_exists($listener, 'retryUntil')
+                ? $listener->retryUntil(...$data)
+                : $this->retryForDeadline($listener);
             $job->shouldBeEncrypted = $listener instanceof ShouldBeEncrypted;
             $job->timeout = $this->getAttributeValue($listener, Timeout::class, 'timeout');
             $job->failOnTimeout = $this->getAttributeValue($listener, FailOnTimeout::class, 'failOnTimeout') ?? false;
@@ -1228,12 +1315,6 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Execute the given callback while deferring events, then dispatch all deferred events.
-     *
-     * @template TResult
-     *
-     * @param callable(): TResult $callback
-     * @param null|string[] $events
-     * @return TResult
      */
     public function defer(callable $callback, ?array $events = null): mixed
     {
@@ -1279,7 +1360,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Get the raw, unprepared listeners.
      *
-     * @return array<array-key, array<int, null|array|callable|string>>
+     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
      */
     public function getRawListeners(): array
     {

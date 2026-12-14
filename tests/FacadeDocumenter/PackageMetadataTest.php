@@ -7,6 +7,10 @@ namespace Hypervel\Tests\FacadeDocumenter;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function array_keys;
+use function json_decode;
+use function sort;
+
 class PackageMetadataTest extends TestCase
 {
     /**

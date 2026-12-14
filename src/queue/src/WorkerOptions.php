@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use function array_map;
+use function explode;
+use function is_string;
+use function str_contains;
+
 class WorkerOptions
 {
     /**

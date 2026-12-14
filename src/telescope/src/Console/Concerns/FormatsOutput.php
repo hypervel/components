@@ -10,6 +10,14 @@ use Hypervel\Telescope\EntryResult;
 use Hypervel\Telescope\EntryType;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function count;
+use function implode;
+use function json_encode;
+use function strip_tags;
+use function strtoupper;
+use function substr;
+use function trim;
+
 trait FormatsOutput
 {
     /**

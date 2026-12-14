@@ -51,7 +51,10 @@ use RuntimeException;
 use TypeError;
 use UnitEnum;
 
+use function array_keys;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function usleep;
 
 class ContextualAttributeBindingTest extends TestCase
 {

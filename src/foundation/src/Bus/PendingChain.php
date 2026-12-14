@@ -20,7 +20,10 @@ use Hypervel\Support\Traits\Conditionable;
 use Laravel\SerializableClosure\SerializableClosure;
 use UnitEnum;
 
+use function array_push;
+use function array_unshift;
 use function Hypervel\Support\enum_value;
+use function is_string;
 use function value;
 
 class PendingChain
@@ -44,6 +47,8 @@ class PendingChain
 
     /**
      * The callbacks to be executed on failure.
+     *
+     * @var array<int, callable|SerializableClosure>
      */
     public array $catchCallbacks = [];
 
@@ -51,7 +56,7 @@ class PendingChain
      * Create a new PendingChain instance.
      *
      * @param mixed $job the class name of the job being dispatched
-     * @param array $chain the jobs to be chained
+     * @param array<array-key, null|array<array-key, mixed>|object> $chain the jobs to be chained
      */
     public function __construct(
         public mixed $job,
@@ -157,6 +162,8 @@ class PendingChain
 
     /**
      * Get the "catch" callbacks that have been registered.
+     *
+     * @return array<int, callable|SerializableClosure>
      */
     public function catchCallbacks(): array
     {
@@ -175,6 +182,8 @@ class PendingChain
 
     /**
      * Prepare the first job of the chain for dispatch.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function prepareFirstJob(array $arguments): object
     {

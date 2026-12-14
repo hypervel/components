@@ -7,6 +7,11 @@ namespace Hypervel\Tests\Concurrency\Fixtures;
 use DateTimeImmutable;
 use RuntimeException;
 
+use function class_exists;
+use function count;
+use function func_num_args;
+use function implode;
+
 class ConcurrentProcessExceptionFixtures
 {
     public const string PUBLIC_FALSEY_EXCEPTION = PublicFalseyValuesException::class;

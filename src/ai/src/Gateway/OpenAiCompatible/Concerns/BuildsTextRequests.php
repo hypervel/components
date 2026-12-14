@@ -12,6 +12,9 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 
+use function array_merge;
+use function is_null;
+
 trait BuildsTextRequests
 {
     /**

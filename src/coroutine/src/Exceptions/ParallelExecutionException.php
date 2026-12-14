@@ -15,6 +15,9 @@ use Throwable;
  */
 class ParallelExecutionException extends RuntimeException
 {
+    /**
+     * @var array<array-key, mixed>
+     */
     protected array $results = [];
 
     /**
@@ -24,6 +27,8 @@ class ParallelExecutionException extends RuntimeException
 
     /**
      * Get the successful results from parallel execution.
+     *
+     * @return array<array-key, mixed>
      */
     public function getResults(): array
     {
@@ -32,6 +37,8 @@ class ParallelExecutionException extends RuntimeException
 
     /**
      * Set the successful results from parallel execution.
+     *
+     * @param array<array-key, mixed> $results
      */
     public function setResults(array $results): void
     {

@@ -15,6 +15,9 @@ use Hypervel\SchemaParser\TableReference;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_slice;
+
 class SQLiteParserTest extends TestCase
 {
     /**

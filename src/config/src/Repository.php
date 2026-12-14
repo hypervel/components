@@ -16,8 +16,25 @@ use InvalidArgumentException;
 use stdClass;
 use UnitEnum;
 
+use function array_unshift;
+use function call_user_func;
+use function func_num_args;
+use function get_debug_type;
+use function gettype;
 use function Hypervel\Support\enum_try_from;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function is_subclass_of;
+use function sprintf;
+use function var_export;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class Repository implements ArrayAccess, ConfigContract
 {
     use Macroable;
@@ -29,6 +46,8 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Create a new configuration repository.
+     *
+     * @param array<array-key, mixed> $items
      */
     public function __construct(protected array $items = [])
     {
@@ -72,6 +91,9 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Get many configuration values.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, mixed>
      */
     public function getMany(array $keys): array
     {
@@ -427,6 +449,8 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Replace all configuration items without reporting a mutation.
+     *
+     * @param array<array-key, mixed> $items
      *
      * @internal
      */

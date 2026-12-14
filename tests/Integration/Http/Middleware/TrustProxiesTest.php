@@ -11,6 +11,7 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class TrustProxiesTest extends TestCase
 {

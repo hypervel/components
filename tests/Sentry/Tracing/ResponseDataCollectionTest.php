@@ -11,6 +11,11 @@ use Sentry\EventType;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function str_starts_with;
+
 class ResponseDataCollectionTest extends TestCase
 {
     public function testResponseHeadersCookiesAndBodyAreFiltered(): void

@@ -10,6 +10,13 @@ use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Streaming\Protocols\AgentUserInteractionProtocol;
 
+use function array_key_exists;
+use function array_key_last;
+use function array_slice;
+use function array_values;
+use function is_array;
+use function is_string;
+
 class Chat implements AgentInput
 {
     /**

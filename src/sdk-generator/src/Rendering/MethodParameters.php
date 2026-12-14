@@ -7,6 +7,17 @@ namespace Hypervel\SdkGenerator\Rendering;
 use Nette\PhpGenerator\Method;
 use Nette\PhpGenerator\Parameter;
 
+use function array_flip;
+use function array_keys;
+use function array_values;
+use function preg_match_all;
+use function preg_replace_callback;
+use function rtrim;
+use function strlen;
+use function substr;
+use function uasort;
+use function uksort;
+
 class MethodParameters
 {
     /**

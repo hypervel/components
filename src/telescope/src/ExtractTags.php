@@ -15,6 +15,9 @@ use ReflectionClass;
 use ReflectionException;
 use stdClass;
 
+use function is_object;
+use function method_exists;
+
 class ExtractTags
 {
     /**

@@ -14,8 +14,15 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\multiselect;
+use function is_dir;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:model')]
 class ModelMakeCommand extends GeneratorCommand
@@ -216,7 +223,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        return is_dir(app_path('Models')) ? $rootNamespace . '\Models' : $rootNamespace;
+        return is_dir($this->sourcePath('Models')) ? $rootNamespace . '\Models' : $rootNamespace;
     }
 
     /**
@@ -247,7 +254,9 @@ class ModelMakeCommand extends GeneratorCommand
         if ($this->option('factory') || $this->option('all')) {
             $modelPath = (new Stringable($this->argument('name')))->studly()->replace('/', '\\')->toString();
 
-            $factoryNamespace = '\Database\Factories\\' . $modelPath . 'Factory';
+            $factoryNamespace = ($module = $this->localModule())
+                ? '\\' . $module->namespace() . 'Database\Factories\\' . $modelPath . 'Factory'
+                : '\Database\Factories\\' . $modelPath . 'Factory';
 
             $factoryCode = <<<EOT
             /** @use HasFactory<{$factoryNamespace}> */

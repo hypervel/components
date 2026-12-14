@@ -16,6 +16,9 @@ use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_values;
+use function touch;
+
 class DatabaseMigratorIntegrationTest extends TestCase
 {
     use VerifiesDoubles;
@@ -61,6 +64,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
         );
 
         $output = Double::for(OutputStyle::class)->strict();
+        $output->allows('isVerbose')->returns(false);
         $output->allows('write');
         $output->allows('writeln');
         $output->allows('newLinesWritten');

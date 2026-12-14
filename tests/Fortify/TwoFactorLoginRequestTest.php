@@ -22,6 +22,8 @@ use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\NullSessionHandler;
 
+use function json_encode;
+
 class TwoFactorLoginRequestTest extends TestCase
 {
     use RefreshDatabase;

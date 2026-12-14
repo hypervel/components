@@ -6,7 +6,6 @@ namespace Hypervel\Mcp\Server;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
-use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Mcp\Client\ClientManager;
 use Hypervel\Mcp\Console\Commands\InspectorCommand;
 use Hypervel\Mcp\Console\Commands\MakeAppResourceCommand;
@@ -21,6 +20,8 @@ use Hypervel\Mcp\Server\Middleware\AddAuthorizationFramingHeaders;
 use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+
+use function file_exists;
 
 class McpServiceProvider extends ServiceProvider
 {
@@ -59,11 +60,9 @@ class McpServiceProvider extends ServiceProvider
      */
     protected function registerGlobalMiddleware(): void
     {
-        $this->callAfterResolving(HttpKernelContract::class, function (mixed $kernel): void {
-            if ($kernel instanceof HttpKernel) {
-                $kernel->pushMiddleware(AddWwwAuthenticateHeader::class);
-                $kernel->pushMiddleware(AddAuthorizationFramingHeaders::class);
-            }
+        $this->callAfterResolving(HttpKernelContract::class, function (HttpKernelContract $kernel): void {
+            $kernel->pushMiddleware(AddWwwAuthenticateHeader::class);
+            $kernel->pushMiddleware(AddAuthorizationFramingHeaders::class);
         });
     }
 

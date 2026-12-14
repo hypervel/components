@@ -11,6 +11,8 @@ use Sentry\State\Scope;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 
+use function array_pop;
+
 /**
  * Track pushed scopes and spans using coroutine-local storage.
  *

@@ -58,6 +58,27 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
+use function array_column;
+use function array_fill;
+use function array_filter;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function class_exists;
+use function count;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function json_decode;
+use function json_encode;
+use function md5;
+use function range;
+use function str_repeat;
+use function str_starts_with;
+use function ucfirst;
+use function unserialize;
+
 class QueueSqsQueueTest extends TestCase
 {
     use VerifiesDoubles;

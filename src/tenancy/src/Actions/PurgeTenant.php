@@ -20,6 +20,9 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Throwable;
 
+use function count;
+use function max;
+
 class PurgeTenant
 {
     /**

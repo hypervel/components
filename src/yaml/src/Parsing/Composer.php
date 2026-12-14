@@ -27,6 +27,16 @@ use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Schema\Tags\NullTag;
 
+use function array_merge;
+use function count;
+use function json_encode;
+use function serialize;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function substr;
+use function substr_compare;
+
 class Composer
 {
     private readonly Directives $directives;

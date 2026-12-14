@@ -9,6 +9,8 @@ use Hypervel\Coroutine\Coroutine;
 use InvalidArgumentException;
 use Throwable;
 
+use function call_user_func;
+
 /**
  * @mixin Factory
  * @mixin PendingProcess
@@ -104,6 +106,8 @@ class Pool
 
     /**
      * Dynamically proxy methods calls to a new pending process.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): PendingProcess
     {

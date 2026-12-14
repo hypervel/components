@@ -14,6 +14,8 @@ use Hypervel\Watcher\WatchPath;
 use Hypervel\Watcher\WatchPathType;
 use InvalidArgumentException;
 
+use function dirname;
+
 class OptionTest extends TestCase
 {
     protected string $tempDir;

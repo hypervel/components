@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules\Coroutine;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Concurrency\ConcurrencyManager;
 use Hypervel\Concurrency\CoroutineDriver;
 use Hypervel\Concurrency\ProcessDriver;
 use Hypervel\Concurrency\SyncDriver;
@@ -18,6 +19,7 @@ use Hypervel\Coroutine\Waiter;
 use Hypervel\Database\Connection;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Filesystem\ClientPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\PHPStan\Concerns\InspectsConnections;
 use Hypervel\PHPStan\Reflection\ReflectionHelper;
@@ -168,9 +170,10 @@ class BorrowedResourceEscapeRule implements Rule
         Redis::class => ['withconnection' => 'redis'],
         StoreContext::class => ['withconnection' => 'redis'],
         QueuePoolProxy::class => ['withconnection' => 'sqs'],
-        // The classes using InteractsWithPooledFilesystem; an unpooled disk lends its own driver.
+        // The classes using InteractsWithPooledFilesystem and the shared Flysystem interface; an unpooled concrete disk lends its own driver.
         FilesystemPoolProxy::class => ['withdriver' => 'driver', 'withadapter' => 'adapter', 'withclient' => 'client'],
         ClientPooledFilesystem::class => ['withdriver' => 'driver', 'withadapter' => 'adapter', 'withclient' => 'client'],
+        FlysystemFilesystem::class => ['withdriver' => 'driver'],
         Connection::class => ['withpinnedsession' => 'session'],
         DB::class => ['withpinnedsession' => 'session'],
     ];
@@ -224,6 +227,7 @@ class BorrowedResourceEscapeRule implements Rule
         Concurrent::class => ['create', 'fork'],
         WaitConcurrent::class => ['create', 'fork'],
         Concurrency::class => ['run', 'defer'],
+        ConcurrencyManager::class => ['run'],
         Driver::class => ['run', 'defer'],
         CoroutineDriver::class => ['run', 'defer'],
         ProcessDriver::class => ['run', 'defer'],

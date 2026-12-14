@@ -34,6 +34,9 @@ use JMac\Testing\Matching\Argument;
 use ReflectionFunction;
 use RuntimeException;
 
+use function key;
+use function reset;
+
 class ViewFactoryTest extends TestCase
 {
     use VerifiesDoubles;

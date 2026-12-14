@@ -35,6 +35,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
 
 class JwtGuardTest extends TestCase

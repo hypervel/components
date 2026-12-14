@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash_hmac;
+use function time;
+
 class ChannelsControllerTest extends ReverbTestCase
 {
     public function testCanReturnAllChannelInformation(): void
@@ -126,6 +129,6 @@ class ChannelsControllerTest extends ReverbTestCase
         $response = $this->signedRequest('channels');
 
         $response->assertStatus(200);
-        $this->assertSame('{"channels":[]}', $response->getContent());
+        $this->assertSame('{"channels":{}}', $response->getContent());
     }
 }

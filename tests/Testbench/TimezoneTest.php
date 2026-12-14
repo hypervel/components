@@ -13,6 +13,9 @@ use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+
 class TimezoneTest extends TestCase
 {
     #[Override]

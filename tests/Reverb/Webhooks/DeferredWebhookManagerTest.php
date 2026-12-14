@@ -15,6 +15,8 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use ReflectionProperty;
 
+use function array_replace;
+
 class DeferredWebhookManagerTest extends ReverbTestCase
 {
     protected DeferredWebhookManager $manager;

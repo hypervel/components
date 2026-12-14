@@ -13,6 +13,8 @@ use IteratorAggregate;
 use Throwable;
 use Traversable;
 
+use function count;
+
 /**
  * @implements IteratorAggregate<int|string, InvokedProcess>
  */
@@ -29,6 +31,8 @@ class InvokedProcessPool implements Countable, IteratorAggregate
 
     /**
      * Send a signal to each running process in the pool, returning the processes that were signalled.
+     *
+     * @return Collection<int, InvokedProcess>
      */
     public function signal(int $signal): Collection
     {
@@ -37,6 +41,8 @@ class InvokedProcessPool implements Countable, IteratorAggregate
 
     /**
      * Stop all processes that are still running.
+     *
+     * @return Collection<int, InvokedProcess>
      */
     public function stop(float $timeout = 10, ?int $signal = null): Collection
     {
@@ -77,6 +83,8 @@ class InvokedProcessPool implements Countable, IteratorAggregate
 
     /**
      * Get the processes in the pool that are still currently running.
+     *
+     * @return Collection<int, InvokedProcess>
      */
     public function running(): Collection
     {

@@ -22,6 +22,23 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function filter_var;
+use function hash_equals;
+use function in_array;
+use function is_array;
+use function is_string;
+use function parse_url;
+use function preg_replace;
+use function rtrim;
+use function str_starts_with;
+use function strcasecmp;
+use function strtolower;
+
 class AuthServerDiscovery
 {
     use InteractsWithOAuthEndpoints;

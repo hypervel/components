@@ -112,6 +112,8 @@ interface Queue
 
     /**
      * Push a raw payload onto the queue.
+     *
+     * @param array<array-key, mixed> $options
      */
     public function pushRaw(string $payload, UnitEnum|string|null $queue = null, array $options = []): mixed;
 
@@ -127,6 +129,8 @@ interface Queue
 
     /**
      * Push an array of jobs onto the queue.
+     *
+     * @param array<array-key, object|string> $jobs
      */
     public function bulk(array $jobs, mixed $data = '', UnitEnum|string|null $queue = null): mixed;
 
@@ -142,6 +146,9 @@ interface Queue
 
     /**
      * Set the connection name for the queue.
+     *
+     * Queue connection instances are cached on QueueManager; runtime use races
+     * across coroutines and changes every concurrent dispatch through this connection.
      *
      * @return $this
      */

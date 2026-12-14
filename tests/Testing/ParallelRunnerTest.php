@@ -23,6 +23,15 @@ use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function array_shift;
+use function array_unique;
+use function dirname;
+use function getenv;
+use function putenv;
+use function sys_get_temp_dir;
+
 class ParallelRunnerTest extends TestCase
 {
     /** @var array<string, array{bool, mixed}> */

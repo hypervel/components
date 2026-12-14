@@ -14,6 +14,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+
 class DatabaseReadPoolTest extends TestCase
 {
     use VerifiesDoubles;

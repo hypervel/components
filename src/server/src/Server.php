@@ -26,10 +26,25 @@ use Swoole\Server\Port as SwoolePort;
 use Swoole\WebSocket\Server as SwooleWebSocketServer;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_values;
+use function current;
+use function error_log;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function method_exists;
+use function sprintf;
+use function usort;
+
 class Server implements ServerInterface
 {
     protected ?SwooleServer $server = null;
 
+    /** @var array<string, string> */
     protected array $onRequestCallbacks = [];
 
     /** @var array<string, null|Closure> */
@@ -124,9 +139,14 @@ class Server implements ServerInterface
 
             // Trigger beforeStart event.
             if (isset($callbacks[Event::ON_BEFORE_START])) {
-                [$class, $method] = $callbacks[Event::ON_BEFORE_START];
-                if ($this->container->has($class)) {
-                    $this->container->make($class)->{$method}();
+                $beforeStart = $callbacks[Event::ON_BEFORE_START];
+                if ($beforeStart instanceof Closure) {
+                    $beforeStart();
+                } else {
+                    [$class, $method] = $beforeStart;
+                    if ($this->container->has($class)) {
+                        $this->container->make($class)->{$method}();
+                    }
                 }
             }
 
@@ -187,6 +207,8 @@ class Server implements ServerInterface
 
     /**
      * Register Swoole event callbacks on the server or port.
+     *
+     * @param array<string, null|array{string, string}|Closure> $events
      */
     protected function registerSwooleEvents(SwoolePort|SwooleServer $server, array $events, string $serverName): void
     {
@@ -333,6 +355,8 @@ class Server implements ServerInterface
 
     /**
      * Get the default server callbacks for the bootstrap lifecycle.
+     *
+     * @return array<string, array{class-string, string}>
      */
     protected function defaultCallbacks(): array
     {

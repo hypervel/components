@@ -10,6 +10,8 @@ use Hypervel\Inertia\Support\Header;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Symfony\Component\HttpFoundation\Response;
 
+use function count;
+
 class EnsureDeferredCallbacksRun
 {
     /**

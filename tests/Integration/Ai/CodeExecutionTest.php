@@ -11,8 +11,12 @@ use Hypervel\Tests\Ai\TestCase;
 use Hypervel\Tests\Integration\Ai\Fixtures\Providers;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function array_filter;
+use function hash;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function json_encode;
+use function str_contains;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

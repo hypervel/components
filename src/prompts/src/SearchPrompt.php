@@ -7,6 +7,12 @@ namespace Hypervel\Prompts;
 use Closure;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function array_keys;
+use function array_slice;
+use function count;
+use function is_array;
+
 class SearchPrompt extends Prompt
 {
     use Concerns\HasInfo;

@@ -13,6 +13,9 @@ use JMac\Testing\Matching\Argument;
 use JsonException;
 use Psr\Log\LoggerInterface;
 
+use function array_map;
+use function str_contains;
+
 class LogBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

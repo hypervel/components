@@ -14,6 +14,10 @@ use Hypervel\Coroutine\Coroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+use function in_array;
+use function max;
+
 abstract class Connection implements ConnectionContract
 {
     protected float $lastUseTime = 0.0;

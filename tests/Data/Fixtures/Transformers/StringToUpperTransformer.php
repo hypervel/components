@@ -8,6 +8,8 @@ use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Transformers\Transformer;
 
+use function strtoupper;
+
 class StringToUpperTransformer implements Transformer
 {
     /**

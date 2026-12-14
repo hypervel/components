@@ -8,6 +8,11 @@ use Hypervel\Mcp\Server\Attributes\AppMeta as AppMetaAttribute;
 use Hypervel\Mcp\Server\Ui\AppMeta;
 use Hypervel\Mcp\Server\Ui\Enums\Library;
 
+use function array_map;
+use function array_merge;
+use function hash;
+use function implode;
+
 abstract class AppResource extends Resource
 {
     public const string CLAUDE_DOMAIN_SUFFIX = '.claudemcpcontent.com';

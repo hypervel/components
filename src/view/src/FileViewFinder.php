@@ -8,32 +8,53 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_merge;
+use function array_search;
+use function array_unshift;
+use function count;
+use function explode;
+use function realpath;
+use function str_replace;
+use function strlen;
+use function strpos;
+use function trim;
+
 class FileViewFinder implements ViewFinderInterface
 {
     /**
      * The array of active view paths.
+     *
+     * @var array<int, string>
      */
     protected array $paths;
 
     /**
      * The array of views that have been located.
+     *
+     * @var array<string, string>
      */
     protected array $views = [];
 
     /**
      * The namespace to file path hints.
+     *
+     * @var array<string, array<int, string>>
      */
     protected array $hints = [];
 
     /**
      * Register a view extension with the finder.
      *
-     * @var string[]
+     * @var array<int, string>
      */
     protected array $extensions = ['blade.php', 'php', 'css', 'html'];
 
     /**
      * Create a new file view loader instance.
+     *
+     * @param array<int, string> $paths
+     * @param null|array<int, string> $extensions
      */
     public function __construct(
         protected Filesystem $files,
@@ -76,6 +97,8 @@ class FileViewFinder implements ViewFinderInterface
     /**
      * Get the segments of a template with a named path.
      *
+     * @return array{string, string}
+     *
      * @throws InvalidArgumentException
      */
     protected function parseNamespaceSegments(string $name): array
@@ -96,11 +119,13 @@ class FileViewFinder implements ViewFinderInterface
     /**
      * Find the given view in the list of paths.
      *
+     * @param array<int, string> $paths
+     *
      * @throws InvalidArgumentException
      */
     protected function findInPaths(string $name, array $paths): string
     {
-        foreach ((array) $paths as $path) {
+        foreach ($paths as $path) {
             foreach ($this->getPossibleViewFiles($name) as $file) {
                 $viewPath = $path . '/' . $file;
 
@@ -115,6 +140,8 @@ class FileViewFinder implements ViewFinderInterface
 
     /**
      * Get an array of possible view files.
+     *
+     * @return array<int, string>
      */
     protected function getPossibleViewFiles(string $name): array
     {
@@ -247,6 +274,7 @@ class FileViewFinder implements ViewFinderInterface
      * On the shared factory's finder, request-time use changes view paths while
      * concurrent coroutines may still be resolving views.
      *
+     * @param array<int, string> $paths
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -267,6 +295,8 @@ class FileViewFinder implements ViewFinderInterface
 
     /**
      * Get the views that have been located.
+     *
+     * @return array<string, string>
      */
     public function getViews(): array
     {
@@ -283,6 +313,8 @@ class FileViewFinder implements ViewFinderInterface
 
     /**
      * Get registered extensions.
+     *
+     * @return array<int, string>
      */
     public function getExtensions(): array
     {

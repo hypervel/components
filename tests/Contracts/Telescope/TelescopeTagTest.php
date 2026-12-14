@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Contracts\Telescope;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Tests\TestCase;
 
+use function array_column;
+
 class TelescopeTagTest extends TestCase
 {
     public function testCasesMapToExpectedWireValues(): void

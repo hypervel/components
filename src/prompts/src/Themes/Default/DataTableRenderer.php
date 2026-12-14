@@ -9,6 +9,26 @@ use Hypervel\Prompts\Themes\Contracts\Scrolling;
 use Hypervel\Prompts\Themes\Default\Concerns\DrawsBoxes;
 use Hypervel\Prompts\Themes\Default\Concerns\DrawsScrollbars;
 
+use function array_column;
+use function array_fill;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_sum;
+use function array_values;
+use function count;
+use function floor;
+use function implode;
+use function is_array;
+use function max;
+use function mb_strwidth;
+use function min;
+use function preg_split;
+use function range;
+use function round;
+use function str_repeat;
+use function str_replace;
+
 class DataTableRenderer extends Renderer implements Scrolling
 {
     use DrawsBoxes;

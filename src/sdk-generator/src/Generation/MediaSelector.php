@@ -9,6 +9,17 @@ use Hypervel\SdkGenerator\OpenApi\MediaType;
 use Hypervel\SdkGenerator\OpenApi\Model\MediaContent;
 use Hypervel\SdkGenerator\OpenApi\Model\MediaSelection;
 
+use function array_any;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function ksort;
+use function sort;
+use function str_ends_with;
+use function usort;
+
 class MediaSelector
 {
     /**

@@ -7,6 +7,9 @@ namespace Hypervel\Console\View\Components;
 use Hypervel\Console\Contracts\NewLineAware;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_merge;
+use function max;
+
 class Line extends Component
 {
     /**

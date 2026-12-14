@@ -13,6 +13,9 @@ use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 
+use function array_filter;
+use function array_values;
+
 /** @internal */
 trait InfersUnpackedHelperCalls
 {

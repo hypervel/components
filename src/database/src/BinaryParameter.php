@@ -6,6 +6,9 @@ namespace Hypervel\Database;
 
 use Stringable;
 
+use function rewind;
+use function stream_get_contents;
+
 readonly class BinaryParameter implements Stringable
 {
     /**

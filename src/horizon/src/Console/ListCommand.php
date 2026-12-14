@@ -8,6 +8,8 @@ use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function explode;
+
 #[AsCommand(name: 'horizon:list')]
 class ListCommand extends Command
 {

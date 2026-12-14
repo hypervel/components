@@ -8,6 +8,23 @@ use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Metadata;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function rtrim;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function trim;
+
 /**
  * @internal
  */
@@ -94,12 +111,10 @@ class MetadataCodec
         $size = 0;
 
         foreach ($headers as $key => $wireValues) {
-            if (! is_string($key)) {
-                throw new InvalidArgumentException('A wire header name must be a string.');
-            }
+            $nameLength = strlen((string) $key);
 
             foreach (self::normalizeWireValues($wireValues, protocolException: false) as $wireValue) {
-                $size += strlen($key) + strlen($wireValue) + 32;
+                $size += $nameLength + strlen($wireValue) + 32;
             }
         }
 
@@ -109,6 +124,7 @@ class MetadataCodec
     /**
      * Normalize one transport field into its visible values.
      *
+     * @param array<array-key, mixed>|string $wireValues
      * @return list<string>
      */
     private static function normalizeWireValues(

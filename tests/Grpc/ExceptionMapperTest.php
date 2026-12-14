@@ -18,6 +18,8 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function ini_set;
+
 class ExceptionMapperTest extends TestCase
 {
     use VerifiesDoubles;

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Auth\Authenticatable as AuthenticatableTrait;
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
+use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Model;
@@ -31,7 +33,18 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_filter;
+use function count;
+use function get_class;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function is_string;
+use function password_hash;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function urlencode;
+use function usleep;
 
 class GuardTest extends TestCase
 {
@@ -1301,6 +1314,11 @@ class NullUserStatefulGuard implements StatefulGuard
         return false;
     }
 
+    public function attemptWhen(array $credentials = [], array|callable|null $callbacks = null, bool $remember = false): bool
+    {
+        return false;
+    }
+
     public function once(array $credentials = []): bool
     {
         return false;
@@ -1325,8 +1343,31 @@ class NullUserStatefulGuard implements StatefulGuard
         return false;
     }
 
+    public function getRecallerName(): string
+    {
+        return 'remember_test';
+    }
+
+    public function hashPasswordForCookie(?string $passwordHash): string
+    {
+        return (string) $passwordHash;
+    }
+
     public function logout(): void
     {
+    }
+
+    public function logoutCurrentDevice(): void
+    {
+    }
+
+    public function logoutOtherDevices(string $password): void
+    {
+    }
+
+    public function authenticate(): Authenticatable
+    {
+        throw new AuthenticationException;
     }
 
     public function check(): bool
@@ -1362,6 +1403,16 @@ class NullUserStatefulGuard implements StatefulGuard
     public function setUser(Authenticatable $user): static
     {
         return $this;
+    }
+
+    public function forgetUser(): static
+    {
+        return $this;
+    }
+
+    public function getProvider(): ?UserProvider
+    {
+        return null;
     }
 }
 

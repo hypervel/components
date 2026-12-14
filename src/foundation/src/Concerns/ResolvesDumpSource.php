@@ -6,6 +6,17 @@ namespace Hypervel\Foundation\Concerns;
 
 use Hypervel\Support\Attributes\BootOnly;
 
+use function call_user_func;
+use function debug_backtrace;
+use function is_null;
+use function preg_match;
+use function realpath;
+use function rtrim;
+use function str_ends_with;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 /**
  * Resolve dump sources for consumers that provide $basePath and $compiledViewPath properties.
  */

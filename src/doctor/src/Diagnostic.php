@@ -12,6 +12,10 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Stringable;
 
+use function is_bool;
+use function is_string;
+use function sprintf;
+
 abstract class Diagnostic
 {
     public string $name;

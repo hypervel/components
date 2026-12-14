@@ -12,6 +12,11 @@ use Hypervel\Ai\Responses\Data\Step;
 use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Tools\ToolNameResolver;
 
+use function array_filter;
+use function array_values;
+use function get_object_vars;
+use function in_array;
+
 /**
  * A generation step handed to agent middleware before the model is called.
  */

@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis;
 
+use function reset;
+use function time;
+
 /**
  * Integration tests for tagged cache operations.
  *

@@ -31,6 +31,9 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Ai\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function serialize;
+use function unserialize;
+
 class AgentPromptTest extends TestCase
 {
     public function testQueuedListenersReceivePromptDataWithoutLiveExecutionState(): void

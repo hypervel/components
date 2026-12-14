@@ -10,6 +10,12 @@ use Hypervel\Oidc\Oidc;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Support\Facades\Date;
 
+use function base64_encode;
+use function bin2hex;
+use function random_bytes;
+use function rtrim;
+use function strtr;
+
 /**
  * @extends Factory<ClientSession>
  */

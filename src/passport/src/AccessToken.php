@@ -14,8 +14,12 @@ use Hypervel\Support\Traits\ForwardsCalls;
 use JsonSerializable;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_key_exists;
+use function in_array;
+use function json_encode;
+
 /**
- * @template TValue
+ * @template-covariant TValue = mixed
  *
  * @implements Arrayable<array<string, TValue>>
  *
@@ -185,6 +189,8 @@ class AccessToken implements ScopeAuthorizable, Arrayable, Jsonable, JsonSeriali
 
     /**
      * Pass dynamic methods onto the token instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

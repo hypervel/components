@@ -8,6 +8,12 @@ use Hypervel\Passport\KeyGenerator;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_get_public;
+use function openssl_sign;
+use function openssl_verify;
+
 class KeyGeneratorTest extends TestCase
 {
     public function testDefaultKeysAre4096BitRsaPemPairs(): void

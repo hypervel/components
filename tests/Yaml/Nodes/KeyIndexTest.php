@@ -18,6 +18,8 @@ use Hypervel\Yaml\Schema\Tags\StringTag;
 use InvalidArgumentException;
 use stdClass;
 
+use function is_string;
+
 class KeyIndexTest extends TestCase
 {
     public function testScalarKeysKeepYamlTypesAndCanonicalIntegerIdentity(): void

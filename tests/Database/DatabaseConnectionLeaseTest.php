@@ -22,6 +22,7 @@ use Hypervel\Database\Events\ConnectionEstablished;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
@@ -70,7 +71,17 @@ use Symfony\Component\Process\InputStream;
 use Throwable;
 use WeakReference;
 
+use function error_reporting;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function restore_error_handler;
+use function set_error_handler;
+use function spl_object_id;
+use function str_contains;
+use function trigger_error;
 
 class DatabaseConnectionLeaseTest extends TestCase
 {
@@ -162,11 +173,15 @@ class DatabaseConnectionLeaseTest extends TestCase
         $firstFailure = new RuntimeException('First release failed.');
         $secondFailure = $cancel ? new CanceledException('Second release canceled.') : new RuntimeException('Second release failed.');
 
+        $leaseState = new ConnectionLeaseState;
+
         foreach (['first' => $firstFailure, 'second' => $secondFailure] as $name => $failure) {
             $lease = Double::for(ConnectionLease::class)->strict();
             $lease->expects('releaseIfIdle')->throws($failure);
-            CoroutineContext::set($name, $lease);
+            $leaseState->leases[$name] = $lease;
         }
+
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             DB::releaseIdleConnections();
@@ -867,6 +882,57 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $this->app->make(PoolManager::class)->pool('insert_id_leases')->getIdleCount());
         $connection->insert('insert into records default values');
         $this->assertSame('2', $connection->getLastInsertId());
+    }
+
+    public function testAReadEndpointConnectedByOneOwnerServesTheNext(): void
+    {
+        $read = static fn (): PDO => DB::connection('physical_leases')->getReadPdo();
+
+        [$first] = parallel([$read]);
+        [$second] = parallel([$read]);
+
+        $this->assertSame($first, $second);
+    }
+
+    public function testAnEndedReadWriteConnectionIsFreedWithoutTheCycleCollector(): void
+    {
+        $garbageCollectionEnabled = gc_enabled();
+        gc_disable();
+
+        try {
+            [$reference] = parallel([static function (): WeakReference {
+                $connection = DB::connection('physical_leases');
+                $connection->getPdo();
+                $connection->getReadPdo();
+
+                return WeakReference::create($connection);
+            }]);
+
+            $this->assertNull($reference->get());
+        } finally {
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
+        }
+    }
+
+    public function testAnEndedReadWriteConnectionCannotReadAgain(): void
+    {
+        [$connection] = parallel([static function (): Connection {
+            $connection = DB::connection('physical_leases');
+            $connection->getReadPdo();
+
+            return $connection;
+        }]);
+
+        try {
+            $connection->getReadPdo();
+            $this->fail('Expected the finished connection owner to reject a read.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('coroutine or task that resolved it has finished', $exception->getMessage());
+        }
+
+        $this->assertSame(0, $this->app->make(PoolManager::class)->pool('physical_leases')->getBorrowedCount());
     }
 
     public function testReadWriteRolesAndStickyRoutingSurviveEarlyRelease(): void

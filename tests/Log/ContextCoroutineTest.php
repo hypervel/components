@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\Context;
 use Hypervel\Testbench\TestCase;
 
 use function Hypervel\Coroutine\go;
+use function sort;
+use function usleep;
 
 class ContextCoroutineTest extends TestCase
 {

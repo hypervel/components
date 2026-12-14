@@ -12,6 +12,8 @@ use IteratorAggregate;
 use JsonException;
 use ReflectionObject;
 
+use function json_encode;
+
 class SupportFluentTest extends TestCase
 {
     use TestsInteractsWithDataContract;

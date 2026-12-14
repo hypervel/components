@@ -15,7 +15,13 @@ use PHPUnit\Framework\Attributes\AfterClass;
 use RuntimeException;
 use Throwable;
 
+use function array_unique;
+use function array_values;
 use function Hypervel\Filesystem\glob_quote;
+use function str_ends_with;
+use function strlen;
+use function substr;
+use function time;
 
 trait InteractsWithSqliteDatabaseFile
 {
@@ -290,9 +296,9 @@ trait InteractsWithSqliteDatabaseFile
 
         $filesystem->delete(
             (new Collection([
-                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite*.backup-*'),
-                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite-*'),
-                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite_test_*'),
+                ...($filesystem->glob(glob_quote(database_path()) . '/database.sqlite*.backup-*') ?: []),
+                ...($filesystem->glob(glob_quote(database_path()) . '/database.sqlite-*') ?: []),
+                ...($filesystem->glob(glob_quote(database_path()) . '/database.sqlite_test_*') ?: []),
             ]))->filter(static fn ($file) => $filesystem->exists($file))
                 ->all()
         );

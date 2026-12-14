@@ -8,6 +8,12 @@ use Hypervel\Contracts\Support\Htmlable;
 use InvalidArgumentException;
 use Stringable;
 
+use function filter_var;
+use function function_exists;
+use function is_string;
+use function preg_replace;
+use function trim;
+
 class ComponentSlot implements Htmlable, Stringable
 {
     /**
@@ -17,6 +23,8 @@ class ComponentSlot implements Htmlable, Stringable
 
     /**
      * Create a new slot instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function __construct(
         protected string $contents = '',
@@ -28,6 +36,7 @@ class ComponentSlot implements Htmlable, Stringable
     /**
      * Set the extra attributes that the slot should make available.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static

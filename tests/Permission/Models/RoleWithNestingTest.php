@@ -8,6 +8,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\Role;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function sprintf;
+
 class RoleWithNestingTest extends TestCase
 {
     /**

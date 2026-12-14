@@ -27,6 +27,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\InvalidArgumentException as MimeInvalidArgumentException;
 
+use function count;
+
 class MailMailerTest extends TestCase
 {
     use VerifiesDoubles;

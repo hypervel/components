@@ -19,6 +19,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
+use function file_put_contents;
+
 class ComposerAutoloadIsValidTest extends TestCase
 {
     private string $basePath;

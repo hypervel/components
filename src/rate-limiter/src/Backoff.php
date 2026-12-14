@@ -9,6 +9,8 @@ use Stringable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function intdiv;
+use function sprintf;
 
 final readonly class Backoff
 {

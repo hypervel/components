@@ -14,6 +14,20 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_merge;
+use function array_pad;
+use function array_push;
+use function array_reduce;
+use function array_reverse;
+use function explode;
+use function func_get_args;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function method_exists;
+use function str_contains;
+
 class Pipeline implements PipelineContract, Transient
 {
     use Conditionable;
@@ -31,6 +45,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * The array of class pipes.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $pipes = [];
 
@@ -247,6 +263,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * Parse full pipe string to get name and parameters.
+     *
+     * @return array{string, list<string>}
      */
     protected function parsePipeString(string $pipe): array
     {
@@ -263,6 +281,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * Get the array of configured pipes.
+     *
+     * @return array<array-key, mixed>
      */
     protected function pipes(): array
     {

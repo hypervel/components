@@ -29,6 +29,9 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function func_get_args;
+
 class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJobs, IndexAwareQueue, PublishesOutboxMessages
 {
     use PublishesOutboxMessagesSequentially;
@@ -50,7 +53,7 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
         Factory $pools,
         ?Closure $releaseCallback = null,
     ) {
-        $this->afterCommitDispatcher = fn (Closure $callback) => $this->usingConnection($callback);
+        $this->afterCommitDispatcher = $this->usingConnection(...);
 
         parent::__construct(
             $definition,
@@ -309,6 +312,24 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
     }
 
     /**
+     * Run a callback with a borrowed queue instance.
+     *
+     * Unlike withConnection(), this lends any pooled queue, for framework code
+     * that must inspect the borrowed queue itself.
+     *
+     * @template T
+     *
+     * @param Closure(Queue): T $callback
+     * @return T
+     *
+     * @internal
+     */
+    public function withBorrowedQueue(Closure $callback): mixed
+    {
+        return $this->usingConnection($callback);
+    }
+
+    /**
      * Pop the next job off of the queue.
      */
     public function pop(UnitEnum|string|null $queue = null, int $index = 0): ?Job
@@ -421,14 +442,17 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
     /**
      * Run a callback with a borrowed queue.
      *
-     * @param Closure(Queue&QueueContract): mixed $callback
+     * @template T
+     *
+     * @param Closure(Queue): T $callback
+     * @return T
      */
     protected function usingConnection(Closure $callback): mixed
     {
         $lease = $this->lease();
 
         try {
-            /** @var Queue&QueueContract $queue */
+            /** @var Queue $queue */
             $queue = $lease->get();
             $result = $callback($queue);
         } catch (Throwable $operationException) {

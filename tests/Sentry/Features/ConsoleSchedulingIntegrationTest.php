@@ -8,6 +8,7 @@ use DateTimeZone;
 use Hypervel\Bus\Queueable;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\ScheduledTaskCanceled;
+use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
@@ -18,6 +19,7 @@ use Hypervel\Sentry\Features\ConsoleSchedulingIntegration;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -30,7 +32,14 @@ use Sentry\Tracing\SpanStatus;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function is_array;
+use function realpath;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_starts_with;
+use function usleep;
 
 class ConsoleSchedulingIntegrationTest extends TestCase
 {
@@ -311,6 +320,22 @@ class ConsoleSchedulingIntegrationTest extends TestCase
             (string) SpanStatus::internalError(),
             $transaction->getContexts()['trace']['status'],
         );
+    }
+
+    public function testOverlapSkippedTaskDoesNotInheritPreviousFailureStatus(): void
+    {
+        $task = (new Event(new FakeEventMutex, 'reports:daily'))->withoutOverlapping();
+        $task->finish($this->app, 1);
+
+        $this->dispatchHypervelEvent(new ScheduledTaskStarting($task));
+        $task->run($this->app);
+        $this->dispatchHypervelEvent(new ScheduledTaskFinished($task, 0.05));
+
+        $this->assertSentryTransactionCount(1);
+
+        $transaction = $this->getCapturedTransactions()[0];
+
+        $this->assertArrayNotHasKey('status', $transaction->getContexts()['trace']);
     }
 
     public function testScheduledClosureThatThrowsBeforeFinishedCreatesOneFailedTransaction(): void

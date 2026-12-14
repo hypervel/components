@@ -20,6 +20,8 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function base64_encode;
+
 class TranscriptionFakeTest extends TestCase
 {
     /**

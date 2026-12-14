@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Http\Client\Guzzle;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+
 class BootstrapTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

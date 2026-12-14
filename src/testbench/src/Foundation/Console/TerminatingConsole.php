@@ -7,6 +7,8 @@ namespace Hypervel\Testbench\Foundation\Console;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function array_unshift;
+
 /**
  * @internal
  */

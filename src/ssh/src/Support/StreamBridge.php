@@ -8,6 +8,16 @@ use Closure;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Support\Sleep;
 
+use function feof;
+use function fread;
+use function fwrite;
+use function is_resource;
+use function min;
+use function stream_set_blocking;
+use function stream_socket_shutdown;
+use function strlen;
+use function substr;
+
 class StreamBridge
 {
     protected const READ_CHUNK_BYTES = 8192;
@@ -113,8 +123,7 @@ class StreamBridge
             }
 
             if (! $remoteReadable && $pendingRemoteToLocal === '' && $localWritable) {
-                // Full caller-owned cleanup follows, and Swoole's hooked
-                // transport can return false even after delivering this FIN.
+                // Let the other direction finish even if the half-close fails. The caller closes the socket.
                 stream_socket_shutdown($local, STREAM_SHUT_WR);
 
                 $localWritable = false;

@@ -19,6 +19,8 @@ use Hypervel\SdkGenerator\OpenApi\DocumentLoader;
 use Hypervel\SdkGenerator\OpenApi\Model\SdkModel;
 use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 
+use function dirname;
+
 class BuildAnalysedSdk
 {
     /**

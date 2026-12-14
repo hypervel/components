@@ -14,6 +14,12 @@ use Hypervel\Jwt\Validations\NotBeforeClaim;
 use Hypervel\Support\Env;
 use Hypervel\Tests\TestCase;
 
+use function array_fill_keys;
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function putenv;
+
 class JwtConfigTest extends TestCase
 {
     public function testDefaultConfigurationValues(): void

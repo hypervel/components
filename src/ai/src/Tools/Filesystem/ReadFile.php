@@ -10,6 +10,8 @@ use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function mb_check_encoding;
+
 #[Strict]
 class ReadFile extends FilesystemTool
 {

@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Horizon\Unit;
+
+use Hypervel\Config\Repository as ConfigRepository;
+use Hypervel\Container\Container;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Horizon\JobPayload;
+use Hypervel\Horizon\Tags;
+use Hypervel\Tests\Horizon\UnitTestCase;
+
+use function json_decode;
+
+class TagsTest extends UnitTestCase
+{
+    public function testKeyedEloquentCollectionsPreserveAllModelsAsListTags(): void
+    {
+        $container = new Container;
+        $container->instance('config', new ConfigRepository);
+        Container::setInstance($container);
+
+        $firstUser = new TagsTestUserModel;
+        $firstUser->id = 1;
+        $secondUser = new TagsTestUserModel;
+        $secondUser->id = 2;
+        $team = new TagsTestTeamModel;
+        $team->id = 7;
+
+        $job = new TagsTestKeyedCollectionsJob(
+            new EloquentCollection(['alice' => $firstUser, 'bob' => $secondUser]),
+            new EloquentCollection(['alice' => $team]),
+        );
+
+        $expected = [
+            TagsTestUserModel::class . ':1',
+            TagsTestUserModel::class . ':2',
+            TagsTestTeamModel::class . ':7',
+        ];
+
+        $this->assertSame($expected, Tags::for($job));
+
+        $payload = (new JobPayload('{"id":"1"}'))->prepare($job);
+
+        $this->assertSame($expected, $payload->tags());
+        $this->assertSame($expected, json_decode($payload->value, true)['tags']);
+    }
+}
+
+class TagsTestUserModel extends Model
+{
+}
+
+class TagsTestTeamModel extends Model
+{
+}
+
+class TagsTestKeyedCollectionsJob
+{
+    /**
+     * @param EloquentCollection<string, TagsTestUserModel> $users
+     * @param EloquentCollection<string, TagsTestTeamModel> $teams
+     */
+    public function __construct(
+        public EloquentCollection $users,
+        public EloquentCollection $teams,
+    ) {
+    }
+}

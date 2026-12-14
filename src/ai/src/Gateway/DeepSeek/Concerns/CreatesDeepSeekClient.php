@@ -8,6 +8,8 @@ use Hypervel\Ai\Gateway\Concerns\CreatesClient;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Http\Client\PendingRequest;
 
+use function rtrim;
+
 trait CreatesDeepSeekClient
 {
     use CreatesClient;

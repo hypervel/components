@@ -54,7 +54,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
 use function Hypervel\Coroutine\parallel;
+use function ksort;
+use function max;
+use function usleep;
 
 // Pools send through coroutines, so send() returns the successful responses instead of a promise to wait on, and
 // handlers record what they receive for assertions afterwards. Connectors take no mock client, so the global fake

@@ -7,6 +7,9 @@ namespace Hypervel\Foundation;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 
+use function sprintf;
+use function trim;
+
 /*
                                                    .~))>>
                                                   .~)>>
@@ -55,6 +58,8 @@ class Inspiring
 
     /**
      * Get the collection of inspiring quotes.
+     *
+     * @return Collection<int, string>
      */
     public static function quotes(): Collection
     {

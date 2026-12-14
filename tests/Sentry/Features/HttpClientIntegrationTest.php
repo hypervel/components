@@ -30,7 +30,13 @@ use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class HttpClientIntegrationTest extends TestCase
 {

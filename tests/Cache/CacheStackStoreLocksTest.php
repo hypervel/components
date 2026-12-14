@@ -22,6 +22,7 @@ class CacheStackStoreLocksTest extends TestCase
     public function testLockDelegatesToBottomLayer(): void
     {
         $bottom = Double::for(Store::class, LockProvider::class)->strict();
+        $bottom->allows('supportsLocks')->returns(true);
         $lock = Double::for(Lock::class)->strict();
 
         $bottom->expects('lock')->with('name', 30, 'owner')->returns($lock);
@@ -34,6 +35,7 @@ class CacheStackStoreLocksTest extends TestCase
     public function testRestoreLockDelegatesToBottomLayer(): void
     {
         $bottom = Double::for(Store::class, LockProvider::class)->strict();
+        $bottom->allows('supportsLocks')->returns(true);
         $lock = Double::for(Lock::class)->strict();
 
         $bottom->expects('restoreLock')->with('name', 'owner')->returns($lock);
@@ -46,6 +48,29 @@ class CacheStackStoreLocksTest extends TestCase
     public function testLockThrowsWhenBottomLayerDoesNotSupportLocks(): void
     {
         $stack = new StackStore([$this->plainStore()]);
+
+        $this->assertFalse($stack->supportsLocks());
+
+        $this->expectException(NotSupportedException::class);
+        $this->expectExceptionMessageIsOrContains('does not support locks');
+
+        $stack->lock('name');
+    }
+
+    public function testSupportsLocksReflectsBottomLayerProbe(): void
+    {
+        $supported = Double::for(Store::class, LockProvider::class)->strict();
+        $supported->expects('supportsLocks')->returns(true);
+
+        $this->assertTrue((new StackStore([$this->plainStore(), $supported]))->supportsLocks());
+
+        $unsupported = Double::for(Store::class, LockProvider::class)->strict();
+        $unsupported->expects('supportsLocks')->times(2)->returns(false);
+        $unsupported->expects('lock')->never();
+
+        $stack = new StackStore([$this->plainStore(), $unsupported]);
+
+        $this->assertFalse($stack->supportsLocks());
 
         $this->expectException(NotSupportedException::class);
         $this->expectExceptionMessageIsOrContains('does not support locks');

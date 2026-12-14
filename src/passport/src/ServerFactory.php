@@ -12,6 +12,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Bridge\AuthCodeGrant;
@@ -30,7 +31,6 @@ use Hypervel\Passport\Bridge\SigningCryptKey;
 use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Enums\KeyStore;
-use Hypervel\Routing\Router;
 use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use League\OAuth2\Server\CryptKey;
@@ -41,6 +41,19 @@ use LogicException;
 use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use Throwable;
+
+use function array_first;
+use function array_key_first;
+use function array_map;
+use function count;
+use function hash;
+use function hash_hkdf;
+use function is_file;
+use function min;
+use function random_int;
+use function serialize;
+use function str_replace;
+use function usort;
 
 class ServerFactory
 {
@@ -70,7 +83,6 @@ class ServerFactory
     public function __construct(
         protected Container $app,
         protected Repository $config,
-        protected Encrypter $encrypter,
         protected BearerRequestFactory $bearerRequests,
     ) {
         $this->hashSeed = random_int(1, PHP_INT_MAX);
@@ -97,7 +109,7 @@ class ServerFactory
             ?? Passport::$clientCredentialsTokensExpireIn ?? $settings->tokensExpireIn ?? Passport::tokensExpireIn());
 
         // Implicit and password grants are omitted; use authorization code with PKCE.
-        if (Passport::$deviceCodeGrantEnabled && $this->app->make(Router::class)->has('passport.device')) {
+        if (Passport::$deviceCodeGrantEnabled && $this->app->make(Registrar::class)->has('passport.device')) {
             $server->enableGrantType($this->makeDeviceCodeGrant($settings), $settings->tokensExpireIn ?? Passport::tokensExpireIn());
         }
 
@@ -187,7 +199,7 @@ class ServerFactory
             return;
         }
 
-        $material = Passport::tokenEncryptionKey($this->encrypter);
+        $material = Passport::tokenEncryptionKey($this->app->make(Encrypter::class));
         // A Key avoids League's per-operation PBKDF2 password stretching; this material is already random.
         $this->encryptionKey = Key::loadFromAsciiSafeString(Encoding::saveBytesToChecksummedAsciiSafeString(
             Key::KEY_CURRENT_VERSION,

@@ -10,6 +10,8 @@ use Hypervel\Tinker\TinkerServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Coroutine\run;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
 
 class TinkerCommandSignalTest extends TestCase
 {

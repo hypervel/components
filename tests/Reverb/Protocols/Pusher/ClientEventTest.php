@@ -14,6 +14,9 @@ use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 
+use function array_replace;
+use function json_encode;
+
 class ClientEventTest extends ReverbTestCase
 {
     protected ChannelConnectionManager $channelConnectionManager;

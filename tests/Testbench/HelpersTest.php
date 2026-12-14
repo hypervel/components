@@ -18,6 +18,7 @@ use PHPUnit\Runner\Version;
 use ReflectionProperty;
 use Symfony\Component\Process\Process;
 
+use function explode;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\hypervel_or_fail;
 use function Hypervel\Testbench\hypervel_version_compare;
@@ -28,6 +29,8 @@ use function Hypervel\Testbench\package_version_compare;
 use function Hypervel\Testbench\php_version_compare;
 use function Hypervel\Testbench\phpunit_version_compare;
 use function Hypervel\Testbench\uses_default_skeleton;
+use function sprintf;
+use function var_export;
 
 class HelpersTest extends TestCase
 {

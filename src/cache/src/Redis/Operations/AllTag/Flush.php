@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Operations\AllTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function array_values;
+
 class Flush
 {
     private const int CHUNK_SIZE = 1000;

@@ -8,6 +8,8 @@ use Hypervel\Cache\SessionStore;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Tests\TestCase;
 
+use function is_subclass_of;
+
 class FunnelUnsupportedStoresTest extends TestCase
 {
     public function testSessionStoreDoesNotImplementLockProvider(): void

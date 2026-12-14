@@ -10,6 +10,8 @@ use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\TenantRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_string;
+
 #[AsCommand(name: 'tenants:domains:add')]
 class AddTenantDomainCommand extends Command
 {

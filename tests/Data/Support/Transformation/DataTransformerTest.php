@@ -49,6 +49,10 @@ use ReflectionProperty;
 use RuntimeException;
 use Traversable;
 
+use function array_keys;
+use function iterator_to_array;
+use function strtoupper;
+
 class DataTransformerTest extends TestCase
 {
     /**

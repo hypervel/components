@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Foundation\Env;
 
+use function defined;
+
 /**
  * @internal
  */
@@ -28,7 +30,7 @@ final class EnsuresDefaultConfiguration
             ...(new Collection([
                 'APP_KEY' => ['app.key' => 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF'],
                 'APP_DEBUG' => ['app.debug' => true],
-                'DB_CONNECTION' => \defined('TESTBENCH_DUSK') ? ['database.default' => 'testing'] : null,
+                'DB_CONNECTION' => defined('TESTBENCH_DUSK') ? ['database.default' => 'testing'] : null,
             ]))->filter()
                 ->reject(static fn (?array $configuration, string $key): bool => Env::has($key))
                 ->collapse()

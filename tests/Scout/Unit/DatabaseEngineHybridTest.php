@@ -11,6 +11,9 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function range;
+
 class DatabaseEngineHybridTest extends TestCase
 {
     /**

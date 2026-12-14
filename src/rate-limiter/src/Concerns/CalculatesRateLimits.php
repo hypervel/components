@@ -18,6 +18,13 @@ use Hypervel\RateLimiter\SlidingWindow;
 use Hypervel\Support\CarbonImmutable;
 use UnexpectedValueException;
 
+use function end;
+use function intdiv;
+use function max;
+use function microtime;
+use function min;
+use function sprintf;
+
 trait CalculatesRateLimits
 {
     private const int WEIGHT_SCALE = 1_000_000;

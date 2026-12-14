@@ -12,6 +12,18 @@ use Hypervel\Routing\RouteParameterBinder;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function addcslashes;
+use function array_all;
+use function array_flip;
+use function array_intersect_key;
+use function array_pad;
+use function array_push;
+use function array_replace;
+use function explode;
+use function in_array;
+use function is_a;
+use function is_string;
+
 class AddWwwAuthenticateHeader
 {
     /** @var null|(Closure(Request): ?string) */

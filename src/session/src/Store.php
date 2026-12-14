@@ -31,7 +31,25 @@ use SessionHandlerInterface;
 use stdClass;
 use UnitEnum;
 
+use function array_diff;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function unserialize;
 
 class Store implements Session
 {
@@ -147,6 +165,8 @@ class Store implements Session
 
     /**
      * Get the session attributes.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getAttributes(): array
     {
@@ -155,6 +175,8 @@ class Store implements Session
 
     /**
      * Set the session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function setAttributes(array $attributes): void
     {
@@ -163,6 +185,8 @@ class Store implements Session
 
     /**
      * Replace the session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function replaceAttributes(array $attributes): void
     {
@@ -184,6 +208,8 @@ class Store implements Session
 
     /**
      * Read the session data from the handler.
+     *
+     * @return array<array-key, mixed>
      */
     protected function readFromHandler(): array
     {
@@ -216,6 +242,9 @@ class Store implements Session
 
     /**
      * Marshal the ViewErrorBag in the given session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function marshalErrorBagIn(array $attributes): array
     {
@@ -269,6 +298,9 @@ class Store implements Session
 
     /**
      * Prepare the ViewErrorBag in the given session attributes for JSON serialization.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function prepareErrorBagForSerialization(array $attributes): array
     {
@@ -308,6 +340,9 @@ class Store implements Session
 
     /**
      * Age the flash data in the given session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function ageFlashDataIn(array $attributes): array
     {
@@ -495,9 +530,9 @@ class Store implements Session
      */
     public function flash(UnitEnum|string $key, mixed $value = true): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.new', $key);
 
@@ -509,9 +544,9 @@ class Store implements Session
      */
     public function now(UnitEnum|string $key, mixed $value): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.old', $key);
     }
@@ -529,15 +564,19 @@ class Store implements Session
     /**
      * Reflash a subset of the current flash data.
      */
-    public function keep(mixed $keys = null): void
+    public function keep(array|UnitEnum|string|null $keys = null): void
     {
-        $this->mergeNewFlashes($keys = is_array($keys) ? $keys : func_get_args());
+        $keys = array_map(enum_value(...), is_array($keys) ? $keys : func_get_args());
+
+        $this->mergeNewFlashes($keys);
 
         $this->removeFromOldFlashData($keys);
     }
 
     /**
      * Merge new flash keys into the new flash array.
+     *
+     * @param array<int, int|string> $keys
      */
     protected function mergeNewFlashes(array $keys): void
     {
@@ -548,6 +587,8 @@ class Store implements Session
 
     /**
      * Remove the given keys from the old flash data.
+     *
+     * @param array<int, int|string> $keys
      */
     protected function removeFromOldFlashData(array $keys): void
     {

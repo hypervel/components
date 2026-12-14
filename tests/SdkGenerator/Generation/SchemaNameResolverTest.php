@@ -20,6 +20,12 @@ use Hypervel\SdkGenerator\SdkDefinition;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use LogicException;
 
+use function array_reverse;
+use function array_unique;
+use function array_values;
+use function count;
+use function sort;
+
 class SchemaNameResolverTest extends TestCase
 {
     public function testRecursiveInlineSchemasShareNamesAcrossUsesAndSourceOrder(): void

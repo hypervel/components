@@ -24,10 +24,13 @@ use PhpParser\NodeVisitor\NameResolver;
 use PHPStan\DependencyInjection\AutowiredService;
 
 use function array_push;
+use function is_string;
 use function preg_match;
 use function preg_match_all;
+use function preg_quote;
 use function strtolower;
 use function substr_count;
+use function usort;
 
 use const PREG_OFFSET_CAPTURE;
 use const PREG_SET_ORDER;
@@ -309,7 +312,9 @@ class UsedTranslationViewCollector
             $operation = match ($name) {
                 '__', 'trans' => [false, false],
                 'trans_choice', 'hypervel\support\facades\lang::choice' => [true, false],
-                'hypervel\support\facades\lang::get' => [false, true],
+                'hypervel\support\facades\lang::get',
+                'hypervel\support\facades\lang::string',
+                'hypervel\support\facades\lang::array' => [false, true],
                 default => null,
             };
 

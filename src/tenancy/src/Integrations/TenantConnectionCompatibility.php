@@ -13,6 +13,17 @@ use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function in_array;
+use function is_array;
+use function realpath;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+
 class TenantConnectionCompatibility
 {
     /**

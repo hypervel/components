@@ -13,6 +13,10 @@ use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Finder\Finder;
 
+use function array_keys;
+use function basename;
+use function ksort;
+
 #[UsesFrameworkConfiguration]
 class ConfigPublishCommandWithoutMergedConfigurationTest extends TestCase
 {

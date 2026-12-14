@@ -15,6 +15,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Database\Postgres\PostgresTestCase;
 use Symfony\Component\Process\Process;
 
+use function array_column;
+use function array_keys;
+use function version_compare;
+
 class SchemaParserTest extends PostgresTestCase
 {
     public function testNativeDumpMatchesTheDatabaseSchema(): void

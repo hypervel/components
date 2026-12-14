@@ -47,7 +47,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 #[WithConfig('database.default', 'testing')]
 class SaloonIntegrationTest extends TestCase

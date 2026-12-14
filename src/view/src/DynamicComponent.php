@@ -13,7 +13,13 @@ use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\Compilers\ComponentTagCompiler;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function preg_match;
+use function str_replace;
 
 class DynamicComponent extends Component
 {
@@ -29,16 +35,22 @@ class DynamicComponent extends Component
 
     /**
      * The cached component classes.
+     *
+     * @var array<string, string>
      */
     protected static array $componentClasses = [];
 
     /**
      * The names of the attributes that were bound on the component tag.
+     *
+     * @var array<int, string>
      */
     protected array $boundAttributes = [];
 
     /**
      * The methods that should be ignored.
+     *
+     * @var array<int, string>
      */
     protected array $except = ['withBoundAttributes'];
 
@@ -103,6 +115,7 @@ EOF;
     /**
      * Set the names of the attributes that were bound on the component tag.
      *
+     * @param array<int, string> $attributes
      * @return $this
      */
     public function withBoundAttributes(array $attributes): static
@@ -115,6 +128,7 @@ EOF;
     /**
      * Set the extra attributes that the component should make available.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static
@@ -134,6 +148,8 @@ EOF;
 
     /**
      * Compile the @props directive for the component.
+     *
+     * @param array<int, string> $bindings
      */
     protected function compileProps(array $bindings): string
     {
@@ -148,6 +164,8 @@ EOF;
 
     /**
      * Compile the bindings for the component.
+     *
+     * @param array<int, string> $bindings
      */
     protected function compileBindings(array $bindings): string
     {
@@ -158,6 +176,8 @@ EOF;
 
     /**
      * Compile the slots for the component.
+     *
+     * @param array<string, mixed> $slots
      */
     protected function compileSlots(array $slots): string
     {
@@ -183,6 +203,8 @@ EOF;
 
     /**
      * Get the names of the variables that should be bound to the component.
+     *
+     * @return list<string>
      */
     protected function bindings(string $class): array
     {

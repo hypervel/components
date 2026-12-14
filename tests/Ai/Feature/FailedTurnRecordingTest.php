@@ -22,6 +22,11 @@ use Hypervel\Tests\Ai\Fixtures\Agents\RememberingToolUsingAgent;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_map;
+use function implode;
+use function json_decode;
+use function json_encode;
+
 #[WithConfig('ai.conversations.generate_title', false)]
 #[WithConfig('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'test-key'])]
 class FailedTurnRecordingTest extends TestCase

@@ -18,9 +18,12 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeDeepSeekResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeDeepSeekToolCallResponse;
+use function json_decode;
+use function str_contains;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

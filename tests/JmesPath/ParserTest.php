@@ -12,6 +12,10 @@ use Hypervel\JmesPath\Parser;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function restore_error_handler;
+use function set_error_handler;
+use function str_repeat;
+
 class ParserTest extends TestCase
 {
     #[DataProvider('invalidExpressionProvider')]

@@ -12,6 +12,9 @@ use Hypervel\Support\Facades\Config;
 use LogicException;
 use RuntimeException;
 
+use function array_merge;
+use function is_string;
+
 class SlackChannel
 {
     /**
@@ -62,6 +65,8 @@ class SlackChannel
 
     /**
      * Build the JSON payload for the Slack chat.postMessage API.
+     *
+     * @return array<string, mixed>
      */
     protected function buildJsonPayload(SlackMessage $message, SlackRoute $route): array
     {

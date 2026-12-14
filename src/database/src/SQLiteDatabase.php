@@ -6,6 +6,15 @@ namespace Hypervel\Database;
 
 use InvalidArgumentException;
 
+use function array_pad;
+use function explode;
+use function is_string;
+use function parse_str;
+use function rawurldecode;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class SQLiteDatabase
 {
     /**
@@ -49,6 +58,8 @@ class SQLiteDatabase
      *
      * Discrete configurations pass through normalization unchanged. Malformed URLs
      * intentionally fail with the database configuration parser's exception.
+     *
+     * @param array<string, mixed> $configuration
      *
      * @throws InvalidArgumentException
      */

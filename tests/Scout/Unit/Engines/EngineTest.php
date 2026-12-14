@@ -21,6 +21,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Throwable;
 
+use function array_map;
+
 class EngineTest extends TestCase
 {
     use VerifiesDoubles;

@@ -25,6 +25,13 @@ use stdClass;
 use WeakMap;
 use WeakReference;
 
+use function array_shift;
+use function array_unshift;
+use function array_values;
+use function is_callable;
+use function spl_object_id;
+use function str_starts_with;
+
 /**
  * Keep pre-fork metric instruments and callbacks usable after worker binding.
  *

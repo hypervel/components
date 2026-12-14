@@ -9,6 +9,11 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\PermissionRegistrar;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function class_exists;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+
 #[AsCommand(name: 'permission:assign-role')]
 class AssignRoleCommand extends Command
 {

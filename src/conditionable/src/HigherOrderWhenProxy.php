@@ -80,6 +80,8 @@ class HigherOrderWhenProxy
 
     /**
      * Proxy a method call on the target.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -18,6 +18,10 @@ use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Facades\Redis;
 use Throwable;
 
+use function phpversion;
+use function sprintf;
+use function version_compare;
+
 class RedisSupportsConfiguredFeatures extends Diagnostic
 {
     public string $name = 'Redis supports configured features';

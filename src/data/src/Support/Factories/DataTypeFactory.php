@@ -48,6 +48,14 @@ use ReflectionType;
 use ReflectionUnionType;
 use Traversable;
 
+use function array_key_first;
+use function array_map;
+use function count;
+use function in_array;
+use function is_a;
+use function is_string;
+use function strtolower;
+
 class DataTypeFactory
 {
     /**

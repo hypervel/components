@@ -80,11 +80,11 @@ func (service *testService) Unary(ctx context.Context, request *testingpb.TestRe
 	case value == "retry:merged":
 		attempt := previousAttempts(ctx)
 		if attempt == 0 {
-			if err := grpc.SendHeader(ctx, metadata.Pairs("x-retry-header", "sent")); err != nil {
+			if err := grpc.SendHeader(ctx, metadata.Pairs("x-test-trailer", "initial")); err != nil {
 				return nil, status.Error(codes.Internal, err.Error())
 			}
 
-			return nil, status.Error(codes.Unavailable, "Retry the uncommitted call.")
+			return nil, status.Error(codes.Unavailable, "The call failed after sending initial metadata.")
 		}
 
 		return &testingpb.TestReply{Value: fmt.Sprintf("retried:%d", attempt)}, nil

@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+use Hypervel\Contracts\Cache\Factory;
+use Hypervel\Contracts\Cache\Lock;
+use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Cache\Store;
+use Hypervel\Support\Facades\Cache;
+
+use function PHPStan\Testing\assertType;
+
+enum CacheContractTypeFixtureKey: string
+{
+    case Alpha = 'alpha';
+}
+
+function assertCacheContractTypes(
+    Factory $factory,
+    Repository $repository,
+    Store $store,
+    Lock $lock,
+    ?int $nullableInt,
+): void {
+    // Lock conditional generic returns.
+    assertType('bool', $lock->get());
+    assertType('42|false', $lock->get(static fn (): int => 42));
+    assertType('true', $lock->block(5));
+    assertType("'ok'", $lock->block(5, static fn (): string => 'ok'));
+
+    // Repository generic methods through the contract.
+    assertType('1', $repository->flexible('key', [10, 20], static fn (): int => 1));
+    assertType('int|null', $repository->flexibleNullable('key', [10, 20], static fn (): ?int => $nullableInt));
+    assertType("'ok'", $repository->withoutOverlapping('key', static fn (): string => 'ok'));
+
+    // Repository and Store array/iterable parameters accept valid mixed/numeric-keyed inputs.
+    $repository->many(['alpha', CacheContractTypeFixtureKey::Alpha, 'beta' => 123]);
+    $store->many(['alpha', 'beta']);
+    $repository->get(['alpha', 'beta' => 123]);
+    $repository->has(['alpha', 'beta' => null]);
+    $repository->put([1 => 'a', 'beta' => 2], 60);
+    $repository->putMany([1 => 'a', 'beta' => 2], 60);
+    $repository->setMultiple((static function (): Generator {
+        yield 1 => 'a';
+        yield 'beta' => 2;
+    })(), 60);
+    $repository->forget(['alpha', CacheContractTypeFixtureKey::Alpha]);
+    $store->putMany([1 => 'a', 'beta' => 2], 60);
+
+    // Contract-level memo, lock, and tags access without concrete casts.
+    $factory->memo()->supportsLocks();
+    assertType('7|false', $factory->store()->lock('job', 10)->get(static fn (): int => 7));
+    $repository->tags(['users', 1])->flush();
+    Cache::store()->restoreLock('job', 'owner')->release();
+}

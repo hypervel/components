@@ -44,6 +44,14 @@ use OpenTelemetry\SemConv\Attributes\DeploymentAttributes;
 use OpenTelemetry\SemConv\Attributes\ServiceAttributes;
 use RuntimeException;
 
+use function array_filter;
+use function array_replace;
+use function gethostname;
+use function getmypid;
+use function is_string;
+use function sprintf;
+use function strtolower;
+
 class ProviderFactory
 {
     /**

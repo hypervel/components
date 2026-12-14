@@ -11,6 +11,15 @@ use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
 use Psr\Clock\ClockInterface;
 
+use function ceil;
+use function hash;
+use function hash_equals;
+use function intdiv;
+use function is_int;
+use function max;
+use function rawurlencode;
+use function substr;
+
 class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProviderContract
 {
     private const string ALGORITHM = 'SHA1';
@@ -79,6 +88,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
             return false;
         }
 
+        // Propagate replay-cache failures instead of accepting a matching code without recording it.
         return $this->cache->add(
             $this->replayCacheKey($secret, $code),
             $matchedTimecode,
@@ -124,7 +134,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
      */
     private function replayCacheKey(string $secret, string $code): string
     {
-        return 'fortify.2fa_codes.' . hash('xxh128', $secret . '|' . $code);
+        return 'fortify.2fa_codes.' . hash('sha256', $secret . '|' . $code);
     }
 
     /**

@@ -11,6 +11,8 @@ use Hypervel\Tests\TestCase;
 use Pdp\Rules;
 use Pdp\TopLevelDomains;
 
+use function dirname;
+
 abstract class DomainRuleTestCase extends TestCase
 {
     protected DomainParser $parser;

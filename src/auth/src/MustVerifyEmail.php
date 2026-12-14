@@ -6,6 +6,8 @@ namespace Hypervel\Auth;
 
 use Hypervel\Auth\Notifications\VerifyEmail;
 
+use function is_null;
+
 /**
  * @method void notify(mixed $instance)
  */

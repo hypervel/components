@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use ArgumentCountError;
 use ArrayIterator;
 use BackedEnum;
 use Closure;
@@ -21,12 +22,52 @@ use Iterator;
 use IteratorAggregate;
 use IteratorIterator;
 use Override;
+use ReflectionMethod;
 use SortDirection;
 use stdClass;
 use Stringable as BaseStringable;
 use Traversable;
 use UnitEnum;
 use ValueError;
+
+use function abs;
+use function array_all;
+use function array_combine;
+use function array_fill_keys;
+use function array_key_exists;
+use function array_key_first;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_slice;
+use function array_values;
+use function ceil;
+use function class_exists;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function implode;
+use function in_array;
+use function intdiv;
+use function is_array;
+use function is_float;
+use function is_infinite;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function iterator_count;
+use function iterator_to_array;
+use function key;
+use function method_exists;
+use function microtime;
+use function min;
+use function reset;
+use function time;
+use function usleep;
 
 /**
  * @template TKey of array-key
@@ -50,6 +91,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @var array<TKey, TValue>|(Closure(): iterable<TKey, TValue>)|static
      */
     public Closure|self|array $source;
+
+    /**
+     * Whether each lazy collection class inherits the value retriever unique() does without.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultValueRetrieval = [];
 
     /**
      * Create a new lazy collection instance.
@@ -226,22 +274,22 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the median of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      */
-    public function median(string|array|null $key = null): float|int|null
+    public function median(string|int|array|null $key = null): float|int|null
     {
-        return $this->collect()->median($key);
+        return (new Collection($this->bufferValues()))->median($key);
     }
 
     /**
      * Get the mode of a given key.
      *
-     * @param null|array<string>|string $key
+     * @param null|array<int|string>|int|string $key
      * @return null|array<int, float|int>
      */
-    public function mode(string|array|null $key = null): ?array
+    public function mode(string|int|array|null $key = null): ?array
     {
-        return $this->collect()->mode($key);
+        return (new Collection($this->bufferValues()))->mode($key);
     }
 
     /**
@@ -283,7 +331,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Determine if an item exists in the enumerable.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -365,7 +413,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function crossJoin(Arrayable|iterable ...$arrays): static
     {
         // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruValues(fn (Collection $values) => $values->crossJoin(...$arrays));
     }
 
     /**
@@ -374,7 +422,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @return static<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): static
+    public function countBy(callable|int|string|null $countBy = null): static
     {
         $countBy = is_null($countBy)
             ? $this->identity()
@@ -400,63 +448,150 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function diff(mixed $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $values) => $values->diff($items));
     }
 
     #[Override]
     public function diffUsing(mixed $items, callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $values) => $values->diffUsing($items, $callback));
     }
 
     #[Override]
     public function diffAssoc(Arrayable|iterable $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        if (is_array($this->source)) {
+            return $this->passthru(__FUNCTION__, func_get_args());
+        }
+
+        return $this->newInstance(fn () => $this->filterByKeyAndValue($this, $items, keepMatches: false));
     }
 
     #[Override]
     public function diffAssocUsing(Arrayable|iterable $items, callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->comparePairsUsing($items, $callback, keepMatches: false);
     }
 
     #[Override]
     public function diffKeys(Arrayable|iterable $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        if (is_array($this->source)) {
+            return $this->passthru(__FUNCTION__, func_get_args());
+        }
+
+        return $this->newInstance(function () use ($items) {
+            $items = $this->getArrayableItems($items);
+
+            foreach ($this as $key => $value) {
+                if (! array_key_exists($key, $items)) {
+                    yield $key => $value;
+                }
+            }
+        });
     }
 
     #[Override]
     public function diffKeysUsing(Arrayable|iterable $items, callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->newInstance(function () use ($items, $callback) {
+            [$values, $keys] = $this->bufferItems();
+            $keyed = $keys === null ? $values : array_combine($keys, $values);
+            $kept = (new Collection($keyed))->diffKeysUsing($items, $callback)->all();
+
+            if ($keys === null) {
+                yield from $kept;
+
+                return;
+            }
+
+            foreach ($keys as $position => $key) {
+                if (array_key_exists($key, $kept)) {
+                    yield $key => $values[$position];
+                }
+            }
+        });
     }
 
     /**
      * Retrieve duplicate items from the collection.
      */
     #[Override]
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): static
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): static
     {
         // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(function (Collection $items, ?array $keys) use ($callback, $strict) {
+            if ($keys !== null && $this->useAsCallable($callback)) {
+                $items = new Collection($this->mapWithOriginalKeys($items->all(), $keys, $callback));
+                $callback = null;
+            }
+
+            return $items->duplicates($callback, $strict);
+        });
     }
 
     /**
      * Retrieve duplicate items from the collection using strict comparison.
      */
     #[Override]
-    public function duplicatesStrict(callable|string|null $callback = null): static
+    public function duplicatesStrict(callable|int|string|null $callback = null): static
     {
-        // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->duplicates($callback, true);
     }
 
     #[Override]
     public function except(mixed $keys): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        if (! is_null($keys) && ! is_array($keys) && ! $keys instanceof Enumerable) {
+            $keys = func_get_args();
+        }
+
+        return $this->newInstance(function () use ($keys) {
+            [$items, $itemKeys] = $this->bufferItems();
+
+            if ($keys instanceof Enumerable) {
+                $keys = $this->getArrayableValues($keys);
+            }
+
+            if ($itemKeys === null) {
+                yield from (new Collection($items))->except($keys)->all();
+
+                return;
+            }
+
+            $positions = [];
+
+            foreach ($itemKeys as $position => $key) {
+                $positions[$key][] = $position;
+            }
+
+            foreach ((array) $keys as $key) {
+                if (is_float($key) || $key === null) {
+                    $key = (string) $key;
+                }
+
+                if (isset($positions[$key])) {
+                    foreach ($positions[$key] as $position) {
+                        unset($items[$position]);
+                    }
+
+                    unset($positions[$key]);
+
+                    continue;
+                }
+
+                // Apply paths before later exclusions can remove a reference to a shared object.
+                $root = explode('.', (string) $key, 2)[0];
+
+                foreach ($positions[$root] ?? [] as $position) {
+                    $row = [$root => $items[$position]];
+                    Arr::forget($row, $key);
+                    $items[$position] = $row[$root];
+                }
+            }
+
+            yield from static::originalKeys($items, $itemKeys);
+        });
     }
 
     /**
@@ -466,9 +601,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function filter(?callable $callback = null): static
     {
-        if (is_null($callback)) {
-            $callback = fn ($value) => (bool) $value;
-        }
+        $callback ??= fn ($value) => (bool) $value;
 
         return $this->newInstance(function () use ($callback) {
             foreach ($this as $key => $value) {
@@ -576,21 +709,26 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string $groupBy
      * @return ($groupBy is array
      *  ? static<array-key, Collection<array-key, mixed>>
      *  : static<
-     *      ($groupBy is string
+     *      ($groupBy is (int|string)
      *          ? array-key
      *          : (TGroupKey is array-key ? TGroupKey : (TGroupKey is bool ? int : (TGroupKey is (BaseStringable|null) ? string : array-key)))),
      *      Collection<($preserveKeys is true ? TKey : int), TValue>
      *  >)
      */
     #[Override]
-    public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): static
+    public function groupBy(callable|array|int|string $groupBy, bool $preserveKeys = false): static
     {
-        // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        // Collecting the source before grouping would discard items whose keys repeat.
+        return $this->newInstance(fn () => $this->groupItems(
+            $this->arraySource() ?? $this,
+            $groupBy,
+            $preserveKeys,
+            Collection::make(...),
+        )->all());
     }
 
     /**
@@ -599,11 +737,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return static<($keyBy is (array|int|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
-    public function keyBy(callable|array|string $keyBy): static
+    public function keyBy(callable|array|int|string $keyBy): static
     {
         return $this->newInstance(function () use ($keyBy) {
             $keyBy = $this->valueRetriever($keyBy);
@@ -627,7 +765,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function has(mixed $key): bool
     {
-        $keys = array_flip(is_array($key) ? $key : func_get_args());
+        $keys = $this->keyLookup(is_array($key) ? $key : func_get_args());
 
         if ($keys === []) {
             return true;
@@ -649,7 +787,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function hasAny(mixed $key): bool
     {
-        $keys = array_flip(is_array($key) ? $key : func_get_args());
+        $keys = $this->keyLookup(is_array($key) ? $key : func_get_args());
+
+        if ($keys === []) {
+            return false;
+        }
 
         foreach ($this as $key => $value) {
             if (array_key_exists($key, $keys)) {
@@ -661,43 +803,84 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     }
 
     /**
+     * Index the requested keys using the same offsets as an eager collection.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, true>
+     */
+    protected function keyLookup(array $keys): array
+    {
+        $lookup = [];
+
+        foreach ($keys as $key) {
+            $lookup[$key ?? ''] = true;
+        }
+
+        return $lookup;
+    }
+
+    /**
      * Concatenate values of a given key as a string.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $value
+     * @param null|(callable(TValue, TKey): mixed)|int|string $value
      */
-    public function implode(callable|string|null $value, ?string $glue = null): string
+    public function implode(callable|int|string|null $value, ?string $glue = null): string
     {
-        return $this->collect()->implode(...func_get_args());
+        if (! $this->useAsCallable($value)) {
+            return (new Collection($this->bufferValues()))->implode(...func_get_args());
+        }
+
+        [$items, $keys] = $this->bufferItems();
+
+        return $keys === null
+            ? (new Collection($items))->implode($value, $glue)
+            : implode($glue ?? '', $this->mapWithOriginalKeys($items, $keys, $value));
     }
 
     #[Override]
     public function intersect(mixed $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $values) => $values->intersect($items));
     }
 
     #[Override]
     public function intersectUsing(mixed $items, callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $values) => $values->intersectUsing($items, $callback));
     }
 
     #[Override]
     public function intersectAssoc(mixed $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        if (is_array($this->source)) {
+            return $this->passthru(__FUNCTION__, func_get_args());
+        }
+
+        return $this->newInstance(fn () => $this->filterByKeyAndValue($this, $items, keepMatches: true));
     }
 
     #[Override]
     public function intersectAssocUsing(mixed $items, callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->comparePairsUsing($items, $callback, keepMatches: true);
     }
 
     #[Override]
     public function intersectByKeys(mixed $items): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        if (is_array($this->source)) {
+            return $this->passthru(__FUNCTION__, func_get_args());
+        }
+
+        return $this->newInstance(function () use ($items) {
+            $items = $this->getArrayableItems($items);
+
+            foreach ($this as $key => $value) {
+                if (array_key_exists($key, $items)) {
+                    yield $key => $value;
+                }
+            }
+        });
     }
 
     /**
@@ -715,7 +898,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function join(string $glue, string $finalGlue = ''): string
     {
-        return $this->collect()->join(...func_get_args());
+        return (new Collection($this->bufferValues()))->join(...func_get_args());
     }
 
     /**
@@ -760,8 +943,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TPluckValue
      * @template TPluckKey of array-key|BaseStringable
      *
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckKey)|int|string $key
      * @return static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     public function pluck(Closure|string|int|array|null $value, Closure|string|int|array|null $key = null): static
@@ -835,8 +1018,21 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function mapToDictionary(callable $callback): static
     {
-        // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->newInstance(function () use ($callback) {
+            $dictionary = [];
+
+            foreach ($this as $key => $item) {
+                $pair = $callback($item, is_int($key) ? $key : array_key_first([$key => null]));
+
+                $key = key($pair);
+
+                $value = reset($pair);
+
+                $dictionary[$key][] = $value;
+            }
+
+            yield from $dictionary;
+        });
     }
 
     /**
@@ -920,8 +1116,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function merge(mixed $items): static
     {
-        // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->newInstance(function () use ($items) {
+            yield from array_merge($this->getItemsForMerge($this), $this->getItemsForMerge($items));
+        });
     }
 
     /**
@@ -948,7 +1145,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function multiply(int $multiplier): static
     {
         // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruValues(fn (Collection $values) => $values->multiply($multiplier));
     }
 
     /**
@@ -1021,12 +1218,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static
     {
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         } elseif (! is_null($keys)) {
             $keys = is_array($keys) ? $keys : func_get_args();
         }
@@ -1038,7 +1235,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
                 return;
             }
 
-            $keys = array_flip($keys);
+            if ($keys === []) {
+                return;
+            }
+
+            $keys = array_fill_keys($keys, true);
 
             foreach ($this as $key => $value) {
                 if (array_key_exists($key, $keys)) {
@@ -1057,12 +1258,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Select specific values from the items within the collection.
      *
-     * @param null|array<array-key, array-key>|Enumerable<array-key, array-key>|int|string $keys
+     * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
      */
     public function select(mixed $keys): static
     {
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         } elseif (! is_null($keys)) {
             $keys = is_array($keys) ? $keys : func_get_args();
         }
@@ -1074,18 +1275,20 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
                 return;
             }
 
-            foreach ($this as $item) {
+            foreach ($this as $itemKey => $item) {
                 $result = [];
 
                 foreach ($keys as $key) {
+                    $resultKey = is_float($key) ? (string) $key : $key;
+
                     if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                        $result[$key] = $item[$key];
+                        $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
                     } elseif (is_object($item) && isset($item->{$key})) {
-                        $result[$key] = $item->{$key};
+                        $result[$resultKey] = $item->{$key};
                     }
                 }
 
-                yield $result;
+                yield $itemKey => $result;
             }
         });
     }
@@ -1093,7 +1296,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Partition the collection into two arrays using the given callback or key.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      * @return static<int<0, 1>, static<TKey, TValue>>
      */
     public function partition(mixed $key, mixed $operator = null, mixed $value = null): static
@@ -1133,9 +1336,33 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function random(callable|int|string|null $number = null, bool $preserveKeys = false): mixed
     {
-        $result = $this->collect()->random($number, $preserveKeys);
+        if (is_null($number) || (! $preserveKeys && ! $this->useAsCallable($number))) {
+            $result = (new Collection($this->bufferValues()))->random($number);
 
-        return is_null($number) ? $result : $this->newInstance($result);
+            return is_null($number) ? $result : $this->newInstance($result);
+        }
+
+        [$items, $keys] = $this->bufferItems();
+
+        if ($keys === null) {
+            return $this->newInstance((new Collection($items))->random($number, $preserveKeys));
+        }
+
+        if ($this->useAsCallable($number)) {
+            // The callback receives the keyed collection, as with eager collections.
+            $number = $number(new Collection(array_combine($keys, $items)));
+        }
+
+        $sample = (new Collection($items))->random($number, true);
+
+        if (! $preserveKeys) {
+            return $this->newInstance($sample->values()->all());
+        }
+
+        return $this->newWindow(
+            array_map(fn (int $position) => $keys[$position], $sample->keys()->all()),
+            $sample->values()->all(),
+        );
     }
 
     /**
@@ -1173,7 +1400,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function reverse(): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items) => $items->reverse());
     }
 
     /**
@@ -1262,7 +1489,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function shuffle(): static
     {
         // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, []);
+        return $this->passthruValues(fn (Collection $values) => $values->shuffle());
     }
 
     /**
@@ -1286,15 +1513,20 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         return $this->newInstance(function () use ($size, $step) {
             $iterator = $this->getIterator();
 
-            $chunk = [];
+            // Count items rather than keys, since lazy sources may repeat keys.
+            $keys = [];
+            $values = [];
 
             while ($iterator->valid()) {
-                $chunk[$iterator->key()] = $iterator->current();
+                $key = $iterator->key();
+                $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
+                $values[] = $iterator->current();
 
-                if (count($chunk) === $size) {
-                    yield $this->newInstance($chunk)->tap(function () use (&$chunk, $step) {
-                        $chunk = array_slice($chunk, $step, null, true);
-                    });
+                if (count($keys) === $size) {
+                    yield $this->newWindow($keys, $values);
+
+                    $keys = array_slice($keys, $step);
+                    $values = array_slice($values, $step);
 
                     // If the $step between chunks is bigger than each chunk's $size
                     // we will skip the extra items (which should never be in any
@@ -1373,7 +1605,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function slice(int $offset, ?int $length = null): static
     {
         if ($offset < 0 || $length < 0) {
-            return $this->passthru(__FUNCTION__, func_get_args());
+            return $this->passthruItems(fn (Collection $items) => $items->slice($offset, $length));
         }
 
         $instance = $this->skip($offset);
@@ -1395,20 +1627,49 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             throw new InvalidArgumentException('Number of groups must be at least 1.');
         }
 
-        // @phpstan-ignore return.type (passthru loses generic type info)
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->newInstance(function () use ($numberOfGroups) {
+            [$items, $keys] = $this->bufferItems();
+
+            if ($keys === null) {
+                yield from (new Collection($items))->split($numberOfGroups);
+
+                return;
+            }
+
+            // Size the groups by every item, as Collection::split() does. A repeated string key inside one
+            // eager group still collapses there.
+            $count = count($items);
+            $groupSize = intdiv($count, $numberOfGroups);
+            $remain = $count % $numberOfGroups;
+            $position = 0;
+
+            for ($index = 0; $index < $numberOfGroups && $position < $count; ++$index) {
+                $end = $position + $groupSize + ($index < $remain ? 1 : 0);
+                $group = [];
+
+                for (; $position < $end; ++$position) {
+                    if (is_int($keys[$position])) {
+                        $group[] = $items[$position];
+                    } else {
+                        $group[$keys[$position]] = $items[$position];
+                    }
+                }
+
+                yield new Collection($group);
+            }
+        });
     }
 
     /**
      * Get the first item in the collection, but only if exactly one item exists. Otherwise, throw an exception.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
      */
-    public function sole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1418,6 +1679,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             ->unless($filter === null)
             ->filter($filter)
             ->take(2)
+            ->values()
             ->collect()
             ->sole();
     }
@@ -1425,9 +1687,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Determine if the collection contains a single item or a single item matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasSole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1443,12 +1705,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      */
-    public function firstOrFail(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1473,32 +1735,34 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             return static::empty();
         }
 
-        $add = match ($preserveKeys) {
-            true => fn (array &$chunk, Iterator $iterator) => $chunk[$iterator->key()] = $iterator->current(),
-            false => fn (array &$chunk, Iterator $iterator) => $chunk[] = $iterator->current(),
-        };
-
-        return $this->newInstance(function () use ($size, $add) {
+        return $this->newInstance(function () use ($size, $preserveKeys) {
             $iterator = $this->getIterator();
 
             while ($iterator->valid()) {
-                $chunk = [];
+                // Count items rather than keys, since lazy sources may repeat keys.
+                $keys = [];
+                $values = [];
 
                 while (true) {
-                    $add($chunk, $iterator);
+                    if ($preserveKeys) {
+                        $key = $iterator->key();
+                        $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
+                    }
 
-                    if (count($chunk) < $size) {
-                        $iterator->next();
+                    $values[] = $iterator->current();
 
-                        if (! $iterator->valid()) {
-                            break;
-                        }
-                    } else {
+                    if (count($values) === $size) {
+                        break;
+                    }
+
+                    $iterator->next();
+
+                    if (! $iterator->valid()) {
                         break;
                     }
                 }
 
-                yield $this->newInstance($chunk);
+                yield $preserveKeys ? $this->newWindow($keys, $values) : $this->newInstance($values);
 
                 $iterator->next();
             }
@@ -1532,31 +1796,82 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         return $this->newInstance(function () use ($callback) {
             $iterator = $this->getIterator();
 
+            $mayRepeatKeys = $this->mayRepeatKeys($this);
+            /** @var Collection<TKey, TValue> $chunk */
             $chunk = new Collection;
-
-            if ($iterator->valid()) {
-                // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
-                $chunk[$iterator->key()] = $iterator->current();
-
-                $iterator->next();
-            }
+            $positions = $displaced = $deletedBefore = [];
+            $position = 0;
 
             while ($iterator->valid()) {
-                if (! $callback($iterator->current(), $iterator->key(), $chunk)) {
-                    yield $this->newInstance($chunk);
+                $key = $iterator->key();
+                $value = $iterator->current();
 
+                if ($position > 0 && ! $callback($value, $key, $chunk)) {
+                    yield $this->chunkWhileWindow($chunk->all(), $positions, $displaced, $deletedBefore);
+
+                    /** @var Collection<TKey, TValue> $chunk */
                     $chunk = new Collection;
+                    $positions = $displaced = $deletedBefore = [];
+                    $position = 0;
                 }
 
-                // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
-                $chunk[$iterator->key()] = $iterator->current();
+                if ($mayRepeatKeys) {
+                    if (isset($positions[$key])) {
+                        if (array_key_exists($key, $chunk->all())) {
+                            // The predicate can edit a value before a later row displaces it.
+                            $displaced[$positions[$key]] = [is_int($key) ? $key : array_key_first([$key => null]), $chunk[$key]];
+                            $chunk->offsetUnset($key);
+                        } else {
+                            $deletedBefore[$key] = $position;
+                        }
+                    }
+
+                    $positions[$key] = $position;
+                }
+
+                $chunk->put($key, $value);
+                ++$position;
 
                 $iterator->next();
             }
 
-            // @phpstan-ignore method.impossibleType (PHPStan infers Collection<*NEVER*, *NEVER*>)
             if ($chunk->isNotEmpty()) {
-                yield $this->newInstance($chunk);
+                yield $this->chunkWhileWindow($chunk->all(), $positions, $displaced, $deletedBefore);
+            }
+        });
+    }
+
+    /**
+     * Put displaced rows back in source order around the callback's final chunk.
+     *
+     * @param array<array-key, TValue> $items
+     * @param array<array-key, int> $positions
+     * @param array<int, array{array-key, TValue}> $displaced
+     * @param array<array-key, int> $deletedBefore
+     */
+    protected function chunkWhileWindow(array $items, array $positions, array $displaced, array $deletedBefore): static
+    {
+        if ($displaced === []) {
+            return $this->newInstance($items);
+        }
+
+        return $this->newInstance(static function () use ($items, $positions, $displaced, $deletedBefore) {
+            $position = 0;
+
+            foreach ($items as $key => $value) {
+                $last = $positions[$key] ?? 0;
+
+                for (; $position < $last; ++$position) {
+                    if (isset($displaced[$position])) {
+                        [$oldKey, $oldValue] = $displaced[$position];
+
+                        if (array_key_exists($oldKey, $items) && $position >= ($deletedBefore[$oldKey] ?? 0)) {
+                            yield $oldKey => $oldValue;
+                        }
+                    }
+                }
+
+                yield $key => $value;
             }
         });
     }
@@ -1564,43 +1879,59 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function sort(callable|int|null $callback = null): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items) => $items->sort($callback));
     }
 
     #[Override]
     public function sortDesc(int $options = SORT_REGULAR): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items) => $items->sortDesc($options));
     }
 
     #[Override]
     public function sortBy(callable|array|int|string $callback, int $options = SORT_REGULAR, SortDirection|bool $descending = false): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items, ?array $keys) => $items->sortBy($this->withOriginalKeys($callback, $keys), $options, $descending));
     }
 
     #[Override]
     public function sortByDesc(callable|array|int|string $callback, int $options = SORT_REGULAR): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items, ?array $keys) => $items->sortByDesc($this->withOriginalKeys($callback, $keys), $options));
     }
 
     #[Override]
     public function sortKeys(int $options = SORT_REGULAR, SortDirection|bool $descending = false): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(function (Collection $items, ?array $keys) use ($options, $descending) {
+            if ($keys === null) {
+                return $items->sortKeys($options, $descending);
+            }
+
+            $keys = new Collection($keys);
+
+            $sorted = match ($descending) {
+                false, SortDirection::Ascending => $keys->sort($options),
+                true, SortDirection::Descending => $keys->sortDesc($options),
+            };
+
+            // Sort the keys with their positions, then put each position's value back in that order.
+            return new Collection(array_replace($sorted->all(), $items->all()));
+        });
     }
 
     #[Override]
     public function sortKeysDesc(int $options = SORT_REGULAR): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->sortKeys($options, SortDirection::Descending);
     }
 
     #[Override]
     public function sortKeysUsing(callable $callback): static
     {
-        return $this->passthru(__FUNCTION__, func_get_args());
+        return $this->passthruItems(fn (Collection $items, ?array $keys) => $keys === null
+            ? $items->sortKeysUsing($callback)
+            : new Collection(array_replace((new Collection($keys))->sort($callback)->all(), $items->all())));
     }
 
     /**
@@ -1773,22 +2104,67 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      * @return static<TKey, TValue>
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
-        $callback = $this->valueRetriever($key);
+        // Without a key each item is its own id. A class that customizes the retriever still has it called.
+        $callback = is_null($key) && (static::$defaultValueRetrieval[static::class] ??= array_all(
+            ['useAsCallable', 'valueRetriever'],
+            static fn (string $method): bool => (new ReflectionMethod(static::class, $method))->class === self::class,
+        )) ? null : $this->valueRetriever($key);
 
         return $this->newInstance(function () use ($callback, $strict) {
-            $exists = [];
+            $integers = $strings = $seen = $others = [];
+            $exact = true;
 
-            foreach ($this as $key => $item) {
-                if (! in_array($id = $callback($item, $key), $exists, $strict)) {
-                    yield $key => $item;
+            // The same loop as Collection::unique(), which explains each branch.
+            foreach ($this as $itemKey => $item) {
+                $id = $callback === null ? $item : $callback($item, $itemKey);
 
-                    $exists[] = $id;
+                if ($strict) {
+                    if (is_int($id)) {
+                        if (isset($integers[$id])) {
+                            continue;
+                        }
+
+                        $integers[$id] = true;
+                    } elseif (is_string($id)) {
+                        if (isset($strings[$id])) {
+                            continue;
+                        }
+
+                        $strings[$id] = true;
+                    } elseif (in_array($id, $others, true)) {
+                        continue;
+                    } else {
+                        $others[] = $id;
+                    }
+                } elseif ($exact && (
+                    is_int($id)
+                    || (is_string($id) && (! is_numeric($id) || (is_int($number = $id + 0) && (string) $number === $id)))
+                )) {
+                    if (isset($seen[$id])) {
+                        continue;
+                    }
+
+                    $seen[$id] = $id;
+                } else {
+                    if ($exact) {
+                        $others = array_values($seen);
+                        $seen = [];
+                        $exact = false;
+                    }
+
+                    if (in_array($id, $others)) {
+                        continue;
+                    }
+
+                    $others[] = $id;
                 }
+
+                yield $itemKey => $item;
             }
         });
     }
@@ -1856,11 +2232,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function zip(Arrayable|iterable ...$items): static
     {
-        $iterables = func_get_args();
-
-        return $this->newInstance(function () use ($iterables) {
-            $iterators = (new Collection($iterables))
-                ->map(fn ($iterable) => $this->makeIterator($iterable))
+        return $this->newInstance(function () use ($items) {
+            $iterators = (new Collection($items))
+                ->map(fn ($iterable) => $this->makeIterator(
+                    $iterable instanceof Arrayable && ! $iterable instanceof Traversable ? $iterable->toArray() : $iterable
+                ))
                 ->prepend($this->getIterator());
 
             while ($iterators->contains->valid()) {
@@ -1883,19 +2259,94 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function pad(int $size, mixed $value): static
     {
         if ($size < 0) {
-            return $this->passthru(__FUNCTION__, func_get_args());
+            return $this->newInstance(function () use ($size, $value) {
+                [$items, $keys] = $this->bufferItems();
+                $rows = $keys === null ? $items : static::originalKeys($items, $keys);
+                $missing = -($size + count($items));
+
+                if ($missing <= 0) {
+                    yield from $rows;
+
+                    return;
+                }
+
+                for ($i = 0; $i < $missing; ++$i) {
+                    yield $value;
+                }
+
+                // Left padding renumbers integer keys and keeps string keys.
+                foreach ($rows as $key => $item) {
+                    if (is_int($key)) {
+                        yield $item;
+                    } else {
+                        yield $key => $item;
+                    }
+                }
+            });
         }
 
         return $this->newInstance(function () use ($size, $value) {
-            $yielded = 0;
+            $iterator = $this->getIterator();
+            // A caller-owned iterator can change size between yields. Only our array snapshot has a fixed count.
+            $source = $this->arraySource();
+            $knownCount = $source === null ? null : count($source);
 
-            foreach ($this as $index => $item) {
-                yield $index => $item;
+            if ($knownCount !== null && $knownCount >= $size) {
+                yield from $iterator;
 
-                ++$yielded;
+                return;
             }
 
-            while ($yielded++ < $size) {
+            $remaining = $size;
+            $nextIndex = 0;
+            $bufferedKeys = $bufferedItems = [];
+
+            foreach ($iterator as $key => $item) {
+                if (--$remaining <= 0) {
+                    if ($bufferedItems !== []) {
+                        yield from static::originalKeys($bufferedItems, $bufferedKeys);
+                        $bufferedKeys = $bufferedItems = [];
+                    }
+
+                    yield $key => $item;
+                    continue;
+                }
+
+                // array_pad() renumbers integer keys only when padding is needed.
+                // Stream until the first key whose output depends on the final count.
+                if ($bufferedItems === []) {
+                    if ($key === $nextIndex) {
+                        ++$nextIndex;
+                        yield $key => $item;
+                        continue;
+                    }
+
+                    if (! is_int($key) && ! is_int(array_key_first([$key => null]))) {
+                        yield $key => $item;
+                        continue;
+                    }
+
+                    if ($knownCount !== null) {
+                        yield $nextIndex++ => $item;
+                        continue;
+                    }
+                }
+
+                $bufferedKeys[] = $key;
+                $bufferedItems[] = $item;
+            }
+
+            foreach ($bufferedItems as $position => $item) {
+                $key = $bufferedKeys[$position];
+
+                if (is_int($key) || is_int(array_key_first([$key => null]))) {
+                    yield $item;
+                } else {
+                    yield $key => $item;
+                }
+            }
+
+            while ($remaining-- > 0) {
                 yield $value;
             }
         });
@@ -1929,23 +2380,19 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TIteratorKey of array-key
      * @template TIteratorValue
      *
-     * @param array<TIteratorKey, TIteratorValue>|(callable(): mixed)|Iterator<TIteratorKey, TIteratorValue>|IteratorAggregate<TIteratorKey, TIteratorValue> $source
+     * @param (callable(): mixed)|iterable<TIteratorKey, TIteratorValue> $source
      * @return Iterator<TIteratorKey, TIteratorValue>
      */
-    protected function makeIterator(IteratorAggregate|Iterator|array|callable $source): Iterator
+    protected function makeIterator(iterable|callable $source): Iterator
     {
-        if ($source instanceof IteratorAggregate) {
-            $iterator = $source->getIterator();
+        if ($source instanceof Traversable) {
+            $iterator = $source instanceof IteratorAggregate ? $source->getIterator() : $source;
 
             return $iterator instanceof Iterator ? $iterator : new IteratorIterator($iterator);
         }
 
         if (is_array($source)) {
             return new ArrayIterator($source);
-        }
-
-        if ($source instanceof Iterator) {
-            return $source;
         }
 
         // Only callable remains at this point
@@ -1992,6 +2439,141 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     }
 
     /**
+     * Get the backing array when direct access preserves the collection's iteration behavior.
+     *
+     * @return null|array<TKey, TValue>
+     */
+    protected function arraySource(): ?array
+    {
+        return $this::class === self::class && is_array($this->source) ? $this->source : null;
+    }
+
+    /**
+     * Read every item, keeping a keyed array until a key repeats and value and key lists from then on.
+     *
+     * Lazy sources may yield a key more than once, so a keyed array alone could silently drop items.
+     *
+     * @return array{array<TKey, TValue>, null}|array{list<TValue>, list<TKey>}
+     */
+    protected function bufferItems(): array
+    {
+        $source = $this->arraySource();
+
+        return $source === null ? $this->bufferKeyedItems($this->getIterator()) : [$source, null];
+    }
+
+    /**
+     * Get every value, keeping values whose keys repeat.
+     *
+     * @return array<array-key, TValue>
+     */
+    protected function bufferValues(): array
+    {
+        return $this->arraySource() ?? iterator_to_array($this->getIterator(), false);
+    }
+
+    /**
+     * Create a repeatable window from parallel key and value lists.
+     *
+     * @param list<array-key> $keys
+     * @param list<mixed> $values
+     */
+    protected function newWindow(array $keys, array $values): static
+    {
+        $items = array_combine($keys, $values);
+
+        if (count($items) === count($values)) {
+            return $this->newInstance($items);
+        }
+
+        // A static closure keeps only the window's items alive, not the source collection.
+        return $this->newInstance(static fn () => static::originalKeys($values, $keys));
+    }
+
+    /**
+     * Pass every item through a collection operation that keeps or reorders items, restoring their keys.
+     *
+     * @param Closure(Collection<array-key, TValue>, null|list<TKey>): Collection<array-key, mixed> $operation
+     */
+    protected function passthruItems(Closure $operation): static
+    {
+        return $this->newInstance(function () use ($operation) {
+            [$items, $keys] = $this->bufferItems();
+
+            $result = $operation(new Collection($items), $keys)->all();
+
+            yield from $keys === null ? $result : static::originalKeys($result, $keys);
+        });
+    }
+
+    /**
+     * Pass every value through a collection operation whose result ignores the keys.
+     *
+     * @param Closure(Collection<array-key, TValue>): Collection<array-key, mixed> $operation
+     */
+    protected function passthruValues(Closure $operation): static
+    {
+        return $this->newInstance(function () use ($operation) {
+            yield from $operation(new Collection($this->bufferValues()))->all();
+        });
+    }
+
+    /**
+     * Compare pairs using the original keys of every buffered row.
+     */
+    protected function comparePairsUsing(mixed $items, callable $callback, bool $keepMatches): static
+    {
+        return $this->newInstance(function () use ($items, $callback, $keepMatches) {
+            [$values, $keys] = $this->bufferItems();
+            $result = $this->filterByKeyAndValueUsing($values, $keys, $items, $callback, $keepMatches);
+
+            yield from $keys === null ? $result : static::originalKeys($result, $keys);
+        });
+    }
+
+    /**
+     * Yield a buffered result under the original keys of the positions it holds.
+     *
+     * @param iterable<int, mixed> $result
+     * @param list<array-key> $keys
+     * @return Generator<array-key, mixed>
+     */
+    protected static function originalKeys(iterable $result, array $keys): Generator
+    {
+        foreach ($result as $position => $value) {
+            yield $keys[$position] => $value;
+        }
+    }
+
+    /**
+     * Pass the original key, rather than the buffered position, to a callback that receives keys.
+     *
+     * @param null|list<TKey> $keys
+     */
+    protected function withOriginalKeys(mixed $callback, ?array $keys): mixed
+    {
+        return $keys !== null && $this->useAsCallable($callback)
+            ? fn ($value, $position) => $callback($value, $keys[$position])
+            : $callback;
+    }
+
+    /**
+     * Map buffered rows with their source keys, using the same unary fallback as Arr::map().
+     *
+     * @param list<mixed> $values
+     * @param list<array-key> $keys
+     * @return list<mixed>
+     */
+    protected function mapWithOriginalKeys(array $values, array $keys, callable $callback): array
+    {
+        try {
+            return array_map($callback, $values, $keys);
+        } catch (ArgumentCountError) {
+            return array_map($callback, $values);
+        }
+    }
+
+    /**
      * Get the current time.
      */
     protected function now(): int
@@ -2033,5 +2615,6 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     {
         static::flushMacros();
         static::flushProxies();
+        static::$defaultValueRetrieval = [];
     }
 }

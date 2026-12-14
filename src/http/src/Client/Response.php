@@ -22,7 +22,14 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
 use Stringable;
 
+use function is_callable;
+use function is_null;
+use function json_decode;
+use function json_last_error;
+use function trim;
+
 /**
+ * @implements ArrayAccess<array-key, mixed>
  * @mixin ResponseInterface
  */
 class Response implements ArrayAccess, Stringable
@@ -205,6 +212,7 @@ class Response implements ArrayAccess, Stringable
      * Get the decoded JSON body of the response as a collection.
      *
      * @param null|int-mask<JSON_BIGINT_AS_STRING, JSON_INVALID_UTF8_IGNORE, JSON_INVALID_UTF8_SUBSTITUTE, JSON_OBJECT_AS_ARRAY, JSON_THROW_ON_ERROR> $flags
+     * @return Collection<array-key, mixed>
      */
     public function collect(?string $key = null, ?int $flags = null): Collection
     {
@@ -215,6 +223,7 @@ class Response implements ArrayAccess, Stringable
      * Get the decoded JSON body of the response as a fluent object.
      *
      * @param null|int-mask<JSON_BIGINT_AS_STRING, JSON_INVALID_UTF8_IGNORE, JSON_INVALID_UTF8_SUBSTITUTE, JSON_OBJECT_AS_ARRAY, JSON_THROW_ON_ERROR> $flags
+     * @return Fluent<array-key, mixed>
      */
     public function fluent(?string $key = null, ?int $flags = null): Fluent
     {
@@ -243,6 +252,8 @@ class Response implements ArrayAccess, Stringable
 
     /**
      * Get the headers from the response.
+     *
+     * @return array<array-key, array<array-key, string>>
      */
     public function headers(): array
     {
@@ -337,6 +348,8 @@ class Response implements ArrayAccess, Stringable
 
     /**
      * Get the handler stats of the response.
+     *
+     * @return array<string, mixed>
      */
     public function handlerStats(): array
     {
@@ -570,7 +583,7 @@ class Response implements ArrayAccess, Stringable
     /**
      * Determine if the given offset exists.
      *
-     * @param string $offset
+     * @param array-key $offset
      */
     public function offsetExists($offset): bool
     {
@@ -580,7 +593,7 @@ class Response implements ArrayAccess, Stringable
     /**
      * Get the value for a given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      */
     public function offsetGet($offset): mixed
     {
@@ -590,7 +603,7 @@ class Response implements ArrayAccess, Stringable
     /**
      * Set the value at the given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      *
      * @throws LogicException
      */
@@ -602,7 +615,7 @@ class Response implements ArrayAccess, Stringable
     /**
      * Unset the value at the given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      *
      * @throws LogicException
      */
@@ -630,6 +643,8 @@ class Response implements ArrayAccess, Stringable
 
     /**
      * Dynamically proxy other methods to the underlying response.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -14,5 +14,5 @@ function test(Route $route): void
     assertType('Hypervel\Routing\Route', RouteFacade::get('/awesome', 'foobar')->middleware('foobar'));
     assertType('Hypervel\Routing\Route', $route->middleware('foobar'));
     // Hypervel: route middleware may include closures, which Router::gatherRouteMiddleware() runs.
-    assertType('array<Closure|string>', $route->middleware());
+    assertType('array<int, Closure|string>', $route->middleware());
 }

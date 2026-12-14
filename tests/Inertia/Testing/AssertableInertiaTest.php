@@ -16,6 +16,8 @@ use Hypervel\Tests\Inertia\TestCase;
 use JsonException;
 use PHPUnit\Framework\AssertionFailedError;
 
+use function realpath;
+
 class AssertableInertiaTest extends TestCase
 {
     public function testTheViewIsServedByInertia(): void

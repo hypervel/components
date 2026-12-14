@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
+use function file_put_contents;
+
 class MailMessageTest extends TestCase
 {
     protected Message $message;
@@ -93,6 +95,29 @@ class MailMessageTest extends TestCase
     {
         $this->assertInstanceOf(Message::class, $message = $this->message->to('foo@bar.baz', 'Foo', true));
         $this->assertEquals(new Address('foo@bar.baz', 'Foo'), $message->getSymfonyMessage()->getTo()[0]);
+    }
+
+    #[DataProvider('recipientOverrideMethods')]
+    public function testRecipientOverrideNormalizesKeyedArrays(string $method, string $getter): void
+    {
+        $this->message->{$method}('initial@example.test', 'Initial');
+
+        $this->message->{$method}(['taylor@example.test' => 'Taylor', 'foo@example.test'], null, true);
+
+        $this->assertEquals([
+            new Address('taylor@example.test', 'Taylor'),
+            new Address('foo@example.test'),
+        ], $this->message->getSymfonyMessage()->{$getter}());
+    }
+
+    /**
+     * Provide recipient methods supporting override mode and their Symfony getters.
+     */
+    public static function recipientOverrideMethods(): iterable
+    {
+        yield 'to' => ['to', 'getTo'];
+        yield 'cc' => ['cc', 'getCc'];
+        yield 'bcc' => ['bcc', 'getBcc'];
     }
 
     public function testCcMethod(): void

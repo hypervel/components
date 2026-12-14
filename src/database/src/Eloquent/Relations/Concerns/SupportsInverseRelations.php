@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
-use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\RelationNotFoundException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
+
+use function array_filter;
+use function array_unique;
+use function get_class;
 
 trait SupportsInverseRelations
 {
@@ -43,7 +46,7 @@ trait SupportsInverseRelations
         }
 
         if ($this->inverseRelationship === null) {
-            $this->query->afterQuery(function ($result) {
+            $this->query->afterQuery(function (iterable $result): iterable {
                 return $this->inverseRelationship
                     ? $this->applyInverseRelationToCollection($result, $this->getParent())
                     : $result;
@@ -85,11 +88,12 @@ trait SupportsInverseRelations
     /**
      * Set the inverse relation on all models in a collection.
      *
-     * @template TCollection of Collection
-     * @param TCollection $models
-     * @return TCollection
+     * @template TModels of iterable<mixed, mixed>
+     *
+     * @param TModels $models
+     * @return TModels
      */
-    protected function applyInverseRelationToCollection(mixed $models, ?Model $parent = null): mixed
+    protected function applyInverseRelationToCollection(iterable $models, ?Model $parent = null): iterable
     {
         $parent ??= $this->getParent();
 

@@ -18,6 +18,11 @@ use Hypervel\Inertia\ScrollProp;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\SupportsLiveUpdates;
 
+use function array_filter;
+use function count;
+use function explode;
+use function in_array;
+
 /**
  * Maps Inertia prop wrapper instances to the stable metadata the extension renders.
  * Pure classification: returns normalized arrays, never touches the collector or any

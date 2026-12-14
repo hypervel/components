@@ -23,6 +23,15 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use OTPHP\TOTP;
 
+use function array_filter;
+use function base64_decode;
+use function count;
+use function json_decode;
+use function json_encode;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+
 #[WithMigration]
 class TwoFactorAuthenticationControllerTest extends TestCase
 {

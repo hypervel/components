@@ -16,6 +16,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 use ReflectionClass;
 
+use function dirname;
+
 class DatabaseTest extends TestCase
 {
     use RefreshDatabase;

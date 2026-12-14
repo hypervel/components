@@ -22,6 +22,10 @@ use LogicException;
 use PDO;
 use PDOException;
 
+use function array_key_exists;
+use function array_merge;
+use function call_user_func;
+
 class ConnectionFactory
 {
     /**
@@ -41,6 +45,8 @@ class ConnectionFactory
 
     /**
      * Establish a database connection based on the configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function make(array $config, ?string $name = null): Connection
     {
@@ -68,14 +74,15 @@ class ConnectionFactory
     }
 
     /**
-     * Create a logical connection from selected endpoint configuration and PDO resolvers.
+     * Create a logical connection from selected endpoint configuration and its PDO handles or resolvers.
      *
-     * @param Closure(): PDO $pdo
-     * @param null|Closure(): PDO $readPdo
+     * @param array<string, mixed> $config
+     * @param (Closure(): PDO)|PDO $pdo
+     * @param null|(Closure(): PDO)|PDO $readPdo
      *
      * @internal
      */
-    public function makeWithPdoResolvers(array $config, Closure $pdo, ?Closure $readPdo = null): PdoConnection
+    public function makeWithPdo(array $config, PDO|Closure $pdo, PDO|Closure|null $readPdo = null): PdoConnection
     {
         return $this->createConnection(
             $config['driver'],
@@ -88,6 +95,8 @@ class ConnectionFactory
 
     /**
      * Get the extension resolver for a connection configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function getExtension(array $config, ?string $name): ?callable
     {
@@ -131,6 +140,8 @@ class ConnectionFactory
      * each pooled connection would get its own empty in-memory database.
      *
      * Laravel-compatible PDO resolvers may return a custom PdoConnection subclass.
+     *
+     * @param array<string, mixed> $config
      */
     public function makeSqliteFromSharedPdo(PDO $pdo, array $config, ?string $name = null): PdoConnection
     {
@@ -154,6 +165,8 @@ class ConnectionFactory
 
     /**
      * Create the initial pooled in-memory SQLite connection.
+     *
+     * @param array<string, mixed> $config
      */
     public function makeSharedInMemorySqliteConnection(array $config, ?string $name = null): PdoConnection
     {
@@ -169,6 +182,9 @@ class ConnectionFactory
 
     /**
      * Parse and prepare the database configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     public function parseConfig(array $config, ?string $name): array
     {
@@ -179,6 +195,8 @@ class ConnectionFactory
 
     /**
      * Determine if the configuration has a read side.
+     *
+     * @param array<string, mixed> $config
      */
     public function hasReadConfig(array $config): bool
     {
@@ -187,6 +205,9 @@ class ConnectionFactory
 
     /**
      * Get the single-role read configuration for a read / write connection.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     public function configForRead(array $config): array
     {
@@ -204,6 +225,9 @@ class ConnectionFactory
     /**
      * Get the write configuration for a read / write connection.
      *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     *
      * @internal
      */
     public function configForWrite(array $config): array
@@ -213,6 +237,8 @@ class ConnectionFactory
 
     /**
      * Create a PDO-backed connection from its configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createPdoConnectionFromConfig(array $config): PdoConnection
     {
@@ -225,6 +251,8 @@ class ConnectionFactory
 
     /**
      * Create a single PDO-backed connection instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSingleConnection(array $config): PdoConnection
     {
@@ -241,6 +269,8 @@ class ConnectionFactory
 
     /**
      * Create a read / write database connection instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createReadWriteConnection(array $config): PdoConnection
     {
@@ -256,6 +286,8 @@ class ConnectionFactory
 
     /**
      * Create a new PDO instance for reading.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createReadPdo(array $config): Closure
     {
@@ -264,6 +296,9 @@ class ConnectionFactory
 
     /**
      * Get the read configuration for a read / write connection.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function getReadConfig(array $config): array
     {
@@ -278,6 +313,9 @@ class ConnectionFactory
 
     /**
      * Get the write configuration for a read / write connection.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function getWriteConfig(array $config): array
     {
@@ -292,16 +330,26 @@ class ConnectionFactory
 
     /**
      * Get a read / write level configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function getReadWriteConfig(array $config, string $type): array
     {
-        return isset($config[$type][0])
-            ? Arr::random($config[$type])
-            : $config[$type];
+        /** @var array<string, mixed>|list<array<string, mixed>> $typeConfig */
+        $typeConfig = $config[$type];
+
+        return isset($typeConfig[0])
+            ? Arr::random($typeConfig)
+            : $typeConfig;
     }
 
     /**
      * Merge a configuration for a read / write connection.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $merge
+     * @return array<string, mixed>
      */
     protected function mergeReadWriteConfig(array $config, array $merge): array
     {
@@ -310,6 +358,8 @@ class ConnectionFactory
 
     /**
      * Create a new Closure that resolves to a PDO instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createPdoResolver(array $config): Closure
     {
@@ -320,6 +370,8 @@ class ConnectionFactory
 
     /**
      * Create a new Closure that resolves to a PDO instance with a specific host or an array of hosts.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws PDOException
      */
@@ -347,6 +399,9 @@ class ConnectionFactory
     /**
      * Parse the hosts configuration item into an array.
      *
+     * @param array<string, mixed> $config
+     * @return array<array-key, string>
+     *
      * @throws InvalidArgumentException
      */
     protected function parseHosts(array $config): array
@@ -362,6 +417,8 @@ class ConnectionFactory
 
     /**
      * Create a new Closure that resolves to a PDO instance where there is no configured host.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createPdoResolverWithoutHosts(array $config): Closure
     {
@@ -370,6 +427,8 @@ class ConnectionFactory
 
     /**
      * Create a connector instance based on the configuration.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */
@@ -394,6 +453,8 @@ class ConnectionFactory
 
     /**
      * Create a new connection instance.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */
@@ -420,6 +481,8 @@ class ConnectionFactory
 
     /**
      * Ensure pooled in-memory SQLite uses a PDO connection resolver.
+     *
+     * @param array<string, mixed> $config
      */
     private function ensureNoSharedInMemorySqliteExtension(array $config): void
     {

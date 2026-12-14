@@ -8,6 +8,9 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function rtrim;
+use function sprintf;
+
 class Exists implements Stringable, Transient
 {
     use Conditionable;

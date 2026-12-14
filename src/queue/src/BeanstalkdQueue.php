@@ -8,7 +8,6 @@ use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Queue\Jobs\BeanstalkdJob;
 use Hypervel\Support\Collection;
 use Pheanstalk\Contract\JobIdInterface;
@@ -23,7 +22,7 @@ use Pheanstalk\Values\TubeName;
 use Pheanstalk\Values\TubeStats;
 use UnitEnum;
 
-class BeanstalkdQueue extends Queue implements QueueContract
+class BeanstalkdQueue extends Queue
 {
     /**
      * Create a new Beanstalkd queue instance.
@@ -334,6 +333,8 @@ class BeanstalkdQueue extends Queue implements QueueContract
 
     /**
      * Prepare bulk payloads with the same hook destination as individual pushes.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {

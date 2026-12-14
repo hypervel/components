@@ -8,6 +8,12 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
+use function is_array;
+use function is_string;
+use function rtrim;
+use function str_starts_with;
+use function strtolower;
+
 class SurfaceMatcher
 {
     /**

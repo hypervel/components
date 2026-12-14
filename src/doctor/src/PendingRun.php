@@ -11,6 +11,8 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Support\Traits\Conditionable;
 use LogicException;
 
+use function is_string;
+
 /**
  * @phpstan-type BeforeDiagnostic Closure(Diagnostic): void
  * @phpstan-type AfterDiagnostic Closure(DiagnosticOutcome): void

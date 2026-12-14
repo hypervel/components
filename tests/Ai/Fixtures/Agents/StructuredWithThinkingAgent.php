@@ -11,6 +11,8 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Promptable;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 
+use function is_string;
+
 class StructuredWithThinkingAgent implements Agent, HasProviderOptions, HasStructuredOutput
 {
     use Promptable;

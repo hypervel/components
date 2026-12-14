@@ -13,6 +13,10 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function array_keys;
+use function dirname;
+use function realpath;
+
 class LoadConfigurationTest extends TestCase
 {
     public function testLoadsBaseConfiguration(): void

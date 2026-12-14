@@ -12,8 +12,6 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Contracts\Foundation\CachesConfiguration;
-use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Contracts\Translation\Translator as TranslatorContract;
@@ -30,6 +28,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Env;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
@@ -44,10 +43,39 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_diff;
+use function array_filter;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function array_walk;
+use function class_exists;
+use function count;
+use function dirname;
+use function extension_loaded;
+use function filter_var;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function ini_get;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_int;
+use function is_null;
+use function is_string;
+use function is_subclass_of;
+use function json_decode;
+use function method_exists;
+use function property_exists;
+use function realpath;
+use function rtrim;
+use function str_starts_with;
+use function usort;
 
-class Application extends Container implements ApplicationContract, CachesConfiguration, CachesRoutes
+class Application extends Container implements ApplicationContract
 {
     use Macroable;
 
@@ -171,12 +199,14 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * All of the registered service providers.
      *
-     * @var array<string, ServiceProvider>
+     * @var array<class-string<ServiceProvider>, ServiceProvider>
      */
     protected array $serviceProviders = [];
 
     /**
      * The names of the loaded service providers.
+     *
+     * @var array<class-string<ServiceProvider>, bool>
      */
     protected array $loadedProviders = [];
 
@@ -211,10 +241,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
             throw new RuntimeException(
                 'Swoole short function names must be disabled. Set swoole.use_shortname=Off in your php.ini.'
             );
-        }
-
-        if (! defined('SWOOLE_SSL')) {
-            throw new RuntimeException('Swoole must be built with OpenSSL support. Rebuild it with --enable-openssl.');
         }
 
         // @phpstan-ignore identical.alwaysFalse (SWOOLE_HOOK_ALL omits the native cURL hook when Swoole is built without cURL support.)
@@ -292,6 +318,18 @@ class Application extends Container implements ApplicationContract, CachesConfig
             $this->getCachedPackagesPath()
         ));
 
+        // Bound here because registering the configured providers needs it. It is
+        // first resolved at that point, after the configuration has loaded.
+        $this->singleton(ModuleRegistry::class, function () {
+            $manifest = $this->make(PackageManifest::class);
+
+            return new ModuleRegistry(
+                $manifest->modules(),
+                $manifest->vendorPath,
+                $this->make('config')->array('modules.disabled')
+            );
+        });
+
         // Console application must be bound before service providers because
         // resolving it triggers Kernel::getArtisan() which calls bootstrap().
         $this->singleton(
@@ -332,8 +370,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
     /**
      * Run the given array of bootstrap classes.
-     *
-     * @param string[] $bootstrappers
      */
     public function bootstrapWith(array $bootstrappers): void
     {
@@ -889,13 +925,16 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function runningConsoleCommand(string|array ...$commands): bool
     {
-        if (! $this->runningInConsole()) {
+        if (! $this->runningInConsole() || $commands === []) {
             return false;
         }
 
+        $first = $commands[array_key_first($commands)];
+        $list = is_array($first) ? $first : $commands;
+
         return in_array(
             ConsoleApplication::resolveCommandName(new ArgvInput),
-            is_array($commands[0] ?? null) ? $commands[0] : $commands,
+            $list,
             true
         );
     }
@@ -1011,10 +1050,12 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * Register all of the configured providers.
      *
-     * Providers are loaded in three tiers:
+     * Providers are loaded in four tiers:
      * 1. Framework providers (Hypervel\* from app.providers) — always first
      * 2. Discovered providers (from composer packages) — sorted by priority
-     * 3. Application providers (non-Hypervel\* from app.providers) — always last
+     * 3. Module providers — each enabled module in load order, a module's own
+     *    providers sorted by priority
+     * 4. Application providers (non-Hypervel\* from app.providers) — always last
      *
      * The providers' bindings persist on the application for every subsequent
      * request in the worker.
@@ -1022,12 +1063,24 @@ class Application extends Container implements ApplicationContract, CachesConfig
     #[BootOnly(whenShared: true)]
     public function registerConfiguredProviders(): void
     {
+        $registry = $this->make(ModuleRegistry::class);
+
         $providers = (new Collection($this->make('config')->array('app.providers')))
+            ->reject(static function (string $provider) use ($registry): bool {
+                $module = $registry->forClass($provider);
+
+                return $module !== null && ! $registry->isEnabled($module->name);
+            })
             ->partition(fn (string $provider) => str_starts_with($provider, 'Hypervel\\'));
 
         $discovered = static::sortByPriority($this->discoverProviders());
 
-        $providers->splice(1, 0, [$discovered]);
+        $modules = array_map(
+            static::sortByPriority(...),
+            array_column($registry->enabled(), 'providers')
+        );
+
+        $providers->splice(1, 0, [$discovered, ...$modules]);
 
         foreach ($providers->collapse()->unique() as $provider) {
             $this->register($provider);
@@ -1039,11 +1092,17 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * Discover service providers from installed composer packages.
      *
+     * The providers of modules are left out, whether or not the module is enabled.
+     * They are registered in the modules tier.
+     *
      * @return array<int, class-string>
      */
     protected function discoverProviders(): array
     {
-        return $this->make(PackageManifest::class)->providers();
+        return array_values(array_diff(
+            $this->make(PackageManifest::class)->providers(),
+            ...array_column($this->make(ModuleRegistry::class)->all(), 'providers')
+        ));
     }
 
     /**
@@ -1141,7 +1200,7 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function getProvider(ServiceProvider|string $provider): ?ServiceProvider
     {
-        $name = is_string($provider) ? $provider : get_class($provider);
+        $name = is_string($provider) ? $provider : $provider::class;
 
         return $this->serviceProviders[$name] ?? null;
     }
@@ -1151,7 +1210,7 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function getProviders(ServiceProvider|string $provider): array
     {
-        $name = is_string($provider) ? $provider : get_class($provider);
+        $name = is_string($provider) ? $provider : $provider::class;
 
         return Arr::where($this->serviceProviders, fn ($value) => $value instanceof $name);
     }
@@ -1169,7 +1228,7 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     protected function markAsRegistered(ServiceProvider $provider): void
     {
-        $class = get_class($provider);
+        $class = $provider::class;
 
         $this->serviceProviders[$class] = $provider;
 
@@ -1337,8 +1396,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
     /**
      * Get the service providers that have been loaded.
-     *
-     * @return array<string, bool>
      */
     public function getLoadedProviders(): array
     {

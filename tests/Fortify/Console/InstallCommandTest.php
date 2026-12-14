@@ -18,6 +18,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function clearstatcache;
+use function dirname;
+use function glob;
+
 class InstallCommandTest extends TestCase
 {
     use VerifiesDoubles;
@@ -84,7 +88,8 @@ class InstallCommandTest extends TestCase
 
         $this->assertTrue($config['lowercase_usernames']);
         $this->assertNotContains(Features::emailVerification(), $config['features']);
-        $this->assertSame('6,1', $config['limiters']['verification']);
+        $this->assertSame('fortify.verification', $config['limiters']['verification']);
+        $this->assertSame('fortify.confirm-password', $config['limiters']['confirm-password']);
         $this->assertSame(Passkeys::DEFAULT_TIMEOUT, $config['passkeys']['timeout']);
 
         foreach ($this->publishedSupportFiles() as $file) {

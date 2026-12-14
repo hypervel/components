@@ -14,6 +14,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
 
 use function Hypervel\Coroutine\parallel;
+use function microtime;
 
 class ConnectionLockTimeoutTest extends DatabaseTestCase
 {

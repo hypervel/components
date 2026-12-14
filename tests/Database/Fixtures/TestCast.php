@@ -7,6 +7,11 @@ namespace Hypervel\Tests\Database\Fixtures;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Model;
 
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function json_validate;
+
 class TestCast implements CastsAttributes
 {
     /**

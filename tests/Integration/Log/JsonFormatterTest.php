@@ -20,6 +20,8 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 
+use function json_decode;
+
 final class JsonFormatterTest extends TestCase
 {
     /**

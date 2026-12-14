@@ -8,6 +8,12 @@ use Closure;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function array_keys;
+use function array_search;
+use function array_slice;
+use function count;
+
 class SelectPrompt extends Prompt
 {
     use Concerns\HasInfo;

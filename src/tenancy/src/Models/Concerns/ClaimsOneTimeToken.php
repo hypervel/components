@@ -8,6 +8,8 @@ use Hypervel\Support\CarbonImmutable;
 use LogicException;
 use SensitiveParameter;
 
+use function hash;
+
 trait ClaimsOneTimeToken
 {
     /**

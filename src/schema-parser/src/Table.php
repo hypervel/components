@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\SchemaParser;
 
+use function array_column;
+use function array_find;
+
 readonly class Table
 {
     /** @var array<array-key, Column> */

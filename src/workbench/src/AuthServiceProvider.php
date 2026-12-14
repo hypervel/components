@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Workbench;
 
+use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Foundation\Events\ServeCommandStarted;
 use Hypervel\View\Compilers\BladeCompiler;
-use Hypervel\View\Factory as ViewFactory;
 use Hypervel\Workbench\Listeners\PublishAssets;
 use Hypervel\Workbench\View\Components\AppLayout;
 use Hypervel\Workbench\View\Components\GuestLayout;
 use Override;
 
 use function Hypervel\Filesystem\join_paths;
+use function realpath;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -55,7 +56,7 @@ class AuthServiceProvider extends ServiceProvider
         if (empty($namespace)) {
             $this->callAfterResolving('view', static function (ViewFactory $view) use ($path): void {
                 foreach ((array) $path as $location) {
-                    $view->getFinder()->addLocation($location);
+                    $view->addLocation($location);
                 }
             });
         }

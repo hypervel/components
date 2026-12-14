@@ -52,6 +52,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 
+use function str_repeat;
+use function strtolower;
+
 #[WithConfig('database.default', 'testing')]
 class TenantPurgerTest extends TestCase
 {

@@ -28,7 +28,7 @@ final class NativeInvoker
      * @template TClass of object
      *
      * @param class-string<TClass> $class
-     * @param list<mixed> $arguments
+     * @param array<array-key, mixed> $arguments
      * @return TClass
      */
     public static function construct(string $class, array $arguments): object

@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
+use function array_key_exists;
+
 class RedisSupportsConfiguredFeaturesTest extends TestCase
 {
     /**

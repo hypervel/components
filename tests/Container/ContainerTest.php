@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Container\ContainerTest;
 
+use ArrayObject;
 use Attribute;
 use Closure;
 use Hypervel\Container\Attributes\Bind;
@@ -48,8 +49,14 @@ use ReflectionProperty;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
+use WeakReference;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function spl_object_id;
+use function usleep;
+use function version_compare;
 
 class ContainerTest extends TestCase
 {
@@ -504,10 +511,17 @@ class ContainerTest extends TestCase
     public function testObjectDefaultsAreFreshAcrossCachedBuildRecipes(): void
     {
         $container = new Container;
+        $override = new ContainerDefaultValue;
+        $initial = ContainerDefaultValue::$created;
+
+        $container->isScoped(ContainerObjectDefaultStub::class);
+        $container->buildWith(ContainerObjectDefaultStub::class, ['value' => $override, 'nested' => []]);
+        $this->assertSame($initial, ContainerDefaultValue::$created);
 
         $first = $container->build(ContainerObjectDefaultStub::class);
         $second = $container->build(ContainerObjectDefaultStub::class);
 
+        $this->assertSame($initial + 4, ContainerDefaultValue::$created);
         $this->assertNotSame($first->value, $second->value);
         $this->assertNotSame($first->nested[0], $second->nested[0]);
     }
@@ -525,7 +539,7 @@ class ContainerTest extends TestCase
         foreach ($recipe->parameters as $parameter) {
             $this->assertNull($parameter->reflectionParameter);
             $this->assertFalse($parameter->refreshDefault);
-            $this->assertSame('', $parameter->reflectionString);
+            $this->assertNull($parameter->unresolvableMessage);
         }
     }
 
@@ -537,6 +551,16 @@ class ContainerTest extends TestCase
 
         $this->assertCount(1, $resolved->dependencies);
         $this->assertInstanceOf(ContainerConcreteStub::class, $resolved->dependencies[0]);
+    }
+
+    public function testVariadicResolutionPreservesWrappedCancellation(): void
+    {
+        $container = new Container;
+        $failure = new BindingResolutionException('Cleanup failed', previous: new CanceledException);
+        $container->bind(ContainerConcreteStub::class, static fn () => throw $failure);
+
+        $this->expectExceptionObject($failure);
+        $container->make(ContainerVariadicDependencyConsumer::class);
     }
 
     public function testContextualVariadicDependenciesRemainAnArray(): void
@@ -581,6 +605,20 @@ class ContainerTest extends TestCase
 
         $this->assertTrue($container->bound('object'));
         $this->assertTrue($container->bound('alias'));
+    }
+
+    public function testGeneratedBindingsDoNotKeepTheirContainerAlive(): void
+    {
+        $container = new Container;
+        $container->bind('service', stdClass::class);
+        $container->refresh('service', new ArrayObject, 'append');
+        $container->when(ContainerConcreteStub::class)->needs('$name')->giveConfig('app.name');
+        $container->when(ContainerConcreteStub::class)->needs('$handlers')->giveTagged('handlers');
+
+        $reference = WeakReference::create($container);
+        unset($container);
+
+        $this->assertNull($reference->get());
     }
 
     public function testReboundListeners(): void
@@ -1415,7 +1453,28 @@ class ContainerTest extends TestCase
         $this->expectException(EntryNotFoundException::class);
 
         $container = new Container;
-        $container->get('Taylor');
+
+        try {
+            $container->get('Taylor');
+        } finally {
+            $this->assertArrayNotHasKey('Taylor', (new ReflectionProperty($container, 'buildRecipes'))->getValue());
+            $this->assertArrayNotHasKey('Taylor', (new ReflectionProperty($container, 'checkedForAttributeBindings'))->getValue($container));
+        }
+    }
+
+    public function testCustomBuildCanResolveAnUnknownClassName(): void
+    {
+        $container = new class extends Container {
+            /**
+             * Resolve a service by its virtual name.
+             */
+            public function build(Closure|string $concrete): mixed
+            {
+                return $concrete === 'virtual' ? new stdClass : parent::build($concrete);
+            }
+        };
+
+        $this->assertInstanceOf(stdClass::class, $container->make('virtual'));
     }
 
     public function testGetPreservesCancellationWhileResolvingUnboundConcrete(): void
@@ -1543,6 +1602,23 @@ class ContainerTest extends TestCase
         $container->resolveEnvironmentUsing(fn (): bool => true);
 
         $this->assertInstanceOf(WildcardConcrete::class, $container->make(WildcardOnlyInterface::class));
+    }
+
+    public function testFailedAttributeResolutionCanBeRetried(): void
+    {
+        $container = new Container;
+        $failure = new LogicException('Environment unavailable');
+        $container->resolveEnvironmentUsing(static fn () => throw $failure);
+
+        try {
+            $container->make(MultiEnvInterface::class);
+            $this->fail('Expected the environment check to fail.');
+        } catch (LogicException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $container->resolveEnvironmentUsing(static fn (array $environments): bool => in_array('prod', $environments, true));
+        $this->assertInstanceOf(ProdConcrete::class, $container->make(MultiEnvInterface::class));
     }
 
     public function testChecksForMoreSpecificEnvironmentBeforeFallingBackToDefault(): void
@@ -1928,6 +2004,20 @@ class ContainerTest extends TestCase
             $this->assertNotSame($direct, $first);
             $this->assertNotSame($direct, $second);
             $this->assertNotSame($first, $second);
+        }
+    }
+
+    public function testFirstResolutionHonorsTheLifetimeOfAnAttributeBinding(): void
+    {
+        foreach ([IsSingleton::class, IsScoped::class] as $contract) {
+            $container = new Container;
+            $container->resolveEnvironmentUsing(static fn (): bool => true);
+            $this->assertSame($container->makeTransient($contract), $container->make($contract));
+
+            $container = new Container;
+            $container->resolveEnvironmentUsing(static fn (): bool => true);
+            $container->bind('service', $contract);
+            $this->assertSame($container->make('service'), $container->make($contract));
         }
     }
 
@@ -2589,21 +2679,19 @@ class ContainerMixedPrimitiveStub
 
 class ContainerInjectVariableStub
 {
-    public $something;
-
-    public function __construct(ContainerConcreteStub $concrete, $something)
-    {
-        $this->something = $something;
+    public function __construct(
+        ContainerConcreteStub $concrete,
+        public $something,
+    ) {
     }
 }
 
 class ContainerInjectVariableStubWithInterfaceImplementation implements IContainerContractStub
 {
-    public $something;
-
-    public function __construct(ContainerConcreteStub $concrete, $something)
-    {
-        $this->something = $something;
+    public function __construct(
+        ContainerConcreteStub $concrete,
+        public $something,
+    ) {
     }
 }
 
@@ -3023,11 +3111,24 @@ class ContainerObjectDefaultConsumer
     }
 }
 
+class ContainerDefaultValue
+{
+    public static int $created = 0;
+
+    /**
+     * Count evaluations of constructor defaults.
+     */
+    public function __construct()
+    {
+        ++self::$created;
+    }
+}
+
 class ContainerObjectDefaultStub
 {
     public function __construct(
-        public readonly stdClass $value = new stdClass,
-        public readonly array $nested = [new stdClass],
+        public readonly ContainerDefaultValue $value = new ContainerDefaultValue,
+        public readonly array $nested = [new ContainerDefaultValue],
     ) {
     }
 }

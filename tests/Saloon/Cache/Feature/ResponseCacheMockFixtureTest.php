@@ -16,6 +16,8 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CachedUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 
+use function json_encode;
+
 // Upstream's committed fixture file is overwritten by each case before it is read, so the cases write it to a
 // temporary fixture directory instead.
 class ResponseCacheMockFixtureTest extends TestCase

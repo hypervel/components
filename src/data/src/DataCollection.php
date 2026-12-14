@@ -27,6 +27,8 @@ use Hypervel\Data\Exceptions\InvalidDataCollectionOperation;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Traits\Macroable;
 
+use function array_slice;
+
 /**
  * @template TKey of array-key
  * @template TValue of BaseDataContract

@@ -24,6 +24,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\TestCase;
 
+use function count;
+
 #[WithConfig('database.default', 'testing')]
 class CreatesApplicationTest extends TestCase
 {

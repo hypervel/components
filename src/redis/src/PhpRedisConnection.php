@@ -4,14 +4,24 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use ErrorException;
 use Hypervel\ConnectionPool\Exceptions\ConnectionException;
 use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Redis;
 use RedisException;
 use Throwable;
+
+use function is_array;
+use function is_string;
+use function parse_url;
+use function strcasecmp;
+use function strtoupper;
+use function swoole_clear_error;
 
 /**
  * Standard phpredis connection for standalone Redis and Sentinel.
@@ -39,41 +49,32 @@ class PhpRedisConnection extends RedisConnection
     public function reconnect(): bool
     {
         try {
-            swoole_clear_error();
-
             $database = ! $this->invalid
                 && $this->connection instanceof Redis
                 && $this->connection->isConnected()
                 ? $this->connection->getDBNum()
                 : ($this->database ?? $this->config['database']);
 
-            $sentinel = $this->config['sentinel']['enabled'] ?? false;
+            try {
+                $redis = $this->connectClient($database);
+            } catch (Throwable $exception) {
+                if ($cancellation = RedisCancellation::cancellationFrom(
+                    $exception,
+                    'Connecting to Redis was canceled.',
+                )) {
+                    throw $cancellation;
+                }
 
-            $redis = $sentinel
-                ? $this->createRedisSentinel()
-                : $this->createRedis($this->config);
+                // A non-throwing cancel during setup I/O can clear the socket error while marking
+                // the coroutine canceled.
+                if (Coroutine::causedByCancellation($exception)
+                    || EngineCoroutine::isCanceled()
+                    || ! $this->causedByLostConnection($exception)
+                ) {
+                    throw $exception;
+                }
 
-            $this->setOptions($redis);
-
-            $auth = $this->config['password'];
-            if ($auth !== null && $auth !== '') {
-                $username = $this->config['username'];
-                $redis->auth(
-                    $username !== null && $username !== '' && is_string($auth)
-                        ? [$username, $auth]
-                        : $auth
-                );
-            }
-
-            if ($database > 0 && $redis->select($database) !== true) {
-                throw new ConnectionException(
-                    "Failed to select Redis database [{$database}] on connection [{$this->getName()}]."
-                );
-            }
-
-            $name = $this->config['name'];
-            if ($name !== null && $name !== '') {
-                $redis->client('SETNAME', $name);
+                $redis = $this->connectClient($database);
             }
 
             $this->connection = $redis;
@@ -123,6 +124,90 @@ class PhpRedisConnection extends RedisConnection
         }
 
         return $this->connection->flushdb();
+    }
+
+    /**
+     * Establish and configure a fresh standalone Redis client.
+     *
+     * @throws ConnectionException
+     * @throws RedisException
+     */
+    protected function connectClient(int $database): Redis
+    {
+        swoole_clear_error();
+
+        $sentinel = $this->config['sentinel']['enabled'] ?? false;
+
+        $redis = $sentinel
+            ? $this->createRedisSentinel()
+            : $this->createRedis($this->config);
+
+        try {
+            $this->setOptions($redis);
+
+            $auth = $this->config['password'];
+            if ($auth !== null && $auth !== '') {
+                $username = $this->config['username'];
+                $credentials = $username !== null && $username !== '' && is_string($auth)
+                    ? [$username, $auth]
+                    : $auth;
+
+                if ($redis->auth($credentials) !== true) {
+                    throw new ConnectionException(
+                        "Failed to authenticate Redis connection [{$this->getName()}]."
+                    );
+                }
+            }
+
+            if ($database !== 0 && $redis->select($database) !== true) {
+                throw new ConnectionException(
+                    "Failed to select Redis database [{$database}] on connection [{$this->getName()}]."
+                );
+            }
+
+            $name = $this->config['name'];
+            if ($name !== null && $name !== '' && $redis->client('SETNAME', $name) !== true) {
+                throw new ConnectionException(
+                    "Failed to set Redis client name [{$name}] on connection [{$this->getName()}]."
+                );
+            }
+
+            return $redis;
+        } catch (Throwable $exception) {
+            // Native close must not start while cancellation is unwinding, and must not clear
+            // the socket error before reconnect() classifies a native phpredis cancellation.
+            if (! Coroutine::causedByCancellation($exception) && ! EngineCoroutine::isCanceled()) {
+                $this->closeClient($redis);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Determine if the given exception was caused by a lost connection to the Redis server.
+     */
+    protected function causedByLostConnection(Throwable $exception): bool
+    {
+        if ($exception instanceof ConnectionException && $exception->getPrevious() !== null) {
+            $exception = $exception->getPrevious();
+        }
+
+        if (! $exception instanceof RedisException && ! $exception instanceof ErrorException) {
+            return false;
+        }
+
+        return Str::contains($exception->getMessage(), [
+            'went away',
+            'socket error on read socket',
+            'Error while reading',
+            'read error on connection',
+            'READONLY',
+            'Connection lost',
+            'Connection closed',
+            'Connection reset by peer',
+            'Broken pipe',
+        ]);
     }
 
     /**

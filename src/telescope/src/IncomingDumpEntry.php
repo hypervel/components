@@ -6,6 +6,9 @@ namespace Hypervel\Telescope;
 
 use Hypervel\Support\Collection;
 
+use function array_merge;
+use function in_array;
+
 class IncomingDumpEntry extends IncomingEntry
 {
     /**

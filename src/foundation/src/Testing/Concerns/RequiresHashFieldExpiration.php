@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Attributes\TestsOnly;
 
+use function phpversion;
+
 /**
  * Skips tests when the environment doesn't support Redis hash field
  * expiration.

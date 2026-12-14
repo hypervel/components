@@ -8,6 +8,15 @@ use Closure;
 use Hypervel\Support\Arr;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function count;
+use function func_get_args;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function sprintf;
+
 trait Has
 {
     /**

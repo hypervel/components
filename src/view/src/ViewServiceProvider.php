@@ -13,6 +13,8 @@ use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Engines\FileEngine;
 use Hypervel\View\Engines\PhpEngine;
 
+use function ucfirst;
+
 class ViewServiceProvider extends ServiceProvider
 {
     /**

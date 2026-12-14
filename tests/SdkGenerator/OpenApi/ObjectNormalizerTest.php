@@ -16,6 +16,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function json_decode;
+
 class ObjectNormalizerTest extends TestCase
 {
     public function testOpenBranchesCombinePropertiesAndRetainIntersectingValueSources(): void

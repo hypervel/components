@@ -24,6 +24,12 @@ use Hypervel\Testbench\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_merge;
+use function basename;
+use function count;
+use function dirname;
+use function sprintf;
+
 #[ResetRefreshDatabaseState]
 class PassportSchemaTest extends TestCase
 {
@@ -138,8 +144,7 @@ class PassportSchemaTest extends TestCase
     {
         $jsonType = match (DB::connection()->getDriverName()) {
             'pgsql' => 'jsonb',
-            'mysql' => 'json',
-            'mariadb' => 'longtext',
+            'mysql', 'mariadb' => 'json',
             'sqlite' => 'text',
         };
 

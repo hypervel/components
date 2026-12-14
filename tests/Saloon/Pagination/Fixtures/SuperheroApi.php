@@ -10,6 +10,9 @@ use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 
+use function array_slice;
+use function count;
+
 // Upstream's pagination tests call the superhero endpoints of the public Saloon test API. This answers them from the
 // received query so the tests need no network access.
 class SuperheroApi

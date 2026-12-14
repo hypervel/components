@@ -15,6 +15,12 @@ use Hypervel\Yaml\Exceptions\ParseException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function json_decode;
+use function mb_check_encoding;
+use function strlen;
+use function substr;
+
 class FlowScalarResolverTest extends TestCase
 {
     #[DataProvider('scalarValues')]

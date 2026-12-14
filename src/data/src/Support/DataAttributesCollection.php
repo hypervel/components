@@ -6,6 +6,8 @@ namespace Hypervel\Data\Support;
 
 use ReflectionAttribute;
 
+use function array_key_exists;
+
 class DataAttributesCollection
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Mcp\Exceptions\MirroredParameterException;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Log;
 
+use function is_string;
+
 /**
  * @implements Method<Collection<string, Tool>>
  */

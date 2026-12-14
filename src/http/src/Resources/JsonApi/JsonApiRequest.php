@@ -8,28 +8,42 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function explode;
+use function implode;
+use function is_null;
+use function is_string;
+use function max;
+use function str_contains;
+
 class JsonApiRequest extends Request
 {
     /**
      * Cached sparse fieldset.
+     *
+     * @var null|array<array-key, list<string>>
      */
     protected ?array $cachedSparseFields = null;
 
     /**
      * Cached sparse included.
+     *
+     * @var null|array<array-key, list<null|string>>
      */
     protected ?array $cachedSparseIncluded = null;
 
     /**
      * Get the request's included fields.
+     *
+     * @return list<string>
      */
     public function sparseFields(string $key): array
     {
-        if (is_null($this->cachedSparseFields)) {
-            $this->cachedSparseFields = (new Collection($this->array('fields')))
-                ->transform(fn ($fieldsets) => ! is_string($fieldsets) || empty($fieldsets) ? [] : explode(',', $fieldsets))
-                ->all();
-        }
+        $this->cachedSparseFields ??= (new Collection($this->array('fields')))
+            ->transform(fn ($fieldsets) => ! is_string($fieldsets) || empty($fieldsets) ? [] : explode(',', $fieldsets))
+            ->all();
 
         return $this->cachedSparseFields[$key] ?? [];
     }
@@ -48,6 +62,8 @@ class JsonApiRequest extends Request
 
     /**
      * Get the request's included relationships.
+     *
+     * @return null|array<int, string>
      */
     public function sparseIncluded(?string $key = null): ?array
     {
@@ -70,7 +86,8 @@ class JsonApiRequest extends Request
         }
 
         if (is_null($key)) {
-            return array_keys($this->cachedSparseIncluded);
+            // Numeric include names become int keys; relation names are strings.
+            return array_map(strval(...), array_keys($this->cachedSparseIncluded));
         }
 
         return transform($this->cachedSparseIncluded[$key] ?? null, function ($value) {

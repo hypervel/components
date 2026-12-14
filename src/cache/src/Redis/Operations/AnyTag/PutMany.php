@@ -9,6 +9,14 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function array_chunk;
+use function array_diff;
+use function array_fill_keys;
+use function in_array;
+use function is_array;
+use function max;
+use function time;
+
 /**
  * Store multiple items in the cache with tags support.
  *
@@ -31,7 +39,7 @@ class PutMany
     /**
      * Execute the putMany operation.
      *
-     * @param array<string, mixed> $values Array of key => value pairs
+     * @param array<array-key, mixed> $values Array of key => value pairs
      * @param int $seconds TTL in seconds; values below one are stored for one second
      * @param array<int, int|string> $tags Array of tag names
      * @return bool True if successful, false on failure
@@ -55,6 +63,9 @@ class PutMany
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(array $values, int $seconds, array $tags): bool
     {
@@ -156,6 +167,9 @@ class PutMany
 
     /**
      * Execute using Pipeline.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, int|string> $tags
      */
     private function executeUsingPipeline(array $values, int $seconds, array $tags): bool
     {

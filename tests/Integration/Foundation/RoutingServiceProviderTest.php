@@ -9,6 +9,9 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function gzdecode;
+use function http_build_query;
+
 class RoutingServiceProviderTest extends TestCase
 {
     public function testItIncludesMergedDataInServerRequestInterfaceInstancesUsingGetRequests(): void

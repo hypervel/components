@@ -21,6 +21,12 @@ use Hypervel\Validation\ValidationException;
 use InvalidArgumentException;
 use Throwable;
 
+use function count;
+use function is_array;
+use function is_int;
+use function is_string;
+use function str_contains;
+
 trait InteractsWithResponses
 {
     /**

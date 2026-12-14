@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
+use function get_defined_vars;
+use function ob_get_clean;
+use function ob_start;
+
 class BladeAwareTest extends AbstractBladeTestCase
 {
     public function testAwareIsCompiled(): void

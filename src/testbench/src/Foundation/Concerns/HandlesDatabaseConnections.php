@@ -12,6 +12,11 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\Foundation\Env;
 use InvalidArgumentException;
 
+use function ctype_digit;
+use function is_null;
+use function is_string;
+use function var_export;
+
 trait HandlesDatabaseConnections
 {
     /**
@@ -30,8 +35,8 @@ trait HandlesDatabaseConnections
             'port' => ['env' => 'PORT'],
             'database' => ['env' => ['DB', 'DATABASE']],
             'username' => ['env' => ['USER', 'USERNAME']],
-            'password' => ['env' => 'PASSWORD', 'rules' => static fn ($value): bool => \is_null($value) || \is_string($value)],
-            'collation' => ['env' => 'COLLATION', 'rules' => static fn ($value): bool => \is_null($value) || \is_string($value)],
+            'password' => ['env' => 'PASSWORD', 'rules' => static fn ($value): bool => is_null($value) || is_string($value)],
+            'collation' => ['env' => 'COLLATION', 'rules' => static fn ($value): bool => is_null($value) || is_string($value)],
         ];
 
         $config->set(
@@ -54,7 +59,7 @@ trait HandlesDatabaseConnections
 
                         // Environment adapters return strings. Accept only exact decimal digits so a
                         // malformed override cannot silently fall back to DB_PORT and select another server.
-                        if (! \is_string($port)
+                        if (! is_string($port)
                             || ! ctype_digit($port)
                             || (int) $port < 1
                             || (int) $port > 65535
@@ -74,7 +79,7 @@ trait HandlesDatabaseConnections
                         // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (builds database configuration from the environment, as a config file does)
                         ->transform(static fn (string $value): mixed => Env::get("{$keyword}_{$value}"))
                         ->first(
-                            $options['rules'] ?? static fn ($value): bool => ! empty($value) && \is_string($value)
+                            $options['rules'] ?? static fn ($value): bool => ! empty($value) && is_string($value)
                         ) ?? $config->get($name); // @phpstan-ignore hypervel.untypedConfigRead (An absent environment override preserves the original field type.)
 
                     return [$name => $configuration];

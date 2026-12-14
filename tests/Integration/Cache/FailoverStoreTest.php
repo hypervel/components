@@ -25,6 +25,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function array_filter;
+use function array_keys;
+use function array_merge;
+
 #[WithConfig('cache.default', 'failover')]
 #[WithConfig('cache.stores.array.serialize', false)]
 class FailoverStoreTest extends TestCase

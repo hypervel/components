@@ -29,6 +29,7 @@ interface Mailable
     /**
      * Set the recipients of the message.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function cc(array|object|string $address, ?string $name = null): static;
@@ -36,6 +37,7 @@ interface Mailable
     /**
      * Set the recipients of the message.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function bcc(array|object|string $address, ?string $name = null): static;
@@ -43,6 +45,7 @@ interface Mailable
     /**
      * Set the recipients of the message.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function to(array|object|string $address, ?string $name = null): static;

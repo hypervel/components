@@ -9,6 +9,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_encode;
+use function substr;
+
 class PaginatorTest extends TestCase
 {
     public function testSimplePaginatorReturnsRelevantContextInformation(): void
@@ -206,6 +209,17 @@ class PaginatorTest extends TestCase
         ], $range);
     }
 
+    public function testUrlRangePreservesPageKeyPositionAndClampsDescendingPages(): void
+    {
+        $paginator = new Paginator([], 1, 1, ['query' => ['page' => null, 'sort' => 'name']]);
+
+        $this->assertSame([
+            2 => '/?page=2&sort=name',
+            1 => '/?page=1&sort=name',
+            0 => '/?page=1&sort=name',
+        ], $paginator->getUrlRange(2, 0));
+    }
+
     public function testHasMorePagesWhen(): void
     {
         $p = new Paginator(['item1', 'item2'], 2, 1);
@@ -252,6 +266,14 @@ class PaginatorTest extends TestCase
             '/?2=two&5=4.25&enabled=1&filters%5Bstatus%5D=active&page=2',
             $paginator->url(2),
         );
+    }
+
+    public function testNumericPageNameIsExcludedFromAppendsAndZeroFragmentIsKept(): void
+    {
+        $paginator = (new Paginator([], 1))->setPageName('7');
+        $paginator->appends(['7' => 'stale', '07' => 'other'])->fragment('0');
+
+        $this->assertSame('/?07=other&7=2#0', $paginator->url(2));
     }
 
     public function testExplicitZeroPageDoesNotConsultTheResolver(): void

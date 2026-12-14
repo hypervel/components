@@ -42,7 +42,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_sum;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function usleep;
 
 #[WithConfig('ssh.max_pooled_sessions', 1)]
 #[WithConfig('ssh.governance.per_target_concurrency', 0)]

@@ -15,6 +15,12 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
 
+use function base64_encode;
+use function basename;
+use function file_put_contents;
+use function restore_error_handler;
+use function set_error_handler;
+
 class FileToArrayTest extends TestCase
 {
     protected string $directory;

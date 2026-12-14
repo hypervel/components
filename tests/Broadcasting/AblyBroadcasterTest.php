@@ -21,6 +21,10 @@ use JMac\Testing\Matching\Argument;
 use JsonException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function class_exists;
+use function json_encode;
+use function sprintf;
+
 class AblyBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

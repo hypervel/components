@@ -11,6 +11,44 @@ use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use JsonException;
 use stdClass;
 
+use function abs;
+use function array_find;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_reverse;
+use function ceil;
+use function count;
+use function floor;
+use function get_debug_type;
+use function implode;
+use function intdiv;
+use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function mb_check_encoding;
+use function mb_str_split;
+use function mb_strlen;
+use function min;
+use function preg_match;
+use function property_exists;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strcmp;
+use function strlen;
+use function strrev;
+use function usort;
+
 /**
  * The work budget, value rules and functions of one search.
  *

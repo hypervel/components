@@ -37,6 +37,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
+use function array_map;
+use function bin2hex;
+use function implode;
+use function random_bytes;
+
 #[RequiresDatabase('pgsql')]
 class RlsManagerTest extends TestCase
 {

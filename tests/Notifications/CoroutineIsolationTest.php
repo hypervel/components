@@ -18,6 +18,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

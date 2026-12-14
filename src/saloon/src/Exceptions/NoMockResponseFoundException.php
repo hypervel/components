@@ -6,6 +6,8 @@ namespace Hypervel\Saloon\Exceptions;
 
 use Hypervel\Saloon\Http\PendingRequest;
 
+use function sprintf;
+
 class NoMockResponseFoundException extends SaloonException
 {
     /**

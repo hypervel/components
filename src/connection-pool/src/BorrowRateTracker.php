@@ -6,6 +6,11 @@ namespace Hypervel\ConnectionPool;
 
 use Hypervel\Contracts\ConnectionPool\UsageTracker;
 
+use function count;
+use function hrtime;
+use function intdiv;
+use function max;
+
 /**
  * Track recent borrowing activity to shrink pools during periods of low usage.
  */

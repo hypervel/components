@@ -14,6 +14,15 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
 
+use function array_flip;
+use function array_values;
+use function call_user_func;
+use function count;
+use function get_class;
+use function in_array;
+use function is_scalar;
+use function json_encode;
+
 /**
  * In-memory search engine using database queries and Collection filtering.
  *

@@ -21,6 +21,8 @@ interface QueueingDispatcher extends Dispatcher
 
     /**
      * Dispatch an iterable of jobs in bulk.
+     *
+     * @param iterable<object> $jobs
      */
     public function bulk(iterable $jobs): void;
 

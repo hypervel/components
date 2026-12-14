@@ -26,6 +26,12 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use LogicException;
 
+use function is_array;
+use function serialize;
+use function sprintf;
+use function strlen;
+use function unserialize;
+
 class ModelSerializationTest extends TestCase
 {
     use RefreshDatabase;
@@ -815,14 +821,11 @@ class ModelSerializationTypedCustomCollectionTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestCustomUserCollection $collection;
-
     /**
      * Create a fixture containing a custom collection.
      */
-    public function __construct(ModelSerializationTestCustomUserCollection $collection)
+    public function __construct(public ModelSerializationTestCustomUserCollection $collection)
     {
-        $this->collection = $collection;
     }
 }
 
@@ -990,14 +993,11 @@ class ModelSerializationTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser|User $user;
-
     /**
      * Create a fixture containing a user.
      */
-    public function __construct(ModelSerializationTestUser|User $user)
+    public function __construct(public ModelSerializationTestUser|User $user)
     {
-        $this->user = $user;
     }
 }
 
@@ -1005,22 +1005,16 @@ class TypedPropertyTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser $user;
-
     public ModelSerializationTestUser $uninitializedUser;
-
-    protected int $id;
-
-    private array $names;
 
     /**
      * Create a fixture with typed properties of different visibilities.
      */
-    public function __construct(ModelSerializationTestUser $user, int $id, array $names)
-    {
-        $this->user = $user;
-        $this->id = $id;
-        $this->names = $names;
+    public function __construct(
+        public ModelSerializationTestUser $user,
+        protected int $id,
+        private array $names,
+    ) {
     }
 
     /**
@@ -1044,14 +1038,11 @@ class TypedPropertyCollectionTestClass
 {
     use SerializesModels;
 
-    public Collection $users;
-
     /**
      * Create a fixture containing a typed model collection.
      */
-    public function __construct(Collection $users)
+    public function __construct(public Collection $users)
     {
-        $this->users = $users;
     }
 }
 
@@ -1059,20 +1050,14 @@ class ModelSerializationAccessibleTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser $user;
-
-    protected ModelSerializationTestUser $user2;
-
-    private ModelSerializationTestUser $user3;
-
     /**
      * Create a fixture with public, protected and private model properties.
      */
-    public function __construct(ModelSerializationTestUser $user, ModelSerializationTestUser $user2, ModelSerializationTestUser $user3)
-    {
-        $this->user = $user;
-        $this->user2 = $user2;
-        $this->user3 = $user3;
+    public function __construct(
+        public ModelSerializationTestUser $user,
+        protected ModelSerializationTestUser $user2,
+        private ModelSerializationTestUser $user3,
+    ) {
     }
 }
 
@@ -1166,14 +1151,11 @@ class ModelRelationSerializationTestClass
 {
     use SerializesModels;
 
-    public Order|ModelSerializationTestCustomOrder $order;
-
     /**
      * Create a fixture containing an order.
      */
-    public function __construct(Order|ModelSerializationTestCustomOrder $order)
+    public function __construct(public Order|ModelSerializationTestCustomOrder $order)
     {
-        $this->order = $order;
     }
 }
 
@@ -1181,14 +1163,11 @@ class CollectionSerializationTestClass
 {
     use SerializesModels;
 
-    public Collection $users;
-
     /**
      * Create a fixture containing users.
      */
-    public function __construct(Collection $users)
+    public function __construct(public Collection $users)
     {
-        $this->users = $users;
     }
 }
 
@@ -1196,14 +1175,11 @@ class CollectionRelationSerializationTestClass
 {
     use SerializesModels;
 
-    public Collection $orders;
-
     /**
      * Create a fixture containing orders.
      */
-    public function __construct(Collection $orders)
+    public function __construct(public Collection $orders)
     {
-        $this->orders = $orders;
     }
 }
 

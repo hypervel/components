@@ -7,6 +7,9 @@ namespace Hypervel\Queue;
 use Closure;
 use Throwable;
 
+use function array_fill_keys;
+use function array_keys;
+
 /**
  * An unmarked offset is definitely unsent and can be withdrawn. Mark uncertain
  * sends before calling the transport so a lost reply cannot finish the batch early.
@@ -15,8 +18,10 @@ use Throwable;
  */
 class BatchEnqueueAttempt
 {
+    /** @var array<int, true> */
     private array $accepted = [];
 
+    /** @var array<int, true> */
     private array $unknown = [];
 
     /**
@@ -32,6 +37,8 @@ class BatchEnqueueAttempt
 
     /**
      * Keep the weight of sends that may have reached the transport.
+     *
+     * @param array<int, int|string> $offsets
      */
     public function attempting(array $offsets): void
     {
@@ -40,6 +47,8 @@ class BatchEnqueueAttempt
 
     /**
      * Record a confirmed write before running any post-send listeners.
+     *
+     * @param array<int, int|string> $offsets
      */
     public function accepted(array $offsets): void
     {
@@ -49,6 +58,8 @@ class BatchEnqueueAttempt
 
     /**
      * Clear uncertainty when the transport confirms rejection.
+     *
+     * @param array<int, int|string> $offsets
      */
     public function rejected(array $offsets): void
     {
@@ -59,6 +70,8 @@ class BatchEnqueueAttempt
 
     /**
      * Withdraw only jobs this deferred operation definitely did not publish.
+     *
+     * @param array<int, mixed> $jobs
      */
     public function releaseRejected(Throwable $failure, array $jobs): void
     {
@@ -70,6 +83,8 @@ class BatchEnqueueAttempt
 
     /**
      * Classify the original offsets after a failure.
+     *
+     * @param array<int, mixed> $jobs
      */
     public function failed(Throwable $failure, array $jobs): BatchEnqueueResult
     {

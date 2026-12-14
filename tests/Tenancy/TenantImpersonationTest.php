@@ -56,6 +56,16 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function basename;
+use function bin2hex;
+use function compact;
+use function dirname;
+use function hash;
+use function in_array;
+use function is_string;
+use function parse_url;
+use function random_bytes;
+
 class TenantImpersonationTest extends TestCase
 {
     use RefreshDatabase;
@@ -594,7 +604,7 @@ class TenantImpersonationTest extends TestCase
             $this->assertSame($row->id, $request->session()->get('_tenancy.impersonation.v1.token_id'));
             throw $failure;
         });
-        $guard->expects('logout');
+        $guard->expects('logoutCurrentDevice');
         $users = Double::for(UserProvider::class)->strict();
         $users->expects('retrieveById')->with($user->id)->returns($user);
         $guards = Double::for(StatefulGuardResolver::class)->strict();

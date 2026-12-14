@@ -22,6 +22,11 @@ use Pdp\PublicSuffixList;
 use Pdp\TopLevelDomainList;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+use function array_values;
+use function dirname;
+use function str_contains;
+
 class DomainParserServiceProviderTest extends TestCase
 {
     /**

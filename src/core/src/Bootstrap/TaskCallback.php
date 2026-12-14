@@ -15,6 +15,8 @@ use Swoole\Server;
 use Swoole\Server\Task;
 use Throwable;
 
+use function array_key_exists;
+
 class TaskCallback
 {
     protected bool $taskUsesObject;

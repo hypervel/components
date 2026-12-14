@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Permission;
 
 use Closure;
-use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Access\Gate;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -45,7 +45,32 @@ use LogicException;
 use WeakMap;
 use WeakReference;
 
+use function array_all;
+use function array_any;
+use function array_diff_key;
+use function array_flip;
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_shift;
+use function array_values;
+use function class_exists;
+use function count;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function strspn;
+use function trim;
+use function uasort;
 
 class PermissionRegistrar
 {
@@ -116,7 +141,7 @@ class PermissionRegistrar
 
     protected string $modelCacheTokenKey;
 
-    protected CacheManager $cacheManager;
+    protected CacheFactory $cacheManager;
 
     protected ?string $cacheStoreName = null;
 

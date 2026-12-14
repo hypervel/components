@@ -17,6 +17,10 @@ use stdClass;
 use function Hypervel\Tests\Mcp\Fixtures\discoverResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
 use function Hypervel\Tests\Mcp\Fixtures\pingResponse;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function unserialize;
 
 class ClientTest extends TestCase
 {

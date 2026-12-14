@@ -19,4 +19,6 @@ Subclasses customizing `DatabaseBatchRepository` accounting should override the 
 
 `BatchRepository` resolves to a repository that reads each batch and routes it to the `DatabaseBatchRepository` or `RedisBatchRepository` binding for its results driver. Rebinding one of those classes customizes that driver's hydration, accounting and cleanup, including for batches returned by `Bus::findBatch()`. Lookups through `BatchRepository` do not call that class's `find()` or `get()`; to customize them, bind your repository to `BatchRepository` instead. That replacement owns hydration, accounting and pruning for every batch, so batches are no longer routed to the two driver bindings unless it does so itself.
 
+`PrunableBatchRepository` also requires `pruneUnfinished()` and `pruneCancelled()` so custom prunable batch repositories can participate in `queue:prune-batches --unfinished` and `--cancelled` without extending `DatabaseBatchRepository`. Extending `Hypervel\Bus\DatabaseBatchRepository` supplies them.
+
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Bus

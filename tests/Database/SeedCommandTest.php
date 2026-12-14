@@ -16,7 +16,9 @@ use Hypervel\Database\Seeder;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Events\NullDispatcher;
 use Hypervel\Foundation\Application;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\Assert;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -25,6 +27,9 @@ use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
+
+use function str_contains;
+use function substr_count;
 
 class SeedCommandTest extends TestCase
 {
@@ -116,6 +121,50 @@ class SeedCommandTest extends TestCase
             'qualified default name' => [['class' => 'Database\Seeders\DatabaseSeeder'], false],
             'explicit option' => [['--class' => RecordsRootSeeder::class], true],
             'explicit argument' => [['class' => RecordsRootSeeder::class], true],
+        ];
+    }
+
+    #[DataProvider('moduleSeederProvider')]
+    public function testSeedersAreResolvedInTheSelectedModule(array $arguments, string $class, bool $reportsProgress): void
+    {
+        $seeder = new RecordsRootSeeder;
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $app = new ApplicationDatabaseSeedStub([
+            ConnectionResolverInterface::class => $resolver,
+            ModuleRegistry::class => ModuleFixtures::registry(vendor: ['reports']),
+            $class => $seeder,
+        ]);
+
+        $command = new SeedCommand($resolver);
+        $command->setHypervel($app);
+        $output = new BufferedOutput;
+
+        $this->assertSame(0, $command->run(
+            new ArrayInput($arguments + ['--force' => true, '--database' => 'sqlite']),
+            $output,
+        ));
+
+        $this->assertSame([$seeder], RecordsRootSeeder::$instances);
+        $this->assertSame($reportsProgress, str_contains($output->fetch(), 'RUNNING'));
+    }
+
+    /**
+     * Provide module seeder requests, the class they resolve to and whether progress is reported for it.
+     */
+    public static function moduleSeederProvider(): array
+    {
+        $blog = 'Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Database\Seeders\\';
+
+        return [
+            'root seeder' => [['--module' => 'blog'], $blog . 'DatabaseSeeder', false],
+            'qualified root seeder' => [['--module' => 'blog', 'class' => $blog . 'DatabaseSeeder'], $blog . 'DatabaseSeeder', false],
+            'class without a namespace' => [['--module' => 'blog', '--class' => 'PostSeeder'], $blog . 'PostSeeder', true],
+            'class with a namespace' => [['--module' => 'blog', '--class' => RecordsRootSeeder::class], RecordsRootSeeder::class, true],
+            'vendor-installed module' => [
+                ['--module' => 'reports'],
+                'Hypervel\Tests\Foundation\Fixtures\Modules\Reports\Database\Seeders\DatabaseSeeder',
+                false,
+            ],
         ];
     }
 

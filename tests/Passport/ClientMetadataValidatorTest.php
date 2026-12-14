@@ -22,6 +22,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function str_repeat;
+use function strtoupper;
+
 class ClientMetadataValidatorTest extends TestCase
 {
     use VerifiesDoubles;

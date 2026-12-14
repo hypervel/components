@@ -9,6 +9,8 @@ use Hypervel\Di\Exceptions\InvalidDefinitionException;
 use Hypervel\Tests\Di\Fixtures\Aspect\TestAspect;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+
 class AspectCollectorTest extends TestCase
 {
     public function testHasAspectsReturnsFalseWhenEmpty(): void

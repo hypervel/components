@@ -11,6 +11,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function count;
+use function pack;
+use function stream_get_contents;
+use function unpack;
+
 class BinaryCursorTest extends PostgresTestCase
 {
     /**

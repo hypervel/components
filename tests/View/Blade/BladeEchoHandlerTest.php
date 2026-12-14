@@ -11,6 +11,11 @@ use Hypervel\Support\Fluent;
 use Hypervel\Support\Stringable;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function implode;
+use function ob_end_clean;
+use function ob_get_contents;
+use function ob_start;
+
 class BladeEchoHandlerTest extends AbstractBladeTestCase
 {
     protected function setUp(): void

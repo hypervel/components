@@ -27,6 +27,10 @@ use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionProperty;
 
+use function array_map;
+use function sprintf;
+use function touch;
+
 /**
  * Unlike upstream, the facts belong to the connection each migration runs on, the routed default
  * connection here (SQLite), and columns are described by the types that connection fetches.

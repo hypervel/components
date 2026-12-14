@@ -18,6 +18,8 @@ use Webauthn\PublicKeyCredentialParameters;
 use Webauthn\PublicKeyCredentialRpEntity;
 use Webauthn\PublicKeyCredentialUserEntity;
 
+use function random_bytes;
+
 class GenerateRegistrationOptions
 {
     /**

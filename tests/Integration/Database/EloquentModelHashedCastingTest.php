@@ -10,6 +10,9 @@ use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 
+use function password_get_info;
+use function password_verify;
+
 class EloquentModelHashedCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

@@ -7,6 +7,8 @@ namespace Hypervel\Testbench\Foundation\Console;
 use Hypervel\Foundation\Console\Kernel as ConsoleKernel;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function get_class;
+
 /**
  * Base testbench console kernel with empty bootstrappers.
  *

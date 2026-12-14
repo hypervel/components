@@ -7,6 +7,17 @@ namespace Hypervel\Prompts;
 use Closure;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function count;
+use function in_array;
+
 class MultiSelectPrompt extends Prompt
 {
     use Concerns\HasInfo;

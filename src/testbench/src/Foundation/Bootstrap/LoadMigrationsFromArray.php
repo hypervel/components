@@ -15,10 +15,14 @@ use Hypervel\Support\Env;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function class_exists;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\transform_relative_path;
 use function Hypervel\Testbench\workbench;
+use function is_bool;
+use function is_dir;
+use function is_string;
 
 /**
  * @internal

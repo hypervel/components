@@ -8,6 +8,13 @@ use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
 
+use function ceil;
+use function count;
+use function explode;
+use function log1p;
+use function max;
+use function min;
+
 class AutoScaler
 {
     /**
@@ -53,14 +60,17 @@ class AutoScaler
 
     /**
      * Get the times in milliseconds needed to clear the queues.
+     *
+     * @param Collection<array-key, ProcessPool> $pools
+     * @return Collection<array-key, array{size: int, time: float|int}>
      */
     protected function timeToClearPerQueue(Supervisor $supervisor, Collection $pools): Collection
     {
         return $pools->mapWithKeys(function ($pool, $queue) use ($supervisor) {
             // Numeric queue names become integer collection keys.
-            $queues = collect(explode(',', (string) $queue))->map(function ($_queue) use ($supervisor) { // @phpstan-ignore argument.unresolvableType (the callback's size comes from readyNow(), which the Queue contract omits)
-                // @phpstan-ignore method.notFound (RedisQueue has readyNow method)
-                $size = $this->queue->connection($supervisor->options->connection)->readyNow($_queue);
+            $queues = collect(explode(',', (string) $queue))->map(function ($_queue) use ($supervisor) {
+                // The Queue contract's pendingSize() returns readyNow()'s count and also works for pooled connections.
+                $size = $this->queue->connection($supervisor->options->connection)->pendingSize($_queue);
 
                 return [
                     'size' => $size,
@@ -78,6 +88,7 @@ class AutoScaler
     /**
      * Get the number of workers needed per queue for proper balance.
      *
+     * @param Collection<array-key, array{size: int, time: float|int}> $queues
      * @return Collection<array-key, float|int>
      */
     protected function numberOfWorkersPerQueue(Supervisor $supervisor, Collection $queues): Collection

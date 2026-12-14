@@ -15,6 +15,9 @@ use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Assert;
 
+use function array_map;
+use function is_object;
+
 /**
  * Fluent validation assertions for one data class.
  */

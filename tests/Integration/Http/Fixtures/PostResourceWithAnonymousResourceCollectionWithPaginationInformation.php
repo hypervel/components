@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Http\Fixtures;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 
+use function property_exists;
+
 class PostResourceWithAnonymousResourceCollectionWithPaginationInformation extends JsonResource
 {
     public function toArray(Request $request): array

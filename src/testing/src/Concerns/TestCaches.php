@@ -7,6 +7,8 @@ namespace Hypervel\Testing\Concerns;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\ParallelTesting;
 
+use function str_ends_with;
+
 trait TestCaches
 {
     /**

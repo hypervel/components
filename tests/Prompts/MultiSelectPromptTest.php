@@ -10,7 +10,10 @@ use Hypervel\Prompts\MultiSelectPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function count;
 use function Hypervel\Prompts\multiselect;
+use function in_array;
 
 class MultiSelectPromptTest extends TestCase
 {

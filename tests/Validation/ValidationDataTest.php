@@ -8,6 +8,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Validation\ValidationData;
 use ReflectionProperty;
 
+use function array_map;
+
 class ValidationDataTest extends TestCase
 {
     /**
@@ -100,6 +102,17 @@ class ValidationDataTest extends TestCase
             'items.' => ['name' => 'Taylor'],
         ], ValidationData::initializeAndGatherData('items.*', [
             'items' => ['' => ['name' => 'Taylor']],
+        ]));
+    }
+
+    public function testInitializeAndGatherDataPreservesRootNumericKeys(): void
+    {
+        $this->assertSame([
+            2 => 'a',
+            5 => 'b',
+        ], ValidationData::initializeAndGatherData('*', [
+            2 => 'a',
+            5 => 'b',
         ]));
     }
 

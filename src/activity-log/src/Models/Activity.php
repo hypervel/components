@@ -20,6 +20,8 @@ use Hypervel\Database\Eloquent\SoftDeletingScope;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function is_array;
+
 /**
  * @property int $id
  * @property null|string $log_name

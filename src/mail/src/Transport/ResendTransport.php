@@ -17,6 +17,13 @@ use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
 use Throwable;
 
+use function array_filter;
+use function array_merge;
+use function in_array;
+use function is_int;
+use function sprintf;
+use function str_replace;
+
 /*
 MIT License
 
@@ -139,6 +146,8 @@ class ResendTransport extends AbstractTransport
 
     /**
      * Get the recipients without CC or BCC.
+     *
+     * @return array<int, Address>
      */
     protected function getRecipients(Email $email, Envelope $envelope): array
     {

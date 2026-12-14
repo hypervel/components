@@ -10,12 +10,13 @@ use Hypervel\Contracts\ObjectPool\Factory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Filesystem\Concerns\InteractsWithPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Lease;
 use Hypervel\ObjectPool\PoolDefinition;
 use RuntimeException;
 use Throwable;
 
-class ClientPooledFilesystem implements Cloud, InvalidatesPool
+class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesPool
 {
     use InteractsWithPooledFilesystem;
 
@@ -24,6 +25,7 @@ class ClientPooledFilesystem implements Cloud, InvalidatesPool
      *
      * @param Closure(): object $clientFactory
      * @param Closure(object): FilesystemAdapter $stackFactory
+     * @param array<string, mixed> $config
      * @param ?Closure(object): void $releaseCallback
      */
     public function __construct(
@@ -34,6 +36,14 @@ class ClientPooledFilesystem implements Cloud, InvalidatesPool
         protected array $config,
         protected ?Closure $releaseCallback = null,
     ) {
+    }
+
+    /**
+     * Determine if the filesystem is backed by a Flysystem driver.
+     */
+    public function supportsFlysystem(): bool
+    {
+        return true;
     }
 
     /**
@@ -62,6 +72,8 @@ class ClientPooledFilesystem implements Cloud, InvalidatesPool
 
     /**
      * Invoke a synchronous method against a per-operation stack.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function invoke(string $method, array $parameters): mixed
     {

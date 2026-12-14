@@ -10,6 +10,8 @@ use Hypervel\Tenancy\Models\ImpersonationToken;
 use Hypervel\Tenancy\Models\SessionHandoffToken;
 use Hypervel\Tenancy\Models\Tenant;
 
+use function hash;
+
 class TenantTokenPruningTest extends TestCase
 {
     use DatabaseTruncation;

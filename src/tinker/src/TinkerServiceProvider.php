@@ -7,6 +7,8 @@ namespace Hypervel\Tinker;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tinker\Console\TinkerCommand;
 
+use function dirname;
+
 class TinkerServiceProvider extends ServiceProvider
 {
     /**

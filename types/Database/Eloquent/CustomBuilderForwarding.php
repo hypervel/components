@@ -13,6 +13,7 @@ use Hypervel\Support\Collection;
 use stdClass;
 
 use function PHPStan\Testing\assertType;
+use function strlen;
 
 /**
  * Preserve custom signatures, model rows, and the receiver through forwarding.

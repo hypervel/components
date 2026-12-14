@@ -16,6 +16,9 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use ValueError;
 
+use function print_r;
+use function var_export;
+
 class CommandBuilderTest extends TestCase
 {
     /**

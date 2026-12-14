@@ -46,6 +46,23 @@ use Swoole\Coroutine\Channel;
 use Throwable;
 use WeakReference;
 
+use function array_fill;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function ceil;
+use function count;
+use function hash;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function max;
+use function sort;
+use function str_contains;
+use function usleep;
+use function usort;
+
 class PaginatorTest extends TestCase
 {
     use VerifiesDoubles;

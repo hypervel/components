@@ -7,6 +7,8 @@ namespace Hypervel\Hashing;
 use RuntimeException;
 use SensitiveParameter;
 
+use function password_verify;
+
 class Argon2IdHasher extends ArgonHasher
 {
     /**

@@ -20,6 +20,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use SensitiveParameter;
 
+use function hash;
+
 class JwtGuardSubjectLockTest extends TestCase
 {
     use VerifiesDoubles;

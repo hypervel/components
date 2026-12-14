@@ -45,6 +45,14 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function http_build_query;
+use function implode;
+use function parse_str;
+use function parse_url;
+use function str_split;
+use function strtolower;
+use function substr_count;
+
 class PassportOAuthFlowTest extends PassportTestCase
 {
     /**

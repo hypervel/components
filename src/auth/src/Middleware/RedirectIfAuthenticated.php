@@ -11,6 +11,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
+use function call_user_func;
+use function implode;
+
 class RedirectIfAuthenticated
 {
     /**

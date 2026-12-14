@@ -25,6 +25,15 @@ use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_map;
+use function class_exists;
+use function glob;
+use function json_decode;
+use function str_replace;
+use function strtolower;
+use function strtoupper;
+use function ucfirst;
+
 class SdkGeneratorTest extends TestCase
 {
     #[DataProvider('supportedDocuments')]

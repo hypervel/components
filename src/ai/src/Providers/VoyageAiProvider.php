@@ -19,6 +19,9 @@ use Hypervel\Ai\Providers\Concerns\Reranks;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 
+use function in_array;
+use function is_string;
+
 class VoyageAiProvider extends Provider implements EmbeddingProvider, RerankingProvider
 {
     use GeneratesEmbeddings;

@@ -40,6 +40,12 @@ use Psr\Http\Message\UriInterface;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_replace;
+use function is_string;
+use function strtolower;
+
 class HttpClientInstrumentation extends AbstractInstrumentation
 {
     use LogsMessagesTrait;

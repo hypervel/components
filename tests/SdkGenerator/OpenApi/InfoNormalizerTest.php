@@ -13,6 +13,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_array;
+
 class InfoNormalizerTest extends TestCase
 {
     public function testApiVersionAndUninterpretedMetadataRemainSeparateFromTheFeatureLine(): void

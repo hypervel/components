@@ -9,6 +9,8 @@ use Hypervel\Contracts\Support\Jsonable;
 use JsonException;
 use Stringable;
 
+use function json_encode;
+
 class NewAccessToken implements Stringable, Arrayable, Jsonable
 {
     /**

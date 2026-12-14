@@ -14,6 +14,20 @@ use JsonException;
 use JsonSerializable;
 use Stringable;
 
+use function array_first;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function count;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function json_encode;
+use function str_contains;
+use function str_replace;
+
 class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagContract, MessageProvider, Stringable, Transient
 {
     /**
@@ -31,7 +45,7 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
     /**
      * Create a new message bag instance.
      *
-     * @param array<array-key, array<string>|Arrayable|string> $messages
+     * @param array<array-key, array<array-key, string>|Arrayable<array<array-key, string>>|string> $messages
      */
     public function __construct(array $messages = [])
     {
@@ -44,8 +58,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get the keys present in the message bag.
-     *
-     * @return list<array-key>
      */
     public function keys(): array
     {
@@ -87,7 +99,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
     /**
      * Merge a new array of messages into the message bag.
      *
-     * @param array<array-key, array<string>|string>|MessageProvider $messages
      * @return $this
      */
     public function merge(MessageProvider|array $messages): static
@@ -114,8 +125,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Determine if messages exist for all of the given keys.
-     *
-     * @param null|array<string>|string $key
      */
     public function has(array|string|null $key = null): bool
     {
@@ -141,8 +150,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Determine if messages exist for any of the given keys.
-     *
-     * @param null|array<string>|string $keys
      */
     public function hasAny(array|string|null $keys = []): bool
     {
@@ -164,8 +171,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Determine if messages don't exist for all of the given keys.
-     *
-     * @param null|array<string>|string $key
      */
     public function missing(array|string|null $key = null): bool
     {
@@ -188,8 +193,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get all of the messages from the message bag for a given key.
-     *
-     * @return array<array-key, array<string>>|array<string>
      */
     public function get(string $key, ?string $format = null): array
     {
@@ -228,8 +231,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get all of the messages for every key in the message bag.
-     *
-     * @return array<string>
      */
     public function all(?string $format = null): array
     {
@@ -250,8 +251,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get all of the unique messages for every key in the message bag.
-     *
-     * @return array<string>
      */
     public function unique(?string $format = null): array
     {
@@ -301,8 +300,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get the raw messages in the message bag.
-     *
-     * @return array<array-key, array<string>>
      */
     public function messages(): array
     {
@@ -311,8 +308,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get the raw messages in the message bag.
-     *
-     * @return array<array-key, array<string>>
      */
     public function getMessages(): array
     {
@@ -387,8 +382,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Get the instance as an array.
-     *
-     * @return array<array-key, array<string>>
      */
     public function toArray(): array
     {
@@ -397,8 +390,6 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
 
     /**
      * Convert the object into something JSON serializable.
-     *
-     * @return array<array-key, array<string>>
      */
     public function jsonSerialize(): array
     {

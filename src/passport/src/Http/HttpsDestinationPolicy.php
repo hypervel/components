@@ -8,6 +8,8 @@ use Hypervel\Http\Client\Destinations\DisallowedDestinationException;
 use Hypervel\Http\Client\Destinations\PublicDestinationPolicy;
 use Hypervel\Http\Client\Destinations\ResolvedDestination;
 
+use function strncasecmp;
+
 class HttpsDestinationPolicy extends PublicDestinationPolicy
 {
     /**

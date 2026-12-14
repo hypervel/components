@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Schema\BlueprintMacroCall;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
 
+use function array_fill_keys;
+
 class TenancyBlueprintMacros implements BlueprintMacroExtension
 {
     /**

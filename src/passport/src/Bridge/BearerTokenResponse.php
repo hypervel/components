@@ -23,6 +23,12 @@ use LogicException;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 
+use function array_map;
+use function array_merge;
+use function implode;
+use function json_encode;
+use function time;
+
 class BearerTokenResponse extends LeagueBearerTokenResponse implements Transient
 {
     /**

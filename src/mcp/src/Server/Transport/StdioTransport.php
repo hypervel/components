@@ -8,6 +8,12 @@ use Closure;
 use Hypervel\Mcp\Server\Contracts\Transport;
 use RuntimeException;
 
+use function fgets;
+use function fwrite;
+use function is_callable;
+use function stream_set_blocking;
+use function strlen;
+
 class StdioTransport implements Transport
 {
     /**

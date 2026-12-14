@@ -11,6 +11,17 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\Yaml\BigInteger;
 use stdClass;
 
+use function array_map;
+use function array_slice;
+use function count;
+use function explode;
+use function in_array;
+use function preg_match;
+use function str_starts_with;
+use function strtr;
+use function substr;
+use function trim;
+
 class SpecPatch
 {
     /**

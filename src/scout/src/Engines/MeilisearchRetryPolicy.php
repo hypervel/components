@@ -11,6 +11,8 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
+use function in_array;
+
 /**
  * Retry policy for the Meilisearch HTTP client.
  *

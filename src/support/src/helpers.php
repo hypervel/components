@@ -24,6 +24,9 @@ use Hypervel\Support\Stringable as SupportStringable;
 if (! function_exists('append_config')) {
     /**
      * Assign high numeric IDs to a config item to force appending.
+     *
+     * @param array<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     function append_config(array $array): array
     {
@@ -85,7 +88,7 @@ if (! function_exists('class_basename')) {
      */
     function class_basename(object|string|int $class): string
     {
-        $class = is_object($class) ? get_class($class) : $class;
+        $class = is_object($class) ? $class::class : $class;
 
         return basename(str_replace('\\', '/', (string) $class));
     }
@@ -99,8 +102,27 @@ if (! function_exists('class_uses_recursive')) {
      */
     function class_uses_recursive(object|string $class): array
     {
+        // A class never changes its traits, so a worker works them out once per class.
+        static $resolved = [];
+
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
+        }
+
+        if (isset($resolved[$class])) {
+            return $resolved[$class];
+        }
+
+        $name = null;
+
+        // Another spelling of the name, or an alias, finds the result stored under the declared name.
+        // The class is loaded here, as class_parents() would load it below.
+        if (class_exists($class) || trait_exists($class)) {
+            $name = (new ReflectionClass($class))->name;
+
+            if (isset($resolved[$name])) {
+                return $resolved[$name];
+            }
         }
 
         $results = [];
@@ -109,7 +131,15 @@ if (! function_exists('class_uses_recursive')) {
             $results += trait_uses_recursive($class);
         }
 
-        return array_unique($results);
+        $results = array_unique($results);
+
+        // Stored under the declared name only, so the table is bounded by the loaded classes
+        // however a caller spells the name.
+        if ($name !== null) {
+            $resolved[$name] = $results;
+        }
+
+        return $results;
     }
 }
 
@@ -200,6 +230,12 @@ if (! function_exists('filled')) {
 if (! function_exists('fluent')) {
     /**
      * Create a Fluent object from the given value.
+     *
+     * @template TKey of array-key = array-key
+     * @template TValue = mixed
+     *
+     * @param null|array<TKey, TValue>|object $value
+     * @return Fluent<TKey, TValue>
      */
     function fluent(array|object|null $value = null): Fluent
     {
@@ -298,6 +334,8 @@ if (! function_exists('optional')) {
 if (! function_exists('preg_replace_array')) {
     /**
      * Replace a given pattern with each value in the array sequentially.
+     *
+     * @param array<array-key, null|scalar|Stringable> $replacements
      */
     function preg_replace_array(string $pattern, array $replacements, string $subject): string
     {
@@ -313,7 +351,7 @@ if (! function_exists('retry')) {
      *
      * @template TValue
      *
-     * @param array<int, float|int>|int $times
+     * @param int|list<float|int> $times
      * @param callable(int): TValue $callback
      * @param CarbonInterval|(Closure(int, Throwable): (CarbonInterval|float|int))|float|int $sleepMilliseconds
      * @param null|(callable(Throwable): bool) $when
@@ -379,6 +417,8 @@ if (! function_exists('str')) {
             return new class {
                 /**
                  * Dynamically pass method calls to the Str class.
+                 *
+                 * @param array<array-key, mixed> $parameters
                  */
                 public function __call(string $method, array $parameters): mixed
                 {

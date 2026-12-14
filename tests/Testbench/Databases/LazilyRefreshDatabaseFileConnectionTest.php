@@ -19,6 +19,8 @@ use Override;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
+use function touch;
+
 #[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', false)]

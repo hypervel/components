@@ -13,6 +13,9 @@ use Hypervel\Support\Stringable;
 use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function sprintf;
+use function trim;
+
 #[AsCommand(name: 'queue:clear')]
 class ClearCommand extends Command
 {

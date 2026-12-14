@@ -18,6 +18,8 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
+use function serialize;
+
 #[RequiresPhpExtension('redis')]
 // REMOVED: ThrottlesExceptionsWithRedis is replaced by ThrottlesExceptions::store('redis').
 class ThrottlesExceptionsRedisStoreTest extends TestCase

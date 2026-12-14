@@ -14,6 +14,13 @@ use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
+use function array_map;
+use function array_merge;
+use function array_values;
+use function end;
+use function in_array;
+use function is_array;
+
 trait BuildsTextRequests
 {
     /**

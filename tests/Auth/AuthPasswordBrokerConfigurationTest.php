@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 
+use function str_starts_with;
+
 class AuthPasswordBrokerConfigurationTest extends TestCase
 {
     public function testClearingOneBrokerKeepsUnexpiredTokensForBrokersSharingItsTable(): void

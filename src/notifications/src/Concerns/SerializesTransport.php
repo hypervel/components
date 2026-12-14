@@ -9,6 +9,8 @@ use Hypervel\Notifications\Support\TransportSnapshot;
 use Hypervel\Queue\SerializesModels;
 use Throwable;
 
+use function array_key_exists;
+
 trait SerializesTransport
 {
     use SerializesModels {
@@ -38,6 +40,8 @@ trait SerializesTransport
 
     /**
      * Restore notification transport objects and models.
+     *
+     * @param array<string, mixed> $values
      */
     public function __unserialize(array $values): void
     {

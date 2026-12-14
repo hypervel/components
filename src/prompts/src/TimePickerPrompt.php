@@ -9,6 +9,9 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
 
+use function date_parse;
+use function is_string;
+
 class TimePickerPrompt extends TimeBasedPrompt
 {
     use Concerns\InteractsWithTime;

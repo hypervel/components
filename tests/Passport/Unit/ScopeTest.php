@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Passport\Unit;
 use Hypervel\Passport\Scope;
 use Hypervel\Tests\TestCase;
 
+use function json_encode;
+
 class ScopeTest extends TestCase
 {
     public function testScopeCanBeConvertedToArray(): void

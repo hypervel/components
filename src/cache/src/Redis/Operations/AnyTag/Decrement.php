@@ -7,6 +7,11 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_diff;
+use function is_array;
+use function is_int;
+use function time;
+
 /**
  * Decrement the value of an item in the cache with tags support.
  *
@@ -49,6 +54,8 @@ class Decrement
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, int $value, array $tags): int|false
     {
@@ -126,6 +133,8 @@ class Decrement
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, int $value, array $tags): int|false
     {

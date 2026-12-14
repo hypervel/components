@@ -16,7 +16,9 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_key_exists;
 use function Hypervel\Support\days;
+use function json_decode;
 
 class StoreGatewayTest extends TestCase
 {

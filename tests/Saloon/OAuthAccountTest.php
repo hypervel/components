@@ -51,8 +51,15 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_fill;
+use function array_key_exists;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function serialize;
+use function usleep;
 
 class OAuthAccountTest extends TestCase
 {

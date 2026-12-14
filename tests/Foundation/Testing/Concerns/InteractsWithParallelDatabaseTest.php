@@ -19,6 +19,11 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function array_replace;
+use function getenv;
+use function putenv;
+
 class InteractsWithParallelDatabaseTest extends TestCase
 {
     use InteractsWithParallelDatabase;

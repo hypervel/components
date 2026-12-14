@@ -13,6 +13,8 @@ use Hypervel\Fortify\Fortify;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Validation\ValidationException;
 
+use function is_string;
+
 class ConfirmTwoFactorAuthentication
 {
     use DispatchesEvents;

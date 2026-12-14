@@ -7,6 +7,12 @@ namespace Hypervel\Notifications\Messages;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Notifications\Action;
 
+use function array_map;
+use function implode;
+use function is_array;
+use function preg_split;
+use function str_replace;
+
 class SimpleMessage
 {
     /**
@@ -31,11 +37,15 @@ class SimpleMessage
 
     /**
      * The "intro" lines of the notification.
+     *
+     * @var array<int, Htmlable|string>
      */
     public array $introLines = [];
 
     /**
      * The "outro" lines of the notification.
+     *
+     * @var array<int, Htmlable|string>
      */
     public array $outroLines = [];
 
@@ -153,6 +163,7 @@ class SimpleMessage
     /**
      * Add lines of text to the notification.
      *
+     * @param iterable<mixed, mixed> $lines
      * @return $this
      */
     public function lines(iterable $lines): static
@@ -167,6 +178,7 @@ class SimpleMessage
     /**
      * Add lines of text to the notification if the given condition is true.
      *
+     * @param iterable<mixed, mixed> $lines
      * @return $this
      */
     public function linesIf(bool $boolean, iterable $lines): static
@@ -198,6 +210,8 @@ class SimpleMessage
 
     /**
      * Format the given line of text.
+     *
+     * @param null|array<int, string>|Htmlable|string $line
      */
     protected function formatLine(array|Htmlable|string|null $line): Htmlable|string
     {
@@ -209,7 +223,7 @@ class SimpleMessage
             return implode(' ', array_map(trim(...), $line));
         }
 
-        return trim(implode(' ', array_map(trim(...), preg_split('/\r\n|\r|\n/', $line ?? ''))));
+        return \trim(implode(' ', array_map(trim(...), preg_split('/\r\n|\r|\n/', $line ?? ''))));
     }
 
     /**
@@ -239,6 +253,8 @@ class SimpleMessage
 
     /**
      * Get an array representation of the message.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {

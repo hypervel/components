@@ -20,9 +20,20 @@ use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
+use function getmypid;
+use function hrtime;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\refresh_router_lookups;
 use function Hypervel\Testbench\remote;
+use function implode;
+use function property_exists;
+use function serialize;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function var_export;
 
 trait HandlesRoutes
 {

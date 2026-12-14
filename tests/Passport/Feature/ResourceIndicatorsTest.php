@@ -23,6 +23,10 @@ use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+
 class ResourceIndicatorsTest extends PassportTestCase
 {
     use WithHypervelMigrations;

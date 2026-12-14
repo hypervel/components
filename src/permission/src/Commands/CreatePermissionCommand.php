@@ -8,6 +8,8 @@ use Hypervel\Console\Command;
 use Hypervel\Permission\PermissionRegistrar;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_string;
+
 #[AsCommand(name: 'permission:create-permission')]
 class CreatePermissionCommand extends Command
 {

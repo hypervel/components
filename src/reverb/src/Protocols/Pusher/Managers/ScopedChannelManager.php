@@ -38,8 +38,6 @@ class ScopedChannelManager implements ScopedChannelManagerContract
 
     /**
      * Get all the channels.
-     *
-     * @return array<string, Channel>
      */
     public function all(): array
     {
@@ -72,8 +70,6 @@ class ScopedChannelManager implements ScopedChannelManagerContract
 
     /**
      * Get all connections for the given channels.
-     *
-     * @return array<string, ChannelConnection>
      */
     public function connections(?string $channel = null): array
     {

@@ -9,6 +9,11 @@ use Hypervel\Http\Exceptions\PostTooLargeException;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function ini_get;
+use function is_numeric;
+use function strtoupper;
+use function substr;
+
 class ValidatePostSize
 {
     /**

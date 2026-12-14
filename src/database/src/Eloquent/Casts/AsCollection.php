@@ -14,26 +14,47 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Traversable;
 
+use function array_pad;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function iterator_to_array;
+use function json_last_error_msg;
+
 class AsCollection implements Castable
 {
     /**
      * Get the caster class to use when casting from / to this cast target.
      *
-     * @return CastsAttributes<Collection<array-key, mixed>, iterable>
+     * @return CastsAttributes<Collection<array-key, mixed>, iterable<array-key, mixed>>
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
             /**
-             * Create a new collection cast instance.
+             * @var array{0: string, 1: array{string, null|string}|string, ...<int, string>}
              */
-            public function __construct(protected array $arguments)
+            protected array $arguments;
+
+            /**
+             * Create a new collection cast instance.
+             *
+             * @param list<string> $arguments
+             */
+            public function __construct(array $arguments)
             {
-                $this->arguments = array_pad(array_values($this->arguments), 2, '');
+                $this->arguments = array_pad(array_values($arguments), 2, '');
             }
 
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|Collection<array-key, mixed>
              *
              * @throws InvalidArgumentException
              */
@@ -65,13 +86,20 @@ class AsCollection implements Castable
                     $this->arguments[1] = Str::parseCallback($this->arguments[1]);
                 }
 
-                return is_callable($this->arguments[1])
-                    ? $instance->map($this->arguments[1])
-                    : $instance->mapInto($this->arguments[1][0]);
+                if (is_callable($this->arguments[1])) {
+                    return $instance->map($this->arguments[1]);
+                }
+
+                /** @var class-string $mapInto */
+                $mapInto = $this->arguments[1][0];
+
+                return $instance->mapInto($mapInto);
             }
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return array<string, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {

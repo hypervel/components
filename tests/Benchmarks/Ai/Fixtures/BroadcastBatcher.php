@@ -10,7 +10,10 @@ use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Engine\Channel;
 use RuntimeException;
 
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function strlen;
 
 /**
  * Preserve the measured text-only candidate and its constituent-ID bookkeeping.

@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use Hypervel\Tenancy\TenancyManager;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function in_array;
+
 class RestrictToDomainRoles
 {
     /**

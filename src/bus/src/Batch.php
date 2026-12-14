@@ -30,6 +30,25 @@ use RuntimeException;
 use Throwable;
 use WeakMap;
 
+use function array_any;
+use function array_key_exists;
+use function array_shift;
+use function array_values;
+use function assert;
+use function count;
+use function function_exists;
+use function get_object_vars;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function round;
+use function serialize;
+use function unserialize;
+
+/**
+ * @phpstan-import-type BatchJobCounts from RedisBatchRepository
+ */
 class Batch implements Arrayable, JsonSerializable
 {
     /**
@@ -84,6 +103,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * The outstanding retry IDs, loaded when first read.
+     *
+     * @var array<int, string>
      */
     public array $failedJobIds {
         &get {
@@ -97,6 +118,9 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Create a new batch instance.
+     *
+     * @param null|array<int, string> $failedJobIds
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected QueueFactory $queue,
@@ -160,6 +184,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Fill the snapshot while retaining any values already written by the caller.
+     *
+     * @param BatchJobCounts $counts
      */
     private function fillJobCounts(array $counts): void
     {
@@ -208,7 +234,7 @@ class Batch implements Arrayable, JsonSerializable
     /**
      * Add additional jobs to the batch.
      *
-     * @param array|Enumerable|object $jobs
+     * @param array<array-key, mixed>|Enumerable<array-key, mixed>|object $jobs
      */
     public function add(array|object $jobs): ?Batch
     {
@@ -287,7 +313,7 @@ class Batch implements Arrayable, JsonSerializable
         $owner = $database?->getNameWithReadWriteType();
         $transactions = $database instanceof Connection ? $database->getTransactionManager() : null;
         if ($database !== null && ($transactions?->hasApplicableTransaction() ?? true)) {
-            $ownerHasTransaction = $database instanceof Connection ? $database->hasApplicableTransaction() : $database->transactionLevel() > 0;
+            $ownerHasTransaction = $database->hasApplicableTransaction();
             if ($queue instanceof EnqueuesBatchJobs) {
                 $queue->ensureBatchCanBeEnqueued($jobs, $owner ?? '', $ownerHasTransaction);
             } elseif ($ownerHasTransaction && array_any($jobs, static fn ($job) => ($job->afterCommit ?? null) === false)) {
@@ -296,7 +322,7 @@ class Batch implements Arrayable, JsonSerializable
         }
 
         $release = function (array $offsets) use ($weights, $database): void {
-            if ($offsets === [] || ! $this->repository instanceof DatabaseBatchRepository) {
+            if ($offsets === [] || $database === null || ! $this->repository instanceof DatabaseBatchRepository) {
                 return;
             }
             $count = count($offsets);
@@ -305,8 +331,7 @@ class Batch implements Arrayable, JsonSerializable
             }
             $counts = $this->repository->releaseJobs($this->id, $count);
             if ($counts !== null) {
-                $notify = fn () => $this->invokeCompletionCallbacks($counts);
-                $database instanceof Connection ? $database->afterCommitOrNow($notify) : $notify();
+                $database->afterCommitOrNow(fn () => $this->invokeCompletionCallbacks($counts));
             }
         };
 
@@ -367,6 +392,9 @@ class Batch implements Arrayable, JsonSerializable
      * Prepare chain occurrences before applying routing and outbox defaults.
      *
      * Enroll heads first so using a fresh head as another chain's tail preserves the caller's head.
+     *
+     * @param Collection<array-key, mixed> $jobs
+     * @return Collection<array-key, mixed>
      */
     protected function prepareChainOccurrences(Collection $jobs): Collection
     {
@@ -398,6 +426,9 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Prepare a chain that exists within the jobs being added.
+     *
+     * @param array<array-key, mixed> $chain
+     * @return Collection<array-key, mixed>
      */
     protected function prepareBatchedChain(array $chain): Collection
     {
@@ -824,6 +855,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Convert the batch to an array.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -844,6 +877,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the object.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

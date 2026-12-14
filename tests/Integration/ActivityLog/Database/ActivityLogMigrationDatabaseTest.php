@@ -11,6 +11,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\ActivityLog\Fixtures\InteractsWithActivityLogDatabases;
 
+use function dirname;
+use function ksort;
+
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ActivityLogMigrationDatabaseTest extends TestCase
 {
@@ -21,8 +24,7 @@ class ActivityLogMigrationDatabaseTest extends TestCase
         $connection = $this->app->make(DatabaseManager::class)->connection();
         $driver = $connection->getDriverName();
         [$jsonType, $morphType] = match ($driver) {
-            'mysql' => ['json', 'bigint'],
-            'mariadb' => ['longtext', 'bigint'],
+            'mysql', 'mariadb' => ['json', 'bigint'],
             'pgsql' => ['jsonb', 'int8'],
         };
 

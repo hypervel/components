@@ -7,6 +7,9 @@ namespace Hypervel\Container;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ContextualBindingBuilder as ContextualBindingBuilderContract;
 
+use function is_array;
+use function iterator_to_array;
+
 class ContextualBindingBuilder implements ContextualBindingBuilderContract
 {
     /**
@@ -16,6 +19,8 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
 
     /**
      * Create a new contextual binding builder.
+     *
+     * @param array<array-key, string>|string $concrete
      */
     public function __construct(
         protected Container $container,
@@ -56,7 +61,7 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveTagged(string $tag): static
     {
-        return $this->give(function ($container) use ($tag) {
+        return $this->give(static function (Container $container) use ($tag): array {
             $taggedServices = $container->tagged($tag);
 
             return is_array($taggedServices) ? $taggedServices : iterator_to_array($taggedServices);
@@ -70,6 +75,7 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveConfig(string $key, mixed $default = null): static
     {
-        return $this->give(fn ($container) => $container->make('config')->get($key, $default));
+        // @phpstan-ignore hypervel.untypedConfigRead (The injected configuration value can have any type.)
+        return $this->give(static fn (Container $container): mixed => $container->make('config')->get($key, $default));
     }
 }

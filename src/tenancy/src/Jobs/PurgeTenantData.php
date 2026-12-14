@@ -16,6 +16,10 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantPurgePlanChangedException;
 use Psr\Log\LoggerInterface;
 
+use function count;
+use function intdiv;
+use function min;
+
 #[MaxExceptions(5)]
 class PurgeTenantData implements NotTenantAware, ShouldQueue
 {

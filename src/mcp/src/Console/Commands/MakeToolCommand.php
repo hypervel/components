@@ -10,6 +10,9 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function file_exists;
+use function str_replace;
+
 #[AsCommand(
     name: 'make:mcp-tool',
     description: 'Create a new MCP tool class'

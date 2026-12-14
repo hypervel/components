@@ -6,6 +6,10 @@ namespace Hypervel\Sentry\Features\Storage;
 
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Filesystem\AwsS3V3Adapter;
+use League\Flysystem\FilesystemOperator;
+
+use function compact;
+use function func_get_args;
 
 class SentryS3V3Adapter extends AwsS3V3Adapter implements DecoratedFilesystem, InvalidatesPool
 {
@@ -28,6 +32,14 @@ class SentryS3V3Adapter extends AwsS3V3Adapter implements DecoratedFilesystem, I
         $this->defaultData = $defaultData;
         $this->recordSpans = $recordSpans;
         $this->recordBreadcrumbs = $recordBreadcrumbs;
+    }
+
+    /**
+     * Get a Flysystem operator that preserves traced native ranged reads.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        return parent::getOperator();
     }
 
     /**

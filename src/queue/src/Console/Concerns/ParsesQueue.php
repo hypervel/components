@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Console\Concerns;
 
+use function array_pad;
+use function explode;
+
 trait ParsesQueue
 {
     /**

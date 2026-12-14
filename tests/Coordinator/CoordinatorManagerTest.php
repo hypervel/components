@@ -10,6 +10,8 @@ use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coordinator\block;
 use function Hypervel\Coroutine\go;
+use function uniqid;
+use function usleep;
 
 class CoordinatorManagerTest extends TestCase
 {

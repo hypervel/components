@@ -11,6 +11,8 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function is_string;
+
 trait InteractsWithFakeFiles
 {
     /**

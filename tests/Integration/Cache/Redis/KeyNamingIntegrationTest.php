@@ -12,6 +12,11 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Cache;
 use Redis;
 
+use function reset;
+use function str_contains;
+use function str_ends_with;
+use function time;
+
 /**
  * Integration tests for key naming conventions.
  *

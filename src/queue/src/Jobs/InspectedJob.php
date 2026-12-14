@@ -8,12 +8,19 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Support\CarbonImmutable;
 use JsonException;
 
+use function array_key_exists;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+
 class InspectedJob
 {
     /**
      * Create a new inspected job instance.
      *
      * @param null|string $name the display name of the job
+     * @param array<string, mixed> $payload
      */
     public function __construct(
         public readonly ?string $uuid,

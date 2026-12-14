@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Yaml\BigInteger;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class ExtensionMergerTest extends TestCase
 {
     public function testMergesEqualAndOneSidedValuesWithoutMutatingSources(): void

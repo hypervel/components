@@ -6,6 +6,7 @@ namespace Hypervel\PHPStan\Collectors;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\ContextualAttribute;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\PHPStan\Rules\Coroutine\WorkerStateHelper;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteRegistrar;
@@ -52,7 +53,7 @@ class WorkerStateCallCollector implements Collector
     /**
      * The route registration methods whose action parameter takes a route closure.
      */
-    private const array ROUTE_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'any', 'match', 'fallback', 'addroute'];
+    private const array ROUTE_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'query', 'any', 'match', 'fallback', 'addroute'];
 
     /**
      * Create a new collector instance.
@@ -160,7 +161,7 @@ class WorkerStateCallCollector implements Collector
         $method = $type === null ? null : $scope->getMethodReflection($type, $call->name->name);
         $class = $method?->getDeclaringClass();
 
-        if ($class === null || ! $class->is(Router::class) && ! $class->is(RouteRegistrar::class) && ! $class->is(Route::class)) {
+        if ($class === null || ! $class->is(Router::class) && ! $class->is(Registrar::class) && ! $class->is(RouteRegistrar::class) && ! $class->is(Route::class)) {
             return null;
         }
 

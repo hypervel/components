@@ -92,6 +92,8 @@ class Manager
 
     /**
      * Push an array of jobs onto the queue.
+     *
+     * @param array<array-key, object|string> $jobs
      */
     public static function bulk(array $jobs, mixed $data = '', UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): mixed
     {
@@ -116,6 +118,8 @@ class Manager
 
     /**
      * Register a connection with the manager.
+     *
+     * @param array<string, mixed> $config
      */
     public function addConnection(array $config, string $name = 'default'): void
     {
@@ -132,6 +136,8 @@ class Manager
 
     /**
      * Pass dynamic instance methods to the manager.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {
@@ -140,6 +146,8 @@ class Manager
 
     /**
      * Dynamically pass methods to the default connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {

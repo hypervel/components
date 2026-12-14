@@ -15,4 +15,6 @@ Scheduled tasks do not support `user()`. Run the scheduler as the required OS us
 
 `schedule:list --timezone` converts next-due timestamps but leaves cron expressions in their evaluation timezone because a single converted expression cannot stay correct across daylight-saving changes and month boundaries. See the [timezone documentation](https://hypervel.org/docs/scheduling#timezones).
 
+`GeneratorCommand` adds a `--module` (`-M`) option to every generator to write files under a local [module](https://hypervel.org/docs/modules), and forwards it to nested generator calls through `runCommand()`. Custom generators must not define a conflicting `module` option or `-M` shortcut.
+
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Console

@@ -13,6 +13,15 @@ use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function implode;
+use function is_array;
+use function sprintf;
+
 class MultipartBodyRepository implements BodyRepository, MergeableBody
 {
     use Conditionable;

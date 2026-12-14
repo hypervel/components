@@ -33,6 +33,9 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_unshift;
+use function json_encode;
+
 class PassportRegistrationTest extends PassportTestCase
 {
     /**

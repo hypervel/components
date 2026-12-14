@@ -11,6 +11,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_keys;
+
 class CacheSessionStoreTest extends TestCase
 {
     public function testItemsCanBeSetAndRetrieved(): void

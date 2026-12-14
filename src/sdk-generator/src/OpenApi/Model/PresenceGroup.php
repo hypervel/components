@@ -6,6 +6,9 @@ namespace Hypervel\SdkGenerator\OpenApi\Model;
 
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 
+use function array_intersect_key;
+use function array_slice;
+
 readonly class PresenceGroup
 {
     /**

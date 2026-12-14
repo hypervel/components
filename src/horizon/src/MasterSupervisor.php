@@ -22,6 +22,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function call_user_func;
+use function gethostname;
+use function getmypid;
+use function memory_get_usage;
+use function sleep;
+
 class MasterSupervisor implements Pausable, Restartable, Terminable
 {
     use ListensForSignals;

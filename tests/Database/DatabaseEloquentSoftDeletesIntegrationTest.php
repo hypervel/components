@@ -20,6 +20,8 @@ use Hypervel\Pagination\Paginator;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 
+use function count;
+
 class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
 {
     protected function setUp(): void

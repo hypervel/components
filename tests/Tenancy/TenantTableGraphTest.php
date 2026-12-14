@@ -35,6 +35,15 @@ use PHPUnit\Framework\Attributes\Group;
 use stdClass;
 use UnitEnum;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_reverse;
+use function array_search;
+use function ksort;
+use function sort;
+use function str_starts_with;
+
 #[WithConfig('database.default', 'testing')]
 class TenantTableGraphTest extends TestCase
 {

@@ -34,6 +34,14 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_map;
+use function array_shift;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function hash;
+use function spl_object_id;
+use function strlen;
+
 enum EventTestTimezoneStringEnum: string
 {
     case NewYork = 'America/New_York';
@@ -150,6 +158,10 @@ class EventTest extends TestCase
         $event = new Event(new FakeEventMutex, 'php -i');
         $event->daysOfMonth([1, 10, 20, 30]);
         $this->assertSame('0 0 1,10,20,30 * *', $event->getExpression());
+
+        $event = new Event(new FakeEventMutex, 'php -i');
+        $event->daysOfMonth(days: [1, 15]);
+        $this->assertSame('0 0 1,15 * *', $event->getExpression());
     }
 
     public function testEventDoesNotRunWhenPausedByDefault(): void
@@ -231,6 +243,60 @@ class EventTest extends TestCase
 
         $this->assertFalse($event->skippedBecauseOverlapping);
         $this->assertSame(1, $event->executions);
+    }
+
+    public function testReusedEventClearsCurrentExitCodeWhenSkippedOrBeforeCallbackThrows(): void
+    {
+        $eventMutex = Double::for(EventMutex::class)->strict();
+        $throwBefore = false;
+        $event = new class($eventMutex, 'php -i') extends Event {
+            /** @var list<int> */
+            public array $codes = [1, 0];
+
+            /**
+             * Run the command process.
+             */
+            protected function execute(ContainerContract $container): int
+            {
+                return array_shift($this->codes) ?? 0;
+            }
+        };
+
+        $eventMutex->expects('create')->times(4)->with(Argument::same($event))->returns(true, false, true, true);
+        $eventMutex->expects('forget')->times(3)->with(Argument::same($event));
+        $event->withoutOverlapping();
+        $event->before(function () use (&$throwBefore): void {
+            if ($throwBefore) {
+                throw new RuntimeException('before callback failed');
+            }
+        });
+
+        $event->run($this->container);
+        $this->assertSame(1, $event->exitCode());
+        $this->assertSame(1, $event->exitCode);
+
+        $event->run($this->container);
+        $this->assertTrue($event->wasSkippedDueToOverlapping());
+        $this->assertNull($event->exitCode());
+        $this->assertSame(1, $event->exitCode);
+
+        $throwBefore = true;
+
+        try {
+            $event->run($this->container);
+            $this->fail('The before callback exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('before callback failed', $exception->getMessage());
+        }
+
+        $this->assertNull($event->exitCode());
+        $this->assertSame(1, $event->exitCode);
+
+        $throwBefore = false;
+        $event->run($this->container);
+        $this->assertFalse($event->wasSkippedDueToOverlapping());
+        $this->assertSame(0, $event->exitCode());
+        $this->assertSame(0, $event->exitCode);
     }
 
     public function testReleaseMutexOnTerminationSignalReleasesOwnedMutex(): void

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Auth;
 
+use function hash;
+
 class AgentCredential extends Credential
 {
     /**

@@ -22,6 +22,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\LazyCollection;
 
+use function array_filter;
+use function max;
+
 class OpenAiStoreGateway implements StoreGateway, ListsStoreFiles
 {
     use CreatesOpenAiClient;

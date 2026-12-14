@@ -25,7 +25,7 @@ Custom conversation stores must implement `ClaimsPendingApprovals` to resume sto
 
 `RememberConversation` replaces protected `openTurn()` with `rememberTurn(): StoredTurn` so the database store can persist a complete turn atomically. Update overrides to use this helper; public agent calls and standalone store methods are unchanged.
 
-Skill discovery is cached for the fixed paths in `ai.skills.cached_paths`. [Reload services](https://hypervel.org/docs/deployment#reloading-services) after changing those files; skills loaded during application boot require a full restart. Other skill sources remain dynamic. Set `cached_paths` to `[]` to disable caching. See [skills](https://hypervel.org/docs/ai-sdk#skills).
+Skill discovery is cached for the fixed paths in `ai.skills.cached_paths`. [Reload services](https://hypervel.org/docs/deployment#reloading-services) after changing those files; skills loaded during application boot require a full restart. Other skill sources remain dynamic. Set `cached_paths` to `[]` to disable caching. `Skill::fromDirectory()` parses `SKILL.md` frontmatter with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so YAML errors throw `hypervel/yaml` exceptions (`ParseException`, `ConversionException`, or `DepthLimitException`, with the `SKILL.md` file path included in the message) instead of `Symfony\Component\Yaml\Exception\ParseException`. See [skills](https://hypervel.org/docs/ai-sdk#skills).
 
 The conversation migrations use Hypervel's column types, indexes, and approval claim fields. Existing Laravel conversation data requires a [schema migration](https://hypervel.org/docs/ai-sdk#migrating-conversation-data) before use.
 

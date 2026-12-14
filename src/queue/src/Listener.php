@@ -10,8 +10,15 @@ use Hypervel\Support\Sleep;
 use Hypervel\Support\Traits\GuardsProcessOutput;
 use Symfony\Component\Process\Process;
 
+use function array_filter;
+use function array_merge;
+use function call_user_func;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function implode;
+use function is_array;
+use function is_null;
+use function memory_get_usage;
 
 class Listener
 {
@@ -106,6 +113,9 @@ class Listener
 
     /**
      * Add the environment option to the given command.
+     *
+     * @param array<int, string> $command
+     * @return list<string>
      */
     protected function addEnvironment(array $command, ListenerOptions $options): array
     {
@@ -114,6 +124,8 @@ class Listener
 
     /**
      * Create the command with the listener options.
+     *
+     * @return array<int, string>
      */
     protected function createCommand(?string $connection, string $queue, ListenerOptions $options): array
     {

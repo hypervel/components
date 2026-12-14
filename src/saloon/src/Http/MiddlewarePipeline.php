@@ -8,6 +8,8 @@ use Hypervel\Saloon\Contracts\FakeResponse;
 use Hypervel\Saloon\Enums\PipeOrder;
 use Hypervel\Saloon\Exceptions\Request\FatalRequestException;
 
+use function array_merge;
+
 class MiddlewarePipeline
 {
     /**

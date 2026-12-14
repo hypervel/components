@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Operations;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function max;
+
 /**
  * Adjust the expiration time of a cached item.
  */

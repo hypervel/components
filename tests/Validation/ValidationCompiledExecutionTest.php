@@ -35,6 +35,12 @@ use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function array_keys;
+use function count;
+use function get_object_vars;
+use function reset;
+use function str_repeat;
+
 class ValidationCompiledExecutionTest extends TestCase
 {
     use VerifiesDoubles;

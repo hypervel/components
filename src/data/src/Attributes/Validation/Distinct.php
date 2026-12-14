@@ -8,6 +8,9 @@ use Attribute;
 use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Support\Validation\References\ExternalReference;
 
+use function in_array;
+use function is_string;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Distinct extends StringValidationAttribute
 {

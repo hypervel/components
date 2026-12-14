@@ -8,6 +8,10 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function str_replace;
+use function trim;
+
 #[AsCommand(name: 'make:rule')]
 class RuleMakeCommand extends GeneratorCommand
 {

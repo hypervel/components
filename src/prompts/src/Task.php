@@ -16,6 +16,32 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function array_shift;
+use function count;
+use function explode;
+use function feof;
+use function fread;
+use function function_exists;
+use function in_array;
+use function intdiv;
+use function max;
+use function min;
+use function pcntl_async_signals;
+use function pcntl_fork;
+use function pcntl_get_last_error;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
+use function pcntl_waitpid;
+use function pcntl_wexitstatus;
+use function pcntl_wifexited;
+use function pcntl_wifsignaled;
+use function stream_get_meta_data;
+use function stream_set_blocking;
+use function stream_set_timeout;
+use function stream_socket_pair;
+use function uniqid;
+use function usleep;
+
 class Task extends Prompt
 {
     use Concerns\RendersAnimations;

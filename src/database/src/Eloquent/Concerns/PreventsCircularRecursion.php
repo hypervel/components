@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Concerns;
 
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Database\Eloquent\RecursionState;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Onceable;
 use WeakMap;
+
+use function array_key_exists;
+use function call_user_func;
+use function debug_backtrace;
+use function is_callable;
+use function is_null;
 
 trait PreventsCircularRecursion
 {
@@ -75,8 +82,10 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursionCache(): WeakMap
     {
-        return CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
-            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new WeakMap);
+        // Unlike Laravel's static cache, this one belongs to a coroutine. It sits in a holder
+        // that a child coroutine started with copied context does not receive.
+        return (CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
+            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new RecursionState))->cache;
     }
 
     /**

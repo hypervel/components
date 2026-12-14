@@ -15,6 +15,13 @@ use Hypervel\Database\Eloquent\Casts\Json;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Crypt;
 
+use function array_key_exists;
+use function count;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+
 /**
  * @template TData of (BaseData&TransformableData)
  */

@@ -8,6 +8,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Throwable;
 
+use function call_user_func;
+use function is_a;
+
 class ReportableHandler
 {
     use ReflectsClosures;

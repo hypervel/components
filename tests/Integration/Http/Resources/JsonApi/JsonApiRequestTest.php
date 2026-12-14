@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Http\Resources\JsonApi;
 use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 
+use function http_build_query;
+
 class JsonApiRequestTest extends TestCase
 {
     public function testItCanResolveSparseFields(): void

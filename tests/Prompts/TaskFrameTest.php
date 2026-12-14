@@ -10,6 +10,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function str_split;
+use function strlen;
+use function substr;
+
 class TaskFrameTest extends TestCase
 {
     public function testEncodesExactBinaryFrameBytes(): void

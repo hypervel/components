@@ -19,6 +19,16 @@ use JsonException;
 use LogicException;
 use Throwable;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_values;
+use function is_array;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+
 trait StagesOutboxJobs
 {
     protected const string OUTBOX_FORWARDED_CONTEXT_KEY = '__queue.outbox.forwarded';
@@ -66,6 +76,8 @@ trait StagesOutboxJobs
 
     /**
      * Report a known single-send outcome to the failover attempt handling this job.
+     *
+     * @param array<array-key, mixed>|object|string $job
      */
     protected function reportForwardedFailure(array|object|string $job, bool $queued): void
     {
@@ -135,6 +147,9 @@ trait StagesOutboxJobs
 
     /**
      * Stage selected jobs in owner groups and return the direct remainder.
+     *
+     * @param array<int, object|string> $jobs
+     * @return array<int, object|string>
      */
     protected function stageOutboxJobs(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt = null): array
     {
@@ -222,6 +237,8 @@ trait StagesOutboxJobs
 
     /**
      * Build a byte-preserving row from a finalized payload.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxRow(object|string $job, string $payload, ?string $queue, DateInterval|DateTimeInterface|int|null $delay): array
     {
@@ -276,6 +293,8 @@ trait StagesOutboxJobs
 
     /**
      * Capture transport options that cannot be recovered from the stored envelope.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxOptions(object|string $job, ?string $queue, string $payload): array
     {

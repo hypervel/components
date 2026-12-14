@@ -10,6 +10,9 @@ use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function file_exists;
+use function trim;
+
 #[AsCommand(name: 'make:tool')]
 #[Description('Create a new agent tool')]
 class MakeToolCommand extends GeneratorCommand

@@ -17,6 +17,9 @@ use InvalidArgumentException;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function json_encode;
+
 class CursorPaginatorTest extends TestCase
 {
     public function testReturnsRelevantContextInformation(): void
@@ -40,6 +43,42 @@ class CursorPaginatorTest extends TestCase
         ];
 
         $this->assertEquals($pageInfo, $p->toArray());
+    }
+
+    public function testPageUrlsUseTheSameCursorValuesAsTheResponse(): void
+    {
+        $item = new class {
+            public int $reads = 0;
+
+            public int $position {
+                get => ++$this->reads;
+            }
+        };
+        $paginator = new CursorPaginator([$item, $item], 1, new Cursor(['position' => 0]), [
+            'parameters' => ['position'],
+            'cursorName' => 'after[]',
+        ]);
+
+        $page = $paginator->appends('sort', 'name')->toArray();
+
+        $this->assertSame(2, $item->reads);
+        $this->assertSame('/?sort=name&after%5B%5D=' . $page['next_cursor'], $page['next_page_url']);
+        $this->assertSame('/?sort=name&after%5B%5D=' . $page['prev_cursor'], $page['prev_page_url']);
+    }
+
+    public function testPageMetadataHonorsCustomCursorUrls(): void
+    {
+        $paginator = new class([], 1) extends CursorPaginator {
+            /**
+             * Link to the beginning of the feed.
+             */
+            public function previousPageUrl(): string
+            {
+                return '/feed';
+            }
+        };
+
+        $this->assertSame('/feed', $paginator->toArray()['prev_page_url']);
     }
 
     public function testPaginatorRemovesTrailingSlashes(): void
@@ -413,6 +452,14 @@ class CursorPaginatorTest extends TestCase
             '/?2=two&5=4.25&enabled=1&filters%5Bstatus%5D=active',
             $paginator->url(null),
         );
+    }
+
+    public function testNumericCursorNameIsExcludedFromAppendsAndZeroFragmentIsKept(): void
+    {
+        $paginator = (new CursorPaginator([], 1))->setCursorName('7');
+        $paginator->appends(['7' => 'stale', '07' => 'other'])->fragment('0');
+
+        $this->assertSame('/?07=other#0', $paginator->url(null));
     }
 
     public function testCursorReturnsCurrentCursor(): void

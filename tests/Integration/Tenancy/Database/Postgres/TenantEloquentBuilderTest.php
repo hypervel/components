@@ -16,6 +16,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 use Hypervel\Tests\Tenancy\TestCase;
 
+use function bin2hex;
+use function random_bytes;
+
 #[RequiresDatabase('pgsql')]
 class TenantEloquentBuilderTest extends TestCase
 {

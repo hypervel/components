@@ -24,6 +24,8 @@ use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function usleep;
+
 class PoolRecyclerTest extends TestCase
 {
     use VerifiesDoubles;

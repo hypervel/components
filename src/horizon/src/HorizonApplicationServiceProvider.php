@@ -7,6 +7,8 @@ namespace Hypervel\Horizon;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\ServiceProvider;
 
+use function in_array;
+
 class HorizonApplicationServiceProvider extends ServiceProvider
 {
     /**

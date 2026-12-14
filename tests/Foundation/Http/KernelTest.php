@@ -27,6 +27,8 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function sprintf;
+use function usleep;
 
 class KernelTest extends TestCase
 {

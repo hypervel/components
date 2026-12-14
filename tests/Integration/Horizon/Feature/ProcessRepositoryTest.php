@@ -8,6 +8,8 @@ use Hypervel\Horizon\Contracts\ProcessRepository;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function array_keys;
+
 class ProcessRepositoryTest extends IntegrationTestCase
 {
     public function testExpiredOrphansCanBeFound(): void

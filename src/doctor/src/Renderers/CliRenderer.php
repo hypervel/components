@@ -18,11 +18,20 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
 use function Hypervel\Prompts\callout;
 use function Hypervel\Prompts\error;
 use function Hypervel\Prompts\info;
 use function Hypervel\Prompts\intro;
 use function Hypervel\Prompts\warning;
+use function implode;
+use function in_array;
+use function preg_replace;
+use function sprintf;
+use function str_replace;
 
 class CliRenderer
 {

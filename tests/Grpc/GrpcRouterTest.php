@@ -36,6 +36,8 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use RuntimeException;
 
+use function array_keys;
+
 class GrpcRouterTest extends TestCase
 {
     use VerifiesDoubles;

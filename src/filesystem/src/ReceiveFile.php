@@ -9,10 +9,14 @@ use Hypervel\Http\Response;
 use Hypervel\Support\Facades\Storage;
 use League\Flysystem\PathTraversalDetected;
 
+use function filter_var;
+
 class ReceiveFile
 {
     /**
      * Create a new invokable controller to receive files.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected string $disk,

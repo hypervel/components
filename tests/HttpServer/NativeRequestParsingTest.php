@@ -10,6 +10,14 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Swoole\Http\Request;
 
+use function array_keys;
+use function file_put_contents;
+use function implode;
+use function is_uploaded_file;
+use function strlen;
+use function strpos;
+use function substr;
+
 class NativeRequestParsingTest extends TestCase
 {
     protected string $temporaryDirectory;

@@ -14,6 +14,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Constant;
 
+use function array_map;
+
 class ServerConfigTest extends TestCase
 {
     public function testUsesProcessModeWithoutPublishingADeadServerClassType(): void

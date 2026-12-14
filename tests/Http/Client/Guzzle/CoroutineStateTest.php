@@ -30,6 +30,7 @@ use Swoole\Coroutine;
 use Swoole\Coroutine\Channel;
 use WeakReference;
 
+use function gc_collect_cycles;
 use function Hypervel\Coroutine\parallel;
 
 class CoroutineStateTest extends TestCase

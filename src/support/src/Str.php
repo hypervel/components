@@ -27,6 +27,77 @@ use Throwable;
 use Traversable;
 use voku\helper\ASCII;
 
+use function array_all;
+use function array_fill;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_reduce;
+use function array_reverse;
+use function array_shift;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function call_user_func;
+use function ceil;
+use function count;
+use function ctype_lower;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_countable;
+use function is_iterable;
+use function is_string;
+use function iterator_to_array;
+use function ltrim;
+use function max;
+use function mb_convert_case;
+use function mb_lcfirst;
+use function mb_str_pad;
+use function mb_str_split;
+use function mb_strimwidth;
+use function mb_strlen;
+use function mb_strpos;
+use function mb_strrpos;
+use function mb_strtolower;
+use function mb_strtoupper;
+use function mb_strwidth;
+use function mb_substr;
+use function mb_ucfirst;
+use function ord;
+use function preg_match;
+use function preg_match_all;
+use function preg_quote;
+use function preg_replace;
+use function preg_replace_callback;
+use function preg_split;
+use function random_bytes;
+use function random_int;
+use function rtrim;
+use function str_contains;
+use function str_ends_with;
+use function str_ireplace;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function str_word_count;
+use function strip_tags;
+use function strlen;
+use function strpos;
+use function strrpos;
+use function strstr;
+use function strtolower;
+use function strtr;
+use function substr;
+use function substr_count;
+use function substr_replace;
+use function trim;
+use function ucwords;
+use function wordwrap;
+
 class Str
 {
     use Macroable;
@@ -67,6 +138,8 @@ class Str
 
     /**
      * Translate the given message and get a new stringable object.
+     *
+     * @param array<array-key, mixed> $replace
      */
     public static function trans(string $key, array $replace = [], ?string $locale = null): Stringable
     {
@@ -321,6 +394,8 @@ class Str
 
     /**
      * Get the plural form of an English word with the count prepended.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function counted(string $value, int|array|Countable $count): string
     {
@@ -719,6 +794,7 @@ class Str
     /**
      * Convert GitHub flavored Markdown into HTML.
      *
+     * @param array<string, mixed> $options
      * @param ExtensionInterface[] $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -740,6 +816,7 @@ class Str
     /**
      * Convert inline Markdown into HTML.
      *
+     * @param array<string, mixed> $options
      * @param ExtensionInterface[] $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -831,6 +908,8 @@ class Str
 
     /**
      * Get the string matching the given pattern.
+     *
+     * @return Collection<int, string>
      */
     public static function matchAll(string $pattern, string $subject): Collection
     {
@@ -881,7 +960,7 @@ class Str
     /**
      * Parse a Class[@]method style callback into class and method.
      *
-     * @return array<int, null|string>
+     * @return ($default is string ? array{string, string} : array{string, null|string})
      */
     public static function parseCallback(string $callback, ?string $default = null): array
     {
@@ -901,6 +980,8 @@ class Str
 
     /**
      * Get the plural form of an English word.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function plural(string $value, int|array|Countable $count = 2, bool $prependCount = false): string
     {
@@ -913,6 +994,8 @@ class Str
 
     /**
      * Pluralize the last word of an English, studly caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function pluralStudly(string $value, int|array|Countable $count = 2): string
     {
@@ -925,6 +1008,8 @@ class Str
 
     /**
      * Pluralize the last word of an English, Pascal caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function pluralPascal(string $value, int|array|Countable $count = 2): string
     {
@@ -1282,7 +1367,7 @@ class Str
      * Replace the patterns matching the given regular expression.
      *
      * @param string|string[] $pattern
-     * @param (Closure(array): string)|string|string[] $replace
+     * @param (Closure(array<array-key, string>): string)|string|string[] $replace
      * @param string|string[] $subject
      * @return ($subject is array ? null|string[] : null|string)
      */
@@ -1632,7 +1717,7 @@ class Str
                 '/(^|[-_ \s])([A-Z]+)(?=[-_ \s]|$)/u',
                 fn ($matches) => $matches[1] . static::lower($matches[2]),
                 $value
-            );
+            ) ?? $value;
         }
 
         $words = preg_split('/\s+/u', static::replace(['-', '_'], ' ', $value), -1, PREG_SPLIT_NO_EMPTY);
@@ -1686,9 +1771,7 @@ class Str
 
         // $replace stays untyped: typing it would reject numeric and Stringable array values accepted by weak-mode scalar calls.
         $replaceSubstring = function (string $string, $replace, int $offset, ?int $length): string {
-            if ($length === null) {
-                $length = static::length($string);
-            }
+            $length ??= static::length($string);
 
             return mb_substr($string, 0, $offset)
                 . $replace
@@ -1728,7 +1811,7 @@ class Str
     /**
      * Swap multiple keywords in a string with other keywords.
      *
-     * @param array<string, string> $map
+     * @param array<array-key, string> $map
      */
     public static function swap(array $map, string $subject): string
     {

@@ -7,7 +7,6 @@ namespace Hypervel\Support\Testing\Fakes;
 use Closure;
 use Exception;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Notifications\Dispatcher as NotificationDispatcher;
 use Hypervel\Contracts\Notifications\Factory as NotificationFactory;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
@@ -21,7 +20,17 @@ use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 use WeakMap;
 
-class NotificationFake implements Fake, NotificationDispatcher, NotificationFactory
+use function array_filter;
+use function array_values;
+use function count;
+use function is_array;
+use function is_numeric;
+use function method_exists;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
+class NotificationFake implements Fake, NotificationFactory
 {
     use Conditionable;
     use Macroable;
@@ -35,6 +44,8 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
 
     /**
      * All of the notifications that have been sent.
+     *
+     * @var array<string, array<array-key, array<string, list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>>
      */
     protected array $notifications = [];
 
@@ -222,7 +233,7 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
         }
 
         PHPUnit::assertEmpty(
-            $this->notifications[get_class($notifiable)][$notifiable->getKey() ?? ''] ?? [],
+            $this->notifications[$notifiable::class][$notifiable->getKey() ?? ''] ?? [],
             'Notifications were sent unexpectedly.',
         );
     }
@@ -265,6 +276,7 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
      * Get all of the notifications matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function sent(mixed $notifiable, string $notification, callable|array|null $callback = null): Collection
     {
@@ -291,10 +303,12 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
 
     /**
      * Get all of the notifications for a notifiable entity by type.
+     *
+     * @return list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>
      */
     protected function notificationsFor(mixed $notifiable, string $notification): array
     {
-        return $this->notifications[get_class($notifiable)][(string) $notifiable->getKey()][$notification] ?? [];
+        return $this->notifications[$notifiable::class][(string) $notifiable->getKey()][$notification] ?? [];
     }
 
     /**
@@ -335,7 +349,7 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
                 continue;
             }
 
-            $this->notifications[get_class($notifiable)][(string) $notifiable->getKey()][get_class($notification)][] = [
+            $this->notifications[$notifiable::class][(string) $notifiable->getKey()][$notification::class][] = [
                 'notification' => $this->serializeAndRestore && $notification instanceof ShouldQueue
                     ? $this->serializeAndRestoreNotification($notification)
                     : $notification,
@@ -392,6 +406,8 @@ class NotificationFake implements Fake, NotificationDispatcher, NotificationFact
 
     /**
      * Get the notifications that have been sent.
+     *
+     * @return array<string, array<array-key, array<string, list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>>
      */
     public function sentNotifications(): array
     {

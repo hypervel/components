@@ -41,6 +41,13 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_filter;
+use function array_merge;
+use function base64_encode;
+use function count;
+use function str_replace;
+use function str_starts_with;
+
 class OpenAiGateway implements Gateway, StepTextGateway
 {
     use BuildsTextRequests;

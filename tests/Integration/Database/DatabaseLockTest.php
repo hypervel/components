@@ -19,6 +19,9 @@ use JMac\Testing\Matching\Argument;
 use PDOException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function in_array;
+use function str_repeat;
+
 #[WithMigration('cache')]
 class DatabaseLockTest extends DatabaseTestCase
 {

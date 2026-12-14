@@ -42,6 +42,8 @@ class TextMessage
 
     /**
      * Dynamically pass missing methods to the underlying message instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

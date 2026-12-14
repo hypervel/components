@@ -9,6 +9,10 @@ use Hypervel\Database\Eloquent\Attributes\Scope;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tests\TestCase;
 
+use function count;
+use function range;
+use function strtolower;
+
 class DatabaseEloquentAttributedScopeCacheTest extends TestCase
 {
     public function testExistingScopeMetadataIsCachedWithoutCaseDuplicates(): void

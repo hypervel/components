@@ -12,6 +12,9 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
+use function array_column;
+use function json_encode;
+
 class DatabaseUuidFailedJobProviderTest extends TestCase
 {
     use RefreshDatabase;

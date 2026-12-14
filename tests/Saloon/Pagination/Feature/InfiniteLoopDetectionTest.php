@@ -14,6 +14,10 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Connectors\PagedConnector;
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroPagedRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 
+use function hash;
+use function iterator_to_array;
+use function json_encode;
+
 // Retrying a page does not count as another page, so the message names pages instead of upstream's requests.
 class InfiniteLoopDetectionTest extends PaginationTestCase
 {

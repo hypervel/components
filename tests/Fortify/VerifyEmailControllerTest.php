@@ -14,6 +14,8 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
+use function sha1;
+
 #[WithMigration]
 class VerifyEmailControllerTest extends TestCase
 {

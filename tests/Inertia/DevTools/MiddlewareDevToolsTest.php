@@ -24,6 +24,8 @@ use Hypervel\Tests\Inertia\TestCase;
 use JsonSerializable;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function strlen;
+
 class MiddlewareDevToolsTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

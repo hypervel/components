@@ -18,6 +18,9 @@ use SensitiveParameter;
 use SensitiveParameterValue;
 use Throwable;
 
+use function is_string;
+use function method_exists;
+
 class PrivateKey implements JsonSerializable
 {
     protected SensitiveParameterValue $key;

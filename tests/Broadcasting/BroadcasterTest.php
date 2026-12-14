@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Workbench\App\Models\User;
 
+use function array_map;
+
 class BroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

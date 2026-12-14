@@ -7,6 +7,9 @@ namespace Hypervel\RateLimiter;
 use Closure;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 
+use function intdiv;
+use function sprintf;
+
 readonly class SlidingWindow extends AdmissionPolicy
 {
     // floor(AdmissionPolicy::MAX_INTEGER / 1_000_000), matching the weight

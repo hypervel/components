@@ -6,6 +6,8 @@ namespace Hypervel\Tests\ConnectionPool\Fixtures;
 
 use Hypervel\ConnectionPool\BorrowRateTracker;
 
+use function array_sum;
+
 class BorrowRateTrackerStub extends BorrowRateTracker
 {
     public int $now = 100;

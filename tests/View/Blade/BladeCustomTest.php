@@ -6,6 +6,8 @@ namespace Hypervel\Tests\View\Blade;
 
 use InvalidArgumentException;
 
+use function str_replace;
+
 class BladeCustomTest extends AbstractBladeTestCase
 {
     public function testCustomPhpCodeIsCorrectlyHandled(): void

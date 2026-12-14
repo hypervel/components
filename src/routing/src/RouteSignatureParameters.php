@@ -18,6 +18,12 @@ use ReflectionMethod;
 use ReflectionParameter;
 use WeakMap;
 
+use function array_filter;
+use function class_exists;
+use function is_string;
+use function method_exists;
+use function unserialize;
+
 class RouteSignatureParameters
 {
     /**
@@ -43,6 +49,10 @@ class RouteSignatureParameters
 
     /**
      * Extract the route action's signature parameters.
+     *
+     * @param array<array-key, mixed> $action
+     * @param array<string, mixed> $conditions
+     * @return array<int, ReflectionParameter>
      */
     public static function fromAction(array $action, array $conditions = []): array
     {

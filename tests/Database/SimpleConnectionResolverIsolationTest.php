@@ -58,4 +58,17 @@ class SimpleConnectionResolverIsolationTest extends TestCase
             'SimpleConnectionResolver must not mutate the Context key owned by ConnectionResolver',
         );
     }
+
+    public function testSetDefaultConnectionAcceptsEnum(): void
+    {
+        $resolver = new SimpleConnectionResolver(Double::for(DatabaseManager::class)->strict());
+
+        $resolver->setDefaultConnection(SimpleConnectionResolverTestName::Reporting);
+        $this->assertSame('reporting', $resolver->getDefaultConnection());
+    }
+}
+
+enum SimpleConnectionResolverTestName: string
+{
+    case Reporting = 'reporting';
 }

@@ -10,6 +10,11 @@ use Hypervel\Socialite\Two\Exceptions\InvalidIssuerException;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function in_array;
+use function json_decode;
+use function strlen;
+use function substr_count;
+
 class GoogleProvider extends AbstractProvider implements ProviderInterface
 {
     use InteractsWithJwks;

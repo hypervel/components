@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\Model;
 
+use Hypervel\Contracts\Database\ModelIdentifier;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Builder;
@@ -141,6 +142,11 @@ function test(User $user, Post $post, Comment $comment, Article $article, Databa
     assertType("'foo'", User::withoutBroadcasting(fn () => 'foo'));
     assertType("'foo'", User::withoutTimestampsOn([], fn () => 'foo'));
     assertType("'foo'", User::withoutTimestamps(fn () => 'foo'));
+
+    assertType(
+        'Hypervel\Contracts\Database\ModelIdentifier',
+        (new ModelIdentifier(Comment::class, [1], []))->useCollectionClass(Comments::class)
+    );
 }
 
 class Post extends Model

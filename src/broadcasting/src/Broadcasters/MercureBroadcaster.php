@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Broadcasting\Broadcasters;
 
 use Hypervel\Broadcasting\BroadcastException;
-use Hypervel\Broadcasting\Channel;
 use Hypervel\Broadcasting\Mercure\ChannelEncrypter;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Cookie\Middleware\EncryptCookies;
@@ -24,6 +23,21 @@ use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\Grant;
 use Symfony\Component\Mercure\Update;
+
+use function array_filter;
+use function array_map;
+use function array_unique;
+use function array_unshift;
+use function class_exists;
+use function count;
+use function json_encode;
+use function method_exists;
+use function parse_url;
+use function rawurlencode;
+use function rtrim;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
 
 class MercureBroadcaster extends Broadcaster
 {
@@ -196,9 +210,6 @@ class MercureBroadcaster extends Broadcaster
      * the hub inside a JWE; the routing envelope stays plaintext so a
      * multiplexing subscriber can select the decryption key.
      *
-     * @param array<int, Channel|string> $channels
-     * @param array<string, mixed> $payload
-     *
      * @throws BroadcastException
      */
     public function broadcast(array $channels, string $event, array $payload = []): void
@@ -306,7 +317,7 @@ class MercureBroadcaster extends Broadcaster
      * Encode the data of an update targeting the given channels.
      *
      * @param null|string[] $channels
-     * @param array<string, mixed> $payload
+     * @param array<array-key, mixed> $payload
      *
      * @throws JsonException
      */

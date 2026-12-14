@@ -15,6 +15,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function count;
+
 #[WithMigration('queue')]
 #[WithConfig('logging.default', 'null')]
 #[WithConfig('queue.failed.database', 'testing')]

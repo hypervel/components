@@ -24,6 +24,16 @@ use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_keys;
+use function array_merge;
+use function hash;
+use function implode;
+use function json_encode;
+use function json_last_error;
+use function microtime;
+use function round;
+use function strlen;
+
 class HttpRequestTest extends TestCase
 {
     use TestsInteractsWithDataContract;
@@ -710,6 +720,28 @@ class HttpRequestTest extends TestCase
 
         $this->assertTrue(isset($request['id']));
         $this->assertSame('foo', $request['id']);
+    }
+
+    public function testArrayAccessWithIntegerOffsets(): void
+    {
+        $request = Request::create(
+            '/',
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '[{"a":1},{"a":2}]',
+        );
+
+        $this->assertTrue(isset($request[0]));
+        $this->assertSame(['a' => 1], $request[0]);
+
+        $request[1] = ['a' => 3];
+        $this->assertSame(['a' => 3], $request[1]);
+
+        unset($request[0]);
+        $this->assertFalse(isset($request[0]));
     }
 
     public function testArrayAccessWithoutRouteResolver(): void
@@ -1628,6 +1660,7 @@ class HttpRequestTest extends TestCase
             'mixed case' => ['Application/Json'],
             'uppercase with charset' => ['application/JSON; charset=UTF-8'],
             'uppercase structured suffix' => ['application/vnd.api+JSON'],
+            'multibyte characters beside the suffix' => ["application/vnd.\u{0130}api+JSON; name=\u{212A}"],
         ];
     }
 

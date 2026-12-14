@@ -20,6 +20,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function array_map;
+use function count;
+use function hrtime;
+use function serialize;
+use function usleep;
+
 class ListenMethodTest extends TestCase
 {
     use VerifiesDoubles;

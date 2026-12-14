@@ -26,6 +26,15 @@ use Lcobucci\JWT\Token\Parser;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_replace;
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function strtr;
+
 class TokenFlowTest extends FeatureTestCase
 {
     #[TestWith([[]])]

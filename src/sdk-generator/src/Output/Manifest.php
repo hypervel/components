@@ -10,6 +10,23 @@ use Hypervel\SdkGenerator\OpenApi\Model\SdkModel;
 use JsonException;
 use stdClass;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_map;
+use function explode;
+use function get_object_vars;
+use function implode;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtr;
+use function substr;
+
 readonly class Manifest
 {
     public const string FILE = '.hypervel-sdk.json';

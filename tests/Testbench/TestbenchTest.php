@@ -13,6 +13,8 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Workbench\App\Jobs\CustomPayloadJob;
 
+use function random_int;
+
 class TestbenchTest extends TestCase
 {
     #[Test]

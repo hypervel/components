@@ -11,6 +11,7 @@ use Hypervel\Routing\Redirector;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\Store;
+use Hypervel\Support\Uri;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -73,6 +74,18 @@ class RoutingRedirectorTest extends RoutingTestCase
         $this->assertEquals(303, $response->getStatusCode());
         $this->assertEquals(60, $response->headers->get('X-RateLimit-Limit'));
         $this->assertEquals(59, $response->headers->get('X-RateLimit-Remaining'));
+    }
+
+    public function testRedirectToWithUri(): void
+    {
+        $response = $this->redirect->to(Uri::of('bar'));
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
+
+        $response = $this->redirect->secure(Uri::of('bar'));
+
+        $this->assertSame('https://foo.com/bar', $response->getTargetUrl());
     }
 
     public function testGuestPutCurrentUrlInSession(): void
@@ -143,6 +156,13 @@ class RoutingRedirectorTest extends RoutingTestCase
     {
         $response = $this->redirect->away('bar');
         $this->assertSame('bar', $response->getTargetUrl());
+    }
+
+    public function testAwayWithUri(): void
+    {
+        $response = $this->redirect->away(Uri::of('https://example.com/path?foo=bar'));
+
+        $this->assertSame('https://example.com/path?foo=bar', $response->getTargetUrl());
     }
 
     public function testSecureRedirectToHttpsUrl(): void

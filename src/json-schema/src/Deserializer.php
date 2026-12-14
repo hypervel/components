@@ -11,6 +11,33 @@ use Hypervel\JsonSchema\Types\StringType;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_filter;
+use function array_flip;
+use function array_intersect;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function floor;
+use function get_debug_type;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function rawurldecode;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+
 class Deserializer
 {
     /**

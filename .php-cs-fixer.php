@@ -30,7 +30,9 @@ return (new Config)
         'global_namespace_import' => [
             'import_classes' => true,
             'import_constants' => true,
-            'import_functions' => null,
+            // Imported native functions resolve at compile time like qualified calls, while call
+            // sites stay identical to upstream code. See bin/native-functions/README.md.
+            'import_functions' => true,
         ],
         'blank_line_before_statement' => [
             'statements' => [
@@ -104,6 +106,16 @@ return (new Config)
             'null_adjustment' => 'always_last',
             'sort_algorithm' => 'none',
         ],
+        // Qualifies the listed native functions in namespaced files, which global_namespace_import
+        // then turns into `use function` imports. Calls without a namespace already resolve at
+        // compile time. The pinned list keeps the rewrite independent of local extensions; see
+        // bin/native-functions/README.md.
+        'native_function_invocation' => [
+            'include' => require __DIR__ . '/bin/native-functions/functions.php',
+            'exclude' => require __DIR__ . '/bin/native-functions/excluded.php',
+            'scope' => 'namespaced',
+            'strict' => false,
+        ],
     ])
     ->setFinder(
         PhpCsFixer\Finder::create()
@@ -118,7 +130,7 @@ return (new Config)
             ->exclude('src/testbench/workbench/runtime')
             ->exclude('src/testbench/workbench/storage')
             ->exclude('vendor')
-            ->notPath('#^bin/(?!sync-skeleton-config/)#')
+            ->notPath('#^bin/(?!sync-skeleton-config/|native-functions/)#')
             // These deliberately omit strict_types so PHP applies its native weak scalar conversion.
             ->notPath('src/container/src/NativeInvoker.php')
             ->notPath('src/data/src/Support/Creation/NativeScalar.php')
@@ -126,6 +138,10 @@ return (new Config)
             ->exclude('types/SdkGenerator/AnalysedSdk/generated')
             ->notPath('tests/Data/Fixtures/PhpDocTypeContext.php')
             ->notPath('tests/Foundation/Fixtures/fake-compiled-view.php')
+            // The unqualified strlen() call must resolve to the fixture's namespaced strlen().
+            ->notPath('tests/PHPStan/Fixtures/Macros/namespaced-macros.php')
+            // These fixtures declare namespaced native functions for the native function scanner's tests.
+            ->notPath('tests/Foundation/Console/Fixtures/NativeFunctions/')
             // Analyzer data and the fixture application mirror upstream Larastan fixtures, whose syntax and line numbers are deliberate.
             ->notPath('#^tests/PHPStan/((.+/)?data|application)/#')
             ->name('hypervel-sdk')

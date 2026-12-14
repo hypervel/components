@@ -10,17 +10,22 @@ use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\ObjectPool\Factory;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Filesystem\Concerns\InteractsWithPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\ObjectPool\PoolProxy;
 use RuntimeException;
 use Throwable;
 
-class FilesystemPoolProxy extends PoolProxy implements Cloud
+use function method_exists;
+
+class FilesystemPoolProxy extends PoolProxy implements Cloud, FlysystemFilesystem
 {
     use InteractsWithPooledFilesystem;
 
     /**
      * Create a whole-driver pooled filesystem proxy.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         PoolDefinition $definition,
@@ -30,6 +35,20 @@ class FilesystemPoolProxy extends PoolProxy implements Cloud
         ?Closure $releaseCallback = null,
     ) {
         parent::__construct($definition, $createCallback, $pools, $releaseCallback);
+    }
+
+    /**
+     * Determine if the pooled driver is backed by a Flysystem adapter.
+     */
+    public function supportsFlysystem(): bool
+    {
+        ConnectionResolver::releaseIdleConnections();
+
+        $lease = $this->lease();
+        $supported = $lease->get() instanceof FilesystemAdapter;
+        $lease->release();
+
+        return $supported;
     }
 
     /**

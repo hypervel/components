@@ -36,6 +36,15 @@ use JsonException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function json_decode;
+use function sprintf;
+
 class Protocol
 {
     protected bool $connected = false;
@@ -488,7 +497,7 @@ class Protocol
 
                 // Each direction allocates request IDs independently.
                 $responseId = Arr::get($response, 'id');
-            } while (is_string(Arr::get($response, 'method'))
+            } while (\is_string(Arr::get($response, 'method'))
                 || ($responseId !== $request->id && ($responseId !== null || ! Arr::has($response, 'error'))));
 
             $hasResult = Arr::has($response, 'result');
@@ -525,7 +534,7 @@ class Protocol
             $data = Arr::get($error, 'data');
 
             throw new JsonRpcException(
-                is_string($message) ? $message : 'Unknown JSON-RPC error.',
+                \is_string($message) ? $message : 'Unknown JSON-RPC error.',
                 is_int($code) ? $code : 0,
                 Arr::get($response, 'id'),
                 $data,
@@ -639,7 +648,7 @@ class Protocol
         $id = Arr::get($frame, 'id');
         $method = Arr::get($frame, 'method');
 
-        if (! is_string($method) || (! is_int($id) && ! is_string($id))) {
+        if (! \is_string($method) || (! is_int($id) && ! \is_string($id))) {
             return;
         }
 

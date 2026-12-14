@@ -13,6 +13,8 @@ use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
 
+use function count;
+
 class HeaderResolver implements TenantResolver
 {
     /**

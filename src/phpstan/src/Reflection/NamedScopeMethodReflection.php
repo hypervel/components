@@ -18,6 +18,9 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 
+use function array_map;
+use function array_slice;
+
 /**
  * Describe a model scope as invoked through an Eloquent receiver.
  *

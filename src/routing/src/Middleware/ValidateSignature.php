@@ -11,6 +11,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function implode;
+use function property_exists;
+
 class ValidateSignature
 {
     /**
@@ -22,11 +29,15 @@ class ValidateSignature
 
     /**
      * The globally ignored parameters.
+     *
+     * @var list<string>
      */
     protected static array $neverValidate = [];
 
     /**
      * Specify that the URL signature is for a relative URL.
+     *
+     * @param array<int, string>|string $ignore
      */
     public static function relative(array|string $ignore = []): string
     {
@@ -37,6 +48,8 @@ class ValidateSignature
 
     /**
      * Specify that the URL signature is for an absolute URL.
+     *
+     * @param array<int, string>|string $ignore
      */
     public static function absolute(array|string $ignore = []): string
     {
@@ -65,6 +78,9 @@ class ValidateSignature
 
     /**
      * Parse the additional arguments given to the middleware.
+     *
+     * @param list<string> $args
+     * @return array{bool, list<string>}
      */
     protected function parseArguments(array $args): array
     {
@@ -87,6 +103,8 @@ class ValidateSignature
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $parameters
      */
     #[BootOnly]
     public static function except(array|string $parameters): void

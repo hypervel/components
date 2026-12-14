@@ -11,6 +11,19 @@ use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
 
+use function hexdec;
+use function mb_chr;
+use function min;
+use function ord;
+use function rtrim;
+use function str_repeat;
+use function str_replace;
+use function strcspn;
+use function strlen;
+use function strspn;
+use function substr;
+use function substr_compare;
+
 class FlowScalarResolver
 {
     private const array ESCAPES = [

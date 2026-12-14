@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Testing\ParallelTesting;
 use RuntimeException;
 
+use function touch;
+
 class DatabaseTransactionsTest extends DatabaseTestCase
 {
     protected static string $databaseDirectory;

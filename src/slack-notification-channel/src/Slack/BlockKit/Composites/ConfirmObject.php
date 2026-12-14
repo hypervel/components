@@ -6,6 +6,9 @@ namespace Hypervel\Notifications\Slack\BlockKit\Composites;
 
 use Hypervel\Notifications\Slack\Contracts\ObjectContract;
 
+use function array_filter;
+use function array_merge;
+
 class ConfirmObject implements ObjectContract
 {
     /**

@@ -10,6 +10,21 @@ use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use Throwable;
 
+use function array_key_exists;
+use function base64_decode;
+use function base64_encode;
+use function chr;
+use function hexdec;
+use function is_string;
+use function ord;
+use function preg_match;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function strlen;
+use function substr;
+
 /**
  * @internal
  */
@@ -41,7 +56,7 @@ class StatusCodec
     /**
      * Parse a final gRPC status event.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     public static function parse(array $headers, int $httpStatus, bool $endStream): ?Status
     {
@@ -139,7 +154,7 @@ class StatusCodec
     /**
      * Determine whether an event is a trailers-only response.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     public static function isTrailersOnly(
         array $headers,
@@ -198,6 +213,8 @@ class StatusCodec
 
     /**
      * Decode one optional rich status field.
+     *
+     * @param null|list<string>|string $value
      */
     private static function decodeDetails(string|array|null $value): ?RichStatus
     {

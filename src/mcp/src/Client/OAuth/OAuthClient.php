@@ -14,6 +14,23 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Uri;
 use SensitiveParameter;
 
+use function array_filter;
+use function array_unique;
+use function filter_var;
+use function hash;
+use function hash_equals;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function parse_url;
+use function preg_match;
+use function preg_split;
+use function rawurlencode;
+use function serialize;
+use function strtolower;
+use function trim;
+
 class OAuthClient
 {
     use InteractsWithOAuthEndpoints;

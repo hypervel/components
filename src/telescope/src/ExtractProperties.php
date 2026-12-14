@@ -8,6 +8,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
 
+use function get_class;
+use function is_object;
+use function method_exists;
+
 class ExtractProperties
 {
     /**

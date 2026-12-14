@@ -14,6 +14,8 @@ use Hypervel\Tests\Ai\Fixtures\Tools\DeferredTool;
 use Hypervel\Tests\Ai\Fixtures\Tools\NonStrictTool;
 use Hypervel\Tests\TestCase;
 
+use function str_starts_with;
+
 function anthropicToolSearchMapper(): object
 {
     return new class {

@@ -19,6 +19,23 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\Rendering\Description;
 use Hypervel\SdkGenerator\Rendering\SchemaDocumentation;
 
+use function array_any;
+use function array_filter;
+use function array_key_first;
+use function array_map;
+use function array_push;
+use function array_values;
+use function compact;
+use function count;
+use function in_array;
+use function is_array;
+use function ksort;
+use function serialize;
+use function sort;
+use function spl_object_id;
+use function str_starts_with;
+use function strtolower;
+
 class SchemaClassRegistry
 {
     /** @var array<string, SchemaClass> */

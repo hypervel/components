@@ -6,6 +6,13 @@ namespace Hypervel\Tenancy\Broadcasting;
 
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_map;
+use function count;
+use function explode;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class TenantChannelPrefixer
 {
     protected const string MARKER = 't1.';

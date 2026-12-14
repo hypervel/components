@@ -13,6 +13,7 @@ use Hypervel\Testbench\Foundation\EnvironmentFile;
 use RuntimeException;
 
 use function Hypervel\Filesystem\join_paths;
+use function property_exists;
 
 trait CopyTestbenchFiles
 {

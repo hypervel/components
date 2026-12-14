@@ -25,7 +25,10 @@ use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash;
 use function Hypervel\Tests\Mcp\Fixtures\readResourceMessage;
+use function json_decode;
+use function json_encode;
 
 class ReadAppResourceTest extends TestCase
 {
@@ -274,6 +277,9 @@ class ReadAppResourceTest extends TestCase
         $this->assertSame('text/html', $content['mimeType']);
         $this->assertSame(['https://cdn.jsdelivr.net'], $content['_meta']['ui']['csp']['resourceDomains']);
         $this->assertSame(500, $payload['ttlMs']);
+
+        $embedded = Response::embeddedResource($resource, ['format' => 'html']);
+        $this->assertSame($content, $embedded->content()->toArray()['resource']);
     }
 
     /**

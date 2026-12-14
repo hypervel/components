@@ -7,6 +7,19 @@ namespace Hypervel\Watcher;
 use Hypervel\Watcher\Driver\ScanFileDriver;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function explode;
+use function implode;
+use function is_dir;
+use function preg_match;
+use function str_starts_with;
+use function strrpos;
+use function substr;
+
 class Option
 {
     protected const string DEFAULT_DRIVER = ScanFileDriver::class;
@@ -29,6 +42,7 @@ class Option
     /**
      * Create an Option from a watcher config array.
      *
+     * @param array<string, mixed> $config
      * @param string $basePath Absolute base path for directory detection (typically base_path())
      * @param string[] $extraPaths Additional watch paths from CLI flags
      */

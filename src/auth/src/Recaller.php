@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth;
 
+use function count;
+use function explode;
+use function trim;
+
 class Recaller
 {
     /**
@@ -13,6 +17,8 @@ class Recaller
 
     /**
      * The parsed segments of the recaller string.
+     *
+     * @var list<string>
      */
     private readonly array $segments;
 
@@ -78,6 +84,8 @@ class Recaller
 
     /**
      * Get the recaller's segments.
+     *
+     * @return list<string>
      */
     public function segments(): array
     {

@@ -9,6 +9,11 @@ use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_merge_recursive;
+use function is_string;
+use function octdec;
+use function var_export;
+
 #[AsCommand(name: 'event:cache')]
 class EventCacheCommand extends Command
 {
@@ -49,6 +54,8 @@ class EventCacheCommand extends Command
 
     /**
      * Get all of the events and listeners configured for the application.
+     *
+     * @return array<class-string<EventServiceProvider>, array<string, array<int, string>>>
      */
     protected function getEvents(): array
     {
@@ -60,7 +67,7 @@ class EventCacheCommand extends Command
                 $provider->listens()
             );
 
-            $events[get_class($provider)] = $providerEvents;
+            $events[$provider::class] = $providerEvents;
         }
 
         return $events;

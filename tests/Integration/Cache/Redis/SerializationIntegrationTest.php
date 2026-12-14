@@ -9,6 +9,10 @@ use Hypervel\Redis\RedisConnection;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
+use function defined;
+use function serialize;
+use function str_repeat;
+
 class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 {
     #[TestWith(['putMany'])]

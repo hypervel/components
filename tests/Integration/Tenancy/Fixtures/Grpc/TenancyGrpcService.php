@@ -11,6 +11,8 @@ use Hypervel\Grpc\Exceptions\RpcException;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tenancy\TenancyManager;
 
+use function usleep;
+
 class TenancyGrpcService
 {
     /**

@@ -12,6 +12,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Str;
 
+use function call_user_func;
+use function is_null;
+
 class Factory implements FactoryContract
 {
     /**
@@ -121,6 +124,11 @@ class Factory implements FactoryContract
 
     /**
      * Resolve a new Validator instance.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      */
     protected function resolve(array $data, array $rules, array $messages, array $attributes): Validator
     {

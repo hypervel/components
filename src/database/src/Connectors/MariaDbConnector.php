@@ -7,10 +7,14 @@ namespace Hypervel\Database\Connectors;
 use InvalidArgumentException;
 use PDO;
 
+use function implode;
+
 class MariaDbConnector extends MySqlConnector
 {
     /**
      * Get the sql_mode value.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */

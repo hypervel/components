@@ -17,6 +17,8 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 
+use function array_map;
+
 class AccessTokenRepository implements AccessTokenRepositoryInterface
 {
     use PersistsTokens;

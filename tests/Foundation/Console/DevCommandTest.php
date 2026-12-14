@@ -23,6 +23,9 @@ use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function basename;
+use function escapeshellarg;
+
 class DevCommandTest extends TestCase
 {
     protected function setUp(): void

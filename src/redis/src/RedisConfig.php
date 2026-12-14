@@ -4,10 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
+
+use function array_key_exists;
+use function array_map;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function sprintf;
+use function strtolower;
 
 class RedisConfig
 {
@@ -135,6 +148,9 @@ class RedisConfig
      * produced by the URL parser into a `scheme` key for transport
      * protocol selection (tcp/tls). The `driver` key is removed since
      * Redis connections don't have a driver concept like databases.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     private function parseConnectionConfiguration(array $config): array
     {
@@ -255,6 +271,9 @@ class RedisConfig
 
     /**
      * Normalize the transport shared by all nodes in a Redis Cluster.
+     *
+     * @param array<string, mixed> $connectionConfig
+     * @return array<string, mixed>
      */
     private function normalizeClusterConfiguration(string $name, array $connectionConfig): array
     {

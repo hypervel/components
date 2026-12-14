@@ -7,6 +7,9 @@ namespace Hypervel\Validation;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
+use function array_key_first;
+use function count;
+
 /**
  * Worker-lifetime LRU cache of compiled rule plans.
  *

@@ -15,6 +15,9 @@ use Hypervel\Database\Eloquent\Relations\MorphOneOrMany;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 
+use function is_string;
+use function sprintf;
+
 /**
  * @template TIntermediateModel of Model
  * @template TDeclaringModel of Model
@@ -23,29 +26,15 @@ use Hypervel\Support\Stringable;
 class PendingHasThroughRelationship
 {
     /**
-     * The root model that the relationship exists on.
-     *
-     * @var TDeclaringModel
-     */
-    protected Model $rootModel;
-
-    /**
-     * The local relationship.
-     *
-     * @var TLocalRelationship
-     */
-    protected HasOneOrMany $localRelationship;
-
-    /**
      * Create a pending has-many-through or has-one-through relationship.
      *
      * @param TDeclaringModel $rootModel
      * @param TLocalRelationship $localRelationship
      */
-    public function __construct(Model $rootModel, HasOneOrMany $localRelationship)
-    {
-        $this->rootModel = $rootModel;
-        $this->localRelationship = $localRelationship;
+    public function __construct(
+        protected Model $rootModel,
+        protected HasOneOrMany $localRelationship,
+    ) {
     }
 
     /**
@@ -110,6 +99,8 @@ class PendingHasThroughRelationship
 
     /**
      * Handle dynamic method calls into the model.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

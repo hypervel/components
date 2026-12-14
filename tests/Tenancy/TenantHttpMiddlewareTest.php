@@ -52,6 +52,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function json_encode;
+
 class TenantHttpMiddlewareTest extends TestCase
 {
     use VerifiesDoubles;
@@ -404,7 +406,7 @@ class TenantHttpMiddlewareTest extends TestCase
         $request->session()->put('_tenancy.binding.v1.web', 'tenant-a');
         $guard = Double::for(StatefulGuard::class)->strict();
         $guard->expects('check')->returns(true);
-        $guard->expects('logout');
+        $guard->expects('logoutCurrentDevice');
         $events = Double::for(Dispatcher::class)->strict();
         $events->expects('dispatch')
             ->with(Argument::satisfies(static fn (CrossTenantSessionAttempt $event): bool => ! $request->session()->has('_tenancy.binding.v1.web')
@@ -436,7 +438,7 @@ class TenantHttpMiddlewareTest extends TestCase
         $csrfToken = $request->session()->token();
         $guard = Double::for(StatefulGuard::class)->strict();
         $guard->expects('check')->returns(true);
-        $guard->expects('logout')
+        $guard->expects('logoutCurrentDevice')
             ->throws(new RuntimeException('logout failed'));
         $events = Double::for(Dispatcher::class)->strict();
         $events->expects('dispatch')
@@ -479,7 +481,7 @@ class TenantHttpMiddlewareTest extends TestCase
         $request->setHypervelSession($session);
         $guard = Double::for(StatefulGuard::class)->strict();
         $guard->expects('check')->returns(true);
-        $guard->expects('logout');
+        $guard->expects('logoutCurrentDevice');
         $events = Double::for(Dispatcher::class)->strict();
         $events->expects('dispatch')
             ->with(Argument::satisfies(

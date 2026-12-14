@@ -6,6 +6,12 @@ namespace Hypervel\Mcp\Transport;
 
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 
+use function array_is_list;
+use function array_key_exists;
+use function is_array;
+use function is_string;
+use function json_encode;
+
 class JsonRpcNotification
 {
     /**

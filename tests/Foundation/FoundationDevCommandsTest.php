@@ -16,6 +16,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
 
+use function array_column;
+use function dirname;
+use function touch;
+
 class FoundationDevCommandsTest extends TestCase
 {
     protected ?string $temporaryBasePath = null;

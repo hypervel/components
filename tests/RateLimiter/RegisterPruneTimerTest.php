@@ -21,6 +21,11 @@ use RuntimeException;
 use Swoole\Server as SwooleServer;
 use Throwable;
 
+use function array_column;
+use function array_shift;
+use function compact;
+use function count;
+
 class RegisterPruneTimerTest extends TestCase
 {
     use VerifiesDoubles;

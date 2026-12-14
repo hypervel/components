@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
+use function str_replace;
+
 class ImportResolutionTest extends FacadeDocumenterTestCase
 {
     public function testImportedClassShortNameInSeeResolves(): void

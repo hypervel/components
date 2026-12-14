@@ -34,8 +34,14 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function class_exists;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Support\swoole_hook_flags;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function method_exists;
+use function sprintf;
 
 class Command extends SymfonyCommand
 {
@@ -449,9 +455,7 @@ class Command extends SymfonyCommand
      */
     public function fail(string|Throwable|null $exception = null): never
     {
-        if (is_null($exception)) {
-            $exception = 'Command failed manually.';
-        }
+        $exception ??= 'Command failed manually.';
 
         if (is_string($exception)) {
             $exception = new ManuallyFailedException($exception);
@@ -528,6 +532,8 @@ class Command extends SymfonyCommand
 
     /**
      * Set up the traits used by the command.
+     *
+     * @return array<string, string>
      */
     protected function setUpTraits(InputInterface $input, OutputInterface $output): array
     {

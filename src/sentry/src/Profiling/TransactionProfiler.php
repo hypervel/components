@@ -8,6 +8,9 @@ use Sentry\Options;
 use Sentry\Profiling\Profile;
 use Sentry\Profiling\ProfilerInterface;
 
+use function hrtime;
+use function microtime;
+
 /**
  * @internal
  */

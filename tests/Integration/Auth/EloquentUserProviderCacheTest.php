@@ -38,6 +38,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function count;
+use function is_array;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+
 #[WithMigration]
 class EloquentUserProviderCacheTest extends TestCase
 {

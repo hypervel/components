@@ -12,6 +12,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function max;
+use function strtoupper;
+
 enum CollectionDecidePriority
 {
     case Low;

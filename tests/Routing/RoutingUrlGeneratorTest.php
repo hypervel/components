@@ -27,7 +27,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function hash_hmac;
 use function Hypervel\Coroutine\parallel;
+use function parse_url;
+use function rawurldecode;
+use function restore_error_handler;
+use function set_error_handler;
+use function sprintf;
+use function str_replace;
+use function urldecode;
+use function usleep;
 
 class RoutingUrlGeneratorTest extends RoutingTestCase
 {
@@ -217,6 +226,31 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('', $request->getBasePath());
         $this->assertSame('/other.php', $request->getBaseUrl());
         $this->assertSame('/foo/bar/subfolder', $url->route('foobar', [], false));
+    }
+
+    public function testRelativeRouteGenerationTreatsRequestBaseUrlAsLiteral(): void
+    {
+        $request = Request::create('http://www.foo.com/', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '10.0.0.1',
+            'HTTP_X_FORWARDED_PREFIX' => '/c++',
+        ]);
+
+        RequestContext::set($request);
+        Request::setTrustedProxies(['10.0.0.1'], Request::HEADER_X_FORWARDED_PREFIX);
+
+        try {
+            $url = new UrlGenerator(
+                $routes = new RouteCollection,
+                $request
+            );
+
+            $routes->add(new Route(['GET'], 'foo/bar', ['as' => 'foobar']));
+
+            $this->assertSame('/c++', $request->getBaseUrl());
+            $this->assertSame('/foo/bar', $url->route('foobar', [], false));
+        } finally {
+            Request::setTrustedProxies([], -1);
+        }
     }
 
     #[DataProvider('requestBaseUrlWithSpecialCharactersProvider')]

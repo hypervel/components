@@ -12,6 +12,8 @@ use Hypervel\Oidc\Contracts\LogoutViewResponse;
 use Hypervel\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
 
+use function is_string;
+
 class SimpleViewResponse implements LogoutViewResponse, Transient
 {
     /** @var array<string, mixed> */

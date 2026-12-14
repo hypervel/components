@@ -6,9 +6,15 @@ namespace Hypervel\Redis\Subscriber;
 
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Engine\Channel;
+use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
 use Throwable;
+
+use function array_map;
+use function count;
+use function is_array;
+use function max;
 
 class Subscriber
 {
@@ -32,6 +38,9 @@ class Subscriber
 
     /**
      * Create a new Redis subscriber.
+     *
+     * @param null|array<int, string>|string $password
+     * @param array<string, mixed> $context
      *
      * @throws SocketException
      * @throws Throwable
@@ -199,6 +208,10 @@ class Subscriber
                     : [$this->password]
             );
 
-        $this->commandInvoker->invoke(['auth', ...$credentials], 1);
+        try {
+            $this->commandInvoker->invoke(['auth', ...$credentials], 1);
+        } catch (ServerException) {
+            throw new ServerException('Failed to authenticate the Redis subscriber connection.');
+        }
     }
 }

@@ -7,6 +7,15 @@ namespace Hypervel\Foundation\Testing;
 use Hypervel\Support\Env;
 use RuntimeException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function ctype_digit;
+use function is_int;
+use function is_string;
+use function range;
+use function sprintf;
+
 class RedisTestDatabases
 {
     /**

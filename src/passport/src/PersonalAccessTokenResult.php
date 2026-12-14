@@ -10,8 +10,10 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Str;
 use JsonSerializable;
 
+use function json_encode;
+
 /**
- * @template TValue
+ * @template-covariant TValue = mixed
  *
  * @implements Arrayable<array<string, TValue>>
  *

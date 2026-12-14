@@ -4,13 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Query\Grammars;
 
+use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\IndexHint;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
+
+use function array_chunk;
+use function array_key_first;
+use function array_map;
+use function array_push;
+use function count;
+use function explode;
+use function implode;
+use function is_int;
+use function preg_match;
+use function reset;
+use function str_replace;
+use function strtolower;
 
 class SQLiteGrammar extends Grammar
 {
@@ -61,6 +73,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where like" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereLike(Builder $query, array $where): string
     {
@@ -86,6 +100,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where null safe equals" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNullSafeEquals(Builder $query, array $where): string
     {
@@ -103,6 +119,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where date" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereDate(Builder $query, array $where): string
     {
@@ -111,6 +129,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where day" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereDay(Builder $query, array $where): string
     {
@@ -119,6 +139,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where month" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereMonth(Builder $query, array $where): string
     {
@@ -127,6 +149,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where year" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereYear(Builder $query, array $where): string
     {
@@ -135,6 +159,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a "where time" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereTime(Builder $query, array $where): string
     {
@@ -143,6 +169,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a date based where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function dateBasedWhere(string $type, Builder $query, array $where): string
     {
@@ -228,6 +256,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an update statement into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     public function compileUpdate(Builder $query, array $values): string
     {
@@ -260,6 +290,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsertOrIgnore(Builder $query, array $values): string
     {
@@ -268,6 +300,10 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an insert or ignore statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     * @param null|array<array-key, Expression|string> $uniqueBy
      */
     public function compileInsertOrIgnoreReturning(Builder $query, array $values, array $returning, ?array $uniqueBy): string
     {
@@ -281,6 +317,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement using a subquery into SQL.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     public function compileInsertOrIgnoreUsing(Builder $query, array $columns, string $sql): string
     {
@@ -289,22 +327,34 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile the columns for an update statement.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
-        return (new Collection($this->groupJsonColumnsForUpdate($values)))
-            ->map(function (array $group, string $column): string {
-                if ($this->isJsonSelector(array_key_first($group))) {
-                    return $this->compileJsonUpdateColumn($column, $group);
-                }
+        $groups = $this->groupJsonColumnsForUpdate($values);
 
-                return $this->wrap($column) . ' = ' . $this->parameter(reset($group));
-            })
-            ->implode(', ');
+        if ($groups === null) {
+            return $this->compileUnqualifiedUpdateColumns($values);
+        }
+
+        $columns = [];
+
+        foreach ($groups as $column => $group) {
+            $columns[] = $this->isJsonSelector((string) array_key_first($group))
+                ? $this->compileJsonUpdateColumn((string) $column, $group)
+                : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
+        }
+
+        return implode(', ', $columns);
     }
 
     /**
      * Compile an "upsert" statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $uniqueBy
+     * @param array<array-key, mixed> $update
      */
     public function compileUpsert(Builder $query, array $values, array $uniqueBy, array $update): string
     {
@@ -312,17 +362,28 @@ class SQLiteGrammar extends Grammar
 
         $sql .= ' on conflict (' . $this->columnize($uniqueBy) . ') do update set ';
 
-        $columns = (new Collection($update))->map(function ($value, $key) {
-            return is_numeric($key)
-                ? $this->wrap($value) . ' = ' . $this->wrapValue('excluded') . '.' . $this->wrap($value)
-                : $this->wrap($key) . ' = ' . $this->parameter($value);
-        })->implode(', ');
+        $columns = [];
+        $excluded = null;
 
-        return $sql . $columns;
+        foreach ($update as $key => $value) {
+            if (! is_int($key)) {
+                $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+
+                continue;
+            }
+
+            $column = $this->wrap(is_int($value) ? (string) $value : $value);
+
+            $columns[] = $column . ' = ' . ($excluded ??= $this->wrapValue('excluded')) . '.' . $column;
+        }
+
+        return $sql . implode(', ', $columns);
     }
 
     /**
      * Compile the JSON paths being updated on a column.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileJsonUpdateColumn(string $column, array $values): string
     {
@@ -350,6 +411,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an update statement with joins or limit into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateWithJoinsOrLimit(Builder $query, array $values): string
     {
@@ -366,15 +429,21 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Prepare the bindings for an update statement.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
-        $cleanBindings = Arr::except($bindings, 'select');
+        unset($bindings['select']);
 
-        return array_values(
-            array_merge($this->prepareValueBindingsForUpdate($values), Arr::flatten($cleanBindings))
-        );
+        $prepared = $this->prepareValueBindingsForUpdate($values);
+
+        array_push($prepared, ...$this->flattenBindings($bindings));
+
+        return $prepared;
     }
 
     /**
@@ -413,6 +482,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a truncate table statement into SQL.
+     *
+     * @return array<string, list<mixed>>
      */
     public function compileTruncate(Builder $query): array
     {

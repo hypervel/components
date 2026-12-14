@@ -30,6 +30,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
+use function array_keys;
+
 class ScoutConfigurationTest extends TestCase
 {
     use VerifiesDoubles;

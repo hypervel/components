@@ -32,6 +32,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use UnitEnum;
 use WeakReference;
 
+use function array_key_exists;
+use function gc_collect_cycles;
+
 class PermissionRegistrarTest extends TestCase
 {
     public function testItCanClearLoadedPermissionsCollection(): void

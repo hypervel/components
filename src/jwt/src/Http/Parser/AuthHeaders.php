@@ -7,6 +7,12 @@ namespace Hypervel\Jwt\Http\Parser;
 use Hypervel\Http\Request;
 use Hypervel\Jwt\Contracts\TokenExtractor;
 
+use function explode;
+use function is_string;
+use function strncasecmp;
+use function substr;
+use function trim;
+
 class AuthHeaders implements TokenExtractor
 {
     /**

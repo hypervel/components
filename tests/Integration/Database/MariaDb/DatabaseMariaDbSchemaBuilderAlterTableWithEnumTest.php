@@ -8,6 +8,8 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_column;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMariaDbSchemaBuilderAlterTableWithEnumTest extends MariaDbTestCase
 {

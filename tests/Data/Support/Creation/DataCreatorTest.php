@@ -77,6 +77,16 @@ use Throwable;
 use TypeError;
 use WeakReference;
 
+use function array_column;
+use function array_fill;
+use function array_keys;
+use function gc_collect_cycles;
+use function implode;
+use function is_string;
+use function serialize;
+use function strtoupper;
+use function unserialize;
+
 class DataCreatorTest extends TestCase
 {
     use BindsRouteParameters;

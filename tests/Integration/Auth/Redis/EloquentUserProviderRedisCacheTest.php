@@ -14,6 +14,17 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
 
+use function array_filter;
+use function array_replace;
+use function constant;
+use function count;
+use function defined;
+use function filter_var;
+use function ini_get;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+
 #[WithMigration]
 class EloquentUserProviderRedisCacheTest extends TestCase
 {

@@ -4,8 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
+use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Contracts\Cache\Store;
+
+/**
+ * @phpstan-require-implements LockProvider
+ * @phpstan-require-implements Store
+ */
 trait HasCacheLock
 {
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
+    }
+
     /**
      * Get a lock instance.
      */

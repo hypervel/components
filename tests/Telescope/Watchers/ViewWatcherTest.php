@@ -16,6 +16,9 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use Hypervel\View\Factory;
 use Throwable;
 
+use function array_column;
+use function file_put_contents;
+
 #[WithConfig('telescope.watchers', [
     ViewWatcher::class => true,
 ])]

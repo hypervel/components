@@ -9,6 +9,8 @@ use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithStrings;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function mb_strwidth;
+
 class InteractsWithStringsTest extends TestCase
 {
     public function testReplacesTheLastVisibleGrapheme(): void

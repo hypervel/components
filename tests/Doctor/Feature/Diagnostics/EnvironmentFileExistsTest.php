@@ -14,6 +14,9 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 
+use function file_put_contents;
+use function touch;
+
 class EnvironmentFileExistsTest extends TestCase
 {
     private string $basePath;

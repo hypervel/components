@@ -21,6 +21,8 @@ use JMac\Testing\Matching\Argument;
 use Redis;
 use UnexpectedValueException;
 
+use function compact;
+
 class RedisStoreTest extends TestCase
 {
     use VerifiesDoubles;

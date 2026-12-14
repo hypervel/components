@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Inertia;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**

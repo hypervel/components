@@ -21,8 +21,13 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
+use function is_link;
+use function is_string;
+use function readlink;
+use function symlink;
 
 class PurgeSkeletonCommandTest extends TestCase
 {

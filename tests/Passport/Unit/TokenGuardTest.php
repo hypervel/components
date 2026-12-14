@@ -30,6 +30,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function hash_hkdf;
+use function str_repeat;
+use function time;
+
 class TokenGuardTest extends TestCase
 {
     use VerifiesDoubles;
@@ -331,7 +335,7 @@ class TokenGuardTest extends TestCase
         $request = Request::create('/');
         $request->headers->set('X-CSRF-TOKEN', 'token');
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
-        $servers = new ServerFactory($this->app, $this->app->make('config'), $encrypter, $this->app->make(BearerRequestFactory::class));
+        $servers = new ServerFactory($this->app, $this->app->make('config'), $this->app->make(BearerRequestFactory::class));
         $factory = new ApiTokenCookieFactory($this->app->make('config'), $servers, $this->app->make(AuthManager::class), $this->app);
         $cookie = $factory->make(1, 'token');
         $request->cookies->set($cookie->getName(), $encrypter->encrypt(
@@ -485,11 +489,12 @@ class TokenGuardTest extends TestCase
     protected function makeGuard(PassportUserProvider&DoubleInterface $provider, ClientRepository $clients, EncrypterContract $encrypter, Request $request): TokenGuard
     {
         RequestContext::set($request);
+        $this->app->instance('encrypter', $encrypter);
         $provider->allows('getProviderName')->returns('users');
 
         return new TokenGuard(
             'passport',
-            new ServerFactory($this->app, $this->app->make('config'), $encrypter, $this->app->make(BearerRequestFactory::class)),
+            new ServerFactory($this->app, $this->app->make('config'), $this->app->make(BearerRequestFactory::class)),
             $provider,
             $clients,
             $encrypter,

@@ -6,6 +6,9 @@ namespace Hypervel\Support;
 
 use Hypervel\Support\Attributes\BootOnly;
 
+use function clearstatcache;
+use function time;
+
 class ClearStatCache
 {
     /**

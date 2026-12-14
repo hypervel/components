@@ -9,6 +9,9 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\LazyCollection;
 
+use function array_keys;
+use function is_array;
+
 class GetEntries
 {
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Mcp\Server\Concerns;
 
 use ReflectionClass;
 
+use function array_key_exists;
+
 trait ReadsAttributes
 {
     /**

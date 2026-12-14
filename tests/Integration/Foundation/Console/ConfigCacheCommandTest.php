@@ -15,6 +15,9 @@ use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
+use function array_key_exists;
+use function dirname;
+
 class ConfigCacheCommandTest extends TestCase
 {
     use VerifiesDoubles;

@@ -17,6 +17,9 @@ use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use RuntimeException;
 
+use function hash_equals;
+use function is_string;
+
 class TwoFactorLoginRequest extends FormRequest
 {
     protected ?Authenticatable $challengedUser = null;
@@ -163,13 +166,7 @@ class TwoFactorLoginRequest extends FormRequest
      */
     private function providerModel(): string
     {
-        $guard = Fortify::guard();
-
-        if (! method_exists($guard, 'getProvider')) {
-            throw new RuntimeException('Fortify two-factor login requires an Eloquent authentication guard provider.');
-        }
-
-        $provider = $guard->getProvider();
+        $provider = Fortify::guard()->getProvider();
 
         if (! $provider instanceof EloquentUserProvider) {
             throw new RuntimeException('Fortify two-factor login requires an Eloquent authentication guard provider.');

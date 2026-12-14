@@ -35,6 +35,8 @@ use RuntimeException;
 use stdClass;
 use UnitEnum;
 
+use function sys_get_temp_dir;
+
 class ConfigurationValidatorTest extends TestCase
 {
     use VerifiesDoubles;

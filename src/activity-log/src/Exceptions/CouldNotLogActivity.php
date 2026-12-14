@@ -8,6 +8,8 @@ use Exception;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
 
+use function get_debug_type;
+
 class CouldNotLogActivity extends Exception
 {
     /**

@@ -12,6 +12,9 @@ use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use Redis;
 use stdClass;
 
+use function defined;
+use function serialize;
+
 class SerializationTest extends RedisCacheTestCase
 {
     private Serialization $serialization;

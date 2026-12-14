@@ -24,6 +24,14 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function filter_var;
+use function is_array;
+use function sprintf;
+use function str_contains;
+
 class OpenResponsesGateway implements StepTextGateway
 {
     use Concerns\CreatesOpenResponsesClient;

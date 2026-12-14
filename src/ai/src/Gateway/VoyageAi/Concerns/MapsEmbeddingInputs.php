@@ -20,6 +20,15 @@ use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_any;
+use function array_map;
+use function array_merge;
+use function base64_encode;
+use function get_debug_type;
+use function in_array;
+use function is_null;
+use function is_string;
+
 trait MapsEmbeddingInputs
 {
     /**

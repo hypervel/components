@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Session\Middleware;
 use Closure;
 use Hypervel\Cache\Lock;
 use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
@@ -190,7 +189,6 @@ class StartSessionTest extends TestCase
             'lottery' => [0, 1],
         ]);
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
-        $manager->expects('driver')->returns($session);
         $session->expects('save');
 
         try {
@@ -229,7 +227,6 @@ class StartSessionTest extends TestCase
             'lottery' => [0, 1],
             'driver' => null,
         ]);
-        $manager->expects('driver')->times(2)->returns($session);
         $session->expects('save')->times(2)->throws($failure);
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
 
@@ -250,6 +247,41 @@ class StartSessionTest extends TestCase
         $afterResponse();
     }
 
+    public function testPrecognitiveRequestsDoNotSaveTheSession(): void
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $session = Double::for(Session::class)->strict();
+        $middleware = new StartSession(
+            $manager,
+            Double::for(CacheFactoryContract::class)->strict(),
+            Double::for(ExceptionHandlerContract::class)->strict(),
+        );
+        $request = Request::create('/');
+        $request->setHypervelSession($session);
+        $request->attributes->set('precognitive', true);
+
+        (new ClassInvoker($middleware))->saveSession($request);
+
+        $manager->unused();
+        $session->unused();
+    }
+
+    public function testSavingWithoutASessionOnTheRequestSavesTheManagersDriver(): void
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $session = Double::for(Session::class)->strict();
+        $middleware = new StartSession(
+            $manager,
+            Double::for(CacheFactoryContract::class)->strict(),
+            Double::for(ExceptionHandlerContract::class)->strict(),
+        );
+
+        $manager->expects('driver')->returns($session);
+        $session->expects('save');
+
+        (new ClassInvoker($middleware))->saveSession(Request::create('/'));
+    }
+
     public function testBlockingPreservesRequestFailureWhenReleaseAlsoFails(): void
     {
         $request = Request::create('/');
@@ -259,7 +291,7 @@ class StartSessionTest extends TestCase
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $store = Double::for(Repository::class, LockProvider::class)->strict();
+        $store = Double::for(Repository::class)->strict();
         $lock = new StartSessionFailingReleaseLock;
         $middleware = new StartSessionThrowingMiddleware($manager, $cache, $exceptionHandler);
 
@@ -290,7 +322,7 @@ class StartSessionTest extends TestCase
         $manager = Double::for(SessionManager::class)->strict();
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $store = Double::for(Repository::class, LockProvider::class)->strict();
+        $store = Double::for(Repository::class)->strict();
         $lock = Double::for(Lock::class)->strict();
         $middleware = new StartSessionRespondingMiddleware(
             $manager,
@@ -325,7 +357,7 @@ class StartSessionTest extends TestCase
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $store = Double::for(Repository::class, LockProvider::class)->strict();
+        $store = Double::for(Repository::class)->strict();
         $lock = new StartSessionUnacquirableLock;
         $middleware = new StartSession($manager, $cache, $exceptionHandler);
 

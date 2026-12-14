@@ -12,6 +12,8 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\RawMessage;
 
+use function func_get_args;
+
 class TransportPoolProxy extends PoolProxy implements Stringable, TransportInterface
 {
     /**

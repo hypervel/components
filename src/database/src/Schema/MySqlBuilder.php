@@ -7,6 +7,8 @@ namespace Hypervel\Database\Schema;
 use Hypervel\Database\Schema\Grammars\MySqlGrammar;
 use Override;
 
+use function array_column;
+
 /**
  * @property MySqlGrammar $grammar
  */

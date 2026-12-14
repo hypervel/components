@@ -51,6 +51,21 @@ use ReflectionClass;
 use RuntimeException;
 use stdClass;
 
+use function array_map;
+use function array_values;
+use function count;
+use function dirname;
+use function hash;
+use function is_callable;
+use function iterator_to_array;
+use function json_encode;
+use function parse_str;
+use function rawurlencode;
+use function str_contains;
+use function strrpos;
+use function substr;
+use function usleep;
+
 class PaginationGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

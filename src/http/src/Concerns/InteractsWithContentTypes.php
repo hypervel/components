@@ -6,6 +6,20 @@ namespace Hypervel\Http\Concerns;
 
 use Hypervel\Support\Str;
 
+use function count;
+use function explode;
+use function in_array;
+use function is_null;
+use function preg_match;
+use function preg_quote;
+use function str_starts_with;
+use function stripos;
+use function strpos;
+use function strtok;
+use function strtolower;
+use function substr;
+use function trim;
+
 trait InteractsWithContentTypes
 {
     /**
@@ -13,7 +27,12 @@ trait InteractsWithContentTypes
      */
     public function isJson(): bool
     {
-        return Str::contains($this->header('CONTENT_TYPE') ?? '', ['/json', '+json'], ignoreCase: true);
+        // Every input read asks this, so the header is searched without Str::contains(), which lowercases
+        // the header and both needles on each call. The needles are ASCII, so the result is the same.
+        $contentType = $this->header('CONTENT_TYPE');
+
+        return $contentType !== null
+            && (stripos($contentType, '/json') !== false || stripos($contentType, '+json') !== false);
     }
 
     /**
@@ -46,6 +65,8 @@ trait InteractsWithContentTypes
 
     /**
      * Determine whether the current requests accepts a given content type.
+     *
+     * @param array<int, string>|string $contentTypes
      */
     public function accepts(string|array $contentTypes): bool
     {
@@ -82,6 +103,8 @@ trait InteractsWithContentTypes
 
     /**
      * Return the most suitable content type from the given array based on content negotiation.
+     *
+     * @param list<string>|string $contentTypes
      */
     public function prefers(string|array $contentTypes): ?string
     {

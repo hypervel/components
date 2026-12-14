@@ -6,6 +6,9 @@ namespace Hypervel\Http;
 
 use Hypervel\Support\Str;
 
+use function getimagesize;
+use function rtrim;
+
 trait FileHelpers
 {
     /**
@@ -49,6 +52,8 @@ trait FileHelpers
 
     /**
      * Get the dimensions of the image (if applicable).
+     *
+     * @return null|array{0: int, 1: int, 2: int, 3?: string, bits?: int, channels?: int, mime: string, width_unit?: string, height_unit?: string}
      */
     public function dimensions(): ?array
     {

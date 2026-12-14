@@ -50,7 +50,13 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function base64_encode;
 use function Hypervel\Ai\agent;
+use function implode;
+use function json_decode;
+use function json_encode;
 
 /**
  * Build a completed response envelope.

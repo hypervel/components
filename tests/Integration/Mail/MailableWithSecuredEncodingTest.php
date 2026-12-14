@@ -16,6 +16,9 @@ use Hypervel\Testbench\Factories\UserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 
+use function html_entity_decode;
+use function rawurldecode;
+
 class MailableWithSecuredEncodingTest extends MailableTestCase
 {
     use LazilyRefreshDatabase;

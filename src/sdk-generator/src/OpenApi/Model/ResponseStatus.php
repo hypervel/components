@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\SdkGenerator\OpenApi\Model;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_values;
+use function in_array;
+use function intdiv;
+use function sort;
+use function str_ends_with;
+use function str_starts_with;
+
 readonly class ResponseStatus
 {
     /**

@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Passport\Events\AccessTokenRevoked;
 use Hypervel\Support\Facades\Event;
 
+use function in_array;
+
 /**
  * @property string $id
  * @property null|int|string $user_id
@@ -18,7 +20,7 @@ use Hypervel\Support\Facades\Event;
  * @property string $client_id
  * @property null|string $consent_id
  * @property null|string $name
- * @property null|array $scopes
+ * @property null|array<int, string> $scopes
  * @property null|list<string> $audience
  * @property null|string $dpop_jkt
  * @property bool $revoked

@@ -188,6 +188,29 @@ class SupportTestingEventFakeTest extends TestCase
             $this->assertStringContainsString("2 unexpected events were dispatched:\n\n- Hypervel\\Tests\\Support\\EventStub dispatched 2 times", $exception->getMessage());
         }
     }
+
+    public function testGetListenersAndDeferDelegateToUnderlyingDispatcher(): void
+    {
+        $dispatcher = new EventDispatcher;
+        $received = [];
+        $dispatcher->listen('Baz', function () use (&$received): void {
+            $received[] = 'fired';
+        });
+
+        $fake = new EventFake($dispatcher, ['Foo']);
+
+        $this->assertCount(1, $fake->getListeners('Baz'));
+
+        $result = $fake->defer(function () use ($fake, &$received): string {
+            $fake->dispatch('Baz');
+            $this->assertSame([], $received);
+
+            return 'deferred';
+        });
+
+        $this->assertSame('deferred', $result);
+        $this->assertSame(['fired'], $received);
+    }
 }
 
 class EventStub

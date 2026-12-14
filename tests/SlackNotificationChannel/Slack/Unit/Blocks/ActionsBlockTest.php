@@ -8,6 +8,8 @@ use Hypervel\Notifications\Slack\BlockKit\Blocks\ActionsBlock;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function str_repeat;
+
 class ActionsBlockTest extends TestCase
 {
     public function testItIsArrayable(): void

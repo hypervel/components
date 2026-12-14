@@ -6,13 +6,19 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Events\MigrationStarted;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
+use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
+
+use function in_array;
 
 class MigratorTest extends TestCase
 {
@@ -119,6 +125,63 @@ class MigratorTest extends TestCase
 
         $this->subject->rollback([__DIR__ . '/Fixtures/Migrator']);
         $this->assertExpectedOutput();
+
+        $this->assertFalse(DB::getSchemaBuilder()->hasTable('people'));
+    }
+
+    public function testMigrateWithVerboseOutput(): void
+    {
+        $this->output->setVerbosity(OutputInterface::VERBOSITY_VERBOSE);
+
+        Event::listen(MigrationStarted::class, fn (MigrationStarted $event) => $this->output->writeln("Output from {$event->name}"));
+
+        $this->subject->run([__DIR__ . '/Fixtures/Migrator']);
+
+        $output = $this->output->fetch();
+
+        $this->assertMatchesRegularExpression(
+            '/2014_10_12_000000_create_people_table \.+ RUNNING *\ROutput from 2014_10_12_000000_create_people_table\R  2014_10_12_000000_create_people_table \.+ \S+ DONE/',
+            $output
+        );
+        $this->assertMatchesRegularExpression('/2017_10_04_000000_add_age_to_people \.+ \S+ SKIPPED/', $output);
+        $this->assertDoesNotMatchRegularExpression('/2017_10_04_000000_add_age_to_people \.+ RUNNING/', $output);
+
+        $this->assertTrue(DB::getSchemaBuilder()->hasColumn('people', 'last_name'));
+    }
+
+    public function testMigrateWithVerboseOutputWhenMigrationFails(): void
+    {
+        $this->output->setVerbosity(OutputInterface::VERBOSITY_VERBOSE);
+
+        try {
+            $this->subject->run([__DIR__ . '/../Integration/Database/Fixtures/FailingMigrations']);
+
+            $this->fail('The migration exception was not rethrown.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Jack ruined this migration', $e->getMessage());
+        }
+
+        $this->assertMatchesRegularExpression(
+            '/2014_10_14_000000_failing_migration \.+ RUNNING *\R  2014_10_14_000000_failing_migration \.+ \S+ FAIL/',
+            $this->output->fetch()
+        );
+    }
+
+    public function testRollbackWithVerboseOutput(): void
+    {
+        DB::statement('CREATE TABLE people(id INT, first_name VARCHAR, last_name VARCHAR);');
+        $this->subject->getRepository()->log('2014_10_12_000000_create_people_table', 1);
+
+        $this->output->setVerbosity(OutputInterface::VERBOSITY_VERBOSE);
+
+        Event::listen(MigrationStarted::class, fn (MigrationStarted $event) => $this->output->writeln("Output from {$event->name}"));
+
+        $this->subject->rollback([__DIR__ . '/Fixtures/Migrator']);
+
+        $this->assertMatchesRegularExpression(
+            '/2014_10_12_000000_create_people_table \.+ RUNNING *\ROutput from 2014_10_12_000000_create_people_table\R  2014_10_12_000000_create_people_table \.+ \S+ DONE/',
+            $this->output->fetch()
+        );
 
         $this->assertFalse(DB::getSchemaBuilder()->hasTable('people'));
     }

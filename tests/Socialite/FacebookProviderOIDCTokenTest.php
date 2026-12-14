@@ -18,7 +18,13 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function time;
+use function usleep;
 
 class FacebookProviderOIDCTokenTest extends TestCase
 {

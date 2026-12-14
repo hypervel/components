@@ -29,7 +29,10 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
+use function array_filter;
 use function Hypervel\Coroutine\parallel;
+use function implode;
+use function str_contains;
 
 class PermissionCacheTransactionTest extends TestCase
 {

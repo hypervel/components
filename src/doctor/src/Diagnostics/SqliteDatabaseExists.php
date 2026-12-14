@@ -16,6 +16,12 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Support\Facades\File;
 
+use function dirname;
+use function is_file;
+use function is_string;
+use function realpath;
+use function str_starts_with;
+
 class SqliteDatabaseExists extends Diagnostic implements Fixable
 {
     public string $name = 'SQLite database exists';

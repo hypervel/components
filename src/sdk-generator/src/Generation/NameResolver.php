@@ -14,6 +14,23 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Support\Str;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function array_change_key_case;
+use function array_diff;
+use function array_filter;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function count;
+use function ctype_digit;
+use function implode;
+use function in_array;
+use function preg_match;
+use function preg_replace;
+use function str_starts_with;
+use function strtolower;
+use function substr;
+
 class NameResolver
 {
     /** @var array<string, array<int, true>> */

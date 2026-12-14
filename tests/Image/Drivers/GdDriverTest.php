@@ -26,6 +26,19 @@ use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\RequiresFunction;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_slice;
+use function getimagesizefromstring;
+use function imagecolorallocate;
+use function imagecolorallocatealpha;
+use function imagecreatetruecolor;
+use function imagefill;
+use function imagepng;
+use function imagesavealpha;
+use function ob_get_clean;
+use function ob_start;
+use function round;
+use function strlen;
+
 #[RequiresPhpExtension('gd')]
 class GdDriverTest extends TestCase
 {

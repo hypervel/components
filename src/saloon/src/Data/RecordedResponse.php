@@ -9,6 +9,13 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Response;
 use JsonSerializable;
 
+use function base64_decode;
+use function base64_encode;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function mb_check_encoding;
+
 class RecordedResponse implements JsonSerializable
 {
     /**

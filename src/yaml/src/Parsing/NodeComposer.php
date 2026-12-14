@@ -32,6 +32,17 @@ use Hypervel\Yaml\Schema\Tags\MappingTag;
 use Hypervel\Yaml\Schema\Tags\SequenceTag;
 use Hypervel\Yaml\Schema\Tags\UnknownCollectionTag;
 
+use function count;
+use function in_array;
+use function is_a;
+use function is_int;
+use function mb_strlen;
+use function sprintf;
+use function str_ends_with;
+use function strcspn;
+use function strlen;
+use function substr;
+
 class NodeComposer
 {
     public private(set) bool $hasAliases = false;

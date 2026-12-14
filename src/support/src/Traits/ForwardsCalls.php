@@ -7,19 +7,19 @@ namespace Hypervel\Support\Traits;
 use BadMethodCallException;
 use Error;
 
+use function preg_match;
+use function sprintf;
+
 trait ForwardsCalls
 {
     /**
      * Forward a method call to the given object.
      *
-     * @param mixed $object
-     * @param string $method
-     * @param array $parameters
-     * @return mixed
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */
-    protected function forwardCallTo($object, $method, $parameters)
+    protected function forwardCallTo(mixed $object, string $method, array $parameters): mixed
     {
         try {
             return $object->{$method}(...$parameters);
@@ -30,7 +30,7 @@ trait ForwardsCalls
                 throw $e;
             }
 
-            if ($matches['class'] !== get_class($object)
+            if ($matches['class'] !== $object::class
                 || $matches['method'] !== $method) {
                 throw $e;
             }
@@ -42,14 +42,11 @@ trait ForwardsCalls
     /**
      * Forward a method call to the given object, returning $this if the forwarded call returned itself.
      *
-     * @param mixed $object
-     * @param string $method
-     * @param array $parameters
-     * @return mixed
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */
-    protected function forwardDecoratedCallTo($object, $method, $parameters)
+    protected function forwardDecoratedCallTo(mixed $object, string $method, array $parameters): mixed
     {
         $result = $this->forwardCallTo($object, $method, $parameters);
 
@@ -59,11 +56,9 @@ trait ForwardsCalls
     /**
      * Throw a bad method call exception for the given method.
      *
-     * @param string $method
-     *
      * @throws BadMethodCallException
      */
-    protected static function throwBadMethodCallException($method): never
+    protected static function throwBadMethodCallException(string $method): never
     {
         throw new BadMethodCallException(sprintf(
             'Call to undefined method %s::%s()',

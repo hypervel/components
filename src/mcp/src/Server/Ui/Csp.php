@@ -6,6 +6,8 @@ namespace Hypervel\Mcp\Server\Ui;
 
 use Hypervel\Contracts\Support\Arrayable;
 
+use function array_filter;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

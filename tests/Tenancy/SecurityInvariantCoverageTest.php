@@ -9,6 +9,11 @@ use Hypervel\Tests\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function array_filter;
+use function array_values;
+use function implode;
+use function str_contains;
+
 class SecurityInvariantCoverageTest extends TestCase
 {
     private const array EXPECTED_INVARIANTS = [

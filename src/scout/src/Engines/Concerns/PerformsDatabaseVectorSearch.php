@@ -13,6 +13,20 @@ use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 
+use function array_chunk;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function class_exists;
+use function count;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function strcmp;
+use function trim;
+use function uksort;
+
 trait PerformsDatabaseVectorSearch
 {
     /**
@@ -79,7 +93,9 @@ trait PerformsDatabaseVectorSearch
     /**
      * Get hybrid search results using weighted reciprocal rank fusion.
      *
-     * @return EloquentCollection<int, Model&SearchableInterface>
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return EloquentCollection<int, SearchableInterface&TModel>
      */
     protected function hybridSearchModels(Builder $builder, int $limit): EloquentCollection
     {
@@ -101,7 +117,6 @@ trait PerformsDatabaseVectorSearch
         $baseQuery = $this->newSearchQuery($builder);
 
         $textResults = $this->searchWithTrigramFallback($builder, function (Builder $builder) use ($baseQuery): EloquentCollection {
-            /** @var EloquentBuilder<Model&SearchableInterface> $textQuery */
             $textQuery = $this->constrainSearchQuery($builder, $this->addTextSearchConstraints(
                 clone $baseQuery,
                 $builder,
@@ -122,7 +137,6 @@ trait PerformsDatabaseVectorSearch
         }, fn (EloquentCollection $models): bool => $models->isEmpty());
 
         // Build the semantic query...
-        /** @var EloquentBuilder<Model&SearchableInterface> $semanticQuery */
         $semanticQuery = $this->constrainSearchQuery($builder, (clone $baseQuery)
             ->whereVectorSimilarTo($column, $vector, $this->minimumSimilarity($builder), false)
             ->orderByVectorDistance($column, $vector)
@@ -139,9 +153,11 @@ trait PerformsDatabaseVectorSearch
     /**
      * Fuse text and semantic results using weighted reciprocal rank fusion.
      *
-     * @param EloquentCollection<int, Model&SearchableInterface> $textModels
-     * @param EloquentCollection<int, Model&SearchableInterface> $semanticModels
-     * @return EloquentCollection<int, Model&SearchableInterface>
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @param EloquentCollection<int, TModel> $textModels
+     * @param EloquentCollection<int, TModel> $semanticModels
+     * @return EloquentCollection<int, SearchableInterface&TModel>
      */
     protected function fuseSearchResults(Builder $builder, EloquentCollection $textModels, EloquentCollection $semanticModels): EloquentCollection
     {
@@ -177,6 +193,10 @@ trait PerformsDatabaseVectorSearch
 
     /**
      * Build a semantic search query.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return EloquentBuilder<TModel>
      */
     protected function buildSemanticSearchQuery(Builder $builder): EloquentBuilder
     {
@@ -217,6 +237,11 @@ trait PerformsDatabaseVectorSearch
 
     /**
      * Apply Scout's non-search constraints to a query.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function constrainSearchQuery(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {

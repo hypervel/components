@@ -50,6 +50,32 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_pad;
+use function array_reverse;
+use function bin2hex;
+use function ceil;
+use function count;
+use function explode;
+use function feof;
+use function fread;
+use function function_exists;
+use function fwrite;
+use function hrtime;
+use function implode;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function min;
+use function random_bytes;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function stream_get_meta_data;
+use function stream_set_blocking;
+use function stream_set_timeout;
+use function strlen;
+use function substr;
+
 class Connection
 {
     use DispatchesSshEvents;
@@ -254,11 +280,13 @@ class Connection
         }
 
         try {
-            return $this->deadline()->run(
-                fn () => $this->runCommand($context, 'true', null, null, false)->successful(),
+            $this->deadline()->run(
+                fn () => $this->runCommand($context, 'true', null, null, false, capture: false),
                 $timeout,
                 'connection health check',
             );
+
+            return true;
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -773,6 +801,13 @@ class Connection
             } finally {
                 fclose($errorStream);
             }
+        } catch (Throwable $exception) {
+            if (function_exists('ssh2_send_signal')) {
+                // The server can refuse TERM. Preserve the original command failure.
+                @$this->callSsh2('ssh2_send_signal', $stream, 'TERM');
+            }
+
+            throw $exception;
         } finally {
             fclose($stream);
         }

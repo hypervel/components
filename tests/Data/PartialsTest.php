@@ -37,6 +37,9 @@ use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\UlarData;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function array_map;
+
 /**
  * These are the more special partial tests, such as including through the request and conditions.
  * For unit tests of the partials themselves, see VisibleDataFieldsResolverTest.

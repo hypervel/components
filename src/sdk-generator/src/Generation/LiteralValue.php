@@ -8,6 +8,18 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\Yaml\BigInteger;
 
+use function abs;
+use function count;
+use function floor;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function pack;
+use function strtolower;
+
 class LiteralValue
 {
     /**

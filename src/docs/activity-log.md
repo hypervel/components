@@ -160,7 +160,7 @@ Anonymous logging clears both morph columns and any already loaded causer relati
 <a name="properties-and-changes"></a>
 ### Properties and Changes
 
-Add arbitrary JSON properties with `withProperties()` or `withProperty()`:
+Add arbitrary JSON properties with `withProperties()` or `withProperty()`. `withProperties()` replaces any properties already set on the activity, while `withProperty()` adds or overwrites a single key, so call `withProperties()` first when combining them:
 
 ```php
 activity()
@@ -172,7 +172,7 @@ activity()
     ->log('Request accepted');
 ```
 
-`withChanges()` sets the activity's `attribute_changes` payload directly:
+`withChanges()` sets the activity's `attribute_changes` payload directly, replacing any changes already set on the activity:
 
 ```php
 activity()
@@ -311,7 +311,7 @@ Wildcard and unguarded selection use the attributes present on the event model. 
 <a name="dirty-and-empty-changes"></a>
 ### Dirty and Empty Changes
 
-`logOnlyDirty()` keeps only values that differ between the current and old update snapshots. `dontLogIfAttributesChangedOnly([...])` suppresses the event when the model changed only ignored attributes such as `updated_at`.
+`logOnlyDirty()` keeps only values that differ between the current and old update snapshots. `dontLogIfAttributesChangedOnly([...])` suppresses the event when the model changed only ignored attributes. Because `updated_at` is not ignored by default, include it alongside any ignored attributes on models that use timestamps (`$timestamps = true`).
 
 Empty activity records are allowed by default. Use `dontLogEmptyChanges()` to skip them, or `logEmptyChanges()` to turn them back on:
 
@@ -707,7 +707,7 @@ Set `activity_model` to the class and adapt the published migration. For a dedic
 
 Custom actions must extend `LogActivityAction` or `CleanActivityLogAction`. Set them in `actions.log_activity` and `actions.clean_log`. The service container honors explicit bindings and otherwise creates a fresh action for each operation. Useful protected extension points include:
 
-- `LogActivityAction::transformChanges()`, `beforeActivityLogged()`, and `save()`;
+- `LogActivityAction::transformChanges()`, `beforeActivityLogged()`, `shouldBuffer()`, and `save()`;
 - `CleanActivityLogAction::getCutOffDate()` and `deleteOldActivities()`.
 
 Keep the logging pipeline order when extending it: placeholders, change transformation, subject hook, global callbacks, then persistence/buffering.

@@ -10,6 +10,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_splice;
+use function class_exists;
+use function count;
+
 class CommandSignatureTest extends TestCase
 {
     #[DataProvider('commands')]

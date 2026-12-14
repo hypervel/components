@@ -7,6 +7,11 @@ namespace Hypervel\Ai\Responses\Data;
 use Hypervel\Contracts\Support\Arrayable;
 use JsonSerializable;
 
+use function is_array;
+use function is_string;
+use function json_encode;
+use function strval;
+
 class ToolResult implements Arrayable, JsonSerializable
 {
     /**

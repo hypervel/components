@@ -9,6 +9,11 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_unique;
+use function dirname;
+use function getenv;
+use function strlen;
+
 #[RequiresDatabase('mysql')]
 class ConversationMigrationTest extends TestCase
 {

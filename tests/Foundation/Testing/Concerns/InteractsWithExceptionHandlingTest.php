@@ -157,6 +157,26 @@ class InteractsWithExceptionHandlingTest extends TestCase
         $this->assertTrue($this->app->make(ExceptionHandler::class)->shouldStopRetries(new RuntimeException));
     }
 
+    public function testWithoutExceptionHandlingForwardsContextForException(): void
+    {
+        $exception = new class('Test exception') extends RuntimeException {
+            /**
+             * Get the exception's context information.
+             */
+            public function context(): array
+            {
+                return ['order_id' => 42];
+            }
+        };
+
+        $this->withoutExceptionHandling();
+
+        $this->assertSame(
+            ['order_id' => 42, 'exception' => $exception],
+            $this->app->make(ExceptionHandler::class)->contextForException($exception)
+        );
+    }
+
     public function testThrowOnReportWithoutExceptionHandling(): void
     {
         Exceptions::fake()->throwOnReport();

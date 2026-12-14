@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function is_executable;
+use function shell_exec;
+use function trim;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

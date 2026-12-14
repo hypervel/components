@@ -6,6 +6,10 @@ namespace Hypervel\SchemaParser\Parsing;
 
 use Hypervel\SchemaParser\ParseException;
 
+use function count;
+use function strlen;
+use function substr;
+
 /**
  * The tokens of one statement, read in runs and never past its terminator.
  *
@@ -14,7 +18,7 @@ use Hypervel\SchemaParser\ParseException;
  * read are kept, so a parser can look behind the current one or rewind. Source
  * skipped by skipGroup() or skipRest() is never read, so it cannot be replayed.
  *
- * @template-covariant TLexer of Lexer
+ * @template-covariant TLexer of Lexer = Lexer
  *
  * @internal
  */

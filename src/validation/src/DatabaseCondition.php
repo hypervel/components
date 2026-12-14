@@ -8,6 +8,9 @@ use BackedEnum;
 use Stringable;
 
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_int;
+use function str_contains;
 
 final readonly class DatabaseCondition
 {

@@ -7,7 +7,6 @@ namespace Hypervel\Cache;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as FactoryContract;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Container\Container;
@@ -28,12 +27,21 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_search;
+use function array_slice;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function method_exists;
 
 /**
  * @mixin Repository
- * @mixin LockProvider
- * @mixin TaggableStore
  */
 class CacheManager implements FactoryContract
 {
@@ -60,11 +68,15 @@ class CacheManager implements FactoryContract
 
     /**
      * The array of resolved cache stores.
+     *
+     * @var array<array-key, CacheRepository>
      */
     protected array $stores = [];
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
@@ -185,6 +197,8 @@ class CacheManager implements FactoryContract
     /**
      * Build a cache repository with the given configuration.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     public function build(array $config): CacheRepository
@@ -206,6 +220,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(array $config): CacheRepository
     {
@@ -216,6 +232,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the array cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createArrayDriver(array $config): Repository
     {
@@ -227,6 +245,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the worker-lifetime array cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createWorkerArrayDriver(array $config): Repository
     {
@@ -238,6 +258,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the database cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDatabaseDriver(array $config): Repository
     {
@@ -265,6 +287,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the failover cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createFailoverDriver(array $config): Repository
     {
@@ -280,6 +304,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the file cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createFileDriver(array $config): Repository
     {
@@ -297,6 +323,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the storage cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createStorageDriver(array $config): Repository
     {
@@ -320,6 +348,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the Redis cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRedisDriver(array $config): Repository
     {
@@ -344,6 +374,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the session cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSessionDriver(array $config): Repository
     {
@@ -372,6 +404,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the Swoole cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSwooleDriver(array $config): Repository
     {
@@ -395,6 +429,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create an instance of the Stack cache driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createStackDriver(array $config): Repository
     {
@@ -417,6 +453,7 @@ class CacheManager implements FactoryContract
     /**
      * Reject circular built-in store definitions before resolving their layers.
      *
+     * @param array<string, mixed> $config
      * @param list<string> $path
      */
     protected function ensureStoresAreAcyclic(array $config, array $path = []): void
@@ -439,6 +476,7 @@ class CacheManager implements FactoryContract
     /**
      * Get the names of the stores backing a built-in stack or failover store.
      *
+     * @param array<string, mixed> $config
      * @return list<string>
      */
     protected function childStoreNames(array $config): array
@@ -504,6 +542,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Create a new cache repository with the given implementation.
+     *
+     * @param array<string, mixed> $config
      */
     public function repository(Store $store, array $config = []): Repository
     {
@@ -549,6 +589,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Get the cache prefix.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getPrefix(array $config): string
     {
@@ -560,6 +602,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Get the cache connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -600,6 +644,7 @@ class CacheManager implements FactoryContract
      * hold a reference to the store and next resolution will rebuild with
      * fresh connections.
      *
+     * @param null|array<int, int|string|UnitEnum>|string|UnitEnum $name
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]
@@ -731,6 +776,8 @@ class CacheManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

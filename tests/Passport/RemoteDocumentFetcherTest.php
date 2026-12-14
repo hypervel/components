@@ -18,6 +18,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
+use function str_repeat;
+
 class RemoteDocumentFetcherTest extends TestCase
 {
     public function testFetchesJsonAndClosesTheResponseBody(): void

@@ -53,6 +53,15 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_column;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function iterator_to_array;
+use function time;
+use function usleep;
+
 class DatabaseConnectionTest extends TestCase
 {
     use VerifiesDoubles;

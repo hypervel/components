@@ -10,7 +10,6 @@ use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
@@ -26,7 +25,23 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
-class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function count;
+use function intdiv;
+use function is_int;
+use function is_null;
+use function json_decode;
+use function preg_match;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
+/**
+ * @phpstan-import-type PreparedBatchJob from Queue
+ */
+class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
 
@@ -350,7 +365,8 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
     /**
      * Prepare the payload and delay for each of the given jobs.
      *
-     * @return array<int, array{job: object|string, delay: null|DateInterval|DateTimeInterface|int, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -359,6 +375,8 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
 
     /**
      * Store a prepared batch and raise its queue lifecycle events.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function enqueueBatch(array $jobs, ?string $queue): void
     {
@@ -367,6 +385,8 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
 
     /**
      * Publish the group using the configured Redis writer.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function publishPreparedBatch(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -383,6 +403,8 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
 
     /**
      * Distinguish Redis acknowledgement from payload preparation and listener failures.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function writePreparedJobs(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): void
     {
@@ -607,6 +629,9 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
 
     /**
      * Create a payload string from the given job and data.
+     *
+     * @param array<array-key, mixed>|object|string $job
+     * @return array<string, mixed>
      */
     protected function createPayloadArray(array|object|string $job, ?string $queue, mixed $data = ''): array
     {
@@ -666,6 +691,8 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
 
     /**
      * Migrate the delayed jobs that are ready to the regular queue.
+     *
+     * @return list<string>
      */
     public function migrateExpiredJobs(string $from, string $to): array
     {

@@ -18,6 +18,14 @@ use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\UrlCitation;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function is_array;
+use function json_decode;
+use function sprintf;
+use function str_ends_with;
+
 trait ParsesTextResponses
 {
     use DecodesStructuredOutput;
@@ -206,6 +214,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {
@@ -218,7 +228,9 @@ trait ParsesTextResponses
             };
         }
 
-        $lastOutput = last($data['output'] ?? []);
+        /** @var array<array-key, mixed> $output */
+        $output = $data['output'] ?? [];
+        $lastOutput = last($output);
         $status = $lastOutput['status'] ?? $data['status'] ?? '';
         $type = $lastOutput['type'] ?? '';
 

@@ -9,6 +9,11 @@ use Hypervel\Notifications\Slack\Contracts\BlockContract;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_filter;
+use function array_merge;
+use function is_null;
+use function mb_strlen;
+
 class ImageBlock implements BlockContract
 {
     /**

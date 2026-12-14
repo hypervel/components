@@ -15,6 +15,14 @@ use Hypervel\Support\SplPriorityQueue;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_all;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function sprintf;
+
 class SignalManager
 {
     protected ConfigContract $config;

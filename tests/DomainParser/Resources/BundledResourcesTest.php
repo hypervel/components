@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use Pdp\Rules;
 use Pdp\TopLevelDomains;
 
+use function dirname;
+
 class BundledResourcesTest extends TestCase
 {
     /**

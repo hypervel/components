@@ -21,6 +21,16 @@ use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function ucfirst;
+
 /**
  * @mixin Decorator
  */

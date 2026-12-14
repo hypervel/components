@@ -9,6 +9,8 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Tool;
 
+use function usleep;
+
 class ProgressTool extends Tool
 {
     protected string $name = 'test_tool_with_progress';

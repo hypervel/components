@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Pennant;
 
+use function strlen;
+
 readonly class FeaturePartition
 {
     /**

@@ -17,6 +17,8 @@ use Hypervel\Testbench\TestCase;
 use Redis;
 use Swoole\Constant;
 
+use function is_subclass_of;
+
 /**
  * Tests for RedisServiceProvider container bindings and alias resolution.
  */

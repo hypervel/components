@@ -30,6 +30,8 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_keys;
+
 class CommandMutexTest extends TestCase
 {
     use VerifiesDoubles;

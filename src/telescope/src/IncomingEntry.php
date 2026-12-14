@@ -10,6 +10,10 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 
+use function array_merge;
+use function array_unique;
+use function gethostname;
+
 class IncomingEntry
 {
     /**

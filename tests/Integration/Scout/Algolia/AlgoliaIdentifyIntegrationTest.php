@@ -15,6 +15,16 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Psr\Log\AbstractLogger;
 use Stringable;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function in_array;
+use function is_string;
+use function microtime;
+use function str_contains;
+use function strtolower;
+use function usleep;
+
 /**
  * Real-wire regression test for the identify divergence from Laravel.
  *

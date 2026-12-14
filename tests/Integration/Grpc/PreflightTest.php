@@ -11,6 +11,19 @@ use Hypervel\Grpc\StatusCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_replace;
+use function fwrite;
+use function implode;
+use function is_string;
+use function pack;
+use function str_repeat;
+use function str_starts_with;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+use function strtolower;
+
 class PreflightTest extends GrpcIntegrationTestCase
 {
     public function testRejectsHttpOneBeforeGrpcMediaTypeHandling(): void
@@ -170,14 +183,7 @@ class PreflightTest extends GrpcIntegrationTestCase
             200,
             StatusCode::Unimplemented,
         ];
-        yield 'missing leading slash' => [
-            'POST',
-            ltrim($path, '/'),
-            $headers,
-            $frame,
-            200,
-            StatusCode::Unimplemented,
-        ];
+        // Newer Swoole builds reject an HTTP/2 path without a leading slash before PHP sees it, so ServerTest covers that case.
         yield 'doubled leading slash' => [
             'POST',
             '/' . $path,

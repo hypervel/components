@@ -21,6 +21,22 @@ use Hypervel\Support\Str;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_chunk;
+use function array_fill;
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function is_null;
+use function is_numeric;
+use function serialize;
+use function str_contains;
+use function unserialize;
+
 class DatabaseStore implements CanFlushLocks, LockProvider, Store
 {
     use InteractsWithTime;
@@ -64,6 +80,8 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * An array representation of the lock lottery odds.
+     *
+     * @var array{int, int}|array{}
      */
     protected array $lockLottery;
 
@@ -74,6 +92,8 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -84,6 +104,9 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Create a new database store.
+     *
+     * @param array{int, int}|array{} $lockLottery
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         ConnectionResolverInterface $resolver,
@@ -300,6 +323,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      *
      * @internal
      *
+     * @param array<array-key, mixed> $values
      * @return array<array-key, bool>
      */
     public function foreverMany(array $values): array
@@ -319,6 +343,14 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         }
 
         return $results;
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**
@@ -406,6 +438,8 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Remove multiple items from the cache.
+     *
+     * @param array<int, string> $keys
      */
     protected function forgetMany(array $keys): bool
     {
@@ -419,6 +453,8 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Remove all expired items from the given set from the cache.
+     *
+     * @param array<int, string> $keys
      */
     protected function forgetManyIfExpired(array $keys, bool $prefixed = false): bool
     {

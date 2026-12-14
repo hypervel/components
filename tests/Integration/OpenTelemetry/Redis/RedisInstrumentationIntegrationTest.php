@@ -23,6 +23,8 @@ use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter as InMemorySpanExporte
 use OpenTelemetry\SDK\Trace\SpanExporterInterface;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
 
+use function array_map;
+
 class RedisInstrumentationIntegrationTest extends TestCase
 {
     use InteractsWithRedis;

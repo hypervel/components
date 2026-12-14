@@ -12,6 +12,9 @@ use Hypervel\Bus\UpdatedBatchJobCounts;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 
+use function count;
+use function in_array;
+
 class BatchRepositoryFake implements BatchRepository
 {
     /**

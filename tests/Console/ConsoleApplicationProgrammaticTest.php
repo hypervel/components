@@ -18,6 +18,12 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
+use function array_key_exists;
+use function compact;
+use function getenv;
+use function json_encode;
+use function putenv;
+
 class ConsoleApplicationProgrammaticTest extends TestCase
 {
     public function testRunAndCallShareCommandInputOutputAndExitSemantics(): void

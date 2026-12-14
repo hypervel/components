@@ -16,6 +16,9 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_column;
+use function json_encode;
+
 class MetricsTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

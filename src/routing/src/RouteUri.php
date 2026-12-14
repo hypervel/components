@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing;
 
+use function explode;
+use function preg_match_all;
+use function str_contains;
+use function str_replace;
+use function trim;
+
 class RouteUri
 {
     /**
      * Create a new route URI instance.
+     *
+     * @param array<string, string> $bindingFields
      */
     public function __construct(
         public string $uri,

@@ -29,7 +29,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use stdClass;
 
+use function array_column;
+use function array_flip;
+use function array_intersect_key;
+use function base64_encode;
+use function file_put_contents;
+use function get_object_vars;
 use function Hypervel\Ai\agent;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function str_starts_with;
 
 class MessageMappingTest extends TestCase
 {

@@ -6,6 +6,8 @@ namespace Hypervel\Inertia\Ssr;
 
 use Exception;
 
+use function sprintf;
+
 class SsrException extends Exception
 {
     /**

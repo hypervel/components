@@ -17,6 +17,10 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_merge;
+use function range;
+
 class PaginationTest extends PaginationTestCase
 {
     public function testYouCanPaginateAutomaticallyThroughManyPagesOfResultsWithPagedPagination(): void

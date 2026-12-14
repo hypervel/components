@@ -30,6 +30,19 @@ use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\StreamInterface;
 use SensitiveParameter;
 
+use function array_diff;
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_values;
+use function count;
+use function end;
+use function implode;
+use function in_array;
+use function str_replace;
+
 class FormGenerator
 {
     /** @var array<string, true> */

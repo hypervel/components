@@ -6,6 +6,8 @@ namespace Hypervel\Http\Client;
 
 use InvalidArgumentException;
 
+use function array_key_exists;
+
 final class ReservedOptions
 {
     /**
@@ -17,6 +19,8 @@ final class ReservedOptions
 
     /**
      * Reject options whose ownership belongs to dedicated APIs.
+     *
+     * @param array<string, mixed> $options
      */
     public static function reject(array $options, bool $allowHandlerOptions, string $source): void
     {

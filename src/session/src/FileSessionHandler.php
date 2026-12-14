@@ -11,6 +11,9 @@ use RuntimeException;
 use SessionHandlerInterface;
 use Symfony\Component\Finder\Finder;
 
+use function session_create_id;
+use function strlen;
+
 class FileSessionHandler implements SessionHandlerInterface
 {
     /**

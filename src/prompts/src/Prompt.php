@@ -18,6 +18,20 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 use WeakMap;
 
+use function abs;
+use function array_slice;
+use function call_user_func;
+use function count;
+use function explode;
+use function implode;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function min;
+use function stream_isatty;
+use function strlen;
+
 abstract class Prompt
 {
     use Concerns\Colors;

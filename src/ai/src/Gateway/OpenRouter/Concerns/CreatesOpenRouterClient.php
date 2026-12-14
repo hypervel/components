@@ -8,6 +8,9 @@ use Hypervel\Ai\Gateway\Concerns\CreatesClient;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Http\Client\PendingRequest;
 
+use function array_filter;
+use function rtrim;
+
 trait CreatesOpenRouterClient
 {
     use CreatesClient;

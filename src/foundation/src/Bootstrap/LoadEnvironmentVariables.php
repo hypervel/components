@@ -11,6 +11,8 @@ use Hypervel\Support\Env;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
+use function is_file;
+
 class LoadEnvironmentVariables
 {
     /**

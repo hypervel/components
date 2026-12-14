@@ -7,6 +7,8 @@ namespace Hypervel\Database\Eloquent\Relations;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

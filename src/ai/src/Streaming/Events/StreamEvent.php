@@ -9,6 +9,8 @@ use Hypervel\Broadcasting\Channel;
 use Hypervel\Support\Facades\Broadcast;
 use Stringable;
 
+use function json_encode;
+
 abstract class StreamEvent implements Stringable
 {
     public ?string $invocationId = null;

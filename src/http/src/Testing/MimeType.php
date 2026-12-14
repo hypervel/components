@@ -6,6 +6,9 @@ namespace Hypervel\Http\Testing;
 
 use Symfony\Component\Mime\MimeTypes;
 
+use function array_first;
+use function pathinfo;
+
 class MimeType
 {
     /**

@@ -17,28 +17,14 @@ use Hypervel\Contracts\Container\Container;
 class BindWhen
 {
     /**
-     * The concrete class to bind to.
-     *
-     * @var class-string
-     */
-    public string $concrete;
-
-    /**
-     * The condition that determines if the binding should apply.
-     *
-     * @var Closure(Container): bool
-     */
-    public Closure $condition;
-
-    /**
      * Create a new attribute instance.
      *
      * @param class-string $concrete
-     * @param Closure(Container): bool $condition
+     * @param Closure(Container): bool $condition the condition that determines if the binding should apply
      */
-    public function __construct(string $concrete, Closure $condition)
-    {
-        $this->concrete = $concrete;
-        $this->condition = $condition;
+    public function __construct(
+        public string $concrete,
+        public Closure $condition,
+    ) {
     }
 }

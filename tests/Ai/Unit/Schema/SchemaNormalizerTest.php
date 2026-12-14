@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_encode;
+
 /**
  * Assert that a raw schema normalizes into something the deserializer accepts.
  */

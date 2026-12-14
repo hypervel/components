@@ -17,6 +17,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 
+use function sha1;
+
 class EmailVerificationRequestTest extends TestCase
 {
     use VerifiesDoubles;

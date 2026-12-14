@@ -19,6 +19,16 @@ use Hypervel\Testing\Constraints\SoftDeletedInDatabase;
 use PHPUnit\Framework\Constraint\LogicalNot as ReverseConstraint;
 use UnitEnum;
 
+use function array_all;
+use function array_is_list;
+use function array_merge;
+use function is_array;
+use function is_iterable;
+use function is_null;
+use function is_object;
+use function is_subclass_of;
+use function json_encode;
+
 trait InteractsWithDatabase
 {
     /**
@@ -341,8 +351,6 @@ trait InteractsWithDatabase
             $connection = $database->getDefaultConnection();
         }
 
-        // ConnectionFactory makes every managed connection, including extended drivers, a Connection.
-        /** @var Connection */
         return $database->connection($connection);
     }
 
@@ -397,7 +405,7 @@ trait InteractsWithDatabase
     /**
      * Seed a given database connection.
      *
-     * @param class-string<Seeder>|list<string>|string $class
+     * @param array<array-key, string>|class-string<Seeder>|string $class
      * @return $this
      */
     public function seed(array|string $class = 'Database\Seeders\DatabaseSeeder'): static

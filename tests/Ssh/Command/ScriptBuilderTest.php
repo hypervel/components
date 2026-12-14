@@ -23,6 +23,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_keys;
+use function array_values;
+use function print_r;
+use function var_export;
+
 class ScriptBuilderTest extends TestCase
 {
     use VerifiesDoubles;

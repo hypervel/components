@@ -6,6 +6,13 @@ namespace Hypervel\Watcher;
 
 use Symfony\Component\Finder\Glob;
 
+use function preg_match;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 readonly class WatchPath
 {
     private ?string $regex;

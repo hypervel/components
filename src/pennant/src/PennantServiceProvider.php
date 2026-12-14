@@ -11,6 +11,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\View\Compilers\BladeCompiler;
 use UnitEnum;
 
+use function func_num_args;
+
 class PennantServiceProvider extends ServiceProvider
 {
     /**

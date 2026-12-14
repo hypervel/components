@@ -9,6 +9,8 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\Facades\DB;
 
+use function sleep;
+
 class TimeOutNonBatchableJobWithNestedTransactions implements ShouldQueue
 {
     use InteractsWithQueue;

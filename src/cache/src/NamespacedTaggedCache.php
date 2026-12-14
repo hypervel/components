@@ -6,6 +6,8 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
 
+use function hash;
+
 /**
  * Tagged cache for namespaced tag semantics.
  *

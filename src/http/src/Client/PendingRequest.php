@@ -55,6 +55,51 @@ use Symfony\Component\VarDumper\VarDumper;
 use Throwable;
 use UnitEnum;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_merge_recursive;
+use function array_replace;
+use function array_values;
+use function call_user_func;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function func_get_args;
+use function func_num_args;
+use function fwrite;
+use function get_resource_id;
+use function hrtime;
+use function implode;
+use function in_array;
+use function ini_get;
+use function is_array;
+use function is_callable;
+use function is_dir;
+use function is_finite;
+use function is_float;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function ltrim;
+use function min;
+use function parse_str;
+use function rewind;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function strcasecmp;
+use function stream_get_meta_data;
+use function stripos;
+use function strlen;
+use function substr;
+use function trim;
+
 /**
  * @template TAsync of bool = bool
  */
@@ -102,6 +147,8 @@ class PendingRequest implements Transient
 
     /**
      * The parameters that can be substituted into the URL.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $urlParameters = [];
 
@@ -119,6 +166,8 @@ class PendingRequest implements Transient
 
     /**
      * The pending files for the request.
+     *
+     * @var list<array{name: string, contents: mixed, headers: array<string, mixed>, filename?: string}>
      */
     protected array $pendingFiles = [];
 
@@ -146,11 +195,15 @@ class PendingRequest implements Transient
 
     /**
      * The request options.
+     *
+     * @var array<string, mixed>
      */
     protected array $options = [];
 
     /**
      * The factory-level options applied below connection and request options.
+     *
+     * @var array<string, mixed>
      */
     protected array $baseOptions = [];
 
@@ -167,7 +220,7 @@ class PendingRequest implements Transient
     /**
      * The number of times to try the request.
      *
-     * @var array<int, float|int>|int
+     * @var int|list<float|int>
      */
     protected array|int $tries = 1;
 
@@ -192,6 +245,8 @@ class PendingRequest implements Transient
 
     /**
      * The callbacks that should execute before the request is sent.
+     *
+     * @var Collection<int, callable>
      */
     protected Collection $beforeSendingCallbacks;
 
@@ -204,6 +259,8 @@ class PendingRequest implements Transient
 
     /**
      * The stub callables that will handle requests.
+     *
+     * @var null|Collection<array-key, callable>
      */
     protected ?Collection $stubCallbacks = null;
 
@@ -214,11 +271,15 @@ class PendingRequest implements Transient
 
     /**
      * The URL patterns that are allowed as stray requests.
+     *
+     * @var list<string>
      */
     protected array $allowedStrayRequestUrls = [];
 
     /**
      * The middleware callables added by users that will handle requests.
+     *
+     * @var Collection<int, callable>
      */
     protected Collection $middleware;
 
@@ -231,6 +292,8 @@ class PendingRequest implements Transient
 
     /**
      * The attributes to track with the request.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $attributes = [];
 
@@ -251,6 +314,8 @@ class PendingRequest implements Transient
 
     /**
      * The current connection configuration for the pending request.
+     *
+     * @var null|array<string, mixed>
      */
     protected ?array $connectionConfig = null;
 
@@ -261,6 +326,9 @@ class PendingRequest implements Transient
 
     /**
      * Create a new HTTP Client instance.
+     *
+     * @param array<int, callable> $middleware
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected ?Factory $factory = null,
@@ -353,7 +421,9 @@ class PendingRequest implements Transient
     /**
      * Attach a file to the request.
      *
+     * @param array<int, array<array-key, mixed>>|string $name
      * @param resource|string $contents
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function attach(
@@ -412,6 +482,7 @@ class PendingRequest implements Transient
     /**
      * Set the given query parameters in the request URI.
      *
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function withQueryParameters(array $parameters): static
@@ -458,6 +529,7 @@ class PendingRequest implements Transient
     /**
      * Add the given headers to the request.
      *
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function withHeaders(array $headers): static
@@ -482,6 +554,7 @@ class PendingRequest implements Transient
     /**
      * Replace the given headers on the request.
      *
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function replaceHeaders(array $headers): static
@@ -544,6 +617,7 @@ class PendingRequest implements Transient
     /**
      * Specify the URL parameters that can be substituted into the request URL.
      *
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function withUrlParameters(array $parameters = []): static
@@ -577,6 +651,7 @@ class PendingRequest implements Transient
     /**
      * Specify the cookies that should be included with the request.
      *
+     * @param array<array-key, mixed> $cookies
      * @return $this
      */
     public function withCookies(array $cookies, string $domain): static
@@ -717,6 +792,7 @@ class PendingRequest implements Transient
     /**
      * Specify the number of times the request should be attempted.
      *
+     * @param int|list<float|int> $times
      * @param (Closure(int, Throwable): int)|int $sleepMilliseconds
      * @param null|(callable(null|Throwable, static, null|string): bool) $when
      * @return $this
@@ -738,6 +814,7 @@ class PendingRequest implements Transient
     /**
      * Replace the specified options on the request.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function withOptions(array $options): static
@@ -799,6 +876,7 @@ class PendingRequest implements Transient
     /**
      * Set arbitrary attributes to store with the request.
      *
+     * @param array<array-key, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static
@@ -810,6 +888,8 @@ class PendingRequest implements Transient
 
     /**
      * Get the attributes stored with the request.
+     *
+     * @return array<array-key, mixed>
      */
     public function attributes(): array
     {
@@ -974,6 +1054,7 @@ class PendingRequest implements Transient
     /**
      * Issue a GET request to the given URL.
      *
+     * @param null|array<array-key, mixed>|Arrayable|JsonSerializable|string $query
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -994,6 +1075,7 @@ class PendingRequest implements Transient
     /**
      * Issue a HEAD request to the given URL.
      *
+     * @param null|array<array-key, mixed>|Arrayable|JsonSerializable|string $query
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1014,6 +1096,7 @@ class PendingRequest implements Transient
     /**
      * Issue a QUERY request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1030,6 +1113,7 @@ class PendingRequest implements Transient
     /**
      * Issue a POST request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1046,6 +1130,7 @@ class PendingRequest implements Transient
     /**
      * Issue a PATCH request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1062,6 +1147,7 @@ class PendingRequest implements Transient
     /**
      * Issue a PUT request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1078,6 +1164,7 @@ class PendingRequest implements Transient
     /**
      * Issue a DELETE request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws ConnectionException
@@ -1103,6 +1190,7 @@ class PendingRequest implements Transient
     /**
      * Send the request to the given URL.
      *
+     * @param array<string, mixed> $options
      * @phpstan-return (TAsync is false ? Response : PromiseInterface)
      *
      * @throws Exception
@@ -1219,6 +1307,9 @@ class PendingRequest implements Transient
     /**
      * Parse the given HTTP options and set the appropriate additional options.
      *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     *
      * @throws InvalidArgumentException
      */
     protected function parseHttpOptions(array $options): array
@@ -1267,7 +1358,8 @@ class PendingRequest implements Transient
     /**
      * Parse multi-part form data.
      *
-     * @return array|array[]
+     * @param array<array-key, mixed> $data
+     * @return list<array<array-key, mixed>>
      */
     protected function parseMultipartBodyFormat(array $data): array
     {
@@ -1286,6 +1378,9 @@ class PendingRequest implements Transient
 
     /**
      * Wrap the multipart stream resources in PSR-7 streams so they are not closed between retry attempts.
+     *
+     * @param array<array-key, mixed> $multipart
+     * @return array<array-key, mixed>
      */
     protected function wrapMultipartStreams(array $multipart): array
     {
@@ -1313,6 +1408,8 @@ class PendingRequest implements Transient
 
     /**
      * Rewind the seekable multipart streams so each attempt contains the full part contents.
+     *
+     * @param array<string, mixed> $options
      */
     protected function rewindMultipartStreams(array $options): void
     {
@@ -1331,6 +1428,8 @@ class PendingRequest implements Transient
 
     /**
      * Send an asynchronous request to the given URL.
+     *
+     * @param array<string, mixed> $options
      *
      * @throws Exception
      */
@@ -1389,6 +1488,8 @@ class PendingRequest implements Transient
 
     /**
      * Handle the response of an asynchronous request.
+     *
+     * @param array<string, mixed> $options
      *
      * @throws Exception
      */
@@ -1476,6 +1577,8 @@ class PendingRequest implements Transient
     /**
      * Send a request either synchronously or asynchronously.
      *
+     * @param array<string, mixed> $options
+     *
      * @throws Exception
      */
     protected function sendRequest(string $method, string $url, array $options = []): PromiseInterface|ResponseInterface
@@ -1535,6 +1638,9 @@ class PendingRequest implements Transient
 
     /**
      * Get the request data as an array so that we can attach it to the request for convenient assertions.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>
      */
     protected function parseRequestData(string $method, string $url, array $options): array
     {
@@ -1572,6 +1678,9 @@ class PendingRequest implements Transient
 
     /**
      * Normalize the given request options.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      *
      * @throws InvalidArgumentException
      */
@@ -1634,6 +1743,11 @@ class PendingRequest implements Transient
 
     /**
      * Normalize the given header values.
+     *
+     * @param array<array-key, mixed> $headers
+     * @return array<string, array<array-key, string>|string>
+     *
+     * @throws InvalidArgumentException
      */
     protected function normalizeHeaderValues(array $headers): array
     {
@@ -1653,6 +1767,8 @@ class PendingRequest implements Transient
 
     /**
      * Normalize the given header value.
+     *
+     * @return array<array-key, string>|string
      *
      * @throws InvalidArgumentException
      */
@@ -1688,6 +1804,9 @@ class PendingRequest implements Transient
 
     /**
      * Normalize non-finite floats within a nested array.
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
      */
     protected function normalizeNonFiniteFloatValues(array $values): array
     {
@@ -1704,6 +1823,9 @@ class PendingRequest implements Transient
 
     /**
      * Normalize the given multipart option.
+     *
+     * @param array<array-key, mixed> $multipart
+     * @return array<array-key, mixed>
      */
     protected function normalizeMultipartOption(array $multipart): array
     {
@@ -1745,6 +1867,9 @@ class PendingRequest implements Transient
 
     /**
      * Normalize the given multipart headers.
+     *
+     * @param array<array-key, mixed> $multipart
+     * @return array<array-key, mixed>
      *
      * @throws InvalidArgumentException
      */
@@ -1800,6 +1925,8 @@ class PendingRequest implements Transient
 
     /**
      * Normalize a query supplied to a GET request.
+     *
+     * @return null|array<array-key, mixed>|string
      *
      * @throws InvalidArgumentException
      */
@@ -1890,6 +2017,8 @@ class PendingRequest implements Transient
 
     /**
      * Create a new Guzzle client.
+     *
+     * @param HandlerStack<*> $handlerStack
      */
     public function createClient(HandlerStack $handlerStack): ClientInterface
     {
@@ -1901,6 +2030,8 @@ class PendingRequest implements Transient
 
     /**
      * Build the Guzzle client handler stack.
+     *
+     * @return HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>
      */
     public function buildHandlerStack(): HandlerStack
     {
@@ -1951,6 +2082,9 @@ class PendingRequest implements Transient
 
     /**
      * Add the necessary handlers to the given handler stack.
+     *
+     * @param HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>> $handlerStack
+     * @return HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>
      */
     public function pushHandlers(HandlerStack $handlerStack): HandlerStack
     {
@@ -2061,11 +2195,19 @@ class PendingRequest implements Transient
     {
         return function ($handler) {
             return function ($request, $options) use ($handler) {
-                $response = ($this->stubCallbacks ?? new Collection)
-                    ->map
-                    ->__invoke((new Request($request))->withData($options[self::DATA_OPTION] ?? [])->setRequestAttributes($this->attributes), $options)
-                    ->filter()
-                    ->first();
+                $response = null;
+
+                if ($this->stubCallbacks !== null && $this->stubCallbacks->isNotEmpty()) {
+                    $stubRequest = (new Request($request))
+                        ->withData($options[self::DATA_OPTION] ?? [])
+                        ->setRequestAttributes($this->attributes);
+
+                    // Call stubs directly: higher-order __invoke fails for array and string callables.
+                    $response = $this->stubCallbacks
+                        ->map(static fn (callable $callback) => $callback($stubRequest, $options))
+                        ->filter()
+                        ->first();
+                }
 
                 if (is_null($response)) {
                     if (! $this->isAllowedRequestUrl((string) $request->getUri())) {
@@ -2204,6 +2346,8 @@ class PendingRequest implements Transient
     /**
      * Send one physical request to the addresses the destination policy vetted.
      *
+     * @param array<string, mixed> $options
+     *
      * @throws ConnectionException
      * @throws DestinationPolicyException
      * @throws DisallowedDestinationException
@@ -2340,6 +2484,8 @@ class PendingRequest implements Transient
 
     /**
      * Execute the "before sending" callbacks.
+     *
+     * @param array<string, mixed> $options
      */
     public function runBeforeSendingCallbacks(RequestInterface $request, array $options): RequestInterface
     {
@@ -2387,8 +2533,11 @@ class PendingRequest implements Transient
 
     /**
      * Replace the given options with the current request options.
+     *
+     * @param array<string, mixed> ...$options
+     * @return array<string, mixed>
      */
-    public function mergeOptions(...$options): array
+    public function mergeOptions(array ...$options): array
     {
         foreach ($options as $layer) {
             $this->validateRequestOptions($layer, 'request options');
@@ -2441,6 +2590,7 @@ class PendingRequest implements Transient
     /**
      * Register a stub callable that will intercept requests and be able to return stub responses.
      *
+     * @param callable|Collection<array-key, callable> $callback
      * @return $this
      */
     public function stub(callable|Collection $callback): static
@@ -2467,6 +2617,7 @@ class PendingRequest implements Transient
     /**
      * Allow stray, unfaked requests for specific URL patterns.
      *
+     * @param array<int, string> $only
      * @return $this
      */
     public function allowStrayRequests(array $only): static
@@ -2654,6 +2805,8 @@ class PendingRequest implements Transient
 
     /**
      * Get the pending request options.
+     *
+     * @return array<string, mixed>
      */
     public function getOptions(): array
     {
@@ -2667,6 +2820,7 @@ class PendingRequest implements Transient
     /**
      * Set the pending request connection.
      *
+     * @param null|array<string, mixed> $config
      * @return $this
      */
     public function connection(string $connection, ?array $config = null): static
@@ -2695,6 +2849,8 @@ class PendingRequest implements Transient
 
     /**
      * Get the pending request connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     public function getConnectionConfig(): ?array
     {
@@ -2703,6 +2859,8 @@ class PendingRequest implements Transient
 
     /**
      * Get the effective request-option preset for the selected connection.
+     *
+     * @return array<string, mixed>
      */
     protected function connectionOptions(): array
     {
@@ -2719,6 +2877,8 @@ class PendingRequest implements Transient
 
     /**
      * Reject options whose ownership belongs to dedicated APIs.
+     *
+     * @param array<string, mixed> $options
      */
     protected function validateRequestOptions(array $options, string $source): void
     {

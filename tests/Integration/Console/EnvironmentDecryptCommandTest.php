@@ -15,6 +15,11 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_exists;
+use function base64_encode;
+use function strlen;
+use function substr;
+
 class EnvironmentDecryptCommandTest extends TestCase
 {
     use VerifiesDoubles;

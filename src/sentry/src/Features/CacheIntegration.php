@@ -20,13 +20,13 @@ use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Redis\RedisManager;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
@@ -40,6 +40,18 @@ use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Throwable;
+
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_unique;
+use function count;
+use function implode;
+use function is_string;
+use function microtime;
+use function rtrim;
+use function strtoupper;
 
 class CacheIntegration extends Feature
 {
@@ -113,7 +125,7 @@ class CacheIntegration extends Feature
             $dispatcher->listen([CommandExecuted::class, CommandFailed::class], [$this, 'handleRedisCommands']);
 
             // Enabled directly because an afterResolving() callback never runs for a manager resolved before Sentry boots
-            $this->container->make(RedisManager::class)->enableEvents();
+            $this->container->make(RedisFactory::class)->enableEvents();
         }
     }
 

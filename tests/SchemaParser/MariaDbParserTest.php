@@ -13,6 +13,8 @@ use Hypervel\SchemaParser\TableReference;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class MariaDbParserTest extends TestCase
 {
     public function testMariaDbExecutableCommentsAreReadOnlyAsMariaDbSql(): void

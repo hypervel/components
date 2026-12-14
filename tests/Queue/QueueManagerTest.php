@@ -37,6 +37,9 @@ use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_last;
+use function str_repeat;
+
 class QueueManagerTest extends TestCase
 {
     use VerifiesDoubles;
@@ -159,6 +162,8 @@ class QueueManagerTest extends TestCase
         $this->assertFalse($manager->connected(QueueConnectionName::Sync));
         $manager->connection(QueueConnectionName::Sync);
         $this->assertTrue($manager->connected(QueueConnectionName::Sync));
+        $manager->purge(QueueConnectionName::Sync);
+        $this->assertFalse($manager->connected(QueueConnectionName::Sync));
     }
 
     public function testCreatePayloadUsingDoesNotResolveTheDefaultConnection(): void

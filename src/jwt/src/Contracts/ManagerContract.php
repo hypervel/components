@@ -10,16 +10,22 @@ interface ManagerContract
 {
     /**
      * Encode a payload into a token.
+     *
+     * @param array<string, mixed> $payload
      */
     public function encode(array $payload): string;
 
     /**
      * Decode a token into its payload.
+     *
+     * @return array<string, mixed>
      */
     public function decode(#[SensitiveParameter] string $token, bool $validate = true, bool $checkBlacklist = true): array;
 
     /**
      * Refresh a token.
+     *
+     * @param array<string, mixed> $customClaims
      */
     public function refresh(
         #[SensitiveParameter]

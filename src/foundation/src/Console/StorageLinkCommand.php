@@ -8,6 +8,9 @@ use Hypervel\Console\Command;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function is_link;
+
 #[AsCommand(name: 'storage:link')]
 class StorageLinkCommand extends Command
 {
@@ -54,6 +57,8 @@ class StorageLinkCommand extends Command
 
     /**
      * Get the symbolic links that are configured for the application.
+     *
+     * @return array<string, string>
      */
     protected function links(): array
     {

@@ -22,9 +22,23 @@ interface ResponseInterface
     public function getResetCode(): ?int;
 
     /**
+     * Determine whether the response event carries a header block.
+     */
+    public function hasHeaders(): bool;
+
+    /**
      * Get the response headers.
+     *
+     * @return array<array-key, list<string>|string>
      */
     public function getHeaders(): array;
+
+    /**
+     * Get the trailing fields also present in getHeaders(), or null when none were received separately.
+     *
+     * @return null|array<array-key, list<string>|string>
+     */
+    public function getTrailers(): ?array;
 
     /**
      * Get the response body.

@@ -7,6 +7,17 @@ namespace Hypervel\Ssh;
 use Hypervel\Ssh\Exceptions\SshExtensionMissingException;
 use ReflectionFunction;
 
+use function constant;
+use function defined;
+use function explode;
+use function file_exists;
+use function function_exists;
+use function getenv;
+use function in_array;
+use function is_executable;
+use function is_string;
+use function stream_get_wrappers;
+
 class Doctor
 {
     protected const REQUIRED_SSH2_FUNCTIONS = [
@@ -58,6 +69,7 @@ class Doctor
             'sftp_stream_wrapper' => in_array('ssh2.sftp', stream_get_wrappers(), true),
             'sha256_fingerprints' => defined('SSH2_FINGERPRINT_SHA256') && defined('SSH2_FINGERPRINT_RAW'),
             'raw_hostkey' => function_exists('ssh2_hostkey'),
+            'command_signals' => function_exists('ssh2_send_signal'),
             'rsync_binary' => $this->commandExists('rsync'),
             'ssh_binary' => $this->commandExists('ssh'),
             'ssh_agent_socket' => getenv('SSH_AUTH_SOCK') ?: null,

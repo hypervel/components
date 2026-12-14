@@ -8,6 +8,8 @@ trait ServiceBindings
 {
     /**
      * All of the service bindings for Horizon.
+     *
+     * @var array<class-string, class-string>
      */
     public array $serviceBindings = [
         // General services...

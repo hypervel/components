@@ -6,6 +6,11 @@ namespace Hypervel\Data\Support\Validation;
 
 use Hypervel\Validation\ValidationData;
 
+use function array_key_exists;
+use function count;
+use function is_array;
+use function is_int;
+
 /**
  * Immutable output from one complete validation-rule compilation.
  */

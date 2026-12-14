@@ -9,6 +9,9 @@ use Hypervel\Support\Str;
 use Hypervel\Tests\Inertia\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_encode;
+use function random_bytes;
+
 class AuthorizeTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

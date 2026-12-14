@@ -20,6 +20,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_keys;
+
 class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
 {
     protected function setUp(): void
@@ -311,6 +313,11 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->assertSame('A title', $result->title);
 
         $result = Country::first()->posts()->findOr(1, ['posts.id'], fn (): string => 'callback result');
+        $this->assertInstanceOf(Post::class, $result);
+        $this->assertSame(1, $result->id);
+        $this->assertNull($result->title);
+
+        $result = Country::first()->posts()->findOr(1, 'posts.id', fn (): string => 'callback result');
         $this->assertInstanceOf(Post::class, $result);
         $this->assertSame(1, $result->id);
         $this->assertNull($result->title);

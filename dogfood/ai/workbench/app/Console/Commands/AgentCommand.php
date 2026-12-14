@@ -36,6 +36,10 @@ use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Workbench\App\Support\StreamingMarkdown;
 
+use function class_exists;
+use function filter_var;
+use function get_debug_type;
+use function hrtime;
 use function Hypervel\Prompts\clear;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\error;
@@ -49,6 +53,18 @@ use function Hypervel\Prompts\table;
 use function Hypervel\Prompts\textarea;
 use function Hypervel\Prompts\title;
 use function Hypervel\Prompts\warning;
+use function implode;
+use function in_array;
+use function is_string;
+use function json_encode;
+use function ltrim;
+use function max;
+use function mb_strlen;
+use function number_format;
+use function str_contains;
+use function str_replace;
+use function stream_isatty;
+use function trim;
 
 class AgentCommand extends Command
 {

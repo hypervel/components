@@ -24,6 +24,20 @@ use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Symfony\Component\VarDumper\Caster\Caster;
 
+use function addslashes;
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function chdir;
+use function dirname;
+use function file_put_contents;
+use function getcwd;
+use function is_string;
+use function restore_error_handler;
+use function set_error_handler;
+use function sprintf;
+use function var_export;
+
 class TinkerCommandTest extends TestCase
 {
     private Filesystem $filesystem;

@@ -7,6 +7,11 @@ namespace Hypervel\Ai\Providers\Tools;
 use Hypervel\Ai\Contracts\Tool;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_sum;
+use function count;
+use function in_array;
+
 class ToolSearch extends ProviderTool
 {
     /**

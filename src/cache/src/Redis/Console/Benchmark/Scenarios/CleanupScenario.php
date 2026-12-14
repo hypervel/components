@@ -7,6 +7,10 @@ namespace Hypervel\Cache\Redis\Console\Benchmark\Scenarios;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\Benchmark\ScenarioResult;
 
+use function array_merge;
+use function hrtime;
+use function max;
+
 /**
  * Tests cleanup command performance after creating orphaned tags.
  */

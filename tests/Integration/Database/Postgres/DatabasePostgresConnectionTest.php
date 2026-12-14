@@ -12,10 +12,14 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
-#[RequiresPhpExtension('pdo_pgsql')]
+use function array_unique;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function version_compare;
+
 class DatabasePostgresConnectionTest extends PostgresTestCase
 {
     protected function afterRefreshingDatabase(): void

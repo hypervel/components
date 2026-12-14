@@ -14,6 +14,8 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function array_unique;
+
 class TenancyCache
 {
     /**

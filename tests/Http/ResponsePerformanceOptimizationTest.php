@@ -12,6 +12,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function abs;
+use function ksort;
+use function strtotime;
+use function time;
+
 class ResponsePerformanceOptimizationTest extends TestCase
 {
     #[DataProvider('commonResponsePreparationProvider')]

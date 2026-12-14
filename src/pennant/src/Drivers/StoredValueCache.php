@@ -12,6 +12,11 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
+use function hash;
+use function is_array;
+use function json_decode;
+use function strlen;
+
 /**
  * Shares a database store's stored values between servers through a cache store.
  *

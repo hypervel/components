@@ -12,6 +12,8 @@ use Hypervel\Workbench\WorkbenchServiceProvider;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function file_exists;
+
 class CreateSqliteDbCommandTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;

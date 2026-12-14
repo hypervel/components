@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\SdkGenerator\OpenApi;
 
+use function strtr;
+
 readonly class SourcePointer
 {
     /**

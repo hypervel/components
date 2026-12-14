@@ -18,6 +18,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 
+use function array_unique;
+
 class RequestCloneTest extends TestCase
 {
     /**

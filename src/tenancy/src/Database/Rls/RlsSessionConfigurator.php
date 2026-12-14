@@ -11,6 +11,9 @@ use Hypervel\Tenancy\TenancyManager;
 use PDO;
 use PDOStatement;
 
+use function array_fill_keys;
+use function explode;
+
 final class RlsSessionConfigurator implements SessionConfigurator
 {
     /** @var array<string, true> */

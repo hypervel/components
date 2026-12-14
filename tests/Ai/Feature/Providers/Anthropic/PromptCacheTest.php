@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ai\Feature\Providers\Anthropic;
 
 use Closure;
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 use Hypervel\Ai\Gateway\StepResult;
 use Hypervel\Ai\PendingStep;
@@ -18,6 +19,9 @@ use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function array_key_exists;
+use function is_string;
 
 class PromptCacheTest extends TestCase
 {
@@ -277,5 +281,47 @@ class PromptCacheTest extends TestCase
             return isset($body['system'][0]['cache_control'])
                 && Arr::last($body['tools'])['cache_control'] === ['type' => 'ephemeral'];
         });
+    }
+
+    public function testCacheMessagesAttributeEnablesAutomaticCaching(): void
+    {
+        Http::fake(['api.anthropic.com/*' => $this->fakeTextResponse()]);
+
+        (new #[CacheInstructions('1h')] #[CacheMessages('5m')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+        Http::assertSent(function ($request): bool {
+            $body = $request->data();
+
+            return $body['cache_control'] === ['type' => 'ephemeral', 'ttl' => '5m']
+                && $body['system'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h'];
+        });
+    }
+
+    public function testAnAutomaticCacheFromProviderOptionsTakesPrecedenceOverTheMessagesAttribute(): void
+    {
+        Http::fake(['api.anthropic.com/*' => $this->fakeTextResponse()]);
+
+        (new #[CacheMessages('1h')] class(options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+        Http::assertSent(fn ($request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
+    }
+
+    public function testAOneHourMessagesCacheRequiresExplicitBreakpointsToUseTheSameTtl(): void
+    {
+        Http::preventStrayRequests();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+
+        (new #[CacheToolDefinitions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+    }
+
+    public function testAOneHourMessagesCacheIsNotValidatedWhenProviderOptionsReplaceIt(): void
+    {
+        Http::fake(['api.anthropic.com/*' => $this->fakeTextResponse()]);
+
+        (new #[CacheInstructions('5m')] #[CacheMessages('1h')] class(options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+        Http::assertSent(fn ($request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
     }
 }

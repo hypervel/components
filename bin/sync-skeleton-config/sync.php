@@ -23,7 +23,36 @@ use PhpToken;
 use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_reverse;
+use function array_shift;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function basename;
+use function count;
+use function dirname;
+use function explode;
+use function file_put_contents;
+use function fwrite;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function in_array;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
+use function substr_replace;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
@@ -198,6 +227,8 @@ class SkeletonConfigSync
 
     /**
      * Apply explicit changes without evaluating config expressions.
+     *
+     * @param array<array-key, mixed> $operations
      */
     protected function transform(string $source, array $operations, string $context): string
     {
@@ -279,6 +310,8 @@ class SkeletonConfigSync
 
     /**
      * Remove or replace an existing literal array key.
+     *
+     * @param list<string> $segments
      */
     protected function changeKey(Array_ $array, array $segments, ?Node\Expr $replacement, string $context): void
     {
@@ -309,6 +342,9 @@ class SkeletonConfigSync
 
     /**
      * Remove imports no longer referenced by the retained config or its comments.
+     *
+     * @param array<int, Node> $statements
+     * @return list<Node>
      */
     protected function removeUnusedImports(array $statements): array
     {
@@ -350,6 +386,9 @@ class SkeletonConfigSync
 
     /**
      * Reject misspelled or malformed rule sections instead of ignoring them.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param list<string> $allowed
      */
     protected function validateKeys(array $rules, array $allowed, string $context): void
     {
@@ -369,7 +408,7 @@ $root = dirname(__DIR__, 2);
 $check = false;
 
 try {
-    foreach (array_slice($argv, 1) as $argument) {
+    foreach (array_slice($GLOBALS['argv'], 1) as $argument) {
         if ($argument === '--check') {
             $check = true;
         } elseif (str_starts_with($argument, '--root=')) {

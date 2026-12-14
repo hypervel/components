@@ -18,6 +18,8 @@ use Hypervel\Tenancy\Integrations\Saloon\Models\OAuthAccount;
 use Hypervel\Tenancy\TenancyManager;
 use LogicException;
 
+use function class_exists;
+
 class SaloonIntegration
 {
     /**

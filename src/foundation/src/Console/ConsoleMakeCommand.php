@@ -9,6 +9,10 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function str_replace;
+use function trim;
+
 #[AsCommand(name: 'make:command')]
 class ConsoleMakeCommand extends GeneratorCommand
 {
@@ -39,7 +43,9 @@ class ConsoleMakeCommand extends GeneratorCommand
     {
         $stub = parent::replaceClass($stub, $name);
 
-        $command = $this->option('command') ?: 'app:' . (new Stringable($name))->classBasename()->kebab()->value();
+        $prefix = $this->localModule()->name ?? 'app';
+
+        $command = $this->option('command') ?: $prefix . ':' . (new Stringable($name))->classBasename()->kebab()->value();
 
         return str_replace(['dummy:command', '{{ command }}'], $command, $stub);
     }

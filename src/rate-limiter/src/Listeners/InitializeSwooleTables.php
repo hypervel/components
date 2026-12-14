@@ -8,6 +8,8 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\RateLimiter\Swoole\TableManager;
 
+use function is_array;
+
 class InitializeSwooleTables
 {
     /**

@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Socialite\Fixtures;
 
+use function base64_encode;
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_new;
+use function rtrim;
+use function strtr;
+
 trait CreatesJwksFixtures
 {
     private function createRsaKeyPair(string $kid): array

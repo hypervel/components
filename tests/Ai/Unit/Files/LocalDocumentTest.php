@@ -8,6 +8,9 @@ use Hypervel\Ai\Files\LocalDocument;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Tests\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class LocalDocumentTest extends TestCase
 {
     public function testADocumentCreatedFromAnUploadCanBeSerialized(): void

@@ -29,6 +29,10 @@ use LogicException;
 use PDO;
 use RuntimeException;
 
+use function array_filter;
+use function array_map;
+use function in_array;
+
 class DatabaseTruncationTest extends TestCase
 {
     use DatabaseTruncation;

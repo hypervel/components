@@ -14,6 +14,10 @@ use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function clearstatcache;
+use function serialize;
+use function stream_wrapper_unregister;
+
 class SftpTest extends TestCase
 {
     protected const STREAM_SCHEME = 'hypervel-sftp-write-test';

@@ -26,7 +26,15 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_fill;
+use function count;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function ksort;
+use function max;
+use function spl_object_id;
+use function usleep;
 
 class ObjectPoolTest extends TestCase
 {

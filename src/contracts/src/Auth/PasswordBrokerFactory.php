@@ -20,4 +20,16 @@ interface PasswordBrokerFactory
      * @throws InvalidArgumentException
      */
     public function resolveBrokerNameForGuard(UnitEnum|string $guard): ?string;
+
+    /**
+     * Get the default password broker name.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function getDefaultDriver(): string;
+
+    /**
+     * Set the default password broker name.
+     */
+    public function setDefaultDriver(UnitEnum|string $name): void;
 }

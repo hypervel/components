@@ -26,8 +26,19 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Process;
 
+use function array_count_values;
+use function array_replace_recursive;
+use function dirname;
+use function file;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\php_binary;
+use function is_file;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function sprintf;
+use function uniqid;
+use function var_export;
 
 class InstallCommandTest extends TestCase
 {

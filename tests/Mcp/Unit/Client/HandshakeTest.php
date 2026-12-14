@@ -22,6 +22,8 @@ use Throwable;
 use function Hypervel\Tests\Mcp\Fixtures\discoverResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
 use function Hypervel\Tests\Mcp\Fixtures\methodNotFoundResponse;
+use function json_decode;
+use function json_encode;
 
 class HandshakeTest extends TestCase
 {

@@ -13,6 +13,10 @@ use Hypervel\Tests\TestCase;
 use Redis;
 use RedisException;
 
+use function array_merge;
+use function count;
+use function is_array;
+
 /**
  * Tests for FlushByPattern - pattern-based key deletion with OPT_PREFIX handling.
  */

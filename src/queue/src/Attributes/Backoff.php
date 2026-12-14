@@ -6,6 +6,9 @@ namespace Hypervel\Queue\Attributes;
 
 use Attribute;
 
+use function array_values;
+use function count;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 readonly class Backoff
 {

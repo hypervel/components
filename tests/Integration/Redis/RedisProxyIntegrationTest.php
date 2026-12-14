@@ -20,7 +20,16 @@ use Redis as PhpRedis;
 use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Coroutine\go;
+use function microtime;
+use function serialize;
+use function sleep;
+use function str_ends_with;
+use function strtolower;
+use function uniqid;
+use function usleep;
 
 class RedisProxyIntegrationTest extends TestCase
 {

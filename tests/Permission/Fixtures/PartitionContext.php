@@ -6,6 +6,9 @@ namespace Hypervel\Tests\Permission\Fixtures;
 
 use Hypervel\Support\Facades\Context;
 
+use function is_int;
+use function is_string;
+
 class PartitionContext
 {
     public const string KEY = 'permission_workspace_id';

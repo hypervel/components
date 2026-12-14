@@ -22,6 +22,17 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_all;
+use function array_filter;
+use function array_values;
+use function hash_equals;
+use function is_array;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function serialize;
+use function str_contains;
+
 class EloquentUserProvider implements UserProvider
 {
     public const int DEFAULT_CACHE_TTL = 300;
@@ -246,7 +257,11 @@ class EloquentUserProvider implements UserProvider
             }
         }
 
-        return $query->first();
+        $connection = $query->getQuery()->getConnection();
+
+        return CredentialLookup::shouldIsolate($connection)
+            ? $connection->transaction(static fn (): ?UserContract => $query->first())
+            : $query->first();
     }
 
     /**
@@ -491,7 +506,7 @@ class EloquentUserProvider implements UserProvider
             return $this->cache;
         }
 
-        return $this->cache->tags($effectiveTags); /* @phpstan-ignore method.notFound (tags() is on Repository concrete, not the Repository contract) */
+        return $this->cache->tags($effectiveTags);
     }
 
     /**

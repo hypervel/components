@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Queue;
 
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\DatabaseBatchRepository;
+use Hypervel\Bus\PrunableBatchRepository;
 use Hypervel\Queue\Console\PruneBatchesCommand;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -57,5 +58,22 @@ class PruneBatchesCommandTest extends TestCase
         $command->setHypervel($this->app);
 
         $command->run(new ArrayInput(['--cancelled' => 0]), new NullOutput);
+    }
+
+    public function testCustomPrunableBatchRepositorySupportsUnfinishedAndCancelledPruning(): void
+    {
+        $now = $this->freezeSecond();
+        $repository = Double::for(PrunableBatchRepository::class)->strict();
+        $repository->expects('prune')->with($now->subHours(24))->returns(1);
+        $repository->expects('pruneUnfinished')->with($now->subHours(72))->returns(2);
+        $repository->expects('pruneCancelled')->with($now->subHours(48))->returns(3);
+
+        $this->app->instance(BatchRepository::class, $repository);
+
+        $this->artisan('queue:prune-batches --unfinished=72 --cancelled=48')
+            ->expectsOutputToContain('1 entries deleted.')
+            ->expectsOutputToContain('2 unfinished entries deleted.')
+            ->expectsOutputToContain('3 cancelled entries deleted.')
+            ->assertSuccessful();
     }
 }

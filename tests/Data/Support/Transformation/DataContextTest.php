@@ -10,6 +10,10 @@ use Hypervel\Data\Support\Wrapping\WrapType;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function serialize;
+use function unserialize;
+
 class DataContextTest extends TestCase
 {
     // Spatie's DataContext is not included; an object's partial definitions and wrap are its own state, so this

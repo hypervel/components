@@ -38,6 +38,8 @@ use Hypervel\Validation\Rules\Exists as BaseExists;
 use Hypervel\Validation\Rules\In as BaseIn;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
 class RuleNormalizerTest extends TestCase
 {
     protected RuleNormalizer $mapper;

@@ -6,6 +6,11 @@ namespace Hypervel\Jwt\Validations;
 
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
 
+use function array_diff;
+use function array_keys;
+use function array_values;
+use function json_encode;
+
 class RequiredClaims extends AbstractValidation
 {
     /**

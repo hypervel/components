@@ -13,6 +13,16 @@ use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use RuntimeException;
 
+use function gettype;
+use function hash;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_resource;
+use function number_format;
+use function preg_quote;
+use function preg_replace_callback;
+
 class QueryWatcher extends Watcher
 {
     use FetchesStackTrace;

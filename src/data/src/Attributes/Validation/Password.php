@@ -11,6 +11,9 @@ use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Validation\Rules\Password as BasePassword;
 
+use function is_bool;
+use function is_int;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Password extends ObjectValidationAttribute
 {

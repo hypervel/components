@@ -8,6 +8,8 @@ use Hypervel\Database\Connection;
 use PHPUnit\Framework\Constraint\Constraint;
 use ReflectionClass;
 
+use function sprintf;
+
 class CountInDatabase extends Constraint
 {
     /**

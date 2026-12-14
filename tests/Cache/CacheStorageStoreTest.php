@@ -19,6 +19,9 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hash;
+use function substr;
+
 class CacheStorageStoreTest extends TestCase
 {
     public function testValuesCanBeStoredAndRetrieved(): void

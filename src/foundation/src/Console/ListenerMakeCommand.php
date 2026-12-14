@@ -11,7 +11,11 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function class_exists;
+use function file_exists;
 use function Hypervel\Prompts\suggest;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:listener')]
 class ListenerMakeCommand extends GeneratorCommand
@@ -45,11 +49,11 @@ class ListenerMakeCommand extends GeneratorCommand
         $event = $this->option('event') ?? '';
 
         if (! Str::startsWith($event, [
-            $this->hypervel->getNamespace(),
+            $this->rootNamespace(),
             'Hypervel',
             '\\',
         ])) {
-            $event = $this->hypervel->getNamespace() . 'Events\\' . str_replace('/', '\\', $event);
+            $event = $this->rootNamespace() . 'Events\\' . str_replace('/', '\\', $event);
         }
 
         $stub = str_replace(

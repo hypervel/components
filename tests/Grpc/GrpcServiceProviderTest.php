@@ -25,6 +25,11 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_last;
+use function array_map;
+use function array_replace_recursive;
+use function dirname;
+
 class GrpcServiceProviderTest extends TestCase
 {
     private const string ROUTES = __DIR__ . '/../../src/grpc/stubs/grpc.php';

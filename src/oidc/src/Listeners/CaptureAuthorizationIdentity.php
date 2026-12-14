@@ -11,6 +11,9 @@ use Hypervel\Passport\Events\AuthorizationUserResolved;
 use Hypervel\Passport\Scope;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
 
+use function array_map;
+use function in_array;
+
 class CaptureAuthorizationIdentity
 {
     /**

@@ -12,6 +12,11 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function in_array;
+use function ksort;
+use function preg_match;
+use function strtolower;
+
 class HeaderNormalizer
 {
     /**

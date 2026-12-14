@@ -11,6 +11,11 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Sleep;
 
 use function Hypervel\Support\now;
+use function is_callable;
+use function max;
+use function microtime;
+use function min;
+use function time;
 
 class DurationLimiter
 {

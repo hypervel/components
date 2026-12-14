@@ -15,6 +15,8 @@ use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Tests\TestCase;
 use PDO;
 
+use function array_map;
+
 class DatabaseEloquentHasManyTest extends TestCase
 {
     public function testRelationIsProperlyInitialized(): void
@@ -56,6 +58,25 @@ class DatabaseEloquentHasManyTest extends TestCase
         $this->assertSame(['1', 1, 2], $relation->getBindings());
     }
 
+    public function testEagerConstraintsUseEachKeyOnceInSortedOrder(): void
+    {
+        $relation = $this->getRelationWithRealQuery(localKey: 'code');
+
+        $relation->addEagerConstraints($this->modelsWithCodes([3, 1, 3, 2, 1]));
+
+        // Each key stays under the position of the first model that holds it.
+        $this->assertSame([1 => 1, 3 => 2, 0 => 3], last($relation->getBaseQuery()->wheres)['values']);
+    }
+
+    public function testEagerConstraintsCompareKeysStrictly(): void
+    {
+        $relation = $this->getRelationWithRealQuery(localKey: 'code');
+
+        $relation->addEagerConstraints($this->modelsWithCodes([1, '1', '1', null, null, 0.0, 0.0]));
+
+        $this->assertSame([3 => null, 5 => 0.0, 0 => 1, 1 => '1'], last($relation->getBaseQuery()->wheres)['values']);
+    }
+
     public function testModelsAreProperlyMatchedToParents(): void
     {
         $relation = $this->getRelationWithRealQuery();
@@ -87,7 +108,7 @@ class DatabaseEloquentHasManyTest extends TestCase
     /**
      * Get a has many relationship backed by a real query builder.
      */
-    protected function getRelationWithRealQuery(?Model $parent = null): HasMany
+    protected function getRelationWithRealQuery(?Model $parent = null, string $localKey = 'id'): HasMany
     {
         $connection = new PdoConnection(new PDO('sqlite::memory:'));
         $query = new QueryBuilder($connection, new Grammar($connection), new Processor);
@@ -96,7 +117,23 @@ class DatabaseEloquentHasManyTest extends TestCase
         $parent ??= new ModelStub;
         $parent->id = 1;
 
-        return new HasMany($builder, $parent, 'table.foreign_key', 'id');
+        return new HasMany($builder, $parent, 'table.foreign_key', $localKey);
+    }
+
+    /**
+     * Create one model per code.
+     *
+     * @param list<mixed> $codes
+     * @return list<ModelStub>
+     */
+    protected function modelsWithCodes(array $codes): array
+    {
+        return array_map(static function (mixed $code): ModelStub {
+            $model = new ModelStub;
+            $model->code = $code;
+
+            return $model;
+        }, $codes);
     }
 }
 

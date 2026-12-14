@@ -29,6 +29,10 @@ use Hypervel\Head\Tags\Schemas;
 use Hypervel\Head\Tags\Title;
 use Hypervel\Head\Tags\Twitter;
 
+use function array_filter;
+use function is_callable;
+use function is_null;
+
 trait BuildsHead
 {
     /**

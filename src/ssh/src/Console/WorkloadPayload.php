@@ -9,6 +9,16 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function ceil;
+use function fwrite;
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function min;
+use function str_repeat;
+use function strlen;
+use function substr;
+
 class WorkloadPayload
 {
     public const int CHUNK_SIZE = 65_536;

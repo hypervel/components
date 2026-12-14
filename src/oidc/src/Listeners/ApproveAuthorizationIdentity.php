@@ -13,6 +13,10 @@ use Hypervel\Passport\Enums\AuthorizationApproval;
 use Hypervel\Passport\Events\AuthorizationApproved;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function array_intersect;
+use function array_values;
+use function in_array;
+
 class ApproveAuthorizationIdentity
 {
     /**

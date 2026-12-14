@@ -4,6 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\JmesPath;
 
+use function current;
+use function in_array;
+use function json_decode;
+use function json_last_error;
+use function key;
+use function ltrim;
+use function next;
+use function str_replace;
+use function str_split;
+use function strcmp;
+use function strlen;
+use function substr;
+
 /**
  * Tokenizes JMESPath expressions, decoding JSON literals in the expression's representation.
  *

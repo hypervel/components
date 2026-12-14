@@ -6,6 +6,9 @@ namespace Hypervel\Support\NodePackageManagers;
 
 use Hypervel\Support\Contracts\NodePackageManager;
 
+use function file_exists;
+use function getcwd;
+
 class Npm implements NodePackageManager
 {
     /**

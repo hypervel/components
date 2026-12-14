@@ -16,6 +16,8 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function array_fill;
+
 class DatabaseEloquentInverseRelationMorphManyTest extends TestCase
 {
     /**

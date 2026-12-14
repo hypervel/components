@@ -24,6 +24,8 @@ use RuntimeException;
 use Swoole\Timer;
 use Throwable;
 
+use function array_unshift;
+
 /**
  * Base test case for package testing with testbench features.
  *

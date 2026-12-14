@@ -9,6 +9,9 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Validation\Rules\Email;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function sprintf;
+use function str_replace;
+
 class EmailValidationTest extends TestCase
 {
     #[TestWith(['0'])]

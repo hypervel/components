@@ -32,6 +32,13 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
 use UnitEnum;
 
+use function array_column;
+use function array_map;
+use function count;
+use function str_replace;
+use function strtoupper;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantRepositoryTest extends TestCase
 {

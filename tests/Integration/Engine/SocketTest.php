@@ -6,6 +6,14 @@ namespace Hypervel\Tests\Integration\Engine;
 
 use Hypervel\Engine\Socket;
 
+use function pack;
+use function rand;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function uniqid;
+use function unpack;
+
 /**
  * Integration tests for Socket that require an external TCP server.
  *

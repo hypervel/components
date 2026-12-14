@@ -16,6 +16,14 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Facades\Process;
 
+use function basename;
+use function dirname;
+use function in_array;
+use function str_contains;
+use function str_ends_with;
+use function strtr;
+use function trim;
+
 class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
 {
     public string $name = '.env is gitignored';

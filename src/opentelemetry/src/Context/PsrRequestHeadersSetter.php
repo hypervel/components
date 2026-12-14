@@ -8,6 +8,9 @@ use InvalidArgumentException;
 use OpenTelemetry\Context\Propagation\PropagationSetterInterface;
 use Psr\Http\Message\RequestInterface;
 
+use function get_debug_type;
+use function sprintf;
+
 class PsrRequestHeadersSetter implements PropagationSetterInterface
 {
     /**

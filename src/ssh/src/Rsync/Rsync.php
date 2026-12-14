@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Rsync;
 
 use ErrorException;
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Coroutine\Coroutine;
@@ -22,6 +22,33 @@ use Hypervel\Ssh\PendingConnection;
 use Hypervel\Ssh\Support\DispatchesSshEvents;
 use Hypervel\Ssh\Testing\SshFake;
 use Throwable;
+
+use function addcslashes;
+use function array_filter;
+use function array_map;
+use function array_pad;
+use function array_values;
+use function ceil;
+use function dirname;
+use function explode;
+use function filter_var;
+use function fwrite;
+use function hrtime;
+use function implode;
+use function is_dir;
+use function is_file;
+use function is_resource;
+use function is_string;
+use function is_writable;
+use function realpath;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function substr;
+use function sys_get_temp_dir;
 
 class Rsync
 {
@@ -415,6 +442,8 @@ class Rsync
 
     /**
      * Build the ssh transport command.
+     *
+     * @param array<int, string> $hostKeyOptions
      */
     protected function sshCommand(?string $identityFile, array $hostKeyOptions): string
     {

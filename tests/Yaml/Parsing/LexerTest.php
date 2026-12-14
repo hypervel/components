@@ -9,6 +9,10 @@ use Hypervel\Yaml\Parsing\Lexer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function ini_set;
+use function iterator_to_array;
+use function str_repeat;
+
 class LexerTest extends TestCase
 {
     #[DataProvider('tokenStreams')]

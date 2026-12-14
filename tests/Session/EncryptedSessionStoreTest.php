@@ -11,6 +11,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use SessionHandlerInterface;
 
+use function serialize;
+
 class EncryptedSessionStoreTest extends TestCase
 {
     use VerifiesDoubles;

@@ -28,6 +28,26 @@ use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
+use function array_filter;
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_replace;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_file;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_readable;
+use function is_string;
+use function rtrim;
+use function spl_object_id;
+
 abstract class BaseClient
 {
     private const float DEFAULT_WRITE_TIMEOUT = 60.0;
@@ -288,20 +308,22 @@ abstract class BaseClient
             $operationHandle,
         );
 
+        $replayable = AttemptReplay::canReplayInitialState($state, $retryPolicy);
+
         return new UnaryCall(
             $state,
             $serviceMethod->path(),
             $this->endpoint->peer,
             $deserialize,
             $deadline,
-            $retryPolicy,
-            $retryPolicy === null ? null : $this->attemptFactory(
+            $replayable ? $retryPolicy : null,
+            $replayable ? $this->attemptFactory(
                 $serviceMethod->path(),
                 $body,
                 $metadata,
                 $compression,
                 $deadline,
-            ),
+            ) : null,
             operationHandle: $operationHandle,
         );
     }
@@ -382,20 +404,22 @@ abstract class BaseClient
             $operationHandle,
         );
 
+        $replayable = AttemptReplay::canReplayInitialState($state, $retryPolicy);
+
         return new ServerStreamingCall(
             $state,
             $serviceMethod->path(),
             $this->endpoint->peer,
             $deserialize,
             $deadline,
-            $retryPolicy,
-            $retryPolicy === null ? null : $this->attemptFactory(
+            $replayable ? $retryPolicy : null,
+            $replayable ? $this->attemptFactory(
                 $serviceMethod->path(),
                 $body,
                 $metadata,
                 $compression,
                 $deadline,
-            ),
+            ) : null,
             operationHandle: $operationHandle,
         );
     }
@@ -489,9 +513,9 @@ abstract class BaseClient
                 $pipeline,
             );
 
-            $connection = $this->nextConnection();
             $attemptCount = 1;
-            $connection->start($requestFactory, $state, $deadline);
+            $connection = $this->startOnConnection($requestFactory, $state, $deadline)
+                ?? throw new LogicException('The initial gRPC attempt was abandoned before starting.');
 
             return [$state, $connection];
         } catch (Throwable $throwable) {
@@ -508,7 +532,7 @@ abstract class BaseClient
     /**
      * Build the replay closure for an eligible call.
      *
-     * @return Closure(int): StreamState
+     * @return Closure(int, StreamState): void
      */
     private function attemptFactory(
         string $path,
@@ -517,15 +541,13 @@ abstract class BaseClient
         Compression $compression,
         Deadline $deadline,
     ): Closure {
-        return function (int $previousAttempts) use (
+        return function (int $previousAttempts, StreamState $state) use (
             $path,
             $body,
             $metadata,
             $compression,
             $deadline,
-        ): StreamState {
-            $state = $this->newStreamState($deadline);
-
+        ): void {
             try {
                 $requestFactory = $this->requestFactory(
                     $path,
@@ -539,13 +561,36 @@ abstract class BaseClient
             } catch (RpcException $exception) {
                 $state->failWithStatus($exception->status());
 
-                return $state;
+                return;
             }
 
-            $this->nextConnection()->start($requestFactory, $state, $deadline);
-
-            return $state;
+            $this->startOnConnection($requestFactory, $state, $deadline);
         };
+    }
+
+    /**
+     * Start a stream on the first accepting connection.
+     *
+     * @param Closure(): Request $requestFactory
+     */
+    private function startOnConnection(
+        Closure $requestFactory,
+        StreamState $state,
+        Deadline $deadline,
+    ): ?Connection {
+        while (! $state->isAbandoned()) {
+            $connection = $this->nextConnection();
+
+            if ($state->isAbandoned()) {
+                return null;
+            }
+
+            if ($connection->start($requestFactory, $state, $deadline)) {
+                return $connection;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -674,11 +719,23 @@ abstract class BaseClient
             return $connection;
         }
 
+        $replacement = $this->connections[$index] = $this->newConnection();
+
         if (! $connection->isClosed()) {
             $this->retiringConnections[spl_object_id($connection)] = $connection;
+
+            try {
+                $connection->retire();
+            } finally {
+                if ($connection->isClosed()) {
+                    unset($this->retiringConnections[spl_object_id($connection)]);
+                }
+            }
+
+            $this->ensureOpen();
         }
 
-        return $this->connections[$index] = $this->newConnection();
+        return $replacement;
     }
 
     /**

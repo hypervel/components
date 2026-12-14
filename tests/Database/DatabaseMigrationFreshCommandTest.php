@@ -22,6 +22,9 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function count;
+use function sys_get_temp_dir;
+
 class DatabaseMigrationFreshCommandTest extends TestCase
 {
     use VerifiesDoubles;

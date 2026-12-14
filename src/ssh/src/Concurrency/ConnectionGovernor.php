@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Concurrency;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Limiters\Lease;
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
@@ -17,6 +17,11 @@ use Hypervel\Ssh\Exceptions\RateLimitException;
 use Hypervel\Ssh\PendingConnection;
 use InvalidArgumentException;
 use Throwable;
+
+use function array_pop;
+use function hash;
+use function hrtime;
+use function ksort;
 
 class ConnectionGovernor
 {

@@ -12,6 +12,12 @@ use Hypervel\Notifications\Slack\Contracts\ElementContract;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function count;
+use function mb_strlen;
+
 class ContextBlock implements BlockContract
 {
     /**

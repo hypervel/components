@@ -10,6 +10,16 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function base64_decode;
+use function hash_equals;
+use function hash_hmac;
+use function is_a;
+use function preg_match;
+use function strlen;
+use function strrpos;
+use function trim;
+use function unserialize;
+
 /**
  * Decode serialized-closure responses produced by the framework subprocess command.
  *

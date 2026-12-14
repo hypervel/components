@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
-use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionRecord;
 use Hypervel\Database\DatabaseTransactionsManager as BaseManager;
 use Hypervel\Support\Collection;
+
+use function in_array;
 
 /**
  * Testing-aware transaction manager that properly handles RefreshDatabase's wrapper transaction.
@@ -49,7 +50,6 @@ class DatabaseTransactionsManager extends BaseManager
     public function beginTransactions(DatabaseManager $database): void
     {
         foreach ($this->connectionsTransacting as $name) {
-            /** @var Connection $connection */
             $connection = $database->connection($name);
             $connection->setTransactionManager($this);
             $dispatcher = $connection->getEventDispatcher();

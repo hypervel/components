@@ -7,6 +7,8 @@ namespace Hypervel\Prompts;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
+use function str_replace;
+
 class NotifyPrompt extends Prompt
 {
     /**

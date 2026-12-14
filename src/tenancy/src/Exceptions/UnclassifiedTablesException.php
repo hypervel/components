@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Exceptions;
 
+use function implode;
+
 class UnclassifiedTablesException extends TenancyException
 {
     /**

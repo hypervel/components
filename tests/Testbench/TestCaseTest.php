@@ -17,7 +17,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function date_default_timezone_get;
+use function getenv;
 use function Hypervel\Testbench\container;
+use function putenv;
 
 class TestCaseTest extends TestCase
 {

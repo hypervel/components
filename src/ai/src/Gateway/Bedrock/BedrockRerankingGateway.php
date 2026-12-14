@@ -17,6 +17,13 @@ use Hypervel\Ai\Responses\RerankingResponse;
 use Hypervel\Support\Collection;
 use Throwable;
 
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+
 class BedrockRerankingGateway implements RerankingGateway
 {
     use CreatesBedrockClient;

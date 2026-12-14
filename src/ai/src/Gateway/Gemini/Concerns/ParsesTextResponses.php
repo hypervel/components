@@ -19,6 +19,23 @@ use Hypervel\Ai\Responses\Data\UrlCitation;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function end;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function strcasecmp;
+use function strtolower;
+use function trim;
+
 trait ParsesTextResponses
 {
     use DecodesStructuredOutput;

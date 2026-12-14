@@ -26,6 +26,9 @@ use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_string;
+use function str_repeat;
+
 class TenantSettingsTest extends TestCase
 {
     use DatabaseTruncation;
@@ -185,6 +188,10 @@ class TenantSettingsTest extends TestCase
         $newTenant = $tenant->fresh();
         $this->assertNotNull($newTenant);
         $newDisk = $filesystems->capturePooledDisks($newTenant)[0];
+        $this->assertInstanceOf(
+            FilesystemPoolProxy::class,
+            $newDisk,
+        );
         $this->assertNotSame(
             $oldDisk->getPoolName(),
             $newDisk->getPoolName(),

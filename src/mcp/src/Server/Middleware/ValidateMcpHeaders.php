@@ -14,6 +14,14 @@ use Hypervel\Mcp\Transport\HeaderValue;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Symfony\Component\HttpFoundation\Response;
 
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function trim;
+
 class ValidateMcpHeaders
 {
     /**

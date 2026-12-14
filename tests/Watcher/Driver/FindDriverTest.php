@@ -22,6 +22,21 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_fill;
+use function array_fill_keys;
+use function array_map;
+use function array_shift;
+use function array_slice;
+use function array_unique;
+use function file_put_contents;
+use function implode;
+use function str_contains;
+use function strpos;
+use function substr;
+use function substr_count;
+use function symlink;
+use function touch;
+
 class FindDriverTest extends TestCase
 {
     use VerifiesDoubles;
@@ -137,7 +152,7 @@ class FindDriverTest extends TestCase
             $driver->findForTest($targets, recursive: true, changed: false);
 
             $arguments = implode(' ', array_map(escapeshellarg(...), $targets));
-            $reference = escapeshellarg($driver->activeReferenceForTest());
+            $reference = \escapeshellarg($driver->activeReferenceForTest());
             $this->assertSame(
                 "find -H {$arguments} -maxdepth 1 -newer {$reference} -type f -print0",
                 $driver->commands[1],
@@ -198,12 +213,12 @@ class FindDriverTest extends TestCase
 
             $commands = array_slice($driver->commands, 1);
             $this->assertCount(4, $commands);
-            $this->assertStringContainsString(escapeshellarg(base_path('composer.json')), $commands[0]);
+            $this->assertStringContainsString(\escapeshellarg(base_path('composer.json')), $commands[0]);
             $this->assertStringContainsString(' -maxdepth 1 ', $commands[0]);
-            $this->assertStringContainsString(escapeshellarg(base_path()), $commands[2]);
+            $this->assertStringContainsString(\escapeshellarg(base_path()), $commands[2]);
             $this->assertStringNotContainsString(' -maxdepth 1 ', $commands[2]);
-            $this->assertSame(1, substr_count($commands[0], escapeshellarg(base_path('composer.json'))));
-            $this->assertSame(1, substr_count($commands[2], escapeshellarg(base_path())));
+            $this->assertSame(1, substr_count($commands[0], \escapeshellarg(base_path('composer.json'))));
+            $this->assertSame(1, substr_count($commands[2], \escapeshellarg(base_path())));
         } finally {
             $driver->removeReferenceFilesForTest();
         }

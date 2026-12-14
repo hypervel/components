@@ -21,6 +21,21 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_diff_key;
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_pop;
+use function array_replace;
+use function function_exists;
+use function in_array;
+use function is_array;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 class Repository implements ReplicableContext
 {
     use Conditionable;
@@ -32,14 +47,14 @@ class Repository implements ReplicableContext
     /**
      * The contextual data that flows to logs and jobs.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
     /**
      * The hidden contextual data that flows to jobs but not logs.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $hidden = [];
 
@@ -104,7 +119,7 @@ class Repository implements ReplicableContext
     /**
      * Retrieve all the context data.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function all(): array
     {
@@ -132,8 +147,8 @@ class Repository implements ReplicableContext
     /**
      * Retrieve only the values of the given keys.
      *
-     * @param array<int, string> $keys
-     * @return array<string, mixed>
+     * @param array<int, int|string> $keys
+     * @return array<array-key, mixed>
      */
     public function only(array $keys): array
     {
@@ -143,8 +158,8 @@ class Repository implements ReplicableContext
     /**
      * Retrieve all values except those with the given keys.
      *
-     * @param array<int, string> $keys
-     * @return array<string, mixed>
+     * @param array<int, int|string> $keys
+     * @return array<array-key, mixed>
      */
     public function except(array $keys): array
     {
@@ -154,7 +169,7 @@ class Repository implements ReplicableContext
     /**
      * Add a context value.
      *
-     * @param array<string, mixed>|string $key
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function add(string|array $key, mixed $value = null): static
@@ -199,7 +214,7 @@ class Repository implements ReplicableContext
     /**
      * Forget the given context key.
      *
-     * @param array<int, string>|string $key
+     * @param array<int, int|string>|string $key
      * @return $this
      */
     public function forget(string|array $key): static
@@ -313,7 +328,7 @@ class Repository implements ReplicableContext
     /**
      * Retrieve all the hidden context data.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function allHidden(): array
     {
@@ -341,8 +356,8 @@ class Repository implements ReplicableContext
     /**
      * Retrieve only the hidden values of the given keys.
      *
-     * @param array<int, string> $keys
-     * @return array<string, mixed>
+     * @param array<int, int|string> $keys
+     * @return array<array-key, mixed>
      */
     public function onlyHidden(array $keys): array
     {
@@ -352,8 +367,8 @@ class Repository implements ReplicableContext
     /**
      * Retrieve all hidden values except those with the given keys.
      *
-     * @param array<int, string> $keys
-     * @return array<string, mixed>
+     * @param array<int, int|string> $keys
+     * @return array<array-key, mixed>
      */
     public function exceptHidden(array $keys): array
     {
@@ -363,7 +378,7 @@ class Repository implements ReplicableContext
     /**
      * Add a hidden context value.
      *
-     * @param array<string, mixed>|string $key
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function addHidden(string|array $key, #[SensitiveParameter] mixed $value = null): static
@@ -408,7 +423,7 @@ class Repository implements ReplicableContext
     /**
      * Forget the given hidden context key.
      *
-     * @param array<int, string>|string $key
+     * @param array<int, int|string>|string $key
      * @return $this
      */
     public function forgetHidden(string|array $key): static
@@ -483,8 +498,8 @@ class Repository implements ReplicableContext
      *
      * @template TReturn of mixed
      * @param (callable(): TReturn) $callback
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $hidden
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $hidden
      * @return TReturn
      * @throws Throwable
      */
@@ -619,7 +634,7 @@ class Repository implements ReplicableContext
      * Returns null if both data and hidden are empty after dehydration hooks run.
      *
      * @internal
-     * @return null|array{data: array<string, string>, hidden: array<string, string>}
+     * @return null|array{data: array<array-key, string>, hidden: array<array-key, string>}
      */
     public function dehydrate(): ?array
     {
@@ -649,7 +664,7 @@ class Repository implements ReplicableContext
      * Uses SerializesAndRestoresModelIdentifiers to restore Eloquent models.
      *
      * @internal
-     * @param null|array{data?: array<string, string>, hidden?: array<string, string>} $context
+     * @param null|array{data?: array<array-key, string>, hidden?: array<array-key, string>} $context
      * @return $this
      * @throws RuntimeException
      */

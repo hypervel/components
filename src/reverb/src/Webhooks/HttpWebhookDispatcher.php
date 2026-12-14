@@ -15,6 +15,13 @@ use Hypervel\Reverb\Webhooks\Jobs\FlushWebhookBatchJob;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function in_array;
+use function is_string;
+use function json_encode;
+use function microtime;
+use function str_ends_with;
+use function str_starts_with;
+
 class HttpWebhookDispatcher implements WebhookDispatcher
 {
     /**
@@ -95,6 +102,9 @@ class HttpWebhookDispatcher implements WebhookDispatcher
 
     /**
      * Build the per-event data array matching the Pusher webhook spec.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
     protected function buildEventData(
         Application $application,

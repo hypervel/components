@@ -17,6 +17,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Sentry\Breadcrumb;
 
+use function array_filter;
+use function count;
+use function is_array;
+
 class DatabaseEventsTest extends TestCase
 {
     use VerifiesDoubles;

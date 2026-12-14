@@ -7,6 +7,14 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\SelectPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_values;
+use function count;
+use function implode;
+use function min;
+
 class SelectPromptRenderer extends Renderer implements Scrolling
 {
     use Concerns\DrawsBoxes;

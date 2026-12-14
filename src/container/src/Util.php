@@ -10,6 +10,9 @@ use ReflectionAttribute;
 use ReflectionNamedType;
 use ReflectionParameter;
 
+use function is_array;
+use function is_null;
+
 /**
  * @internal
  */
@@ -19,6 +22,11 @@ class Util
      * If the given value is not an array and not null, wrap it in one.
      *
      * From Arr::wrap() in Hypervel\Support.
+     *
+     * @template TValue
+     *
+     * @param null|array<array-key, TValue>|TValue $value
+     * @return array<array-key, TValue>
      */
     public static function arrayWrap(mixed $value): array
     {
@@ -54,14 +62,12 @@ class Util
 
         $name = $type->getName();
 
-        if (! is_null($class = $parameter->getDeclaringClass())) {
-            if ($name === 'self') {
-                return $class->getName();
-            }
+        if ($name === 'self') {
+            return $parameter->getDeclaringClass()?->getName() ?? $name;
+        }
 
-            if ($name === 'parent' && $parent = $class->getParentClass()) {
-                return $parent->getName();
-            }
+        if ($name === 'parent' && $parent = $parameter->getDeclaringClass()?->getParentClass()) {
+            return $parent->getName();
         }
 
         return $name;
@@ -69,6 +75,8 @@ class Util
 
     /**
      * Get a contextual attribute from a dependency.
+     *
+     * @return null|ReflectionAttribute<ContextualAttribute>
      */
     public static function getContextualAttributeFromDependency(ReflectionParameter $dependency): ?ReflectionAttribute
     {

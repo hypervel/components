@@ -45,6 +45,10 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Sleep;
 use InvalidArgumentException;
 
+use function array_values;
+use function intdiv;
+use function sprintf;
+
 class SaloonManager
 {
     use MergesRequestOptions;

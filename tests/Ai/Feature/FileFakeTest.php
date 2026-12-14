@@ -17,6 +17,8 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function trim;
+
 class FileFakeTest extends TestCase
 {
     public function testFileOperationsAcceptProviderEnums(): void

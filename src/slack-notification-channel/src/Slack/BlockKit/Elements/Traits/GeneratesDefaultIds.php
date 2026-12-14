@@ -6,6 +6,9 @@ namespace Hypervel\Notifications\Slack\BlockKit\Elements\Traits;
 
 use Hypervel\Support\Str;
 
+use function substr;
+use function uniqid;
+
 trait GeneratesDefaultIds
 {
     /**

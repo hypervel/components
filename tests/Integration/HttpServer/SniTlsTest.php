@@ -7,6 +7,13 @@ namespace Hypervel\Tests\Integration\HttpServer;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Tests\TestCase;
 
+use function fwrite;
+use function sprintf;
+use function stream_context_create;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+
 class SniTlsTest extends TestCase
 {
     use InteractsWithServer;

@@ -20,7 +20,10 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use stdClass;
 
+use function hash;
 use function Hypervel\Support\now;
+use function is_callable;
+use function method_exists;
 
 /**
  * Sanctum authentication guard.
@@ -48,6 +51,7 @@ class SanctumGuard implements GuardContract
     /**
      * Create a new guard instance.
      *
+     * @param array<int, string> $sessionGuards
      * @param null|int $expiration the number of minutes tokens should be allowed to remain valid
      */
     public function __construct(

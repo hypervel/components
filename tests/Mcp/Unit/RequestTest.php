@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Auth;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Validation\ValidationException;
 
+use function json_decode;
+
 class RequestTest extends TestCase
 {
     public function testMayReturnAllData(): void

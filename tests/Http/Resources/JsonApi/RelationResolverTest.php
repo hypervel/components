@@ -11,6 +11,8 @@ use Hypervel\Http\Resources\JsonApi\RelationResolver;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function sprintf;
+
 class RelationResolverTest extends TestCase
 {
     public function testResolvesClosureReturningResourceCollection(): void

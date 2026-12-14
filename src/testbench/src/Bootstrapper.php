@@ -17,7 +17,36 @@ use RuntimeException;
 use SplFileInfo;
 use Throwable;
 
+use function array_pop;
+use function array_reverse;
+use function count;
+use function ctype_digit;
+use function define;
+use function defined;
+use function exec;
+use function file_exists;
+use function getmypid;
+use function glob;
+use function hash_equals;
 use function Hypervel\Filesystem\glob_quote;
+use function implode;
+use function is_array;
+use function is_dir;
+use function is_readable;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function posix_getuid;
+use function preg_match;
+use function preg_split;
+use function putenv;
+use function realpath;
+use function register_shutdown_function;
+use function str_starts_with;
+use function strrpos;
+use function substr;
+use function sys_get_temp_dir;
+use function trim;
 
 class Bootstrapper
 {

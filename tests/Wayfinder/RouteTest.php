@@ -14,6 +14,10 @@ use ReflectionMethod;
 use stdClass;
 use Throwable;
 
+use function dirname;
+use function rtrim;
+use function serialize;
+
 class RouteTest extends TestCase
 {
     public function testSerializedClosuresStillResolveTheirControllerPath(): void

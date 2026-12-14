@@ -6,10 +6,18 @@ namespace Hypervel\Http\Concerns;
 
 use Hypervel\Support\Collection;
 
+use function explode;
+use function preg_match;
+use function preg_quote;
+use function str_replace;
+
 trait CanBePrecognitive
 {
     /**
      * Filter the given array of rules into an array of rules that are included in precognitive headers.
+     *
+     * @param array<array-key, mixed> $rules
+     * @return array<array-key, mixed>
      */
     public function filterPrecognitiveRules(array $rules): array
     {
@@ -26,6 +34,8 @@ trait CanBePrecognitive
 
     /**
      * Determine if the given attribute should be validated.
+     *
+     * @param array<int, string> $validateOnly
      */
     protected function shouldValidatePrecognitiveAttribute(string $attribute, array $validateOnly): bool
     {

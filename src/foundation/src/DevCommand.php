@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation;
 
+use function strstr;
+
 class DevCommand
 {
     /**

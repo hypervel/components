@@ -15,6 +15,8 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Event;
 
 use function Hypervel\Coroutine\run;
+use function ksort;
+use function usleep;
 
 class PoolChannelTest extends TestCase
 {

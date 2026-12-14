@@ -19,10 +19,12 @@ use Hypervel\Doctor\Diagnostics\ConfigurationCanBeCached;
 use Hypervel\Doctor\Diagnostics\ConfigurationFilesCanBeLoaded;
 use Hypervel\Doctor\Diagnostics\DatabaseConnectionIsReachable;
 use Hypervel\Doctor\Diagnostics\DebugModeMatchesEnvironment;
+use Hypervel\Doctor\Diagnostics\DisabledModulesAreInstalled;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileExists;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored;
 use Hypervel\Doctor\Diagnostics\FilesystemDisksAreReachable;
 use Hypervel\Doctor\Diagnostics\MigrationsAreUpToDate;
+use Hypervel\Doctor\Diagnostics\ModulesAreInSync;
 use Hypervel\Doctor\Diagnostics\OpcacheIsEnabledForCli;
 use Hypervel\Doctor\Diagnostics\PhpVersionSatisfiesComposerRequirement;
 use Hypervel\Doctor\Diagnostics\PublicStorageLinkExists;
@@ -66,6 +68,16 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
+
+use function array_column;
+use function dirname;
+use function file_put_contents;
+use function is_file;
+use function json_decode;
+use function json_encode;
+use function putenv;
+use function substr_count;
+use function trim;
 
 class DoctorServiceProviderTest extends TestCase
 {
@@ -1127,6 +1139,8 @@ class DoctorServiceProviderTest extends TestCase
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,
+            ModulesAreInSync::class,
+            DisabledModulesAreInstalled::class,
             ConfigurationFilesCanBeLoaded::class,
             ConfigurationCanBeCached::class,
             RequiredConfigurationValuesAreSet::class,
@@ -1163,6 +1177,8 @@ class DoctorServiceProviderTest extends TestCase
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,
+            ModulesAreInSync::class,
+            DisabledModulesAreInstalled::class,
             ConfigurationFilesCanBeLoaded::class,
             ConfigurationCanBeCached::class,
             RequiredConfigurationValuesAreSet::class,

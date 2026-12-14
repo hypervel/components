@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Streaming\Events;
 
 use Hypervel\Support\Collection;
 
+use function trim;
+
 class TextDelta extends StreamEvent
 {
     /**

@@ -6,6 +6,13 @@ namespace Hypervel\Cache;
 
 use Hypervel\Support\CarbonImmutable;
 
+use function array_key_exists;
+use function count;
+use function key;
+use function min;
+use function next;
+use function reset;
+
 class WorkerArrayStore extends AbstractArrayStore
 {
     /**

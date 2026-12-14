@@ -9,6 +9,8 @@ use Hypervel\Tests\SdkGenerator\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function symlink;
+
 class SourceFilesTest extends TestCase
 {
     protected SourceFiles $sources;

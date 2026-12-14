@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Concerns;
 
+use function dirname;
+use function is_link;
+
 trait PreservesSkeletonFiles
 {
     /**

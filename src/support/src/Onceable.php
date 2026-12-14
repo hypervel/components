@@ -8,6 +8,14 @@ use Closure;
 use Hypervel\Contracts\Support\HasOnceHash;
 use ReflectionFunction;
 
+use function hash;
+use function is_null;
+use function is_object;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function str_contains;
+
 class Onceable
 {
     /**

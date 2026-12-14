@@ -7,12 +7,14 @@ namespace Hypervel\Tests\Mcp\Unit\Methods;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
+use Hypervel\Mcp\ResponseFactory;
 use Hypervel\Mcp\Schema\Implementation;
 use Hypervel\Mcp\Server\Methods\GetPrompt;
 use Hypervel\Mcp\Server\Prompt;
 use Hypervel\Mcp\Server\ServerContext;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
+use Hypervel\Tests\Mcp\Fixtures\GreetUserPrompt;
 use Hypervel\Tests\Mcp\Fixtures\PromptWithResultMetaPrompt;
 use Hypervel\Tests\Mcp\Fixtures\ReviewMyCodePrompt;
 use Hypervel\Tests\Mcp\Fixtures\TellMeHiPrompt;
@@ -403,6 +405,66 @@ class GetPromptTest extends TestCase
         }
     }
 
+    public function testReturnsEmbeddedResourcesInPromptMessages(): void
+    {
+        $prompt = new class extends Prompt {
+            protected string $description = 'Summarize the standup notes';
+
+            /**
+             * Return the standup notes as an embedded resource.
+             */
+            public function handle(Request $request): ResponseFactory
+            {
+                return Response::make([
+                    Response::text('Summarize these notes.'),
+                    Response::text('# Standup')->asResource('file:///notes/standup.md', 'text/markdown'),
+                ]);
+            }
+        };
+
+        $promptClass = $prompt::class;
+        app()->instance($promptClass, $prompt);
+
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'prompts/get',
+            'params' => ['name' => $prompt->name(), 'arguments' => []],
+        ]);
+
+        $context = new ServerContext(
+            supportedProtocolVersions: ['2025-03-26'],
+            serverCapabilities: [],
+            implementation: new Implementation('Test Server', '1.0.0'),
+            instructions: '',
+            maxPaginationLength: 50,
+            defaultPaginationLength: 10,
+            tools: [],
+            resources: [],
+            prompts: [$promptClass],
+        );
+
+        $payload = (new GetPrompt)->handle($request, $context)->toArray();
+
+        $this->assertSame([
+            [
+                'role' => 'user',
+                'content' => ['type' => 'text', 'text' => 'Summarize these notes.'],
+            ],
+            [
+                'role' => 'user',
+                'content' => [
+                    'type' => 'resource',
+                    'resource' => [
+                        'uri' => 'file:///notes/standup.md',
+                        'mimeType' => 'text/markdown',
+                        'text' => '# Standup',
+                    ],
+                ],
+            ],
+        ], $payload['result']['messages']);
+    }
+
     #[DataProvider('invalidNames')]
     public function testRejectsAWronglyTypedNameParameter(mixed $name): void
     {
@@ -421,5 +483,81 @@ class GetPromptTest extends TestCase
     public static function invalidNames(): array
     {
         return ['array' => [['x']], 'int' => [1], 'empty array' => [[]], 'bool' => [false]];
+    }
+
+    #[DataProvider('missingRequiredPromptArguments')]
+    public function testRejectsAPromptRequestThatIsMissingARequiredArgument(array $arguments): void
+    {
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'prompts/get',
+            'params' => [
+                'name' => 'greet-user-prompt',
+                'arguments' => $arguments,
+            ],
+        ]);
+
+        $context = new ServerContext(
+            supportedProtocolVersions: ['2025-03-26'],
+            serverCapabilities: [],
+            implementation: new Implementation('Test Server', '1.0.0'),
+            instructions: 'Test instructions',
+            maxPaginationLength: 50,
+            defaultPaginationLength: 10,
+            tools: [],
+            resources: [],
+            prompts: [GreetUserPrompt::class],
+        );
+
+        try {
+            (new GetPrompt)->handle($request, $context);
+
+            $this->fail('Expected a JsonRpcException to be thrown.');
+        } catch (JsonRpcException $jsonRpcException) {
+            $this->assertSame(-32602, $jsonRpcException->getCode());
+            $this->assertSame('Missing required arguments [name] for prompt [greet-user-prompt].', $jsonRpcException->getMessage());
+        }
+    }
+
+    /**
+     * Return prompt argument payloads missing the required name argument.
+     */
+    public static function missingRequiredPromptArguments(): array
+    {
+        return [
+            'no arguments' => [[]],
+            'only optional arguments' => [['tone' => 'casual']],
+            'null value' => [['name' => null]],
+        ];
+    }
+
+    public function testPassesAPromptRequestThatIncludesEveryRequiredArgument(): void
+    {
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'prompts/get',
+            'params' => [
+                'name' => 'greet-user-prompt',
+                'arguments' => ['name' => 'Taylor'],
+            ],
+        ]);
+
+        $context = new ServerContext(
+            supportedProtocolVersions: ['2025-03-26'],
+            serverCapabilities: [],
+            implementation: new Implementation('Test Server', '1.0.0'),
+            instructions: 'Test instructions',
+            maxPaginationLength: 50,
+            defaultPaginationLength: 10,
+            tools: [],
+            resources: [],
+            prompts: [GreetUserPrompt::class],
+        );
+
+        $payload = (new GetPrompt)->handle($request, $context)->toArray();
+
+        $this->assertSame('Say hello to the user.', $payload['result']['messages'][0]['content']['text']);
     }
 }

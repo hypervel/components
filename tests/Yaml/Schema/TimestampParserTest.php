@@ -12,6 +12,9 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function ini_set;
+use function str_repeat;
+
 class TimestampParserTest extends TestCase
 {
     #[DataProvider('timestamps')]

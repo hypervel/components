@@ -11,6 +11,15 @@ use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
 use Hypervel\View\ComponentSlot;
 
+use function array_key_exists;
+use function array_merge;
+use function array_pop;
+use function count;
+use function func_num_args;
+use function ob_get_clean;
+use function ob_start;
+use function trim;
+
 trait ManagesComponents
 {
     /**
@@ -40,6 +49,8 @@ trait ManagesComponents
 
     /**
      * Start a component rendering process.
+     *
+     * @param array<string, mixed> $data
      */
     public function startComponent(View|Htmlable|Closure|string $view, array $data = []): void
     {
@@ -78,6 +89,8 @@ trait ManagesComponents
 
     /**
      * Append data for the current component.
+     *
+     * @param array<string, mixed> $data
      */
     protected function appendComponentData(array $data): void
     {
@@ -98,6 +111,9 @@ trait ManagesComponents
 
     /**
      * Get the first view that actually exists from the given list, and start a component.
+     *
+     * @param array<int, string> $names
+     * @param array<string, mixed> $data
      */
     public function startComponentFirst(array $names, array $data = []): void
     {
@@ -138,6 +154,8 @@ trait ManagesComponents
 
     /**
      * Get the data for the given component.
+     *
+     * @return array<string, mixed>
      */
     protected function componentData(): array
     {
@@ -194,6 +212,8 @@ trait ManagesComponents
 
     /**
      * Start the slot rendering process.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function slot(string $name, ?string $content = null, array $attributes = []): void
     {
@@ -220,6 +240,8 @@ trait ManagesComponents
 
     /**
      * Push a slot onto the stack.
+     *
+     * @param array{string, array<string, mixed>} $value
      */
     protected function pushSlotStack(array $value): void
     {
@@ -232,6 +254,8 @@ trait ManagesComponents
 
     /**
      * Pop the current slot from the stack.
+     *
+     * @return array{string, array<string, mixed>}
      */
     protected function popSlotStack(): array
     {

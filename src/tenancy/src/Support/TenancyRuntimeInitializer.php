@@ -27,6 +27,8 @@ use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
 use Hypervel\Tenancy\TenancyManager;
 
+use function is_string;
+
 class TenancyRuntimeInitializer
 {
     /**

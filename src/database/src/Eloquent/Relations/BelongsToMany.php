@@ -30,7 +30,24 @@ use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use SortDirection;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function class_exists;
+use function count;
+use function explode;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 /**
  * @template TRelatedModel of Model
@@ -43,7 +60,10 @@ use function Hypervel\Support\enum_value;
 class BelongsToMany extends Relation
 {
     use InteractsWithDictionary;
+
+    /** @use InteractsWithPivotTable<TPivotModel> */
     use InteractsWithPivotTable;
+
     use SupportsPivotInverseRelations;
 
     /**
@@ -93,7 +113,7 @@ class BelongsToMany extends Relation
     /**
      * The default values for the pivot columns.
      *
-     * @var list<array{column: Expression|string, value: mixed}>
+     * @var array<array-key, mixed>
      */
     protected array $pivotValues = [];
 
@@ -111,6 +131,13 @@ class BelongsToMany extends Relation
      * The custom pivot table column for the updated_at timestamp.
      */
     protected ?string $pivotUpdatedAt = null;
+
+    /**
+     * The columns selected by withTimestamps(), with null for a disabled column.
+     *
+     * @var null|array{?string, ?string}
+     */
+    protected ?array $pivotTimestamps = null;
 
     /**
      * The class name of the custom pivot model to use for the relationship.
@@ -250,11 +277,13 @@ class BelongsToMany extends Relation
     {
         $dictionary = $this->buildDictionary($results);
 
+        $parentKeys = $this->takeEagerKeys($models, $this->parentKey);
+
         // Once we have an array dictionary of child objects we can easily match the
         // children back to their parent using the dictionary and the keys on the
         // parent models. Then we should return these hydrated models back out.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->{$this->parentKey});
+        foreach ($models as $index => $model) {
+            $key = $this->getDictionaryKey($parentKeys !== null ? $parentKeys[$index] : $model->{$this->parentKey});
 
             if ($key !== null && isset($dictionary[$key])) {
                 $items = $dictionary[$key];
@@ -379,6 +408,10 @@ class BelongsToMany extends Relation
             );
         }
 
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->addPivotConstraint('where', [$column, $operator, $value, $boolean]);
     }
 
@@ -434,6 +467,7 @@ class BelongsToMany extends Relation
     /**
      * Set a "where between" clause for a pivot table column.
      *
+     * @param array<int, mixed> $values
      * @return $this
      */
     public function wherePivotBetween(Expression|string $column, array $values, string $boolean = 'and', bool $not = false): static
@@ -444,6 +478,7 @@ class BelongsToMany extends Relation
     /**
      * Set a "or where between" clause for a pivot table column.
      *
+     * @param array<int, mixed> $values
      * @return $this
      */
     public function orWherePivotBetween(Expression|string $column, array $values): static
@@ -454,6 +489,7 @@ class BelongsToMany extends Relation
     /**
      * Set a "where pivot not between" clause for a pivot table column.
      *
+     * @param array<int, mixed> $values
      * @return $this
      */
     public function wherePivotNotBetween(Expression|string $column, array $values, string $boolean = 'and'): static
@@ -464,6 +500,7 @@ class BelongsToMany extends Relation
     /**
      * Set a "or where not between" clause for a pivot table column.
      *
+     * @param array<int, mixed> $values
      * @return $this
      */
     public function orWherePivotNotBetween(Expression|string $column, array $values): static
@@ -489,15 +526,19 @@ class BelongsToMany extends Relation
      */
     public function orWherePivot(Closure|Expression|string $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->wherePivot($column, $operator, $value, 'or');
     }
 
     /**
      * Set a where clause for a pivot table column.
      *
-     * In addition, new pivot records will receive this value.
+     * New pivot records receive this value for named pivot columns. Expressions only filter rows.
      *
-     * @param array<string, mixed>|Expression|string $column
+     * @param array<array-key, mixed>|Expression|string $column
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -506,7 +547,7 @@ class BelongsToMany extends Relation
     {
         if (is_array($column)) {
             foreach ($column as $name => $value) {
-                $this->withPivotValue($name, $value);
+                $this->withPivotValue((string) $name, $value);
             }
 
             return $this;
@@ -516,7 +557,13 @@ class BelongsToMany extends Relation
             throw new InvalidArgumentException('The provided value may not be null.');
         }
 
-        $this->pivotValues[] = ['column' => $column, 'value' => $value];
+        if (is_string($column)) {
+            $name = str_starts_with($column, $this->table . '.') ? substr($column, strlen($this->table) + 1) : $column;
+
+            if (! str_contains($name, '.')) {
+                $this->pivotValues[$name] = $value;
+            }
+        }
 
         return $this->wherePivot($column, '=', $value);
     }
@@ -615,6 +662,7 @@ class BelongsToMany extends Relation
     /**
      * Find a related model by its primary key or return a new instance of the related model.
      *
+     * @param array<int, Expression|string> $columns
      * @return (
      *     $id is Model ? TRelatedModel : (
      *         $id is (Arrayable<array<array-key, mixed>>|array<mixed>)
@@ -635,13 +683,14 @@ class BelongsToMany extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->related->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_merge($attributes, value($values)));
+            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
         }
 
         return $instance;
@@ -650,7 +699,9 @@ class BelongsToMany extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = [], array $joining = [], bool $touch = true): Model
@@ -677,7 +728,9 @@ class BelongsToMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -687,7 +740,7 @@ class BelongsToMany extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values)), $joining, $touch));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values)), $joining, $touch));
         } catch (UniqueConstraintViolationException $exception) {
             // ...
         }
@@ -724,7 +777,9 @@ class BelongsToMany extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function restoreOrCreate(array $attributes = [], Closure|array $values = [], array $joining = [], bool $touch = true): Model
@@ -739,7 +794,9 @@ class BelongsToMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -756,7 +813,9 @@ class BelongsToMany extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = [], array $joining = [], bool $touch = true): Model
@@ -773,11 +832,13 @@ class BelongsToMany extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $extra
      * @return TRelatedModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -787,6 +848,7 @@ class BelongsToMany extends Relation
     /**
      * Find a related model by its primary key.
      *
+     * @param array<int, Expression|string> $columns
      * @return (
      *     $id is Model ? (TRelatedModel&object{TAccessor: TPivotModel})|null : (
      *         $id is (Arrayable<array<array-key, mixed>>|array<mixed>)
@@ -811,6 +873,7 @@ class BelongsToMany extends Relation
     /**
      * Find a sole related model by its primary key.
      *
+     * @param array<int, Expression|string> $columns
      * @return object{TAccessor: TPivotModel}&TRelatedModel
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -829,6 +892,7 @@ class BelongsToMany extends Relation
      * Find multiple related models by their primary keys.
      *
      * @param array<mixed>|Arrayable<array<array-key, mixed>> $ids
+     * @param array<int, Expression|string> $columns
      * @return EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
     public function findMany(Arrayable|array $ids, array $columns = ['*']): EloquentCollection
@@ -845,6 +909,7 @@ class BelongsToMany extends Relation
     /**
      * Find a related model by its primary key or throw an exception.
      *
+     * @param array<int, Expression|string> $columns
      * @return (
      *     $id is Model ? TRelatedModel&object{TAccessor: TPivotModel} : (
      *         $id is (Arrayable<array<array-key, mixed>>|array<mixed>)
@@ -871,7 +936,7 @@ class BelongsToMany extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related), $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
     }
 
     /**
@@ -879,7 +944,7 @@ class BelongsToMany extends Relation
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string>|string $columns
+     * @param array<int, Expression|string>|(Closure(): TValue)|string $columns
      * @param null|(Closure(): TValue) $callback
      * @return (
      *     $id is Model ? (TRelatedModel&object{TAccessor: TPivotModel})|TValue : (
@@ -899,7 +964,8 @@ class BelongsToMany extends Relation
 
         $id = $this->parseFindIds($id);
 
-        $result = $this->find($id, $columns);
+        // find() requires an array natively, unlike Laravel's untyped version.
+        $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         if (is_array($id)) {
             $id = array_map(enum_value(...), $id);
@@ -917,16 +983,22 @@ class BelongsToMany extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|string $column
      * @return null|(object{TAccessor: TPivotModel}&TRelatedModel)
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->where($column, $operator, $value, $boolean)->first();
     }
 
     /**
      * Execute the query and get the first result.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|(object{TAccessor: TPivotModel}&TRelatedModel)
      */
     public function first(array $columns = ['*']): ?Model
@@ -939,6 +1011,7 @@ class BelongsToMany extends Relation
     /**
      * Execute the query and get the first result or throw an exception.
      *
+     * @param array<int, Expression|string> $columns
      * @return object{TAccessor: TPivotModel}&TRelatedModel
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -949,7 +1022,7 @@ class BelongsToMany extends Relation
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related));
+        throw (new ModelNotFoundException)->setModel($this->related::class);
     }
 
     /**
@@ -957,7 +1030,7 @@ class BelongsToMany extends Relation
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string> $columns
+     * @param array<int, Expression|string>|(Closure(): TValue) $columns
      * @param null|(Closure(): TValue) $callback
      * @return (object{TAccessor: TPivotModel}&TRelatedModel)|TValue
      */
@@ -991,6 +1064,7 @@ class BelongsToMany extends Relation
     /**
      * Execute the query as a "select" statement.
      *
+     * @param array<int, Expression|string> $columns
      * @return EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
     public function get(array $columns = ['*']): BaseCollection
@@ -1022,6 +1096,9 @@ class BelongsToMany extends Relation
 
     /**
      * Get the select columns for the relation query.
+     *
+     * @param array<int, Expression|string> $columns
+     * @return array<int, Expression|string>
      */
     protected function shouldSelect(array $columns = ['*']): array
     {
@@ -1036,6 +1113,8 @@ class BelongsToMany extends Relation
      * Get the pivot columns for the relation.
      *
      * "pivot_" is prefixed at each column for easy removal later.
+     *
+     * @return array<int, string>
      */
     protected function aliasedPivotColumns(): array
     {
@@ -1052,6 +1131,7 @@ class BelongsToMany extends Relation
     /**
      * Get a paginator for the "select" statement.
      *
+     * @param array<int, Expression|string> $columns
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, object{TAccessor: TPivotModel}&TRelatedModel, EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>>
      */
@@ -1067,6 +1147,7 @@ class BelongsToMany extends Relation
     /**
      * Paginate the given query into a simple paginator.
      *
+     * @param array<int, Expression|string> $columns
      * @return Paginator<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
     public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
@@ -1081,6 +1162,7 @@ class BelongsToMany extends Relation
     /**
      * Paginate the given query into a cursor paginator.
      *
+     * @param array<int, Expression|string> $columns
      * @return CursorPaginator<int, object{TAccessor: TPivotModel}&TRelatedModel>
      */
     public function cursorPaginate(
@@ -1095,7 +1177,7 @@ class BelongsToMany extends Relation
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
         foreach ($this->newPivot()->getCasts() as $key => $cast) {
-            $casts[$this->qualifyPivotColumn($key)] = $cast;
+            $casts[$this->qualifyPivotColumn((string) $key)] = $cast;
         }
 
         $this->query->withCasts($casts);
@@ -1300,8 +1382,25 @@ class BelongsToMany extends Relation
         // To hydrate the pivot relationship, we will just gather the pivot attributes
         // and create a new Pivot model, which is basically a dynamic model that we
         // will set the attributes, table, and connections on it so it will work.
+        $prototype = $prototypeAttributes = $prototypeKeys = null;
+        $canCopyPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
+
         foreach ($models as $model) {
-            $pivot = $this->newExistingPivot($this->migratePivotAttributes($model));
+            $attributes = $this->migratePivotAttributes($model);
+
+            // Unlike Laravel, the rows of one result that name the same columns share the first row's pivot:
+            // a copy of it with the row's own values is what building another one would produce.
+            if ($prototype !== null && array_keys($attributes) === $prototypeKeys) {
+                $pivot = (clone $prototype)->setRawAttributes(array_replace($prototypeAttributes, $attributes), true);
+            } else {
+                $pivot = $this->newExistingPivot($attributes);
+            }
+
+            if ($canCopyPivot && $prototype === null) {
+                $prototype = clone $pivot;
+                $prototypeAttributes = $pivot->getAttributes();
+                $prototypeKeys = array_keys($attributes);
+            }
 
             $this->applyChaperonesToPivot($pivot, $this->parent, $model);
 
@@ -1313,6 +1412,7 @@ class BelongsToMany extends Relation
      * Get the pivot attributes from a model.
      *
      * @param TRelatedModel $model
+     * @return array<string, mixed>
      */
     protected function migratePivotAttributes(Model $model): array
     {
@@ -1322,7 +1422,7 @@ class BelongsToMany extends Relation
             // To get the pivots attributes we will just take any of the attributes which
             // begin with "pivot_" and add those to this arrays, as well as unsetting
             // them from the parent's models since they exist in a different table.
-            if (str_starts_with($key, 'pivot_')) {
+            if (is_string($key) && str_starts_with($key, 'pivot_')) {
                 $values[substr($key, 6)] = $value;
 
                 unset($model->{$key});
@@ -1369,13 +1469,11 @@ class BelongsToMany extends Relation
      */
     public function touch(): void
     {
-        if ($this->related->isIgnoringTouch()) {
+        $columns = $this->getTouchAttributes($this->related);
+
+        if ($columns === []) {
             return;
         }
-
-        $columns = [
-            $this->related->getUpdatedAtColumn() => $this->related->freshTimestampString(),
-        ];
 
         // Pivot queries return raw keys; retain their binary binding intent without decoding them.
         $key = $this->relatedKey;
@@ -1407,6 +1505,7 @@ class BelongsToMany extends Relation
      * Save a new model and attach it to the parent model.
      *
      * @param TRelatedModel $model
+     * @param array<string, mixed> $pivotAttributes
      * @return TRelatedModel
      */
     public function save(Model $model, array $pivotAttributes = [], bool $touch = true): Model
@@ -1422,6 +1521,7 @@ class BelongsToMany extends Relation
      * Save a new model without raising any events and attach it to the parent model.
      *
      * @param TRelatedModel $model
+     * @param array<string, mixed> $pivotAttributes
      * @return TRelatedModel
      */
     public function saveQuietly(Model $model, array $pivotAttributes = [], bool $touch = true): Model
@@ -1437,12 +1537,13 @@ class BelongsToMany extends Relation
      * @template TContainer of iterable<array-key, TRelatedModel>
      *
      * @param TContainer $models
+     * @param array<array-key, array<string, mixed>> $pivotAttributes
      * @return TContainer
      */
     public function saveMany(iterable $models, array $pivotAttributes = []): iterable
     {
         foreach ($models as $key => $model) {
-            $this->save($model, (array) ($pivotAttributes[$key] ?? []), false);
+            $this->save($model, $pivotAttributes[$key] ?? [], false);
         }
 
         $this->touchIfTouching();
@@ -1456,6 +1557,7 @@ class BelongsToMany extends Relation
      * @template TContainer of iterable<array-key, TRelatedModel>
      *
      * @param TContainer $models
+     * @param array<array-key, array<string, mixed>> $pivotAttributes
      * @return TContainer
      */
     public function saveManyQuietly(iterable $models, array $pivotAttributes = []): iterable
@@ -1468,11 +1570,13 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function create(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance($attributes);
 
@@ -1489,6 +1593,8 @@ class BelongsToMany extends Relation
     /**
      * Create an array of new instances of the related models.
      *
+     * @param iterable<array-key, array<string, mixed>> $records
+     * @param array<array-key, array<string, mixed>> $joinings
      * @return array<int, TRelatedModel>
      */
     public function createMany(iterable $records, array $joinings = []): array
@@ -1496,7 +1602,7 @@ class BelongsToMany extends Relation
         $instances = [];
 
         foreach ($records as $key => $record) {
-            $instances[] = $this->create($record, (array) ($joinings[$key] ?? []), false);
+            $instances[] = $this->create($record, $joinings[$key] ?? [], false);
         }
 
         $this->touchIfTouching();
@@ -1507,6 +1613,8 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model without raising any events and attach it to the parent model.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function createQuietly(array $attributes = [], array $joining = [], bool $touch = true): Model
@@ -1517,6 +1625,8 @@ class BelongsToMany extends Relation
     /**
      * Create an array of new instances of the related models without raising any events and attach them to the parent model.
      *
+     * @param iterable<array-key, array<string, mixed>> $records
+     * @param array<array-key, array<string, mixed>> $joinings
      * @return array<int, TRelatedModel>
      */
     public function createManyQuietly(iterable $records, array $joinings = []): array
@@ -1527,11 +1637,13 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model and attach it to the parent model. Allow mass-assignment.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function forceCreate(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance()->forceFill($attributes);
 
@@ -1545,6 +1657,8 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model with mass assignment without raising any events and attach it to the parent model.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $joining
      * @return TRelatedModel
      */
     public function forceCreateQuietly(array $attributes = [], array $joining = [], bool $touch = true): Model
@@ -1635,10 +1749,12 @@ class BelongsToMany extends Relation
         $this->pivotCreatedAt = $createdAt !== false ? $createdAt : null;
         $this->pivotUpdatedAt = $updatedAt !== false ? $updatedAt : null;
 
-        $pivots = array_filter([
-            $createdAt !== false ? $this->createdAt() : null,
-            $updatedAt !== false ? $this->updatedAt() : null,
-        ]);
+        $created = $createdAt !== false ? $this->createdAt() : null;
+        $updated = $updatedAt !== false ? $this->updatedAt() : null;
+
+        // A disabled timestamp may still be selected as an ordinary column via withPivot().
+        $this->pivotTimestamps = [$created === '' ? null : $created, $updated === '' ? null : $updated];
+        $pivots = array_filter($this->pivotTimestamps, 'is_string');
 
         $this->withTimestamps = ! empty($pivots);
 
@@ -1659,6 +1775,32 @@ class BelongsToMany extends Relation
     public function updatedAt(): string
     {
         return $this->pivotUpdatedAt ?? $this->parent->getUpdatedAtColumn() ?? Model::UPDATED_AT;
+    }
+
+    /**
+     * Get the creation timestamp column to write on attachment.
+     */
+    protected function getPivotCreatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[0];
+        }
+
+        return $this->hasPivotColumn($column = $this->createdAt()) ? $column : null;
+    }
+
+    /**
+     * Get the update timestamp column to write on pivot changes.
+     *
+     * @internal
+     */
+    public function getPivotUpdatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[1];
+        }
+
+        return $this->hasPivotColumn($column = $this->updatedAt()) ? $column : null;
     }
 
     /**

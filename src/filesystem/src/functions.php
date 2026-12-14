@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
+use function addcslashes;
+use function implode;
+use function ltrim;
+use function rtrim;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 /**
  * Join the given paths together.
  *

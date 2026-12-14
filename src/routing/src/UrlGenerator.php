@@ -27,6 +27,34 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function call_user_func;
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function ksort;
+use function parse_str;
+use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function preg_replace;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strpos;
+use function substr;
+use function trim;
+
 class UrlGenerator implements UrlGeneratorContract
 {
     use InteractsWithTime;
@@ -217,7 +245,7 @@ class UrlGenerator implements UrlGeneratorContract
             '/',
             array_map(
                 'rawurlencode',
-                (array) $this->formatParameters($extra)
+                $this->formatParameters($extra)
             )
         );
 
@@ -380,6 +408,8 @@ class UrlGenerator implements UrlGeneratorContract
     /**
      * Ensure the given signed route parameters are not reserved.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws InvalidArgumentException
      */
     protected function ensureSignedRouteParametersAreNotReserved(array $parameters): void
@@ -407,6 +437,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Determine if the given request has a valid signature.
+     *
+     * @param array<int, string>|Closure $ignoreQuery
      */
     public function hasValidSignature(Request $request, bool $absolute = true, Closure|array $ignoreQuery = []): bool
     {
@@ -416,6 +448,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Determine if the given request has a valid signature for a relative URL.
+     *
+     * @param array<int, string>|Closure $ignoreQuery
      */
     public function hasValidRelativeSignature(Request $request, Closure|array $ignoreQuery = []): bool
     {
@@ -424,6 +458,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Determine if the signature from the given request matches the URL.
+     *
+     * @param array<int, string>|Closure $ignoreQuery
      */
     public function hasCorrectSignature(Request $request, bool $absolute = true, Closure|array $ignoreQuery = []): bool
     {
@@ -553,6 +589,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Format the given controller action.
+     *
+     * @param array<int, string>|string $action
      */
     protected function formatAction(array|string $action): string
     {
@@ -569,6 +607,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Format the array of URL parameters.
+     *
+     * @return array<array-key, mixed>
      */
     public function formatParameters(mixed $parameters): array
     {
@@ -588,6 +628,8 @@ class UrlGenerator implements UrlGeneratorContract
 
     /**
      * Extract the query string from the given path.
+     *
+     * @return array{string, string}
      */
     protected function extractQueryString(string $path): array
     {
@@ -606,9 +648,7 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function formatRoot(string $scheme, ?string $root = null): string
     {
-        if ($root === null) {
-            $root = $this->resolveRoot();
-        }
+        $root ??= $this->resolveRoot();
 
         $start = str_starts_with($root, 'http://') ? 'http://' : 'https://';
 

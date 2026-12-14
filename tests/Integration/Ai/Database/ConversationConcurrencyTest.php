@@ -26,7 +26,14 @@ use Hypervel\Tests\Ai\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function dirname;
+use function getenv;
 use function Hypervel\Coroutine\parallel;
+use function str_contains;
+use function str_starts_with;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ConversationConcurrencyTest extends TestCase

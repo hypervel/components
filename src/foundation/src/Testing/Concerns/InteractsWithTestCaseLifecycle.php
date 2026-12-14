@@ -27,6 +27,7 @@ use ReflectionClass;
 use Throwable;
 
 use function Hypervel\Coroutine\run;
+use function method_exists;
 
 trait InteractsWithTestCaseLifecycle
 {

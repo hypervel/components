@@ -7,6 +7,8 @@ namespace Hypervel\Cache;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_key_exists;
+
 class ArrayStore extends AbstractArrayStore
 {
     /**
@@ -37,6 +39,8 @@ class ArrayStore extends AbstractArrayStore
 
     /**
      * Create a new Array store.
+     *
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         bool $serializesValues = false,

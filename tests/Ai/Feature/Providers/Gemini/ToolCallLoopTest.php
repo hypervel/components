@@ -21,6 +21,12 @@ use Hypervel\Tests\Ai\Fixtures\GeminiHelpers;
 use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_column;
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function count;
+
 /**
  * Get follow-up steps of the given type.
  */

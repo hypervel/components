@@ -14,6 +14,10 @@ use Hypervel\Support\Arr;
 use RuntimeException;
 use Throwable;
 
+use function is_array;
+use function is_string;
+use function json_decode;
+
 class SqsJob extends Job
 {
     /**
@@ -23,6 +27,9 @@ class SqsJob extends Job
 
     /**
      * Create a new job instance.
+     *
+     * @param array<string, mixed> $job
+     * @param array<string, mixed> $overflowStorage
      */
     public function __construct(
         protected Container $container,
@@ -221,6 +228,8 @@ class SqsJob extends Job
 
     /**
      * Get the underlying raw SQS job.
+     *
+     * @return array<string, mixed>
      */
     public function getSqsJob(): array
     {

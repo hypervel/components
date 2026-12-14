@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function base64_encode;
+use function random_bytes;
+
 class AuthorizeGateTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

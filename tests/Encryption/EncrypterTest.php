@@ -11,6 +11,18 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function base64_decode;
+use function base64_encode;
+use function json_decode;
+use function json_encode;
+use function max;
+use function min;
+use function random_bytes;
+use function str_repeat;
+use function str_shuffle;
+use function strlen;
+use function substr;
+
 class EncrypterTest extends TestCase
 {
     // Payload created with (key: str_repeat('b', 16)) but will
@@ -56,6 +68,22 @@ class EncrypterTest extends TestCase
 
         $decrypted = $new->decryptString($previousValue);
         $this->assertSame('foo', $decrypted);
+    }
+
+    public function testPreviousKeysNormalizesKeyedArraysToLists(): void
+    {
+        $currentKey = str_repeat('a', 16);
+        $firstPreviousKey = str_repeat('b', 16);
+        $secondPreviousKey = str_repeat('c', 16);
+
+        $encrypter = new Encrypter($currentKey);
+        $encrypter->previousKeys([
+            'old' => $firstPreviousKey,
+            5 => $secondPreviousKey,
+        ]);
+
+        $this->assertSame([$firstPreviousKey, $secondPreviousKey], $encrypter->getPreviousKeys());
+        $this->assertSame([$currentKey, $firstPreviousKey, $secondPreviousKey], $encrypter->getAllKeys());
     }
 
     public function testItValidatesMacOnPerKeyBasis(): void

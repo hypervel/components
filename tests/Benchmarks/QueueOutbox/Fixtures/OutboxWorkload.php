@@ -15,7 +15,32 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_column;
+use function array_merge;
+use function array_replace;
+use function array_reverse;
+use function array_sum;
+use function ceil;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function intdiv;
+use function json_decode;
+use function json_encode;
+use function ltrim;
+use function max;
+use function min;
+use function sort;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function sys_get_temp_dir;
+use function time;
 
 class OutboxWorkload
 {

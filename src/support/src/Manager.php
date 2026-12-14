@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Closure;
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -14,6 +14,9 @@ use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
 use UnitEnum;
+
+use function method_exists;
+use function sprintf;
 
 abstract class Manager
 {
@@ -210,6 +213,8 @@ abstract class Manager
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

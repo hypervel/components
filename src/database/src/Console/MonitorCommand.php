@@ -63,6 +63,8 @@ class MonitorCommand extends DatabaseInspectionCommand
 
     /**
      * Parse the database into an array of the connections.
+     *
+     * @return Collection<int, array{database: string, connections: null|int, status: string}>
      */
     protected function parseDatabases(?string $databases): Collection
     {
@@ -85,6 +87,8 @@ class MonitorCommand extends DatabaseInspectionCommand
 
     /**
      * Display the databases and their connection counts in the console.
+     *
+     * @param Collection<int, array{database: string, connections: null|int, status: string}> $databases
      */
     protected function displayConnections(Collection $databases): void
     {
@@ -103,6 +107,8 @@ class MonitorCommand extends DatabaseInspectionCommand
 
     /**
      * Dispatch the database monitoring events.
+     *
+     * @param Collection<int, array{database: string, connections: null|int, status: string}> $databases
      */
     protected function dispatchEvents(Collection $databases): void
     {

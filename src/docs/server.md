@@ -126,6 +126,7 @@ The default `config/server.php` file reads the following environment variables:
 | `SERVER_MAX_REQUESTS`                 | `100000`           | Maximum requests a worker handles before recycling (`0` disables it).     |
 | `SERVER_MAX_WAIT_TIME`                | `3`                | Seconds a stopping or recycled worker has to finish (`max_wait_time`).    |
 | `SERVER_HTTP_COMPRESSION`             | `false`            | Enables Swoole's built-in HTTP response compression.                      |
+| `SERVER_HTTP_COMPRESSION_LEVEL`       | `1`                | Compression level from `1` to `9` (`http_compression_level`).             |
 
 </div>
 
@@ -180,6 +181,8 @@ If clients connect directly to your Hypervel server without a reverse proxy, you
 ```ini
 SERVER_HTTP_COMPRESSION=true
 ```
+
+Compression uses CPU in the worker for every response it compresses. The `SERVER_HTTP_COMPRESSION_LEVEL` environment variable sets the level from `1` to `9`. Higher levels make responses slightly smaller but take more CPU, so the default of `1` is usually the best choice.
 
 <a name="multiple-servers"></a>
 ### Multiple Servers
@@ -283,9 +286,6 @@ SERVER_HTTP2_CANCEL_ON_STREAM_RESET=true
 ```
 
 The default `config/server.php` reads this variable in its global `settings`. Adding the option to an individual listener's settings, including a gRPC listener, has no effect. Clients must reach Hypervel over HTTP/2, either directly or through a proxy that forwards stream resets, such as Envoy. An Nginx `proxy_pass` connection using HTTP/1.1 cannot forward them.
-
-> [!NOTE]
-> This option requires a Swoole build with [HTTP/2 stream reset cancellation](https://github.com/swoole/swoole-src/pull/6436), such as a recent nightly. The tagged 6.3.0RC2 release predates it.
 
 If you want opt-in cancellation on streamed responses when an HTTP/1.1 or HTTP/2 connection closes, consult the [streamed response documentation](/docs/{{version}}/responses#canceling-disconnected-streams).
 

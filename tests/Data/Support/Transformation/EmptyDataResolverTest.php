@@ -19,6 +19,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 
+use function array_keys;
+
 class EmptyDataResolverTest extends TestCase
 {
     /**

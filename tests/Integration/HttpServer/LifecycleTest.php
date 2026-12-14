@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\HttpServer;
 
+use function bin2hex;
+use function random_bytes;
+
 class LifecycleTest extends HttpServerIntegrationTestCase
 {
     public function testLifecycleEventsObserveTheResponseAtTheCorrectPhase(): void

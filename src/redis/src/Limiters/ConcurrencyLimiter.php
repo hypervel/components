@@ -14,7 +14,12 @@ use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function array_map;
 use function Hypervel\Support\now;
+use function is_callable;
+use function is_string;
+use function min;
+use function range;
 
 class ConcurrencyLimiter
 {

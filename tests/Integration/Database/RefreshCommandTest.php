@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Support\Facades\DB;
 
+use function realpath;
+
 class RefreshCommandTest extends DatabaseTestCase
 {
     public function testRefreshWithoutRealpath(): void

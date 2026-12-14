@@ -15,6 +15,9 @@ use Hypervel\Tests\Inertia\Fixtures\ExampleInertiaPropsProvider;
 use Hypervel\Tests\Inertia\TestCase;
 use RuntimeException;
 
+use function array_merge;
+use function file;
+
 class CollectorIntegrationTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

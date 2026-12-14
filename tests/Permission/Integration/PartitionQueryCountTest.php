@@ -14,6 +14,11 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\PartitionTestCase;
 
+use function array_filter;
+use function count;
+use function str_contains;
+use function strtolower;
+
 class PartitionQueryCountTest extends PartitionTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

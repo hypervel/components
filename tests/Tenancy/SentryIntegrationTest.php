@@ -21,6 +21,9 @@ use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 
+use function array_filter;
+use function array_values;
+use function count;
 use function Hypervel\Coroutine\parallel;
 
 class SentryIntegrationTest extends TestCase

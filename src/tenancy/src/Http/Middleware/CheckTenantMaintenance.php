@@ -11,6 +11,8 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\TenancyManager;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function is_int;
+
 class CheckTenantMaintenance
 {
     /**

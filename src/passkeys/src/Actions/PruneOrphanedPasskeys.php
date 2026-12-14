@@ -10,6 +10,14 @@ use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\Passkeys;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_flip;
+use function class_exists;
+use function count;
+use function is_scalar;
+use function is_string;
+use function is_subclass_of;
+
 class PruneOrphanedPasskeys
 {
     /**

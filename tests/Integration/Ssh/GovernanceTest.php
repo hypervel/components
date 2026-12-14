@@ -17,6 +17,9 @@ use Hypervel\Tests\Integration\Ssh\Concerns\InteractsWithSshServer;
 use Hypervel\Tests\Ssh\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function getmypid;
+use function usleep;
+
 #[WithConfig('ssh.governance.per_target_concurrency', 1)]
 #[WithConfig('ssh.governance.per_group_concurrency', 1)]
 #[WithConfig('ssh.governance.per_group_rate', 0)]

@@ -63,7 +63,7 @@ class DatabasePostgresConnectionTest extends TestCase
     {
         $connection = fn (array $config) => new PostgresConnection(new DatabasePostgresConnectionPdoStub, 'test_db', '', ['name' => 'test', 'driver' => 'pgsql'] + $config);
 
-        $this->assertSame(['true', 'false'], $connection([])->prepareBindings([true, false]));
+        $this->assertSame([1, 0], $connection([])->prepareBindings([true, false]));
         $this->assertSame(['true', 'false'], $connection(['emulate_prepares' => true])->prepareBindings([true, false]));
         $this->assertSame([1, 0], $connection(['emulate_prepares' => false])->prepareBindings([true, false]));
         $this->assertSame([1, 0], $connection([

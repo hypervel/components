@@ -21,6 +21,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+use function array_values;
+use function str_contains;
+
 class SigningKeyCommandsTest extends TestCase
 {
     use VerifiesDoubles;

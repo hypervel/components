@@ -7,6 +7,9 @@ namespace Hypervel\Testing\Concerns;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Facades\ParallelTesting;
 
+use function rtrim;
+use function str_ends_with;
+
 trait TestViews
 {
     /**

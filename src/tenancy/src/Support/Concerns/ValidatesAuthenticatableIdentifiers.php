@@ -7,6 +7,9 @@ namespace Hypervel\Tenancy\Support\Concerns;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Support\Str;
 
+use function is_string;
+use function strtolower;
+
 trait ValidatesAuthenticatableIdentifiers
 {
     /**

@@ -155,3 +155,65 @@ class ChildUser extends User
         }]);
     }
 }
+
+/**
+ * @param Builder<User> $builder
+ * @param Collection<int, User> $users
+ */
+function eachCallbackResolvesItsOwnKey(Builder $builder, User $user, Collection $users): void
+{
+    $builder->withOnly([
+        'accounts' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
+        },
+        'group' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
+        },
+    ]);
+
+    $user->load([
+        'posts',
+        'accounts' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
+        },
+        'group' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
+        },
+    ]);
+
+    $user->loadMissing([
+        'accounts' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
+        },
+        'group' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
+        },
+    ]);
+
+    $users->load([
+        'accounts' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
+        },
+        'group' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
+        },
+    ]);
+
+    $users->loadMissing([
+        'accounts' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
+        },
+        'group' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
+        },
+    ]);
+
+    $user->posts()->with([
+        'comments' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\MorphMany<App\Comment, App\Post>', $relation);
+        },
+        'user' => function ($relation): void {
+            assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\User, App\Post>', $relation);
+        },
+    ]);
+}

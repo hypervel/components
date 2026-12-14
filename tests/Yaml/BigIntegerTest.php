@@ -9,6 +9,8 @@ use Hypervel\Yaml\BigInteger;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class BigIntegerTest extends TestCase
 {
     #[DataProvider('decimalIntegers')]

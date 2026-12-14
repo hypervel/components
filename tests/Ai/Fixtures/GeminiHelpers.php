@@ -9,6 +9,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 
+use function array_filter;
+use function array_merge;
+use function implode;
+use function json_encode;
+use function uniqid;
+
 trait GeminiHelpers
 {
     /**

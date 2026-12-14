@@ -17,7 +17,7 @@ use Sentry\State\HubInterface;
  * @method static \Sentry\EventId|null captureMessage(string $message, \Sentry\Severity|null $level = null, \Sentry\EventHint|null $hint = null)
  * @method static void configureScope(callable $callback)
  * @method static \Sentry\ClientInterface|null getClient()
- * @method static \Sentry\Integration\IntegrationInterface|null getIntegration(string $className)
+ * @method static T|null getIntegration<T of \Sentry\Integration\IntegrationInterface>(class-string<T> $className)
  * @method static \Sentry\EventId|null getLastEventId()
  * @method static \Sentry\Tracing\Span|null getSpan()
  * @method static \Sentry\Tracing\Transaction|null getTransaction()

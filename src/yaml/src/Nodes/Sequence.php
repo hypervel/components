@@ -12,6 +12,10 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use OutOfBoundsException;
 
+use function array_splice;
+use function array_values;
+use function count;
+
 /** @implements IteratorAggregate<int, Node> */
 class Sequence extends Collection implements IteratorAggregate
 {

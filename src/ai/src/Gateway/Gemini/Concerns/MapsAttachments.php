@@ -28,6 +28,14 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_filter;
+use function base64_encode;
+use function get_debug_type;
+use function in_array;
+use function parse_url;
+use function strtok;
+use function strtolower;
+
 trait MapsAttachments
 {
     /**

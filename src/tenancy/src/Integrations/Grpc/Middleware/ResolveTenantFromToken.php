@@ -22,6 +22,8 @@ use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\Resolution\TokenResolver;
 use Hypervel\Tenancy\TenancyManager;
 
+use function count;
+
 class ResolveTenantFromToken
 {
     use EstablishesResolvedTenant;

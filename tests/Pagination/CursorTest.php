@@ -11,6 +11,9 @@ use InvalidArgumentException;
 use JsonException;
 use UnexpectedValueException;
 
+use function base64_encode;
+use function json_encode;
+
 class CursorTest extends TestCase
 {
     public function testCanEncodeAndDecodeSuccessfully(): void

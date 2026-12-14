@@ -22,6 +22,8 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use LogicException;
 use RuntimeException;
 
+use function array_diff_key;
+
 trait MapsTools
 {
     /**

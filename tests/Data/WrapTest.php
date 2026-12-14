@@ -20,6 +20,8 @@ use Hypervel\Tests\Data\Fixtures\NestedData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithWrap;
 
+use function strtoupper;
+
 class WrapTest extends TestCase
 {
     /**

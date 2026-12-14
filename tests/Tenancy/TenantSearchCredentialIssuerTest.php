@@ -31,6 +31,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
+use function base64_decode;
+use function explode;
+use function json_decode;
+use function parse_str;
+use function str_repeat;
+use function strlen;
+use function strpos;
+use function strtr;
+use function substr;
+
 class TenantSearchCredentialIssuerTest extends TestCase
 {
     use VerifiesDoubles;

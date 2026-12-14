@@ -21,6 +21,17 @@ use Hypervel\SdkGenerator\OpenApi\SchemaTypeResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypes;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_fill_keys;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_push;
+use function array_values;
+use function in_array;
+
 class SchemaCompositionResolver
 {
     private readonly SchemaTypeResolver $typeResolver;

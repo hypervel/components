@@ -38,12 +38,14 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ContractImplementation;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\CountingMiddleware;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\FactoryBoundService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\HelperController;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\JobService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\LexicalChildController;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\LocalConfig;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\MappedCommand;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\MappedHandler;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\OtherConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\OverridingRecordingController;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ProcessReport;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ReportController;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ReportEvent;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\RepositoryPropertyController;
@@ -195,15 +197,17 @@ class WorkerStateRuleTest extends RuleTestCase
         $static = [sprintf(self::STATIC_WRITE, self::NAMESPACE . 'CountingMiddleware', 'seen', self::REQUEST), self::STATIC_TIP];
 
         $this->analyse([__DIR__ . '/data/worker-state-routes.php'], [
-            [$static[0], 13, $static[1]],
-            [sprintf(self::CONFIG, self::REQUEST), 14, self::CONFIG_TIP],
-            [$static[0], 22, $static[1]],
-            [$static[0], 25, $static[1]],
-            [$static[0], 29, $static[1]],
-            [$static[0], 41, $static[1]],
-            [sprintf(self::CONFIG, self::REQUEST), 47, self::CONFIG_TIP],
-            [$static[0], 54, $static[1]],
-            [sprintf(self::CONFIG, self::REQUEST), 62, self::CONFIG_TIP],
+            [$static[0], 14, $static[1]],
+            [sprintf(self::CONFIG, self::REQUEST), 15, self::CONFIG_TIP],
+            [$static[0], 23, $static[1]],
+            [$static[0], 26, $static[1]],
+            [$static[0], 30, $static[1]],
+            [$static[0], 42, $static[1]],
+            [sprintf(self::CONFIG, self::REQUEST), 48, self::CONFIG_TIP],
+            [$static[0], 55, $static[1]],
+            [sprintf(self::CONFIG, self::REQUEST), 63, self::CONFIG_TIP],
+            [$static[0], 70, $static[1]],
+            [$static[0], 76, $static[1]],
         ]);
     }
 
@@ -524,7 +528,10 @@ class WorkerStateRuleTest extends RuleTestCase
         $container->singleton(BaseRecordingController::class, OverridingRecordingController::class);
         $container->singleton(BoundOptionListener::class, OverridingOptionListener::class);
         $container->bind(Authenticatable::class, User::class);
-        $container->when(ConsumerService::class)->needs(ContextualDependency::class)->give(ContextualImplementation::class);
+        $container->when(ConsumerService::class)->needs('client')->give(ContextualImplementation::class);
+        $container->alias(ContextualDependency::class, 'service');
+        $container->alias('service', 'client');
+        $container->when(ProcessReport::class)->needs(ContextualDependency::class)->give(JobService::class);
         $container->when(OtherConsumer::class)->needs(User::class)->give(static fn (): User => new User);
         $container->when(ContextualConfigJob::class)->needs(Repository::class)->give(LocalConfig::class);
         // Shared on their own as well as through the cloned listeners that extend them.

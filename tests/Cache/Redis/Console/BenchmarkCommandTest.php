@@ -24,6 +24,9 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function escapeshellarg;
+use function substr_count;
+
 class BenchmarkCommandTest extends TestCase
 {
     use VerifiesDoubles;

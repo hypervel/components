@@ -41,6 +41,14 @@ use Meilisearch\Exceptions\TimeOutException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function hash_hmac;
+use function json_decode;
+use function rtrim;
+use function strtr;
+
 #[WithConfig('ai.caching.embeddings.store', 'array')]
 class MeilisearchEngineTest extends TestCase
 {

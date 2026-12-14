@@ -27,6 +27,14 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use WeakReference;
 
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function is_string;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 class MailMailableTest extends TestCase
 {
     use VerifiesDoubles;
@@ -573,7 +581,7 @@ class MailMailableTest extends TestCase
             'first_name' => 'Taylor',
             'lastName' => 'Otwell',
             'framework' => 'Hypervel',
-            '__hypervel_mailable' => get_class($mailable),
+            '__hypervel_mailable' => $mailable::class,
         ];
 
         $this->assertSame($expected, $mailable->buildViewData());

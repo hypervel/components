@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
+use DateMalformedStringException;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -12,17 +15,48 @@ use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection as BaseCollection;
+use InvalidArgumentException;
 use ReflectionMethod;
 use Throwable;
 
+use function array_diff;
+use function array_diff_key;
+use function array_flip;
+use function array_intersect;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_values;
+use function count;
+use function date;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function strtolower;
 
+/**
+ * @template TPivotModel of Pivot = Pivot
+ */
 trait InteractsWithPivotTable
 {
+    private const array BUILT_IN_PIVOT_RELATIONS = [BelongsToMany::class, MorphToMany::class];
+
+    /**
+     * Whether the related model inherits the default pivot factory.
+     */
+    private ?bool $defaultPivotFactory = null;
+
     /**
      * Toggles a model (or models) from the parent.
      *
      * Each existing model is detached, and non existing ones are attached.
+     *
+     * @return array{attached: list<int|string>, detached: list<mixed>}
      */
     public function toggle(mixed $ids, bool $touch = true): array
     {
@@ -71,6 +105,8 @@ trait InteractsWithPivotTable
     /**
      * Toggle a model (or models) from the parent within a transaction.
      *
+     * @return array{attached: list<int|string>, detached: list<mixed>}
+     *
      * @throws Throwable
      */
     public function toggleOrFail(mixed $ids, bool $touch = true): array
@@ -81,7 +117,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs without detaching.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function syncWithoutDetaching(BaseCollection|Model|array|int|string|null $ids): array
     {
@@ -91,7 +128,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function sync(BaseCollection|Model|array|int|string|null $ids, bool $detaching = true): array
     {
@@ -108,7 +146,7 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        $current = $this->getCurrentlyAttachedPivotKeys();
+        [$current, $records] = $this->resolvePivotKeysForSync($records);
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -146,7 +184,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -158,7 +197,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs without detaching within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -170,7 +210,9 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models with the given pivot values.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @param array<string, mixed> $values
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function syncWithPivotValues(BaseCollection|Model|array|int|string|null $ids, array $values, bool $detaching = true): array
     {
@@ -182,7 +224,9 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models with the given pivot values within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @param array<string, mixed> $values
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -193,6 +237,9 @@ trait InteractsWithPivotTable
 
     /**
      * Format the sync / toggle record list so that it is keyed by ID.
+     *
+     * @param array<array-key, mixed> $records
+     * @return array<int|string, array<string, mixed>>
      */
     protected function formatRecordsList(array $records): array
     {
@@ -209,6 +256,10 @@ trait InteractsWithPivotTable
 
     /**
      * Attach all of the records that aren't in the given current records.
+     *
+     * @param array<int|string, array<string, mixed>> $records
+     * @param array<int, mixed> $current
+     * @return array{attached: list<mixed>, updated: list<mixed>}
      */
     protected function attachNew(array $records, array $current, bool $touch = true): array
     {
@@ -249,6 +300,8 @@ trait InteractsWithPivotTable
 
     /**
      * Update an existing pivot record on the table.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function updateExistingPivot(mixed $id, array $attributes, bool $touch = true): int
     {
@@ -256,7 +309,7 @@ trait InteractsWithPivotTable
             return $this->updateExistingPivotUsingCustomClass($id, $attributes, $touch);
         }
 
-        if ($this->hasPivotColumn($this->updatedAt())) {
+        if ($this->getPivotUpdatedAtColumn() !== null) {
             $attributes = $this->addTimestampsToAttachment($attributes, true);
         }
 
@@ -274,6 +327,8 @@ trait InteractsWithPivotTable
     /**
      * Update an existing pivot record on the table within a transaction.
      *
+     * @param array<string, mixed> $attributes
+     *
      * @throws Throwable
      */
     public function updateExistingPivotOrFail(mixed $id, array $attributes, bool $touch = true): int
@@ -283,6 +338,8 @@ trait InteractsWithPivotTable
 
     /**
      * Update an existing pivot record on the table via a custom class.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function updateExistingPivotUsingCustomClass(mixed $id, array $attributes, bool $touch): int
     {
@@ -303,6 +360,8 @@ trait InteractsWithPivotTable
 
     /**
      * Attach a model to the parent.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function attach(mixed $ids, array $attributes = [], bool $touch = true): void
     {
@@ -326,6 +385,8 @@ trait InteractsWithPivotTable
     /**
      * Attach a model to the parent within a transaction.
      *
+     * @param array<string, mixed> $attributes
+     *
      * @throws Throwable
      */
     public function attachOrFail(mixed $ids, array $attributes = [], bool $touch = true): void
@@ -335,6 +396,8 @@ trait InteractsWithPivotTable
 
     /**
      * Attach a model to the parent using a custom class.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function attachUsingCustomClass(mixed $ids, array $attributes): void
     {
@@ -350,13 +413,16 @@ trait InteractsWithPivotTable
 
     /**
      * Create an array of records to insert into the pivot table.
+     *
+     * @param array<array-key, mixed> $ids
+     * @param array<string, mixed> $attributes
+     * @return list<array<string, mixed>>
      */
     protected function formatAttachRecords(array $ids, array $attributes): array
     {
         $records = [];
 
-        $hasTimestamps = ($this->hasPivotColumn($this->createdAt())
-                  || $this->hasPivotColumn($this->updatedAt()));
+        $hasTimestamps = $this->getPivotCreatedAtColumn() !== null || $this->getPivotUpdatedAtColumn() !== null;
 
         // To create the attachment records, we will simply spin through the IDs given
         // and create a new record to insert for each ID. Each ID may actually be a
@@ -375,12 +441,15 @@ trait InteractsWithPivotTable
 
     /**
      * Create a full attachment record payload.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected function formatAttachRecord(int|string $key, mixed $value, array $attributes, bool $hasTimestamps): array
     {
         [$id, $attributes] = $this->extractAttachIdAndAttributes($key, $value, $attributes);
 
-        return array_merge(
+        return array_replace(
             $this->baseAttachRecord($id, $hasTimestamps),
             $this->castAttributes($attributes)
         );
@@ -388,16 +457,21 @@ trait InteractsWithPivotTable
 
     /**
      * Get the attach record ID and extra attributes.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array{mixed, array<string, mixed>}
      */
     protected function extractAttachIdAndAttributes(mixed $key, mixed $value, array $attributes): array
     {
         return is_array($value)
-            ? [$key, array_merge($value, $attributes)]
+            ? [$key, array_replace($value, $attributes)]
             : [$value, $attributes];
     }
 
     /**
      * Create a new pivot attachment record.
+     *
+     * @return array<string, mixed>
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
@@ -412,8 +486,8 @@ trait InteractsWithPivotTable
             $record = $this->addTimestampsToAttachment($record);
         }
 
-        foreach ($this->pivotValues as $value) {
-            $record[$value['column']] = $value['value'];
+        foreach ($this->pivotValues as $column => $value) {
+            $record[$column] = $value;
         }
 
         return $record;
@@ -421,6 +495,9 @@ trait InteractsWithPivotTable
 
     /**
      * Set the creation and update timestamps on an attach record.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
      */
     protected function addTimestampsToAttachment(array $record, bool $exists = false): array
     {
@@ -432,12 +509,12 @@ trait InteractsWithPivotTable
             $fresh = $pivotModel->fromDateTime($fresh);
         }
 
-        if (! $exists && $this->hasPivotColumn($this->createdAt())) {
-            $record[$this->createdAt()] = $fresh;
+        if (! $exists && ($createdAt = $this->getPivotCreatedAtColumn()) !== null) {
+            $record[$createdAt] = $fresh;
         }
 
-        if ($this->hasPivotColumn($this->updatedAt())) {
-            $record[$this->updatedAt()] = $fresh;
+        if (($updatedAt = $this->getPivotUpdatedAtColumn()) !== null) {
+            $record[$updatedAt] = $fresh;
         }
 
         return $record;
@@ -448,7 +525,7 @@ trait InteractsWithPivotTable
      */
     public function hasPivotColumn(?string $column): bool
     {
-        return in_array($column, $this->pivotColumns);
+        return in_array($column, $this->pivotColumns, true);
     }
 
     /**
@@ -471,7 +548,7 @@ trait InteractsWithPivotTable
                     return 0;
                 }
 
-                $query->whereIn($this->getQualifiedRelatedPivotKeyName(), (array) $ids);
+                $query->whereIn($this->getQualifiedRelatedPivotKeyName(), $ids);
             }
 
             // Once we have all of the conditions set on the statement, we are ready
@@ -507,26 +584,124 @@ trait InteractsWithPivotTable
     }
 
     /**
-     * Get the attached keys for syncing, preserving custom pivot hydration and key accessors.
+     * Match the requested records to stored keys, preserving custom pivot accessors.
      *
-     * @return array<int, mixed>
+     * @param array<int|string, array<string, mixed>> $records
+     * @return array{array<int, mixed>, array<int|string, array<string, mixed>>}
      */
-    private function getCurrentlyAttachedPivotKeys(): array
+    private function resolvePivotKeysForSync(array $records): array
+    {
+        $defaultPivots = $this->createsDefaultPivots();
+
+        // Timestamp keys need the pivot's date conversion as well as the exact stored value.
+        if ($defaultPivots
+            && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
+                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
+            ], true)) {
+            return [$this->newPivotQuery()->pluck($this->relatedPivotKey)->all(), $records];
+        }
+
+        // Custom relations can set a different format on each pivot they load.
+        $sharedFormat = $defaultPivots && in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true)
+            ? $this->getPivotConnection()->getQueryGrammar()->getDateFormat()
+            : null;
+        $current = $aliases = [];
+
+        foreach ($this->getCurrentlyAttachedPivots() as $pivot) {
+            $value = $pivot->getAttribute($this->relatedPivotKey);
+
+            if ($value instanceof DateTimeInterface && is_string($raw = $pivot->getRawOriginal($this->relatedPivotKey))) {
+                $second = isset($records[$raw]) ? null : $this->wholeSecondPivotKey($raw, $sharedFormat ?? $pivot->getDateFormat());
+
+                if ($second !== null && isset($records[$second])) {
+                    $aliases[$second] = isset($aliases[$second]) && $aliases[$second] !== $raw ? false : $raw;
+                }
+
+                $value = $raw;
+            }
+
+            $current[] = $value;
+        }
+
+        if ($aliases === []) {
+            return [$current, $records];
+        }
+
+        // An exact match wins even if several stored values represent the same second.
+        foreach ($current as $key) {
+            if (is_string($key)) {
+                unset($aliases[$key]);
+            }
+        }
+
+        $matched = [];
+        foreach ($records as $key => $attributes) {
+            $stored = $aliases[$key] ?? $key;
+
+            if ($stored === false) {
+                throw new InvalidArgumentException("Multiple pivot keys match [{$key}]. Supply the exact timestamp including fractional seconds.");
+            }
+
+            $matched[$stored] = $attributes;
+        }
+
+        return [$current, $matched];
+    }
+
+    /**
+     * Get the whole second represented by a stored key, before an accessor can round or shift it.
+     */
+    private function wholeSecondPivotKey(string $raw, string $format): ?string
+    {
+        if ($raw === '') {
+            return null;
+        }
+
+        try {
+            // PHP already understands standard timestamps with database offsets or fractions.
+            // For custom formats, reset omitted time fields to midnight.
+            $date = $format === 'Y-m-d H:i:s' ? false : DateTimeImmutable::createFromFormat('!' . $format, $raw);
+            $date = $date ?: new DateTimeImmutable($raw);
+        } catch (DateMalformedStringException) {
+            // A custom cast may use a storage format that only supports exact matches.
+            return null;
+        }
+
+        return $date->format('u') === '000000' ? date('Y-m-d H:i:s', $date->getTimestamp()) : null;
+    }
+
+    /**
+     * Determine whether the relation creates pivots of the framework's own class with the framework's own methods.
+     */
+    private function createsDefaultPivots(): bool
     {
         // Custom relations can override pivot queries or hydration. BelongsToMany also
         // lets the related model construct its own pivot without an explicit using().
-        // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
-        if ($this->using === null
+        return $this->using === null
             && $this->canReadPivotKeysDirectly()
-            && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class)
-            && ! in_array($this->relatedPivotKey, [
-                Pivot::CREATED_AT, Pivot::UPDATED_AT,
-                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
-            ], true)) {
-            return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
+            && ($this instanceof MorphToMany || $this->relatedUsesDefaultPivotFactory());
+    }
+
+    /**
+     * Determine whether the related model leaves pivot construction to the framework.
+     */
+    private function relatedUsesDefaultPivotFactory(): bool
+    {
+        return $this->defaultPivotFactory ??= (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class;
+    }
+
+    /**
+     * Determine whether the relation builds the pivot of a row with the framework's own factory methods.
+     */
+    private function buildsPivotsWithDefaultFactories(): bool
+    {
+        if (in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true)) {
+            return true;
         }
 
-        return $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
+        // A custom relation that reads pivot keys directly can still build its own pivots.
+        return (new ReflectionMethod($this, 'newExistingPivot'))->class === BelongsToMany::class
+            && in_array((new ReflectionMethod($this, 'newPivot'))->class, self::BUILT_IN_PIVOT_RELATIONS, true);
     }
 
     /**
@@ -534,11 +709,13 @@ trait InteractsWithPivotTable
      */
     protected function canReadPivotKeysDirectly(): bool
     {
-        return in_array(static::class, [BelongsToMany::class, MorphToMany::class], true);
+        return in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true);
     }
 
     /**
      * Get the pivot models that are currently attached.
+     *
+     * @return BaseCollection<int, TPivotModel>
      */
     protected function getCurrentlyAttachedPivots(): BaseCollection
     {
@@ -547,6 +724,8 @@ trait InteractsWithPivotTable
 
     /**
      * Get the pivot models that are currently attached, filtered by related model keys.
+     *
+     * @return BaseCollection<int, TPivotModel>
      */
     protected function getCurrentlyAttachedPivotsForIds(mixed $ids = null): BaseCollection
     {
@@ -561,28 +740,21 @@ trait InteractsWithPivotTable
 
     /**
      * Create a new pivot model instance.
+     *
+     * @param array<string, mixed> $attributes
+     * @return TPivotModel
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model
     {
-        $defaults = [];
-
-        foreach ($this->pivotValues as $pivotValue) {
-            // Expression predicates have no attribute name to populate on the model.
-            if (is_string($pivotValue['column'])) {
-                $defaults[$pivotValue['column']] = $pivotValue['value'];
-            }
+        if ($this->pivotValues !== []) {
+            $attributes = array_replace($this->pivotValues, $attributes);
         }
 
-        $attributes = array_merge($defaults, $attributes);
-
-        /** @var Pivot $pivot */
-        $pivot = $this->related->newPivot(
-            $this->parent,
-            $attributes,
-            $this->table,
-            $exists,
-            $this->using
-        );
+        // A custom factory owns the timestamp columns of the pivot it builds.
+        /** @var TPivotModel $pivot */
+        $pivot = $this->using === null && $this->pivotTimestamps !== null && $this->relatedUsesDefaultPivotFactory()
+            ? Pivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps, raw: $exists)
+            : $this->related->newPivot($this->parent, $attributes, $this->table, $exists, $this->using);
 
         $pivot = $pivot
             ->setConnection($this->getPivotConnection()->getWritableName())
@@ -598,6 +770,9 @@ trait InteractsWithPivotTable
 
     /**
      * Create a new existing pivot model instance.
+     *
+     * @param array<string, mixed> $attributes
+     * @return TPivotModel
      */
     public function newExistingPivot(array $attributes = []): Model
     {
@@ -671,6 +846,8 @@ trait InteractsWithPivotTable
 
     /**
      * Get all of the IDs from the given mixed value.
+     *
+     * @return array<array-key, mixed>
      */
     protected function parseIds(mixed $value): array
     {
@@ -701,6 +878,9 @@ trait InteractsWithPivotTable
 
     /**
      * Cast the given keys to integers if they are numeric and string otherwise.
+     *
+     * @param array<int, mixed> $keys
+     * @return array<int, mixed>
      */
     protected function castKeys(array $keys): array
     {
@@ -722,6 +902,9 @@ trait InteractsWithPivotTable
 
     /**
      * Cast the given pivot attributes.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected function castAttributes(array $attributes): array
     {

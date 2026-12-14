@@ -11,6 +11,8 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 
 use function Hypervel\Support\now;
+use function serialize;
+use function unserialize;
 
 abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
@@ -18,31 +20,16 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     use RetrievesMultipleKeys;
 
     /**
-     * Indicates if values are serialized within the store.
-     */
-    protected bool $serializesValues;
-
-    /**
-     * The classes that should be allowed during unserialization.
-     */
-    protected array|bool|null $serializableClasses;
-
-    /**
-     * The shared serializable class policy.
-     */
-    protected ?SerializableClassPolicy $serializableClassPolicy;
-
-    /**
      * Create a new array-family store.
+     *
+     * @param bool $serializesValues indicates if values are serialized within the store
+     * @param null|array<array-key, class-string>|bool $serializableClasses the classes that should be allowed during unserialization
      */
     public function __construct(
-        bool $serializesValues = false,
-        array|bool|null $serializableClasses = null,
-        ?SerializableClassPolicy $serializableClassPolicy = null,
+        protected bool $serializesValues = false,
+        protected array|bool|null $serializableClasses = null,
+        protected ?SerializableClassPolicy $serializableClassPolicy = null,
     ) {
-        $this->serializesValues = $serializesValues;
-        $this->serializableClasses = $serializableClasses;
-        $this->serializableClassPolicy = $serializableClassPolicy;
     }
 
     /**
@@ -222,6 +209,14 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     public function getPrefix(): string
     {
         return '';
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**

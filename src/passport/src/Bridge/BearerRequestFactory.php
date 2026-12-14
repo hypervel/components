@@ -9,6 +9,10 @@ use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 
+use function preg_match;
+use function strcasecmp;
+use function trim;
+
 class BearerRequestFactory
 {
     protected readonly UriInterface $emptyUri;

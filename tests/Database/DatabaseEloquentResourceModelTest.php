@@ -11,6 +11,8 @@ use Hypervel\Tests\Database\Fixtures\Resources\EloquentResourceTestJsonResource;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function class_alias;
+
 class DatabaseEloquentResourceModelTest extends TestCase
 {
     public function testItCanTransformToExplicitResource(): void

@@ -23,6 +23,9 @@ use Override;
 use RuntimeException;
 use Workbench\App\Models\User;
 
+use function base64_encode;
+use function serialize;
+
 #[RequiresDatabase('sqlite')]
 #[WithMigration('session')]
 class UserSessionLifecycleTest extends TestCase

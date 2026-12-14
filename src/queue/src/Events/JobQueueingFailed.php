@@ -8,6 +8,8 @@ use Closure;
 use JsonException;
 use Throwable;
 
+use function json_decode;
+
 class JobQueueingFailed
 {
     /**
@@ -31,6 +33,7 @@ class JobQueueingFailed
     /**
      * Get the decoded job payload.
      *
+     * @return array<string, mixed>
      * @throws JsonException
      */
     public function payload(): array

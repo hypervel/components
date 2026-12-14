@@ -25,6 +25,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 
+use function dirname;
+use function str_repeat;
+
 class ClientMetadataTest extends TestCase
 {
     use VerifiesDoubles;

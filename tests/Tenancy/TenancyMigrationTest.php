@@ -11,6 +11,11 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_any;
+use function count;
+use function dirname;
+use function strlen;
+
 #[WithConfig('database.default', 'testing')]
 class TenancyMigrationTest extends TestCase
 {

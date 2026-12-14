@@ -4,8 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Validation\Rules\Concerns;
 
+use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Support\Number;
+use Stringable;
 
+use function array_map;
+use function array_shift;
+use function array_values;
+use function implode;
+use function is_float;
+use function is_null;
+use function str_contains;
+use function str_replace;
+
+/**
+ * @phpstan-require-implements ParameterizedRule
+ */
 trait FormatsParameters
 {
     /**
@@ -22,6 +36,7 @@ trait FormatsParameters
     /**
      * Format conditional comparison values without rounding floats.
      *
+     * @param array<array-key, null|bool|float|int|string> $values
      * @return list<string>
      */
     protected function formatConditionalValues(array $values): array
@@ -37,6 +52,8 @@ trait FormatsParameters
 
     /**
      * Format parameters for a legacy validation rule string.
+     *
+     * @param array<array-key, null|bool|float|int|string|Stringable> $parameters
      */
     protected function formatParameters(array $parameters): string
     {

@@ -15,28 +15,17 @@ use Hypervel\Queue\InteractsWithQueue;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_values;
+use function is_object;
+use function method_exists;
+
 #[AllowDynamicProperties]
 class CallQueuedListener implements ShouldQueue
 {
     use InteractsWithQueue;
     use Queueable;
-
-    /**
-     * The listener class name.
-     *
-     * @var class-string
-     */
-    public string $class;
-
-    /**
-     * The listener method.
-     */
-    public string $method;
-
-    /**
-     * The data to be passed to the listener.
-     */
-    public array $data;
 
     /**
      * The number of times the job may be attempted.
@@ -50,6 +39,8 @@ class CallQueuedListener implements ShouldQueue
 
     /**
      * The number of seconds to wait before retrying a job that encountered an uncaught exception.
+     *
+     * @var null|array<int, int>|int
      */
     public array|int|null $backoff = null;
 
@@ -57,13 +48,6 @@ class CallQueuedListener implements ShouldQueue
      * The timestamp indicating when the job should timeout.
      */
     public DateTimeInterface|int|null $retryUntil = null;
-
-    /**
-     * The retry window in seconds when the deadline comes from the listener's RetryFor attribute.
-     *
-     * Unlike Laravel, the window is kept so queue:retry can refresh the deadline.
-     */
-    public ?int $retryFor = null;
 
     /**
      * The number of seconds the job can run before timing out.
@@ -119,12 +103,13 @@ class CallQueuedListener implements ShouldQueue
      * Create a new job instance.
      *
      * @param class-string $class
+     * @param array<array-key, mixed> $data
      */
-    public function __construct(string $class, string $method, array $data)
-    {
-        $this->data = $data;
-        $this->class = $class;
-        $this->method = $method;
+    public function __construct(
+        public string $class,
+        public string $method,
+        public array $data,
+    ) {
     }
 
     /**

@@ -7,6 +7,14 @@ namespace Hypervel\Grpc\Client;
 use InvalidArgumentException;
 use Random\Randomizer;
 
+use function is_finite;
+use function is_string;
+use function ltrim;
+use function min;
+use function preg_match;
+use function strcmp;
+use function strlen;
+
 /**
  * @internal
  */
@@ -73,25 +81,11 @@ final class RetryBackoff
     }
 
     /**
-     * Resolve a present retry-pushback header and reset the sequence.
+     * Parse a present retry-pushback header into seconds without changing retry state.
+     *
+     * @param list<string>|string $value
      */
-    public function pushbackDelay(string|array $value): ?float
-    {
-        $milliseconds = self::parsePushback($value);
-
-        if ($milliseconds === null) {
-            return null;
-        }
-
-        $this->reset();
-
-        return $milliseconds / 1000;
-    }
-
-    /**
-     * Parse a present retry-pushback header in milliseconds.
-     */
-    private static function parsePushback(string|array $value): ?int
+    public static function parsePushbackDelay(string|array $value): ?float
     {
         if (! is_string($value) || preg_match('/^[0-9]+$/D', $value) !== 1) {
             return null;
@@ -100,7 +94,7 @@ final class RetryBackoff
         $normalized = ltrim($value, '0');
 
         if ($normalized === '') {
-            return 0;
+            return 0.0;
         }
 
         $maximum = (string) PHP_INT_MAX;
@@ -112,6 +106,6 @@ final class RetryBackoff
             return null;
         }
 
-        return (int) $normalized;
+        return ((int) $normalized) / 1000;
     }
 }

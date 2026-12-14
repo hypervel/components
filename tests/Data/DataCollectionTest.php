@@ -26,6 +26,11 @@ use Hypervel\Tests\Data\Fixtures\MultiLazyData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use RuntimeException;
 
+use function array_column;
+use function is_string;
+use function iterator_to_array;
+use function strtoupper;
+
 class DataCollectionTest extends TestCase
 {
     /**

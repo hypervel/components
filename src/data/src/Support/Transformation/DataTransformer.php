@@ -43,6 +43,20 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_intersect_key;
+use function array_key_exists;
+use function array_merge;
+use function array_replace;
+use function count;
+use function get_debug_type;
+use function get_object_vars;
+use function is_a;
+use function is_array;
+use function is_iterable;
+use function is_object;
+use function ltrim;
+use function spl_object_id;
+
 class DataTransformer
 {
     protected readonly ?DateTimeZone $dateTimezone;
@@ -424,14 +438,7 @@ class DataTransformer
         if ($paginator instanceof AbstractCursorPaginator) {
             return [
                 'links' => [],
-                'meta' => [
-                    'path' => $paginator->path(),
-                    'per_page' => $paginator->perPage(),
-                    'next_cursor' => $paginator->nextCursor()?->encode(),
-                    'next_page_url' => $paginator->nextPageUrl(),
-                    'prev_cursor' => $paginator->previousCursor()?->encode(),
-                    'prev_page_url' => $paginator->previousPageUrl(),
-                ],
+                'meta' => $paginator->cursorMetadata(),
             ];
         }
 

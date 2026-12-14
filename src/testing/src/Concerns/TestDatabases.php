@@ -16,6 +16,10 @@ use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function is_array;
+use function str_ends_with;
+
 trait TestDatabases
 {
     /**
@@ -43,7 +47,7 @@ trait TestDatabases
         });
 
         ParallelTesting::setUpTestCase(function ($testCase) {
-            $uses = class_uses_recursive(get_class($testCase));
+            $uses = class_uses_recursive($testCase::class);
 
             $databaseTraits = [
                 Testing\DatabaseMigrations::class,

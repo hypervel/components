@@ -12,6 +12,7 @@ use Symfony\Component\Process\Process;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\remote;
+use function json_decode;
 
 #[UsesVendor]
 class ArtisanTest extends TestCase

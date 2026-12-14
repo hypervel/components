@@ -12,6 +12,8 @@ use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Tests\TestCase;
 use ReflectionProperty;
 
+use function array_search;
+
 class GenerateProxiesBootstrapTest extends TestCase
 {
     public function testHttpKernelIncludesGenerateProxies(): void

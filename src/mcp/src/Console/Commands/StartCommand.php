@@ -9,6 +9,9 @@ use Hypervel\Mcp\Server\Registrar;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputArgument;
 
+use function assert;
+use function is_string;
+
 #[AsCommand(
     name: 'mcp:start',
     description: 'Start the MCP Server for a given handle'

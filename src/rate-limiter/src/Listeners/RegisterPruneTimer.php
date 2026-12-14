@@ -12,6 +12,9 @@ use Hypervel\RateLimiter\SwooleStore;
 use InvalidArgumentException;
 use Throwable;
 
+use function count;
+use function is_array;
+
 class RegisterPruneTimer
 {
     /**

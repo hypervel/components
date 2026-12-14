@@ -20,6 +20,9 @@ use LogicException;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function dirname;
+use function str_replace;
+
 class UpdateDomainResourcesTest extends TestCase
 {
     use VerifiesDoubles;

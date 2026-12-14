@@ -9,6 +9,8 @@ use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 
+use function sprintf;
+
 class OptionFixableDiagnostic extends Diagnostic implements Fixable
 {
     public string $name = 'Testing diagnostic offers fix options';

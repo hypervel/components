@@ -15,6 +15,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function ksort;
+
 class SecurityNormalizer
 {
     private readonly SourceTarget $entry;

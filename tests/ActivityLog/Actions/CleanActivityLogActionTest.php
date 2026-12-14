@@ -16,6 +16,15 @@ use Hypervel\Tests\ActivityLog\TestCase;
 use InvalidArgumentException;
 use PDO;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function preg_match;
+use function range;
+use function str_starts_with;
+use function strtolower;
+use function substr_count;
+
 class CleanActivityLogActionTest extends TestCase
 {
     /**

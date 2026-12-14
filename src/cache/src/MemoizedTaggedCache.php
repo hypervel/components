@@ -8,7 +8,10 @@ use DateInterval;
 use DateTimeInterface;
 use UnitEnum;
 
+use function array_key_exists;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
 
 /**
  * Values read through a namespaced tag set are memoized by this instance.
@@ -307,6 +310,8 @@ class MemoizedTaggedCache extends TaggedCache
 
     /**
      * Handle dynamic calls into macros or pass missing methods to the tagged cache.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

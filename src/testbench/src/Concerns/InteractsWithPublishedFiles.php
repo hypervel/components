@@ -10,8 +10,16 @@ use RuntimeException;
 use Symfony\Component\Finder\SplFileInfo;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
+use function implode;
+use function in_array;
+use function is_null;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
 
 /**
  * Provides assertion helpers and cleanup utilities for testing file publishing.
@@ -257,7 +265,7 @@ trait InteractsWithPublishedFiles
         $filesystem = $this->app->make(Filesystem::class);
         $files = (new Collection($this->files ?? []))
             ->map(fn ($file) => str_contains($file, '*')
-                ? [...$filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file))]
+                ? ($filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file)) ?: [])
                 : $this->app->basePath($file))
             ->flatten()
             ->filter(fn ($file) => $filesystem->exists($file))

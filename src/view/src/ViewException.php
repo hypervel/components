@@ -9,6 +9,8 @@ use Hypervel\Container\Container;
 use Hypervel\Http\Request;
 use Hypervel\Support\Reflector;
 
+use function method_exists;
+
 class ViewException extends ErrorException
 {
     /**

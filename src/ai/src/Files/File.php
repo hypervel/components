@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Files;
 
 use Closure;
+use Hypervel\Ai\Contracts\Files\HasMimeType;
 use Hypervel\Ai\Contracts\Files\HasName;
 use Hypervel\Ai\Contracts\HasProviderOptions;
 use Hypervel\Ai\Enums\Lab;
 use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 
-abstract class File implements HasName, HasProviderOptions
+use function array_key_exists;
+use function is_string;
+
+abstract class File implements HasMimeType, HasName, HasProviderOptions
 {
     public ?string $name = null;
 

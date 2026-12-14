@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function str_repeat;
+
 class SearchCommandTest extends TestCase
 {
     /**

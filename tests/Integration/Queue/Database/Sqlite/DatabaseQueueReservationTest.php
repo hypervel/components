@@ -29,6 +29,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
+use function json_encode;
+use function str_starts_with;
+
 class DatabaseQueueReservationTest extends TestCase
 {
     use VerifiesDoubles;

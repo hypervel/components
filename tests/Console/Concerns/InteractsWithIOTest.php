@@ -18,6 +18,10 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\Question;
 
+use function array_keys;
+use function array_values;
+use function count;
+
 class InteractsWithIOTest extends TestCase
 {
     use VerifiesDoubles;

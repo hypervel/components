@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Integration\ActivityLog\Fixtures;
 
 use Hypervel\Database\ConnectionInterface;
 
+use function strtolower;
+
 trait InteractsWithActivityLogDatabases
 {
     /**

@@ -11,6 +11,8 @@ use Hypervel\Testbench\Contracts\Attributes\Actionable;
 use Hypervel\Testbench\Contracts\Attributes\AfterEach;
 use Hypervel\Testbench\Contracts\Attributes\BeforeEach;
 
+use function call_user_func;
+
 /**
  * Calls a test method for database setup with deferred execution support.
  *
@@ -46,13 +48,11 @@ final class DefineDatabase implements Actionable, AfterEach, BeforeEach
 
     /**
      * Handle the attribute.
-     *
-     * @param Closure(string, array<int, mixed>):void $action
      */
     public function handle(ApplicationContract $app, Closure $action): ?Closure
     {
         $resolver = function () use ($app, $action) {
-            \call_user_func($action, $this->method, [$app]);
+            call_user_func($action, $this->method, [$app]);
         };
 
         if ($this->defer === false) {

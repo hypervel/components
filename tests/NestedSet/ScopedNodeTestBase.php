@@ -17,6 +17,16 @@ use Hypervel\Tests\NestedSet\Fixtures\Models\MenuItem;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_chunk;
+use function array_column;
+use function array_combine;
+use function array_filter;
+use function array_map;
+use function count;
+use function preg_match;
+use function range;
+use function str_starts_with;
+
 #[ResetRefreshDatabaseState]
 abstract class ScopedNodeTestBase extends TestCase
 {

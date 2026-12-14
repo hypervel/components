@@ -16,6 +16,9 @@ use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
+use function array_keys;
+use function array_slice;
+
 /**
  * Tests for the Flush operation.
  */

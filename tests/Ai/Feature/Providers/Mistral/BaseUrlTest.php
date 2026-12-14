@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\MistralHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_filter;
+use function base64_encode;
 use function Hypervel\Ai\agent;
 
 class BaseUrlTest extends TestCase

@@ -10,6 +10,12 @@ use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypes;
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 
+use function array_intersect;
+use function array_push;
+use function array_values;
+use function explode;
+use function in_array;
+
 class TypeResolver
 {
     /**

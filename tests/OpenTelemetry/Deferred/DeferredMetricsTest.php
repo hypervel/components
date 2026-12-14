@@ -25,6 +25,8 @@ use OpenTelemetry\API\Metrics\ObserverInterface;
 use OpenTelemetry\API\Metrics\UpDownCounterInterface;
 use WeakReference;
 
+use function gc_collect_cycles;
+
 class DeferredMetricsTest extends TestCase
 {
     use VerifiesDoubles;

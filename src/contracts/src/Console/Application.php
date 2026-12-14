@@ -50,6 +50,8 @@ interface Application
     /**
      * Run an Artisan console command by name.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws CommandNotFoundException
      * @throws Throwable when command execution fails
      */

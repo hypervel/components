@@ -16,6 +16,19 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 
+use function array_slice;
+use function dirname;
+use function hash;
+use function implode;
+use function intval;
+use function is_null;
+use function serialize;
+use function sprintf;
+use function str_split;
+use function strlen;
+use function substr;
+use function unserialize;
+
 class FileStore implements CanFlushLocks, LockProvider, Store
 {
     use InteractsWithTime;
@@ -48,6 +61,8 @@ class FileStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -58,6 +73,8 @@ class FileStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Create a new file cache store instance.
+     *
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         Filesystem $files,
@@ -292,6 +309,14 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     public function forever(string $key, mixed $value): bool
     {
         return $this->put($key, $value, 0);
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**

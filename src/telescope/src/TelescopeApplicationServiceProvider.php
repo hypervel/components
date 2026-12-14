@@ -8,6 +8,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\ServiceProvider;
 
+use function in_array;
+
 class TelescopeApplicationServiceProvider extends ServiceProvider
 {
     /**

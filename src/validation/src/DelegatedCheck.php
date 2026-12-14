@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Validation;
 
+use function array_all;
+use function is_scalar;
+
 /**
  * A validation check that delegates to an existing validate*() method or Rule object.
  *

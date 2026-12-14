@@ -12,6 +12,13 @@ use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Searchable;
 use Hypervel\Tests\Integration\Scout\Typesense\Fixtures\Models\TypesenseSearchableModel;
 
+use function array_fill;
+use function array_merge;
+use function implode;
+use function serialize;
+use function strlen;
+use function unserialize;
+
 /**
  * Integration tests for TypesenseEngine core operations.
  */

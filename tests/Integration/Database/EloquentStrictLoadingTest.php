@@ -271,13 +271,9 @@ class EloquentStrictLoadingTestModel3 extends Model
 
 class ViolatedLazyLoadingEvent
 {
-    public Model $model;
-
-    public string $key;
-
-    public function __construct(Model $model, string $key)
-    {
-        $this->model = $model;
-        $this->key = $key;
+    public function __construct(
+        public Model $model,
+        public string $key,
+    ) {
     }
 }

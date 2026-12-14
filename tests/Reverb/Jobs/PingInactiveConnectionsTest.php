@@ -13,6 +13,8 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use ReflectionProperty;
 use RuntimeException;
 
+use function time;
+
 class PingInactiveConnectionsTest extends ReverbTestCase
 {
     public function testPingsInactiveConnectionsIncludingConnectionsWithoutSubscriptions(): void

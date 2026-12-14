@@ -18,10 +18,26 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function array_diff;
+use function array_flip;
+use function array_intersect_key;
+use function array_keys;
+use function array_merge;
+use function basename;
+use function call_user_func;
+use function hash;
+use function in_array;
+use function is_null;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+
 abstract class Component
 {
     /**
      * The properties / methods that should not be exposed to the component.
+     *
+     * @var array<int, string>
      */
     protected array $except = [];
 
@@ -43,7 +59,7 @@ abstract class Component
     /**
      * The component resolver callback.
      *
-     * @var null|(Closure(string, array): static)
+     * @var null|(Closure(string, array<string, mixed>): static)
      */
     protected static ?Closure $componentsResolver = null;
 
@@ -58,11 +74,15 @@ abstract class Component
 
     /**
      * The cache of public property names, keyed by class.
+     *
+     * @var array<class-string, array<int, string>>
      */
     protected static array $propertyCache = [];
 
     /**
      * The cache of public method names, keyed by class.
+     *
+     * @var array<class-string, Collection<int, string>>
      */
     protected static array $methodCache = [];
 
@@ -75,6 +95,8 @@ abstract class Component
 
     /**
      * The cache of ignored parameter names.
+     *
+     * @var array<class-string, array<int, string>>
      */
     protected static array $ignoredParameterNames = [];
 
@@ -92,6 +114,8 @@ abstract class Component
 
     /**
      * Resolve the component instance with the given data.
+     *
+     * @param array<string, mixed> $data
      */
     public static function resolve(array $data): static
     {
@@ -114,6 +138,8 @@ abstract class Component
 
     /**
      * Extract the constructor parameters for the component.
+     *
+     * @return array<int, string>
      */
     protected static function extractConstructorParameters(): array
     {
@@ -145,22 +171,24 @@ abstract class Component
             return $view;
         }
 
-        $resolver = function ($view) {
-            if ($view instanceof ViewContract) {
-                return $view;
-            }
+        // Unlike Laravel, a resolver closure is built only when render() returns a closure.
+        if ($view instanceof Closure) {
+            return function (array $data = []) use ($view) {
+                $view = $view($data);
 
-            if ($view instanceof RawTemplate) {
-                return $this->createBladeViewFromRawTemplate($view);
-            }
+                if ($view instanceof ViewContract) {
+                    return $view;
+                }
 
-            return $this->extractBladeViewFromString($view);
-        };
-
-        return $view instanceof Closure ? function (array $data = []) use ($view, $resolver) {
-            return $resolver($view($data));
+                return $view instanceof RawTemplate
+                    ? $this->createBladeViewFromRawTemplate($view)
+                    : $this->extractBladeViewFromString($view);
+            };
         }
-        : $resolver($view);
+
+        return $view instanceof RawTemplate
+            ? $this->createBladeViewFromRawTemplate($view)
+            : $this->extractBladeViewFromString($view);
     }
 
     /**
@@ -222,6 +250,8 @@ abstract class Component
 
     /**
      * Get the data that should be supplied to the view.
+     *
+     * @return array<string, mixed>
      */
     public function data(): array
     {
@@ -232,10 +262,12 @@ abstract class Component
 
     /**
      * Extract the public properties for the component.
+     *
+     * @return array<string, mixed>
      */
     protected function extractPublicProperties(): array
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -257,10 +289,12 @@ abstract class Component
 
     /**
      * Extract the public methods for the component.
+     *
+     * @return array<string, mixed>
      */
     protected function extractPublicMethods(): array
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$methodCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -312,6 +346,8 @@ abstract class Component
 
     /**
      * Get the methods that should be ignored.
+     *
+     * @return array<int, string>
      */
     protected function ignoredMethods(): array
     {
@@ -349,6 +385,7 @@ abstract class Component
     /**
      * Set the extra attributes that the component should make available.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static
@@ -362,6 +399,8 @@ abstract class Component
 
     /**
      * Get a new attribute bag instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function newAttributeBag(array $attributes = []): ComponentAttributeBag
     {
@@ -378,8 +417,11 @@ abstract class Component
 
     /**
      * Get the evaluated view contents for the given view.
+     *
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param array<string, mixed> $mergeData
      */
-    public function view(?string $view, Arrayable|array $data = [], array $mergeData = []): ViewContract
+    public function view(string $view, Arrayable|array $data = [], array $mergeData = []): ViewContract
     {
         return $this->factory()->make($view, $data, $mergeData);
     }
@@ -398,6 +440,8 @@ abstract class Component
 
     /**
      * Get the cached set of anonymous component constructor parameter names to exclude.
+     *
+     * @return array<int, string>
      */
     public static function ignoredParameterNames(): array
     {
@@ -477,7 +521,7 @@ abstract class Component
      * The resolver persists in a static property for the worker lifetime
      * and runs on every subsequent component resolution.
      *
-     * @param Closure(string $component, array $data): static $resolver
+     * @param Closure(string $component, array<string, mixed> $data): static $resolver
      *
      * @internal
      */

@@ -7,6 +7,11 @@ namespace Hypervel\Tests\Integration\Scout\Algolia;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Throwable;
 
+use function count;
+use function in_array;
+use function microtime;
+use function usleep;
+
 /**
  * Integration tests for Scout console commands with Algolia.
  */

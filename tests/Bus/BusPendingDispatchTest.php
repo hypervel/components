@@ -22,6 +22,8 @@ use JMac\Testing\Matching\Argument;
 use ReflectionClass;
 use stdClass;
 
+use function serialize;
+
 class PendingDispatchWithoutDestructor extends PendingDispatch
 {
     /**

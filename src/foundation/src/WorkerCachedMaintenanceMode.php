@@ -7,6 +7,8 @@ namespace Hypervel\Foundation;
 use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Support\CarbonImmutable;
 
+use function microtime;
+
 class WorkerCachedMaintenanceMode implements MaintenanceModeContract
 {
     /**
@@ -15,7 +17,7 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
      * Loaded on first access, then periodically refreshed from the underlying
      * driver. Cleared when a worker starts or maintenance state is changed locally.
      *
-     * @var null|array{active: bool, data: array}
+     * @var null|array{active: bool, data: array<array-key, mixed>}
      */
     protected static ?array $snapshot = null;
 
@@ -90,7 +92,7 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
      * retained together so subsequent calls within the refresh interval use
      * the same per-worker snapshot.
      *
-     * @return array{active: bool, data: array}
+     * @return array{active: bool, data: array<array-key, mixed>}
      */
     protected function loadSnapshot(): array
     {

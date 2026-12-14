@@ -11,6 +11,9 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function posix_get_last_error;
+use function posix_strerror;
+
 #[AsCommand(name: 'horizon:continue')]
 class ContinueCommand extends Command
 {

@@ -19,6 +19,8 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Coroutine\go;
+use function uniqid;
+use function usleep;
 
 class CallerTest extends TestCase
 {

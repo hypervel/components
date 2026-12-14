@@ -22,6 +22,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Redis;
 
+use function time;
+
 /**
  * Tests for DurationLimiter.
  *

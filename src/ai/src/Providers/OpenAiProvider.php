@@ -46,6 +46,9 @@ use Hypervel\Ai\Providers\Tools\FileSearch;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_merge;
+
 class OpenAiProvider extends Provider implements AudioProvider, ClassificationProvider, EmbeddingProvider, FileProvider, ImageProvider, StoreProvider, SupportsStoreFileListing, SupportsCodeExecution, SupportsFileSearch, SupportsToolSearch, SupportsWebSearch, TextProvider, TranscriptionProvider
 {
     use Classifies;

@@ -24,6 +24,7 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Dumpable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
+use Hypervel\Support\Uri;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\Concerns\AssertsStatusCodes;
 use Hypervel\Testing\Constraints\SeeInHtml;
@@ -38,6 +39,22 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
+
+use function array_map;
+use function count;
+use function date_default_timezone_get;
+use function explode;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_null;
+use function json_encode;
+use function ob_end_clean;
+use function ob_get_level;
+use function ob_start;
+use function rtrim;
+use function strtolower;
+use function trim;
 
 /**
  * @template TResponse of SymfonyResponse
@@ -198,7 +215,7 @@ class TestResponse implements ArrayAccess
      *
      * @return $this
      */
-    public function assertRedirect(?string $uri = null): static
+    public function assertRedirect(Uri|string|null $uri = null): static
     {
         PHPUnit::withResponse($this)->assertTrue(
             $this->isRedirect(),
@@ -217,7 +234,7 @@ class TestResponse implements ArrayAccess
      *
      * @return $this
      */
-    public function assertRedirectContains(string $uri): static
+    public function assertRedirectContains(Uri|string $uri): static
     {
         PHPUnit::withResponse($this)->assertTrue(
             $this->isRedirect(),
@@ -225,7 +242,7 @@ class TestResponse implements ArrayAccess
         );
 
         PHPUnit::withResponse($this)->assertTrue(
-            Str::contains($this->headers->get('Location'), $uri),
+            Str::contains($this->headers->get('Location'), (string) $uri),
             'Redirect location [' . $this->headers->get('Location') . '] does not contain [' . $uri . '].'
         );
 
@@ -420,10 +437,10 @@ class TestResponse implements ArrayAccess
      *
      * @return $this
      */
-    public function assertLocation(string $uri): static
+    public function assertLocation(Uri|string $uri): static
     {
         PHPUnit::withResponse($this)->assertEquals(
-            app('url')->to($uri),
+            app('url')->to((string) $uri),
             app('url')->to($this->headers->get('Location', ''))
         );
 
@@ -1368,7 +1385,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertValid(array|string|null $keys = null, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
-        if ($this->baseResponse->headers->get('Content-Type') === 'application/json') {
+        if ($this->hasJsonContentType()) {
             return $this->assertJsonMissingValidationErrors($keys, $responseKey);
         }
 
@@ -1408,7 +1425,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
-        if ($this->baseResponse->headers->get('Content-Type') === 'application/json') {
+        if ($this->hasJsonContentType()) {
             return $this->assertJsonValidationErrors($errors, $responseKey);
         }
 
@@ -1459,7 +1476,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertOnlyInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
-        if ($this->baseResponse->headers->get('Content-Type') === 'application/json') {
+        if ($this->hasJsonContentType()) {
             return $this->assertOnlyJsonValidationErrors($errors, $responseKey);
         }
 
@@ -1729,6 +1746,14 @@ class TestResponse implements ArrayAccess
     protected function session(): SessionContract
     {
         return app('session.store');
+    }
+
+    /**
+     * Determine if the response has a JSON content type.
+     */
+    protected function hasJsonContentType(): bool
+    {
+        return strtolower(trim(Str::before((string) $this->baseResponse->headers->get('Content-Type'), ';'))) === 'application/json';
     }
 
     /**

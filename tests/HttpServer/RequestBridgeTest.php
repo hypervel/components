@@ -17,6 +17,9 @@ use ReflectionProperty;
 use Swoole\Http\Request as SwooleRequest;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
+use function base64_encode;
+use function file_put_contents;
+
 class RequestBridgeTest extends TestCase
 {
     use VerifiesDoubles;
@@ -283,6 +286,25 @@ class RequestBridgeTest extends TestCase
         $this->assertSame('Bearer token123', $request->headers->get('authorization'));
     }
 
+    public function testRequestsDoNotShareTheirEmptyBags(): void
+    {
+        $swooleRequest = $this->createSwooleRequest(
+            server: ['request_method' => 'get', 'request_uri' => '/'],
+            header: ['host' => 'example.com'],
+        );
+
+        $first = RequestBridge::createFromSwoole($swooleRequest);
+        $second = RequestBridge::createFromSwoole($swooleRequest);
+
+        foreach (['request', 'query', 'attributes', 'cookies', 'files'] as $bag) {
+            $this->assertNotSame($first->{$bag}, $second->{$bag});
+        }
+
+        $first->query->set('page', '2');
+
+        $this->assertSame([], $second->query->all());
+    }
+
     #[DataProvider('authorizationHeaderProvider')]
     public function testAuthorizationHeadersMatchSymfonyNormalization(string $authorization): void
     {
@@ -303,6 +325,7 @@ class RequestBridgeTest extends TestCase
     public static function authorizationHeaderProvider(): iterable
     {
         yield 'basic' => ['Basic ' . base64_encode('user:password')];
+        yield 'basic in lowercase' => ['basic ' . base64_encode('user:password')];
         yield 'digest' => ['Digest username="user"'];
         yield 'bearer' => ['Bearer token'];
     }
@@ -365,6 +388,19 @@ class RequestBridgeTest extends TestCase
 
         $this->assertSame('custom-client', $request->headers->get('user-agent'));
         $this->assertSame('custom-value', $request->headers->get('x-custom-mixed-header'));
+    }
+
+    public function testNumericHeaderNamesAreNormalizedWithoutTypeError(): void
+    {
+        $swooleRequest = $this->createSwooleRequest(
+            server: ['request_method' => 'get', 'request_uri' => '/'],
+            header: [123 => 'abc'],
+        );
+
+        $request = RequestBridge::createFromSwoole($swooleRequest);
+
+        $this->assertSame('abc', $request->server->get('HTTP_123'));
+        $this->assertSame('abc', $request->headers->get('123'));
     }
 
     public function testContentTypeAndContentLengthGetSpecialTreatment(): void

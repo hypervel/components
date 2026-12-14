@@ -12,6 +12,10 @@ use Hypervel\Passport\Http\HttpsDestinationPolicy;
 use LengthException;
 use UnexpectedValueException;
 
+use function is_array;
+use function json_decode;
+use function strlen;
+
 class RemoteDocumentFetcher
 {
     public const int MAX_DOCUMENT_BYTES = 65536;
@@ -27,6 +31,8 @@ class RemoteDocumentFetcher
 
     /**
      * Fetch a bounded JSON document from a public HTTPS endpoint.
+     *
+     * @return array<array-key, mixed>
      */
     public function fetch(string $url): array
     {

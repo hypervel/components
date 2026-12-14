@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_contains;
+
 class EloquentModelTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

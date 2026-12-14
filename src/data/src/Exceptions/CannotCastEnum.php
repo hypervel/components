@@ -7,6 +7,10 @@ namespace Hypervel\Data\Exceptions;
 use Exception;
 use Hypervel\Data\Support\DataProperty;
 
+use function get_debug_type;
+use function is_scalar;
+use function var_export;
+
 class CannotCastEnum extends Exception
 {
     /**

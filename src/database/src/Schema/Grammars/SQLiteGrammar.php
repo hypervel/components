@@ -15,6 +15,25 @@ use Hypervel\Support\Fluent;
 use Override;
 use RuntimeException;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function strcasecmp;
+use function strtolower;
+use function ucfirst;
+use function version_compare;
+
 class SQLiteGrammar extends Grammar
 {
     /**
@@ -33,6 +52,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the commands to be compiled on the alter command.
+     *
+     * @return list<string>
      */
     public function getAlterCommands(): array
     {
@@ -216,6 +237,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a create table command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileCreate(Blueprint $blueprint, Fluent $command): string
     {
@@ -236,7 +259,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Get the foreign key syntax for a table creation statement.
      *
-     * @param Fluent[] $foreignKeys
+     * @param array<int, Fluent<string, *>> $foreignKeys
      */
     protected function addForeignKeys(array $foreignKeys): string
     {
@@ -250,6 +273,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for the foreign key.
+     *
+     * @param Fluent<string, *> $foreign
      */
     protected function getForeignKey(Fluent $foreign): string
     {
@@ -279,6 +304,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the primary key syntax for a table creation statement.
+     *
+     * @param null|Fluent<string, *> $primary
      */
     protected function addPrimaryKeys(?Fluent $primary): ?string
     {
@@ -291,6 +318,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Convert indexed columns and their SQLite attributes to SQL.
+     *
+     * @param Fluent<string, *> $index
      */
     protected function columnizeIndexedColumns(Fluent $index): string
     {
@@ -314,6 +343,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile alter table commands for adding columns.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileAdd(Blueprint $blueprint, Fluent $command): string
     {
@@ -327,6 +358,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile alter table command into a series of SQL statements.
      *
+     * @param Fluent<string, *> $command
      * @return list<string>
      */
     public function compileAlter(Blueprint $blueprint, Fluent $command): array
@@ -520,6 +552,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile an index retained across a table rebuild.
+     *
+     * @param Fluent<string, *> $index
      */
     protected function compileRebuiltIndex(Blueprint $blueprint, Fluent $index): string
     {
@@ -582,6 +616,12 @@ class SQLiteGrammar extends Grammar
             . $matches['suffix'];
     }
 
+    /**
+     * Compile a change column command into a series of SQL statements.
+     *
+     * @param Fluent<string, *> $command
+     * @return list<string>|string
+     */
     #[Override]
     public function compileChange(Blueprint $blueprint, Fluent $command): array|string
     {
@@ -591,6 +631,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a primary key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compilePrimary(Blueprint $blueprint, Fluent $command): null
     {
@@ -600,6 +642,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a unique key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileUnique(Blueprint $blueprint, Fluent $command): string
     {
@@ -616,6 +660,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a plain index key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileIndex(Blueprint $blueprint, Fluent $command): string
     {
@@ -634,6 +680,8 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile a spatial index key command.
      *
+     * @param Fluent<string, *> $command
+     *
      * @throws RuntimeException
      */
     #[Unsupported]
@@ -644,6 +692,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a foreign key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileForeign(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -653,6 +703,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop table command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDrop(Blueprint $blueprint, Fluent $command): string
     {
@@ -661,6 +713,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop table (if exists) command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropIfExists(Blueprint $blueprint, Fluent $command): string
     {
@@ -703,6 +757,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile a drop column command.
      *
+     * @param Fluent<string, *> $command
      * @return null|list<string>
      */
     public function compileDropColumn(Blueprint $blueprint, Fluent $command): ?array
@@ -722,6 +777,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop primary key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropPrimary(Blueprint $blueprint, Fluent $command): null
     {
@@ -731,6 +788,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop unique key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropUnique(Blueprint $blueprint, Fluent $command): string
     {
@@ -739,6 +798,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop index command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropIndex(Blueprint $blueprint, Fluent $command): string
     {
@@ -754,6 +815,8 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile a drop spatial index command.
      *
+     * @param Fluent<string, *> $command
+     *
      * @throws RuntimeException
      */
     #[Unsupported]
@@ -764,6 +827,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a drop foreign key command.
+     *
+     * @param Fluent<string, *> $command
      *
      * @throws RuntimeException
      */
@@ -779,6 +844,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Compile a rename table command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileRename(Blueprint $blueprint, Fluent $command): string
     {
@@ -790,6 +857,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile a rename index command.
      *
+     * @param Fluent<string, *> $command
      * @return list<string>
      * @throws RuntimeException
      */
@@ -889,6 +957,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a char type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeChar(Fluent $column): string
     {
@@ -897,6 +967,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a string type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeString(Fluent $column): string
     {
@@ -905,6 +977,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a tiny text type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTinyText(Fluent $column): string
     {
@@ -913,6 +987,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a text type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeText(Fluent $column): string
     {
@@ -921,6 +997,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a medium text type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMediumText(Fluent $column): string
     {
@@ -929,6 +1007,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a long text type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeLongText(Fluent $column): string
     {
@@ -937,6 +1017,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for an integer type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeInteger(Fluent $column): string
     {
@@ -945,6 +1027,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a big integer type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBigInteger(Fluent $column): string
     {
@@ -953,6 +1037,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a medium integer type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMediumInteger(Fluent $column): string
     {
@@ -961,6 +1047,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a tiny integer type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTinyInteger(Fluent $column): string
     {
@@ -969,6 +1057,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a small integer type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeSmallInteger(Fluent $column): string
     {
@@ -977,6 +1067,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a float type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeFloat(Fluent $column): string
     {
@@ -985,6 +1077,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a double type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDouble(Fluent $column): string
     {
@@ -993,6 +1087,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a decimal type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDecimal(Fluent $column): string
     {
@@ -1001,6 +1097,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a boolean type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBoolean(Fluent $column): string
     {
@@ -1009,6 +1107,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for an enumeration type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeEnum(Fluent $column): string
     {
@@ -1021,6 +1121,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a json type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeJson(Fluent $column): string
     {
@@ -1029,6 +1131,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a jsonb type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeJsonb(Fluent $column): string
     {
@@ -1037,6 +1141,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a date type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDate(Fluent $column): string
     {
@@ -1049,6 +1155,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a date-time type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDateTime(Fluent $column): string
     {
@@ -1061,6 +1169,8 @@ class SQLiteGrammar extends Grammar
      * Note: "SQLite does not have a storage class set aside for storing dates and/or times."
      *
      * @link https://www.sqlite.org/datatype3.html
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDateTimeTz(Fluent $column): string
     {
@@ -1069,6 +1179,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a time type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTime(Fluent $column): string
     {
@@ -1077,6 +1189,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a time (with time zone) type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTimeTz(Fluent $column): string
     {
@@ -1085,6 +1199,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a timestamp type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTimestamp(Fluent $column): string
     {
@@ -1097,6 +1213,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a timestamp (with time zone) type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTimestampTz(Fluent $column): string
     {
@@ -1105,6 +1223,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a year type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeYear(Fluent $column): string
     {
@@ -1117,6 +1237,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a binary type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBinary(Fluent $column): string
     {
@@ -1125,6 +1247,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a medium binary type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMediumBinary(Fluent $column): string
     {
@@ -1133,6 +1257,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a long binary type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeLongBinary(Fluent $column): string
     {
@@ -1141,6 +1267,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a uuid type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeUuid(Fluent $column): string
     {
@@ -1149,6 +1277,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for an IP address type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeIpAddress(Fluent $column): string
     {
@@ -1157,6 +1287,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a MAC address type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMacAddress(Fluent $column): string
     {
@@ -1165,6 +1297,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a spatial Geometry type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeGeometry(Fluent $column): string
     {
@@ -1173,6 +1307,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Create the column definition for a spatial Geography type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeGeography(Fluent $column): string
     {
@@ -1183,6 +1319,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for a generated virtual column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyVirtualAs(Blueprint $blueprint, Fluent $column): ?string
     {
@@ -1203,6 +1341,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for a generated stored column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyStoredAs(Blueprint $blueprint, Fluent $column): ?string
     {
@@ -1223,6 +1363,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for a nullable column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyNullable(Blueprint $blueprint, Fluent $column): ?string
     {
@@ -1242,6 +1384,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for a default column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyDefault(Blueprint $blueprint, Fluent $column): ?string
     {
@@ -1254,6 +1398,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for an auto-increment column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyIncrement(Blueprint $blueprint, Fluent $column): ?string
     {
@@ -1266,6 +1412,8 @@ class SQLiteGrammar extends Grammar
 
     /**
      * Get the SQL for a collation column modifier.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function modifyCollate(Blueprint $blueprint, Fluent $column): ?string
     {

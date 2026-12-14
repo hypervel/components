@@ -7,6 +7,22 @@ namespace Hypervel\Ai\Gateway\Anthropic;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_scalar;
+use function json_encode;
+use function trim;
+
 class AnthropicSchemaSanitizer
 {
     /**

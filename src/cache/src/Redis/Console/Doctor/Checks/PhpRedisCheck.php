@@ -7,6 +7,10 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Redis\RedisRequirements;
 
+use function extension_loaded;
+use function phpversion;
+use function version_compare;
+
 /**
  * Checks that PHPRedis is installed with the version required by the tag mode.
  */

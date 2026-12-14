@@ -8,6 +8,12 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\QueryExecuted;
 
+use function array_slice;
+use function count;
+use function mb_strcut;
+use function strlen;
+use function substr_count;
+
 class Listener
 {
     /**
@@ -31,7 +37,7 @@ class Listener
     /**
      * Return the queries that have been executed.
      *
-     * @return array<int, array{connectionName: ?string, time: ?float, sql: string, bindings: array}>
+     * @return array<int, array{connectionName: ?string, time: ?float, sql: string, bindings: array<array-key, mixed>}>
      */
     public function queries(): array
     {

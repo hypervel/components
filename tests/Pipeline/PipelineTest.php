@@ -19,6 +19,10 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 
+use function implode;
+use function is_int;
+use function rand;
+
 class PipelineTest extends TestCase
 {
     use VerifiesDoubles;

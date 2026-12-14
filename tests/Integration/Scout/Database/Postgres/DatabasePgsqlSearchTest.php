@@ -21,6 +21,12 @@ use InvalidArgumentException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_filter;
+use function array_keys;
+use function range;
+use function str_contains;
+use function str_repeat;
+
 #[RequiresDatabase('pgsql')]
 class DatabasePgsqlSearchTest extends ScoutTestCase
 {

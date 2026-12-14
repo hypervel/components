@@ -36,6 +36,20 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function abs;
+use function array_merge;
+use function base64_encode;
+use function hash;
+use function in_array;
+use function is_a;
+use function is_null;
+use function is_string;
+use function preg_replace;
+use function serialize;
+use function spl_object_id;
+use function str_replace;
+use function strlen;
+
 class Event
 {
     use Macroable;
@@ -76,11 +90,15 @@ class Event
 
     /**
      * The array of callbacks to be run before the event is started.
+     *
+     * @var array<int, Closure>
      */
     protected array $beforeCallbacks = [];
 
     /**
      * The array of callbacks to be run after the event is finished.
+     *
+     * @var array<int, Closure>
      */
     protected array $afterCallbacks = [];
 
@@ -151,10 +169,8 @@ class Event
      */
     public function run(Container $container): mixed
     {
-        CoroutineContext::set(
-            $this->skippedBecauseOverlappingContextKey(),
-            $this->skippedBecauseOverlapping = false
-        );
+        $this->resetRunState();
+        $this->skippedBecauseOverlapping = false;
 
         if ($this->shouldSkipDueToOverlapping()) {
             CoroutineContext::set(
@@ -983,6 +999,17 @@ class Event
     }
 
     /**
+     * Reset coroutine-local state for a new run of the event.
+     *
+     * @internal
+     */
+    public function resetRunState(): void
+    {
+        CoroutineContext::forget($this->exitCodeContextKey());
+        CoroutineContext::set($this->skippedBecauseOverlappingContextKey(), false);
+    }
+
+    /**
      * Set the exit code for the current event run.
      */
     protected function setExitCode(int $exitCode): void
@@ -999,7 +1026,17 @@ class Event
      */
     public function exitCode(): ?int
     {
-        return CoroutineContext::get($this->exitCodeContextKey(), $this->exitCode);
+        $exitCode = CoroutineContext::get($this->exitCodeContextKey());
+
+        if ($exitCode !== null) {
+            return $exitCode;
+        }
+
+        // Once this coroutine started a run of this event, return null instead of the
+        // shared compatibility snapshot until setExitCode() records this run's exit code.
+        return CoroutineContext::has($this->skippedBecauseOverlappingContextKey())
+            ? null
+            : $this->exitCode;
     }
 
     /**

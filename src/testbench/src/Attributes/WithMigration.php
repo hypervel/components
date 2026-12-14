@@ -9,8 +9,10 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Contracts\Attributes\Invokable;
 
+use function count;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\load_migration_paths;
+use function in_array;
 
 /**
  * Load named Testbench migration sets for the test.

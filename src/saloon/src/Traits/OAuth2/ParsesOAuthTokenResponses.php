@@ -11,6 +11,18 @@ use Hypervel\Support\Facades\Date;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_values;
+use function explode;
+use function filter_var;
+use function floor;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function preg_match;
+
 /**
  * @phpstan-require-extends Connector
  * @phpstan-ignore trait.unused (user-facing OAuth 2 trait)

@@ -66,6 +66,10 @@ use RuntimeException;
 use Swoole\Table;
 use Throwable;
 
+use function array_keys;
+use function array_replace;
+use function sprintf;
+
 class ReverbServiceProvider extends ServiceProvider
 {
     /**
@@ -179,6 +183,8 @@ class ReverbServiceProvider extends ServiceProvider
      *
      * TLS uses the server package's options instead of package-owned
      * certificate discovery.
+     *
+     * @return array<string, mixed>
      */
     protected function resolveServerSettings(TlsOptions $tls): array
     {

@@ -7,6 +7,10 @@ namespace Hypervel\Support;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_key_exists;
+use function is_float;
+use function random_int;
+
 class Lottery
 {
     /**
@@ -199,6 +203,8 @@ class Lottery
      *
      * The sequence factory persists in a static property for the worker
      * lifetime and affects every subsequent lottery result.
+     *
+     * @param array<int, bool> $sequence
      */
     #[TestsOnly]
     public static function fix(array $sequence, ?callable $whenMissing = null): void
@@ -211,6 +217,8 @@ class Lottery
      *
      * The sequence factory persists in a static property for the worker
      * lifetime and affects every subsequent lottery result.
+     *
+     * @param array<int, bool> $sequence
      */
     #[TestsOnly]
     public static function forceResultWithSequence(array $sequence, ?callable $whenMissing = null): void

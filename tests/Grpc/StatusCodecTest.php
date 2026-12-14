@@ -12,6 +12,13 @@ use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 
+use function base64_encode;
+use function chr;
+use function rtrim;
+use function str_repeat;
+use function str_replace;
+use function strlen;
+
 class StatusCodecTest extends TestCase
 {
     public function testEncodesOkAndErrorStatuses(): void

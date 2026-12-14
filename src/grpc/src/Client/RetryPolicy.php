@@ -7,6 +7,9 @@ namespace Hypervel\Grpc\Client;
 use Hypervel\Grpc\StatusCode;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function is_finite;
+
 final readonly class RetryPolicy
 {
     /**

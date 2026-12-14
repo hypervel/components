@@ -35,6 +35,10 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function iterator_to_array;
+
 class FormCompilerTest extends TestCase
 {
     public function testFormFieldsKeepTheirCodecsAndOnlyConvertedValuesEnterTheSchemaGraph(): void
@@ -57,7 +61,7 @@ class FormCompilerTest extends TestCase
         ]]]]);
         $form = $compiler->compile($body, $media);
 
-        $this->assertSame(['files', 'image', 'label', 'records'], array_keys($form->fields));
+        $this->assertSame(['files', 'image', 'label', 'records'], \array_keys($form->fields));
         $this->assertSame(['image'], $form->required);
         $this->assertSame(['hidden'], $form->excluded);
         $this->assertSame([['label'], ['records']], array_map(array_keys(...), $form->presenceGroups[0]->alternatives));

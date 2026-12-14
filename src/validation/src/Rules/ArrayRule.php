@@ -9,17 +9,29 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function str_replace;
 
 class ArrayRule implements Stringable, Transient
 {
     /**
      * The accepted keys.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $keys = [];
 
     /**
      * The additional constraints for the array rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -109,6 +121,8 @@ class ArrayRule implements Stringable, Transient
 
     /**
      * Add custom rules to the validation rules array.
+     *
+     * @param array<int, string>|string $rules
      */
     protected function addRule(array|string $rules): static
     {

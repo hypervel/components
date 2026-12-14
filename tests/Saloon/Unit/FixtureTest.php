@@ -17,6 +17,12 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function ini_set;
+use function json_decode;
+use function restore_error_handler;
+use function set_error_handler;
+use function strstr;
+
 class FixtureTest extends TestCase
 {
     use VerifiesDoubles;

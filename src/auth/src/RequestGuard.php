@@ -14,6 +14,8 @@ use Hypervel\Support\Traits\Macroable;
 use SensitiveParameter;
 use stdClass;
 
+use function is_null;
+
 class RequestGuard implements Guard
 {
     use GuardHelpers;

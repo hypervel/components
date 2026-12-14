@@ -16,6 +16,7 @@ use Hypervel\Contracts\Filesystem\Cloud as CloudFilesystemContract;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Concerns\TransfersFiles;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Http\File;
 use Hypervel\Http\Request;
 use Hypervel\Http\StreamWrapper;
@@ -58,10 +59,42 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function call_user_func;
+use function clearstatcache;
+use function count;
+use function feof;
+use function fread;
+use function fseek;
+use function ftell;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function ltrim;
+use function max;
+use function method_exists;
+use function min;
+use function parse_url;
+use function rawurlencode;
+use function rewind;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function stream_context_set_option;
+use function stream_get_meta_data;
+use function strlen;
+use function trim;
+
 /**
+ * @method void createDirectory(string $location, array<string, mixed> $config = [])
+ * @method void write(string $location, string $contents, array<string, mixed> $config = [])
+ *
  * @mixin FilesystemOperator
  */
-class FilesystemAdapter implements CloudFilesystemContract
+class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 {
     use Conditionable;
     use TransfersFiles;
@@ -78,6 +111,8 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * The filesystem configuration.
+     *
+     * @var array<string, mixed>
      */
     protected array $config;
 
@@ -108,6 +143,8 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Create a new filesystem adapter instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected FilesystemOperator $driver,
@@ -128,6 +165,7 @@ class FilesystemAdapter implements CloudFilesystemContract
     /**
      * Assert that the given file or directory exists.
      *
+     * @param array<int, string>|string $path
      * @return $this
      */
     public function assertExists(array|string $path, ?string $content = null): static
@@ -179,6 +217,7 @@ class FilesystemAdapter implements CloudFilesystemContract
     /**
      * Assert that the given file or directory does not exist.
      *
+     * @param array<int, string>|string $path
      * @return $this
      */
     public function assertMissing(array|string $path): static
@@ -363,6 +402,8 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Build a file response using the supplied request context.
+     *
+     * @param array<string, mixed> $headers
      */
     protected function buildFileResponse(
         Request $request,
@@ -455,7 +496,7 @@ class FilesystemAdapter implements CloudFilesystemContract
     /**
      * Store the uploaded file on the disk with a given name.
      */
-    public function putFileAs(string|File|UploadedFile $path, array|string|File|UploadedFile|null $file, array|string|null $name = null, mixed $options = []): false|string
+    public function putFileAs(string|File|UploadedFile $path, string|File|UploadedFile|null $file, array|string|null $name = null, mixed $options = []): false|string
     {
         if (is_null($name) || is_array($name)) {
             [$path, $file, $name, $options] = ['', $path, $file, $name ?? []];
@@ -844,8 +885,10 @@ class FilesystemAdapter implements CloudFilesystemContract
      */
     public function url(string $path): string
     {
+        $path = $this->pathNormalizer->normalizePath($path);
+
         if (isset($this->config['prefix'])) {
-            $path = rtrim($this->config['prefix'], '/') . '/' . ltrim($path, '/');
+            $path = rtrim($this->config['prefix'], '/') . '/' . $path;
         }
 
         $adapter = $this->adapter;
@@ -942,7 +985,7 @@ class FilesystemAdapter implements CloudFilesystemContract
      *
      * @throws RuntimeException
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         if (method_exists($this->adapter, 'temporaryUploadUrl')) {
             return $this->adapter->temporaryUploadUrl($path, $expiration, $options);
@@ -990,8 +1033,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get an array of all files in a directory.
-     *
-     * @return array<string>
      */
     public function files(?string $directory = null, bool $recursive = false): array
     {
@@ -1008,8 +1049,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all of the files from the given directory (recursive).
-     *
-     * @return array<string>
      */
     public function allFiles(?string $directory = null): array
     {
@@ -1018,8 +1057,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all of the directories within a given directory.
-     *
-     * @return array<string>
      */
     public function directories(?string $directory = null, bool $recursive = false): array
     {
@@ -1035,8 +1072,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all the directories within a given directory (recursive).
-     *
-     * @return array<string>
      */
     public function allDirectories(?string $directory = null): array
     {
@@ -1084,9 +1119,25 @@ class FilesystemAdapter implements CloudFilesystemContract
     }
 
     /**
+     * Determine if the filesystem is backed by a Flysystem driver.
+     */
+    public function supportsFlysystem(): bool
+    {
+        return true;
+    }
+
+    /**
      * Get the Flysystem driver.
      */
     public function getDriver(): FilesystemOperator
+    {
+        return $this->driver;
+    }
+
+    /**
+     * Get a Flysystem operator for the filesystem.
+     */
+    public function getOperator(): FilesystemOperator
     {
         return $this->driver;
     }
@@ -1255,6 +1306,8 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Pass dynamic methods call onto Flysystem.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

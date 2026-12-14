@@ -11,6 +11,10 @@ use Hypervel\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function explode;
+use function is_a;
+use function is_string;
+
 class ExceptionResponse implements Responsable
 {
     protected ?string $component = null;

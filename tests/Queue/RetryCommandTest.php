@@ -30,6 +30,10 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UnitEnum;
 
+use function json_decode;
+use function json_encode;
+use function serialize;
+
 class RetryCommandTest extends TestCase
 {
     use VerifiesDoubles;

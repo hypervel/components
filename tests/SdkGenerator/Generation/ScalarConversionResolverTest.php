@@ -24,6 +24,10 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function count;
+
 class ScalarConversionResolverTest extends TestCase
 {
     #[DataProvider('nativeUnions')]

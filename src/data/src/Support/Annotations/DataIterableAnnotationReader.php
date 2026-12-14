@@ -23,6 +23,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 use Traversable;
 
+use function array_push;
+use function ltrim;
+
 class DataIterableAnnotationReader
 {
     protected ?Lexer $lexer = null;

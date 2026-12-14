@@ -10,6 +10,11 @@ use Hypervel\Support\Str;
 use PDOException;
 use Throwable;
 
+use function array_map;
+use function implode;
+use function is_array;
+use function is_float;
+
 class QueryException extends PDOException
 {
     /**
@@ -24,6 +29,8 @@ class QueryException extends PDOException
 
     /**
      * The bindings for the query.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $bindings;
 
@@ -36,12 +43,16 @@ class QueryException extends PDOException
 
     /**
      * The connection details for the query (host, port, database, etc.).
+     *
+     * @var array<string, mixed>
      */
     protected array $connectionDetails = [];
 
     /**
      * Create a new query exception instance.
      *
+     * @param array<array-key, mixed> $bindings
+     * @param array<string, mixed> $connectionDetails
      * @param null|'read'|'write' $readWriteType
      */
     public function __construct(
@@ -70,6 +81,8 @@ class QueryException extends PDOException
 
     /**
      * Format the SQL error message.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function formatMessage(
         ?string $connectionName,
@@ -145,6 +158,8 @@ class QueryException extends PDOException
 
     /**
      * Get the bindings for the query.
+     *
+     * @return array<array-key, mixed>
      */
     public function getBindings(): array
     {
@@ -153,6 +168,8 @@ class QueryException extends PDOException
 
     /**
      * Get information about the connection such as host, port, database, etc.
+     *
+     * @return array<string, mixed>
      */
     public function getConnectionDetails(): array
     {

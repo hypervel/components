@@ -6,6 +6,23 @@ namespace Hypervel\Prompts\Themes\Default\Concerns;
 
 use Hypervel\Prompts\Support\Utils;
 
+use function array_column;
+use function array_slice;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function max;
+use function mb_str_split;
+use function mb_strimwidth;
+use function mb_strwidth;
+use function ord;
+use function str_contains;
+use function str_ends_with;
+use function strlen;
+use function strstr;
+use function substr;
+
 trait InteractsWithAnsi
 {
     /**

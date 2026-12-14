@@ -8,8 +8,13 @@ use Hypervel\Contracts\Engine\Http\V2\ResponseInterface;
 
 class Response implements ResponseInterface
 {
+    protected bool $hasHeaders;
+
     /**
      * Create a new HTTP/2 response instance.
+     *
+     * @param array<array-key, list<string>|string> $headers
+     * @param null|array<array-key, list<string>|string> $trailers
      */
     public function __construct(
         protected int $streamId,
@@ -18,7 +23,10 @@ class Response implements ResponseInterface
         protected ?string $body,
         protected bool $pipeline,
         protected ?int $resetCode = null,
+        protected ?array $trailers = null,
+        ?bool $hasHeaders = null,
     ) {
+        $this->hasHeaders = $hasHeaders ?? ($headers !== [] || ($resetCode === null && $statusCode !== 0));
     }
 
     /**
@@ -46,11 +54,27 @@ class Response implements ResponseInterface
     }
 
     /**
+     * Determine whether the response event carries a header block.
+     */
+    public function hasHeaders(): bool
+    {
+        return $this->hasHeaders;
+    }
+
+    /**
      * Get the response headers.
      */
     public function getHeaders(): array
     {
         return $this->headers;
+    }
+
+    /**
+     * Get the trailing fields also present in getHeaders(), or null when none were received separately.
+     */
+    public function getTrailers(): ?array
+    {
+        return $this->trailers;
     }
 
     /**

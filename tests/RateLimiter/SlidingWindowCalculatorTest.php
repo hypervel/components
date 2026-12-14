@@ -13,6 +13,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use UnexpectedValueException;
 
+use function intdiv;
+use function sprintf;
+
 class SlidingWindowCalculatorTest extends TestCase
 {
     public function testMissingInspectionAndFirstConsumption(): void

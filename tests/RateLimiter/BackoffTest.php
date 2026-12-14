@@ -9,6 +9,8 @@ use Hypervel\RateLimiter\Backoff;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use Hypervel\Tests\TestCase;
 
+use function intdiv;
+
 class BackoffTest extends TestCase
 {
     public function testExponentialFactoryCreatesAnImmutablePolicy(): void

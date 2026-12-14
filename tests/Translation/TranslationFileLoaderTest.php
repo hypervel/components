@@ -13,6 +13,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_slice;
+
 class TranslationFileLoaderTest extends TestCase
 {
     use VerifiesDoubles;

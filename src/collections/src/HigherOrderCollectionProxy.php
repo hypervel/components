@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function is_array;
+use function is_string;
+
 /**
  * @template TMethod of string
  * @template TValue

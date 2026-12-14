@@ -22,6 +22,9 @@ use Psr\Http\Message\RequestInterface;
 use Symfony\Component\Mime\Email;
 
 use function Hypervel\Coroutine\parallel;
+use function max;
+use function time;
+use function usleep;
 
 class AwsCredentialConsumerTest extends TestCase
 {

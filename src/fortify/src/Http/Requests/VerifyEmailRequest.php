@@ -6,6 +6,9 @@ namespace Hypervel\Fortify\Http\Requests;
 
 use Hypervel\Foundation\Http\FormRequest;
 
+use function hash_equals;
+use function sha1;
+
 class VerifyEmailRequest extends FormRequest
 {
     /**

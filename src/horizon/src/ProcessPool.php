@@ -10,6 +10,12 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Symfony\Component\Process\Process;
 
+use function array_slice;
+use function array_splice;
+use function call_user_func;
+use function count;
+use function max;
+
 class ProcessPool implements Countable
 {
     /**
@@ -197,6 +203,8 @@ class ProcessPool implements Countable
 
     /**
      * Get the processes that are still terminating.
+     *
+     * @return Collection<int, array{process: WorkerProcess, terminatedAt: CarbonImmutable}>
      */
     public function terminatingProcesses(): Collection
     {
@@ -235,6 +243,8 @@ class ProcessPool implements Countable
 
     /**
      * Get all of the current processes as a collection.
+     *
+     * @return Collection<int, WorkerProcess>
      */
     public function processes(): Collection
     {
@@ -243,6 +253,8 @@ class ProcessPool implements Countable
 
     /**
      * Get all of the current running processes as a collection.
+     *
+     * @return Collection<int, WorkerProcess>
      */
     public function runningProcesses(): Collection
     {

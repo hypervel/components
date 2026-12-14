@@ -10,6 +10,8 @@ use ReflectionMethod;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Process\PhpProcess;
 
+use function dirname;
+
 class ConsoleApplicationCompatibilityTest extends TestCase
 {
     public function testContractMethodsAreDeclaredLocally(): void

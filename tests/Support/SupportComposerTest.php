@@ -18,7 +18,12 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function file_put_contents;
 use function Hypervel\Support\php_binary;
+use function is_string;
+use function str_replace;
+use function sys_get_temp_dir;
 
 class SupportComposerTest extends TestCase
 {

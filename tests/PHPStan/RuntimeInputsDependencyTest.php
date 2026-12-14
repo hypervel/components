@@ -9,10 +9,13 @@ use PHPUnit\Framework\Attributes\Large;
 use Symfony\Component\Process\Process;
 
 use function dirname;
+use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
+use function json_encode;
 use function mkdir;
 use function preg_match;
+use function sort;
 use function symlink;
 use function unlink;
 
@@ -78,6 +81,29 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
     public function testBootInputEditsReanalyzeTheirConsumers(): void
     {
         $applicationPath = $this->copyApplication();
+        file_put_contents($applicationPath . '/app/MorphQueryUsage.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs;
+
+            use Closure;
+            use Hypervel\Database\Eloquent\Builder;
+            use RuntimeInputs\Models\Comment;
+            use RuntimeInputs\Models\Post;
+
+            class MorphQueryUsage
+            {
+                /**
+                 * @param Closure(Builder<Post>): void $callback
+                 */
+                public function query(Closure $callback): void
+                {
+                    Comment::query()->whereHasMorph('commentable', 'post', $callback);
+                }
+            }
+            PHP);
         $base = self::BOOT_DIAGNOSTICS;
 
         $this->assertDiagnostics($base, $this->analyse($applicationPath, parameters: self::PARAMETERS));
@@ -122,18 +148,24 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
         $this->edit($applicationPath . '/app/Exports/CsvDriver.php', "export(): string\n    {\n        return '';", "export(): int\n    {\n        return 0;");
         $this->assertDiagnostics(['Usage.php:23 return.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
 
-        // The morph map, which a collection's loadMorph() reads.
+        // The morph map, which loadMorph() and morph relationship queries read.
         $this->edit($applicationPath . '/app/Providers/FixtureServiceProvider.php', "'post' => Post::class", "'post' => \\RuntimeInputs\\Models\\Video::class");
-        $this->assertDiagnostics(['Usage.php:23 return.type', 'Usage.php:46 argument.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
+        $this->assertDiagnostics(
+            ['MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS),
+        );
 
         // A route file and a provider binding, which decide the worker's lifetimes.
         $this->edit($applicationPath . '/routes/web.php', "'ok');", "'ok');\nRoute::get('/counter', [\\RuntimeInputs\\CounterController::class, 'index']);");
         $this->assertDiagnostics(
-            ['CounterController.php:13 hypervel.workerSharedState', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            ['CounterController.php:13 hypervel.workerSharedState', 'MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
             $this->analyse($applicationPath, parameters: self::PARAMETERS),
         );
         $this->edit($applicationPath . '/app/Providers/FixtureServiceProvider.php', 'Registrar::register($this->app);', "Registrar::register(\$this->app);\n        \$this->app->scoped(\\RuntimeInputs\\CounterController::class);");
-        $this->assertDiagnostics(['Usage.php:23 return.type', 'Usage.php:46 argument.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
+        $this->assertDiagnostics(
+            ['MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS),
+        );
     }
 
     public function testMacroBodyDependenciesReanalyzeTheirConsumers(): void
@@ -493,6 +525,188 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
         // An edit that keeps the template's name runs the rule again.
         file_put_contents($applicationPath . '/resources/shared/panel.blade.php', "{{ __('fixture.greeting') }}\n");
         $this->assertDiagnostics(self::BOOT_DIAGNOSTICS, $this->analyse($applicationPath, reuseCollectedDataRuleErrors: true, parameters: self::PARAMETERS));
+    }
+
+    public function testModuleMetadataConfigAndRoutesReanalyzeTheirConsumers(): void
+    {
+        $applicationPath = $this->copyApplication();
+        mkdir($applicationPath . '/vendor/composer', 0777, true);
+        mkdir($applicationPath . '/modules/alpha/src', 0777, true);
+        mkdir($applicationPath . '/modules/beta/src/Contracts', 0777, true);
+
+        file_put_contents($applicationPath . '/bootstrap/autoload.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Composer\Autoload\ClassLoader;
+
+            $loader = new ClassLoader;
+            $loader->addPsr4('RuntimeInputs\\', dirname(__DIR__) . '/app');
+            $loader->addPsr4('RuntimeInputs\\Alpha\\', dirname(__DIR__) . '/modules/alpha/src');
+            $loader->addPsr4('RuntimeInputs\\Beta\\', dirname(__DIR__) . '/modules/beta/src');
+            $loader->register();
+            PHP);
+
+        file_put_contents($applicationPath . '/modules/beta/src/Contracts/BetaService.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs\Beta\Contracts;
+
+            class BetaService
+            {
+                public static function ping(): string
+                {
+                    return 'pong';
+                }
+            }
+            PHP);
+
+        file_put_contents($applicationPath . '/modules/alpha/src/UsesBeta.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs\Alpha;
+
+            use RuntimeInputs\Beta\Contracts\BetaService;
+
+            class UsesBeta
+            {
+                public function ping(): string
+                {
+                    return BetaService::ping();
+                }
+            }
+            PHP);
+
+        file_put_contents($applicationPath . '/app/ModuleConfigUsage.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs;
+
+            class ModuleConfigUsage
+            {
+                public function limit(): int
+                {
+                    return config('alpha.limit', 0);
+                }
+            }
+            PHP);
+
+        file_put_contents($applicationPath . '/app/ModuleRouteController.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs;
+
+            class ModuleRouteController
+            {
+                private int $hits = 0;
+
+                public function index(): int
+                {
+                    return ++$this->hits;
+                }
+            }
+            PHP);
+
+        $writeInstalled = static function (array $alphaRequires) use ($applicationPath): void {
+            file_put_contents(
+                $applicationPath . '/vendor/composer/installed.json',
+                json_encode([
+                    'packages' => [
+                        [
+                            'name' => 'modules/alpha',
+                            'type' => 'hypervel-module',
+                            'version' => '1.0.0',
+                            'install-path' => '../../modules/alpha',
+                            'dist' => ['type' => 'path'],
+                            'require' => $alphaRequires,
+                            'autoload' => [
+                                'psr-4' => ['RuntimeInputs\Alpha\\' => 'src/'],
+                            ],
+                        ],
+                        [
+                            'name' => 'modules/beta',
+                            'type' => 'hypervel-module',
+                            'version' => '1.0.0',
+                            'install-path' => '../../modules/beta',
+                            'dist' => ['type' => 'path'],
+                            'require' => [],
+                            'autoload' => [
+                                'psr-4' => ['RuntimeInputs\Beta\\' => 'src/'],
+                            ],
+                        ],
+                    ],
+                ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR),
+            );
+
+            // Clearing the cached manifest mimics Composer's post-autoload-dump package:discover rebuild.
+            $cachedPackages = $applicationPath . '/bootstrap/cache/packages.php';
+            if (file_exists($cachedPackages)) {
+                unlink($cachedPackages);
+            }
+        };
+
+        $paths = [
+            $applicationPath . '/modules/alpha/src',
+            $applicationPath . '/modules/beta/src',
+        ];
+
+        $writeInstalled([]);
+
+        // Cold run: alpha does not require beta yet.
+        $this->assertDiagnostics(
+            [...self::BOOT_DIAGNOSTICS, 'UsesBeta.php:13 hypervel.module.undeclaredDependency'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS, paths: $paths),
+        );
+
+        // Installed metadata changes: UsesBeta is reanalyzed on a warm cache and becomes clean.
+        $writeInstalled(['modules/beta' => '*']);
+        $this->assertDiagnostics(
+            self::BOOT_DIAGNOSTICS,
+            $this->analyse($applicationPath, parameters: self::PARAMETERS, paths: $paths),
+        );
+
+        // A new module config file is added: ModuleConfigUsage is reanalyzed on a warm cache.
+        mkdir($applicationPath . '/modules/alpha/config', 0777, true);
+        file_put_contents($applicationPath . '/modules/alpha/config/alpha.php', "<?php\n\nreturn ['limit' => 'none'];\n");
+        $this->assertDiagnostics(
+            [...self::BOOT_DIAGNOSTICS, 'ModuleConfigUsage.php:11 return.type'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS, paths: $paths),
+        );
+
+        // Adding a module route file changes the RuntimeInputs key and reanalyzes route consumers.
+        mkdir($applicationPath . '/modules/alpha/routes', 0777, true);
+        file_put_contents($applicationPath . '/modules/alpha/routes/web.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Support\Facades\Route;
+            use RuntimeInputs\ModuleRouteController;
+
+            Route::get('/module-counter', [ModuleRouteController::class, 'index']);
+            PHP);
+
+        $this->assertDiagnostics(
+            [...self::BOOT_DIAGNOSTICS, 'ModuleConfigUsage.php:11 return.type', 'ModuleRouteController.php:13 hypervel.workerSharedState'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS, paths: $paths),
+        );
+
+        // Unchanged warm run reanalyzes nothing.
+        $warm = $this->analyse($applicationPath, parameters: self::PARAMETERS, paths: $paths);
+        $this->assertDiagnostics(
+            [...self::BOOT_DIAGNOSTICS, 'ModuleConfigUsage.php:11 return.type', 'ModuleRouteController.php:13 hypervel.workerSharedState'],
+            $warm,
+        );
+        $this->assertReanalyzed(0, $warm);
     }
 
     /**

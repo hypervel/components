@@ -7,6 +7,12 @@ namespace Hypervel\View\Concerns;
 use Hypervel\Context\CoroutineContext;
 use InvalidArgumentException;
 
+use function array_pop;
+use function array_reverse;
+use function implode;
+use function ob_get_clean;
+use function ob_start;
+
 trait ManagesStacks
 {
     /**
@@ -79,9 +85,7 @@ trait ManagesStacks
     {
         $pushes = CoroutineContext::get(static::PUSHES_CONTEXT_KEY, []);
 
-        if (! isset($pushes[$section])) {
-            $pushes[$section] = [];
-        }
+        $pushes[$section] ??= [];
 
         $renderCount = $this->getRenderCount();
 
@@ -133,9 +137,7 @@ trait ManagesStacks
     {
         $prepends = CoroutineContext::get(static::PREPENDS_CONTEXT_KEY, []);
 
-        if (! isset($prepends[$section])) {
-            $prepends[$section] = [];
-        }
+        $prepends[$section] ??= [];
 
         $renderCount = $this->getRenderCount();
 

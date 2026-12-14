@@ -7,8 +7,8 @@ namespace Hypervel\Foundation\Configuration;
 use Closure;
 use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Foundation\Application;
@@ -28,15 +28,29 @@ use RuntimeException;
 use Throwable;
 use WeakMap;
 
+use function class_exists;
+use function file_exists;
+use function is_array;
+use function is_callable;
+use function is_file;
+use function is_iterable;
+use function is_null;
+use function is_string;
+use function realpath;
+
 class ApplicationBuilder
 {
     /**
      * The service providers that are marked for registration.
+     *
+     * @var array<string, bool>
      */
     protected array $pendingProviders = [];
 
     /**
      * Any additional routing callbacks that should be invoked while registering routes.
+     *
+     * @var array<int, callable>
      */
     protected array $additionalRoutingCallbacks = [];
 
@@ -84,6 +98,7 @@ class ApplicationBuilder
      * The provider list persists in a static property used when the
      * application registers its providers.
      *
+     * @param array<int, string> $providers
      * @return $this
      */
     #[BootOrTestsOnly]
@@ -136,6 +151,7 @@ class ApplicationBuilder
      * The broadcast routes and channels register on the application for the
      * worker lifetime.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     #[BootOnly]
@@ -157,6 +173,8 @@ class ApplicationBuilder
      *
      * The routes and their loading callback persist for the worker lifetime.
      *
+     * @param null|array<int, string>|string $web
+     * @param null|array<int, string>|string $api
      * @return $this
      */
     #[BootOnly]
@@ -167,9 +185,11 @@ class ApplicationBuilder
         ?string $commands = null,
         ?string $channels = null,
         ?string $health = null,
-        string $apiPrefix = 'api',
+        string $apiPrefix = AppRouteServiceProvider::DEFAULT_API_PREFIX,
         ?callable $then = null,
     ): static {
+        AppRouteServiceProvider::setApiPrefix($apiPrefix);
+
         if (is_null($using) && (is_string($web) || is_array($web) || is_string($api) || is_array($api) || is_string($health)) || is_callable($then)) {
             $using = $this->buildRoutingCallback($web, $api, $health, $apiPrefix, $then);
 
@@ -197,6 +217,9 @@ class ApplicationBuilder
 
     /**
      * Create the routing callback for the application.
+     *
+     * @param null|array<int, string>|string $web
+     * @param null|array<int, string>|string $api
      */
     protected function buildRoutingCallback(
         array|string|null $web,
@@ -301,6 +324,7 @@ class ApplicationBuilder
      * The commands register on the shared console kernel for the worker
      * lifetime.
      *
+     * @param array<int, string> $commands
      * @return $this
      */
     #[BootOnly]
@@ -414,6 +438,7 @@ class ApplicationBuilder
      *
      * The bindings persist on the application for the worker lifetime.
      *
+     * @param array<string, null|Closure|string> $bindings
      * @return $this
      */
     #[BootOnly]
@@ -431,6 +456,7 @@ class ApplicationBuilder
      *
      * The bindings persist on the application for the worker lifetime.
      *
+     * @param array<array-key, null|Closure|string> $singletons
      * @return $this
      */
     #[BootOnly]
@@ -452,6 +478,7 @@ class ApplicationBuilder
      *
      * The bindings persist on the application for the worker lifetime.
      *
+     * @param array<array-key, null|Closure|string> $scopedSingletons
      * @return $this
      */
     #[BootOnly]

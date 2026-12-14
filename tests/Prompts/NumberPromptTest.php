@@ -17,6 +17,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 use function Hypervel\Prompts\number;
+use function strrpos;
+use function substr;
+use function trim;
 
 class NumberPromptTest extends TestCase
 {
@@ -284,17 +287,6 @@ class NumberPromptTest extends TestCase
         $this->assertSame(PHP_INT_MIN, number('Value', default: PHP_INT_MIN, step: PHP_INT_MAX));
     }
 
-    public function testEmptyArrowSeedsAreClampedIntoTheConfiguredRange(): void
-    {
-        Prompt::fake([Key::UP, Key::ENTER]);
-
-        $this->assertSame(0, number('Value', max: 0));
-
-        Prompt::fake([Key::DOWN, Key::ENTER]);
-
-        $this->assertSame(1, number('Value', min: 1));
-    }
-
     public function testArrowMutationRecomputesTheCursorFromTheCompleteValue(): void
     {
         $prompt = new NumberPrompt('Value', default: -9, step: 10);
@@ -383,6 +375,56 @@ class NumberPromptTest extends TestCase
         );
 
         $this->assertSame(10, $result);
+    }
+
+    public function testRespectsMinimumValueWhenDownArrowIsPressedAndValueIsEmpty(): void
+    {
+        Prompt::fake([Key::DOWN, Key::ENTER]);
+
+        $result = number(
+            label: 'How many items do you want to buy?',
+            min: 5,
+        );
+
+        $this->assertSame(5, $result);
+    }
+
+    public function testRespectsMaximumValueWhenUpArrowIsPressedAndValueIsEmpty(): void
+    {
+        Prompt::fake([Key::UP, Key::ENTER]);
+
+        $result = number(
+            label: 'How many degrees below zero?',
+            max: -5,
+        );
+
+        $this->assertSame(-5, $result);
+
+        Prompt::fake([Key::UP, Key::ENTER]);
+
+        $this->assertSame(0, number(label: 'How many degrees below zero?', max: 0));
+    }
+
+    public function testMovesCursorToTheEndWhenAnArrowKeyFillsTheEmptyValue(): void
+    {
+        Prompt::fake([Key::UP, '5', Key::ENTER]);
+
+        $result = number(
+            label: 'How many items do you want to buy?',
+            min: 10,
+        );
+
+        $this->assertSame(105, $result);
+
+        Prompt::fake([Key::DOWN, Key::BACKSPACE, Key::ENTER]);
+
+        $result = number(
+            label: 'How many items do you want to buy?',
+            min: 1,
+            max: 10,
+        );
+
+        $this->assertSame(1, $result);
     }
 
     public function testDecreasesWhenDownArrowPressed(): void

@@ -6,6 +6,8 @@ namespace Hypervel\Testbench\Console;
 
 use Closure;
 
+use function call_user_func;
+
 class Task
 {
     /**

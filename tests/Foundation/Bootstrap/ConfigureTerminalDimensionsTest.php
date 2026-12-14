@@ -16,6 +16,12 @@ use ReflectionProperty;
 use Symfony\Component\Console\Terminal;
 use Symfony\Component\Process\Process;
 
+use function array_search;
+use function getenv;
+use function json_decode;
+use function putenv;
+use function stream_isatty;
+
 class ConfigureTerminalDimensionsTest extends TestCase
 {
     // Keep the PTY child outside Swoole's hooked subprocess wait.

@@ -34,7 +34,13 @@ use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirectResponse
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use UnitEnum;
 
+use function array_keys;
+use function array_map;
+use function array_merge;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_string;
+use function method_exists;
 
 class ResponseFactory
 {

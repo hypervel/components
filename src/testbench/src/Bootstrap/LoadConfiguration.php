@@ -11,6 +11,10 @@ use Hypervel\Foundation\Bootstrap\LoadConfiguration as BaseLoadConfiguration;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Foundation\Env;
 
+use function array_key_exists;
+use function is_file;
+use function is_string;
+
 /**
  * @internal
  */

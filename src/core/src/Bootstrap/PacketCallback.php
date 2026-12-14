@@ -16,6 +16,8 @@ class PacketCallback
 
     /**
      * Handle the packet event.
+     *
+     * @param array<string, mixed> $clientInfo
      */
     public function onPacket(Server $server, string $data, array $clientInfo): void
     {

@@ -8,6 +8,8 @@ interface ClientFactoryInterface
 {
     /**
      * Create an HTTP/2 client.
+     *
+     * @param array<string, mixed> $settings
      */
     public function make(
         string $host,

@@ -53,6 +53,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_change_key_case;
+use function array_replace;
+use function array_shift;
+
 class HttpClientInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

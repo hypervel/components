@@ -9,6 +9,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_map;
+
 class WithFakerTest extends TestCase
 {
     #[Test]

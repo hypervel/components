@@ -32,6 +32,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+
 class PassportSigningKeysTest extends PassportTestCase
 {
     /**

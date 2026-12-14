@@ -16,6 +16,11 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\Macroable;
 use Throwable;
 
+use function array_filter;
+use function is_array;
+use function is_numeric;
+use function spl_object_id;
+
 class ClientManager
 {
     use Macroable;

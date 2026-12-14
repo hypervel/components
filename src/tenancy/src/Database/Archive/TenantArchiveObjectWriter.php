@@ -9,6 +9,20 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function array_is_list;
+use function fseek;
+use function fwrite;
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function is_array;
+use function is_resource;
+use function json_encode;
+use function ksort;
+use function str_repeat;
+use function strlen;
+use function substr;
+
 class TenantArchiveObjectWriter
 {
     /**

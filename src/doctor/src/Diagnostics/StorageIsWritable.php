@@ -14,6 +14,17 @@ use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
 use RuntimeException;
 
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function dirname;
+use function implode;
+use function in_array;
+use function is_dir;
+use function sprintf;
+use function str_replace;
+use function uniqid;
+
 class StorageIsWritable extends Diagnostic implements Fixable
 {
     public string $name = 'Storage is writable';

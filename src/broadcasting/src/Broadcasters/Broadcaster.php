@@ -20,7 +20,20 @@ use Hypervel\Support\Reflector;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionParameter;
+use Stringable;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+
+use function array_map;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function is_a;
+use function is_callable;
+use function is_null;
+use function is_numeric;
+use function preg_match;
+use function preg_replace;
+use function str_replace;
 
 abstract class Broadcaster implements BroadcasterContract
 {
@@ -36,11 +49,15 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * The registered channel authenticators.
+     *
+     * @var array<string, callable|string>
      */
     protected static array $channels = [];
 
     /**
      * The registered channel options.
+     *
+     * @var array<string, array<string, mixed>>
      */
     protected static array $channelOptions = [];
 
@@ -65,6 +82,8 @@ abstract class Broadcaster implements BroadcasterContract
      * Resolve the authenticated user payload for the incoming connection request.
      *
      * See: https://pusher.com/docs/channels/library_auth_reference/auth-signatures/#user-authentication.
+     *
+     * @return null|array<string, mixed>
      */
     public function resolveAuthenticatedUser(Request $request): ?array
     {
@@ -200,6 +219,8 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Extract the parameters from the given pattern and channel.
+     *
+     * @return list<mixed>
      */
     protected function extractAuthParameters(string $pattern, string $channel, callable|string $callback): array
     {
@@ -215,7 +236,7 @@ abstract class Broadcaster implements BroadcasterContract
     /**
      * Extract the parameters out of what the user passed to handle the channel authentication.
      *
-     * @return ReflectionParameter[]
+     * @return list<ReflectionParameter>
      *
      * @throws Exception
      */
@@ -231,7 +252,7 @@ abstract class Broadcaster implements BroadcasterContract
     /**
      * Extract the parameters out of a class channel's "join" method.
      *
-     * @return ReflectionParameter[]
+     * @return list<ReflectionParameter>
      *
      * @throws Exception
      */
@@ -248,6 +269,8 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Extract the channel keys from the incoming channel name.
+     *
+     * @return array<array-key, string>
      */
     protected function extractChannelKeys(string $pattern, string $channel): array
     {
@@ -258,6 +281,8 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Resolve the given parameter binding.
+     *
+     * @param array<int, ReflectionParameter> $callbackParameters
      */
     protected function resolveBinding(string $key, string $value, array $callbackParameters): mixed
     {
@@ -286,6 +311,8 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Resolve an implicit parameter binding if applicable.
+     *
+     * @param array<int, ReflectionParameter> $callbackParameters
      *
      * @throws AccessDeniedHttpException
      */
@@ -319,6 +346,9 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Format the channel array into an array of strings.
+     *
+     * @param array<array-key, string|Stringable> $channels
+     * @return list<string>
      */
     protected function formatChannels(array $channels): array
     {
@@ -326,10 +356,10 @@ abstract class Broadcaster implements BroadcasterContract
             $channels = (static::$channelFormatter)($channels);
         }
 
-        return array_map(
+        return array_values(array_map(
             static fn (mixed $channel): string => (string) $channel,
             $channels,
-        );
+        ));
     }
 
     /**
@@ -380,6 +410,8 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Retrieve options for a certain channel.
+     *
+     * @return array<string, mixed>
      */
     protected function retrieveChannelOptions(string $channel): array
     {

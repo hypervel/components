@@ -15,6 +15,13 @@ use Hypervel\Data\Support\Transformation\PartialTree;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Http\Request;
 
+use function array_key_exists;
+use function array_keys;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_string;
+
 class RequestQueryStringPartialsResolver
 {
     /** @var list<'except'|'exclude'|'include'|'only'> */

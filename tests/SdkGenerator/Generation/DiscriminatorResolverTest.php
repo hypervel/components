@@ -15,6 +15,8 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class DiscriminatorResolverTest extends TestCase
 {
     #[DataProvider('modernVersions')]

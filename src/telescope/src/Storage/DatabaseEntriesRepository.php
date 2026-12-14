@@ -26,6 +26,17 @@ use Hypervel\Telescope\Telescope;
 use JsonException;
 use Throwable;
 
+use function array_intersect;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function ctype_xdigit;
+use function is_array;
+use function is_null;
+use function strlen;
+
 class DatabaseEntriesRepository implements EntriesRepository, ClearableRepository, PrunableRepository, TerminableRepository
 {
     /**
@@ -100,6 +111,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Return all the entries of a given type.
+     *
+     * @return Collection<int, EntryResult>
      */
     public function get(?string $type, EntryQueryOptions $options): Collection
     {
@@ -159,7 +172,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
                 $entry->content = $this->encodeContent($content);
 
                 return $entry->toArray();
-            })->toArray());
+            })->all());
         });
 
         $this->storeTags($entries->pluck('tags', 'uuid'));
@@ -196,6 +209,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given array of exception entries.
+     *
+     * @param Collection<array-key, IncomingEntry> $exceptions
      */
     protected function storeExceptions(Collection $exceptions): void
     {
@@ -283,6 +298,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given entry updates and return the failed updates.
+     *
+     * @return Collection<int, EntryUpdate>
      */
     public function update(Collection $updates): Collection
     {

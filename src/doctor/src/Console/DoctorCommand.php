@@ -21,11 +21,17 @@ use Hypervel\Prompts\Support\Logger;
 use Laravel\AgentDetector\AgentDetector;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\info;
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
+use function in_array;
+use function json_encode;
+use function sprintf;
+use function ucfirst;
 
 /**
  * @phpstan-import-type GroupContinuation from PendingRun

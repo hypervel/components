@@ -26,6 +26,13 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\HasMultipartBodyRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function fwrite;
+use function is_resource;
+use function preg_quote;
+use function rewind;
+use function strlen;
+use function substr;
+
 class HasMultipartBodyTest extends TestCase
 {
     /**

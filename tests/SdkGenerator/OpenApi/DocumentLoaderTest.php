@@ -15,6 +15,10 @@ use Hypervel\Yaml\BigInteger;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash;
+use function json_encode;
+use function mb_convert_encoding;
+
 class DocumentLoaderTest extends TestCase
 {
     protected DocumentLoader $loader;

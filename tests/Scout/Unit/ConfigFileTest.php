@@ -8,6 +8,8 @@ use Hypervel\Scout\Scout;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 /**
  * Tests for the on-disk scout config file defaults.
  *

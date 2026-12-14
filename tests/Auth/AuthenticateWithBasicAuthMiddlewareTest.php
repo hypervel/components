@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth;
 
+use BadMethodCallException;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\Middleware\AuthenticateWithBasicAuth;
 use Hypervel\Config\Repository;
@@ -89,6 +90,21 @@ class AuthenticateWithBasicAuthMiddlewareTest extends TestCase
         $result = $middleware->handle($request, fn () => $expectedResponse, 'web');
 
         $this->assertSame($expectedResponse, $result);
+    }
+
+    public function testItRejectsGuardsWithoutBasicAuthSupport(): void
+    {
+        $guard = Double::for(Guard::class)->strict();
+
+        $authFactory = Double::for(AuthFactory::class)->strict();
+        $authFactory->expects('guard')->with('api')->returns($guard);
+
+        $middleware = new AuthenticateWithBasicAuth($authFactory);
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessage('Guard [api] does not support HTTP Basic authentication.');
+
+        $middleware->handle(Request::create('/', 'GET'), fn () => new Response('ok'), 'api');
     }
 
     public function testFieldOnlyDefinitionUsesDefaultGuard(): void

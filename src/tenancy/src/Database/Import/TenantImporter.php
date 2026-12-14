@@ -47,6 +47,28 @@ use Hypervel\Tenancy\TenantRepository;
 use LogicException;
 use Throwable;
 
+use function array_all;
+use function array_any;
+use function array_column;
+use function array_diff_key;
+use function array_filter;
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function hash_equals;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function iterator_to_array;
+use function json_encode;
+use function sort;
+
 class TenantImporter
 {
     /**

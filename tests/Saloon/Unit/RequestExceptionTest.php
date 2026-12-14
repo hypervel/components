@@ -32,6 +32,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\AlwaysHasFailureRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function sprintf;
+
 // Saloon request exceptions extend the HTTP client's request exception, so their messages use its format and
 // truncation instead of upstream's "Not Found (404) Response: ..." format.
 class RequestExceptionTest extends TestCase

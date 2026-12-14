@@ -5,13 +5,26 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use BackedEnum;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Arr;
 use JsonSerializable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use UnitEnum;
+
+use function array_map;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function preg_replace_callback;
+use function print_r;
+use function sprintf;
+use function str_replace;
 
 #[AsCommand(name: 'config:show')]
 class ConfigShowCommand extends Command
@@ -140,7 +153,7 @@ class ConfigShowCommand extends Command
             is_numeric($value) => "<fg=#ef8414;options=bold>{$value}</>",
             is_array($value) => '[]',
             $value instanceof UnitEnum => $value::class . '::' . $value->name,
-            is_object($value) => get_class($value),
+            is_object($value) => $value::class,
             is_string($value) => $value,
             default => print_r($value, true),
         };

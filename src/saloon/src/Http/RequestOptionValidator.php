@@ -6,6 +6,8 @@ namespace Hypervel\Saloon\Http;
 
 use Hypervel\Saloon\Exceptions\PendingRequestException;
 
+use function array_key_exists;
+
 final class RequestOptionValidator
 {
     /**

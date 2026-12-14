@@ -23,6 +23,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use UnexpectedValueException;
 
+use function array_map;
+use function count;
+use function json_encode;
+use function time;
+
 class GoogleProviderIdTokenTest extends TestCase
 {
     use CreatesJwksFixtures;

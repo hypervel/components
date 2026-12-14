@@ -35,6 +35,8 @@ use Swoole\WebSocket\Server as SwooleWebSocketServer;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_map;
+use function array_merge;
 use function Sentry\logger;
 use function Sentry\traceMetrics;
 

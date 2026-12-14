@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Socialite\Two;
 
 use Hypervel\Http\RedirectResponse;
+use Hypervel\Socialite\Contracts\Provider;
 
-interface ProviderInterface
+interface ProviderInterface extends Provider
 {
     /**
      * Redirect the user to the authentication page for the provider.

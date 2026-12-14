@@ -10,6 +10,10 @@ use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use SensitiveParameter;
 
+use function array_map;
+use function base64_decode;
+use function class_exists;
+
 class EncryptionServiceProvider extends ServiceProvider
 {
     /**
@@ -60,6 +64,8 @@ class EncryptionServiceProvider extends ServiceProvider
 
     /**
      * Parse the encryption key.
+     *
+     * @param array<string, mixed> $config
      */
     protected function parseKey(#[SensitiveParameter] array $config): string
     {
@@ -72,6 +78,8 @@ class EncryptionServiceProvider extends ServiceProvider
 
     /**
      * Extract the encryption key from the given configuration.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws MissingAppKeyException
      */

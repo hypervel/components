@@ -13,6 +13,8 @@ use Hypervel\Validation\Validator;
 use stdClass;
 use TypeError;
 
+use function gettype;
+
 class ValidationExcludeUnlessRuleTest extends TestCase
 {
     protected Translator $translator;

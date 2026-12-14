@@ -8,6 +8,8 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function trim;
+
 class HttpUploadedFileTest extends TestCase
 {
     public function testUploadedFileCanRetrieveContentsFromTextFile(): void

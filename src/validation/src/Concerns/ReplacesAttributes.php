@@ -9,6 +9,18 @@ use Hypervel\Support\Exceptions\MathException;
 use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 
+use function array_diff_key;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function implode;
+use function is_array;
+use function is_float;
+use function is_null;
+use function str_replace;
+use function strtotime;
+use function strtr;
+
 trait ReplacesAttributes
 {
     /**
@@ -42,7 +54,10 @@ trait ReplacesAttributes
      */
     protected function replaceBetween(string $message, string $attribute, string $rule, array $parameters): string
     {
-        return str_replace([':min', ':max'], array_map($this->parameterToString(...), $parameters), $message);
+        return strtr($message, [
+            ':min' => $this->parameterToString($parameters[0] ?? ''),
+            ':max' => $this->parameterToString($parameters[1] ?? ''),
+        ]);
     }
 
     /**
@@ -191,15 +206,14 @@ trait ReplacesAttributes
      */
     protected function replaceMissingWith(string $message, string $attribute, string $rule, array $parameters): string
     {
-        return str_replace(
-            [':values', ':VALUES', ':Values'],
-            [
-                implode(' / ', $this->getAttributeList($parameters)),
-                Str::upper(implode(' / ', $this->getAttributeList($parameters))),
-                implode(' / ', array_map(Str::ucfirst(...), $this->getAttributeList($parameters))),
-            ],
-            $message
-        );
+        $attributes = $this->getAttributeList($parameters);
+        $values = implode(' / ', $attributes);
+
+        return strtr($message, [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(' / ', array_map(Str::ucfirst(...), $attributes)),
+        ]);
     }
 
     /**
@@ -229,19 +243,7 @@ trait ReplacesAttributes
      */
     protected function replaceIn(string $message, string $attribute, string $rule, array $parameters): string
     {
-        foreach ($parameters as &$parameter) {
-            $parameter = $this->getDisplayableValue($attribute, $parameter);
-        }
-
-        return str_replace(
-            [':values', ':VALUES', ':Values'],
-            [
-                implode(', ', $parameters),
-                Str::upper(implode(', ', $parameters)),
-                implode(', ', array_map(Str::ucfirst(...), $parameters)),
-            ],
-            $message,
-        );
+        return strtr($message, $this->displayableValuesMapping($attribute, $parameters));
     }
 
     /**
@@ -283,7 +285,7 @@ trait ReplacesAttributes
      */
     protected function replaceArrayKeys(string $message, string $attribute, string $rule, array $parameters): string
     {
-        $message = $this->replaceIn($message, $attribute, $rule, $parameters);
+        $replacements = $this->displayableValuesMapping($attribute, $parameters);
 
         $value = $this->getValue($attribute);
 
@@ -296,7 +298,13 @@ trait ReplacesAttributes
             $unexpected,
         );
 
-        return $this->replaceWhileKeepingCase($message, ['unexpected' => implode(', ', $unexpected)]);
+        $unexpectedValues = implode(', ', $unexpected);
+
+        $replacements[':unexpected'] = $unexpectedValues;
+        $replacements[':UNEXPECTED'] = Str::upper($unexpectedValues);
+        $replacements[':Unexpected'] = Str::ucfirst($unexpectedValues);
+
+        return strtr($message, $replacements);
     }
 
     /**
@@ -326,16 +334,14 @@ trait ReplacesAttributes
      */
     protected function replaceMimes(string $message, string $attribute, string $rule, array $parameters): string
     {
+        $values = implode(', ', $parameters);
+
         // MIME types and extensions are shown literally, without custom display values.
-        return str_replace(
-            [':values', ':VALUES', ':Values'],
-            [
-                implode(', ', $parameters),
-                Str::upper(implode(', ', $parameters)),
-                implode(', ', array_map(Str::ucfirst(...), $parameters)),
-            ],
-            $message,
-        );
+        return strtr($message, [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(', ', array_map(Str::ucfirst(...), $parameters)),
+        ]);
     }
 
     /**
@@ -365,15 +371,14 @@ trait ReplacesAttributes
      */
     protected function replacePresentWith(string $message, string $attribute, string $rule, array $parameters): string
     {
-        return str_replace(
-            [':values', ':VALUES', ':Values'],
-            [
-                implode(' / ', $this->getAttributeList($parameters)),
-                Str::upper(implode(' / ', $this->getAttributeList($parameters))),
-                implode(' / ', array_map(Str::ucfirst(...), $this->getAttributeList($parameters))),
-            ],
-            $message,
-        );
+        $attributes = $this->getAttributeList($parameters);
+        $values = implode(' / ', $attributes);
+
+        return strtr($message, [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(' / ', array_map(Str::ucfirst(...), $attributes)),
+        ]);
     }
 
     /**
@@ -393,15 +398,14 @@ trait ReplacesAttributes
      */
     protected function replaceRequiredWith(string $message, string $attribute, string $rule, array $parameters): string
     {
-        return str_replace(
-            [':values', ':VALUES', ':Values'],
-            [
-                implode(' / ', $this->getAttributeList($parameters)),
-                Str::upper(implode(' / ', $this->getAttributeList($parameters))),
-                implode(' / ', array_map(Str::ucfirst(...), $this->getAttributeList($parameters))),
-            ],
-            $message,
-        );
+        $attributes = $this->getAttributeList($parameters);
+        $values = implode(' / ', $attributes);
+
+        return strtr($message, [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(' / ', array_map(Str::ucfirst(...), $attributes)),
+        ]);
     }
 
     /**
@@ -554,18 +558,16 @@ trait ReplacesAttributes
             $values[] = $this->getDisplayableValue($parameters[0], $value);
         }
 
-        return str_replace(
-            [':other', ':OTHER', ':Other', ':values', ':VALUES', ':Values'],
-            [
-                $other,
-                Str::upper($other),
-                Str::ucfirst($other),
-                implode(', ', $values),
-                Str::upper(implode(', ', $values)),
-                implode(', ', array_map(Str::ucfirst(...), $values)),
-            ],
-            $message
-        );
+        $joinedValues = implode(', ', $values);
+
+        return strtr($message, [
+            ':other' => $other,
+            ':OTHER' => Str::upper($other),
+            ':Other' => Str::ucfirst($other),
+            ':values' => $joinedValues,
+            ':VALUES' => Str::upper($joinedValues),
+            ':Values' => implode(', ', array_map(Str::ucfirst(...), $values)),
+        ]);
     }
 
     /**
@@ -615,15 +617,14 @@ trait ReplacesAttributes
      */
     protected function replaceProhibits(string $message, string $attribute, string $rule, array $parameters): string
     {
-        return str_replace(
-            [':other', ':OTHER', ':Other'],
-            [
-                implode(' / ', $this->getAttributeList($parameters)),
-                Str::upper(implode(' / ', $this->getAttributeList($parameters))),
-                implode(' / ', array_map(Str::ucfirst(...), $this->getAttributeList($parameters))),
-            ],
-            $message
-        );
+        $attributes = $this->getAttributeList($parameters);
+        $other = implode(' / ', $attributes);
+
+        return strtr($message, [
+            ':other' => $other,
+            ':OTHER' => Str::upper($other),
+            ':Other' => implode(' / ', array_map(Str::ucfirst(...), $attributes)),
+        ]);
     }
 
     /**
@@ -701,10 +702,14 @@ trait ReplacesAttributes
     {
         $parameters = $this->parseNamedParameters($parameters);
 
-        if (is_array($parameters)) {
+        if (is_array($parameters) && $parameters !== []) {
+            $replacements = [];
+
             foreach ($parameters as $key => $value) {
-                $message = str_replace(':' . $key, $value, $message);
+                $replacements[':' . $key] = (string) $value;
             }
+
+            $message = strtr($message, $replacements);
         }
 
         return $message;
@@ -761,26 +766,43 @@ trait ReplacesAttributes
     }
 
     /**
+     * Build the case-preserving replacement map for a comma-separated list of displayable values.
+     *
+     * @param array<int, mixed> $parameters
+     * @return array{':values': string, ':VALUES': string, ':Values': string}
+     */
+    private function displayableValuesMapping(string $attribute, array $parameters): array
+    {
+        $displayableValues = [];
+
+        foreach ($parameters as $parameter) {
+            $displayableValues[] = $this->getDisplayableValue($attribute, $parameter);
+        }
+
+        $values = implode(', ', $displayableValues);
+
+        return [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(', ', array_map(Str::ucfirst(...), $displayableValues)),
+        ];
+    }
+
+    /**
      * Replace the given string while maintaining different casing variants.
      *
      * @param array<string, string> $mapping
      */
     private function replaceWhileKeepingCase(string $message, array $mapping): string
     {
-        $fn = [fn ($v) => $v, Str::upper(...), Str::ucfirst(...)];
+        $replacements = [];
 
-        $cases = array_reduce(
-            array_keys($mapping),
-            fn (array $carry, string $placeholder) => [...$carry, ...array_map(fn (callable $fn) => ':' . $fn($placeholder), $fn)],
-            [],
-        );
+        foreach ($mapping as $placeholder => $parameter) {
+            $replacements[':' . $placeholder] = $parameter;
+            $replacements[':' . Str::upper($placeholder)] = Str::upper($parameter);
+            $replacements[':' . Str::ucfirst($placeholder)] = Str::ucfirst($parameter);
+        }
 
-        $replacements = array_reduce(
-            array_values($mapping),
-            fn (array $carry, string $parameter) => [...$carry, ...array_map(fn (callable $fn) => $fn($parameter), $fn)],
-            [],
-        );
-
-        return str_replace($cases, $replacements, $message);
+        return strtr($message, $replacements);
     }
 }

@@ -12,6 +12,9 @@ use Hypervel\Server\ServerManager;
 use Psr\Log\LoggerInterface;
 use Swoole\Server\Port;
 
+use function in_array;
+use function sprintf;
+
 class AfterWorkerStartListener
 {
     private LoggerInterface $logger;

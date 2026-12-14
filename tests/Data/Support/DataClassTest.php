@@ -69,6 +69,14 @@ use ReflectionMethod;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
+use function array_keys;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function preg_quote;
+use function strtoupper;
+
 class DataClassTest extends TestCase
 {
     /**

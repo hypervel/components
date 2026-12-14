@@ -40,7 +40,23 @@ use Throwable;
 use UnitEnum;
 use WeakMap;
 
+use function array_first;
+use function array_map;
+use function array_shift;
+use function call_user_func;
+use function count;
+use function hrtime;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function preg_match;
+use function round;
+use function sprintf;
+use function str_contains;
 
 abstract class Connection implements ConnectionInterface, NonCopyableContext
 {
@@ -52,6 +68,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The database connection configuration options for reading.
+     *
+     * @var array<string, mixed>
      */
     protected array $readConnectionConfig = [];
 
@@ -77,6 +95,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The database connection configuration options.
+     *
+     * @var array<string, mixed>
      */
     protected array $config = [];
 
@@ -99,8 +119,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The query grammar implementation.
+     *
+     * Null only once the connection's lease has ended. Read it through getQueryGrammar().
      */
-    protected QueryGrammar $queryGrammar;
+    protected ?QueryGrammar $queryGrammar = null;
 
     /**
      * The schema grammar implementation.
@@ -181,7 +203,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * All of the queries run against the connection.
      *
-     * @var array{query: string, bindings: array, time: null|float}[]
+     * @var list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected array $queryLog = [];
 
@@ -269,6 +291,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Create a new database connection instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(string $database = '', string $tablePrefix = '', array $config = [])
     {
@@ -282,7 +306,12 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->configuredTablePrefix = $tablePrefix;
 
         $this->config = $config;
-        $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+
+        // A leased connection is built from its holder's config, where the flag is
+        // already a boolean. Writing it again would copy the whole array.
+        if (! is_bool($config['mask_bindings_in_exception_messages'] ?? null)) {
+            $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+        }
 
         $this->readWriteType = $config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
 
@@ -339,7 +368,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function getDefaultPostProcessor(): Processor
     {
-        return new Processor;
+        // Unlike Laravel, every connection shares one processor. Processors hold no
+        // state, and a pooled worker builds a logical connection for each borrower.
+        static $processor = new Processor;
+
+        return $processor;
     }
 
     /**
@@ -366,8 +399,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Begin a fluent query against a database table.
-     *
-     * @param Closure|QueryBuilder|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|UnitEnum|string $table
      */
     public function table(Closure|QueryBuilder|EloquentBuilder|Relation|ExpressionContract|UnitEnum|string $table, ?string $as = null): QueryBuilder
     {
@@ -437,6 +468,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Run a select statement against the database and return all of the result sets.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     * @return list<array<array-key, mixed>>
      */
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
@@ -448,8 +483,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Run a select statement against the database and return a generator.
-     *
-     * @return Generator<int, mixed>
      */
     abstract public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator;
 
@@ -515,9 +548,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Execute the given callback in "dry run" mode.
-     *
-     * @param (Closure(Connection): mixed) $callback
-     * @return array{query: string, bindings: array, time: null|float}[]
      */
     public function pretend(Closure $callback): array
     {
@@ -563,8 +593,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Execute the given callback in "dry run" mode.
      *
-     * @param (Closure(): (array{query: string, bindings: array, time: null|float}[])) $callback
-     * @return array{query: string, bindings: array, time: null|float}[]
+     * @param Closure(): list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}> $callback
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected function withFreshQueryLog(Closure $callback): array
     {
@@ -592,14 +622,13 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function prepareBindings(array $bindings): array
     {
-        $grammar = $this->getQueryGrammar();
-
         foreach ($bindings as $key => $value) {
             // We need to transform all instances of DateTimeInterface into the actual
             // date string. Each query grammar maintains its own date string format
             // so we'll just ask the grammar for the format to get from the date.
+            // Unlike Laravel, the grammar is only asked when a date is bound.
             if ($value instanceof DateTimeInterface) {
-                $bindings[$key] = $value->format($grammar->getDateFormat());
+                $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());
             } elseif (is_bool($value)) {
                 $bindings[$key] = (int) $value;
             }
@@ -610,6 +639,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Run a SQL statement and log its execution context.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws CanceledException
      * @throws QueryException
@@ -644,22 +675,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                     );
                 }
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -685,7 +701,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      * @template TKey of array-key
      * @template TValue
      *
-     * @param Closure(string, array): iterable<TKey, TValue> $callback
+     * @param array<array-key, mixed> $bindings
+     * @param Closure(string, array<array-key, mixed>): iterable<TKey, TValue> $callback
      * @return Generator<TKey, TValue>
      *
      * @throws CanceledException
@@ -747,22 +764,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             } catch (StreamClosedException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -774,7 +776,34 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Dispatch the query failed event, unless the query was canceled.
+     *
+     * @param array<array-key, mixed> $bindings
+     */
+    protected function dispatchQueryFailed(string $query, array $bindings, float $start, Throwable $exception): void
+    {
+        if (Coroutine::causedByCancellation($exception)) {
+            return;
+        }
+
+        $events = $this->events;
+
+        if ($events?->hasListeners(QueryFailed::class)) {
+            $events->dispatch(new QueryFailed(
+                $query,
+                $bindings,
+                $this->getElapsedTime($start),
+                $this,
+                $exception,
+                $this->latestReadWriteTypeUsed(),
+            ));
+        }
+    }
+
+    /**
      * Run a SQL statement.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws CanceledException
      * @throws QueryException
@@ -804,6 +833,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Create an exception containing the query and connection context.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function newQueryException(string $query, array $bindings, Exception $previous): QueryException
     {
@@ -858,14 +889,21 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Log a query in the connection's query log.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function logQuery(string $query, array $bindings, ?float $time = null): void
     {
         $this->totalQueryDuration += $time ?? 0.0;
 
-        $readWriteType = $this->latestReadWriteTypeUsed();
         $events = $this->events;
         $hasQueryExecutedListeners = $events?->hasListeners(QueryExecuted::class) ?? false;
+
+        if (! $hasQueryExecutedListeners && $this->queryDurationHandlers === [] && ! $this->loggingQueries) {
+            return;
+        }
+
+        $readWriteType = $this->latestReadWriteTypeUsed();
 
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
             $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType);
@@ -889,7 +927,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         }
 
         $query = $this->pretending === true
-            ? $this->queryGrammar->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
+            ? $this->getQueryGrammar()->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
             : $query;
 
         if ($this->loggingQueries) {
@@ -990,6 +1028,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Handle a query exception.
      *
+     * @param array<array-key, mixed> $bindings
+     *
      * @throws CanceledException
      * @throws QueryException
      */
@@ -1009,6 +1049,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Handle a query exception that occurred during query execution.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws CanceledException
      * @throws QueryException
@@ -1064,6 +1106,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      *
      * Laravel reconnects lazily, so a failed connection surfaces from the query callback
      * as a QueryException. Driver resources are established eagerly here instead.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws QueryException
      */
@@ -1238,11 +1282,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Retain the physical database session for the duration of the callback.
-     *
-     * @template TReturn
-     *
-     * @param Closure(): TReturn $callback
-     * @return TReturn
      */
     public function withPinnedSession(Closure $callback, bool $reconnect = true): mixed
     {
@@ -1516,7 +1555,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Get a new raw query expression.
      */
-    public function raw(mixed $value): ExpressionContract
+    public function raw(string|int|float $value): ExpressionContract
     {
         return new Expression($value);
     }
@@ -1795,6 +1834,26 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Drop what holds the connection in a reference cycle once its lease has ended.
+     *
+     * A grammar points back at its connection, and the reconnector at the lease. Left in
+     * place, they keep an ended connection alive until PHP's cycle collector runs.
+     *
+     * Known difference: a grammar set with setQueryGrammar() goes with the lease. A connection class
+     * that needs its own grammar everywhere overrides getDefaultQueryGrammar(), which is built again on demand.
+     *
+     * @param Closure(): never $unavailable
+     *
+     * @internal
+     */
+    public function endLease(Closure $unavailable): void
+    {
+        $this->reconnector = $unavailable;
+        $this->queryGrammar = null;
+        $this->schemaGrammar = null;
+    }
+
+    /**
      * Get the database connection name.
      */
     public function getName(): ?string
@@ -1827,8 +1886,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get an option from the configuration options.
-     *
-     * @return ($option is null ? array<string, mixed> : mixed)
      */
     public function getConfig(?string $option = null): mixed
     {
@@ -1837,6 +1894,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get the basic connection information as an array for debugging.
+     *
+     * @return array{driver: string, name: null|string, host: mixed, port: mixed, database: mixed, unix_socket: mixed}
      */
     protected function getConnectionDetails(): array
     {
@@ -1880,7 +1939,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function getQueryGrammar(): QueryGrammar
     {
-        return $this->queryGrammar;
+        return $this->queryGrammar ??= $this->getDefaultQueryGrammar();
     }
 
     /**
@@ -2084,7 +2143,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Get the connection query log.
      *
-     * @return array{query: string, bindings: array, time: null|float}[]
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     public function getQueryLog(): array
     {
@@ -2093,11 +2152,13 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get the connection query log with embedded bindings.
+     *
+     * @return list<array{raw_query: string, time: null|float}>
      */
     public function getRawQueryLog(): array
     {
         return array_map(fn (array $log) => [
-            'raw_query' => $this->queryGrammar->substituteBindingsIntoRawSql(
+            'raw_query' => $this->getQueryGrammar()->substituteBindingsIntoRawSql(
                 $log['query'],
                 $this->prepareBindings($log['bindings'])
             ),
@@ -2201,11 +2262,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Execute the given callback without table prefix.
-     *
-     * @template TReturn
-     *
-     * @param Closure($this): TReturn $callback
-     * @return TReturn
      */
     public function withoutTablePrefix(Closure $callback): mixed
     {

@@ -13,6 +13,11 @@ use SensitiveParameter;
 use SensitiveParameterValue;
 use Throwable;
 
+use function bin2hex;
+use function hrtime;
+use function random_bytes;
+use function rtrim;
+
 class ScriptBuilder
 {
     protected SensitiveParameterValue $contents;

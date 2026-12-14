@@ -6,6 +6,8 @@ namespace Hypervel\Socialite\Exceptions;
 
 use InvalidArgumentException;
 
+use function implode;
+
 class DriverMissingConfigurationException extends InvalidArgumentException
 {
     /**

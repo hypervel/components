@@ -24,13 +24,7 @@ interface SocketOptionInterface
     /**
      * Get the Swoole protocol configuration.
      *
-     * @return array{
-     *     open_length_check: bool,
-     *     package_max_length: int,
-     *     package_length_type: string,
-     *     package_length_offset: int,
-     *     package_body_offset: int,
-     * }|array{}
+     * @return array<string, mixed>
      */
     public function getProtocol(): array;
 }

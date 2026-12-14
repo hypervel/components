@@ -7,6 +7,8 @@ namespace Hypervel\Session;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function session_create_id;
+
 class NullSessionHandler implements SessionHandlerInterface
 {
     public function open(string $savePath, string $sessionName): bool

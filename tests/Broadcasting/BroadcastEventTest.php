@@ -21,6 +21,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Throwable;
 
+use function get_object_vars;
+
 class BroadcastEventTest extends TestCase
 {
     use VerifiesDoubles;

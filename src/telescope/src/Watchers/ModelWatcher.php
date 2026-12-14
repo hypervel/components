@@ -16,6 +16,12 @@ use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Telescope\Telescope;
 
+use function array_filter;
+use function get_class;
+use function is_string;
+use function is_subclass_of;
+use function preg_match;
+
 class ModelWatcher extends Watcher
 {
     public const string HYDRATIONS_CONTEXT_KEY = '__telescope.watcher.model.hydrations';

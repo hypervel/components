@@ -26,6 +26,17 @@ use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Http\UploadedFile;
 use InvalidArgumentException;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function base64_encode;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function ucfirst;
+
 class OpenAiClassificationGateway implements ClassificationGateway
 {
     use CreatesOpenAiClient;

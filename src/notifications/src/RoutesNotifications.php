@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Notifications\Dispatcher;
 use Hypervel\Support\Str;
 
+use function method_exists;
+
 trait RoutesNotifications
 {
     /**
@@ -22,6 +24,8 @@ trait RoutesNotifications
 
     /**
      * Send the given notification immediately.
+     *
+     * @param null|array<array-key, string> $channels
      */
     public function notifyNow(mixed $instance, ?array $channels = null): void
     {

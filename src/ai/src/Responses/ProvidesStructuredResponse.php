@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Responses;
 
+use function is_null;
+
 trait ProvidesStructuredResponse
 {
     public array $structured;

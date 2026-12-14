@@ -9,6 +9,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function in_array;
+
 /**
  * Store an item in the cache indefinitely with all tag tracking.
  *
@@ -36,7 +38,7 @@ class Forever
      *
      * @param string $key The cache key (already namespaced by caller)
      * @param mixed $value The value to store
-     * @param array<string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
+     * @param array<int, string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
      * @return bool True if successful
      */
     public function execute(string $key, mixed $value, array $tagIds): bool
@@ -50,6 +52,8 @@ class Forever
 
     /**
      * Execute using pipeline for standard Redis (non-cluster).
+     *
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(string $key, mixed $value, array $tagIds): bool
     {
@@ -75,6 +79,8 @@ class Forever
 
     /**
      * Execute using sequential commands for Redis Cluster.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, mixed $value, array $tagIds): bool
     {

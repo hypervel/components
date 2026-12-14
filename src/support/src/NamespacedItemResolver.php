@@ -4,15 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function array_slice;
+use function count;
+use function explode;
+use function implode;
+use function str_contains;
+
 class NamespacedItemResolver
 {
     /**
      * The explicitly seeded parsed items.
+     *
+     * @var array<string, array{null|string, string, null|string}>
      */
     protected array $parsed = [];
 
     /**
      * Parse a key into namespace, group, and item.
+     *
+     * @return array{null|string, string, null|string}
      */
     public function parseKey(string $key): array
     {
@@ -27,6 +37,9 @@ class NamespacedItemResolver
 
     /**
      * Parse an array of basic segments.
+     *
+     * @param non-empty-list<string> $segments
+     * @return array{null, string, null|string}
      */
     protected function parseBasicSegments(array $segments): array
     {
@@ -38,15 +51,17 @@ class NamespacedItemResolver
         // If there is more than one segment in this group, it means we are pulling
         // a specific item out of a group and will need to return this item name
         // as well as the group so we know which item to pull from the arrays.
-        $item = count($segments) === 1
-            ? null
-            : implode('.', array_slice($segments, 1));
+        $item = count($segments) > 2
+            ? implode('.', array_slice($segments, 1))
+            : ($segments[1] ?? null);
 
         return [null, $group, $item];
     }
 
     /**
      * Parse an array of namespaced segments.
+     *
+     * @return array{string, string, null|string}
      */
     protected function parseNamespacedSegments(string $key): array
     {
@@ -57,12 +72,9 @@ class NamespacedItemResolver
         // two pieces of data we can proceed with parsing out the item's value.
         $itemSegments = explode('.', $item);
 
-        $groupAndItem = array_slice(
-            $this->parseBasicSegments($itemSegments),
-            1
-        );
+        [, $group, $item] = $this->parseBasicSegments($itemSegments);
 
-        return array_merge([$namespace], $groupAndItem);
+        return [$namespace, $group, $item];
     }
 
     /**
@@ -70,6 +82,8 @@ class NamespacedItemResolver
      *
      * Entries remain cached for this resolver instance's lifetime, which is the
      * worker lifetime when called on the shared translator.
+     *
+     * @param array{null|string, string, null|string} $parsed
      */
     public function setParsedKey(string $key, array $parsed): void
     {

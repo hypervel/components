@@ -7,6 +7,8 @@ namespace Hypervel\Broadcasting\Mercure;
 use Closure;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 
+use function array_key_exists;
+
 class AudienceTokenFactory implements TokenFactoryInterface
 {
     /**

@@ -17,14 +17,14 @@ interface OAuthenticatable extends Authenticatable
     /**
      * Get all the user's registered OAuth applications.
      *
-     * @return MorphMany<Client, Model>
+     * @return MorphMany<Client, covariant Model>
      */
     public function oauthApps(): MorphMany;
 
     /**
      * Get all the access tokens for the user.
      *
-     * @return HasMany<Token, Model>
+     * @return HasMany<Token, covariant Model>
      */
     public function tokens(): HasMany;
 
@@ -41,7 +41,8 @@ interface OAuthenticatable extends Authenticatable
     /**
      * Create a new personal access token for the user.
      *
-     * @param string[] $scopes
+     * @param array<array-key, string> $scopes
+     * @return PersonalAccessTokenResult<mixed>
      */
     public function createToken(string $name, array $scopes = []): PersonalAccessTokenResult;
 

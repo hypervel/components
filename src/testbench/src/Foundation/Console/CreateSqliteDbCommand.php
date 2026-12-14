@@ -11,6 +11,8 @@ use Hypervel\Testbench\Foundation\Console\Actions\GeneratesFile;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Filesystem\join_paths;
+use function realpath;
+use function sprintf;
 
 #[AsCommand(name: 'package:create-sqlite-db', description: 'Create sqlite database file')]
 class CreateSqliteDbCommand extends Command

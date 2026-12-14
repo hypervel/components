@@ -14,6 +14,13 @@ use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\Testbench\TestCase;
 use WeakReference;
 
+use function json_decode;
+use function json_encode;
+use function range;
+use function serialize;
+use function strtoupper;
+use function unserialize;
+
 class FactoryTest extends TestCase
 {
     /**

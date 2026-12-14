@@ -13,6 +13,8 @@ use Hypervel\Scout\Jobs\MakeSearchable;
 use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function is_callable;
+
 /**
  * Scout utility class for lifecycle customization and engine access.
  *

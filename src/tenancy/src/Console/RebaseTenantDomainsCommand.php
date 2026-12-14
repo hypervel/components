@@ -8,6 +8,8 @@ use Hypervel\Console\Command;
 use Hypervel\Tenancy\TenantDomainManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_string;
+
 #[AsCommand(name: 'tenants:domains:rebase')]
 class RebaseTenantDomainsCommand extends Command
 {

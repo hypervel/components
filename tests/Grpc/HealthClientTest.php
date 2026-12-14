@@ -26,6 +26,9 @@ use Hypervel\Tests\Grpc\Fixtures\ClientCallClient;
 use Hypervel\Tests\Grpc\Fixtures\ClientCallClientFactory;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function iterator_to_array;
+
 class HealthClientTest extends TestCase
 {
     private ?HealthClient $client = null;

@@ -28,6 +28,8 @@ use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
+use function random_bytes;
+
 class PasskeysGuardTest extends TestCase
 {
     public function testPasskeysGuardFollowsCurrentDefaultGuardSelectedByShouldUse(): void

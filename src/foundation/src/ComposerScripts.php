@@ -15,6 +15,10 @@ use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use RuntimeException;
 use Throwable;
 
+use function clearstatcache;
+use function getcwd;
+use function is_file;
+
 class ComposerScripts
 {
     /**

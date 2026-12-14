@@ -8,6 +8,12 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Connection;
 use PHPUnit\Framework\Constraint\Constraint;
 
+use function array_first;
+use function array_key_first;
+use function array_keys;
+use function json_encode;
+use function sprintf;
+
 class HasInDatabase extends Constraint
 {
     /**

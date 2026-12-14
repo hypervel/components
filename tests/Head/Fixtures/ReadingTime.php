@@ -8,6 +8,9 @@ use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 use Hypervel\Head\Tags\TagBuilder;
 
+use function is_int;
+use function is_null;
+
 /**
  * @phpstan-consistent-constructor
  */

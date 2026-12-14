@@ -17,6 +17,9 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_chunk;
+use function hash;
+
 class PruneExpiredTest extends TestCase
 {
     use RefreshDatabase;

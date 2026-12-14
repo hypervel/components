@@ -20,6 +20,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function str_ends_with;
 
 class BusDebounceLockTest extends TestCase
 {

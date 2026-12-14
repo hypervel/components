@@ -7,6 +7,13 @@ namespace Hypervel\Routing;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 
+use function array_merge;
+use function array_slice;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function preg_match;
+
 class RouteParameterBinder
 {
     /**
@@ -19,6 +26,8 @@ class RouteParameterBinder
 
     /**
      * Get the parameters for the route.
+     *
+     * @return array<string, mixed>
      */
     public function parameters(Request $request): array
     {
@@ -41,6 +50,7 @@ class RouteParameterBinder
      * Get route parameters from a compiled matcher result.
      *
      * @param array<string, mixed> $parameters
+     * @return array<string, mixed>
      */
     public function parametersFromCompiledMatch(array $parameters): array
     {
@@ -53,6 +63,8 @@ class RouteParameterBinder
 
     /**
      * Get the parameter matches for the path portion of the URI.
+     *
+     * @return array<string, string>
      */
     protected function bindPathParameters(Request $request): array
     {
@@ -65,6 +77,9 @@ class RouteParameterBinder
 
     /**
      * Extract the parameter list from the host part of the request.
+     *
+     * @param array<string, string> $parameters
+     * @return array<string, string>
      */
     protected function bindHostParameters(Request $request, array $parameters): array
     {
@@ -75,6 +90,9 @@ class RouteParameterBinder
 
     /**
      * Combine a set of parameter matches with the route's keys.
+     *
+     * @param array<array-key, mixed> $matches
+     * @return array<string, string>
      */
     protected function matchToKeys(array $matches): array
     {
@@ -99,6 +117,9 @@ class RouteParameterBinder
 
     /**
      * Replace null parameters with their defaults.
+     *
+     * @param array<string, mixed> $parameters
+     * @return array<string, mixed>
      */
     protected function replaceDefaults(array $parameters): array
     {
@@ -107,9 +128,7 @@ class RouteParameterBinder
         }
 
         foreach ($this->route->defaults as $key => $value) {
-            if (! isset($parameters[$key])) {
-                $parameters[$key] = $value;
-            }
+            $parameters[$key] ??= $value;
         }
 
         return $parameters;

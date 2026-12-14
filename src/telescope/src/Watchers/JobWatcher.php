@@ -27,6 +27,14 @@ use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use RuntimeException;
 
+use function array_merge;
+use function get_class;
+use function in_array;
+use function is_array;
+use function is_null;
+use function preg_match;
+use function unserialize;
+
 class JobWatcher extends Watcher
 {
     /**

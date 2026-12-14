@@ -11,18 +11,26 @@ use Hypervel\Database\Eloquent\Model;
 use JsonSerializable;
 use Traversable;
 
+use function in_array;
+use function is_array;
+use function is_null;
+use function iterator_to_array;
+use function json_last_error_msg;
+
 class AsArrayObject implements Castable
 {
     /**
      * Get the caster class to use when casting from / to this cast target.
      *
-     * @return CastsAttributes<ArrayObject<array-key, mixed>, iterable>
+     * @return CastsAttributes<ArrayObject<array-key, mixed>, iterable<array-key, mixed>>
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
             /**
              * Create a new array object cast instance.
+             *
+             * @param list<string> $arguments
              */
             public function __construct(protected array $arguments)
             {
@@ -30,6 +38,8 @@ class AsArrayObject implements Castable
 
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|ArrayObject<array-key, mixed>
              */
             public function get(Model $model, string $key, mixed $value, array $attributes): ?ArrayObject
             {
@@ -44,6 +54,8 @@ class AsArrayObject implements Castable
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return array<string, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
@@ -73,6 +85,9 @@ class AsArrayObject implements Castable
 
             /**
              * Serialize the attribute for an array or JSON response.
+             *
+             * @param array<string, mixed> $attributes
+             * @return array<array-key, mixed>
              */
             public function serialize(Model $model, string $key, mixed $value, array $attributes): array
             {

@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Routing\Controller;
 use PHPUnit\Framework\Assert;
 
+use function get_class;
+
 class ExampleController extends Controller
 {
     public function __construct()
@@ -16,7 +18,7 @@ class ExampleController extends Controller
             $route = app('router')->getCurrentRoute();
 
             Assert::assertSame('index', $route->getActionMethod());
-            Assert::assertSame(ExampleController::class, \get_class($route->getController()));
+            Assert::assertSame(ExampleController::class, get_class($route->getController()));
 
             return $next($request);
         });

@@ -19,6 +19,15 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
+use function array_column;
+use function array_fill_keys;
+use function array_map;
+use function count;
+use function hrtime;
+use function is_int;
+use function json_decode;
+use function min;
+
 class OutboxRelay
 {
     use PublishesOutboxMessagesSequentially;

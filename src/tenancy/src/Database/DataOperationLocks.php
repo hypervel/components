@@ -14,6 +14,12 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function pack;
+use function strlen;
+
 class DataOperationLocks
 {
     /**
@@ -55,7 +61,7 @@ class DataOperationLocks
 
         $store = $cache->store($this->storeName)->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw MisconfigurationException::because(
                 "data_operations.lock_store [{$this->storeName}] does not provide locks.",
             );

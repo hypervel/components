@@ -20,6 +20,16 @@ use Hypervel\SdkGenerator\OpenApi\Model\SdkModel;
 use Psr\Http\Message\StreamInterface;
 use SimpleXMLElement;
 
+use function array_diff;
+use function array_intersect;
+use function array_pop;
+use function array_push;
+use function array_values;
+use function explode;
+use function implode;
+use function in_array;
+use function ksort;
+
 class PhpTypeResolver
 {
     /** @var array<string, SchemaNode> */

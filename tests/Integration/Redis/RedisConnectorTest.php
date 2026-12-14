@@ -15,6 +15,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
 use ReflectionClass;
 
+use function array_replace;
+use function is_string;
+use function str_contains;
+
 /**
  * Tests that Redis connection configuration is correctly applied to the
  * underlying phpredis client. Ported from Laravel's RedisConnectorTest

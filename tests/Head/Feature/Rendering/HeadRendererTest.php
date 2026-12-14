@@ -16,6 +16,11 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Tests\Head\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+use function array_keys;
+use function implode;
+use function str_contains;
+
 class HeadRendererTest extends TestCase
 {
     public function testRendersResolvedHeadTagsInBuilderOrder(): void

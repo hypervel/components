@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Exceptions;
 
+use function sprintf;
+
 class DuplicatePipeNameException extends SaloonException
 {
     /**

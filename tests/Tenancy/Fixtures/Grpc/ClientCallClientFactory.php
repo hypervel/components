@@ -8,6 +8,8 @@ use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Engine\Http\V2\ClientInterface;
 use LogicException;
 
+use function compact;
+
 class ClientCallClientFactory implements ClientFactoryInterface
 {
     /** @var list<array{host: string, port: int, ssl: bool, settings: array<string, mixed>}> */

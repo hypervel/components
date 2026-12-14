@@ -12,6 +12,14 @@ use Mockery;
 use Mockery\Expectation;
 use Mockery\MockInterface;
 
+use function array_diff;
+use function array_filter;
+use function func_get_args;
+use function implode;
+use function is_array;
+use function is_string;
+use function is_subclass_of;
+
 trait MocksApplicationServices
 {
     /**

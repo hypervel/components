@@ -12,6 +12,16 @@ use PHPStan\Reflection\MethodReflection;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeUtils;
 
+use function array_diff_key;
+use function array_filter;
+use function array_replace;
+use function count;
+use function ctype_lower;
+use function strlen;
+use function strncasecmp;
+use function strtolower;
+use function substr;
+
 /**
  * Resolve model methods exposed as named Eloquent scopes.
  */

@@ -19,6 +19,19 @@ use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpNamespace;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
+use function array_any;
+use function array_diff;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function intdiv;
+use function str_ends_with;
+use function str_replace;
+
 class ResponseRenderer
 {
     /** @var array<string, true> */

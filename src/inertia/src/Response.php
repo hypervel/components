@@ -20,6 +20,10 @@ use Hypervel\Support\Traits\Macroable;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use UnitEnum;
 
+use function array_merge;
+use function is_array;
+use function str_contains;
+
 class Response implements Responsable
 {
     use Macroable;

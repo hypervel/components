@@ -11,6 +11,8 @@ use Hypervel\Pennant\Feature;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Pdo\Mysql;
 
+use function in_array;
+
 abstract class MySqlFamilyDatabaseDriverTestCase extends DatabaseDriverTestCase
 {
     #[DefineEnvironment('countingFoundRowsInTheConnectionOptions')]

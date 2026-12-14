@@ -16,6 +16,8 @@ use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Support\ModelPersistence;
 
+use function is_string;
+
 class TenantSettings
 {
     /**

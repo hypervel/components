@@ -29,6 +29,14 @@ use Hypervel\Support\Facades\Route as Router;
 use Hypervel\Support\Traits\Macroable;
 use LogicException;
 
+use function array_key_exists;
+use function array_merge;
+use function class_exists;
+use function end;
+use function in_array;
+use function is_string;
+use function trim;
+
 class Registrar
 {
     use Macroable;

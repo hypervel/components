@@ -8,6 +8,8 @@ use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 use ValueError;
 
+use function array_column;
+
 class StatusCodeTest extends TestCase
 {
     public function testDefinesEveryCanonicalStatusCode(): void

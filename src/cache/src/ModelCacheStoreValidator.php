@@ -10,6 +10,14 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Redis\RedisConfig;
 use Redis;
 
+use function constant;
+use function defined;
+use function filter_var;
+use function ini_get;
+use function is_string;
+use function sprintf;
+use function strtolower;
+
 class ModelCacheStoreValidator
 {
     /**

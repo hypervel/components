@@ -11,15 +11,27 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_merge;
+use function array_replace;
+use function array_replace_recursive;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+
 class FileLoader implements Loader
 {
     /**
      * The default paths for the loader.
+     *
+     * @var array<int, string>
      */
     protected array $paths = [];
 
     /**
      * All of the registered paths to JSON translation files.
+     *
+     * @var list<string>
      */
     protected array $jsonPaths = [];
 
@@ -32,6 +44,8 @@ class FileLoader implements Loader
 
     /**
      * Create a new file loader instance.
+     *
+     * @param array<int, string>|string $path
      */
     public function __construct(
         protected Filesystem $files,
@@ -70,6 +84,8 @@ class FileLoader implements Loader
 
     /**
      * Load a namespaced translation group.
+     *
+     * @return array<array-key, mixed>
      */
     protected function loadNamespaced(string $locale, string $group, string $namespace): array
     {
@@ -84,6 +100,9 @@ class FileLoader implements Loader
 
     /**
      * Load a local namespaced translation group for overrides.
+     *
+     * @param array<array-key, mixed> $lines
+     * @return array<array-key, mixed>
      */
     protected function loadNamespaceOverrides(array $lines, string $locale, string $group, string $namespace): array
     {
@@ -100,6 +119,9 @@ class FileLoader implements Loader
 
     /**
      * Load a locale from a given path.
+     *
+     * @param array<int, string> $paths
+     * @return array<array-key, mixed>
      */
     protected function loadPaths(array $paths, string $locale, string $group): array
     {
@@ -117,6 +139,7 @@ class FileLoader implements Loader
     /**
      * Load a locale from the given JSON file path.
      *
+     * @return array<array-key, mixed>
      * @throws RuntimeException
      */
     protected function loadJsonPaths(string $locale): array
@@ -160,8 +183,6 @@ class FileLoader implements Loader
 
     /**
      * Get an array of all the registered namespaces.
-     *
-     * @return array<string, string>
      */
     public function namespaces(): array
     {
@@ -194,6 +215,8 @@ class FileLoader implements Loader
 
     /**
      * Get an array of all the registered paths to translation files.
+     *
+     * @return array<int, string>
      */
     public function paths(): array
     {
@@ -202,6 +225,8 @@ class FileLoader implements Loader
 
     /**
      * Get an array of all the registered paths to JSON translation files.
+     *
+     * @return list<string>
      */
     public function jsonPaths(): array
     {

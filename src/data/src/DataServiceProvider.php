@@ -16,6 +16,8 @@ use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 use Symfony\Component\VarDumper\Cloner\AbstractCloner;
 
+use function dirname;
+
 class DataServiceProvider extends ServiceProvider
 {
     /**

@@ -13,6 +13,10 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function base64_encode;
+use function json_encode;
+use function random_bytes;
+
 class FlashDataTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

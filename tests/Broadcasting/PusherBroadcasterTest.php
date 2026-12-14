@@ -23,6 +23,9 @@ use JMac\Testing\Matching\Argument;
 use Pusher\Pusher;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_map;
+use function json_encode;
+
 class PusherBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

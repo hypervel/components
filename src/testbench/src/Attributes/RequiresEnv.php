@@ -10,6 +10,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 use Hypervel\Testbench\Foundation\Env;
 
+use function call_user_func;
+
 /**
  * Skips the test if the required environment variable is missing.
  */
@@ -27,15 +29,13 @@ final class RequiresEnv implements Actionable
 
     /**
      * Handle the attribute.
-     *
-     * @param Closure(string, array<int, mixed>):void $action
      */
     public function handle(ApplicationContract $app, Closure $action): mixed
     {
         $message = $this->message ?? "Missing required environment variable `{$this->key}`";
 
         if (Env::has($this->key) === false) {
-            \call_user_func($action, 'markTestSkipped', [$message]);
+            call_user_func($action, 'markTestSkipped', [$message]);
         }
 
         return null;

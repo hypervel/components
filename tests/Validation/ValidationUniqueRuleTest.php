@@ -14,6 +14,8 @@ use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\Validator;
 use UnitEnum;
 
+use function str_getcsv;
+
 class ValidationUniqueRuleTest extends TestCase
 {
     use RefreshDatabase;
@@ -310,14 +312,10 @@ class NoTableName extends Model
 
 class ClassWithNonEmptyConstructor
 {
-    private $bar;
-
-    private $baz;
-
-    public function __construct($bar, $baz)
-    {
-        $this->bar = $bar;
-        $this->baz = $baz;
+    public function __construct(
+        private $bar,
+        private $baz,
+    ) {
     }
 }
 

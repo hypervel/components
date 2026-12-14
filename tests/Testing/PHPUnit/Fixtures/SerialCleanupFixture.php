@@ -11,6 +11,9 @@ use Hypervel\Telescope\Telescope;
 use Hypervel\Testing\ParallelRunner;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Depends;
+use Sentry\SentrySdk;
+
+use function class_exists;
 
 class SerialCleanupFixture extends TestCase
 {
@@ -24,6 +27,7 @@ class SerialCleanupFixture extends TestCase
         $this->assertFalse(class_exists(Telescope::class, false));
         $this->assertFalse(class_exists(PdoConnection::class, false));
         $this->assertFalse(class_exists(ParallelRunner::class, false));
+        $this->assertFalse(class_exists(SentrySdk::class, false));
     }
 
     #[Depends('testRegisterStateWithoutLoadingTheWrappers')]
@@ -34,5 +38,6 @@ class SerialCleanupFixture extends TestCase
         $this->assertFalse(class_exists(Telescope::class, false));
         $this->assertFalse(class_exists(PdoConnection::class, false));
         $this->assertFalse(class_exists(ParallelRunner::class, false));
+        $this->assertFalse(class_exists(SentrySdk::class, false));
     }
 }

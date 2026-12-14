@@ -27,6 +27,15 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function str_repeat;
+use function time;
+
 class PushedAuthorizationRequestTest extends PassportTestCase
 {
     use WithHypervelMigrations;

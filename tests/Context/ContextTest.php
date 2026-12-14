@@ -19,7 +19,9 @@ use RuntimeException;
 use stdClass;
 use Swoole\Event;
 
+use function array_key_exists;
 use function Hypervel\Coroutine\run;
+use function uniqid;
 
 class ContextTest extends TestCase
 {

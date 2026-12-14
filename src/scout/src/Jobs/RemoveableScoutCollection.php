@@ -9,6 +9,8 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Searchable;
 
+use function in_array;
+
 /**
  * Collection wrapper that uses Scout keys for queue serialization.
  *

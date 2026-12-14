@@ -32,6 +32,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function dirname;
+use function json_decode;
+use function str_starts_with;
+use function unserialize;
+
 #[RequiresDatabase('sqlite')]
 #[WithConfig('queue.default', 'database')]
 #[WithConfig('queue.connections.database.connection', 'delivery')]

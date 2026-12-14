@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Http;
 
 use Hypervel\Http\Exceptions\HttpResponseException;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\HeaderBag;
 use Throwable;
+
+use function func_get_args;
+use function function_exists;
+use function is_string;
 
 trait ResponseTrait
 {
@@ -57,6 +62,7 @@ trait ResponseTrait
     /**
      * Set a header on the Response.
      *
+     * @param array<int, null|string>|string $values
      * @return $this
      */
     public function header(string $key, array|string $values, bool $replace = true): static
@@ -69,6 +75,7 @@ trait ResponseTrait
     /**
      * Add an array of headers to the response.
      *
+     * @param array<array-key, null|array<int, null|string>|string>|HeaderBag $headers
      * @return $this
      */
     public function withHeaders(HeaderBag|array $headers): static
@@ -78,7 +85,7 @@ trait ResponseTrait
         }
 
         foreach ($headers as $key => $value) {
-            $this->headers->set($key, $value);
+            $this->headers->set((string) $key, $value);
         }
 
         return $this;
@@ -87,6 +94,7 @@ trait ResponseTrait
     /**
      * Remove a header(s) from the response.
      *
+     * @param array<int, string>|string $key
      * @return $this
      */
     public function withoutHeader(array|string $key): static
@@ -127,6 +135,7 @@ trait ResponseTrait
     /**
      * Add multiple cookies to the response.
      *
+     * @param array<int, Cookie> $cookies
      * @return $this
      */
     public function withCookies(array $cookies): static
@@ -157,6 +166,7 @@ trait ResponseTrait
     /**
      * Expire multiple cookies when sending the response.
      *
+     * @param array<int, Cookie|string> $cookies
      * @return $this
      */
     public function withoutCookies(array $cookies, ?string $path = null, ?string $domain = null): static

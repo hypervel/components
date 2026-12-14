@@ -12,6 +12,15 @@ use Hypervel\Mcp\Server;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Cache;
 
+use function hash;
+use function implode;
+use function in_array;
+use function intdiv;
+use function is_array;
+use function ksort;
+use function min;
+use function serialize;
+
 class ResponseCache
 {
     public const int MAX_TTL_MS = 86_400_000;

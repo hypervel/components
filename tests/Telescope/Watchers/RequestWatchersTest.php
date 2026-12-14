@@ -26,6 +26,11 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function parse_str;
+use function parse_url;
+use function str_repeat;
+use function str_replace;
+
 #[WithConfig('telescope.watchers', [
     RequestWatcher::class => true,
 ])]

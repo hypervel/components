@@ -15,6 +15,14 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\NormalizedDomain;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 
+use function array_key_exists;
+use function bin2hex;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function preg_match;
+use function random_bytes;
+
 class TenantDomainTransformer implements TenantTableTransformer
 {
     /**
@@ -84,9 +92,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant-domain row for export.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function export(array $row): array
     {
@@ -113,9 +118,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant-domain row for import.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function import(array $row): array
     {
@@ -128,9 +130,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Return destination-owned fields excluded from domain equality.
-     *
-     * @param array<string, mixed> $row
-     * @return list<string>
      */
     public function destinationOwnedFields(array $row): array
     {
@@ -163,9 +162,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Ensure rebuilt destination-owned domain state is valid.
-     *
-     * @param array<string, mixed> $archiveRow
-     * @param array<string, mixed> $destinationRow
      */
     public function ensureDestinationStateIsValid(
         array $archiveRow,

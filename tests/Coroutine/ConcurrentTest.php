@@ -21,6 +21,8 @@ use RuntimeException;
 use Swoole\Coroutine;
 use Swoole\Coroutine\CanceledException;
 
+use function is_int;
+
 class ConcurrentTest extends TestCase
 {
     use VerifiesDoubles;

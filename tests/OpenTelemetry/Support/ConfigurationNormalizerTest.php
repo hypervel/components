@@ -17,6 +17,11 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function putenv;
+
 class ConfigurationNormalizerTest extends TestCase
 {
     public function testFillsReplaceableSignalAndExporterRecordDefaults(): void

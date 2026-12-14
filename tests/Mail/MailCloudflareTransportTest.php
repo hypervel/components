@@ -17,6 +17,9 @@ use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
+use function json_decode;
+use function json_encode;
+
 class MailCloudflareTransportTest extends TestCase
 {
     use VerifiesDoubles;

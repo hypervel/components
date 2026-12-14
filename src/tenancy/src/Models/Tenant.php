@@ -30,6 +30,21 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\Testing\Factories\TenantFactory;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function gmp_init;
+use function gmp_strval;
+use function in_array;
+use function preg_match;
+use function sprintf;
+use function str_pad;
+use function str_replace;
+use function strlen;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
  * @property string $id
  * @property string $name
@@ -282,6 +297,11 @@ class Tenant extends Model implements TenantContract
 
     /**
      * Run a callback with this tenant established.
+     *
+     * @template TResult
+     *
+     * @param Closure(): TResult $callback
+     * @return TResult
      */
     public function execute(Closure $callback): mixed
     {

@@ -14,6 +14,19 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function abs;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function ksort;
+use function ltrim;
+use function md5;
+use function rtrim;
+use function time;
+
 abstract class Controller
 {
     /**
@@ -61,6 +74,8 @@ abstract class Controller
     /**
      * Verify the Pusher authentication signature.
      *
+     * @param array<array-key, mixed> $query
+     *
      * @throws HttpException
      */
     protected function verifySignature(Request $request, Application $application, string $body, array $query): void
@@ -99,6 +114,8 @@ abstract class Controller
 
     /**
      * Format the given parameters into the correct format for signature verification.
+     *
+     * @param array<array-key, mixed> $params
      */
     protected static function formatQueryParametersForVerification(array $params): string
     {
@@ -113,6 +130,8 @@ abstract class Controller
 
     /**
      * Verify that the request signature has not expired.
+     *
+     * @param array<array-key, mixed> $query
      *
      * @throws HttpException
      */

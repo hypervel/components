@@ -21,6 +21,26 @@ use IteratorAggregate;
 use JsonSerializable;
 use Stringable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function implode;
+use function is_bool;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function str_replace;
+use function str_starts_with;
+use function trim;
+
+/**
+ * @implements Arrayable<array<string, mixed>>
+ * @implements ArrayAccess<string, mixed>
+ * @implements IteratorAggregate<string, mixed>
+ */
 class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializable, Htmlable, Stringable
 {
     use Conditionable;
@@ -29,11 +49,15 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * The raw array of attributes.
+     *
+     * @var array<string, mixed>
      */
     protected array $attributes = [];
 
     /**
      * Create a new component attribute bag instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function __construct(array $attributes = [])
     {
@@ -194,6 +218,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Merge additional attributes / values into the attribute bag.
+     *
+     * @param array<string, mixed> $attributeDefaults
      */
     public function merge(array $attributeDefaults = [], bool $escape = true): static
     {
@@ -275,6 +301,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Resolve an appendable attribute value default value.
+     *
+     * @param array<string, mixed> $attributeDefaults
      */
     protected function resolveAppendableAttributeDefault(array $attributeDefaults, string $key, bool $escape): mixed
     {
@@ -303,6 +331,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Get all of the raw attributes.
+     *
+     * @return array<string, mixed>
      */
     public function getAttributes(): array
     {
@@ -311,6 +341,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Set the underlying attributes.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function setAttributes(array $attributes): void
     {
@@ -328,6 +360,9 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Extract "prop" names from given keys.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return list<string>
      */
     public static function extractPropNames(array $keys): array
     {
@@ -353,6 +388,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Merge additional attributes / values into the attribute bag.
+     *
+     * @param array<string, mixed> $attributeDefaults
      */
     public function __invoke(array $attributeDefaults = []): HtmlString
     {
@@ -393,6 +430,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
 
     /**
      * Get an iterator for the items.
+     *
+     * @return ArrayIterator<string, mixed>
      */
     public function getIterator(): ArrayIterator
     {

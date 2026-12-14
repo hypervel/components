@@ -19,6 +19,8 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function get_object_vars;
+
 class OutboxWrapperTest extends TestCase
 {
     #[DataProvider('producerTypes')]

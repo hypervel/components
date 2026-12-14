@@ -15,6 +15,15 @@ use Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function array_map;
+use function hash_equals;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 /**
  * @phpstan-require-extends Model
  * @phpstan-require-implements Authenticatable
@@ -60,8 +69,6 @@ trait TwoFactorAuthenticatable
 
     /**
      * Get the user's two factor authentication recovery codes.
-     *
-     * @return array<int, string>
      */
     public function recoveryCodes(): array
     {

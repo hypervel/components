@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth;
 
+use Closure;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Database\ConnectionResolverInterface;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function is_int;
+use function is_null;
 
 trait CreatesUserProviders
 {
     /**
      * The registered custom provider creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customProviderCreators = [];
 
@@ -73,6 +79,8 @@ trait CreatesUserProviders
 
     /**
      * Get the user provider configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getProviderConfiguration(?string $provider): ?array
     {
@@ -85,6 +93,8 @@ trait CreatesUserProviders
 
     /**
      * Create an instance of the database user provider.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDatabaseProvider(array $config): DatabaseUserProvider
     {
@@ -101,6 +111,8 @@ trait CreatesUserProviders
 
     /**
      * Create an instance of the Eloquent user provider.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createEloquentProvider(array $config): EloquentUserProvider
     {

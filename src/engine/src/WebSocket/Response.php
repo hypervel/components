@@ -13,6 +13,7 @@ use Swoole\WebSocket\Frame as SwooleFrame;
 use Swoole\WebSocket\Server;
 
 use function Hypervel\Engine\swoole_get_flags_from_frame;
+use function is_int;
 
 class Response implements ResponseInterface
 {

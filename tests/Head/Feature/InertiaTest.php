@@ -25,6 +25,10 @@ use Hypervel\Tests\Head\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function implode;
+use function is_array;
+use function substr_count;
+
 // REMOVED: LivewireTest's navigation case and livewire-layout fixture; Hypervel supports Blade and Inertia.
 
 class InertiaTest extends TestCase

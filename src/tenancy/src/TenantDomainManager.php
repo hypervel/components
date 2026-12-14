@@ -29,6 +29,16 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Support\ModelPersistence;
 use Throwable;
 
+use function count;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function str_contains;
+use function str_ends_with;
+use function strlen;
+use function strtolower;
+use function substr;
+
 class TenantDomainManager
 {
     private const int REBASE_CHUNK_SIZE = 100;

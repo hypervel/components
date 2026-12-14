@@ -9,6 +9,12 @@ use Firebase\JWT\SignatureInvalidException;
 use SensitiveParameter;
 use stdClass;
 
+use function count;
+use function explode;
+use function json_decode;
+use function strlen;
+use function strspn;
+
 /**
  * @internal allow client clock skew without changing other Firebase JWT consumers
  */

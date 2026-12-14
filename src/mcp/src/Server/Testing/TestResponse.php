@@ -23,7 +23,18 @@ use PHPUnit\Framework\Assert;
 use RuntimeException;
 use stdClass;
 
+use function array_filter;
+use function array_key_exists;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_iterable;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function str_contains;
+use function ucfirst;
 
 class TestResponse
 {
@@ -708,10 +719,10 @@ class TestResponse
     {
         return (match (true) {
             $this->primitive instanceof Tool => collect($this->response->toArray()['result']['content'] ?? [])
-                ->map(fn (array $message): string => $message['text'] ?? $message['data'] ?? ''),
+                ->map(fn (array $message): string => $message['text'] ?? $message['data'] ?? $message['resource']['text'] ?? $message['resource']['blob'] ?? ''),
             $this->primitive instanceof Prompt => collect($this->response->toArray()['result']['messages'] ?? [])
                 ->map(fn (array $message): array => $message['content'])
-                ->map(fn (array $content): string => $content['text'] ?? $content['data'] ?? ''),
+                ->map(fn (array $content): string => $content['text'] ?? $content['data'] ?? $content['resource']['text'] ?? $content['resource']['blob'] ?? ''),
             $this->primitive instanceof Resource => collect($this->response->toArray()['result']['contents'] ?? [])
                 ->map(fn (array $item): string => $item['text'] ?? $item['blob'] ?? ''),
             default => throw new RuntimeException('This primitive type is not supported.'),

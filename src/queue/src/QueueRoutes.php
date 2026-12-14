@@ -9,7 +9,14 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function class_implements;
+use function class_parents;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
 
 class QueueRoutes
 {
@@ -118,7 +125,7 @@ class QueueRoutes
         }
 
         $classes = array_merge(
-            [get_class($queueable)],
+            [$queueable::class],
             class_parents($queueable) ?: [],
             class_implements($queueable) ?: [],
             class_uses_recursive($queueable)
@@ -162,7 +169,7 @@ class QueueRoutes
      * Forwards persist on the singleton registry for the worker lifetime
      * and affect every subsequent dispatch and queue operation.
      *
-     * @param array<array-key, string|UnitEnum>|string|UnitEnum $queue
+     * @param array<array-key, null|string|UnitEnum>|string|UnitEnum $queue
      */
     #[BootOnly(whenShared: true)]
     public function forward(UnitEnum|array|string $queue, UnitEnum|string|null $to = null, UnitEnum|string|null $connection = null): void

@@ -47,6 +47,13 @@ use JsonException;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
+use function array_keys;
+use function base64_encode;
+use function json_encode;
+use function random_bytes;
+use function str_repeat;
+
 class DataCollectionEloquentCastTest extends TestCase
 {
     use RefreshDatabase;

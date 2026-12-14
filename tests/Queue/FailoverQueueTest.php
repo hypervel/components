@@ -15,7 +15,6 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock as LockContract;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Queue\Job;
@@ -46,8 +45,12 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\enum_value;
+use function is_object;
+use function usleep;
 
 class FailoverQueueTest extends TestCase
 {
@@ -519,7 +522,7 @@ class FailoverQueueTest extends TestCase
             true,
         );
         $transactions = new DatabaseTransactionsManager;
-        $cache = Double::for(CacheContract::class, LockProvider::class)->strict();
+        $cache = Double::for(CacheContract::class)->strict();
         $lock = Double::for(LockContract::class)->strict();
         $container = new Container;
         $container->instance('db.transactions', $transactions);
@@ -796,7 +799,17 @@ class FailoverQueueFakeDispatcher implements DispatcherContract
             $this->failedOverEvents[] = $event;
         }
 
-        return $event;
+        return null;
+    }
+
+    public function getListeners(string $eventName): array
+    {
+        return [];
+    }
+
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $callback();
     }
 
     public function push(string $event, mixed $payload = []): void

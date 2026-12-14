@@ -67,9 +67,9 @@ Hypervel actively monitors Laravel changes and ports compatible additions when t
 <a name="hypervels-direction"></a>
 ## Hypervel's Direction
 
-When a different design is better suited to long-running workers, coroutines, or Hypervel's performance requirements, Hypervel uses it. The dedicated [rate limiter](/docs/{{version}}/rate-limiting), [dual-mode Redis cache tags](/docs/{{version}}/cache#redis-tag-modes), [layered cache stores](/docs/{{version}}/cache#building-cache-stacks), and [Redis session system with user-session management](/docs/{{version}}/session#managing-user-sessions) are examples of features developed for Hypervel. The framework will continue tracking and porting Laravel features where they fit while also developing its own features and integrations.
+When a different design is better suited to long-running workers, coroutines, or Hypervel's performance requirements, Hypervel uses it. The dedicated [rate limiter](/docs/{{version}}/rate-limiting), [dual-mode Redis cache tags](/docs/{{version}}/cache#redis-tag-modes), [layered cache stores](/docs/{{version}}/cache#building-cache-stacks), [Redis session system with user-session management](/docs/{{version}}/session#managing-user-sessions), and [ClickHouse integration](/docs/{{version}}/clickhouse) are examples of features developed for Hypervel. The framework will continue tracking and porting Laravel features where they fit while also developing its own features and integrations.
 
-First-party ClickHouse support and built-in integration with [SonicStack](https://sonicstack.io) are also planned. SonicStack is Hypervel's fully managed deployment platform, built specifically for running and maintaining Hypervel applications. It is also how we plan to fund ongoing framework development.
+Built-in integration with [SonicStack](https://sonicstack.io) is also planned. SonicStack is Hypervel's fully managed deployment platform, built specifically for running and maintaining Hypervel applications. It is also how we plan to fund ongoing framework development.
 
 <a name="next-steps"></a>
 ## Next Steps

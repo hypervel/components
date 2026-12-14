@@ -12,6 +12,8 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+
 class DatabaseEloquentHasOneThroughIntegrationTest extends TestCase
 {
     protected function setUp(): void

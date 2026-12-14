@@ -9,6 +9,8 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Http\Client\PendingRequest;
 use InvalidArgumentException;
 
+use function rtrim;
+
 trait CreatesOpenResponsesClient
 {
     use CreatesClient;

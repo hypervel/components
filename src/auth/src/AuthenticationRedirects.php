@@ -10,6 +10,8 @@ use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Route;
 
+use function is_string;
+
 class AuthenticationRedirects
 {
     /** @var null|Closure(Request): ?string */

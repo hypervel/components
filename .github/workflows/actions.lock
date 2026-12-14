@@ -7,13 +7,15 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/delete-package-versions@v5.0.0'
         - 'docker/login-action@v4.8.0'
+    '.github/workflows/clickhouse.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/databases-nightly.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/databases.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/doctum.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'voidzero-dev/setup-vp@v1.22.0'
     '.github/workflows/engine.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/framework.yml':
@@ -52,6 +54,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
         - 'actions/setup-node@v7.1.0'
+    '.github/workflows/swoole-nightly.yml': []
     '.github/workflows/sync-grpc-health-protocol.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'

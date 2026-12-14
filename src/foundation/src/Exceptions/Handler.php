@@ -68,6 +68,22 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use WeakMap;
 
+use function array_all;
+use function array_any;
+use function array_filter;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function substr;
+
 class Handler implements ExceptionHandlerContract
 {
     use ReflectsClosures;
@@ -90,7 +106,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * A list of the exception types that are not reported.
      *
-     * @var array<int, class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $dontReport = [];
 
@@ -103,6 +119,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * The callbacks that should be used to build exception context data.
+     *
+     * @var array<int, Closure(Throwable, array<array-key, mixed>): array<array-key, mixed>>
      */
     protected array $contextCallbacks = [];
 
@@ -116,7 +134,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * A list of the exception types that should stop job retries.
      *
-     * @var array<int, class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $dontRetry = [];
 
@@ -172,14 +190,14 @@ class Handler implements ExceptionHandlerContract
     /**
      * A map of exceptions with their corresponding custom log levels.
      *
-     * @var array<class-string<Throwable>, LogLevel::*>
+     * @var array<class-string, LogLevel::*>
      */
     protected array $levels = [];
 
     /**
      * A list of the internal exception types that should not be reported.
      *
-     * @var array<int, class-string<RequestExceptionInterface>|class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $internalDontReport = [
         AuthenticationException::class,
@@ -307,6 +325,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -342,6 +361,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -360,6 +380,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect every
      * subsequently failed job in the worker.
      *
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -458,6 +479,7 @@ class Handler implements ExceptionHandlerContract
      * The attributes persist on the shared handler and are omitted from every
      * subsequent validation redirect in the worker.
      *
+     * @param array<int, string>|string $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -476,7 +498,7 @@ class Handler implements ExceptionHandlerContract
      * The level persists on the shared handler and affects how later exceptions
      * of that type are logged in the worker.
      *
-     * @param class-string<Throwable> $type
+     * @param class-string $type
      * @param LogLevel::* $level
      * @return $this
      */
@@ -490,9 +512,6 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Report or log an exception.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
      *
      * @throws Throwable
      */
@@ -758,6 +777,7 @@ class Handler implements ExceptionHandlerContract
      * The exception lists persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -790,6 +810,7 @@ class Handler implements ExceptionHandlerContract
      * Create the context array for logging the given exception.
      *
      * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
      */
     protected function buildExceptionContext(Throwable $e, array $context = []): array
     {
@@ -803,8 +824,6 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Create the context for the given exception.
-     *
-     * @return array<array-key, mixed>
      */
     public function buildContextForException(Throwable $e): array
     {
@@ -813,6 +832,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the default exception context variables for logging.
+     *
+     * @return array<array-key, mixed>
      */
     protected function exceptionContext(Throwable $e): array
     {
@@ -831,6 +852,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the default context variables for logging.
+     *
+     * @return array<array-key, mixed>
      */
     protected function context(): array
     {
@@ -853,7 +876,7 @@ class Handler implements ExceptionHandlerContract
      * The closure persists on the shared handler and runs for every
      * subsequently logged exception in the worker.
      *
-     * @param Closure(Throwable, array): array $contextCallback
+     * @param Closure(Throwable, array<array-key, mixed>): array<array-key, mixed> $contextCallback
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -957,6 +980,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the callbacks that should be called after an HTTP error response is rendered.
+     *
+     * @return array<int, callable(SymfonyResponse, Throwable, Request): mixed>
      */
     protected function afterResponseCallbacks(): array
     {
@@ -1310,12 +1335,14 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Convert the given exception to an array.
+     *
+     * @return array<string, mixed>
      */
     protected function convertExceptionToArray(Throwable $e): array
     {
         return config()->boolean('app.debug') ? [
             'message' => $e->getMessage(),
-            'exception' => get_class($e),
+            'exception' => $e::class,
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'trace' => (new Collection($e->getTrace()))->map(fn ($trace) => Arr::except($trace, ['args']))->all(),

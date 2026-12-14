@@ -14,6 +14,10 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use LogicException;
 
+use function base64_encode;
+use function str_contains;
+use function substr_count;
+
 class TranscriptionTest extends TestCase
 {
     /**

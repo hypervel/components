@@ -11,6 +11,7 @@ use stdClass;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function usleep;
 
 class SupportFacadeNonCoroutineTest extends TestCase
 {

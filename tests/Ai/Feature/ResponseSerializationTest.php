@@ -26,6 +26,10 @@ use Hypervel\Tests\Ai\Fixtures\Responses\SubclassedStep;
 use Hypervel\Tests\Ai\Fixtures\Responses\SubclassedTextResponse;
 use Hypervel\Tests\TestCase;
 
+use function base64_encode;
+use function serialize;
+use function unserialize;
+
 class ResponseSerializationTest extends TestCase
 {
     public function testSerializationPreservesPrivatePropertiesDeclaredOnTextResponseSubclasses(): void

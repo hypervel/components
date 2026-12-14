@@ -13,6 +13,10 @@ use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\DB;
 use RuntimeException;
 
+use function json_encode;
+use function range;
+use function str_starts_with;
+
 class TransactionTest extends TestCase
 {
     use RefreshDatabase;

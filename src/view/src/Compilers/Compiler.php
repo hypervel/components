@@ -8,7 +8,11 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
-abstract class Compiler
+use function dirname;
+use function hash;
+use function rtrim;
+
+abstract class Compiler implements CompilerInterface
 {
     /**
      * Create a new compiler instance.

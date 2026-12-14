@@ -8,6 +8,9 @@ final readonly class ChannelBroadcastPipeMessage
 {
     /**
      * Create a new channel broadcast pipe message.
+     *
+     * @param array<int, string> $channels
+     * @param array<string, mixed> $payload
      */
     public function __construct(
         public string $appId,

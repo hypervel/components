@@ -17,6 +17,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
+use function realpath;
+
 #[WithConfig('app.debug', false)]
 #[WithConfig('filesystems.disks.local.serve', false)]
 class RouteServiceProviderHealthTest extends TestCase

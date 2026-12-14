@@ -17,6 +17,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 use ReflectionMethod;
 
+use function dirname;
+
 #[WithConfig('telescope.watchers', [
     GateWatcher::class => [
         'enabled' => true,

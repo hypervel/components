@@ -8,6 +8,13 @@ use Hypervel\Events\QueuedClosure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection as BaseCollection;
 
+use function array_key_exists;
+use function array_keys;
+use function defined;
+use function func_get_args;
+use function is_array;
+use function is_null;
+
 /**
  * @method static Builder<static> withTrashed(bool $withTrashed = true)
  * @method static Builder<static> onlyTrashed()
@@ -79,6 +86,8 @@ trait SoftDeletes
 
     /**
      * Destroy the models for the given IDs.
+     *
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
      */
     public static function forceDestroy(Collection|BaseCollection|array|int|string $ids): int
     {

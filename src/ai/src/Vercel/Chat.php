@@ -10,6 +10,10 @@ use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Streaming\Protocols\VercelDataProtocol;
 
+use function array_key_last;
+use function array_slice;
+use function is_string;
+
 class Chat implements AgentInput
 {
     /**

@@ -17,6 +17,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function array_map;
+use function array_sum;
+use function implode;
+use function is_array;
+use function range;
+
 class ExpressionFunctionsTest extends TestCase
 {
     /**

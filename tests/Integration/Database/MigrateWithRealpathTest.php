@@ -8,6 +8,8 @@ use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 
+use function realpath;
+
 class MigrateWithRealpathTest extends TestCase
 {
     use DatabaseMigrations;

@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Carbon\CarbonInterval;
 use Closure;
 use DateTimeInterface;
-use Exception;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\CommandFinished;
 use Hypervel\Console\Events\CommandStarting;
@@ -22,10 +21,12 @@ use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Events\Terminating;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use ReflectionClass;
 use SplFileInfo;
@@ -44,7 +45,20 @@ use Symfony\Component\Finder\Finder;
 use Throwable;
 use WeakMap;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function define;
+use function defined;
+use function file_exists;
+use function func_get_args;
 use function Hypervel\Support\throw_with_previous;
+use function in_array;
+use function is_dir;
+use function is_null;
+use function realpath;
+use function str_replace;
 
 class Kernel implements KernelContract
 {
@@ -59,16 +73,22 @@ class Kernel implements KernelContract
 
     /**
      * The Artisan commands provided by the application.
+     *
+     * @var array<int, string|SymfonyCommand>
      */
     protected array $commands = [];
 
     /**
      * The paths where Artisan commands should be automatically discovered.
+     *
+     * @var array<int, string>
      */
     protected array $commandPaths = [];
 
     /**
      * The paths where Artisan "routes" should be automatically discovered.
+     *
+     * @var array<int, string>
      */
     protected array $commandRoutePaths = [];
 
@@ -88,6 +108,8 @@ class Kernel implements KernelContract
 
     /**
      * The commands paths that have been "loaded".
+     *
+     * @var list<string>
      */
     protected array $loadedPaths = [];
 
@@ -100,6 +122,8 @@ class Kernel implements KernelContract
 
     /**
      * All of the registered command duration handlers.
+     *
+     * @var array<int, array{threshold: float|int, handler: callable}>
      */
     protected array $commandLifecycleDurationHandlers = [];
 
@@ -110,6 +134,8 @@ class Kernel implements KernelContract
 
     /**
      * The console application bootstrappers.
+     *
+     * @var array<int, class-string>
      */
     protected array $bootstrappers = [
         \Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables::class,
@@ -292,7 +318,11 @@ class Kernel implements KernelContract
 
     /**
      * Register a callback to be invoked when the command lifecycle duration exceeds a given amount of time.
+     *
+     * Duration handlers persist on the singleton Kernel for the worker lifetime
+     * and run on every subsequent command.
      */
+    #[BootOnly(whenShared: true)]
     public function whenCommandLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void
     {
         $threshold = $threshold instanceof DateTimeInterface
@@ -382,6 +412,8 @@ class Kernel implements KernelContract
 
     /**
      * Register all of the commands in the given directory.
+     *
+     * @param array<int, string>|string $paths
      */
     protected function load(array|string $paths): void
     {
@@ -399,12 +431,14 @@ class Kernel implements KernelContract
             array_unique(array_merge($this->loadedPaths, $paths))
         );
 
-        $namespace = $this->app->getNamespace();
+        $modules = $this->app->make(ModuleRegistry::class);
+        $namespace = null;
 
         $possibleCommands = new WeakMap;
 
-        $filterCommands = function (SplFileInfo $file) use ($namespace, $possibleCommands) {
-            $commandClassName = $this->commandClassFromFile($file, $namespace);
+        $filterCommands = function (SplFileInfo $file) use ($modules, &$namespace, $possibleCommands) {
+            $commandClassName = $modules->classFromFile($file->getRealPath())
+                ?? $this->commandClassFromFile($file, $namespace ??= $this->app->getNamespace());
 
             $possibleCommands[$file] = $commandClassName;
 
@@ -422,6 +456,8 @@ class Kernel implements KernelContract
 
     /**
      * Get the Finder instance for discovering command files.
+     *
+     * @param array<int, string> $paths
      */
     protected function findCommands(array $paths): Finder
     {
@@ -552,11 +588,23 @@ class Kernel implements KernelContract
      */
     protected function discoverCommands(): void
     {
-        foreach ($this->commandPaths as $path) {
+        $moduleCommandPaths = [];
+        $moduleRoutePaths = [];
+
+        // Like the application's own paths, module paths are only read once the application has booted.
+        if ($this->app->isBooted()) {
+            foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+                $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
+                $moduleRoutePaths[] = $module->path('routes/console.php');
+            }
+        }
+
+        // Load module commands before application commands so application overrides win.
+        foreach (array_unique([...$moduleCommandPaths, ...$this->commandPaths]) as $path) {
             $this->load($path);
         }
 
-        foreach ($this->commandRoutePaths as $path) {
+        foreach (array_unique([...$moduleRoutePaths, ...$this->commandRoutePaths]) as $path) {
             if (file_exists($path)) {
                 require $path;
             }
@@ -580,7 +628,7 @@ class Kernel implements KernelContract
      */
     protected function shouldDiscoverCommands(): bool
     {
-        return get_class($this) === __CLASS__;
+        return $this::class === __CLASS__;
     }
 
     /**
@@ -673,6 +721,8 @@ class Kernel implements KernelContract
 
     /**
      * Get the bootstrap classes for the application.
+     *
+     * @return array<int, class-string>
      */
     protected function bootstrappers(): array
     {
@@ -699,17 +749,5 @@ class Kernel implements KernelContract
         }
 
         $this->app->make(ExceptionHandler::class)->renderForConsole($output, $e);
-    }
-
-    /**
-     * Runs the current application.
-     *
-     * @return int 0 if everything went fine, or an error code
-     *
-     * @throws Exception When running fails. Bypass this when {@link setCatchExceptions()}.
-     */
-    public function run(?InputInterface $input = null, ?OutputInterface $output = null): int
-    {
-        return $this->getArtisan()->run($input, $output);
     }
 }

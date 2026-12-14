@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
 
+use function uniqid;
+
 class RedisProxyNonCoroutineIntegrationTest extends TestCase
 {
     use InteractsWithRedis;

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope;
 
+use function array_merge;
+use function array_unique;
+
 class EntryUpdate
 {
     /**

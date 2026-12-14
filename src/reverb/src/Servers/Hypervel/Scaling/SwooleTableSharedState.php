@@ -11,6 +11,18 @@ use RuntimeException;
 use Swoole\Table;
 use Throwable;
 
+use function array_map;
+use function hash;
+use function implode;
+use function max;
+use function microtime;
+use function random_int;
+use function restore_error_handler;
+use function set_error_handler;
+use function strlen;
+use function swoole_clear_error;
+use function swoole_last_error;
+
 class SwooleTableSharedState implements SharedState
 {
     protected const string SUBSCRIPTION_KEY_TYPE = 's';
@@ -366,6 +378,8 @@ class SwooleTableSharedState implements SharedState
 
     /**
      * Insert a row, returning false for a duplicate or null when the table is full.
+     *
+     * @param array<string, mixed> $values
      */
     protected function addRow(Table $table, string $key, array $values): ?bool
     {

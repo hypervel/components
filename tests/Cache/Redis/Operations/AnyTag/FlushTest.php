@@ -13,6 +13,8 @@ use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
+use function array_shift;
+
 /**
  * Tests for the Flush operation (union tags).
  */

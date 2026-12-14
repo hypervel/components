@@ -36,6 +36,10 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\ResourceServer;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function count;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+
 class TokenGuardTest extends PassportTestCase
 {
     use VerifiesDoubles;

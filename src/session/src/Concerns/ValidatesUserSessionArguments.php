@@ -7,6 +7,9 @@ namespace Hypervel\Session\Concerns;
 use Hypervel\Session\SessionId;
 use InvalidArgumentException;
 
+use function array_unique;
+use function array_values;
+
 trait ValidatesUserSessionArguments
 {
     /**

@@ -24,6 +24,9 @@ use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function serialize;
+use function unserialize;
+
 #[WithMigration]
 #[WithMigration('queue')]
 class JobDispatchingTest extends QueueTestCase

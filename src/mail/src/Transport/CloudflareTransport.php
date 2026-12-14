@@ -18,6 +18,14 @@ use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function in_array;
+use function is_int;
+use function sprintf;
+use function str_replace;
+
 class CloudflareTransport extends AbstractTransport
 {
     /**
@@ -75,6 +83,8 @@ class CloudflareTransport extends AbstractTransport
 
     /**
      * Get the Cloudflare payload for the given message.
+     *
+     * @return array<string, mixed>
      */
     protected function getPayload(SentMessage $message): array
     {
@@ -100,6 +110,8 @@ class CloudflareTransport extends AbstractTransport
 
     /**
      * Get the recipients without CC or BCC.
+     *
+     * @return array<int, Address>
      */
     protected function getRecipients(Email $email, Envelope $envelope): array
     {
@@ -110,6 +122,8 @@ class CloudflareTransport extends AbstractTransport
 
     /**
      * Get the custom headers for the email, excluding the standard ones.
+     *
+     * @return array<string, string>
      */
     protected function getCustomHeaders(Email $email): array
     {
@@ -130,6 +144,8 @@ class CloudflareTransport extends AbstractTransport
 
     /**
      * Get the attachments formatted for the Cloudflare API.
+     *
+     * @return list<array<string, mixed>>
      */
     protected function getAttachments(Email $email): array
     {
@@ -159,6 +175,8 @@ class CloudflareTransport extends AbstractTransport
 
     /**
      * Get the address formatted for the Cloudflare API.
+     *
+     * @return array{name: string, address: string}|string
      */
     protected function formatAddress(Address $address): string|array
     {

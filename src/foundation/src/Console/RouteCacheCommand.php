@@ -16,6 +16,16 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function is_array;
+use function is_file;
+use function is_string;
+use function octdec;
+use function serialize;
+use function str_replace;
+use function sys_get_temp_dir;
+use function unserialize;
+use function var_export;
+
 #[AsCommand(name: 'route:cache')]
 class RouteCacheCommand extends Command
 {
@@ -97,6 +107,8 @@ class RouteCacheCommand extends Command
      *
      * This method only runs inside the isolated cache subprocess, so it is safe
      * to mutate the live route objects while compiling the payload.
+     *
+     * @return array<string, mixed>
      */
     protected function buildCachePayload(RouteCollection $routes): array
     {
@@ -112,6 +124,8 @@ class RouteCacheCommand extends Command
 
     /**
      * Get a fresh compiled routes payload from an isolated child process.
+     *
+     * @return array<string, mixed>
      */
     protected function getFreshCompiledRoutesFromSubprocess(): array
     {
@@ -195,6 +209,8 @@ class RouteCacheCommand extends Command
 
     /**
      * Build the route cache file.
+     *
+     * @param array<string, mixed> $compiled
      */
     protected function buildRouteCacheFile(array $compiled): string
     {

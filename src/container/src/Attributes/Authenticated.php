@@ -10,6 +10,8 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ExecutionScopedAttribute;
 use UnitEnum;
 
+use function call_user_func;
+
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class Authenticated implements ExecutionScopedAttribute
 {

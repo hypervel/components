@@ -32,6 +32,8 @@ Spatie's configurable `pipeline()` and custom `DataPipe` classes are not include
 
 Spatie's `ContextableData` and `getDataContext()` are not included. An object's partial selections are available from `getPartialsDefinition()` and its wrapping from `getWrap()`.
 
+`AppendableData::additional()` and the `IncludeableData` fluent methods declare `: static` instead of Spatie's `: object`, so custom implementations of those contracts must declare `: static`.
+
 Looping over a data collection copies its partial selections onto the items, as in Spatie, but doesn't consume the collection's temporary selections; only the collection's own transformation does. Spatie's loop consumes them from the collection, leaving only the copies on its items. See [including and excluding properties](https://hypervel.org/docs/data-objects#including-and-excluding-properties).
 
 A malformed partial path given in code, such as `''`, `*.name` or `{name, age}.name`, throws when the object is transformed. Spatie ignores an empty path and anything after a `*` or a group, so `*.name` includes every lazy property at every depth. Malformed paths in the request query string are skipped.

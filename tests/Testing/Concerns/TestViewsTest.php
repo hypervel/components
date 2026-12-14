@@ -17,6 +17,10 @@ use Hypervel\View\Compilers\BladeCompiler;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function error_reporting;
+use function restore_error_handler;
+use function set_error_handler;
+
 class TestViewsTest extends TestCase
 {
     private mixed $originalParallelTesting;

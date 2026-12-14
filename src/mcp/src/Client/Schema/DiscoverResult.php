@@ -9,6 +9,10 @@ use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Mcp\Schema\Implementation;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_values;
+use function is_array;
+
 class DiscoverResult
 {
     /**
@@ -45,7 +49,7 @@ class DiscoverResult
             supportedVersions: array_values(array_filter($supportedVersions, is_string(...))),
             capabilities: $capabilities,
             serverInfo: Implementation::from(Arr::get($meta, MetaKey::SERVER_INFO->value)),
-            instructions: is_string($instructions) ? $instructions : null,
+            instructions: \is_string($instructions) ? $instructions : null,
         );
     }
 }

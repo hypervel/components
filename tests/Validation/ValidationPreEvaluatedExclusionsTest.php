@@ -16,6 +16,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 
+use function array_keys;
+
 class ValidationPreEvaluatedExclusionsTest extends TestCase
 {
     public function testExcludeUnlessRemovesAttributeWhenConditionNotMet(): void

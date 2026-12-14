@@ -9,6 +9,8 @@ use Hypervel\Saloon\Exceptions\OAuthConfigValidationException;
 use Hypervel\Saloon\Http\Request;
 use SensitiveParameter;
 
+use function array_filter;
+
 final readonly class OAuthConfig
 {
     /**

@@ -21,6 +21,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Http\Fixtures\ModelInspectorTestModelResource;
 
+use function json_decode;
+
 class ModelInspectorTest extends DatabaseTestCase
 {
     protected function setUp(): void
@@ -56,6 +58,26 @@ class ModelInspectorTest extends DatabaseTestCase
         $this->assertSame(ModelInspectorTestModelEloquentCollection::class, $modelInfo['collection']);
         $this->assertSame(ModelInspectorTestModelBuilder::class, $modelInfo['builder']);
         $this->assertSame(ModelInspectorTestModelResource::class, $modelInfo['resource']);
+    }
+
+    public function testInspectionPreservesNumericNamesAndAppliesBothVisibilityLists(): void
+    {
+        Schema::create('metrics', function (Blueprint $table): void {
+            $table->timestamp('0');
+            $table->string('00');
+            $table->string('07');
+            $table->integer('8');
+        });
+
+        $attributes = (new ModelInspector($this->app))->inspect(InspectedMetric::class)['attributes']->keyBy('name');
+
+        $this->assertSame('datetime', $attributes['0']['cast']);
+        $this->assertSame('int', $attributes['8']['cast']);
+        $this->assertTrue($attributes['0']['hidden']);
+        $this->assertFalse($attributes['00']['hidden']);
+        $this->assertTrue($attributes['07']['hidden']);
+        $this->assertSame('7', $attributes['7']['name']);
+        $this->assertTrue($attributes['7']['appended']);
     }
 
     public function testCommandReturnsJson(): void
@@ -251,6 +273,31 @@ class ModelInspectorTestModel extends Model
     public function parentModel(): BelongsTo
     {
         return $this->belongsTo(ParentTestModel::class);
+    }
+}
+
+class InspectedMetric extends Model
+{
+    public const ?string CREATED_AT = '0';
+
+    public const ?string UPDATED_AT = '8';
+
+    protected ?string $table = 'metrics';
+
+    protected array $casts = ['8' => 'int'];
+
+    protected array $visible = ['0', '00', '7'];
+
+    protected array $hidden = ['0'];
+
+    protected array $appends = ['7'];
+
+    /**
+     * Get the calculated metric.
+     */
+    public function get7Attribute(): int
+    {
+        return 7;
     }
 }
 

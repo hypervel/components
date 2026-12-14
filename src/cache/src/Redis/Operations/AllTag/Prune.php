@@ -8,6 +8,13 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\Operations\SafeScan;
 use Hypervel\Redis\RedisConnection;
 
+use function array_keys;
+use function count;
+use function is_array;
+use function is_int;
+use function max;
+use function time;
+
 /**
  * Prune stale and orphaned entries from all-mode tag sorted sets.
  *

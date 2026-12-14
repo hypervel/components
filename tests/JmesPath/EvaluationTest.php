@@ -13,6 +13,17 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_fill;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function end;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function range;
+
 class EvaluationTest extends TestCase
 {
     #[DataProvider('invalidEvaluationProvider')]

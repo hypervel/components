@@ -13,6 +13,8 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function time;
+
 /**
  * Tests for DurationLimiterBuilder.
  *

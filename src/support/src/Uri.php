@@ -24,6 +24,17 @@ use League\Uri\Uri as LeagueUri;
 use SensitiveParameter;
 use Stringable as BaseStringable;
 
+use function array_is_list;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function explode;
+use function is_array;
+use function is_null;
+use function preg_replace_callback;
+use function str_contains;
+use function trim;
+
 class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 {
     use Conditionable;
@@ -116,6 +127,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
     /**
      * Get a URI instance for a controller action.
      *
+     * @param array<int, string>|string $action
+     *
      * @throws InvalidArgumentException
      */
     public static function action(array|string $action, mixed $parameters = [], bool $absolute = true): static
@@ -203,6 +216,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
      * Get the URI's path segments.
      *
      * Empty or missing paths are returned as an empty collection.
+     *
+     * @return Collection<int, string>
      */
     public function pathSegments(): Collection
     {
@@ -269,6 +284,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 
     /**
      * Merge new query parameters into the URI.
+     *
+     * @param array<array-key, mixed> $query
      */
     public function withQuery(array $query, bool $merge = true): static
     {
@@ -299,6 +316,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 
     /**
      * Merge new query parameters into the URI if they are not already in the query string.
+     *
+     * @param array<array-key, mixed> $query
      */
     public function withQueryIfMissing(array $query): static
     {
@@ -337,6 +356,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 
     /**
      * Remove the given query parameters from the URI.
+     *
+     * @param array<array-key, array-key>|string $keys
      */
     public function withoutQuery(array|string $keys): static
     {
@@ -345,6 +366,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 
     /**
      * Specify new query parameters for the URI.
+     *
+     * @param array<array-key, mixed> $query
      */
     public function replaceQuery(array $query): static
     {
@@ -369,6 +392,8 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 
     /**
      * Create a redirect HTTP response for the given URI.
+     *
+     * @param array<string, mixed> $headers
      */
     public function redirect(int $status = 302, array $headers = []): RedirectResponse
     {

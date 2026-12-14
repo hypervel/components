@@ -12,9 +12,14 @@ use Hypervel\Engine\Channel;
 use LogicException;
 use Throwable;
 
+use function max;
+use function usleep;
+
 class ClientCallClient implements ClientInterface
 {
     public bool $connected = true;
+
+    public bool $draining = false;
 
     public int $closeCount = 0;
 
@@ -160,6 +165,14 @@ class ClientCallClient implements ClientInterface
     public function isConnected(): bool
     {
         return $this->connected;
+    }
+
+    /**
+     * Determine whether the fake connection is draining.
+     */
+    public function isDraining(): bool
+    {
+        return $this->connected && $this->draining;
     }
 
     /**

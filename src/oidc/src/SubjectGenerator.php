@@ -9,6 +9,20 @@ use Hypervel\Oidc\Contracts\OidcSettingsResolver;
 use Hypervel\Passport\Client;
 use InvalidArgumentException;
 
+use function array_unique;
+use function array_values;
+use function base64_encode;
+use function count;
+use function hash_hmac;
+use function is_string;
+use function json_encode;
+use function parse_url;
+use function preg_match;
+use function rtrim;
+use function strlen;
+use function strtolower;
+use function strtr;
+
 class SubjectGenerator
 {
     /**

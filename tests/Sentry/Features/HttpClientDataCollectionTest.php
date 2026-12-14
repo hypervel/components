@@ -10,6 +10,11 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Sentry\TestCase;
 use Sentry\Tracing\Span;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function str_starts_with;
+
 class HttpClientDataCollectionTest extends TestCase
 {
     protected array $defaultSetupConfig = [

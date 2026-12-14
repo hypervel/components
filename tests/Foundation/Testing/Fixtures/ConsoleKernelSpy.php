@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing\Fixtures;
 
+use Carbon\CarbonInterval;
 use Closure;
+use DateTimeInterface;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Console\Application;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Console\ClosureCommand;
+use Hypervel\Support\CarbonImmutable;
 use LogicException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -105,6 +108,29 @@ class ConsoleKernelSpy implements Kernel
     public function queue(string $command, array $parameters = []): PendingDispatch
     {
         throw new LogicException('Console commands cannot be queued.');
+    }
+
+    /**
+     * Get the registered command instance with the given name, if any.
+     */
+    public function findCommand(string $name): ?SymfonyCommand
+    {
+        return null;
+    }
+
+    /**
+     * Register a callback to be invoked when the command lifecycle duration exceeds a given amount of time.
+     */
+    public function whenCommandLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void
+    {
+    }
+
+    /**
+     * Get the time the command being handled started.
+     */
+    public function commandStartedAt(): ?CarbonImmutable
+    {
+        return null;
     }
 
     /**

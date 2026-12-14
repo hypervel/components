@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Connectors;
 
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Queue\FailoverQueue;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\Arr;
 

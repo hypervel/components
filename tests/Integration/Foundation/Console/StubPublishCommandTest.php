@@ -18,6 +18,8 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function dirname;
+
 class StubPublishCommandTest extends TestCase
 {
     use VerifiesDoubles;
@@ -56,6 +58,17 @@ class StubPublishCommandTest extends TestCase
             $this->filesystem->get($this->source),
             $this->filesystem->get($this->stubsPath . '/class.stub')
         );
+    }
+
+    public function testItPublishesModuleStubs(): void
+    {
+        $this->app->make(Dispatcher::class)->forget(PublishingStubs::class);
+
+        $this->artisan('stub:publish')
+            ->assertSuccessful();
+
+        $this->assertFileExists($this->stubsPath . '/module.composer.stub');
+        $this->assertFileExists($this->stubsPath . '/module.routes.stub');
     }
 
     public function testPassiveObserverDoesNotCausePublishingStubsEventToDispatch(): void

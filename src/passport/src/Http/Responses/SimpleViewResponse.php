@@ -14,6 +14,9 @@ use Hypervel\Passport\Contracts\DeviceUserCodeViewResponse;
 use Hypervel\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
 
+use function call_user_func;
+use function is_string;
+
 class SimpleViewResponse implements AuthorizationViewResponse, AccountSelectionViewResponse, DeviceAuthorizationViewResponse, DeviceUserCodeViewResponse, Transient
 {
     /**
@@ -35,8 +38,6 @@ class SimpleViewResponse implements AuthorizationViewResponse, AccountSelectionV
 
     /**
      * Add parameters to response.
-     *
-     * @param array<string, mixed> $parameters
      */
     public function withParameters(array $parameters = []): static
     {

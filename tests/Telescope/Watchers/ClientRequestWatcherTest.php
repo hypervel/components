@@ -33,6 +33,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_merge;
+use function http_build_query;
+use function json_encode;
+use function str_repeat;
+use function strtolower;
+use function substr;
+
 enum ClientRequestWatcherTestIntTag: int
 {
     case Zero = 0;

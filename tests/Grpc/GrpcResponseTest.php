@@ -10,6 +10,8 @@ use Hypervel\Grpc\Server\GrpcResponse;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function iterator_to_array;
+
 class GrpcResponseTest extends TestCase
 {
     public function testCreatesAnImmutableUnaryResponseWithMetadata(): void

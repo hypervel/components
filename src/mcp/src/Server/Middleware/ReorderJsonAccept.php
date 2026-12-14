@@ -9,6 +9,13 @@ use GuzzleHttp\Psr7\Header;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function implode;
+use function is_array;
+use function is_string;
+use function str_contains;
+use function stripos;
+use function usort;
+
 class ReorderJsonAccept
 {
     /**

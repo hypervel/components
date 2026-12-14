@@ -19,6 +19,8 @@ use Hypervel\Ssh\Tunnel\Tunnel;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function str_repeat;
+
 class SessionTest extends TestCase
 {
     /**

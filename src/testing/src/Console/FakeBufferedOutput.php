@@ -8,6 +8,15 @@ use Hypervel\Prompts\Support\Utils;
 use Override;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_filter;
+use function array_map;
+use function array_search;
+use function array_values;
+use function in_array;
+use function reset;
+use function str_contains;
+use function trim;
+
 /**
  * @internal
  */

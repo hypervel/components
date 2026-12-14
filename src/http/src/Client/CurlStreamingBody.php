@@ -14,6 +14,7 @@ use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\BufferStream;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\TransferStats;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\ConnectionResolver;
@@ -26,6 +27,22 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
+
+use function array_replace;
+use function curl_multi_add_handle;
+use function curl_multi_exec;
+use function curl_multi_info_read;
+use function curl_multi_remove_handle;
+use function curl_multi_select;
+use function curl_multi_strerror;
+use function curl_pause;
+use function hrtime;
+use function min;
+use function stripos;
+use function strlen;
+use function substr;
+use function swoole_clear_error;
+use function swoole_last_error;
 
 /**
  * Drive one transfer from the response consumer, including across coroutine handoff.
@@ -63,6 +80,8 @@ class CurlStreamingBody implements StreamInterface
 
     /**
      * Take ownership of a configured transfer and its bounded receive buffer.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected CurlStreamingHandler $handler,
@@ -100,11 +119,10 @@ class CurlStreamingBody implements StreamInterface
                 $this->advance();
                 $response = $this->easy?->response;
 
-                $status = $response?->getStatusCode();
-                if ($status >= 200 || $status === 101) {
+                if ($response !== null) {
                     // libcurl may discard a 417 body, in which case Guzzle removes its content headers at completion.
                     $waitForBody = $negotiatesAuth
-                        || ($status === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
+                        || ($response->getStatusCode() === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
                     if (! $waitForBody || ! $this->buffer->eof()) {
                         break;
                     }
@@ -249,7 +267,14 @@ class CurlStreamingBody implements StreamInterface
      */
     protected function advance(): void
     {
-        $result = curl_multi_exec($this->connection->handle, $running);
+        try {
+            $result = curl_multi_exec($this->connection->handle, $running);
+        } catch (Throwable $exception) {
+            // A raw cURL callback threw; release() must discard the handle because PHP skipped its callbacks.
+            $this->easy->interrupted = true;
+
+            throw $exception;
+        }
 
         if ($result !== CURLM_OK) {
             throw new RuntimeException('Unable to read the streaming response: ' . curl_multi_strerror($result));
@@ -374,7 +399,7 @@ class CurlStreamingBody implements StreamInterface
                 throw new ConnectException('The streaming request timed out before response headers.', $this->request);
             }
 
-            throw new RuntimeException('The streaming response read timed out.');
+            throw new TimeoutException('The streaming response read timed out.');
         }
 
         // The hooked select runs no PHP code, so after clearing, a cancellation error can only come from this wait.
@@ -404,8 +429,7 @@ class CurlStreamingBody implements StreamInterface
             $handlerStats = $stats?->getHandlerStats() ?? [];
 
             if ($this->easy !== null) {
-                $handlerStats = curl_getinfo($this->easy->handle);
-                $handlerStats['appconnect_time'] = curl_getinfo($this->easy->handle, CURLINFO_APPCONNECT_TIME);
+                $handlerStats = CurlFactory::handlerStats($this->easy);
             }
 
             $handlerError = $stats?->getHandlerErrorData() ?? 0;

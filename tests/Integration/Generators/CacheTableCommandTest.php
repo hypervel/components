@@ -8,6 +8,8 @@ use Hypervel\Cache\Console\CacheTableCommand;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
 
+use function array_map;
+
 class CacheTableCommandTest extends TestCase
 {
     public function testCreateMakesMigration(): void

@@ -49,7 +49,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use WeakReference;
 
+use function array_fill_keys;
+use function base64_encode;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

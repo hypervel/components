@@ -23,6 +23,14 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function max;
+use function range;
+use function usleep;
+
 #[RequiresDatabase('pgsql')]
 class DatabaseVectorImportTest extends TestCase
 {

@@ -16,6 +16,8 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
 
+use function array_map;
+
 class PassportSharedClientTest extends PassportTestCase
 {
     /**

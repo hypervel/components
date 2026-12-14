@@ -18,6 +18,18 @@ use Symfony\Component\HttpFoundation\JsonResponse as BaseJsonResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use TypeError;
 
+use function get_debug_type;
+use function gmdate;
+use function in_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function json_last_error_msg;
+use function sprintf;
+use function time;
+
 class JsonResponse extends BaseJsonResponse implements Transient
 {
     use Concerns\PreparesResponse;
@@ -37,6 +49,8 @@ class JsonResponse extends BaseJsonResponse implements Transient
 
     /**
      * Create a new JSON response instance.
+     *
+     * @param array<array-key, mixed> $headers
      */
     public function __construct(mixed $data = null, int $status = 200, array $headers = [], int $options = 0, bool $json = false)
     {
@@ -63,10 +77,13 @@ class JsonResponse extends BaseJsonResponse implements Transient
         // array of headers, while Response's also accepts a prepared bag.
         // HTTP dates have one-second precision, so all responses created in the
         // same second can clone one value. Caller headers are applied afterward.
+        // The prototype also carries the JSON content type, so update() finds
+        // it there and does not set it again for every response.
         $timestamp = time();
 
         if (static::$headerPrototype === null) {
             static::$headerPrototype = new ResponseHeaderBag;
+            static::$headerPrototype->set('Content-Type', 'application/json');
             static::$headerPrototypeTimestamp = $timestamp;
         } elseif (static::$headerPrototypeTimestamp !== $timestamp) {
             static::$headerPrototype->set('Date', gmdate('D, d M Y H:i:s', $timestamp) . ' GMT');
@@ -88,6 +105,8 @@ class JsonResponse extends BaseJsonResponse implements Transient
 
     /**
      * Create an instance from a JSON string.
+     *
+     * @param array<array-key, mixed> $headers
      */
     #[Override]
     public static function fromJsonString(?string $data = null, int $status = 200, array $headers = []): static
@@ -119,12 +138,16 @@ class JsonResponse extends BaseJsonResponse implements Transient
      * @throws InvalidArgumentException
      */
     #[Override]
-    public function setData($data = []): static
+    public function setData(mixed $data = []): static
     {
         $this->original = $data;
 
-        // Ensure json_last_error() is cleared...
-        json_decode('[]');
+        // Ensure json_last_error() is cleared. Unlike Laravel, only where the encoding below may not clear
+        // it: json_encode() leaves an earlier error in place under JSON_THROW_ON_ERROR, and a Jsonable
+        // object may not encode anything.
+        if ($data instanceof Jsonable || ($this->encodingOptions & JSON_THROW_ON_ERROR) !== 0) {
+            json_decode('[]');
+        }
 
         $this->data = match (true) {
             $data instanceof Jsonable => $data->toJson($this->encodingOptions),
@@ -161,9 +184,9 @@ class JsonResponse extends BaseJsonResponse implements Transient
      * Set the JSON encoding options.
      */
     #[Override]
-    public function setEncodingOptions($options): static
+    public function setEncodingOptions(int $options): static
     {
-        $this->encodingOptions = (int) $options;
+        $this->encodingOptions = $options;
 
         return $this->setData($this->getData());
     }

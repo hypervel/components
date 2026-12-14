@@ -10,6 +10,16 @@ use Hypervel\Support\Str;
 use Hypervel\View\AnonymousComponent;
 use Hypervel\View\ComponentAttributeBag;
 
+use function array_map;
+use function array_pop;
+use function explode;
+use function hash;
+use function implode;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+
 trait CompilesComponents
 {
     /**
@@ -23,13 +33,13 @@ trait CompilesComponents
     protected function compileComponent(string $expression): string
     {
         [$component, $alias, $data] = str_contains($expression, ',')
-            ? array_map(trim(...), explode(',', trim($expression, '()'), 3)) + ['', '', '']
-            : [trim($expression, '()'), '', ''];
+            ? array_map(trim(...), explode(',', \trim($expression, '()'), 3)) + ['', '', '']
+            : [\trim($expression, '()'), '', ''];
 
-        $component = trim($component, '\'"');
+        $component = \trim($component, '\'"');
 
         $hash = static::newComponentHash(
-            $component === AnonymousComponent::class ? $component . ':' . trim($alias, '\'"') : $component
+            $component === AnonymousComponent::class ? $component . ':' . \trim($alias, '\'"') : $component
         );
 
         if (Str::contains($component, ['::class', '\\'])) {

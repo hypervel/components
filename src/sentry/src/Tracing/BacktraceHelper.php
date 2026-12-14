@@ -10,6 +10,13 @@ use Sentry\FrameBuilder;
 use Sentry\Options;
 use Sentry\Serializer\RepresentationSerializerInterface;
 
+use function mb_strlen;
+use function mb_substr;
+use function preg_match;
+use function realpath;
+use function rtrim;
+use function str_starts_with;
+
 /**
  * @internal
  */

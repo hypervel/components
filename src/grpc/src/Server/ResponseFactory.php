@@ -27,6 +27,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_fill_keys;
+use function array_keys;
+use function gmdate;
+use function implode;
+use function is_bool;
+use function is_iterable;
+use function strlen;
+
 /**
  * Convert service values and failures into protocol-owned gRPC responses.
  *
@@ -317,6 +325,7 @@ class ResponseFactory
      * Yield framed stream items while retaining the final failure as trailers.
      *
      * @param Generator<int, mixed, mixed, void> $iterator
+     * @return iterable<int, string>
      */
     private function streamChunks(
         Generator $iterator,
@@ -416,6 +425,8 @@ class ResponseFactory
 
     /**
      * Build the initial response headers.
+     *
+     * @return array<string, string>
      */
     private function initialHeaders(Metadata $metadata, Compression $compression): array
     {
@@ -433,6 +444,8 @@ class ResponseFactory
 
     /**
      * Build headers common to every valid gRPC response.
+     *
+     * @return array<string, string>
      */
     private function baseHeaders(): array
     {
@@ -469,6 +482,8 @@ class ResponseFactory
 
     /**
      * Build final response trailers.
+     *
+     * @return array<string, string>
      */
     private function trailers(
         Status $status,
@@ -502,6 +517,8 @@ class ResponseFactory
 
     /**
      * Replace oversized dynamic trailers with a compact final status.
+     *
+     * @return array<string, string>
      */
     private function validatedTrailers(
         Status $status,

@@ -45,6 +45,13 @@ interface ExceptionHandler
     public function isReporting(Throwable $e): bool;
 
     /**
+     * Create the complete logging context for an exception.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function contextForException(Throwable $e): array;
+
+    /**
      * Create the context for an exception.
      *
      * @return array<array-key, mixed>
@@ -53,6 +60,8 @@ interface ExceptionHandler
 
     /**
      * Register a callback to be called after an HTTP error response is rendered.
+     *
+     * @param callable(Response, Throwable, Request): mixed $callback
      */
     public function afterResponse(callable $callback): void;
 

@@ -10,6 +10,20 @@ use Hypervel\Head\Rendering\TagRenderer;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_key_exists;
+use function is_array;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function parse_url;
+use function preg_match;
+use function preg_replace;
+use function rtrim;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function substr;
+
 /**
  * @phpstan-consistent-constructor
  */

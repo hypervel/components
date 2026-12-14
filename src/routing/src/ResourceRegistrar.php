@@ -7,6 +7,27 @@ namespace Hypervel\Routing;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 
+use function array_diff;
+use function array_fill_keys;
+use function array_intersect;
+use function array_intersect_key;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_slice;
+use function array_values;
+use function end;
+use function explode;
+use function implode;
+use function in_array;
+use function is_string;
+use function preg_match_all;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function trim;
+use function ucfirst;
+
 class ResourceRegistrar
 {
     /**
@@ -25,24 +46,28 @@ class ResourceRegistrar
     /**
      * The default actions for a resourceful controller.
      *
-     * @var string[]
+     * @var array<int, string>
      */
     protected array $resourceDefaults = ['index', 'create', 'store', 'show', 'edit', 'update', 'destroy'];
 
     /**
      * The default actions for a singleton resource controller.
      *
-     * @var string[]
+     * @var array<int, string>
      */
     protected array $singletonResourceDefaults = ['show', 'edit', 'update'];
 
     /**
      * The parameters set for this resource instance.
+     *
+     * @var null|array<string, string>|string
      */
     protected array|string|null $parameters = null;
 
     /**
      * The global parameter mapping.
+     *
+     * @var array<string, string>
      */
     protected static array $parameterMap = [];
 
@@ -53,6 +78,8 @@ class ResourceRegistrar
 
     /**
      * The verbs used in the resource URIs.
+     *
+     * @var array<string, string>
      */
     protected static array $verbs = self::DEFAULT_VERBS;
 
@@ -66,6 +93,8 @@ class ResourceRegistrar
 
     /**
      * Route a resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function register(string $name, string $controller, array $options = []): ?RouteCollection
     {
@@ -131,6 +160,8 @@ class ResourceRegistrar
 
     /**
      * Route a singleton resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function singleton(string $name, string $controller, array $options = []): ?RouteCollection
     {
@@ -191,6 +222,8 @@ class ResourceRegistrar
 
     /**
      * Build a set of prefixed resource routes.
+     *
+     * @param array<string, mixed> $options
      */
     protected function prefixedResource(string $name, string $controller, array $options): Router
     {
@@ -208,6 +241,8 @@ class ResourceRegistrar
 
     /**
      * Build a set of prefixed singleton routes.
+     *
+     * @param array<string, mixed> $options
      */
     protected function prefixedSingleton(string $name, string $controller, array $options): Router
     {
@@ -225,6 +260,8 @@ class ResourceRegistrar
 
     /**
      * Extract the resource and prefix from a resource name.
+     *
+     * @return array{string, string}
      */
     protected function getResourcePrefix(string $name): array
     {
@@ -240,6 +277,10 @@ class ResourceRegistrar
 
     /**
      * Get the applicable resource methods.
+     *
+     * @param array<int, string> $defaults
+     * @param array<string, mixed> $options
+     * @return list<string>
      */
     protected function getResourceMethods(array $defaults, array $options): array
     {
@@ -258,6 +299,8 @@ class ResourceRegistrar
 
     /**
      * Add the index method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceIndex(string $name, string $base, string $controller, array $options): Route
     {
@@ -272,6 +315,8 @@ class ResourceRegistrar
 
     /**
      * Add the create method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceCreate(string $name, string $base, string $controller, array $options): Route
     {
@@ -286,6 +331,8 @@ class ResourceRegistrar
 
     /**
      * Add the store method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceStore(string $name, string $base, string $controller, array $options): Route
     {
@@ -300,6 +347,8 @@ class ResourceRegistrar
 
     /**
      * Add the show method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceShow(string $name, string $base, string $controller, array $options): Route
     {
@@ -314,6 +363,8 @@ class ResourceRegistrar
 
     /**
      * Add the edit method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceEdit(string $name, string $base, string $controller, array $options): Route
     {
@@ -328,6 +379,8 @@ class ResourceRegistrar
 
     /**
      * Add the update method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceUpdate(string $name, string $base, string $controller, array $options): Route
     {
@@ -342,6 +395,8 @@ class ResourceRegistrar
 
     /**
      * Add the destroy method for a resourceful route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addResourceDestroy(string $name, string $base, string $controller, array $options): Route
     {
@@ -356,6 +411,8 @@ class ResourceRegistrar
 
     /**
      * Add the create method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonCreate(string $name, string $controller, array $options): Route
     {
@@ -370,6 +427,8 @@ class ResourceRegistrar
 
     /**
      * Add the store method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonStore(string $name, string $controller, array $options): Route
     {
@@ -384,6 +443,8 @@ class ResourceRegistrar
 
     /**
      * Add the show method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonShow(string $name, string $controller, array $options): Route
     {
@@ -398,6 +459,8 @@ class ResourceRegistrar
 
     /**
      * Add the edit method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonEdit(string $name, string $controller, array $options): Route
     {
@@ -412,6 +475,8 @@ class ResourceRegistrar
 
     /**
      * Add the update method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonUpdate(string $name, string $controller, array $options): Route
     {
@@ -426,6 +491,8 @@ class ResourceRegistrar
 
     /**
      * Add the destroy method for a singleton route.
+     *
+     * @param array<string, mixed> $options
      */
     protected function addSingletonDestroy(string $name, string $controller, array $options): Route
     {
@@ -440,6 +507,8 @@ class ResourceRegistrar
 
     /**
      * Get the name for a given resource with shallowness applied when applicable.
+     *
+     * @param array<string, mixed> $options
      */
     protected function getShallowName(string $name, array $options): string
     {
@@ -450,6 +519,8 @@ class ResourceRegistrar
 
     /**
      * Set the route's binding fields if the resource is scoped.
+     *
+     * @param array<string, ?string> $bindingFields
      */
     protected function setResourceBindingFields(Route $route, array $bindingFields): void
     {
@@ -484,6 +555,8 @@ class ResourceRegistrar
 
     /**
      * Get the URI for a nested resource segment array.
+     *
+     * @param array<int, string> $segments
      */
     protected function getNestedResourceUri(array $segments): string
     {
@@ -513,6 +586,9 @@ class ResourceRegistrar
 
     /**
      * Get the action array for a resource route.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     protected function getResourceAction(string $resource, string $controller, string $method, array $options): array
     {
@@ -550,6 +626,8 @@ class ResourceRegistrar
 
     /**
      * Get the name for a given resource.
+     *
+     * @param array<string, mixed> $options
      */
     protected function getResourceRouteName(string $resource, string $method, array $options): string
     {
@@ -588,6 +666,8 @@ class ResourceRegistrar
 
     /**
      * Get the global parameter map.
+     *
+     * @return array<string, string>
      */
     public static function getParameters(): array
     {
@@ -599,6 +679,8 @@ class ResourceRegistrar
      *
      * The map persists in a static property for the worker lifetime and
      * applies to every subsequent resource-route registration.
+     *
+     * @param array<string, string> $parameters
      */
     #[BootOnly]
     public static function setParameters(array $parameters = []): void
@@ -611,6 +693,9 @@ class ResourceRegistrar
      *
      * Given verbs persist in a static property for the worker lifetime and
      * apply to every subsequent resource-route URI.
+     *
+     * @param array<string, string> $verbs
+     * @return null|array<string, string>
      */
     #[BootOnly(whenNotDefault: 'verbs')]
     public static function verbs(array $verbs = []): ?array

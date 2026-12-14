@@ -17,6 +17,9 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function in_array;
+use function str_ends_with;
+
 class ResponseValueCompiler
 {
     /**

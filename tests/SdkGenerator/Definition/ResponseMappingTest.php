@@ -17,6 +17,8 @@ use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_column;
+
 class ResponseMappingTest extends TestCase
 {
     public function testFreezeRetainsSelectionOrderAndDetachesLiteralPathReferences(): void

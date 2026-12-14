@@ -34,6 +34,12 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function count;
+use function is_array;
+
 class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, TranscriptionGateway
 {
     use BuildsTextRequests;

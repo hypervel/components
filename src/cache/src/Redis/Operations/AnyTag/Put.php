@@ -8,6 +8,10 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_diff;
+use function max;
+use function time;
+
 /**
  * Store an item in the cache with tags support.
  *
@@ -60,6 +64,8 @@ class Put
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, mixed $value, int $seconds, array $tags): bool
     {
@@ -138,6 +144,8 @@ class Put
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, mixed $value, int $seconds, array $tags): bool
     {

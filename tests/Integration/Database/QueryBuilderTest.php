@@ -20,6 +20,14 @@ use PDO;
 use PDOException;
 use RuntimeException;
 
+use function array_filter;
+use function array_first;
+use function array_keys;
+use function array_values;
+use function json_encode;
+use function str_contains;
+use function substr;
+
 class QueryBuilderTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void
@@ -88,8 +96,7 @@ class QueryBuilderTest extends DatabaseTestCase
         $this->assertSame(
             match ($this->driver) {
                 'sqlite' => [2, 4, 5, 6, 7, 8, 11, 12],
-                'mariadb' => [2, 3, 4, 5, 6, 7, 8],
-                'pgsql' => [2, 3, 4, 5, 6, 7, 8, 11, 12],
+                'mariadb', 'pgsql' => [2, 3, 4, 5, 6, 7, 8, 11, 12],
                 default => [2, 3, 4, 5, 6, 7, 8, 10, 11, 12],
             },
             (clone $query)->whereNotIn('payload->flag', [true, 'x'])->pluck('id')->all(),

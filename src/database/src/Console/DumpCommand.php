@@ -17,6 +17,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function dirname;
+
 #[AsCommand(name: 'schema:dump')]
 class DumpCommand extends Command
 {
@@ -46,7 +48,6 @@ class DumpCommand extends Command
         }
 
         // Dump the connection that migrations run on, which `migrate` loads the dump into.
-        /** @var Connection $connection */
         $connection = $connections->connection(
             Migrator::resolveMigrationConnectionName($this->input->getOption('database'))
         );

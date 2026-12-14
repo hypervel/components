@@ -8,6 +8,8 @@ use GuzzleHttp\RequestOptions;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function json_decode;
+
 class SlackProvider extends AbstractProvider implements ProviderInterface
 {
     /**

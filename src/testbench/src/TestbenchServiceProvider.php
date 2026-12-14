@@ -10,6 +10,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Workbench\Workbench;
 
+use function array_filter;
+
 /**
  * @internal
  */

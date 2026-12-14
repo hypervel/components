@@ -16,6 +16,7 @@ use Hypervel\Tests\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
 
+use function class_exists;
 use function Hypervel\Tests\Data\Fixtures\Second\multiNamespaceAnonymous;
 
 class PhpDocTypeNameResolverTest extends TestCase

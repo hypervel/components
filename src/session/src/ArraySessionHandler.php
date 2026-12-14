@@ -8,12 +8,16 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function session_create_id;
+
 class ArraySessionHandler implements SessionHandlerInterface
 {
     use InteractsWithTime;
 
     /**
      * The array of stored values.
+     *
+     * @var array<array-key, array{data: string, time: int}>
      */
     protected array $storage = [];
 

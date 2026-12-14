@@ -16,6 +16,7 @@ use ValueError;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_try_from;
 use function Hypervel\Support\enum_value;
+use function sprintf;
 
 class SupportEnumFunctionsTest extends TestCase
 {

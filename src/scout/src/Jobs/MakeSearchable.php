@@ -12,6 +12,8 @@ use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Traits\ConfiguresJobOptions;
 
+use function in_array;
+
 /**
  * Queue job that makes models searchable by updating them in the search index.
  */

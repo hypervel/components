@@ -12,9 +12,20 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function class_exists;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\suggest;
+use function in_array;
+use function is_null;
+use function lcfirst;
+use function preg_match;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:controller')]
 class ControllerMakeCommand extends GeneratorCommand
@@ -130,6 +141,8 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the replacements for a parent controller.
+     *
+     * @return array<string, string>
      */
     protected function buildParentReplacements(): array
     {
@@ -155,6 +168,9 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the model replacement values.
+     *
+     * @param array<string, string> $replace
+     * @return array<string, string>
      */
     protected function buildModelReplacements(array $replace): array
     {
@@ -195,6 +211,9 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the form request replacement values.
+     *
+     * @param array<string, string> $replace
+     * @return array<string, string>
      */
     protected function buildFormRequestReplacements(array $replace, string $modelClass): array
     {
@@ -203,7 +222,7 @@ class ControllerMakeCommand extends GeneratorCommand
         ];
 
         if ($this->option('requests')) {
-            $namespace = 'App\Http\Requests';
+            $namespace = $this->rootNamespace() . 'Http\Requests';
 
             [$storeRequestClass, $updateRequestClass] = $this->generateFormRequests(
                 $modelClass,
@@ -234,6 +253,8 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Generate the form requests for the given model and classes.
+     *
+     * @return array{string, string}
      */
     protected function generateFormRequests(string $modelClass, string $storeRequestClass, string $updateRequestClass): array
     {

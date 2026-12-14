@@ -21,6 +21,10 @@ use JsonException;
 use RedisClusterException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_map;
+use function json_decode;
+use function json_encode;
+
 class RedisBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;
@@ -295,6 +299,26 @@ class RedisBroadcasterTest extends TestCase
 
         $broadcaster = new RedisBroadcaster($this->container, $this->redis);
         $broadcaster->broadcast(['test-channel'], 'test-event', ['data' => 'value']);
+    }
+
+    public function testBroadcastReindexesStringAndMixedKeyChannelsOnNonCluster(): void
+    {
+        $connection = Double::for(RedisBroadcasterConnection::class)->strict();
+        $connection->expects('isCluster')->returns(false);
+        $connection->expects('eval')
+            ->with(
+                Argument::type('string'),
+                0,
+                Argument::type('string'),
+                'orders',
+                'audit',
+            );
+        $connection->expects('publish')->never();
+
+        $this->redis->expects('connection')->returns($connection);
+
+        $broadcaster = new RedisBroadcaster($this->container, $this->redis);
+        $broadcaster->broadcast(['primary' => 'orders', 'audit'], 'test-event', ['data' => 'value']);
     }
 
     public function testClusterBroadcastLeavesRedisPrefixToNativePublishAfterFormattingChannels(): void

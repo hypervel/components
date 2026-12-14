@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Wayfinder;
 
+use function in_array;
+use function strtolower;
+
 class Verb
 {
     public string $formSafe;

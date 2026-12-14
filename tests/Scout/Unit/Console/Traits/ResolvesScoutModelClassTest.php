@@ -9,6 +9,9 @@ use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Testbench\TestCase;
 
+use function class_alias;
+use function class_exists;
+
 class ResolvesScoutModelClassTest extends TestCase
 {
     public function testResolvesFullyQualifiedClassName(): void

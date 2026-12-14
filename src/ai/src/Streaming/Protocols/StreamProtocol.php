@@ -12,6 +12,8 @@ use Hypervel\Http\IterableStreamedResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function json_encode;
+
 abstract class StreamProtocol
 {
     protected bool $started = false;

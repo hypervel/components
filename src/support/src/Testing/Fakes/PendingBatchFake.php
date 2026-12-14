@@ -10,6 +10,11 @@ use Hypervel\Bus\PendingBatch;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ReflectsClosures;
 
+use function count;
+use function is_object;
+use function is_string;
+use function serialize;
+
 class PendingBatchFake extends PendingBatch
 {
     use ReflectsClosures;
@@ -18,6 +23,7 @@ class PendingBatchFake extends PendingBatch
      * Create a new pending batch instance.
      *
      * @param BusFake $bus the fake bus instance
+     * @param Collection<array-key, mixed> $jobs
      */
     public function __construct(
         protected BusFake $bus,
@@ -44,6 +50,8 @@ class PendingBatchFake extends PendingBatch
 
     /**
      * Determine if the jobs in the batch match the given jobs.
+     *
+     * @param array<int, array<array-key, mixed>|object|string> $expectedJobs
      */
     public function hasJobs(array $expectedJobs): bool
     {
@@ -63,7 +71,7 @@ class PendingBatchFake extends PendingBatch
                     return false;
                 }
             } elseif (is_string($expectedJob)) {
-                if ($expectedJob !== get_class($this->jobs[$index])) {
+                if (! is_object($this->jobs[$index]) || $expectedJob !== $this->jobs[$index]::class) {
                     return false;
                 }
             } elseif (serialize($expectedJob) !== serialize($this->jobs[$index])) {

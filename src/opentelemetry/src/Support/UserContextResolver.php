@@ -12,6 +12,11 @@ use Throwable;
 use Traversable;
 use UnexpectedValueException;
 
+use function is_array;
+use function is_int;
+use function is_string;
+use function iterator_to_array;
+
 class UserContextResolver
 {
     use LogsMessagesTrait;

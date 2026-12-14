@@ -29,6 +29,8 @@ class ScenarioResult
 
     /**
      * Convert to array for compatibility.
+     *
+     * @return array<string, float>
      */
     public function toArray(): array
     {

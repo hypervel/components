@@ -6,6 +6,8 @@ namespace Hypervel\SdkGenerator\Definition;
 
 use InvalidArgumentException;
 
+use function array_values;
+
 readonly class ResourcePath
 {
     /**

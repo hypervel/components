@@ -8,6 +8,7 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Tool;
+use Hypervel\Tests\Mcp\Fixtures\EmbeddedResourceTool;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\ExpectationFailedException;
 
@@ -16,6 +17,7 @@ class HotelT extends Server
     protected array $tools = [
         BookingTool::class,
         NumericArgumentsTool::class,
+        EmbeddedResourceTool::class,
     ];
 }
 
@@ -150,5 +152,12 @@ class AssertSeeTest extends TestCase
         $response->assertHasErrors([
             'Tool [booking-tool] not found.',
         ]);
+    }
+
+    public function testMayAssertThatEmbeddedResourceContentsAreSeen(): void
+    {
+        HotelT::tool(EmbeddedResourceTool::class)
+            ->assertSee(['Here are the notes.', '# Daily Plan', '# Standup'])
+            ->assertDontSee('file:///notes/standup.md');
     }
 }

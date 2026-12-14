@@ -19,7 +19,10 @@ use Hypervel\Inertia\Response as InertiaResponse;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function array_column;
+use function file;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

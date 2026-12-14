@@ -18,6 +18,8 @@ use Hypervel\Tests\Integration\Routing\RoutingTestCase;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function parse_url;
+
 class UrlSigningTest extends RoutingTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

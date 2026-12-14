@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_column;
+use function str_repeat;
+
 class LexerTest extends TestCase
 {
     #[DataProvider('inputProvider')]

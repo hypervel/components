@@ -7,6 +7,9 @@ namespace Hypervel\Socialite\Two;
 use GuzzleHttp\RequestOptions;
 use SensitiveParameter;
 
+use function json_decode;
+use function rtrim;
+
 class GitlabProvider extends AbstractProvider implements ProviderInterface
 {
     /**

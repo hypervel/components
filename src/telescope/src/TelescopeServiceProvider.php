@@ -19,6 +19,10 @@ use Hypervel\Telescope\Contracts\PrunableRepository;
 use Hypervel\Telescope\Storage\DatabaseEntriesRepository;
 use Hypervel\Telescope\Watchers\RedisWatcher;
 
+use function is_array;
+use function method_exists;
+use function ucfirst;
+
 class TelescopeServiceProvider extends ServiceProvider
 {
     /**

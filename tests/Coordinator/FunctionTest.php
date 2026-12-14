@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 use function Hypervel\Coordinator\block;
 use function Hypervel\Coordinator\resume;
 use function Hypervel\Coroutine\go;
+use function uniqid;
 
 class FunctionTest extends TestCase
 {

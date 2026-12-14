@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Exceptions;
 
+use function sprintf;
+
 class EmbeddingsCountMismatchException extends AiException
 {
     /**

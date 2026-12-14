@@ -15,6 +15,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function dirname;
+
 class HorizonConfigTest extends TestCase
 {
     use VerifiesDoubles;

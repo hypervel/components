@@ -136,4 +136,25 @@ class DatabaseSqliteSchemaStateTest extends TestCase
             ->withMigrationTable(null)
             ->dump($connection, 'schema.sql');
     }
+
+    public function testDumpRemovesShadowTablesPrintedWithoutIfNotExists(): void
+    {
+        // Hypervel reads sqlite_master instead of .schema output, so shadow tables are removed by name
+        // however a newer sqlite3 shell would print them.
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['database' => ':memory:']);
+        $connection->statement('create virtual table posts using fts5(body)');
+        $connection->statement('create table "logs_data" ("id" integer primary key)');
+        $connection->statement('create virtual table temp.logs using fts5(message)');
+
+        $files = Double::for(Filesystem::class)->strict();
+        $files->expects('put')->with('schema.sql', <<<'SQL'
+            CREATE VIRTUAL TABLE posts using fts5(body);
+            CREATE TABLE IF NOT EXISTS "logs_data" ("id" integer primary key);
+
+            SQL . PHP_EOL);
+
+        (new SqliteSchemaState($connection, $files))
+            ->withMigrationTable(null)
+            ->dump($connection, 'schema.sql');
+    }
 }

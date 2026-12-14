@@ -8,6 +8,10 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Tests\Integration\Scout\Fixtures\Models\SoftDeleteSearchableModel;
 use Throwable;
 
+use function count;
+use function microtime;
+use function usleep;
+
 /**
  * Integration tests for Scout soft delete behavior with Algolia.
  */

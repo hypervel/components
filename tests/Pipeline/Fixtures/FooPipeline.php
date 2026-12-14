@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Pipeline\Fixtures;
 
 use Hypervel\Pipeline\Pipeline;
 
+use function is_int;
+
 class FooPipeline extends Pipeline
 {
     protected function handleCarry(mixed $carry): mixed

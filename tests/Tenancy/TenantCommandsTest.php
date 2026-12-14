@@ -21,6 +21,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function array_keys;
+
 class TenantCommandsTest extends TestCase
 {
     use DatabaseTruncation;

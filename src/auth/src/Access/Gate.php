@@ -21,6 +21,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
@@ -31,7 +32,27 @@ use RuntimeException;
 use UnitEnum;
 use WeakMap;
 
+use function array_shift;
+use function array_slice;
+use function class_exists;
+use function count;
+use function dirname;
+use function explode;
+use function func_get_args;
+use function hash;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_iterable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+use function sprintf;
+use function str_contains;
+use function str_replace;
 
 class Gate implements GateContract
 {
@@ -39,6 +60,8 @@ class Gate implements GateContract
 
     /**
      * All of the defined abilities using class@method notation.
+     *
+     * @var array<array-key, string>
      */
     protected array $stringCallbacks = [];
 
@@ -64,7 +87,7 @@ class Gate implements GateContract
      * goes through the container each time. Created on first use so that
      * forUser() does not allocate a cache it immediately replaces.
      *
-     * @var null|ArrayObject<string, class-string|false>
+     * @var null|ArrayObject<string, false|string>
      */
     protected ?ArrayObject $policyClassCache = null;
 
@@ -101,6 +124,11 @@ class Gate implements GateContract
 
     /**
      * Create a new gate instance.
+     *
+     * @param array<array-key, callable> $abilities
+     * @param array<string, string> $policies
+     * @param array<int, callable> $beforeCallbacks
+     * @param array<int, callable> $afterCallbacks
      */
     public function __construct(
         protected Container $container,
@@ -422,21 +450,21 @@ class Gate implements GateContract
             $arguments
         );
 
-        if (is_null($result)) {
-            $result = $this->callAuthCallback($user, $ability, $arguments);
-        }
+        $result ??= $this->callAuthCallback($user, $ability, $arguments);
 
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
         // if that is required for this application. Then we'll return the result.
-        return tap($this->callAfterCallbacks(
+        $result = $this->callAfterCallbacks(
             $user,
             $ability,
             $arguments,
             $result
-        ), function ($result) use ($user, $ability, $arguments) {
-            $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
-        });
+        );
+
+        $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
+
+        return $result;
     }
 
     /**
@@ -453,7 +481,7 @@ class Gate implements GateContract
         }
 
         if (is_array($class)) {
-            $className = is_string($class[0]) ? $class[0] : get_class($class[0]);
+            $className = is_string($class[0]) ? $class[0] : $class[0]::class;
 
             return $this->methodAllowsGuests($className, $class[1]);
         }
@@ -466,7 +494,7 @@ class Gate implements GateContract
      */
     protected function methodAllowsGuests(mixed $class, string $method): bool
     {
-        $className = is_string($class) ? $class : get_class($class);
+        $className = is_string($class) ? $class : $class::class;
         $key = $className . '::' . $method;
 
         return static::$guestMethodCache[$key] ??= $this->resolveMethodAllowsGuests($className, $method);
@@ -527,16 +555,37 @@ class Gate implements GateContract
 
     /**
      * Resolve and call the appropriate authorization callback.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callAuthCallback(mixed $user, string $ability, array $arguments): bool|Response|null
     {
-        $callback = $this->resolveAuthCallback($user, $ability, $arguments);
+        // A subclass may override resolveAuthCallback() or resolvePolicyCallback(), so it is given the
+        // callback they return. The base gate makes the calls that callback would make, with no closure
+        // built per check: keep the two in step.
+        if (static::class !== self::class) {
+            $callback = $this->resolveAuthCallback($user, $ability, $arguments);
 
-        return $callback($user, ...$arguments);
+            return $callback($user, ...$arguments);
+        }
+
+        if (isset($arguments[0])
+            && (is_object($arguments[0]) || is_string($arguments[0]))
+            && ! is_null($policy = $this->getPolicyFor($arguments[0]))
+            && is_callable([$policy, $method = $this->formatAbilityToMethod($ability)])) {
+            return $this->callPolicyBefore($policy, $user, $ability, $arguments)
+                ?? $this->callPolicyMethod($policy, $method, $user, $arguments);
+        }
+
+        $callback = $this->resolveAbilityCallback($user, $ability);
+
+        return $callback === null ? null : $callback($user, ...$arguments);
     }
 
     /**
      * Call all of the before callbacks and return if a result is given.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callBeforeCallbacks(mixed $user, string $ability, array $arguments): mixed
     {
@@ -555,6 +604,8 @@ class Gate implements GateContract
 
     /**
      * Call all of the after callbacks with check result.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callAfterCallbacks(mixed $user, string $ability, array $arguments, bool|Response|null $result): bool|Response|null
     {
@@ -573,6 +624,8 @@ class Gate implements GateContract
 
     /**
      * Dispatch a gate evaluation event.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function dispatchGateEvaluatedEvent(mixed $user, string $ability, array $arguments, bool|Response|null $result): void
     {
@@ -589,6 +642,8 @@ class Gate implements GateContract
 
     /**
      * Resolve the callable for the given ability and arguments.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function resolveAuthCallback(mixed $user, string $ability, array $arguments): callable
     {
@@ -600,6 +655,14 @@ class Gate implements GateContract
             return $callback;
         }
 
+        return $this->resolveAbilityCallback($user, $ability) ?? function () {};
+    }
+
+    /**
+     * Resolve the callable defined for the given ability.
+     */
+    private function resolveAbilityCallback(mixed $user, string $ability): ?callable
+    {
         if (isset($this->stringCallbacks[$ability])) {
             [$class, $method] = Str::parseCallback($this->stringCallbacks[$ability]);
 
@@ -613,7 +676,7 @@ class Gate implements GateContract
             return $this->abilities[$ability];
         }
 
-        return function () {};
+        return null;
     }
 
     /**
@@ -622,7 +685,7 @@ class Gate implements GateContract
     public function getPolicyFor(object|string $class): mixed
     {
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
         }
 
         // Explicitly registered policies are a fast hash lookup, so they bypass the cache.
@@ -656,8 +719,6 @@ class Gate implements GateContract
      * Checks the UsePolicy attribute, convention-based guessing, subclass
      * fallback, and inherited UsePolicy attributes. Returns the policy class
      * string or false if no policy is found.
-     *
-     * @return class-string|false
      */
     private function resolvePolicyClass(string $class, bool $isDeclaredClass): string|false
     {
@@ -709,6 +770,8 @@ class Gate implements GateContract
 
     /**
      * Guess the policy name for the given class.
+     *
+     * @return array<array-key, string>
      */
     protected function guessPolicyName(string $class): array
     {
@@ -720,6 +783,12 @@ class Gate implements GateContract
 
         $classDirnameSegments = explode('\\', $classDirname);
 
+        $registry = $this->container->bound(ModuleRegistry::class)
+            ? $this->container->make(ModuleRegistry::class)
+            : null;
+
+        $module = $registry?->forClass($class);
+
         return Arr::wrap(Collection::times(count($classDirnameSegments), function ($index) use ($class, $classDirnameSegments) {
             $classDirname = implode('\\', array_slice($classDirnameSegments, 0, $index));
 
@@ -727,6 +796,11 @@ class Gate implements GateContract
         })->when(str_contains($classDirname, '\Models\\'), function ($collection) use ($class, $classDirname) {
             return $collection->concat([str_replace('\Models\\', '\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy'])
                 ->concat([str_replace('\Models\\', '\Models\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy']);
+        })->when($module !== null, function ($collection) use ($registry, $module) {
+            // Unlike Laravel, a module class is only given a policy from its own module. The
+            // candidates reach above the module's namespace, where a class with the same
+            // name belongs to another module or to the application.
+            return $collection->filter(fn ($policy) => $registry->forClass($policy) === $module);
         })->reverse()->values()->first(function ($class) {
             return class_exists($class);
         }) ?: [$classDirname . '\Policies\\' . class_basename($class) . 'Policy']);
@@ -762,6 +836,8 @@ class Gate implements GateContract
 
     /**
      * Resolve the callback for a policy check.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function resolvePolicyCallback(mixed $user, string $ability, array $arguments, mixed $policy): bool|callable
     {
@@ -795,6 +871,8 @@ class Gate implements GateContract
 
     /**
      * Call the "before" method on the given policy, if applicable.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callPolicyBefore(mixed $policy, mixed $user, string $ability, array $arguments): mixed
     {
@@ -811,6 +889,8 @@ class Gate implements GateContract
 
     /**
      * Call the appropriate method on the given policy.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callPolicyMethod(mixed $policy, string $method, mixed $user, array $arguments): mixed
     {
@@ -985,8 +1065,6 @@ class Gate implements GateContract
     /**
      * Get a scalar boolean selection from the policy for per-row authorization.
      *
-     * @param Builder|class-string<Model>|Model $query
-     *
      * @throws LogicException
      * @throws RuntimeException
      */
@@ -1046,6 +1124,7 @@ class Gate implements GateContract
     /**
      * Resolve the policy method and authorization state for a query operation.
      *
+     * @param Builder<*> $query
      * @return array{mixed, mixed, null|string, mixed}
      */
     protected function resolveQueryPolicy(
@@ -1069,7 +1148,7 @@ class Gate implements GateContract
             $method = $fallbackMethod;
         } else {
             throw new RuntimeException(
-                'Policy [' . ($policy ? get_class($policy) : 'null')
+                'Policy [' . ($policy ? $policy::class : 'null')
                 . '] does not define an [' . $nativeMethod . '] or [' . $fallbackMethod . '] method.'
             );
         }
@@ -1083,6 +1162,11 @@ class Gate implements GateContract
      * Deny every row on the given query.
      *
      * Scope grouping prevents an existing caller OR from bypassing the denial.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $query
+     * @return Builder<TModel>
      */
     protected function denyQuery(Builder $query): Builder
     {
@@ -1093,6 +1177,8 @@ class Gate implements GateContract
 
     /**
      * Apply a policy scope to the given query.
+     *
+     * @param Builder<*> $query
      *
      * @throws LogicException
      */
@@ -1106,7 +1192,7 @@ class Gate implements GateContract
 
         if ($scopeResult !== $query) {
             throw new LogicException(
-                'Policy [' . get_class($policy) . '] query scope [' . $method
+                'Policy [' . $policy::class . '] query scope [' . $method
                 . '] must return the same Eloquent builder instance it receives.'
             );
         }
@@ -1114,6 +1200,8 @@ class Gate implements GateContract
 
     /**
      * Get a scalar boolean selection from a policy method.
+     *
+     * @param Builder<*> $query
      */
     protected function callPolicySelection(
         mixed $policy,
@@ -1126,6 +1214,8 @@ class Gate implements GateContract
 
     /**
      * Build a correlated scalar selection from a policy scope.
+     *
+     * @param Builder<*> $query
      *
      * @throws LogicException
      */

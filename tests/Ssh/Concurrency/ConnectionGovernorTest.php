@@ -28,6 +28,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use UnitEnum;
 
+use function hash;
+use function sort;
+
 #[WithConfig('ssh.governance.redis_connection', 'governance')]
 #[WithConfig('ssh.governance.per_target_concurrency', 1)]
 #[WithConfig('ssh.governance.per_group_concurrency', 1)]
@@ -446,6 +449,27 @@ class ConnectionGovernorRedisFactory implements RedisFactory
         $this->connections[] = $name instanceof UnitEnum ? $name->value : $name;
 
         return $this->redis;
+    }
+
+    /**
+     * Disconnect the given connection and remove it from local cache.
+     */
+    public function purge(UnitEnum|string|null $name = null): void
+    {
+    }
+
+    /**
+     * Enable Redis command events.
+     */
+    public function enableEvents(): void
+    {
+    }
+
+    /**
+     * Disable Redis command events.
+     */
+    public function disableEvents(): void
+    {
     }
 }
 

@@ -33,6 +33,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use StdClass;
 
+use function get_class;
+use function json_decode;
+use function json_encode;
+
 class RedisPayloadTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

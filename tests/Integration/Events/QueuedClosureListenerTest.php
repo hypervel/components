@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function call_user_func;
+use function is_callable;
+
 class QueuedClosureListenerTest extends TestCase
 {
     public function testAnonymousQueuedListenerIsQueued(): void

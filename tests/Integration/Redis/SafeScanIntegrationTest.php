@@ -11,6 +11,9 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
 
+use function iterator_to_array;
+use function sort;
+
 /**
  * Integration tests for SafeScan and FlushByPattern operations.
  *

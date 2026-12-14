@@ -22,6 +22,22 @@ use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 use RuntimeException;
 use Throwable;
 
+use function array_any;
+use function array_filter;
+use function array_find;
+use function array_slice;
+use function array_values;
+use function bin2hex;
+use function count;
+use function dirname;
+use function hash;
+use function implode;
+use function in_array;
+use function random_bytes;
+use function sort;
+use function sprintf;
+use function strlen;
+
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql', 'sqlite'])]
 class TenancyMigrationDatabaseTest extends TestCase
 {

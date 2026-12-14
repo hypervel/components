@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\GenericUser;
 use Hypervel\Auth\SessionGuard;
@@ -17,6 +18,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+
+use function is_null;
 
 class FoundationAuthenticationTest extends TestCase
 {
@@ -61,6 +64,14 @@ class FoundationAuthenticationTest extends TestCase
              */
             public function __construct(protected ?Authenticatable $user)
             {
+            }
+
+            /**
+             * Determine if the current user is authenticated. If not, throw an exception.
+             */
+            public function authenticate(): Authenticatable
+            {
+                return $this->user ?? throw new AuthenticationException;
             }
 
             /**
@@ -119,6 +130,24 @@ class FoundationAuthenticationTest extends TestCase
                 $this->user = $user;
 
                 return $this;
+            }
+
+            /**
+             * Forget the current user.
+             */
+            public function forgetUser(): static
+            {
+                $this->user = null;
+
+                return $this;
+            }
+
+            /**
+             * Get the user provider used by the guard.
+             */
+            public function getProvider(): ?UserProvider
+            {
+                return null;
             }
         };
 

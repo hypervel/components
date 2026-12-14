@@ -12,6 +12,19 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionUnionType;
 
+use function array_first;
+use function array_key_exists;
+use function array_map;
+use function class_exists;
+use function count;
+use function enum_exists;
+use function interface_exists;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function method_exists;
+
 class Reflector
 {
     /**
@@ -35,7 +48,7 @@ class Reflector
             return true;
         }
 
-        $class = is_object($var[0]) ? get_class($var[0]) : $var[0];
+        $class = is_object($var[0]) ? $var[0]::class : $var[0];
 
         $method = $var[1];
 
@@ -149,14 +162,12 @@ class Reflector
     {
         $name = $type->getName();
 
-        if (! is_null($class = $parameter->getDeclaringClass())) {
-            if ($name === 'self') {
-                return $class->getName();
-            }
+        if ($name === 'self') {
+            return $parameter->getDeclaringClass()?->getName() ?? $name;
+        }
 
-            if ($name === 'parent' && $parent = $class->getParentClass()) {
-                return $parent->getName();
-            }
+        if ($name === 'parent' && $parent = $parameter->getDeclaringClass()?->getParentClass()) {
+            return $parent->getName();
         }
 
         return $name;

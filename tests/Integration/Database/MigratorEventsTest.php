@@ -25,6 +25,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function ini_set;
+use function is_array;
+use function is_float;
+use function realpath;
+
 class MigratorEventsTest extends TestCase
 {
     use DatabaseMigrations;

@@ -39,6 +39,8 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use WeakReference;
 
+use function trim;
+
 class KernelTest extends TestCase
 {
     use VerifiesDoubles;

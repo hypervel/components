@@ -13,6 +13,10 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function json_encode;
+use function print_r;
+use function var_export;
+
 class PrivateKeyTest extends TestCase
 {
     /**

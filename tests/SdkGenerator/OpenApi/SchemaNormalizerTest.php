@@ -15,6 +15,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Yaml\BigInteger;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class SchemaNormalizerTest extends TestCase
 {
     public function testLargeNumericLimitsAndDefaultsRemainExactMetadata(): void

@@ -6,6 +6,12 @@ namespace Hypervel\Validation;
 
 use Hypervel\Support\Number;
 
+use function count;
+use function is_float;
+use function is_int;
+use function is_string;
+use function serialize;
+
 /**
  * Return database-proven presence facts from batched queries.
  *
@@ -116,8 +122,6 @@ final class PrecomputedPresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Count the distinct matching values in a collection.
-     *
-     * @param array<int|string, mixed> $values
      */
     public function getMultiCount(PresenceQuery $query, array $values): int
     {

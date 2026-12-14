@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Client\Concerns;
 
+use function array_is_list;
+use function array_values;
+use function in_array;
+use function is_array;
+
 trait MergesRequestOptions
 {
     /**
      * The Guzzle request options whose entries accumulate across option layers.
+     *
+     * @var list<string>
      */
     protected array $mergeableOptions = [
         'form_params',
@@ -20,6 +27,9 @@ trait MergesRequestOptions
 
     /**
      * Merge HTTP option layers using the request-option merge rules.
+     *
+     * @param array<string, mixed> ...$layers
+     * @return array<string, mixed>
      */
     protected function mergeOptionLayers(array ...$layers): array
     {

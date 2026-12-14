@@ -5,6 +5,7 @@ namespace RelationshipQueryCallbacks;
 use App\Account;
 use App\BareRelations\Owner;
 use App\Comment;
+use App\Group;
 use App\Post;
 use App\PostComment;
 use App\User;
@@ -101,6 +102,26 @@ function morphRelationships(string $postClass, array $classes, string $unknown, 
     });
 
     Comment::query()->whereHasMorph('commentable', 'post', function (Builder $query) {
+        assertType('App\PostBuilder<App\Post>', $query);
+    });
+
+    Comment::query()->whereHasMorph('commentable', ['post'], function (Builder $query) {
+        assertType('App\PostBuilder<App\Post>', $query);
+    });
+
+    Comment::query()->whereHasMorph('commentable', Group::class, function (Builder $query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\Role>', $query);
+    });
+
+    Comment::query()->whereHasMorph('commentable', '\App\Group', function (Builder $query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\Group>', $query);
+    });
+
+    Comment::query()->whereHasMorph('commentable', '\App\Post', function (Builder $query) {
+        assertType('App\PostBuilder<App\Post>', $query);
+    });
+
+    Comment::query()->whereHasMorph('commentable', 'missing', function (Builder $query) {
         assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $query);
     });
 
@@ -237,11 +258,39 @@ function relationShortcuts(User $user, string $relation): void
     });
 }
 
-function morphRelationShortcuts(PostComment $comment): void
+function morphRelationShortcuts(PostComment $comment, ?string $operator): void
 {
     Comment::whereMorphRelation('commentable', Post::class, function (Builder $query) {
         assertType('App\PostBuilder<App\Post>', $query);
     });
+
+    Comment::whereMorphRelation('commentable', 'post', function (Builder $query) {
+        assertType('App\PostBuilder<App\Post>', $query);
+    });
+
+    Comment::whereMorphRelation('commentable', Group::class, function (Builder $query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\Role>', $query);
+    });
+
+    Comment::whereMorphRelation('commentable', '\App\Group', function (Builder $query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\Group>', $query);
+    });
+
+    Comment::whereMorphRelation('commentable', Post::class, function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
+    }, null);
+
+    Comment::whereMorphRelation('commentable', Post::class, function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
+    }, '=', 1);
+
+    Comment::whereMorphRelation('commentable', Post::class, function ($query) {
+        assertType('App\PostBuilder<App\Post>', $query);
+    }, null, null);
+
+    Comment::whereMorphRelation('commentable', Post::class, function ($query) {
+        assertType('App\PostBuilder<App\Post>|Hypervel\Database\Query\Builder', $query);
+    }, $operator, null);
 
     Comment::query()->orWhereMorphRelation('commentable', [Post::class, Account::class], function (Builder $query) {
         assertType('App\PostBuilder<App\Post>|Hypervel\Database\Eloquent\Builder<App\Account>', $query);

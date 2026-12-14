@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Integrations\Passport\Http\Controllers;
 
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AuthorizationRequestResolver;
@@ -13,7 +14,6 @@ use Hypervel\Passport\Http\Middleware\SetAuthorizationResponseHeaders;
 use Hypervel\Passport\Http\RequestParameters;
 use Hypervel\Passport\PushedAuthorizationRequestRepository;
 use Hypervel\Routing\Attributes\Controllers\Middleware;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\ResolutionFailureHandler;
@@ -21,6 +21,10 @@ use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Http\Message\ServerRequestInterface;
+
+use function explode;
+use function in_array;
+use function trim;
 
 #[Middleware(SetAuthorizationResponseHeaders::class)]
 class AuthorizationController

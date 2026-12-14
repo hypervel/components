@@ -17,6 +17,9 @@ use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_pad;
+use function explode;
+
 class OutboxDispatcherTest extends TestCase
 {
     use VerifiesDoubles;

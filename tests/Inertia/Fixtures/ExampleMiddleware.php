@@ -9,6 +9,8 @@ use Hypervel\Inertia\Middleware;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+
 class ExampleMiddleware extends Middleware
 {
     /**

@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
+use function explode;
+use function ltrim;
+use function preg_replace;
+use function str_contains;
+use function str_starts_with;
+use function trim;
+
 trait CompilesUseStatements
 {
     /**

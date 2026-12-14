@@ -12,6 +12,8 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Testbench\TestCase;
 
+use function array_column;
+
 class DatabaseEloquentIntegrationWithTablePrefixTest extends TestCase
 {
     /**

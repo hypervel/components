@@ -16,8 +16,25 @@ use LogicException;
 use ReflectionClass;
 use Throwable;
 
+use function array_map;
+use function array_push;
+use function array_values;
+use function class_exists;
+use function count;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
+/**
+ * @phpstan-require-implements SupportsLiveUpdates
+ */
 trait HasLiveUpdates
 {
     /**
@@ -51,9 +68,6 @@ trait HasLiveUpdates
     /**
      * Mark the property as live, refreshing it whenever one of the given events
      * is received. Merge properties cannot be live.
-     *
-     * @param null|array<int, class-string|object|string>|class-string|object|string $on
-     * @param null|array<int, Channel|string>|Channel|string $channel
      */
     public function live(array|object|string|null $on = null, array|Channel|string|null $channel = null, ?int $throttle = null): static
     {
@@ -90,8 +104,6 @@ trait HasLiveUpdates
     /**
      * Get the live-update listeners that should refresh the property. A channel
      * passed to [live] applies only to the events it was passed with.
-     *
-     * @return array<int, array{channel: array{name: string, type: string}, events: array<int, string>}>
      */
     public function liveListeners(): array
     {

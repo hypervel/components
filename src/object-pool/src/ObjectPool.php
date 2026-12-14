@@ -13,6 +13,10 @@ use Hypervel\ObjectPool\Exceptions\PoolExhaustedException;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function hrtime;
+use function spl_object_id;
+
 /**
  * @template T of object
  */

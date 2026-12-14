@@ -11,6 +11,16 @@ use Hypervel\SchemaParser\Parsing\TableDefinition;
 use Hypervel\SchemaParser\Parsing\TokenStream;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function array_find;
+use function array_key_last;
+use function array_map;
+use function count;
+use function implode;
+use function strcasecmp;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
  * @extends Parser<SQLiteLexer>
  */

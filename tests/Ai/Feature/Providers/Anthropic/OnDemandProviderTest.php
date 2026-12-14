@@ -14,6 +14,11 @@ use Hypervel\Tests\Ai\Fixtures\Agents\OnDemandProviderAgent;
 use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function base64_encode;
+use function random_bytes;
+use function serialize;
+use function unserialize;
+
 class OnDemandProviderTest extends TestCase
 {
     use AnthropicHelpers;

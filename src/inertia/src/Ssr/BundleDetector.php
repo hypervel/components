@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Inertia\Ssr;
 
+use function file_exists;
+
 class BundleDetector
 {
     /**

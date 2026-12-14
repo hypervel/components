@@ -7,6 +7,10 @@ namespace Hypervel\Reverb\Loggers;
 use Hypervel\Reverb\Contracts\Logger;
 use Hypervel\Support\Facades\Log;
 
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class StandardLogger implements Logger
 {
     /**

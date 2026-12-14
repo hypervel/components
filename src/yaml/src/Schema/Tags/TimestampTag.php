@@ -14,6 +14,8 @@ use Hypervel\Yaml\Schema\TimestampParser;
 use Hypervel\Yaml\Serialization\StringifyContext;
 use InvalidArgumentException;
 
+use function is_string;
+
 class TimestampTag extends ScalarTag
 {
     /**

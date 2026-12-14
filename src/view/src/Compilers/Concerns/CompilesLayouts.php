@@ -6,6 +6,9 @@ namespace Hypervel\View\Compilers\Concerns;
 
 use Hypervel\Context\CoroutineContext;
 
+use function strtr;
+use function trim;
+
 trait CompilesLayouts
 {
     /**

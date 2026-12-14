@@ -15,6 +15,18 @@ use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Throwable;
 
+use function array_keys;
+use function hrtime;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function ltrim;
+use function str_contains;
+use function strripos;
+use function strstr;
+use function strtolower;
+use function substr_replace;
+
 /**
  * Records the Inertia request lifecycle for the devtools extension, holding the per-request
  * collection state and delegating to {@see SourceLocator}, {@see PropClassifier},

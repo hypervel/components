@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Horizon\Unit;
 use Hypervel\Horizon\Stopwatch;
 use Hypervel\Tests\Horizon\UnitTestCase;
 
+use function usleep;
+
 class StopwatchTest extends UnitTestCase
 {
     public function testTimeBetweenChecksCanBeMeasured(): void

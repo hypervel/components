@@ -8,6 +8,14 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 
+use function array_merge;
+use function count;
+use function preg_match;
+use function preg_match_all;
+use function preg_split;
+use function str_ends_with;
+use function trim;
+
 class Parser
 {
     /**

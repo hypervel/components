@@ -16,6 +16,8 @@ use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use OpenTelemetry\API\Behavior\LogsMessagesTrait;
 use Throwable;
 
+use function in_array;
+
 class OpenTelemetryLifecycle
 {
     use LogsMessagesTrait;

@@ -8,6 +8,16 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use JsonException;
 
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function json_last_error_msg;
+use function json_validate;
+use function strcspn;
+use function strlen;
+use function strspn;
+use function substr;
+
 class Json
 {
     /** Maximum number of nested JSON containers. */

@@ -93,7 +93,7 @@ class ValidationPlanExecutorTest extends TestCase
 
         $this->assertFalse($validator->publicExecuteInline(
             $check,
-            json_encode($value, JSON_THROW_ON_ERROR, Json::MAXIMUM_NESTING_DEPTH + 1),
+            \json_encode($value, JSON_THROW_ON_ERROR, Json::MAXIMUM_NESTING_DEPTH + 1),
             'field'
         ));
     }
@@ -141,21 +141,21 @@ class ValidationPlanExecutorTest extends TestCase
             CheckType::DateBefore, CheckType::DateAfterOrEq, CheckType::DateBeforeOrEq,
             CheckType::DateEquals, CheckType::MultipleOf,
         ];
-        $reviewedNames = array_map(
+        $reviewedNames = \array_map(
             static fn (CheckType $type): string => $type->name,
             [...$safe, ...$unsafe],
         );
 
-        $this->assertCount(count(array_unique($reviewedNames)), $reviewedNames);
+        $this->assertCount(\count(\array_unique($reviewedNames)), $reviewedNames);
         $this->assertEqualsCanonicalizing(
-            array_map(static fn (CheckType $type): string => $type->name, CheckType::cases()),
+            \array_map(static fn (CheckType $type): string => $type->name, CheckType::cases()),
             $reviewedNames,
         );
 
         $validator = $this->makeValidator();
 
         foreach ($safe as $type) {
-            $param = in_array($type, [
+            $param = \in_array($type, [
                 CheckType::SizeMin,
                 CheckType::SizeMax,
                 CheckType::SizeBetween,

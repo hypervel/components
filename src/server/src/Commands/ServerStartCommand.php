@@ -19,7 +19,13 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function explode;
+use function filter_var;
 use function Hypervel\Support\swoole_hook_flags;
+use function in_array;
+use function preg_match;
+use function str_contains;
+use function substr_count;
 
 /**
  * Extends Symfony Command directly — NOT Hypervel\Console\Command — because the
@@ -114,7 +120,7 @@ class ServerStartCommand extends SymfonyCommand
 
                 if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
                     $socketType = $servers[$httpServerIndex]['sock_type'] ?? SWOOLE_SOCK_TCP;
-                    $sslFlag = defined('SWOOLE_SSL') ? $socketType & SWOOLE_SSL : 0;
+                    $sslFlag = $socketType & SWOOLE_SSL;
                     $transportType = $socketType & ~$sslFlag;
 
                     // Swoole selects the address family from the socket type, not the host.

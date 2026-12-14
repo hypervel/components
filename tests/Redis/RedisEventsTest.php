@@ -26,6 +26,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Throwable;
 
+use function is_float;
+
 class RedisEventsTest extends TestCase
 {
     use VerifiesDoubles;

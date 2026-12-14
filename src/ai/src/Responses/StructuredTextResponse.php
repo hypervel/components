@@ -10,6 +10,8 @@ use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Support\Collection;
 use Override;
 
+use function json_encode;
+
 class StructuredTextResponse extends TextResponse implements ArrayAccess
 {
     use ProvidesStructuredResponse;

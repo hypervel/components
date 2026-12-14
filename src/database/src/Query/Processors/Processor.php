@@ -6,6 +6,9 @@ namespace Hypervel\Database\Query\Processors;
 
 use Hypervel\Database\Query\Builder;
 
+use function array_map;
+use function is_numeric;
+
 class Processor
 {
     /**
@@ -25,6 +28,8 @@ class Processor
 
     /**
      * Process an "insert get ID" query.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function processInsertGetId(Builder $query, string $sql, array $values, ?string $sequence = null): int|string
     {
@@ -102,7 +107,7 @@ class Processor
      * Process the results of a types query.
      *
      * @param list<array<string, mixed>> $results
-     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: string, category: string, implicit: bool}>
+     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: null|string, category: null|string, implicit: bool}>
      */
     public function processTypes(array $results): array
     {

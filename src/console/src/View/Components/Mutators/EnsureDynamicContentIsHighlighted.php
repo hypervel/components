@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\View\Components\Mutators;
 
+use function preg_replace;
+
 class EnsureDynamicContentIsHighlighted
 {
     /**

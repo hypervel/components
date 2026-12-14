@@ -34,6 +34,11 @@ use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;

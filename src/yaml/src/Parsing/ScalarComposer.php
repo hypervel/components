@@ -18,6 +18,9 @@ use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Schema\Tags\ScalarTag;
 use Hypervel\Yaml\Schema\Tags\UnknownScalarTag;
 
+use function sprintf;
+use function strlen;
+
 class ScalarComposer
 {
     /**

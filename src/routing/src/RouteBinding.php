@@ -10,18 +10,21 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Support\Str;
 
+use function is_null;
+use function is_string;
+
 class RouteBinding
 {
     /**
      * Create a Route model binding for a given callback.
      */
-    public static function forCallback(Container $container, Closure|string $binder): Closure
+    public static function forCallback(Container $container, callable|string $binder): Closure
     {
         if (is_string($binder)) {
             return static::createClassBinding($container, $binder);
         }
 
-        return $binder;
+        return $binder instanceof Closure ? $binder : $binder(...);
     }
 
     /**

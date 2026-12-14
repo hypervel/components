@@ -9,6 +9,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheMissed;
 use Hypervel\Cache\Events\RetrievingManyKeys;
+use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\NullStore;
@@ -29,6 +30,11 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
+
+use function array_filter;
+use function serialize;
+use function sprintf;
+use function unserialize;
 
 class CacheMemoizedStoreTest extends TestCase
 {
@@ -472,6 +478,19 @@ class CacheMemoizedStoreTest extends TestCase
 
         $this->assertTrue($separate->hasSeparateLockStore());
         $this->assertFalse($shared->hasSeparateLockStore());
+    }
+
+    public function testSupportsLocksReflectsUnderlyingStoreCapability(): void
+    {
+        $supported = new MemoizedStore('test', new Repository(new StackStore([new ArrayStore])));
+        $unsupported = new MemoizedStore('test', new Repository(new StackStore([Double::for(Store::class)->strict()])));
+
+        $this->assertTrue($supported->supportsLocks());
+        $this->assertFalse($unsupported->supportsLocks());
+
+        $this->expectException(NotSupportedException::class);
+
+        $unsupported->lock('key');
     }
 
     /**

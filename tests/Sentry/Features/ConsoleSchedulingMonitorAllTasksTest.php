@@ -21,6 +21,10 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function preg_match;
+use function str_repeat;
+use function strlen;
+
 class ConsoleSchedulingMonitorAllTasksTest extends TestCase
 {
     protected array $defaultSetupConfig = [

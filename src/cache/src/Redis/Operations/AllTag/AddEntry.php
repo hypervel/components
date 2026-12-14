@@ -37,7 +37,7 @@ class AddEntry
      *
      * @param string $key The cache key (without prefix)
      * @param int $ttl TTL in seconds (0 means forever, stored as -1 score)
-     * @param array<string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
+     * @param array<int, string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
      * @param null|string $updateWhen Optional ZADD flag: 'NX' (only add new), 'XX' (only update existing), 'GT'/'LT'
      */
     public function execute(string $key, int $ttl, array $tagIds, ?string $updateWhen = null): void
@@ -63,6 +63,8 @@ class AddEntry
 
     /**
      * Execute using pipeline for standard Redis (non-cluster).
+     *
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(string $key, int $score, array $tagIds, ?string $updateWhen): void
     {
@@ -90,6 +92,8 @@ class AddEntry
      *
      * Each tag sorted set may be in a different slot, so we must
      * execute ZADD commands sequentially rather than in a pipeline.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, int $score, array $tagIds, ?string $updateWhen): void
     {

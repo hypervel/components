@@ -25,6 +25,15 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_decode;
+use function explode;
+use function http_build_query;
+use function json_decode;
+use function openssl_verify;
+use function parse_str;
+use function parse_url;
+use function strtr;
+
 class OidcTenantServersTest extends OidcTestCase
 {
     protected bool $sharedClients = false;

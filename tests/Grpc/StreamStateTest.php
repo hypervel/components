@@ -24,6 +24,10 @@ use Throwable;
 use WeakReference;
 
 use function Hypervel\Coroutine\parallel;
+use function pack;
+use function str_repeat;
+use function substr;
+use function usleep;
 
 class StreamStateTest extends TestCase
 {
@@ -74,6 +78,43 @@ class StreamStateTest extends TestCase
 
         $this->assertSame($status, $state->status()->code());
         $this->assertSame([], $state->metadata()->all());
+    }
+
+    public function testTracksRefusedStreamBeforeHeadersOnlyWhenNoHeadersArrived(): void
+    {
+        $beforeHeaders = $this->state();
+        $beforeHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::Unavailable, $beforeHeaders->status()->code());
+        $this->assertTrue($beforeHeaders->refusedBeforeHeaders());
+        $this->assertTrue($beforeHeaders->trailersOnly());
+        $this->assertFalse($beforeHeaders->committed());
+
+        $beforeHeaders->discardAndFail(new ConnectionException('example.test:443', 'stream mismatch'));
+        $this->assertFalse($beforeHeaders->refusedBeforeHeaders());
+
+        $statusOnlyHeaders = $this->state();
+        $statusOnlyHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: true));
+
+        $this->assertSame(StatusCode::Unavailable, $statusOnlyHeaders->status()->code());
+        $this->assertFalse($statusOnlyHeaders->refusedBeforeHeaders());
+        $this->assertFalse($statusOnlyHeaders->trailersOnly());
+        $this->assertTrue($statusOnlyHeaders->committed());
+
+        $afterHeaders = $this->state();
+        $afterHeaders->handle(new Response(1, 200, ['content-type' => 'application/grpc+proto'], '', true));
+        $afterHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::Unavailable, $afterHeaders->status()->code());
+        $this->assertFalse($afterHeaders->refusedBeforeHeaders());
+        $this->assertTrue($afterHeaders->committed());
+
+        $otherReset = $this->state();
+        $otherReset->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_ENHANCE_YOUR_CALM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::ResourceExhausted, $otherReset->status()->code());
+        $this->assertFalse($otherReset->refusedBeforeHeaders());
+        $this->assertTrue($otherReset->trailersOnly());
     }
 
     public function testResetDiscardsAnIncompleteFrame(): void
@@ -316,7 +357,22 @@ class StreamStateTest extends TestCase
         $this->assertSame($failure, $state->finalFailure());
     }
 
-    public function testRejectsAnOversizedObservableHeaderBlock(): void
+    public function testEnforcesTheMetadataLimitSeparatelyForCoalescedHeaderBlocks(): void
+    {
+        $trailers = ['grpc-status' => '14', 'x-final' => str_repeat('a', 40)];
+        $response = new Response(1, 200, ['content-type' => 'application/grpc'] + $trailers, '', false, trailers: $trailers);
+        $state = $this->state(maxMetadataSize: 128);
+        $state->handle($response);
+        $this->assertSame(StatusCode::Unavailable, $state->status()->code());
+
+        $this->expectException(ProtocolException::class);
+        $this->expectExceptionMessageIs('The peer response metadata exceeds the configured limit.');
+        $this->state(maxMetadataSize: 110)->handle($response);
+    }
+
+    #[TestWith([null])]
+    #[TestWith([SWOOLE_HTTP2_ERROR_CANCEL])]
+    public function testRejectsAnOversizedObservableHeaderBlock(?int $resetCode): void
     {
         $state = $this->state(maxMetadataSize: 128);
 
@@ -325,13 +381,14 @@ class StreamStateTest extends TestCase
 
         $state->handle(new Response(
             1,
-            200,
+            $resetCode === null ? 200 : -3,
             [
                 'content-type' => 'application/grpc+proto',
                 'x-large' => str_repeat('a', 128),
             ],
             '',
-            true,
+            $resetCode === null,
+            $resetCode,
         ));
     }
 
@@ -358,6 +415,29 @@ class StreamStateTest extends TestCase
         $this->assertSame(1, $abandoned);
         $this->assertSame(0, $state->bufferedMessageCount());
         $this->assertSame(0, $state->bufferedBytes());
+    }
+
+    public function testFinalEventDecodeFailureCompletesWithoutAbandoningTheStream(): void
+    {
+        $invocations = 0;
+        $state = $this->state(maxBufferedMessages: 1, maxBufferedBytes: 16);
+        $callbackOwner = $this->trackAbandonmentCallback($state, $invocations);
+        $body = (new FrameEncoder(1024))->encode('first')
+            . (new FrameEncoder(1024))->encode('second');
+
+        $state->handle(new Response(
+            1,
+            200,
+            ['content-type' => 'application/grpc+proto'],
+            $body,
+            false,
+            trailers: ['grpc-status' => '0'],
+        ));
+
+        $this->assertSame(StatusCode::ResourceExhausted, $state->status()->code());
+        $this->assertFalse($state->isAbandoned());
+        $this->assertSame(0, $invocations);
+        $this->assertNull($callbackOwner->get());
     }
 
     public function testBufferExhaustionStopsBeforeDecodingLaterFrames(): void

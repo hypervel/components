@@ -11,6 +11,10 @@ use Hypervel\Notifications\Slack\BlockKit\Elements\Traits\GeneratesDefaultIds;
 use Hypervel\Notifications\Slack\Contracts\ElementContract;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function mb_strlen;
+
 class ButtonElement implements ElementContract
 {
     use GeneratesDefaultIds;

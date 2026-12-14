@@ -9,6 +9,10 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Connectors\PagedConnector;
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroPagedRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 
+use function array_map;
+use function array_merge;
+use function range;
+
 class StartPageTest extends PaginationTestCase
 {
     public function testYouCanSpecifyAStartPageOnAPaginatorClass(): void

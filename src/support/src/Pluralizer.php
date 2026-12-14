@@ -9,6 +9,14 @@ use Doctrine\Inflector\Inflector;
 use Doctrine\Inflector\InflectorFactory;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function abs;
+use function count;
+use function in_array;
+use function is_countable;
+use function is_null;
+use function preg_match;
+use function strtolower;
+
 class Pluralizer
 {
     /**
@@ -40,6 +48,8 @@ class Pluralizer
 
     /**
      * Get the plural form of an English word.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function plural(string $value, array|Countable|int $count = 2): string
     {

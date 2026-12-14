@@ -7,6 +7,16 @@ namespace Hypervel\Saloon\Http\Faking;
 use Closure;
 use Hypervel\Saloon\Exceptions\FixtureException;
 
+use function array_change_key_case;
+use function array_key_exists;
+use function array_unique;
+use function array_walk_recursive;
+use function preg_last_error_msg;
+use function preg_match_all;
+use function sprintf;
+use function str_replace;
+use function strtolower;
+
 /**
  * @internal
  */

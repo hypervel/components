@@ -10,6 +10,9 @@ use Hypervel\Engine\Http\Client;
 use Swoole\Exception as SwooleException;
 use Throwable;
 
+use function json_encode;
+use function sprintf;
+
 /**
  * Integration tests for the HTTP Client.
  *

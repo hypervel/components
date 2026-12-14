@@ -11,10 +11,13 @@ use Hypervel\Support\HtmlString;
 use Hypervel\Testbench\Foundation\Config;
 use Hypervel\Testbench\Workbench\Workbench as BaseWorkbench;
 
+use function func_get_args;
+use function func_num_args;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\workbench;
 use function Hypervel\Testbench\workbench_path;
+use function is_null;
 
 /**
  * @phpstan-import-type TWorkbenchConfig from Config
@@ -36,7 +39,7 @@ class Workbench extends BaseWorkbench
     public static function applicationPath(array|string $path = ''): string
     {
         /** @var array<int, null|string> $paths */
-        $paths = Arr::wrap(\func_num_args() > 1 ? \func_get_args() : $path);
+        $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return base_path(join_paths(...$paths));
     }
@@ -52,7 +55,7 @@ class Workbench extends BaseWorkbench
      */
     public static function hypervelPath(array|string $path = ''): string
     {
-        return static::applicationPath(...\func_get_args());
+        return static::applicationPath(...func_get_args());
     }
 
     /**
@@ -65,7 +68,7 @@ class Workbench extends BaseWorkbench
     public static function packagePath(array|string $path = ''): string
     {
         /** @var array<int, null|string> $paths */
-        $paths = Arr::wrap(\func_num_args() > 1 ? \func_get_args() : $path);
+        $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return package_path(...$paths);
     }
@@ -80,7 +83,7 @@ class Workbench extends BaseWorkbench
     public static function path(array|string $path = ''): string
     {
         /** @var array<int, null|string> $paths */
-        $paths = Arr::wrap(\func_num_args() > 1 ? \func_get_args() : $path);
+        $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return workbench_path(...$paths);
     }
@@ -94,7 +97,7 @@ class Workbench extends BaseWorkbench
      */
     public static function config(?string $key = null): mixed
     {
-        return ! \is_null($key)
+        return ! is_null($key)
             ? Arr::get(workbench(), $key)
             : workbench();
     }

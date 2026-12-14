@@ -10,6 +10,8 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Bus\Database\DatabaseBatchRepositoryTestCase;
 
+use function touch;
+
 #[RequiresDatabase('sqlite')]
 class DatabaseBatchRepositoryTest extends DatabaseBatchRepositoryTestCase
 {

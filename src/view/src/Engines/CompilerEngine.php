@@ -16,6 +16,9 @@ use Hypervel\View\ViewException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function array_pop;
+use function realpath;
+
 class CompilerEngine extends PhpEngine
 {
     /**
@@ -133,6 +136,7 @@ class CompilerEngine extends PhpEngine
      */
     protected function getMessage(Throwable $e): string
     {
+        /** @var non-empty-list<string> $stack */
         $stack = CoroutineContext::get(static::COMPILED_PATH_CONTEXT_KEY, []);
 
         return $e->getMessage() . ' (View: ' . realpath(last($stack)) . ')';

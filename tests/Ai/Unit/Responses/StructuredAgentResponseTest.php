@@ -10,6 +10,8 @@ use Hypervel\Ai\Responses\StructuredAgentResponse;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+
 class StructuredAgentResponseTest extends TestCase
 {
     public function testJsonEncodingFailureDoesNotSilentlyDiscardTheStructuredResponse(): void

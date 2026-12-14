@@ -15,7 +15,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use WeakReference;
 
+use function explode;
 use function Hypervel\Tests\Mcp\Fixtures\callStreamingToolMessage;
+use function json_encode;
+use function trim;
 
 class HttpTransportStreamTest extends TestCase
 {

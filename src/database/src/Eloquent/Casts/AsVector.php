@@ -16,6 +16,15 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use JsonException;
 
+use function array_map;
+use function array_values;
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function pack;
+use function sprintf;
+use function unpack;
+
 class AsVector implements Castable
 {
     /**
@@ -63,7 +72,7 @@ class AsVector implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return array<string, null|Expression|string>
+             * @return array<string, null|Expression<string>|string>
              *
              * @throws InvalidArgumentException
              * @throws JsonException

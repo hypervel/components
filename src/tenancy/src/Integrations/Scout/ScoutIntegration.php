@@ -22,6 +22,19 @@ use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_values;
+use function class_exists;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_string;
+use function preg_match;
+use function trim;
+
 class ScoutIntegration
 {
     /**

@@ -12,6 +12,9 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function explode;
+
 #[AsCommand(name: 'cache:clear')]
 class ClearCommand extends Command
 {
@@ -92,7 +95,6 @@ class ClearCommand extends Command
         }
 
         try {
-            /** @phpstan-ignore method.notFound (flushLocks() is on the concrete Repository, not the contract) */
             $successful = $this->cache()->flushLocks();
         } catch (BadMethodCallException) {
             $this->components->error('This cache store does not support clearing locks.');
@@ -118,7 +120,6 @@ class ClearCommand extends Command
     {
         $cache = $this->cache->store($this->argument('store'));
 
-        /* @phpstan-ignore method.notFound (tags() is on TaggableStore, not the contract) */
         return empty($this->tags()) ? $cache : $cache->tags($this->tags());
     }
 
@@ -134,6 +135,8 @@ class ClearCommand extends Command
 
     /**
      * Get the tags passed to the command.
+     *
+     * @return array<int, string>
      */
     protected function tags(): array
     {

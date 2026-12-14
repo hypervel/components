@@ -13,6 +13,8 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Override;
 
+use function base64_encode;
+
 class Base64Document extends Document implements Arrayable, JsonSerializable, StorableFile
 {
     use CanBeUploadedToProvider;

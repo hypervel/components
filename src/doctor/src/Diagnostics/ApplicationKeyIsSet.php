@@ -17,6 +17,11 @@ use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Artisan;
 
+use function is_file;
+use function is_writable;
+use function sprintf;
+use function trim;
+
 class ApplicationKeyIsSet extends Diagnostic implements Fixable
 {
     public string $name = 'App key is set';

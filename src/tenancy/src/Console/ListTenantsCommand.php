@@ -10,6 +10,8 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_string;
+
 #[AsCommand(name: 'tenants:list')]
 class ListTenantsCommand extends Command
 {

@@ -33,6 +33,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function str_repeat;
+use function usleep;
+
 class HandleCallTest extends TestCase
 {
     use VerifiesDoubles;

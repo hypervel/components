@@ -13,6 +13,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
+use function file_put_contents;
+use function glob;
+use function is_string;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class InteractsWithSqliteDatabaseFileTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;

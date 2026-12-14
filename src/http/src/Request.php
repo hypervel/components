@@ -36,14 +36,52 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function array_search;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function filter_var;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function preg_match;
+use function preg_replace;
+use function rawurldecode;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function strcasecmp;
+use function strpos;
+use function strrchr;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
- * @method array validate(array $rules, ...$params)
- * @method array validateWithBag(string $errorBag, array $rules, ...$params)
+ * @method array<array-key, mixed> validate(array<array-key, mixed> $rules, mixed ...$params)
+ * @method array<array-key, mixed> validateWithBag(string $errorBag, array<array-key, mixed> $rules, mixed ...$params)
  * @method bool hasValidSignature(bool $absolute = true)
  * @method bool hasValidRelativeSignature()
- * @method bool hasValidSignatureWhileIgnoring($ignoreQuery = [], $absolute = true)
- * @method bool hasValidRelativeSignatureWhileIgnoring($ignoreQuery = [])
+ * @method bool hasValidSignatureWhileIgnoring(array<int, string>|Closure $ignoreQuery = [], bool $absolute = true)
+ * @method bool hasValidRelativeSignatureWhileIgnoring(array<int, string>|Closure $ignoreQuery = [])
  * @method bool inertia() Registered as a macro by Hypervel\Inertia\InertiaServiceProvider.
+ *
+ * @implements ArrayAccess<array-key, mixed>
  */
 class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 {
@@ -90,6 +128,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * The decoded JSON content for the request.
+     *
+     * @var null|InputBag<*>
      */
     protected ?InputBag $json = null;
 
@@ -152,7 +192,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Memoized cache of parsed trusted-header values for this request.
      *
-     * @var array<string, array>
+     * @var array<string, list<string>>
      */
     protected array $trustedValuesCacheValue = [];
 
@@ -185,10 +225,32 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     private static array $baseRequestProperties = [];
 
+    /**
+     * An empty bag that a request with no input of that kind copies.
+     */
+    private static InputBag $emptyInputBag;
+
+    /**
+     * An empty bag that a request without attributes copies.
+     */
+    private static ParameterBag $emptyParameterBag;
+
+    /**
+     * An empty bag that a request without files copies.
+     */
+    private static FileBag $emptyFileBag;
+
     // Request::capture() is omitted because the Swoole bridge creates each request.
 
     /**
      * Create a request, optionally reusing headers and path data prepared by the transport.
+     *
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $request
+     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $files
+     * @param array<string, mixed> $server
      */
     public function __construct(
         array $query = [],
@@ -222,6 +284,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Initialize the request data.
+     *
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $request
+     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $files
+     * @param array<string, mixed> $server
      */
     #[Override]
     public function initialize(array $query = [], array $request = [], array $attributes = [], array $cookies = [], array $files = [], array $server = [], $content = null): void
@@ -244,6 +313,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Initialize request bags while retaining headers already normalized by the transport.
+     *
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $request
+     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $files
+     * @param array<string, mixed> $server
      */
     protected function initializeWithHeaderBag(
         array $query,
@@ -261,13 +337,26 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $server['REQUEST_TIME_FLOAT'] ??= $this->startedAtTimestamp;
         $server['REQUEST_TIME'] ??= (int) $this->startedAtTimestamp;
 
-        $this->setBaseRequestProperty('request', new InputBag($request));
-        $this->setBaseRequestProperty('query', new InputBag($query));
-        $this->setBaseRequestProperty('attributes', new ParameterBag($attributes));
-        $this->setBaseRequestProperty('cookies', new InputBag($cookies));
-        $this->setBaseRequestProperty('files', new FileBag($files));
-        $this->setBaseRequestProperty('server', new ServerBag($server));
-        $this->setBaseRequestProperty('headers', $headers);
+        if (self::$baseRequestProperties === []) {
+            foreach (['request', 'query', 'attributes', 'cookies', 'files', 'server', 'headers'] as $name) {
+                self::$baseRequestProperties[$name] = new ReflectionProperty(SymfonyRequest::class, $name);
+            }
+
+            self::$emptyInputBag = new InputBag;
+            self::$emptyParameterBag = new ParameterBag;
+            self::$emptyFileBag = new FileBag;
+        }
+
+        // The bags are written raw, which skips Symfony's public-property deprecation hook.
+        // Most of them are empty on most requests, and a copy of an empty bag skips its constructor.
+        $properties = self::$baseRequestProperties;
+        $properties['request']->setRawValue($this, $request === [] ? clone self::$emptyInputBag : new InputBag($request));
+        $properties['query']->setRawValue($this, $query === [] ? clone self::$emptyInputBag : new InputBag($query));
+        $properties['attributes']->setRawValue($this, $attributes === [] ? clone self::$emptyParameterBag : new ParameterBag($attributes));
+        $properties['cookies']->setRawValue($this, $cookies === [] ? clone self::$emptyInputBag : new InputBag($cookies));
+        $properties['files']->setRawValue($this, $files === [] ? clone self::$emptyFileBag : new FileBag($files));
+        $properties['server']->setRawValue($this, new ServerBag($server));
+        $properties['headers']->setRawValue($this, $headers);
 
         $this->content = $content;
         $this->languages = null;
@@ -287,17 +376,6 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $this->trustedHostPatternsValue = [];
         $this->trustedHostsValue = [];
         $this->resetTrustedRequestCaches();
-    }
-
-    /**
-     * Set a Symfony Request bag without triggering its public-property deprecation hook.
-     */
-    private function setBaseRequestProperty(string $name, object $value): void
-    {
-        $property = self::$baseRequestProperties[$name]
-            ??= new ReflectionProperty(SymfonyRequest::class, $name);
-
-        $property->setRawValue($this, $value);
     }
 
     /**
@@ -330,6 +408,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Set the trusted proxies on the current request.
+     *
+     * @param array<int, string> $proxies
      */
     public static function setTrustedProxies(array $proxies, int $trustedHeaderSet): void
     {
@@ -388,6 +468,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Set the trusted host patterns for the current request.
+     *
+     * @param array<int, string> $hostPatterns
      */
     public static function setTrustedHosts(array $hostPatterns): void
     {
@@ -481,6 +563,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get the full URL for the request with the added query string parameters.
+     *
+     * @param array<array-key, mixed> $query
      */
     public function fullUrlWithQuery(array $query): string
     {
@@ -493,6 +577,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get the full URL for the request without the given query string parameters.
+     *
+     * @param array<int, string>|string $keys
      */
     public function fullUrlWithoutQuery(array|string $keys): string
     {
@@ -533,6 +619,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get all of the segments for the request path.
+     *
+     * @return list<string>
      */
     public function segments(): array
     {
@@ -667,6 +755,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get the client IP addresses.
+     *
+     * @return list<null|string>
      */
     public function ips(): array
     {
@@ -675,6 +765,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get the client IP addresses.
+     *
+     * @return list<null|string>
      */
     #[Override]
     public function getClientIps(): array
@@ -699,6 +791,11 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if ($this->isFromTrustedProxy()
             && $trustedPrefixValues = $this->getTrustedValues(self::HEADER_X_FORWARDED_PREFIX)) {
             $trustedPrefix = rtrim($trustedPrefixValues[0], '/');
+
+            // Match Symfony's guard against non-path prefixes that could alter generated URL hosts.
+            if ($trustedPrefix !== '' && preg_match('#^/(?!/)[^\s\\\?\#]*+$#D', $trustedPrefix) !== 1) {
+                $trustedPrefix = '';
+            }
         }
 
         return $trustedPrefix . $this->getBaseUrlReal();
@@ -861,6 +958,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Merge new input into the current request's input array.
      *
+     * @param array<array-key, mixed> $input
      * @return $this
      */
     public function merge(array $input): static
@@ -881,6 +979,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Merge new input into the request's input, but only when that key is missing from the request.
      *
+     * @param array<array-key, mixed> $input
      * @return $this
      */
     public function mergeIfMissing(array $input): static
@@ -895,6 +994,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Replace the input values for the current request.
      *
+     * @param array<array-key, mixed> $input
      * @return $this
      */
     public function replace(array $input): static
@@ -910,7 +1010,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Get the JSON payload for the request.
      *
-     * @return ($key is null ? InputBag : mixed)
+     * @return ($key is null ? InputBag<*> : mixed)
      */
     public function json(?string $key = null, mixed $default = null): mixed
     {
@@ -929,6 +1029,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get the input source for the request.
+     *
+     * @return InputBag<*>
      */
     protected function getInputSource(): InputBag
     {
@@ -1011,6 +1113,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Duplicate the request with the given parameters.
+     *
+     * @param null|array<array-key, mixed> $query
+     * @param null|array<array-key, mixed> $request
+     * @param null|array<string, mixed> $attributes
+     * @param null|array<array-key, mixed> $cookies
+     * @param null|array<array-key, mixed> $files
+     * @param null|array<string, mixed> $server
      */
     #[Override]
     public function duplicate(?array $query = null, ?array $request = null, ?array $attributes = null, ?array $cookies = null, ?array $files = null, ?array $server = null): static
@@ -1069,6 +1178,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Parse the trusted forwarded-header values for the requested type.
+     *
+     * @return list<string>
      */
     protected function getTrustedValues(int $type, ?string $ip = null): array
     {
@@ -1146,6 +1257,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Normalize and filter trusted client IPs.
+     *
+     * @param list<string> $clientIps
+     * @return list<string>
      */
     protected function normalizeAndFilterClientIps(array $clientIps, string $ip): array
     {
@@ -1338,6 +1452,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     /**
      * Set the JSON payload for the request.
      *
+     * @param InputBag<*> $json
      * @return $this
      */
     public function setJson(InputBag $json): static
@@ -1403,6 +1518,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * Get all of the input and files for the request.
+     *
+     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {
@@ -1427,7 +1544,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->__get($offset);
+        return $this->__get(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**
@@ -1435,7 +1552,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        $this->getInputSource()->set($offset, $value);
+        $this->getInputSource()->set(is_int($offset) ? (string) $offset : $offset, $value);
     }
 
     /**
@@ -1443,7 +1560,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetUnset(mixed $offset): void
     {
-        $this->getInputSource()->remove($offset);
+        $this->getInputSource()->remove(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**

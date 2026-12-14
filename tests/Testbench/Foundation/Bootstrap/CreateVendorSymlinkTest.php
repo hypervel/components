@@ -21,9 +21,12 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Throwable;
 
+use function file_exists;
 use function Hypervel\Testbench\default_skeleton_path;
 use function Hypervel\Testbench\hypervel_vendor_exists;
 use function Hypervel\Testbench\package_path;
+use function is_link;
+use function readlink;
 
 class CreateVendorSymlinkTest extends TestCase
 {

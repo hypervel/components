@@ -20,6 +20,12 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function get_object_vars;
+use function is_string;
+
 trait ResolvesApprovingGuard
 {
     /**
@@ -52,7 +58,7 @@ trait ResolvesApprovingGuard
     /**
      * Capture the approving identity and synchronous extension decisions.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @param list<Scope> $scopes
      * @return array<string, mixed>
      */

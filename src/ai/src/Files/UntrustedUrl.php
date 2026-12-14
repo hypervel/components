@@ -21,6 +21,11 @@ use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Throwable;
 
+use function in_array;
+use function rtrim;
+use function strlen;
+use function trim;
+
 class UntrustedUrl
 {
     protected const int MAX_REDIRECTS = 5;

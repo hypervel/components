@@ -8,7 +8,11 @@ use DateTimeZone;
 use Hypervel\Support\Reflector;
 use UnitEnum;
 
+use function array_map;
+use function array_merge_recursive;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 trait ManagesAttributes
 {
@@ -29,6 +33,8 @@ trait ManagesAttributes
 
     /**
      * The list of environments the command should run under.
+     *
+     * @var array<int, string>
      */
     public array $environments = [];
 
@@ -69,11 +75,15 @@ trait ManagesAttributes
 
     /**
      * The array of filter callbacks.
+     *
+     * @var array<int, callable>
      */
     protected array $filters = [];
 
     /**
      * The array of reject callbacks.
+     *
+     * @var array<int, callable>
      */
     protected array $rejects = [];
 
@@ -84,6 +94,8 @@ trait ManagesAttributes
 
     /**
      * The arbitrary attributes stored with the event.
+     *
+     * @var array<array-key, mixed>
      */
     public array $attributes = [];
 
@@ -92,6 +104,7 @@ trait ManagesAttributes
     /**
      * Limit the environments the command should run in.
      *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $environments
      * @return $this
      */
     public function environments(UnitEnum|array|string $environments): static
@@ -225,6 +238,7 @@ trait ManagesAttributes
     /**
      * Set arbitrary attributes to store with the event.
      *
+     * @param array<array-key, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static

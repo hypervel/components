@@ -19,6 +19,8 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use LogicException;
 
+use function array_any;
+
 class ValidateAuthorizationRequest
 {
     /**

@@ -25,6 +25,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+use function array_push;
+use function array_slice;
+use function count;
+use function pack;
+use function str_contains;
+
 class DatabaseQueryBuilderPaginationTest extends TestCase
 {
     use VerifiesDoubles;
@@ -185,6 +192,17 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
 
         $this->assertSame('select * from "entries" where "id" > ? and "id" > ? order by ts + ?, "id" desc, bucket + ?, other + ? limit 2', $query->toSql());
         $this->assertSame([1, 2, 3, 4, 5], $query->getBindings());
+    }
+
+    public function testRestoredIdPagingOrderSortsByThePageAlone(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $source = $connection->table('entries')->orderBy('score')->forPageAfterId(2, 1)->prioritizeKeysetOrders();
+        $query = $connection->table('entries');
+
+        // The query takes the page's orders and holds none of its conditions.
+        $this->assertTrue($query->restoreKeysetOrdersFrom($source));
+        $this->assertSame('select * from "entries" order by "id" asc', $query->toSql());
     }
 
     #[DataProvider('keysetIterators')]

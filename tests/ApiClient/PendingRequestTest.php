@@ -30,6 +30,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 
+use function strlen;
+
 class PendingRequestTest extends TestCase
 {
     protected function setUp(): void

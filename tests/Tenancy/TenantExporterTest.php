@@ -48,6 +48,12 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_unique;
+use function array_values;
+use function iterator_to_array;
+use function strtolower;
+use function substr;
+
 #[WithConfig('database.default', 'testing')]
 class TenantExporterTest extends TestCase
 {

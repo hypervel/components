@@ -14,6 +14,12 @@ use Monolog\LogRecord;
 use Monolog\ResettableInterface;
 use Override;
 
+use function array_filter;
+use function array_shift;
+use function array_values;
+use function count;
+use function end;
+
 class FingersCrossedHandler extends MonologFingersCrossedHandler
 {
     /**

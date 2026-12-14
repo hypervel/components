@@ -12,6 +12,9 @@ use Hypervel\Reverb\Protocols\Pusher\MetricsHandler;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
 
+use function array_map;
+use function json_decode;
+
 class EventsController extends Controller
 {
     use InteractsWithChannelInformation;
@@ -29,6 +32,7 @@ class EventsController extends Controller
             'name' => ['required', 'string'],
             'data' => ['required', 'string'],
             'channels' => ['required_without:channel', 'array'],
+            'channels.*' => ['string'],
             'channel' => ['required_without:channels', 'string'],
             'socket_id' => ['string'],
             'info' => ['string'],
@@ -58,7 +62,7 @@ class EventsController extends Controller
             $channels = app(MetricsHandler::class)
                 ->gather($context->application, 'channels', ['info' => $payload['info'], 'channels' => $channels]);
 
-            return new JsonResponse(['channels' => array_map(fn ($channel) => (object) $channel, $channels)]);
+            return new JsonResponse(['channels' => (object) array_map(fn ($channel) => (object) $channel, $channels)]);
         }
 
         return new JsonResponse((object) []);

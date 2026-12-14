@@ -15,6 +15,14 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_map;
+use function array_sum;
+use function filesize;
+use function hash;
+use function implode;
+use function iterator_to_array;
+use function max;
+
 class WorkloadPayloadTest extends TestCase
 {
     protected Filesystem $filesystem;

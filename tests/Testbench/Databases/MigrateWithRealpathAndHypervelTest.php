@@ -12,6 +12,7 @@ use Override;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\workbench_path;
+use function realpath;
 
 #[WithConfig('database.default', 'testing')]
 class MigrateWithRealpathAndHypervelTest extends TestCase

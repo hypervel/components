@@ -7,6 +7,8 @@ namespace Hypervel\OpenTelemetry\Support;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\NonCopyableContext;
 
+use function array_pop;
+
 class QueueProducerStateStore implements NonCopyableContext
 {
     private const string CONTEXT_KEY = '__opentelemetry.queue.producers';

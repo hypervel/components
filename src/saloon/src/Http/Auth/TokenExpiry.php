@@ -7,6 +7,10 @@ namespace Hypervel\Saloon\Http\Auth;
 use DateTimeImmutable;
 use Hypervel\Support\Facades\Date;
 
+use function intdiv;
+use function max;
+use function min;
+
 class TokenExpiry
 {
     /**

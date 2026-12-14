@@ -21,6 +21,11 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function hash_hkdf;
+use function property_exists;
+use function str_repeat;
+use function time;
+
 class ApiTokenCookieFactoryTest extends TestCase
 {
     #[DataProvider('ciphers')]
@@ -165,9 +170,11 @@ class ApiTokenCookieFactoryTest extends TestCase
      */
     protected function makeFactory(Repository $config, EncrypterContract $encrypter): ApiTokenCookieFactory
     {
+        $this->app->instance('encrypter', $encrypter);
+
         return new ApiTokenCookieFactory(
             $config,
-            new ServerFactory($this->app, $config, $encrypter, $this->app->make(BearerRequestFactory::class)),
+            new ServerFactory($this->app, $config, $this->app->make(BearerRequestFactory::class)),
             $this->app->make(AuthManager::class),
             $this->app,
         );

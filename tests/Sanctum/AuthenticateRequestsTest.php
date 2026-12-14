@@ -14,6 +14,10 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function get_class;
+use function hash;
+use function password_hash;
+
 class AuthenticateRequestsTest extends TestCase
 {
     use RefreshDatabase;

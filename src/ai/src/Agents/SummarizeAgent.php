@@ -9,6 +9,9 @@ use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Promptable;
 use Hypervel\Support\Str;
 
+use function max;
+use function sprintf;
+
 #[UseCheapestModel]
 final class SummarizeAgent implements Agent
 {

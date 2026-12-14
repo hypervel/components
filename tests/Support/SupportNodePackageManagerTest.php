@@ -14,6 +14,10 @@ use Hypervel\Support\NodePackageManagers\Yarn;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
+use function chdir;
+use function getcwd;
+use function touch;
+
 class SupportNodePackageManagerTest extends TestCase
 {
     protected string $tempDirectory;

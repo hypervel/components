@@ -29,6 +29,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_exists;
+use function array_values;
+use function base64_encode;
+use function parse_str;
+use function parse_url;
+use function str_contains;
+use function str_starts_with;
+use function substr_count;
+use function time;
+
 class OAuthClientTest extends TestCase
 {
     /**

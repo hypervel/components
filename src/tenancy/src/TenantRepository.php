@@ -16,6 +16,10 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 
+use function array_unique;
+use function is_string;
+use function strtolower;
+
 class TenantRepository
 {
     /**

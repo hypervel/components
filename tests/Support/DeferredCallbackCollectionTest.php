@@ -9,6 +9,8 @@ use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function count;
+
 class DeferredCallbackCollectionTest extends TestCase
 {
     public function testScopeReturnsTheResultAndRestoresPendingCallbacksAfterAnException(): void

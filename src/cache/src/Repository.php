@@ -33,6 +33,7 @@ use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\Limiters\ConcurrencyLimiterBuilder;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Lock as LockContract;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\RawReadable;
@@ -52,10 +53,30 @@ use ReflectionMethod;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function array_map;
+use function array_values;
+use function ceil;
+use function count;
+use function filter_var;
+use function func_get_args;
+use function gettype;
 use function Hypervel\Support\defer;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_string;
+use function iterator_to_array;
+use function method_exists;
+use function sprintf;
 
 /**
+ * @implements ArrayAccess<string|UnitEnum, mixed>
+ *
  * @mixin Store
  */
 class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract, RawReadable
@@ -92,6 +113,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * The cache store configuration.
+     *
+     * @var array<string, mixed>
      */
     protected array $config = [];
 
@@ -102,6 +125,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Create a new cache repository instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(Store $store, array $config = [])
     {
@@ -736,7 +761,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         $refresh = function () use ($key, $markerKey, $ttl, $callback, $lock, $created) {
-            $this->store->lock( // @phpstan-ignore method.notFound (lock() is on LockProvider, not Store contract)
+            $this->lock(
                 "hypervel:cache:flexible:lock:{$this->itemKey($key)}",
                 $lock['seconds'] ?? 0,
                 $lock['owner'] ?? null,
@@ -814,7 +839,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
-        return $this->store->lock($key, $lockFor, $owner)->block($waitFor, $callback); // @phpstan-ignore method.notFound (lock() is on LockProvider, not Store contract)
+        return $this->lock($key, $lockFor, $owner)->block($waitFor, $callback);
     }
 
     /**
@@ -822,13 +847,55 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function funnel(UnitEnum|string $name): ConcurrencyLimiterBuilder
     {
-        if (! $this->store instanceof LockProvider) {
+        if (! $this->supportsLocks()) {
             throw new BadMethodCallException('This cache store does not support locks.');
         }
 
         $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
 
         return new ConcurrencyLimiterBuilder($this, $name);
+    }
+
+    /**
+     * Determine if the current store supports locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return $this->store instanceof LockProvider && $this->store->supportsLocks();
+    }
+
+    /**
+     * Get a lock instance.
+     *
+     * @throws BadMethodCallException
+     * @throws NotSupportedException
+     */
+    public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
+    {
+        $store = $this->store;
+
+        if (! $store instanceof LockProvider) {
+            throw new BadMethodCallException('This cache store does not support locks.');
+        }
+
+        return $store->lock($name, $seconds, $owner);
+    }
+
+    /**
+     * Restore a lock instance using the owner identifier.
+     *
+     * @throws BadMethodCallException
+     * @throws NotSupportedException
+     */
+    public function restoreLock(string $name, string $owner): LockContract
+    {
+        $store = $this->store;
+
+        if (! $store instanceof LockProvider) {
+            throw new BadMethodCallException('This cache store does not support locks.');
+        }
+
+        return $store->restoreLock($name, $owner);
     }
 
     /**
@@ -1200,6 +1267,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Handle a result for the "many" method.
+     *
+     * @param array<array-key, mixed> $keys
      */
     protected function handleManyResult(array $keys, string $key, mixed $value): mixed
     {
@@ -1216,6 +1285,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Store multiple items in the cache indefinitely.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function putManyForever(array $values): bool
     {
@@ -1511,6 +1582,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Handle dynamic calls into macros or pass missing methods to the store.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

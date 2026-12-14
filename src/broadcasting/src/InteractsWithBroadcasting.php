@@ -7,18 +7,23 @@ namespace Hypervel\Broadcasting;
 use Hypervel\Support\Arr;
 use UnitEnum;
 
+use function array_map;
 use function Hypervel\Support\enum_value;
+use function is_null;
 
 trait InteractsWithBroadcasting
 {
     /**
      * The broadcaster connection to use to broadcast the event.
+     *
+     * @var array<int, null|string>
      */
     protected array $broadcastConnection = [null];
 
     /**
      * Broadcast the event using a specific broadcaster.
      *
+     * @param null|array<int, null|string|UnitEnum>|string|UnitEnum $connection
      * @return $this
      */
     public function broadcastVia(UnitEnum|array|string|null $connection = null): static
@@ -35,6 +40,8 @@ trait InteractsWithBroadcasting
 
     /**
      * Get the broadcaster connections the event should be broadcast on.
+     *
+     * @return array<int, null|string>
      */
     public function broadcastConnections(): array
     {

@@ -8,6 +8,9 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function max;
+
 /**
  * Store an item in the cache if it doesn't exist, with all tag tracking.
  *
@@ -31,7 +34,7 @@ class Add
      * @param string $key The cache key (already namespaced by caller)
      * @param mixed $value The value to store
      * @param int $seconds TTL in seconds; values below one are stored for one second
-     * @param array<string> $tagIds Array of tag identifiers
+     * @param array<int, string> $tagIds Array of tag identifiers
      * @return bool True if the key was added; false if it already existed or a write failed
      */
     public function execute(string $key, mixed $value, int $seconds, array $tagIds): bool
@@ -47,6 +50,8 @@ class Add
 
     /**
      * Execute atomically for standard Redis.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeUsingLua(string $key, mixed $value, int $seconds, array $tagIds): bool
     {
@@ -74,6 +79,8 @@ class Add
      *
      * Uses SET NX EX for atomic add, then sequential ZADD commands because
      * tags may be in different slots.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, mixed $value, int $seconds, array $tagIds): bool
     {

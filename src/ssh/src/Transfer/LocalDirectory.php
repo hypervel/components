@@ -9,6 +9,9 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
+use function is_dir;
+use function ksort;
+
 class LocalDirectory
 {
     /** @var array<int|string, SplFileInfo> */

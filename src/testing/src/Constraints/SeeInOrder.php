@@ -7,6 +7,11 @@ namespace Hypervel\Testing\Constraints;
 use PHPUnit\Framework\Constraint\Constraint;
 use ReflectionClass;
 
+use function html_entity_decode;
+use function mb_strlen;
+use function mb_strpos;
+use function sprintf;
+
 class SeeInOrder extends Constraint
 {
     /**

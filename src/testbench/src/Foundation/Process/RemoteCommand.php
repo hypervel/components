@@ -17,8 +17,17 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Process\Process;
 
+use function array_key_exists;
+use function array_merge;
+use function base64_encode;
+use function bin2hex;
+use function defined;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\defined_environment_variables;
+use function is_bool;
+use function is_string;
+use function random_bytes;
+use function serialize;
 
 /**
  * Executes a command in a subprocess using the testbench CLI.

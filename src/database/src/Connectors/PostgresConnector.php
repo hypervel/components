@@ -8,22 +8,46 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use PDO;
 use RuntimeException;
 
+use function array_key_exists;
+use function ceil;
+use function defined;
+use function extract;
+use function implode;
+use function is_null;
+use function str_replace;
+
 class PostgresConnector extends Connector implements ConnectorInterface
 {
     use ParsesSearchPath;
 
     /**
+     * The value of Pdo\Pgsql::ATTR_DISABLE_PREPARES.
+     *
+     * Swoole doesn't define Pdo\Pgsql unless ext-pdo_pgsql is loaded, and
+     * PDO::PGSQL_ATTR_DISABLE_PREPARES is deprecated on PHP 8.5.
+     *
+     * @TODO Replace with Pdo\Pgsql::ATTR_DISABLE_PREPARES once Hypervel requires a Swoole
+     * release containing https://github.com/swoole/swoole-src/pull/6513.
+     */
+    private const int ATTR_DISABLE_PREPARES = 1000;
+
+    /**
      * The default PDO connection options.
      *
-     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
-     * so a server-side prepare only adds a round trip.
+     * Unlike Laravel, server-side named prepares are disabled so PDO runs
+     * parameterized queries via PQexecParams: one round trip, no named
+     * statements on the server (so transaction poolers work), and server-side
+     * parameter type inference.
+     *
+     * @var array<int, mixed>
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS => PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES => false,
-        PDO::ATTR_EMULATE_PREPARES => true,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        self::ATTR_DISABLE_PREPARES => true,
     ];
 
     /**
@@ -51,6 +75,9 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the PDO options based on the configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<int, mixed>
      */
     public function getOptions(array $config): array
     {
@@ -66,6 +93,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Create a DSN string from a configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getDsn(array $config): string
     {
@@ -110,6 +139,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the server options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addServerOptions(string $dsn, array $config): string
     {
@@ -167,6 +198,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the SSL options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addSslOptions(string $dsn, array $config): string
     {
@@ -181,6 +214,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the keepalive options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addKeepaliveOptions(string $dsn, array $config): string
     {
@@ -195,6 +230,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Format the search path as a quoted identifier list.
+     *
+     * @param array<array-key, string> $searchPath
      */
     protected function quoteSearchPath(array $searchPath): string
     {

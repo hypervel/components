@@ -10,6 +10,9 @@ use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function posix_get_last_error;
+use function posix_strerror;
+
 #[AsCommand(name: 'horizon:pause-supervisor')]
 class PauseSupervisorCommand extends Command
 {

@@ -11,7 +11,9 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function constant;
 use function Hypervel\Support\enum_from;
+use function is_subclass_of;
 
 class AsEnumCollection implements RequestCastable
 {
@@ -48,6 +50,8 @@ class AsEnumCollection implements RequestCastable
 
             /**
              * Cast the given value to a collection of enums.
+             *
+             * @return null|Collection<array-key, UnitEnum>
              */
             public function cast(string $key, mixed $value, array $input): ?Collection
             {

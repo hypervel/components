@@ -13,6 +13,7 @@ use Hypervel\Ssh\Exceptions\TimeoutException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
 use function Hypervel\Coroutine\go;
 
 class Deadline

@@ -7,6 +7,8 @@ namespace Hypervel\Support;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function microtime;
+
 class Timebox
 {
     /**

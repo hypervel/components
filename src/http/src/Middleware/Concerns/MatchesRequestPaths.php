@@ -7,6 +7,10 @@ namespace Hypervel\Http\Middleware\Concerns;
 use Hypervel\Http\Request;
 use Hypervel\Support\Str;
 
+use function str_starts_with;
+use function strstr;
+use function trim;
+
 trait MatchesRequestPaths
 {
     /**
@@ -14,6 +18,8 @@ trait MatchesRequestPaths
      *
      * Laravel tries every pattern against the full URL before the path. The outcome is the same
      * here, but the URL is only assembled for a pattern that could match one.
+     *
+     * @param array<array-key, string> $paths
      */
     protected function requestMatchesPaths(Request $request, array $paths): bool
     {

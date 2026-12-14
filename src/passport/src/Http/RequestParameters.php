@@ -8,6 +8,24 @@ use Hypervel\Http\Request;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_pad;
+use function array_values;
+use function explode;
+use function implode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function mb_check_encoding;
+use function str_contains;
+use function strlen;
+use function strtolower;
+use function trim;
+use function urldecode;
+use function urlencode;
+
 class RequestParameters
 {
     public const int MAX_ENCODED_LENGTH = 65536;

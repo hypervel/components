@@ -8,6 +8,8 @@ use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function file_exists;
+
 #[AsCommand(
     name: 'make:mcp-resource',
     description: 'Create a new MCP resource class'

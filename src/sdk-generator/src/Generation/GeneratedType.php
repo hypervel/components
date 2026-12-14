@@ -8,6 +8,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Nette\PhpGenerator\ClassLike;
 use Nette\PhpGenerator\PhpNamespace;
 
+use function in_array;
+use function strcasecmp;
+
 readonly class GeneratedType
 {
     /**

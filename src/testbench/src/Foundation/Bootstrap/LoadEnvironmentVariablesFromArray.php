@@ -11,6 +11,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Foundation\Env;
 
+use function implode;
+
 /**
  * @internal
  */

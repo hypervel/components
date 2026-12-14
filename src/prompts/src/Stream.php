@@ -12,6 +12,15 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_map;
+use function array_merge;
+use function array_shift;
+use function count;
+use function explode;
+use function implode;
+use function range;
+use function usleep;
+
 class Stream extends Prompt
 {
     use Concerns\RendersAnimations;

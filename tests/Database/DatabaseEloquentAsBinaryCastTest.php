@@ -11,6 +11,9 @@ use InvalidArgumentException;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
+use function ftell;
+use function fwrite;
+
 class DatabaseEloquentAsBinaryCastTest extends TestCase
 {
     public function testCastThrowsWhenFormatMissing(): void

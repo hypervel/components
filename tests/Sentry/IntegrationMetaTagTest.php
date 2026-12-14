@@ -10,7 +10,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Sentry\State\Scope;
 use Sentry\Tracing\Span;
 
+use function htmlspecialchars;
 use function Sentry\configureScope;
+use function sprintf;
 
 class IntegrationMetaTagTest extends TestCase
 {

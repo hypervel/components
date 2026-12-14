@@ -14,6 +14,10 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 use ReflectionProperty;
 
+use function array_keys;
+use function serialize;
+use function unserialize;
+
 class SerializesModelsTest extends TestCase
 {
     public function testConcreteClassWithoutRelationsAttributeStripsRelations(): void

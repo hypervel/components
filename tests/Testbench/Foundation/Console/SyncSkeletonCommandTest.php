@@ -26,6 +26,8 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\testbench_path;
+use function is_link;
+use function readlink;
 
 class SyncSkeletonCommandTest extends TestCase
 {

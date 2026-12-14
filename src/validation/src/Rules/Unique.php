@@ -10,6 +10,11 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function is_float;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+
 class Unique implements Stringable, Transient
 {
     use Conditionable;

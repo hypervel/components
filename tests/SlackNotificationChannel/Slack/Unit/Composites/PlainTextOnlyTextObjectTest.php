@@ -8,6 +8,11 @@ use Hypervel\Notifications\Slack\BlockKit\Composites\PlainTextOnlyTextObject;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function json_encode;
+use function mb_check_encoding;
+use function mb_strlen;
+use function str_repeat;
+
 class PlainTextOnlyTextObjectTest extends TestCase
 {
     public function testItIsArrayable(): void

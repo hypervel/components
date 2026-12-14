@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 
 use function Hypervel\Prompts\text;
+use function preg_match_all;
+use function substr_count;
 
 class SynchronizedOutputTest extends TestCase
 {

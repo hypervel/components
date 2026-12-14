@@ -8,6 +8,11 @@ use Hypervel\Ai\Files\UntrustedUrl;
 use Hypervel\Http\Client\Response;
 use Hypervel\Support\Stringable;
 
+use function basename;
+use function get_mangled_object_vars;
+use function is_string;
+use function parse_url;
+
 trait HasRemoteContent
 {
     protected ?Response $response = null;

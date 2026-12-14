@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\View\Components\Mutators;
 
+use function function_exists;
+use function preg_quote;
+use function preg_replace;
+
 class EnsureRelativePaths
 {
     /**

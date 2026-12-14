@@ -18,6 +18,8 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Validation\ValidationException;
 
+use function time;
+
 class PrefersJsonTest extends TestCase
 {
     protected function resolveApplication(): ApplicationContract

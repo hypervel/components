@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Middleware;
 
+use function method_exists;
+
 class SkipIfBatchCancelled
 {
     /**

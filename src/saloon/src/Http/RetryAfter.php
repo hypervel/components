@@ -7,6 +7,13 @@ namespace Hypervel\Saloon\Http;
 use Carbon\Exceptions\InvalidFormatException;
 use Hypervel\Support\CarbonImmutable;
 
+use function ctype_digit;
+use function intdiv;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function trim;
+
 class RetryAfter
 {
     /**

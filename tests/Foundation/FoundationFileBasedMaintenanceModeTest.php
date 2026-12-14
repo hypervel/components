@@ -15,6 +15,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use RuntimeException;
 
+use function file_put_contents;
+use function json_decode;
+
 class FoundationFileBasedMaintenanceModeTest extends TestCase
 {
     use VerifiesDoubles;

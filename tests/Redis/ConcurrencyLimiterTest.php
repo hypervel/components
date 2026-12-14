@@ -20,6 +20,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function str_contains;
+
 class ConcurrencyLimiterTest extends TestCase
 {
     use VerifiesDoubles;

@@ -14,6 +14,12 @@ use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
 
+use function in_array;
+use function is_string;
+use function parse_url;
+use function rtrim;
+use function strtolower;
+
 class TenantCorsPolicy
 {
     /**

@@ -14,6 +14,9 @@ use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_merge;
+
 trait BuildsTextRequests
 {
     use ComposesSchemaInstructions;

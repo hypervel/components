@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Console;
 
 use Composer\InstalledVersions;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Ssh\Auth\Credential;
@@ -27,7 +27,38 @@ use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_column;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function bin2hex;
+use function class_exists;
+use function constant;
+use function count;
+use function defined;
+use function escapeshellarg;
+use function filesize;
+use function filter_var;
+use function hash;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function implode;
+use function in_array;
+use function is_dir;
+use function is_file;
+use function is_resource;
+use function json_encode;
+use function max;
+use function min;
+use function number_format;
+use function random_bytes;
+use function rtrim;
+use function str_contains;
+use function stream_socket_client;
+use function strlen;
+use function substr;
+use function sys_get_temp_dir;
 
 #[AsCommand(name: 'ssh:soak')]
 class SoakCommand extends Command

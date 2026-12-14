@@ -9,6 +9,8 @@ use Hypervel\Horizon\RedisHorizonCommandQueue;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use JMac\Testing\Double;
 
+use function json_encode;
+
 class RedisHorizonCommandQueueTest extends UnitTestCase
 {
     public function testPendingUsesPipelineOnStandaloneRedis(): void

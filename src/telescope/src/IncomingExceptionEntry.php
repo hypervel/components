@@ -7,6 +7,8 @@ namespace Hypervel\Telescope;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Throwable;
 
+use function hash;
+
 class IncomingExceptionEntry extends IncomingEntry
 {
     /**

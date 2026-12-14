@@ -7,6 +7,17 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\MultiSelectPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_filter;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function min;
+
 class MultiSelectPromptRenderer extends Renderer implements Scrolling
 {
     use Concerns\DrawsBoxes;

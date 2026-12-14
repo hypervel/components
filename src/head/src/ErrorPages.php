@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Head\Routing\RouteAttributeParser;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_keys;
+
 class ErrorPages
 {
     protected HeadData $defaults;

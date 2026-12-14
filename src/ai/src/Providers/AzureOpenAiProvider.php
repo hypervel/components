@@ -41,6 +41,10 @@ use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 use Override;
 
+use function array_filter;
+use function array_merge;
+use function rtrim;
+
 class AzureOpenAiProvider extends Provider implements EmbeddingProvider, FileProvider, ImageProvider, StoreProvider, SupportsStoreFileListing, SupportsCodeExecution, SupportsFileSearch, SupportsToolSearch, SupportsWebSearch, TextProvider
 {
     use GeneratesEmbeddings;

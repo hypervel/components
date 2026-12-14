@@ -6,6 +6,11 @@ namespace Hypervel\Prompts;
 
 use DateTimeImmutable;
 
+use function checkdate;
+use function implode;
+use function min;
+use function sprintf;
+
 class DatePickerPrompt extends TimeBasedPrompt
 {
     /**

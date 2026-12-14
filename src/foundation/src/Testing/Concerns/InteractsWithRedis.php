@@ -11,6 +11,10 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testing\ParallelTesting;
 
+use function array_replace;
+use function hash;
+use function sprintf;
+
 /**
  * Provides Redis integration testing support.
  *

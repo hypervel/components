@@ -7,6 +7,14 @@ namespace Hypervel\Tests\Sentry\Tracing;
 use Hypervel\Tests\Sentry\TestCase;
 use Sentry\EventType;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function json_encode;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+
 class RequestDataCollectionTest extends TestCase
 {
     public function testRequestHeadersCookiesAndBodyAreFiltered(): void

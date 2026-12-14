@@ -25,6 +25,17 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function array_diff_key;
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function in_array;
+use function is_array;
+use function preg_replace;
+use function str_ends_with;
+use function strtolower;
+use function time;
+
 trait HandlesTextStreaming
 {
     use StreamsToolInput;

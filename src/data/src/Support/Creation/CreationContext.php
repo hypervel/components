@@ -12,7 +12,7 @@ use Hypervel\Data\Normalizers\Normalizer;
 /**
  * Immutable options and hooks shared by one complete construction operation.
  *
- * @template TData of BaseData
+ * @template-covariant TData of BaseData
  */
 final readonly class CreationContext
 {

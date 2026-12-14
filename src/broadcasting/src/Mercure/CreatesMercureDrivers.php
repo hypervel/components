@@ -18,7 +18,15 @@ use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Mercure\Jwt\WebTokenFactory;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function base64_decode;
 use function Hypervel\Support\enum_value;
+use function method_exists;
+use function parse_url;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
 
 trait CreatesMercureDrivers
 {
@@ -26,6 +34,8 @@ trait CreatesMercureDrivers
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createMercureDriver(array $config): Broadcaster
     {
@@ -60,6 +70,8 @@ trait CreatesMercureDrivers
 
     /**
      * Get a Mercure hub instance for the given configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function mercure(array $config): HubInterface
     {
@@ -82,6 +94,7 @@ trait CreatesMercureDrivers
             ),
             $this->mercurePublishClaims($config),
             $config,
+            (string) $config['url'],
         );
 
         $clientOptions = $config['client_options'] ?? [];
@@ -132,6 +145,8 @@ trait CreatesMercureDrivers
 
     /**
      * Identify the shared HTTP-client pool for construction and invalidation.
+     *
+     * @param array<string, mixed> $config
      */
     protected function mercurePoolDefinition(array $config): PoolDefinition
     {
@@ -140,6 +155,8 @@ trait CreatesMercureDrivers
 
     /**
      * Get the subscriber token (and cookie) lifetime in whole seconds.
+     *
+     * @param array<string, mixed> $config
      */
     protected function mercureSubscribeExpiration(array $config): int
     {
@@ -148,6 +165,8 @@ trait CreatesMercureDrivers
 
     /**
      * Get the subscriber token factory for the given Mercure configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function mercureSubscribeFactory(array $config): ?TokenFactoryInterface
     {
@@ -168,18 +187,23 @@ trait CreatesMercureDrivers
             ),
             $claims,
             $config,
+            (string) (($config['public_url'] ?? null) ?: $config['url']),
         );
     }
 
     /**
      * Add configured claims and resolve the default audience when a token is minted.
+     *
+     * @param array<string, mixed> $claims
+     * @param array<string, mixed> $config
+     * @param string $endpoint The hub URL that receives this side's tokens
      */
-    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, array $config): TokenFactoryInterface
+    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, array $config, string $endpoint): TokenFactoryInterface
     {
         $factory = new DefaultClaimsTokenFactory($factory, $claims);
 
         // Resolve only our default audience; preserve configured and overridden claims.
-        if (! empty($config['claims']['aud']) || $claims['aud'] !== (($config['public_url'] ?? null) ?: $config['url'])) {
+        if (! empty($config['claims']['aud']) || $claims['aud'] !== $endpoint) {
             return $factory;
         }
 
@@ -192,6 +216,8 @@ trait CreatesMercureDrivers
 
     /**
      * Get the end-to-end channel encrypter for the given Mercure configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function mercureChannelEncrypter(array $config): ?ChannelEncrypter
     {
@@ -216,11 +242,16 @@ trait CreatesMercureDrivers
 
     /**
      * Get the additional JWT claims for the publisher side of the given Mercure configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function mercurePublishClaims(array $config): array
     {
         $claims = $this->mercureClaims($config);
 
+        // The hub matches "aud" against the URL it was reached on, which is "url" here, not "public_url"...
+        $claims['aud'] = ($config['claims']['aud'] ?? null) ?: $config['url'];
         $claims['sub'] = ($claims['sub'] ?? null) ?: (($claims['client_id'] ?? null) ?: $config['url']);
 
         return $claims;
@@ -228,6 +259,8 @@ trait CreatesMercureDrivers
 
     /**
      * Get the JWT secret for the given side ("subscribe" or "publish") of the given Mercure configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function mercureSecret(array $config, string $side): string
     {
@@ -259,6 +292,9 @@ trait CreatesMercureDrivers
 
     /**
      * Get the additional JWT claims for the given Mercure configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function mercureClaims(array $config): array
     {

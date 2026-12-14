@@ -11,6 +11,8 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\Context\ContextInterface;
 use OpenTelemetry\Context\ContextKeyInterface;
 
+use function is_string;
+
 /**
  * Resolve operation origins through one shared context-key identity.
  *

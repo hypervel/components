@@ -7,6 +7,16 @@ namespace Hypervel\Prompts;
 use Closure;
 use InvalidArgumentException;
 
+use function is_int;
+use function is_string;
+use function ltrim;
+use function max;
+use function mb_strlen;
+use function min;
+use function preg_match;
+use function strcmp;
+use function strlen;
+
 class NumberPrompt extends Prompt
 {
     use Concerns\TypedValue;

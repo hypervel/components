@@ -19,6 +19,10 @@ use Hypervel\SdkGenerator\SdkDefinition;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function json_encode;
+
 class EnumResolverTest extends TestCase
 {
     #[DataProvider('largeIntegerEnums')]

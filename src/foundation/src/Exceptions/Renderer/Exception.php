@@ -14,6 +14,19 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 
+use function array_filter;
+use function array_key_last;
+use function array_map;
+use function array_reverse;
+use function array_shift;
+use function array_values;
+use function count;
+use function gettype;
+use function implode;
+use function json_encode;
+use function realpath;
+use function str_replace;
+
 class Exception
 {
     /**
@@ -171,7 +184,7 @@ class Exception
     /**
      * Get the request's headers.
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     public function requestHeaders(): array
     {

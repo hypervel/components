@@ -14,6 +14,8 @@ use RuntimeInputs\Models\Post;
 use RuntimeInputs\Registrar;
 use RuntimeInputs\StrMixin;
 
+use function dirname;
+
 class FixtureServiceProvider extends ServiceProvider
 {
     /**

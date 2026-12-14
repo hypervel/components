@@ -12,6 +12,9 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\SecuritySchemeNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function array_keys;
+
 class SecurityNormalizerTest extends TestCase
 {
     public function testPreservesAndOrAlternativesAndScopesWithoutSelectingCredentials(): void

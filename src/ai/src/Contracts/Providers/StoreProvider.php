@@ -20,6 +20,8 @@ interface StoreProvider extends FileProvider
 
     /**
      * Create a new vector store.
+     *
+     * @param null|Collection<array-key, string> $fileIds
      */
     public function createStore(
         string $name,
@@ -52,6 +54,8 @@ interface StoreProvider extends FileProvider
 
     /**
      * Set the provider's store gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useStoreGateway(StoreGateway $gateway): self;

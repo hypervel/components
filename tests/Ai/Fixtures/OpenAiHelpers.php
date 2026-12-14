@@ -6,6 +6,9 @@ namespace Hypervel\Tests\Ai\Fixtures;
 
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 
+use function implode;
+use function json_encode;
+
 trait OpenAiHelpers
 {
     /**

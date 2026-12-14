@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 
+use function array_key_exists;
+use function ksort;
+
 class Grouping
 {
     private bool $allTags = false;

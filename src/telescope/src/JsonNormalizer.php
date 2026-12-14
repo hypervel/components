@@ -8,6 +8,8 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Json;
 use Throwable;
 
+use function json_encode;
+
 class JsonNormalizer
 {
     /**

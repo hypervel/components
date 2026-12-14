@@ -16,6 +16,35 @@ use Hypervel\Tenancy\Exceptions\UnclassifiedTablesException;
 use Hypervel\Tenancy\Models\Tenant;
 use LogicException;
 
+use function array_all;
+use function array_any;
+use function array_diff;
+use function array_fill_keys;
+use function array_filter;
+use function array_find;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_search;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+use function ksort;
+use function sort;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
+use function trim;
+use function usort;
+
 class TenantTableGraph
 {
     /**

@@ -8,11 +8,10 @@ use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Filesystem\Cloud;
+use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Filesystem\ClientPooledFilesystem;
-use Hypervel\Filesystem\FilesystemManager;
-use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Filesystem\ScopedCloudFilesystemProxy;
 use Hypervel\Filesystem\ScopedFilesystemProxy;
 use Hypervel\Support\Attributes\BootOnly;
@@ -24,6 +23,15 @@ use Hypervel\Tenancy\TenancyManager;
 use League\Flysystem\WhitespacePathNormalizer;
 use RuntimeException;
 use TypeError;
+
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function get_debug_type;
+use function implode;
+use function is_a;
+use function is_array;
+use function is_string;
 
 class TenantFilesystemDriver
 {
@@ -49,7 +57,7 @@ class TenantFilesystemDriver
      * Create the tenant filesystem driver.
      */
     public function __construct(
-        protected FilesystemManager $filesystems,
+        protected FilesystemFactory $filesystems,
         protected Repository $config,
         protected Container $container,
         protected TenancyManager $tenancy,
@@ -128,7 +136,7 @@ class TenantFilesystemDriver
      * Custom disk configurations are resolved eagerly so callers can
      * invalidate the old pools after a committed settings change.
      *
-     * @return list<ClientPooledFilesystem|FilesystemPoolProxy>
+     * @return list<InvalidatesPool>
      */
     public function capturePooledDisks(Tenant $tenant): array
     {
@@ -149,10 +157,7 @@ class TenantFilesystemDriver
                 $name,
             );
 
-            if (
-                $disk instanceof ClientPooledFilesystem
-                || $disk instanceof FilesystemPoolProxy
-            ) {
+            if ($disk instanceof InvalidatesPool) {
                 $pooled[] = $disk;
             }
         }
@@ -163,7 +168,7 @@ class TenantFilesystemDriver
     /**
      * Invalidate previously captured filesystem pools.
      *
-     * @param iterable<ClientPooledFilesystem|FilesystemPoolProxy> $disks
+     * @param iterable<InvalidatesPool> $disks
      */
     public function invalidatePooledDisks(iterable $disks): void
     {
@@ -210,13 +215,7 @@ class TenantFilesystemDriver
                         );
                     }
 
-                    if (
-                        $resolver !== null
-                        && (
-                            $disk instanceof ClientPooledFilesystem
-                            || $disk instanceof FilesystemPoolProxy
-                        )
-                    ) {
+                    if ($resolver !== null && $disk instanceof InvalidatesPool) {
                         $this->invalidatePooledDisks([$disk]);
                     }
                 }

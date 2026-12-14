@@ -41,6 +41,13 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
+use function array_filter;
+use function count;
+use function extension_loaded;
+use function method_exists;
+use function phpversion;
+use function str_starts_with;
+
 #[AsCommand(name: 'cache:redis-doctor')]
 class DoctorCommand extends Command
 {

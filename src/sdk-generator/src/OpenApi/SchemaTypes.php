@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\SdkGenerator\OpenApi;
 
+use function array_diff;
+use function array_intersect;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function sort;
+
 class SchemaTypes
 {
     /**

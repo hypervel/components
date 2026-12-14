@@ -8,6 +8,8 @@ use Attribute;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Exceptions\CannotFindDataClass;
 
+use function is_a;
+
 #[Attribute(Attribute::TARGET_PROPERTY)]
 class DataCollectionOf
 {

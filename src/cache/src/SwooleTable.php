@@ -7,10 +7,16 @@ namespace Hypervel\Cache;
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
 use Swoole\Table;
 
+use function sprintf;
+use function strlen;
+use function substr;
+
 class SwooleTable extends Table
 {
     /**
      * The table columns.
+     *
+     * @var array<string, array{int, int}>
      */
     protected array $columns;
 
@@ -26,6 +32,8 @@ class SwooleTable extends Table
 
     /**
      * Update a row of the table.
+     *
+     * @param array<string, mixed> $values
      */
     public function set(string $key, array $values): bool
     {

@@ -216,6 +216,12 @@ $router->get('/iterable-stream', fn (): Response => response()->stream(function 
 }));
 $router->get('/storage-stream', fn (): Response => Storage::disk('local')->response('http-server-storage.txt'));
 $router->get('/binary', fn (): Response => response()->file($binaryPath));
+$router->get('/shrinking-binary', function () use ($filesystem): Response {
+    $path = storage_path('framework/testing/shrinking-binary.txt');
+    $filesystem->put($path, 'original contents');
+
+    return response()->file($path);
+});
 $router->get('/temporary-binary', function (): Response {
     $file = new SplTempFileObject;
     $file->fwrite('temporary binary body');
@@ -278,12 +284,17 @@ $serverFactory->start();
 class HttpServerIntegrationMiddleware
 {
     /**
-     * Add a response header after the downstream handler completes.
+     * Adjust responses after the router has prepared them.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
         $response->headers->set('X-After-Middleware', 'true');
+
+        if ($request->getPathInfo() === '/shrinking-binary') {
+            // The router has already prepared the response with the original file size.
+            file_put_contents(storage_path('framework/testing/shrinking-binary.txt'), 'short');
+        }
 
         return $response;
     }

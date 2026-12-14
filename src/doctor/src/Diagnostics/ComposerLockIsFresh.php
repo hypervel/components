@@ -15,6 +15,15 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Facades\Process;
 use LogicException;
 
+use function array_unique;
+use function array_values;
+use function implode;
+use function is_file;
+use function preg_match_all;
+use function str_contains;
+use function str_starts_with;
+use function trim;
+
 class ComposerLockIsFresh extends Diagnostic implements Fixable
 {
     public string $name = 'composer.lock is fresh';

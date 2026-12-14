@@ -22,7 +22,18 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use UnitEnum;
 
+use function ceil;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_callable;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function str_contains;
 
 class ThrottleRequests
 {
@@ -271,6 +282,8 @@ class ThrottleRequests
 
     /**
      * Get the limit headers information.
+     *
+     * @return array<string, int>
      */
     protected function getHeaders(int $maxAttempts, int $remainingAttempts, ?int $retryAfter = null, ?Response $response = null): array
     {

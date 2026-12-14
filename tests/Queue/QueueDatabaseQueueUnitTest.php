@@ -57,6 +57,15 @@ use Symfony\Component\Uid\Uuid;
 use Throwable;
 use TypeError;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function count;
+use function in_array;
+use function ini_set;
+use function json_decode;
+use function json_encode;
+
 class QueueDatabaseQueueUnitTest extends TestCase
 {
     use VerifiesDoubles;

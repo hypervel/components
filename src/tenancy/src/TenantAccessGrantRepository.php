@@ -11,6 +11,10 @@ use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 
+use function array_diff_key;
+use function array_flip;
+use function array_key_exists;
+
 class TenantAccessGrantRepository
 {
     /**

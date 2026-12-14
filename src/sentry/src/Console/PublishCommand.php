@@ -14,6 +14,8 @@ use Sentry\Dsn;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_keys;
+
 #[AsCommand(name: 'sentry:publish')]
 class PublishCommand extends Command
 {
@@ -122,7 +124,12 @@ COMMAND;
      */
     private function isEnvKeySet(string $envKey, ?string $envFileContents = null): bool
     {
-        $envFileContents = $envFileContents ?? file_get_contents(app()->environmentFilePath());
+        $envFileContents = $envFileContents ?? @file_get_contents(app()->environmentFilePath());
+
+        if ($envFileContents === false) {
+            return false;
+        }
+
         $value = null;
 
         // The loader uses the last assignment, and an empty value leaves the option unset.

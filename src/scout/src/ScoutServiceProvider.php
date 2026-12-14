@@ -29,6 +29,10 @@ use Hypervel\Support\ServiceProvider;
 use Meilisearch\Client as MeilisearchClient;
 use Typesense\Client as TypesenseClient;
 
+use function class_exists;
+use function dirname;
+use function sprintf;
+
 class ScoutServiceProvider extends ServiceProvider
 {
     /**

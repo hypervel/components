@@ -19,6 +19,13 @@ use Swoole\Coroutine\Channel;
 use Swoole\Server;
 use Throwable;
 
+use function array_column;
+use function array_merge;
+use function array_sum;
+use function count;
+use function explode;
+use function in_array;
+
 class MetricsHandler
 {
     use InteractsWithChannelInformation;
@@ -50,6 +57,9 @@ class MetricsHandler
 
     /**
      * Gather the metrics for the given type.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>
      */
     public function gather(Application $application, string $type, array $options = []): array
     {
@@ -76,6 +86,8 @@ class MetricsHandler
 
     /**
      * Get the metrics for the given type.
+     *
+     * @return array<array-key, mixed>
      */
     public function get(PendingMetric $metric): array
     {
@@ -84,6 +96,9 @@ class MetricsHandler
 
     /**
      * Get the local metrics for the given type.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>
      */
     protected function getLocal(Application $application, MetricType $type, array $options): array
     {
@@ -97,6 +112,9 @@ class MetricsHandler
 
     /**
      * Get the channel for the given application.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     protected function channel(Application $application, array $options): array
     {
@@ -110,6 +128,9 @@ class MetricsHandler
 
     /**
      * Get the channels for the given application.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, array<string, mixed>>
      */
     protected function channels(Application $application, array $options): array
     {
@@ -140,6 +161,8 @@ class MetricsHandler
 
     /**
      * Get the connections for the given application.
+     *
+     * @return array{count: int}
      */
     protected function connections(Application $application): array
     {
@@ -148,6 +171,9 @@ class MetricsHandler
 
     /**
      * Get a local presence-channel snapshot.
+     *
+     * @param array<string, mixed> $options
+     * @return array{exists: bool, presence: bool, users: list<mixed>}
      */
     protected function presence(Application $application, array $options): array
     {
@@ -180,6 +206,8 @@ class MetricsHandler
      * Gather metrics from all subscribers for the given type.
      *
      * Uses a Swoole coroutine channel with timeout instead of ReactPHP promises.
+     *
+     * @return array<array-key, mixed>
      */
     protected function gatherMetricsFromSubscribers(PendingMetric $metric): array
     {
@@ -228,6 +256,8 @@ class MetricsHandler
 
     /**
      * Gather metrics from this worker and every sibling worker.
+     *
+     * @return array<array-key, mixed>
      */
     protected function gatherMetricsFromWorkers(PendingMetric $metric, int $workerCount): array
     {
@@ -284,6 +314,9 @@ class MetricsHandler
 
     /**
      * Merge the given metrics into a single result set.
+     *
+     * @param array<int, array<array-key, mixed>> $metrics
+     * @return array<array-key, mixed>
      */
     protected function mergeSubscriberMetrics(array $metrics, MetricType $type): array
     {
@@ -299,6 +332,9 @@ class MetricsHandler
 
     /**
      * Merge multiple channel instances into a single set.
+     *
+     * @param array<int, array<array-key, mixed>> $metrics
+     * @return array<array-key, mixed>
      */
     protected function mergeChannel(array $metrics): array
     {
@@ -325,6 +361,9 @@ class MetricsHandler
 
     /**
      * Merge multiple sets of channel instances into a single result set.
+     *
+     * @param array<int, array<array-key, mixed>> $metrics
+     * @return array<array-key, array<array-key, mixed>>
      */
     protected function mergeChannels(array $metrics): array
     {
@@ -344,6 +383,9 @@ class MetricsHandler
 
     /**
      * Merge presence snapshots into one node-wide view.
+     *
+     * @param array<int, array<array-key, mixed>> $metrics
+     * @return array{exists: bool, presence: bool, users: list<mixed>}
      */
     protected function mergePresence(array $metrics): array
     {
@@ -379,6 +421,9 @@ class MetricsHandler
 
     /**
      * Add distributed merge data when exact user counts were requested.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     protected function distributedOptions(MetricType $type, array $options): array
     {
@@ -410,6 +455,8 @@ class MetricsHandler
 
     /**
      * Append a response to a pending metric.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function appendMetric(string $key, array $payload): void
     {
@@ -429,6 +476,8 @@ class MetricsHandler
 
     /**
      * Wait for a pending metric or return every response received before the deadline.
+     *
+     * @return list<array<array-key, mixed>>
      */
     protected function waitForMetric(PendingMetric $metric, Channel $waiter): array
     {

@@ -10,6 +10,8 @@ use Hypervel\Telescope\Telescope;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function substr_count;
+use function usleep;
 
 class CspNonceTest extends FeatureTestCase
 {

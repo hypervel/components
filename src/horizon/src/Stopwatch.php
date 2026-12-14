@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use function microtime;
+use function round;
+
 class Stopwatch
 {
     /**
      * All of the current timers.
+     *
+     * @var array<array-key, float>
      */
     public array $timers = [];
 

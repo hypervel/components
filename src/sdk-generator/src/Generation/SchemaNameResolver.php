@@ -20,6 +20,22 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Support\Str;
 use SplQueue;
 
+use function array_filter;
+use function array_key_last;
+use function array_map;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function ksort;
+use function preg_match;
+use function serialize;
+use function str_starts_with;
+use function strtr;
+use function substr;
+use function usort;
+
 class SchemaNameResolver
 {
     /** @var array<string, string> */

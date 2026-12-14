@@ -9,6 +9,24 @@ use Hypervel\Saloon\Exceptions\BodyException;
 use Hypervel\Saloon\Http\HeaderNormalizer;
 use Hypervel\Saloon\Http\PendingRequest;
 
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function count;
+use function hash;
+use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function ksort;
+use function serialize;
+use function strlen;
+use function strtolower;
+use function usort;
+
 class CacheKey
 {
     /**

@@ -14,10 +14,29 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Support\Arr;
 use JsonException;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_merge;
+use function count;
+use function get_class;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function microtime;
+use function str_replace;
+
+/**
+ * @implements ArrayAccess<string, mixed>
+ */
 class JobPayload implements ArrayAccess
 {
     /**
      * The decoded payload array.
+     *
+     * @var array<string, mixed>
      */
     public array $decoded;
 
@@ -60,6 +79,8 @@ class JobPayload implements ArrayAccess
 
     /**
      * Get the job tags from the payload.
+     *
+     * @return array<int, string>
      */
     public function tags(): array
     {
@@ -117,6 +138,8 @@ class JobPayload implements ArrayAccess
 
     /**
      * Determine classification metadata without replacing it on raw retries.
+     *
+     * @return array{type: string, tags: array<int, string>, silenced: bool}|array{}
      */
     protected function queueingMetadata(mixed $job): array
     {
@@ -161,6 +184,8 @@ class JobPayload implements ArrayAccess
 
     /**
      * Get the appropriate tags for the job.
+     *
+     * @return array<int, string>
      */
     protected function determineTags(mixed $job): array
     {
@@ -172,6 +197,8 @@ class JobPayload implements ArrayAccess
 
     /**
      * Determine if the underlying job class should be silenced.
+     *
+     * @param array<int, string> $tags
      */
     protected function shouldBeSilenced(mixed $job, array $tags): bool
     {
@@ -205,6 +232,7 @@ class JobPayload implements ArrayAccess
     /**
      * Set the given key / value pairs on the payload.
      *
+     * @param array<string, mixed> $values
      * @return $this
      */
     public function set(array $values): static

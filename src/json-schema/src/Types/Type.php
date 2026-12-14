@@ -11,6 +11,12 @@ use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
 
+use function array_column;
+use function array_values;
+use function is_string;
+use function is_subclass_of;
+use function json_encode;
+
 abstract class Type extends JsonSchema
 {
     /**

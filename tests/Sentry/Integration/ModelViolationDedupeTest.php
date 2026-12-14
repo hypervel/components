@@ -11,6 +11,9 @@ use Hypervel\Sentry\Integration\ModelViolations\ModelViolationReporter;
 use Hypervel\Tests\Sentry\TestCase;
 use Swoole\Coroutine\Channel;
 
+use function count;
+use function get_class;
+
 /**
  * Verify that model violation dedupe is per-request (coroutine-scoped),
  * not per-worker (instance property on a long-lived object).

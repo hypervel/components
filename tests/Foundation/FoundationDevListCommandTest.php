@@ -12,6 +12,15 @@ use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
 use ReflectionClass;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function getenv;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function putenv;
+
 class FoundationDevListCommandTest extends TestCase
 {
     protected function setUp(): void

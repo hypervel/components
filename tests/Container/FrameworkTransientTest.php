@@ -20,6 +20,8 @@ use Hypervel\Support\ViewErrorBag;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class FrameworkTransientTest extends TestCase
 {
     #[DataProvider('transientClassProvider')]

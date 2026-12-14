@@ -21,6 +21,14 @@ use Hypervel\Head\Tags\Twitter;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_intersect;
+use function array_keys;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_subclass_of;
+use function sprintf;
+
 class TagRegistry
 {
     /** @var array<int, class-string<TagBuilder>> */

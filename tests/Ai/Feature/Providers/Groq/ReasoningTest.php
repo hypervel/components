@@ -20,6 +20,7 @@ use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\GroqHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqResponse;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';

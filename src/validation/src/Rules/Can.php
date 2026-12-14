@@ -10,6 +10,8 @@ use Hypervel\Contracts\Validation\Validator;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Facades\Gate;
 
+use function array_values;
+
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Can implements Rule, ValidatorAwareRule, Transient
 {
@@ -20,6 +22,8 @@ class Can implements Rule, ValidatorAwareRule, Transient
 
     /**
      * Create a new can validation rule.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __construct(
         protected string $ability,

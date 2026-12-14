@@ -16,6 +16,24 @@ use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\StrictUnifiedDiffOutputBuilder;
 use Throwable;
 
+use function array_diff_assoc;
+use function array_diff_key;
+use function array_intersect_key;
+use function array_keys;
+use function basename;
+use function bin2hex;
+use function dirname;
+use function file_exists;
+use function hash;
+use function implode;
+use function is_dir;
+use function is_link;
+use function ksort;
+use function random_bytes;
+use function sort;
+use function strlen;
+use function substr;
+
 class OutputManager
 {
     /**

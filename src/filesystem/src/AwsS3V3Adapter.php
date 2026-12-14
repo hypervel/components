@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Filesystem;
 
 use Aws\S3\S3Client;
+use Closure;
 use DateTimeInterface;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\StreamWrapper;
@@ -14,6 +15,8 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToReadFile;
 use RuntimeException;
 use Throwable;
+
+use function array_merge;
 
 class AwsS3V3Adapter extends FilesystemAdapter
 {
@@ -26,6 +29,8 @@ class AwsS3V3Adapter extends FilesystemAdapter
 
     /**
      * Create a new AwsS3V3FilesystemAdapter instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(FilesystemOperator $driver, FlysystemAdapter $adapter, array $config, S3Client $client)
     {
@@ -43,16 +48,18 @@ class AwsS3V3Adapter extends FilesystemAdapter
      */
     public function url(string $path): string
     {
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
+
         // If an explicit base URL has been set on the disk configuration then we will use
         // it as the base URL instead of the default path. This allows the developer to
         // have full control over the base path for this filesystem's generated URLs.
         if (isset($this->config['url'])) {
-            return $this->concatPathToUrl($this->config['url'], $this->prefixer->prefixPath($path));
+            return $this->concatPathToUrl($this->config['url'], $prefixedPath);
         }
 
         return $this->client->getObjectUrl(
             $this->config['bucket'],
-            $this->prefixer->prefixPath($path)
+            $prefixedPath
         );
     }
 
@@ -79,7 +86,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
     {
         $command = $this->client->getCommand('GetObject', array_merge([
             'Bucket' => $this->config['bucket'],
-            'Key' => $this->prefixer->prefixPath($path),
+            'Key' => $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)),
         ], $options));
 
         $uri = $this->client->createPresignedRequest(
@@ -101,11 +108,11 @@ class AwsS3V3Adapter extends FilesystemAdapter
     /**
      * Get a temporary upload URL for the file at the given path.
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         $command = $this->client->getCommand('PutObject', array_merge([
             'Bucket' => $this->config['bucket'],
-            'Key' => $this->prefixer->prefixPath($path),
+            'Key' => $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)),
         ], $options));
 
         $signedRequest = $this->client->createPresignedRequest(
@@ -187,14 +194,17 @@ class AwsS3V3Adapter extends FilesystemAdapter
     /**
      * Read an object while preserving configured options and operation-owned keys.
      *
+     * @param array<string, mixed> $operationOptions
      * @return resource
      */
     private function readStreamWithOptions(string $path, array $operationOptions = []): mixed
     {
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
+
         try {
             $options = $this->config['options'] ?? [];
             $options['Bucket'] = $this->config['bucket'];
-            $options['Key'] = $this->prefixer->prefixPath($path);
+            $options['Key'] = $prefixedPath;
 
             foreach ($operationOptions as $key => $value) {
                 $options[$key] = $value;
@@ -214,6 +224,18 @@ class AwsS3V3Adapter extends FilesystemAdapter
 
             throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
         }
+    }
+
+    /**
+     * Get a Flysystem operator that preserves native ranged reads.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        return new FilesystemOperatorAdapter(
+            fn (Closure $operation): mixed => $operation($this->getDriver()),
+            $this->readStreamRangeOrFail(...),
+            $this->readStreamRangeOrFail(...),
+        );
     }
 
     /**

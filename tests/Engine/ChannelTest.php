@@ -10,6 +10,11 @@ use Hypervel\Engine\Coroutine;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function microtime;
+use function spl_object_id;
+use function uniqid;
+use function usleep;
+
 class ChannelTest extends TestCase
 {
     public function testChannelPushAndPop(): void

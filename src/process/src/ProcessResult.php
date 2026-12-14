@@ -8,6 +8,8 @@ use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
+use function str_contains;
+
 class ProcessResult implements ProcessResultContract
 {
     /**

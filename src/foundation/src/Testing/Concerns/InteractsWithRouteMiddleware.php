@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Routing\Route as RouteObject;
 use Hypervel\Routing\Router;
 
+use function array_search;
+
 trait InteractsWithRouteMiddleware
 {
     /**

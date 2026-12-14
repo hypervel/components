@@ -18,12 +18,23 @@ use Hypervel\Routing\Exceptions\StreamedResponseException;
 use Hypervel\Support\Js;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
+use Hypervel\Support\Uri;
 use ReflectionFunction;
 use SplFileInfo;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
+
+use function array_merge;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function mb_strlen;
+use function str_repeat;
+use function str_replace;
+use function strpbrk;
 
 class ResponseFactory implements FactoryContract
 {
@@ -260,7 +271,7 @@ class ResponseFactory implements FactoryContract
     /**
      * Create a new redirect response to the given path.
      */
-    public function redirectTo(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function redirectTo(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
         return $this->redirector->to($path, $status, $headers, $secure);
     }
@@ -284,7 +295,7 @@ class ResponseFactory implements FactoryContract
     /**
      * Create a new redirect response, while putting the current URL in the session.
      */
-    public function redirectGuest(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function redirectGuest(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
         return $this->redirector->guest($path, $status, $headers, $secure);
     }

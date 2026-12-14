@@ -9,12 +9,21 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function implode;
+use function str_replace;
+
 class StringRule implements Stringable, Transient
 {
     use Conditionable;
 
     /**
      * The constraints for the string rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = ['string'];
 
@@ -192,6 +201,7 @@ class StringRule implements Stringable, Transient
     /**
      * Add custom rules to the validation rules array.
      *
+     * @param array<int, string>|string $rules
      * @return $this
      */
     protected function addRule(array|string $rules): static

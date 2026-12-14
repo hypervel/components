@@ -9,13 +9,18 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+
 class GeneratorCommandsTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     /**
      * The generated files that the test owns.
      *
@@ -317,6 +322,37 @@ PHP);
         $contents = $this->generatedFile(app_path('Http/Integrations/Stripe/Responses/StripeResponse.php'));
 
         $this->assertStringContainsString("public const string SOURCE = 'published';", $contents);
+    }
+
+    public function testConnectorIsGeneratedInModuleWithRelativeOrFallbackIntegrationPath(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        config()->set('saloon.integrations_path', app_path('Integrations'));
+        config()->set('saloon.integrations_namespace', null);
+
+        $this->artisan('saloon:connector', [
+            'integration' => 'Stripe',
+            'name' => 'StripeConnector',
+            '--module' => $module->name,
+            '--no-interaction' => true,
+        ])->assertSuccessful();
+
+        $contents = $this->generatedFile($module->sourcePath('Integrations/Stripe/StripeConnector.php'));
+        $this->assertStringContainsString('namespace Modules\Shop\Integrations\Stripe;', $contents);
+
+        config()->set('saloon.integrations_path', base_path('external-integrations'));
+        config()->set('saloon.integrations_namespace', 'ExternalIntegrations');
+
+        $this->artisan('saloon:connector', [
+            'integration' => 'GitHub',
+            'name' => 'GitHubConnector',
+            '--module' => $module->name,
+            '--no-interaction' => true,
+        ])->assertSuccessful();
+
+        $fallbackContents = $this->generatedFile($module->sourcePath('Http/Integrations/GitHub/GitHubConnector.php'));
+        $this->assertStringContainsString('namespace Modules\Shop\Http\Integrations\GitHub;', $fallbackContents);
     }
 
     /**

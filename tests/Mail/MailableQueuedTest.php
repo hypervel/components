@@ -26,6 +26,8 @@ use Laravel\SerializableClosure\SerializableClosure;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Throwable;
 
+use function hash;
+
 class MailableQueuedTest extends TestCase
 {
     use VerifiesDoubles;

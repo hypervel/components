@@ -13,7 +13,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseTransactionRecord;
 use Hypervel\Database\DatabaseTransactionsManager;
@@ -26,9 +25,14 @@ use Throwable;
 use UnitEnum;
 use WeakReference;
 
+use function array_fill_keys;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_object;
+use function spl_object_id;
 
-class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
+class FailoverQueue extends Queue implements IndexAwareQueue
 {
     /**
      * Context key prefix for the queues which failed on the last action.
@@ -44,6 +48,8 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 
     /**
      * Create a new failover queue instance.
+     *
+     * @param list<null|string|UnitEnum> $connections
      */
     public function __construct(
         public QueueManager $manager,
@@ -195,6 +201,8 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 
     /**
      * Keep the normal per-job failover order while enrollment waits for its owner.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -302,6 +310,7 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
     /**
      * Attempt the given method on all connections.
      *
+     * @param array<int, mixed> $arguments
      * @throws Throwable
      */
     protected function attemptOnAllConnections(string $method, array $arguments, object|string|null $job = null): mixed
@@ -324,6 +333,8 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 
     /**
      * Forward an operation to the first available child connection.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function attemptOnConnections(
         string $method,
@@ -411,6 +422,8 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 
     /**
      * Publish once every participating transaction commits, or discard on the first rollback.
+     *
+     * @param array<int, string> $connections
      */
     protected function afterConnectionsCommit(DatabaseTransactionsManager $transactions, array $connections, Closure $commit, Closure $rollback): void
     {
@@ -439,6 +452,8 @@ class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 
     /**
      * Defer the failover attempt until every applicable transaction commits.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function deferUntilAllTransactionsCommit(
         DatabaseTransactionsManager $transactions,

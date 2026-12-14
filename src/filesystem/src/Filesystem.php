@@ -23,6 +23,46 @@ use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 use UnexpectedValueException;
 
+use function basename;
+use function class_exists;
+use function clearstatcache;
+use function copy;
+use function dirname;
+use function escapeshellarg;
+use function exec;
+use function extract;
+use function file_exists;
+use function file_put_contents;
+use function filemtime;
+use function filesize;
+use function filetype;
+use function finfo_file;
+use function finfo_open;
+use function func_get_args;
+use function function_exists;
+use function glob;
+use function hash_equals;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function is_readable;
+use function is_writable;
+use function iterator_to_array;
+use function json_decode;
+use function pathinfo;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function stream_get_contents;
+use function strlen;
+use function strncasecmp;
+use function substr;
+use function symlink;
+use function umask;
+
 class Filesystem
 {
     use Conditionable;
@@ -139,6 +179,8 @@ class Filesystem
     /**
      * Get the returned value of a file.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws FileNotFoundException
      */
     public function getRequire(string $path, array $data = []): mixed
@@ -160,6 +202,8 @@ class Filesystem
     /**
      * Require the given file once.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws FileNotFoundException
      */
     public function requireOnce(string $path, array $data = []): mixed
@@ -180,6 +224,8 @@ class Filesystem
 
     /**
      * Get the contents of a file one line at a time.
+     *
+     * @return LazyCollection<int, string>
      *
      * @throws FileNotFoundException
      */
@@ -260,6 +306,9 @@ class Filesystem
 
     /**
      * Replace a given string within a given file.
+     *
+     * @param array<int, string>|string $search
+     * @param array<int, string>|string $replace
      */
     public function replaceInFile(array|string $search, array|string $replace, string $path): void
     {
@@ -313,6 +362,7 @@ class Filesystem
     /**
      * Delete the file at a given path.
      *
+     * @param array<int, string>|string $paths
      * @phpstan-impure
      */
     public function delete(array|string $paths): bool
@@ -551,6 +601,8 @@ class Filesystem
 
     /**
      * Find path names matching a given pattern.
+     *
+     * @return false|list<string>
      */
     public function glob(string $pattern, int $flags = 0): array|false
     {
@@ -560,7 +612,9 @@ class Filesystem
     /**
      * Get an array of all files in a directory.
      *
-     * @return SplFileInfo[]
+     * @param array<int, string>|string $directory
+     * @param array<int, int|string>|int|string $depth
+     * @return list<SplFileInfo>
      */
     public function files(array|string $directory, bool $hidden = false, array|string|int $depth = 0): array
     {
@@ -573,7 +627,8 @@ class Filesystem
     /**
      * Get all of the files from the given directory (recursive).
      *
-     * @return SplFileInfo[]
+     * @param array<int, string>|string $directory
+     * @return list<SplFileInfo>
      */
     public function allFiles(array|string $directory, bool $hidden = false): array
     {
@@ -582,6 +637,10 @@ class Filesystem
 
     /**
      * Get all of the directories within a given directory.
+     *
+     * @param array<int, string>|string $directory
+     * @param array<int, int|string>|int|string $depth
+     * @return list<string>
      */
     public function directories(array|string $directory, array|string|int $depth = 0): array
     {
@@ -596,6 +655,9 @@ class Filesystem
 
     /**
      * Get all the directories within a given directory (recursive).
+     *
+     * @param array<int, string>|string $directory
+     * @return list<string>
      */
     public function allDirectories(array|string $directory): array
     {

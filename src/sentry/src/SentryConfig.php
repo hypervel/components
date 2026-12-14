@@ -7,6 +7,8 @@ namespace Hypervel\Sentry;
 use Hypervel\Contracts\Config\Repository;
 use Sentry\Options;
 
+use function is_string;
+
 /**
  * @internal
  */

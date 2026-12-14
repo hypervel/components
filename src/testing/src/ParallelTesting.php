@@ -10,6 +10,13 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function call_user_func;
+use function getmypid;
+use function is_scalar;
+use function preg_replace;
+use function realpath;
+use function sys_get_temp_dir;
+
 class ParallelTesting
 {
     /**

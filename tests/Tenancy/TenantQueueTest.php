@@ -68,6 +68,14 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function assert;
+use function json_decode;
+use function serialize;
+use function str_repeat;
+use function time;
+use function ucfirst;
+use function unserialize;
+
 #[WithConfig('database.default', 'testing')]
 #[WithMigration('queue')]
 class TenantQueueTest extends TestCase

@@ -12,6 +12,10 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroLimitOffsetReque
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroPagedRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 
+use function array_map;
+use function array_merge;
+use function range;
+
 class PerPageLimitTest extends PaginationTestCase
 {
     public function testYouCanSpecifyAPerPageLimitOnAPagedPaginator(): void

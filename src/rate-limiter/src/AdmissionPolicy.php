@@ -10,6 +10,8 @@ use Stringable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function intdiv;
+use function sprintf;
 
 abstract readonly class AdmissionPolicy
 {

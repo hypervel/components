@@ -9,7 +9,6 @@ use GuzzleHttp\RequestOptions;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Socialite\AbstractProvider as BaseProvider;
-use Hypervel\Socialite\Contracts\Provider as ProviderContract;
 use Hypervel\Socialite\Two\Exceptions\InvalidAudienceException;
 use Hypervel\Socialite\Two\Exceptions\InvalidCodeException;
 use Hypervel\Support\Arr;
@@ -17,7 +16,27 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 use SensitiveParameter;
 
-abstract class AbstractProvider extends BaseProvider implements ProviderContract
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function base64_encode;
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function hash;
+use function hash_equals;
+use function http_build_query;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function ltrim;
+use function rtrim;
+use function strtr;
+
+abstract class AbstractProvider extends BaseProvider implements ProviderInterface
 {
     /**
      * The scopes being requested.

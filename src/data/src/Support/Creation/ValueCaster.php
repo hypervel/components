@@ -17,6 +17,11 @@ use Hypervel\Support\Facades\Date;
 use Throwable;
 
 use function Hypervel\Support\enum_from;
+use function is_a;
+use function is_array;
+use function is_string;
+use function preg_replace;
+use function strtolower;
 
 class ValueCaster
 {

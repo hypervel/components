@@ -12,6 +12,10 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\ConfigRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+use function restore_error_handler;
+use function set_error_handler;
+
 class ConfigTest extends TestCase
 {
     public function testDefaultConfigIsMergedInFromARequest(): void

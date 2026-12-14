@@ -53,6 +53,19 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function func_num_args;
+use function get_object_vars;
+use function is_string;
+use function json_encode;
+use function serialize;
+use function str_contains;
+use function str_starts_with;
+use function unserialize;
+
 #[ResetRefreshDatabaseState]
 class BusBatchTest extends TestCase
 {
@@ -856,8 +869,8 @@ class BusBatchTest extends TestCase
                     $_SERVER['__failure3.batch'] = $batch;
                     $_SERVER['__failure3.exception'] = $e;
                     $_SERVER['__failure3.batch_id'] = $batch->id;
-                    $_SERVER['__failure3.batch_class'] = get_class($batch);
-                    $_SERVER['__failure3.exception_class'] = get_class($e);
+                    $_SERVER['__failure3.batch_class'] = $batch::class;
+                    $_SERVER['__failure3.exception_class'] = $e::class;
                     $_SERVER['__failure3.exception_message'] = $e->getMessage();
                     $_SERVER['__failure3.param_count'] = func_num_args();
                 },

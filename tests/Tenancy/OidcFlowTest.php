@@ -19,6 +19,11 @@ use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\TenantUser;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 
+use function array_map;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+
 class OidcFlowTest extends OidcTestCase
 {
     /**

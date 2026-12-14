@@ -11,6 +11,21 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function array_merge;
+use function ctype_digit;
+use function fflush;
+use function ftruncate;
+use function fwrite;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function microtime;
+use function rewind;
+use function stream_get_contents;
+use function time;
+use function trim;
+
 class EntriesRepository
 {
     protected const string INDEX_FILE = '_meta.json';

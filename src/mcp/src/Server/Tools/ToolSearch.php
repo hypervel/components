@@ -18,6 +18,20 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
 
+use function array_filter;
+use function array_push;
+use function array_values;
+use function count;
+use function is_array;
+use function is_string;
+use function is_subclass_of;
+use function json_encode;
+use function max;
+use function mb_strtolower;
+use function preg_split;
+use function str_contains;
+use function strlen;
+
 class ToolSearch
 {
     protected int $maxToolCalls;
@@ -197,12 +211,8 @@ class ToolSearch
         return RequestContext::run($request->toRequest(), function () use ($tools, $name, $request): array {
             $tool = $tools->first(fn (Tool $tool): bool => $tool->name() === $name);
 
-            if (! $tool instanceof Tool) {
+            if (! $tool instanceof Tool || ! $tool->eligibleForRegistration()) {
                 return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] was not found in the catalog.")];
-            }
-
-            if (! $tool->eligibleForRegistration()) {
-                return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] is not available.")];
             }
 
             $toolResponses = (new ToolInvoker(mirrorStructuredContent: false))->invoke($tool, $request);

@@ -13,6 +13,9 @@ use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Sentry\Features\Feature;
 use RuntimeException;
 
+use function is_string;
+use function sprintf;
+
 class Integration extends Feature
 {
     private const string FEATURE_KEY = 'storage';

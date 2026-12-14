@@ -11,7 +11,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
@@ -34,7 +33,18 @@ use LogicException;
 use Throwable;
 use UnitEnum;
 
-class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
+use function array_any;
+use function array_column;
+use function array_keys;
+use function array_values;
+use function count;
+use function is_object;
+use function max;
+
+/**
+ * @phpstan-import-type PreparedBatchJob from Queue
+ */
+class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
     use DetectsConcurrencyErrors;
@@ -335,7 +345,8 @@ class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, Publ
     /**
      * Prepare the payload and delay for each of the given jobs.
      *
-     * @return array<int, array{job: object|string, delay: null|DateInterval|DateTimeInterface|int, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -344,6 +355,8 @@ class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, Publ
 
     /**
      * Insert a prepared batch and raise its queue lifecycle events.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function enqueueBatch(array $jobs, ?string $queue): mixed
     {
@@ -352,6 +365,8 @@ class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, Publ
 
     /**
      * Preserve custom bulk writers when their acknowledgement details are unavailable.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function publishPreparedBatch(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -368,6 +383,8 @@ class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, Publ
 
     /**
      * Insert the group and confirm storage before notifying listeners.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function writePreparedJobs(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -519,6 +536,8 @@ class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, Publ
 
     /**
      * Create an array to insert for the given job.
+     *
+     * @return array<string, mixed>
      */
     protected function buildDatabaseRecord(?string $queue, string $payload, int $availableAt, int $attempts = 0): array
     {

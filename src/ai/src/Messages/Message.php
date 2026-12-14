@@ -6,6 +6,9 @@ namespace Hypervel\Ai\Messages;
 
 use InvalidArgumentException;
 
+use function is_array;
+use function is_object;
+
 class Message
 {
     /**

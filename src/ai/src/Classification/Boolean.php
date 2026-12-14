@@ -7,6 +7,10 @@ namespace Hypervel\Ai\Classification;
 use Hypervel\Ai\Contracts\Question;
 use InvalidArgumentException;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+
 final readonly class Boolean implements Question
 {
     /**

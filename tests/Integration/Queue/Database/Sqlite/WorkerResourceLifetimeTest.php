@@ -46,6 +46,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function dirname;
+use function str_starts_with;
+use function touch;
+
 class WorkerResourceLifetimeTest extends TestCase
 {
     use VerifiesDoubles;

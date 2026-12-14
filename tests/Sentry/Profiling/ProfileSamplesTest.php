@@ -17,6 +17,8 @@ use Sentry\Event;
 use Sentry\Options;
 use Sentry\Profiling\Profile;
 
+use function array_column;
+
 class ProfileSamplesTest extends TestCase
 {
     use VerifiesDoubles;

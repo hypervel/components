@@ -12,6 +12,8 @@ use Hypervel\Tests\Integration\Horizon\ControllerTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function json_encode;
+
 class MonitoringControllerTest extends ControllerTestCase
 {
     use VerifiesDoubles;

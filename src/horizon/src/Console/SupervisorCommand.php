@@ -11,6 +11,10 @@ use Hypervel\Horizon\SupervisorFactory;
 use Hypervel\Horizon\SupervisorOptions;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function floor;
+use function max;
+use function proc_nice;
+
 #[AsCommand(name: 'horizon:supervisor')]
 class SupervisorCommand extends Command
 {

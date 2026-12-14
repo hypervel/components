@@ -18,6 +18,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 
+use function sort;
+
 class PermissionPartitionTest extends DatabaseTestCase
 {
     private const string PARTITION_A = '00000000-0000-4000-8000-00000000000a';

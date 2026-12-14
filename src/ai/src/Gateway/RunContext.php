@@ -29,6 +29,8 @@ use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Contracts\Events\Dispatcher;
 use Throwable;
 
+use function array_key_last;
+
 class RunContext
 {
     /** @var array<int, Step> */

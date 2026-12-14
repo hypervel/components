@@ -12,6 +12,8 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\TypeCombinator;
 
+use function array_map;
+
 /**
  * Describe a forwarded fluent method whose runtime result is the receiving object.
  */

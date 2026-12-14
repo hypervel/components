@@ -12,6 +12,7 @@ use Sentry\Event;
 use Sentry\EventHint;
 use Sentry\State\Scope;
 
+use function compact;
 use function Sentry\withScope;
 
 class ExceptionContextIntegrationTest extends TestCase

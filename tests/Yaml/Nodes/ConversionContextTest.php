@@ -22,6 +22,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function is_string;
+use function strtoupper;
+use function substr;
+
 class ConversionContextTest extends TestCase
 {
     #[DataProvider('scalarKeys')]
@@ -276,6 +280,13 @@ class ConversionContextTest extends TestCase
     public static function invalidOptions(): array
     {
         return [[-2, 1], [100, 0]];
+    }
+
+    public function testRejectsNegativeStartingByteOffset(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ConversionContext(Yaml::parseDocument('a: 1'), byteOffset: -1);
     }
 }
 

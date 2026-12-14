@@ -8,6 +8,8 @@ use Hypervel\Saloon\Http\StructuredDataNormalizer;
 use Hypervel\Saloon\Traits\Body\CreatesStreamFromString;
 use Stringable;
 
+use function http_build_query;
+
 class FormBodyRepository extends ArrayBodyRepository implements Stringable
 {
     use CreatesStreamFromString;

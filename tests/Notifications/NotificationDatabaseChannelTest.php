@@ -15,6 +15,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_merge;
+
 class NotificationDatabaseChannelTest extends TestCase
 {
     use VerifiesDoubles;
@@ -28,7 +30,7 @@ class NotificationDatabaseChannelTest extends TestCase
         $notifiable->expects('routeNotificationFor')->returns($relation = Double::for(HasMany::class)->strict());
         $relation->expects('create')->with([
             'id' => '1',
-            'type' => get_class($notification),
+            'type' => $notification::class,
             'data' => ['invoice_id' => '1'],
             'read_at' => null,
         ])->returns(Double::for(Model::class)->strict());
@@ -46,7 +48,7 @@ class NotificationDatabaseChannelTest extends TestCase
         $notifiable->expects('routeNotificationFor')->returns($relation = Double::for(HasMany::class)->strict());
         $relation->expects('create')->with([
             'id' => '1',
-            'type' => get_class($notification),
+            'type' => $notification::class,
             'data' => ['invoice_id' => '1'],
             'read_at' => null,
             'something' => 'else',

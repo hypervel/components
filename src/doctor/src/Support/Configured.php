@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use function array_filter;
+use function array_values;
+use function is_array;
+use function is_string;
+
 final class Configured
 {
     /**
@@ -25,6 +30,8 @@ final class Configured
 
     /**
      * Get a configuration record, treating malformed records as missing during diagnostics.
+     *
+     * @return null|array<array-key, mixed>
      */
     public static function array(string $key): ?array
     {

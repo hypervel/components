@@ -18,6 +18,9 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
+use function is_null;
+use function is_string;
+
 trait GeneratesEmbeddings
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Schedule;
 use Hypervel\Support\Traits\ForwardsCalls;
 use ReflectionFunction;
 
+use function array_merge;
+
 /**
  * @mixin Event
  */
@@ -76,6 +78,8 @@ class ClosureCommand extends Command
 
     /**
      * Create a new scheduled event for the command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function schedule(array $parameters = []): Event
     {

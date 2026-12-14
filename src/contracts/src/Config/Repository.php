@@ -19,6 +19,9 @@ interface Repository
 
     /**
      * Get the specified configuration value.
+     *
+     * @param array<array-key, mixed>|string $key
+     * @return ($key is array ? array<array-key, mixed> : mixed)
      */
     public function get(array|string $key, mixed $default = null): mixed;
 
@@ -159,6 +162,8 @@ interface Repository
      *
      * The config repository is a process-global singleton; per-request mutation
      * races across coroutines and affects every concurrent request.
+     *
+     * @param array<array-key, mixed>|string $key
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function set(array|string $key, mixed $value = null): void;

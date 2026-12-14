@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Auth;
 
+use SensitiveParameter;
+
 interface CanResetPassword
 {
     /**
@@ -14,5 +16,5 @@ interface CanResetPassword
     /**
      * Send the password reset notification.
      */
-    public function sendPasswordResetNotification(string $token): void;
+    public function sendPasswordResetNotification(#[SensitiveParameter] string $token): void;
 }

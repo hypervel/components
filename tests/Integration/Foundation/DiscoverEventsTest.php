@@ -17,6 +17,11 @@ use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\ShouldBeDiscov
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\UnionListeners\UnionListener;
 use SplFileInfo;
 
+use function class_alias;
+use function class_exists;
+use function getcwd;
+use function interface_exists;
+
 class DiscoverEventsTest extends TestCase
 {
     public function testEventsCanBeDiscovered(): void

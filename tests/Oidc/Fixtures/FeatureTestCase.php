@@ -14,6 +14,8 @@ use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\TestCase;
 use ReflectionClass;
 
+use function dirname;
+
 abstract class FeatureTestCase extends TestCase
 {
     use RefreshDatabase;

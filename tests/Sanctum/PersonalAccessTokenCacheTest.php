@@ -28,7 +28,19 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
+use function array_filter;
+use function count;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function is_string;
+use function ltrim;
+use function password_hash;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
 
 class PersonalAccessTokenCacheTest extends TestCase
 {

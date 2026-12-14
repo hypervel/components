@@ -12,6 +12,8 @@ use JsonException;
 use RuntimeException;
 use Throwable;
 
+use function json_encode;
+
 class PoolManager implements FactoryContract
 {
     /** @var array<string, ObjectPool> */

@@ -12,8 +12,6 @@ class QueuedWebhookSender implements WebhookSender
 {
     /**
      * Send a prepared webhook payload for the application.
-     *
-     * @param array<string, mixed> $config
      */
     public function send(Application $application, array $config, WebhookPayload $payload): void
     {

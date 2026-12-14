@@ -18,6 +18,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\HttpFoundation\Response;
 
+use function hash;
+use function json_encode;
+use function str_repeat;
+use function strlen;
+
 class BrowserSessionTest extends TestCase
 {
     use VerifiesDoubles;

@@ -13,12 +13,17 @@ use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff_key;
+use function is_int;
+
 class Connector
 {
     use DetectsLostConnections;
 
     /**
      * The default PDO connection options.
+     *
+     * @var array<int, mixed>
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
@@ -30,6 +35,9 @@ class Connector
 
     /**
      * Create a new PDO connection.
+     *
+     * @param array<string, mixed> $config
+     * @param array<int, mixed> $options
      *
      * @throws Exception
      */
@@ -63,6 +71,8 @@ class Connector
 
     /**
      * Create a new PDO connection instance.
+     *
+     * @param array<int, mixed> $options
      */
     protected function createPdoConnection(string $dsn, ?string $username, #[SensitiveParameter] ?string $password, array $options): PDO
     {
@@ -82,6 +92,8 @@ class Connector
     /**
      * Handle an exception that occurred during connect execution.
      *
+     * @param array<int, mixed> $options
+     *
      * @throws Throwable
      */
     protected function tryAgainIfCausedByLostConnection(Throwable $e, string $dsn, ?string $username, #[SensitiveParameter] ?string $password, array $options): PDO
@@ -95,6 +107,9 @@ class Connector
 
     /**
      * Get the PDO options based on the configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<int, mixed>
      */
     public function getOptions(array $config): array
     {
@@ -110,6 +125,8 @@ class Connector
 
     /**
      * Get the default PDO connection options.
+     *
+     * @return array<int, mixed>
      */
     public function getDefaultOptions(): array
     {
@@ -118,6 +135,8 @@ class Connector
 
     /**
      * Set the default PDO connection options.
+     *
+     * @param array<int, mixed> $options
      */
     public function setDefaultOptions(array $options): void
     {
@@ -126,6 +145,8 @@ class Connector
 
     /**
      * Get the configured lock timeout in seconds.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getLockTimeout(array $config): ?int
     {

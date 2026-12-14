@@ -33,7 +33,13 @@ use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
 use Swoole\Coroutine\CanceledException;
 
+use function array_filter;
+use function array_reverse;
+use function array_values;
+use function count;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqStreamResponse;
+use function iterator_to_array;
+use function str_repeat;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

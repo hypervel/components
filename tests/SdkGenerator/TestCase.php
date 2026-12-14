@@ -23,6 +23,9 @@ use Hypervel\Tests\TestCase as BaseTestCase;
 use PhpParser\ParserFactory;
 use stdClass;
 
+use function json_encode;
+use function str_replace;
+
 abstract class TestCase extends BaseTestCase
 {
     protected string $tempDir;

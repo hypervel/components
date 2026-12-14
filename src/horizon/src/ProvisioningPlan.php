@@ -10,17 +10,29 @@ use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Events\MasterSupervisorDeployed;
 use Hypervel\Horizon\MasterSupervisorCommands\AddSupervisor;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+
+use function array_key_exists;
+use function array_keys;
+use function array_replace_recursive;
+use function getmypid;
+use function implode;
+use function is_array;
 
 class ProvisioningPlan
 {
     /**
      * The raw provisioning plan.
+     *
+     * @var array<string, array<string, array<string, mixed>>>
      */
     public array $plan;
 
     /**
      * The parsed provisioning plan.
+     *
+     * @var array<string, Collection<string, SupervisorOptions>>
      */
     public array $parsed;
 
@@ -28,6 +40,8 @@ class ProvisioningPlan
      * Create a new provisioning plan instance.
      *
      * @param string $master the master supervisor's name
+     * @param array<string, array<string, array<string, mixed>>> $plan
+     * @param array<string, array<string, mixed>> $defaults
      */
     public function __construct(
         public string $master,
@@ -52,6 +66,10 @@ class ProvisioningPlan
 
     /**
      * Apply the default supervisor options to each environment.
+     *
+     * @param array<string, array<string, array<string, mixed>>> $plan
+     * @param array<string, array<string, mixed>> $defaults
+     * @return array<string, array<string, array<string, mixed>>>
      */
     protected function applyDefaultOptions(array $plan, array $defaults = []): array
     {
@@ -62,6 +80,8 @@ class ProvisioningPlan
 
     /**
      * Get all of the defined environments for the provisioning plan.
+     *
+     * @return list<string>
      */
     public function environments(): array
     {
@@ -125,6 +145,8 @@ class ProvisioningPlan
 
     /**
      * Convert the provisioning plan into an array of SupervisorOptions.
+     *
+     * @return array<string, Collection<string, SupervisorOptions>>
      */
     public function toSupervisorOptions(): array
     {
@@ -137,6 +159,8 @@ class ProvisioningPlan
 
     /**
      * Convert the given array of options into a SupervisorOptions instance.
+     *
+     * @param array<string, mixed> $options
      */
     protected function convert(string $supervisor, array $options): SupervisorOptions
     {

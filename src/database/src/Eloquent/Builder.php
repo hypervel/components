@@ -36,9 +36,44 @@ use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
 use SortDirection;
+use Stringable;
 use UnitEnum;
 
+use function array_diff;
+use function array_diff_key;
+use function array_filter;
+use function array_first;
+use function array_flip;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_slice;
+use function array_unique;
+use function array_unshift;
+use function call_user_func;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
 
 /**
  * Forwarded query methods operate on this builder, so their value type is TModel.
@@ -59,7 +94,10 @@ use function Hypervel\Support\enum_value;
  */
 class Builder implements BuilderContract
 {
-    /** @use BuildsQueries<int, TModel> */
+    /**
+     * @use BuildsQueries<int, TModel, Collection<int, TModel>>
+     * @use QueriesRelationships<TModel>
+     */
     use BuildsQueries, ForwardsCalls, QueriesRelationships {
         BuildsQueries::sole as baseSole;
     }
@@ -78,21 +116,43 @@ class Builder implements BuilderContract
 
     /**
      * The attributes that should be added to new models created by this builder.
+     *
+     * @var array<string, mixed>
      */
     public array $pendingAttributes = [];
 
     /**
      * The relationships that should be eager loaded.
+     *
+     * @var array<string, Closure>
      */
     protected array $eagerLoad = [];
 
     /**
      * All of the globally registered builder macros.
+     *
+     * @var array<string, callable>
      */
     protected static array $macros = [];
 
     /**
+     * Whether each builder class creates new model instances with the framework's own method.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultModelCreation = [];
+
+    /**
+     * Whether each model class forwards hydrate calls through the framework's default dispatch.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultModelHydration = [];
+
+    /**
      * All of the locally registered builder macros.
+     *
+     * @var array<string, callable>
      */
     protected array $localMacros = [];
 
@@ -157,11 +217,15 @@ class Builder implements BuilderContract
 
     /**
      * Applied global scopes.
+     *
+     * @var array<int|string, Closure|Scope<TModel>>
      */
     protected array $scopes = [];
 
     /**
      * Removed global scopes.
+     *
+     * @var list<int|string>
      */
     protected array $removedScopes = [];
 
@@ -190,6 +254,7 @@ class Builder implements BuilderContract
     /**
      * Create and return an un-saved model instance.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function make(array $attributes = []): Model
@@ -200,6 +265,7 @@ class Builder implements BuilderContract
     /**
      * Register a new global scope.
      *
+     * @param Closure|Scope<TModel> $scope
      * @return $this
      */
     public function withGlobalScope(int|string $identifier, Closure|Scope $scope): static
@@ -216,12 +282,13 @@ class Builder implements BuilderContract
     /**
      * Remove a registered global scope.
      *
+     * @param Scope<*>|int|string $scope
      * @return $this
      */
     public function withoutGlobalScope(Scope|int|string $scope): static
     {
         if (is_object($scope)) {
-            $scope = get_class($scope);
+            $scope = $scope::class;
         }
 
         unset($this->scopes[$scope]);
@@ -234,6 +301,7 @@ class Builder implements BuilderContract
     /**
      * Remove all or passed registered global scopes.
      *
+     * @param null|array<int, Scope<*>|int|string> $scopes
      * @return $this
      */
     public function withoutGlobalScopes(?array $scopes = null): static
@@ -252,6 +320,7 @@ class Builder implements BuilderContract
     /**
      * Remove all global scopes except the given scopes.
      *
+     * @param array<int, int|string> $scopes
      * @return $this
      */
     public function withoutGlobalScopesExcept(array $scopes = []): static
@@ -265,6 +334,8 @@ class Builder implements BuilderContract
 
     /**
      * Get an array of global scopes that were removed from the query.
+     *
+     * @return list<int|string>
      */
     public function removedScopes(): array
     {
@@ -352,12 +423,12 @@ class Builder implements BuilderContract
     /**
      * Add a basic where clause to the query.
      *
-     * @param array|(Closure(($operator is null ? static : QueryBuilder)): mixed)|self|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? static : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function where(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
-        if ($column instanceof Closure && is_null($operator)) {
+        if ($column instanceof Closure && is_null($operator) && is_null($value)) {
             // @phpstan-ignore argument.type (closure receives Builder instance, static type not required)
             $column($query = $this->model->newQueryWithoutRelationships());
 
@@ -377,7 +448,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array|(Closure(($operator is null ? static : QueryBuilder)): mixed)|self|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? static : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return null|TModel
      */
     public function firstWhere(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
@@ -389,9 +460,9 @@ class Builder implements BuilderContract
      * Add an "or where" clause to the query.
      *
      * A null operator passed as the second of two arguments becomes a comparison with null, which
-     * makes a callback a subquery, so the callback type cannot follow the operator here.
+     * makes a callback a subquery, so the signature leaves both builders open when both are null.
      *
-     * @param array|(Closure(__benevolent<static|QueryBuilder>): mixed)|self|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhere(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static
@@ -408,11 +479,15 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where not" clause to the query.
      *
-     * @param array|(Closure(($operator is null ? static : QueryBuilder)): mixed)|self|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function whereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         if (is_array($column)) {
             $this->query->whereNot($column, $operator, $value, $boolean);
 
@@ -425,17 +500,22 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not" clause to the query.
      *
-     * @param array|(Closure(($operator is null ? static : QueryBuilder)): mixed)|self|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereNot($column, $operator, $value, 'or');
     }
 
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param null|Closure|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function latest(Closure|self|QueryBuilder|Relation|Expression|string|null $column = null): static
@@ -456,6 +536,7 @@ class Builder implements BuilderContract
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param null|Closure|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function oldest(Closure|self|QueryBuilder|Relation|Expression|string|null $column = null): static
@@ -476,29 +557,44 @@ class Builder implements BuilderContract
     /**
      * Create a collection of models from plain arrays.
      *
+     * @param array<int, array<string, mixed>|object> $items
      * @return Collection<int, TModel>
      */
     public function hydrate(array $items): Collection
     {
-        $instance = $this->newModelInstance();
+        // Unlike Laravel, the rows are hydrated by default from the query's own model and given the
+        // connection's writable name, so no model is built only to hand its settings on. A builder with
+        // its own newModelInstance() still has it called.
+        if (self::usesDefaultModelCreation()) {
+            $instance = $this->model;
+            $connection = $this->query->getConnection()->getWritableName();
+        } else {
+            $instance = $this->newModelInstance();
+            $connection = null;
+        }
+
         $preventsLazyLoading = count($items) > 1 && Model::preventsLazyLoading();
 
         // Unlike Laravel, we copy ordinary models from one prototype. Models with custom per-instance setup
         // go through newFromBuilder() for every row.
-        if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading)) !== null) {
+        if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading, $connection)) !== null) {
             return $instance->newCollection($models);
         }
 
-        return $instance->newCollection(array_map(function ($item) use ($instance, $preventsLazyLoading) {
-            $model = $instance->newFromBuilder($item);
+        $models = [];
+
+        foreach ($items as $key => $item) {
+            $model = $instance->newFromBuilder($item, $connection);
 
             // Preserve a model's own lazy-loading opt-in when the global default is off.
             if ($preventsLazyLoading) {
                 $model->preventsLazyLoading = true;
             }
 
-            return $model;
-        }, $items));
+            $models[$key] = $model;
+        }
+
+        return $instance->newCollection($models);
     }
 
     /**
@@ -562,6 +658,7 @@ class Builder implements BuilderContract
     /**
      * Create a collection of models from a raw query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return Collection<int, TModel>
      */
     public function fromQuery(string $query, array $bindings = []): Collection
@@ -574,6 +671,7 @@ class Builder implements BuilderContract
     /**
      * Find a model by its primary key.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return ($id is Model ? null|TModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? Collection<int, TModel> : null|TModel))
      */
     public function find(mixed $id, array|string $columns = ['*']): Model|Collection|null
@@ -588,6 +686,7 @@ class Builder implements BuilderContract
     /**
      * Find a sole model by its primary key.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return TModel
      *
      * @throws ModelNotFoundException<TModel>
@@ -601,6 +700,8 @@ class Builder implements BuilderContract
     /**
      * Find multiple models by their primary keys.
      *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $ids
+     * @param array<array-key, Expression|string>|string $columns
      * @return Collection<int, TModel>
      */
     public function findMany(Arrayable|array $ids, array|string $columns = ['*']): Collection
@@ -622,6 +723,7 @@ class Builder implements BuilderContract
     /**
      * Find a model by its primary key or throw an exception.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return ($id is Model ? TModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? Collection<int, TModel> : TModel))
      *
      * @throws ModelNotFoundException<TModel>
@@ -642,7 +744,7 @@ class Builder implements BuilderContract
         if (is_array($id)) {
             if (count($result) !== count(array_unique($id))) {
                 throw (new ModelNotFoundException)->setModel(
-                    get_class($this->model),
+                    $this->model::class,
                     array_diff($id, $result->modelKeys())
                 );
             }
@@ -652,7 +754,7 @@ class Builder implements BuilderContract
 
         if (is_null($result)) {
             throw (new ModelNotFoundException)->setModel(
-                get_class($this->model),
+                $this->model::class,
                 $id
             );
         }
@@ -663,6 +765,7 @@ class Builder implements BuilderContract
     /**
      * Find a model by its primary key or return fresh model instance.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return ($id is Model ? TModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? Collection<int, TModel> : TModel))
      */
     public function findOrNew(mixed $id, array|string $columns = ['*']): Model|Collection
@@ -679,7 +782,7 @@ class Builder implements BuilderContract
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string>|string $columns
+     * @param array<array-key, Expression|string>|(Closure(): TValue)|string $columns
      * @param null|(Closure(): TValue) $callback
      * @return (
      *     $id is Model ? TModel|TValue : (
@@ -745,7 +848,8 @@ class Builder implements BuilderContract
     /**
      * Get the first record matching the attributes or instantiate it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
@@ -754,13 +858,14 @@ class Builder implements BuilderContract
             return $instance;
         }
 
-        return $this->newModelInstance(array_merge($attributes, value($values)));
+        return $this->newModelInstance(array_replace($attributes, value($values)));
     }
 
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -777,7 +882,8 @@ class Builder implements BuilderContract
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TModel
      *
      * @throws UniqueConstraintViolationException
@@ -787,7 +893,7 @@ class Builder implements BuilderContract
         $this->ensureCanCreateOrFirst();
 
         try {
-            return $this->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
             return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
@@ -805,7 +911,8 @@ class Builder implements BuilderContract
     /**
      * Create or update a record matching the attributes, and fill it with values.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
@@ -820,11 +927,13 @@ class Builder implements BuilderContract
     /**
      * Create a record matching the attributes, or increment the existing record.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $extra
      * @return TModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -834,6 +943,7 @@ class Builder implements BuilderContract
     /**
      * Execute the query and get the first result or throw an exception.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return TModel
      *
      * @throws ModelNotFoundException<TModel>
@@ -844,7 +954,7 @@ class Builder implements BuilderContract
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->model));
+        throw (new ModelNotFoundException)->setModel($this->model::class);
     }
 
     /**
@@ -852,7 +962,7 @@ class Builder implements BuilderContract
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string> $columns
+     * @param array<array-key, Expression|string>|(Closure(): TValue) $columns
      * @param null|(Closure(): TValue) $callback
      * @return TModel|TValue
      */
@@ -874,6 +984,7 @@ class Builder implements BuilderContract
     /**
      * Execute the query and get the first result if it's the sole matching record.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return TModel
      *
      * @throws ModelNotFoundException<TModel>
@@ -884,7 +995,7 @@ class Builder implements BuilderContract
         try {
             return $this->baseSole($columns);
         } catch (RecordsNotFoundException) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->model));
+            throw (new ModelNotFoundException)->setModel($this->model::class);
         }
     }
 
@@ -938,6 +1049,7 @@ class Builder implements BuilderContract
     /**
      * Execute the query as a "select" statement.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @phpstan-return Collection<int, TModel>
      */
     public function get(array|string $columns = ['*']): BaseCollection
@@ -959,13 +1071,41 @@ class Builder implements BuilderContract
     /**
      * Get the hydrated models without eager loading.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return array<int, TModel>
      */
     public function getModels(array|string $columns = ['*']): array
     {
-        return $this->model->hydrate(
-            $this->query->get($columns)->all()
-        )->all();
+        $items = $this->query->get($columns)->all();
+
+        // Unlike Laravel, the rows are hydrated on this builder: the model would forward the call to a
+        // new builder and base query made only for that. A model that declares hydrate() or overrides
+        // __call() is still asked. So is the model of a builder with its own newModelInstance() when
+        // the query has pending attributes: on this builder that method would fill them into a model,
+        // which a new builder never does.
+        return (! self::usesDefaultModelHydration($this->model::class)
+            || ($this->pendingAttributes !== [] && ! self::usesDefaultModelCreation())
+            ? $this->model->hydrate($items)
+            : $this->hydrate($items))->all();
+    }
+
+    /**
+     * Determine whether this builder class creates new model instances with the framework's own method.
+     */
+    private static function usesDefaultModelCreation(): bool
+    {
+        return static::$defaultModelCreation[static::class] ??= (new ReflectionMethod(static::class, 'newModelInstance'))->class === self::class;
+    }
+
+    /**
+     * Determine whether the model class forwards hydrate calls through the framework's default dispatch.
+     *
+     * @param class-string<Model> $modelClass
+     */
+    private static function usesDefaultModelHydration(string $modelClass): bool
+    {
+        return static::$defaultModelHydration[$modelClass] ??= ! method_exists($modelClass, 'hydrate')
+            && (new ReflectionMethod($modelClass, '__call'))->class === Model::class;
     }
 
     /**
@@ -990,6 +1130,9 @@ class Builder implements BuilderContract
 
     /**
      * Eagerly load the relationship on a set of models.
+     *
+     * @param array<int, TModel> $models
+     * @return array<int, TModel>
      */
     protected function eagerLoadRelation(array $models, string $name, Closure $constraints): array
     {
@@ -1044,6 +1187,8 @@ class Builder implements BuilderContract
 
     /**
      * Get the deeply nested relations for a given top-level relation.
+     *
+     * @return array<string, Closure>
      */
     protected function relationsNestedUnder(string $relation): array
     {
@@ -1111,8 +1256,9 @@ class Builder implements BuilderContract
         // Scopes can replace the model when adding query-time casts.
         $instance = $builder->newModelInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
+        $direct = null;
 
-        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading) {
+        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading, &$direct) {
             $model = $instance->newFromBuilder($record);
 
             // Preserve a model's own lazy-loading opt-in when the global default is off.
@@ -1120,7 +1266,16 @@ class Builder implements BuilderContract
                 $model->preventsLazyLoading = true;
             }
 
-            return $this->applyAfterQueryCallbacks($instance->newCollection([$model]))->first();
+            // Both callbacks and automatic eager loading can change between rows.
+            if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
+                return $model;
+            }
+
+            $collection = $instance->newCollection([$model]);
+            $direct ??= static::class === self::class && $collection::class === Collection::class
+                && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
+
+            return $this->applyAfterQueryCallbacks($collection)->first();
         })->reject(fn ($model) => is_null($model));
     }
 
@@ -1163,7 +1318,7 @@ class Builder implements BuilderContract
         // columns are returned as you would expect from these Eloquent models.
         if (is_null($column) || (! $model->hasAnyGetMutator($column)
             && ! $model->hasCast($column)
-            && ! in_array($column, $model->getDates()))) {
+            && ! in_array($column, $model->getDates(), true))) {
             return $this->applyAfterQueryCallbacks($results);
         }
 
@@ -1188,6 +1343,7 @@ class Builder implements BuilderContract
      * Paginate the given query.
      *
      * @param null|(Closure(int): ?int)|int $perPage
+     * @param array<array-key, Expression|string>|string $columns
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, TModel, Collection<int, TModel>>
      *
@@ -1214,6 +1370,7 @@ class Builder implements BuilderContract
     /**
      * Paginate the given query into a simple paginator.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return Paginator<int, TModel, Collection<int, TModel>>
      */
     public function simplePaginate(?int $perPage = null, array|string $columns = ['*'], string $pageName = 'page', ?int $page = null): Paginator
@@ -1236,6 +1393,7 @@ class Builder implements BuilderContract
     /**
      * Paginate the given query into a cursor paginator.
      *
+     * @param array<array-key, Expression|string>|string $columns
      * @return CursorPaginator<int, TModel, Collection<int, TModel>>
      */
     public function cursorPaginate(?int $perPage = null, array|string $columns = ['*'], string $cursorName = 'cursor', Cursor|string|null $cursor = null): CursorPaginator
@@ -1247,37 +1405,14 @@ class Builder implements BuilderContract
 
     /**
      * Ensure the proper order by required for cursor pagination.
+     *
+     * @return BaseCollection<int, array<string, mixed>>
      */
     protected function ensureOrderForCursorPagination(bool $shouldReverse = false): BaseCollection
     {
         $this->enforceOrderBy();
 
-        $this->query->prepareCursorOrdering();
-
-        $reverseDirection = function ($order) {
-            if (! isset($order['direction'])) {
-                return $order;
-            }
-
-            $order['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-
-            return $order;
-        };
-
-        if ($shouldReverse) {
-            if (! empty($this->query->unionOrders)) {
-                // Reversing the page must not change a bounded first SELECT's rows.
-                $this->query->unionOrders = (new BaseCollection($this->query->unionOrders))->map($reverseDirection)->toArray();
-            } else {
-                $this->query->orders = (new BaseCollection($this->query->orders))->map($reverseDirection)->toArray();
-            }
-        }
-
-        $orders = $this->query->unions ? $this->query->unionOrders : $this->query->orders;
-
-        return (new BaseCollection($orders))
-            ->filter(fn ($order) => Arr::has($order, 'direction'))
-            ->values();
+        return $this->cursorOrders($this->query, $shouldReverse);
     }
 
     /**
@@ -1309,6 +1444,7 @@ class Builder implements BuilderContract
     /**
      * Save a new model and return the instance.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function create(array $attributes = []): Model
@@ -1321,6 +1457,7 @@ class Builder implements BuilderContract
     /**
      * Save a new model and return the instance without raising model events.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function createQuietly(array $attributes = []): Model
@@ -1331,6 +1468,7 @@ class Builder implements BuilderContract
     /**
      * Save a new model and return the instance. Allow mass-assignment.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function forceCreate(array $attributes): Model
@@ -1343,6 +1481,7 @@ class Builder implements BuilderContract
     /**
      * Save a new model instance with mass assignment without raising model events.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function forceCreateQuietly(array $attributes = []): Model
@@ -1352,6 +1491,8 @@ class Builder implements BuilderContract
 
     /**
      * Update records in the database.
+     *
+     * @param array<string, mixed> $values
      */
     public function update(array $values): int
     {
@@ -1362,6 +1503,8 @@ class Builder implements BuilderContract
 
     /**
      * Update records in a PostgreSQL database using the update from syntax.
+     *
+     * @param array<string, mixed> $values
      */
     public function updateFrom(array $values): int
     {
@@ -1370,6 +1513,10 @@ class Builder implements BuilderContract
 
     /**
      * Insert new records or update the existing ones.
+     *
+     * @param array<array-key, mixed> $values
+     * @param non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
+     * @param null|array<array-key, mixed> $update
      */
     public function upsert(array $values, array|string $uniqueBy, ?array $update = null): int
     {
@@ -1381,9 +1528,7 @@ class Builder implements BuilderContract
             $values = [$values];
         }
 
-        if (is_null($update)) {
-            $update = array_keys(array_first($values));
-        }
+        $update ??= array_map(strval(...), array_keys(array_first($values)));
 
         return $this->toBase()->upsert(
             $this->addTimestampsToUpsertValues($this->addUniqueIdsToUpsertValues($values)),
@@ -1394,12 +1539,14 @@ class Builder implements BuilderContract
 
     /**
      * Update the column's update timestamp.
+     *
+     * @param null|array<int, string>|string $column
      */
     public function touch(array|string|null $column = null): false|int
     {
         $time = $this->model->freshTimestamp();
 
-        if ($column) {
+        if ($column !== null && $column !== '' && $column !== []) {
             $columns = (new BaseCollection(Arr::wrap($column)))
                 ->mapWithKeys(fn ($column) => [$column => $time])
                 ->all();
@@ -1426,6 +1573,8 @@ class Builder implements BuilderContract
 
     /**
      * Increment a column's value by a given amount.
+     *
+     * @param array<string, mixed> $extra
      */
     public function increment(Expression|string $column, mixed $amount = 1, array $extra = []): int
     {
@@ -1440,6 +1589,8 @@ class Builder implements BuilderContract
 
     /**
      * Decrement a column's value by a given amount.
+     *
+     * @param array<string, mixed> $extra
      */
     public function decrement(Expression|string $column, mixed $amount = 1, array $extra = []): int
     {
@@ -1486,6 +1637,9 @@ class Builder implements BuilderContract
 
     /**
      * Add the "updated at" column to an array of values.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
      */
     protected function addUpdatedAtColumn(array $values): array
     {
@@ -1504,25 +1658,30 @@ class Builder implements BuilderContract
             return $values;
         }
 
-        if (! array_key_exists($column, $values)) {
-            $timestamp = $this->model->freshTimestampString();
-
-            if (
-                $this->model->hasSetMutator($column)
-                || $this->model->hasAttributeSetMutator($column)
-                || $this->model->hasCast($column)
-            ) {
-                $timestamp = $this->model->newInstance()
-                    ->forceFill([$column => $timestamp])
-                    ->getAttributes()[$column] ?? $timestamp;
-            }
-
-            $values = array_merge([$column => $timestamp], $values);
-        }
-
         $qualifiedColumn = $alias . '.' . $column;
 
-        $values[$qualifiedColumn] = Arr::get($values, $qualifiedColumn, $values[$column]);
+        // Unlike Laravel, the qualified name is looked up as one key: a dotted lookup would
+        // read the timestamp out of an array value stored under the table's own name. A
+        // timestamp is only worked out when the caller gave none under either name.
+        if (! array_key_exists($qualifiedColumn, $values)) {
+            if (array_key_exists($column, $values)) {
+                $timestamp = $values[$column];
+            } else {
+                $timestamp = $this->model->freshTimestampString();
+
+                if (
+                    $this->model->hasSetMutator($column)
+                    || $this->model->hasAttributeSetMutator($column)
+                    || $this->model->hasCast($column)
+                ) {
+                    $timestamp = $this->model->newInstance()
+                        ->forceFill([$column => $timestamp])
+                        ->getAttributes()[$column] ?? $timestamp;
+                }
+            }
+
+            $values[$qualifiedColumn] = $timestamp;
+        }
 
         unset($values[$column]);
 
@@ -1531,6 +1690,9 @@ class Builder implements BuilderContract
 
     /**
      * Add unique IDs to the inserted values.
+     *
+     * @param array<int, array<string, mixed>> $values
+     * @return array<int, array<string, mixed>>
      */
     protected function addUniqueIdsToUpsertValues(array $values): array
     {
@@ -1541,7 +1703,7 @@ class Builder implements BuilderContract
         foreach ($this->model->uniqueIds() as $uniqueIdAttribute) {
             foreach ($values as &$row) {
                 if (! array_key_exists($uniqueIdAttribute, $row)) {
-                    $row = array_merge([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
+                    $row = array_replace([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
                 }
             }
         }
@@ -1551,6 +1713,9 @@ class Builder implements BuilderContract
 
     /**
      * Add timestamps to the inserted values.
+     *
+     * @param array<int, array<string, mixed>> $values
+     * @return array<int, array<string, mixed>>
      */
     protected function addTimestampsToUpsertValues(array $values): array
     {
@@ -1560,14 +1725,20 @@ class Builder implements BuilderContract
 
         $timestamp = $this->model->freshTimestampString();
 
-        $columns = array_filter([
-            $this->model->getCreatedAtColumn(),
-            $this->model->getUpdatedAtColumn(),
-        ]);
+        $createdAt = $this->model->getCreatedAtColumn();
+        $updatedAt = $this->model->getUpdatedAtColumn();
+        $defaults = [];
 
-        foreach ($columns as $column) {
-            foreach ($values as &$row) {
-                $row = array_merge([$column => $timestamp], $row);
+        // Keep the updated column first and let each row supply its own timestamps.
+        foreach ([$updatedAt, $createdAt] as $column) {
+            if ($column !== null && $column !== '') {
+                $defaults[$column] = $timestamp;
+            }
+        }
+
+        if ($defaults !== []) {
+            foreach ($values as $index => $row) {
+                $values[$index] = array_replace($defaults, $row);
             }
         }
 
@@ -1576,6 +1747,9 @@ class Builder implements BuilderContract
 
     /**
      * Add the "updated at" column to the updated columns.
+     *
+     * @param array<array-key, mixed> $update
+     * @return array<array-key, mixed>
      */
     protected function addUpdatedAtToUpsertColumns(array $update): array
     {
@@ -1585,13 +1759,15 @@ class Builder implements BuilderContract
 
         $column = $this->model->getUpdatedAtColumn();
 
-        if (is_null($column) || array_key_exists($column, $update)) {
+        if (is_null($column)) {
             return $update;
         }
 
         // Keyed entries assign literal values; only list entries name columns.
         foreach ($update as $key => $value) {
-            if (is_int($key) && $value === $column) {
+            $name = is_int($key) ? $value : $key;
+
+            if ((is_int($name) ? (string) $name : $name) === $column) {
                 return $update;
             }
         }
@@ -1641,6 +1817,8 @@ class Builder implements BuilderContract
 
     /**
      * Call the given local model scopes.
+     *
+     * @param array<array-key, mixed>|string $scopes
      */
     public function scopes(array|string $scopes): mixed
     {
@@ -1723,6 +1901,8 @@ class Builder implements BuilderContract
 
     /**
      * Apply the given scope on the current builder instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function callScope(callable $scope, array $parameters = []): mixed
     {
@@ -1737,7 +1917,7 @@ class Builder implements BuilderContract
 
         $result = $scope(...$parameters) ?? $this;
 
-        if (count((array) $query->wheres) > $originalWhereCount) {
+        if (count($query->wheres) > $originalWhereCount) {
             $this->addNewWheresWithinGroup($query, $originalWhereCount);
         }
 
@@ -1746,6 +1926,8 @@ class Builder implements BuilderContract
 
     /**
      * Apply the given named scope on the current builder instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function callNamedScope(string $scope, array $parameters = []): mixed
     {
@@ -1766,19 +1948,14 @@ class Builder implements BuilderContract
 
         $query->wheres = [];
 
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, 0, $originalWhereCount)
-        );
-
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, $originalWhereCount)
-        );
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? [] : array_slice($allWheres, 0, $originalWhereCount));
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? $allWheres : array_slice($allWheres, $originalWhereCount));
     }
 
     /**
      * Slice where conditions at the given offset and add them to the query as a nested condition.
+     *
+     * @param list<array<string, mixed>> $whereSlice
      */
     protected function groupWhereSliceForScope(QueryBuilder $query, array $whereSlice): void
     {
@@ -1796,6 +1973,9 @@ class Builder implements BuilderContract
 
     /**
      * Create a where array with nested where conditions.
+     *
+     * @param list<array<string, mixed>> $whereSlice
+     * @return array{type: 'Nested', query: QueryBuilder, boolean: string}
      */
     protected function createNestedWhere(array $whereSlice, string $boolean = 'and'): array
     {
@@ -1809,8 +1989,8 @@ class Builder implements BuilderContract
     /**
      * Specify relationships that should be eager loaded.
      *
-     * @param  array<array-key, array|(callable(Relation<*,*,*>): mixed)|string>|string  $relations
-     * @param  (Closure(Relation<*,*,*>): mixed)|string|null  $callback
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
+     * @param null|(Closure(Relation<*, *, *>): mixed)|string $callback
      * @return $this
      */
     public function with(array|string $relations, Closure|string|null $callback = null): static
@@ -1843,7 +2023,7 @@ class Builder implements BuilderContract
     /**
      * Set the relationships that should be eager loaded while removing any previously added eager loading specifications.
      *
-     * @param  array<array-key, array|(callable(Relation<*,*,*>): mixed)|string>|string  $relations
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
      * @return $this
      */
     public function withOnly(array|string $relations): static
@@ -1856,11 +2036,14 @@ class Builder implements BuilderContract
     /**
      * Create a new instance of the model being queried.
      *
+     * @param array<string, mixed> $attributes
      * @return TModel
      */
     public function newModelInstance(array $attributes = []): Model
     {
-        $attributes = array_merge($this->pendingAttributes, $attributes);
+        if ($this->pendingAttributes !== []) {
+            $attributes = array_replace($this->pendingAttributes, $attributes);
+        }
 
         return $this->model->newInstance($attributes)->setConnection(
             $this->query->getConnection()->getWritableName()
@@ -1869,6 +2052,9 @@ class Builder implements BuilderContract
 
     /**
      * Parse a list of relations into individuals.
+     *
+     * @param array<array-key, mixed> $relations
+     * @return array<string, Closure>
      */
     protected function parseWithRelations(array $relations): array
     {
@@ -1892,6 +2078,9 @@ class Builder implements BuilderContract
 
     /**
      * Prepare nested with relationships.
+     *
+     * @param array<array-key, mixed> $relations
+     * @return array<string, Closure>
      */
     protected function prepareNestedWithRelationships(array $relations, string $prefix = ''): array
     {
@@ -1944,6 +2133,8 @@ class Builder implements BuilderContract
 
     /**
      * Combine an array of constraints into a single constraint.
+     *
+     * @param array<int, callable> $constraints
      */
     protected function combineConstraints(array $constraints): Closure
     {
@@ -1958,6 +2149,8 @@ class Builder implements BuilderContract
 
     /**
      * Parse the attribute select constraints from the name.
+     *
+     * @return array{string, Closure}
      */
     protected function parseNameAndAttributeSelectionConstraint(string $name): array
     {
@@ -1969,6 +2162,8 @@ class Builder implements BuilderContract
 
     /**
      * Create a constraint to select the given columns for the relation.
+     *
+     * @return array{string, Closure}
      */
     protected function createSelectWithConstraint(string $name): array
     {
@@ -1985,6 +2180,9 @@ class Builder implements BuilderContract
 
     /**
      * Parse the nested relationships in a relation.
+     *
+     * @param array<string, Closure> $results
+     * @return array<string, Closure>
      */
     protected function addNestedWiths(string $name, array $results): array
     {
@@ -2010,6 +2208,7 @@ class Builder implements BuilderContract
      *
      * The given key / value pairs will also be added as where conditions to the query.
      *
+     * @param array<string, mixed>|Expression|string $attributes
      * @return $this
      */
     public function withAttributes(Expression|array|string $attributes, mixed $value = null, bool $asConditions = true): static
@@ -2020,11 +2219,11 @@ class Builder implements BuilderContract
 
         if ($asConditions) {
             foreach ($attributes as $column => $value) {
-                $this->where($this->qualifyColumn($column), $value);
+                $this->where($this->qualifyColumn((string) $column), $value);
             }
         }
 
-        $this->pendingAttributes = array_merge($this->pendingAttributes, $attributes);
+        $this->pendingAttributes = array_replace($this->pendingAttributes, $attributes);
 
         return $this;
     }
@@ -2032,6 +2231,7 @@ class Builder implements BuilderContract
     /**
      * Apply query-time casts to the model instance.
      *
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
      * @return $this
      */
     public function withCasts(array $casts): static
@@ -2057,7 +2257,9 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Get the Eloquent builder instances that are used in the union of the query.
+     * Get the query builder instances that are used in the union of the query.
+     *
+     * @return BaseCollection<int, QueryBuilder>
      */
     protected function getUnionBuilders(): BaseCollection
     {
@@ -2096,6 +2298,8 @@ class Builder implements BuilderContract
 
     /**
      * Get the relationships being eagerly loaded.
+     *
+     * @return array<string, Closure>
      */
     public function getEagerLoads(): array
     {
@@ -2105,6 +2309,7 @@ class Builder implements BuilderContract
     /**
      * Set the relationships being eagerly loaded.
      *
+     * @param array<string, Closure> $eagerLoad
      * @return $this
      */
     public function setEagerLoads(array $eagerLoad): static
@@ -2117,6 +2322,7 @@ class Builder implements BuilderContract
     /**
      * Indicate that the given relationships should not be eagerly loaded.
      *
+     * @param array<int, string> $relations
      * @return $this
      */
     public function withoutEagerLoad(array $relations): static
@@ -2220,6 +2426,9 @@ class Builder implements BuilderContract
 
     /**
      * Qualify the given columns with the model's table.
+     *
+     * @param array<array-key, Expression|string> $columns
+     * @return array<array-key, string>
      */
     public function qualifyColumns(array $columns): array
     {
@@ -2278,6 +2487,8 @@ class Builder implements BuilderContract
     public static function flushState(): void
     {
         static::$macros = [];
+        static::$defaultModelCreation = [];
+        static::$defaultModelHydration = [];
     }
 
     /**
@@ -2300,6 +2511,8 @@ class Builder implements BuilderContract
 
     /**
      * Dynamically handle calls into the query instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {
@@ -2340,6 +2553,8 @@ class Builder implements BuilderContract
 
     /**
      * Dynamically handle calls into the query instance.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */
@@ -2398,6 +2613,8 @@ class Builder implements BuilderContract
 
     /**
      * Clone the Eloquent query builder without the given query properties.
+     *
+     * @param array<int, string> $properties
      */
     public function cloneWithout(array $properties): static
     {

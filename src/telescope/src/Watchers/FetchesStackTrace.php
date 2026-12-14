@@ -8,6 +8,9 @@ use Hypervel\Di\Bootstrap\GenerateProxies;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function debug_backtrace;
+
 trait FetchesStackTrace
 {
     /**

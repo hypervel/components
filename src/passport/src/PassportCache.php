@@ -16,6 +16,8 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Throwable;
 
+use function array_key_exists;
+
 /**
  * Coordinate authentication lookups and invalidation across model and query writes.
  */

@@ -41,7 +41,10 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_keys;
+use function file_put_contents;
 use function Hypervel\Coroutine\wait;
+use function in_array;
 
 class ServerTest extends TestCase
 {

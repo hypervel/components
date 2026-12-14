@@ -11,7 +11,27 @@ use Hypervel\Support\ClassMetadataCache;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_keys;
+use function basename;
+use function explode;
+use function fgets;
+use function glob;
+use function hash;
+use function hash_equals;
 use function Hypervel\Filesystem\glob_quote;
+use function is_string;
+use function preg_grep;
+use function preg_match;
+use function rawurlencode;
+use function realpath;
+use function rtrim;
+use function serialize;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
 
 class ProxyManager
 {

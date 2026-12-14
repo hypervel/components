@@ -9,6 +9,15 @@ use Hypervel\Head\TagRegistry;
 use Hypervel\Routing\Route;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_keys;
+use function count;
+use function implode;
+use function is_array;
+use function is_null;
+use function is_string;
+use function sprintf;
+
 /**
  * @phpstan-type HeadAttributeArray array<mixed, mixed>
  */

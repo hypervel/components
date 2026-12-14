@@ -19,6 +19,8 @@ use Webauthn\CeremonyStep\CeremonyStepManager;
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\Denormalizer\WebauthnSerializerFactory;
 
+use function is_array;
+
 /**
  * This class provides a static interface to the webauthn-lib package, handling
  * serialization, deserialization, and validation of WebAuthn ceremonies.

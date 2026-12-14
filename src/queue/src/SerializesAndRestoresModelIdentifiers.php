@@ -13,6 +13,12 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Support\Collection as SupportCollection;
 use LogicException;
 
+use function count;
+use function is_a;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 trait SerializesAndRestoresModelIdentifiers
 {
     /**
@@ -29,7 +35,7 @@ trait SerializesAndRestoresModelIdentifiers
                 $withRelations ? $value->getQueueableRelations() : [],
                 $value->getQueueableConnection()
             ))->useCollectionClass(
-                ($collectionClass = get_class($value)) !== EloquentCollection::class
+                ($collectionClass = $value::class) !== EloquentCollection::class
                     ? $collectionClass
                     : null
             );
@@ -43,12 +49,12 @@ trait SerializesAndRestoresModelIdentifiers
             if ($queueableId === null) {
                 throw new LogicException(sprintf(
                     'Model [%s] has no queueable ID.',
-                    get_class($value)
+                    $value::class
                 ));
             }
 
             return new ModelIdentifier(
-                get_class($value),
+                $value::class,
                 $queueableId,
                 $withRelations ? $value->getQueueableRelations() : [],
                 $value->getQueueableConnection()
@@ -74,6 +80,8 @@ trait SerializesAndRestoresModelIdentifiers
 
     /**
      * Restore a queueable collection instance.
+     *
+     * @return EloquentCollection<*, *>
      */
     protected function restoreCollection(ModelIdentifier $value): EloquentCollection
     {
@@ -85,11 +93,12 @@ trait SerializesAndRestoresModelIdentifiers
                 : new EloquentCollection;
         }
 
-        /** @var EloquentCollection<int, Model> $collection */
-        $collection = $this->getQueryForModelRestoration(
-            (new $class)->setConnection($value->connection),
-            $value->id
-        )->useWritePdo()->get();
+        /** @var Model $model */
+        $model = (new $class)->setConnection($value->connection);
+
+        $collection = $this->getQueryForModelRestoration($model, $value->id)
+            ->useWritePdo()
+            ->get();
 
         if (is_a($class, Pivot::class, true)
             || isset(class_uses_recursive($class)[AsPivot::class])
@@ -99,10 +108,8 @@ trait SerializesAndRestoresModelIdentifiers
 
         $collection = $collection->keyBy->getQueueableId();
 
-        /** @var class-string<EloquentCollection<int, Model>> $collectionClass */
-        $collectionClass = get_class($collection);
+        $collectionClass = $collection::class;
 
-        /** @var EloquentCollection<int, Model> $restoredCollection */
         $restoredCollection = new $collectionClass(
             (new SupportCollection($value->id))
                 ->map(fn (mixed $id): ?Model => $collection[$id] ?? null)
@@ -118,12 +125,12 @@ trait SerializesAndRestoresModelIdentifiers
     public function restoreModel(ModelIdentifier $value): Model
     {
         /** @var Model $model */
-        $model = $this->getQueryForModelRestoration(
-            (new ($value->getClass()))->setConnection($value->connection),
-            $value->id
-        )->useWritePdo()->firstOrFail();
+        $model = (new ($value->getClass()))->setConnection($value->connection);
 
-        return $model->loadMissing($value->relations ?? []);
+        return $this->getQueryForModelRestoration($model, $value->id)
+            ->useWritePdo()
+            ->firstOrFail()
+            ->loadMissing($value->relations ?? []);
     }
 
     /**
@@ -132,6 +139,7 @@ trait SerializesAndRestoresModelIdentifiers
      * @template TModel of Model
      *
      * @param TModel $model
+     * @param array<int, mixed>|int|string $ids
      * @return Builder<TModel>
      */
     protected function getQueryForModelRestoration(Model $model, array|int|string $ids): Builder

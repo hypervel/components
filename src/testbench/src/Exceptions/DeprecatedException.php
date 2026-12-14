@@ -6,6 +6,8 @@ namespace Hypervel\Testbench\Exceptions;
 
 use PHPUnit\Util\Filter;
 
+use function sprintf;
+
 /**
  * @internal
  *
@@ -20,6 +22,6 @@ class DeprecatedException extends PHPUnitErrorException
     {
         $stackTrace = Filter::stackTraceFromThrowableAsString($this);
 
-        return \sprintf('%s' . PHP_EOL . PHP_EOL . '%s', $this->getMessage(), $stackTrace);
+        return sprintf('%s' . PHP_EOL . PHP_EOL . '%s', $this->getMessage(), $stackTrace);
     }
 }

@@ -33,6 +33,8 @@ use PhpParser\ParserFactory;
 use ReflectionMethod;
 use SensitiveParameter;
 
+use function get_class_methods;
+
 class AuthenticationGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

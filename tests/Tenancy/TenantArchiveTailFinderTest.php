@@ -11,6 +11,10 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function count;
+use function preg_match;
+use function str_contains;
+
 class TenantArchiveTailFinderTest extends TestCase
 {
     use VerifiesDoubles;

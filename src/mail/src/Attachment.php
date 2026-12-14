@@ -15,6 +15,8 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function basename;
+
 class Attachment
 {
     use Macroable;
@@ -101,7 +103,6 @@ class Attachment
             $mime = $attachment->mime;
 
             if ($mime === null) {
-                // @phpstan-ignore method.notFound (the contract omits adapter metadata methods, which every shipped disk provides)
                 $mime = $storage->mimeType($path);
             }
 
@@ -164,6 +165,7 @@ class Attachment
      * Attach the attachment to a built-in mail type.
      *
      * @param Mailable|MailMessage|Message $mail
+     * @param array<string, mixed> $options
      *
      * @throws RuntimeException
      */
@@ -191,6 +193,8 @@ class Attachment
 
     /**
      * Determine if the given attachment is equivalent to this attachment.
+     *
+     * @param array<string, mixed> $options
      */
     public function isEquivalent(Attachment $attachment, array $options = []): bool
     {

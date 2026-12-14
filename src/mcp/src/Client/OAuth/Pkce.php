@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Client\OAuth;
 
+use function base64_encode;
+use function hash;
+use function random_bytes;
+use function rtrim;
+use function strtr;
+
 class Pkce
 {
     /**

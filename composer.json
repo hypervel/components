@@ -42,7 +42,7 @@
         "ext-session": "*",
         "ext-simplexml": "*",
         "ext-sockets": "*",
-        "ext-swoole": "^6.3.0RC2",
+        "ext-swoole": "^6.3.1-stable",
         "ext-tokenizer": "*",
         "ext-zlib": "*",
         "composer-runtime-api": "^2.2",
@@ -60,8 +60,8 @@
         "google/protobuf": "^5.35",
         "guzzlehttp/psr7": "^3.1",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
-        "hypervel/guzzle": "^8.6.2.1",
-        "hypervel/guzzle-promises": "^3.2",
+        "hypervel/guzzle": "^8.7.0.2",
+        "hypervel/guzzle-promises": "^3.2.0.2",
         "jeremykendall/php-domain-parser": "^6.4.1",
         "laravel/agent-detector": "^2.0.5",
         "laravel/serializable-closure": "^2.0.11",
@@ -74,7 +74,7 @@
         "league/oauth2-server": "^9.4",
         "league/uri": "^7.6",
         "monolog/monolog": "^3.13",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "nette/php-generator": "^4.2.2",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
@@ -96,7 +96,7 @@
         "psr/simple-cache": "^3.0",
         "psy/psysh": "dev-main",
         "sebastian/diff": "^9.0",
-        "sentry/sentry": "^4.38.0",
+        "sentry/sentry": "^4.40.0",
         "spomky-labs/otphp": "^11.0",
         "symfony/console": "^8.1.10",
         "symfony/dom-crawler": "^8.1",
@@ -168,6 +168,7 @@
         "hypervel/broadcasting": "self.version",
         "hypervel/bus": "self.version",
         "hypervel/cache": "self.version",
+        "hypervel/clickhouse": "self.version",
         "hypervel/collections": "self.version",
         "hypervel/concurrency": "self.version",
         "hypervel/conditionable": "self.version",
@@ -277,6 +278,7 @@
             "Hypervel\\Broadcasting\\": "src/broadcasting/src/",
             "Hypervel\\Bus\\": "src/bus/src/",
             "Hypervel\\Cache\\": "src/cache/src/",
+            "Hypervel\\ClickHouse\\": "src/clickhouse/src/",
             "Hypervel\\Concurrency\\": "src/concurrency/src/",
             "Hypervel\\Config\\": "src/config/src/",
             "Hypervel\\ConnectionPool\\": "src/connection-pool/src/",
@@ -401,6 +403,11 @@
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Billing\\": "tests/Foundation/Fixtures/modules/billing/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\": "tests/Foundation/Fixtures/modules/blog/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Factories\\": "tests/Foundation/Fixtures/modules/blog/database/factories/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Seeders\\": "tests/Foundation/Fixtures/modules/blog/database/seeders/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Reports\\": "tests/Foundation/Fixtures/modules/reports/src/",
             "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
                 "types/SdkGenerator/AnalysedSdk/src/",
                 "types/SdkGenerator/AnalysedSdk/generated/"
@@ -468,6 +475,7 @@
                 "Hypervel\\Broadcasting\\BroadcastServiceProvider",
                 "Hypervel\\Bus\\BusServiceProvider",
                 "Hypervel\\Cache\\CacheServiceProvider",
+                "Hypervel\\ClickHouse\\ClickHouseServiceProvider",
                 "Hypervel\\Concurrency\\ConcurrencyServiceProvider",
                 "Hypervel\\Console\\ConsoleServiceProvider",
                 "Hypervel\\Cookie\\CookieServiceProvider",
@@ -548,6 +556,7 @@
         ],
         "check": [
             "@check:skeleton-config",
+            "@check:native-functions",
             "@test",
             "@test:phpstan",
             "@test:testbench",
@@ -555,9 +564,11 @@
             "@analyse",
             "@lint"
         ],
+        "check:native-functions": "@php bin/native-functions/sync.php --check",
         "check:skeleton-config": "@php bin/sync-skeleton-config/sync.php --check",
         "facade": "php -f src/facade-documenter/facade.php --",
         "fix": [
+            "@sync:native-functions",
             "@lint:fix",
             "@sync:skeleton-config",
             "@analyse",
@@ -578,6 +589,7 @@
         "lint:skeletons": "@composer --working-dir=skeletons/hypervel lint",
         "lint:skeletons:fix": "@composer --working-dir=skeletons/hypervel lint:fix",
         "sync:grpc-health": "php src/grpc/resources/proto/sync-health-protocol.php",
+        "sync:native-functions": "@php bin/native-functions/sync.php",
         "sync:skeleton-config": "@php bin/sync-skeleton-config/sync.php",
         "test": [
             "Composer\\Config::disableProcessTimeout",
@@ -588,7 +600,9 @@
             "composer --working-dir=dogfood/testbench-package install --prefer-dist -n -o",
             "composer --working-dir=dogfood/testbench-package test",
             "composer --working-dir=dogfood/ai install --prefer-dist -n -o",
-            "composer --working-dir=dogfood/ai test"
+            "composer --working-dir=dogfood/ai test",
+            "composer --working-dir=dogfood/modules install --prefer-dist -n -o",
+            "composer --working-dir=dogfood/modules test"
         ],
         "test:parallel": [
             "Composer\\Config::disableProcessTimeout",

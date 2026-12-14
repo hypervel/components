@@ -13,6 +13,14 @@ use Hypervel\SchemaParser\TableReference;
 use Hypervel\SchemaParser\TypeReference;
 use Hypervel\SchemaParser\View;
 
+use function array_key_first;
+use function array_keys;
+use function array_splice;
+use function count;
+use function strlen;
+use function strtolower;
+use function substr_count;
+
 /**
  * The definitions, identity lookups and issues of one parse.
  *

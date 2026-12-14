@@ -14,7 +14,11 @@ use Hypervel\Tests\Integration\Ssh\Concerns\InteractsWithSshServer;
 use Hypervel\Tests\Ssh\TestCase;
 use RuntimeException;
 
+use function array_keys;
+use function getenv;
 use function Hypervel\Coroutine\parallel;
+use function trim;
+use function usleep;
 
 class TenantIsolationTest extends TestCase
 {

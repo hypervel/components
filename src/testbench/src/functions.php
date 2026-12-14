@@ -34,8 +34,37 @@ use PHPUnit\Runner\Version;
 use ReflectionClass;
 use UnexpectedValueException;
 
+use function array_shift;
+use function class_exists;
+use function debug_backtrace;
+use function defined;
+use function dirname;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function getcwd;
 use function Hypervel\Filesystem\join_paths as filesystem_join_paths;
 use function Hypervel\Support\php_binary as support_php_binary;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function is_null;
+use function is_scalar;
+use function is_string;
+use function ltrim;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+use function version_compare;
 
 /**
  * Register after resolving callback.
@@ -706,8 +735,8 @@ function in_parallel_testing(): bool
  */
 function is_testbench_cli(?bool $dusk = null): bool
 {
-    $usingTestbench = \defined('TESTBENCH_CORE');
-    $usingTestbenchDusk = \defined('TESTBENCH_DUSK');
+    $usingTestbench = defined('TESTBENCH_CORE');
+    $usingTestbenchDusk = defined('TESTBENCH_DUSK');
 
     return match ($dusk) {
         false => $usingTestbench === true && $usingTestbenchDusk === false,

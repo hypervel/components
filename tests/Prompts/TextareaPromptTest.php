@@ -11,6 +11,7 @@ use Hypervel\Prompts\TextareaPrompt;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Prompts\textarea;
+use function trim;
 
 class TextareaPromptTest extends TestCase
 {

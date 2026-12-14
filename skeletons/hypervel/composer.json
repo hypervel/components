@@ -10,6 +10,15 @@
     ],
     "description": "The application skeleton for the Hypervel framework.",
     "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "modules/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
     "require": {
         "php": "^8.4",
         "hypervel/framework": "^0.4"
@@ -24,7 +33,7 @@
         "mockery/mockery": "^1.6.15",
         "nunomaduro/collision": "^8.9",
         "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.3.5",
+        "phpstan/phpstan": "^2.4.0",
         "phpunit/phpunit": "~13.4.3",
         "swoole/ide-helper": "^6.0.2"
     },
@@ -97,7 +106,7 @@
         "lint:fix": "@php vendor/bin/php-cs-fixer fix",
         "analyse": [
             "Composer\\Config::disableProcessTimeout",
-            "@php vendor/bin/phpstan analyse --memory-limit 300M -c phpstan.neon"
+            "@php vendor/bin/phpstan analyse --memory-limit=2G -c phpstan.neon"
         ],
         "serve": [
             "Composer\\Config::disableProcessTimeout",

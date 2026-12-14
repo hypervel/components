@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Server\Concerns;
 use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Server\Attributes\Icon as IconAttribute;
 
+use function array_map;
+
 trait HasIcons
 {
     use ReadsAttributes;

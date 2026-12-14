@@ -21,6 +21,9 @@ use Hypervel\Tenancy\TenancyState;
 use PHPUnit\Framework\Attributes\Group;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function ucfirst;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

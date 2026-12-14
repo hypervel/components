@@ -14,6 +14,9 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Notifications\Fixtures\SentMessageMailNotification;
 
+use function serialize;
+use function unserialize;
+
 class SentMessageMailTest extends TestCase
 {
     use LazilyRefreshDatabase;

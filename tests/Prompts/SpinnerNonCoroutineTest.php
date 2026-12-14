@@ -13,6 +13,8 @@ use RuntimeException;
 
 use function Hypervel\Coroutine\run;
 use function Hypervel\Prompts\spin;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
 
 class SpinnerNonCoroutineTest extends TestCase
 {

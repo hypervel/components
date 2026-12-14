@@ -19,6 +19,9 @@ use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function serialize;
+use function unserialize;
+
 class PartitionQueueContextTest extends PartitionTestCase
 {
     use VerifiesDoubles;

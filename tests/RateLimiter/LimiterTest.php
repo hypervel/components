@@ -24,6 +24,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function array_map;
+use function intdiv;
+
 class LimiterTest extends TestCase
 {
     public function testUnlimitedPoliciesNeverAccessTheStore(): void

@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use SensitiveParameter;
 
+use function hash;
+
 class ClaimFactoryTest extends TestCase
 {
     public function testBuildsDefaultClaims(): void

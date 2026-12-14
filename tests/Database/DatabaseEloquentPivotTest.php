@@ -17,6 +17,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_encode;
+
 class DatabaseEloquentPivotTest extends TestCase
 {
     use VerifiesDoubles;
@@ -189,6 +191,16 @@ class DatabaseEloquentPivotTest extends TestCase
 
         $this->assertSame('parent_created_at', $pivotWithParent->getCreatedAtColumn());
         $this->assertSame('parent_updated_at', $pivotWithParent->getUpdatedAtColumn());
+    }
+
+    #[TestWith([Pivot::class])]
+    #[TestWith([MorphPivot::class])]
+    public function testPivotInheritsParentTimestampNamesBeforeFillingAttributes(string $class): void
+    {
+        $parent = new DatabaseEloquentPivotTestCustomTimestampsModel;
+        $pivot = $class::fromAttributes($parent, ['parent_created_at' => '2015-09-12'], 'table');
+
+        $this->assertSame('2015-09-12 00:00:00', $pivot->getRawOriginal('parent_created_at'));
     }
 
     public function testPivotModelWithoutParentReturnsModelTimestampColumns(): void

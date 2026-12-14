@@ -7,6 +7,10 @@ namespace Hypervel\Routing;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 
+use function array_merge;
+use function func_get_args;
+use function is_array;
+
 class PendingResourceRegistration
 {
     use CreatesRegularExpressionRouteConstraints;
@@ -29,6 +33,8 @@ class PendingResourceRegistration
 
     /**
      * The resource options.
+     *
+     * @var array<string, mixed>
      */
     protected array $options = [];
 
@@ -39,6 +45,8 @@ class PendingResourceRegistration
 
     /**
      * Create a new pending resource registration instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(ResourceRegistrar $registrar, string $name, string $controller, array $options)
     {
@@ -50,6 +58,8 @@ class PendingResourceRegistration
 
     /**
      * Set the methods the controller should apply to.
+     *
+     * @param array<int, string>|string $methods
      */
     public function only(array|string $methods): static
     {
@@ -60,6 +70,8 @@ class PendingResourceRegistration
 
     /**
      * Set the methods the controller should exclude.
+     *
+     * @param array<int, string>|string $methods
      */
     public function except(array|string $methods): static
     {
@@ -70,6 +82,8 @@ class PendingResourceRegistration
 
     /**
      * Set the route names for controller actions.
+     *
+     * @param array<string, string>|string $names
      */
     public function names(array|string $names): static
     {
@@ -90,6 +104,8 @@ class PendingResourceRegistration
 
     /**
      * Override the route parameter names.
+     *
+     * @param array<string, string>|string $parameters
      */
     public function parameters(array|string $parameters): static
     {
@@ -136,6 +152,8 @@ class PendingResourceRegistration
     /**
      * Specify middleware that should be added to the specified resource routes.
      *
+     * @param array<int, string>|string $methods
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function middlewareFor(array|string $methods, array|string $middleware): static
@@ -160,6 +178,7 @@ class PendingResourceRegistration
     /**
      * Specify middleware that should be removed from the resource routes.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddleware(array|string $middleware): static
@@ -175,6 +194,8 @@ class PendingResourceRegistration
     /**
      * Specify middleware that should be removed from the specified resource routes.
      *
+     * @param array<int, string>|string $methods
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddlewareFor(array|string $methods, array|string $middleware): static
@@ -204,6 +225,7 @@ class PendingResourceRegistration
     /**
      * Add metadata to the registered resource routes.
      *
+     * @param array<array-key, mixed> $metadata
      * @return $this
      */
     public function metadata(array $metadata): static
@@ -240,6 +262,8 @@ class PendingResourceRegistration
 
     /**
      * Indicate that the resource routes should be scoped using the given binding fields.
+     *
+     * @param array<string, ?string> $fields
      */
     public function scoped(array $fields = []): static
     {
@@ -250,6 +274,8 @@ class PendingResourceRegistration
 
     /**
      * Define which routes should allow "trashed" models to be retrieved when resolving implicit model bindings.
+     *
+     * @param array<int, string> $methods
      */
     public function withTrashed(array $methods = []): static
     {

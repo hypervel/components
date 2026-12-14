@@ -21,6 +21,9 @@ use PHPUnit\Framework\Attributes\Group;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
+use function is_string;
+use function ucfirst;
+
 class TenantRateLimiterTest extends TestCase
 {
     use RefreshDatabase;

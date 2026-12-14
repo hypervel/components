@@ -10,6 +10,8 @@ use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Tool;
 use Hypervel\Tests\TestCase;
 
+use function base64_encode;
+
 class AudioTest extends TestCase
 {
     public function testMayBeUsedInTools(): void

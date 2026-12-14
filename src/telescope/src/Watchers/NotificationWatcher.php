@@ -15,6 +15,14 @@ use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function array_map;
+use function array_merge;
+use function class_implements;
+use function get_class;
+use function implode;
+use function in_array;
+use function is_array;
+
 class NotificationWatcher extends Watcher
 {
     /**

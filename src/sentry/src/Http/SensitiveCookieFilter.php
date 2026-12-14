@@ -7,6 +7,8 @@ namespace Hypervel\Sentry\Http;
 use Hypervel\Support\Str;
 use Sentry\DataCollection\KeyValueDataFilter;
 
+use function str_starts_with;
+
 /**
  * Filters the values of the cookies Hypervel uses for sessions and authentication because they are very sensitive.
  *

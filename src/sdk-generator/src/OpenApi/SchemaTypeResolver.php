@@ -8,6 +8,12 @@ use Closure;
 use Hypervel\SdkGenerator\OpenApi\Model\Schema;
 use SplQueue;
 
+use function array_fill_keys;
+use function array_key_exists;
+use function array_pop;
+use function array_reverse;
+use function array_unshift;
+
 class SchemaTypeResolver
 {
     /**

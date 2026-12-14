@@ -17,6 +17,12 @@ use Hypervel\Log\Context\Repository;
 use Hypervel\Support\Env;
 use Hypervel\Support\ServiceProvider;
 
+use function base64_decode;
+use function is_array;
+use function is_string;
+use function putenv;
+use function unserialize;
+
 class ConsoleServiceProvider extends ServiceProvider
 {
     /**

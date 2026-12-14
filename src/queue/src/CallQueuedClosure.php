@@ -14,6 +14,9 @@ use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionFunction;
 use Throwable;
 
+use function basename;
+use function is_null;
+
 class CallQueuedClosure implements ShouldQueue
 {
     use Batchable;
@@ -29,6 +32,8 @@ class CallQueuedClosure implements ShouldQueue
 
     /**
      * The callbacks that should be executed on failure.
+     *
+     * @var array<int, callable>
      */
     public array $failureCallbacks = [];
 

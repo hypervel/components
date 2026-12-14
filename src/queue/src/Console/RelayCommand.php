@@ -9,6 +9,9 @@ use Hypervel\Queue\Outbox\OutboxWorker;
 use Hypervel\Queue\Outbox\OutboxWorkerOptions;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function defined;
+use function stream_isatty;
+
 #[AsCommand(name: 'queue:relay')]
 class RelayCommand extends Command
 {

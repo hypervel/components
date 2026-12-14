@@ -16,6 +16,8 @@ use LogicException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function array_keys;
+
 class RouteCollectionTest extends RoutingTestCase
 {
     protected RouteCollection $routeCollection;

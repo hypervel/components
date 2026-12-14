@@ -8,8 +8,28 @@ use Closure;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
-use Swoole\Constant;
 use Symfony\Component\Process\Process;
+
+use function chr;
+use function dirname;
+use function feof;
+use function fgets;
+use function fwrite;
+use function in_array;
+use function is_resource;
+use function microtime;
+use function ord;
+use function pack;
+use function preg_match;
+use function str_contains;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+use function substr;
+use function trim;
+use function unpack;
+use function usleep;
 
 class ResponseCancellationTest extends TestCase
 {
@@ -155,13 +175,6 @@ class ResponseCancellationTest extends TestCase
     #[TestWith([true], 'cancel on reset')]
     public function testHttp2StreamResetHonorsTheServerSettingAndPreservesSiblingStreams(bool $cancelOnReset): void
     {
-        // @TODO: When the minimum Swoole release includes https://github.com/swoole/swoole-src/pull/6436,
-        // remove this skip, use the native option constant for both values in server.php,
-        // and remove the build requirement note from deployment.md.
-        if ($cancelOnReset && ! defined(Constant::class . '::OPTION_HTTP2_CANCEL_ON_STREAM_RESET')) {
-            $this->markTestSkipped('This Swoole build lacks HTTP/2 stream reset cancellation.');
-        }
-
         $provider = new Process([PHP_BINARY, dirname(__DIR__) . '/Http/Fixtures/streaming-server.php', 'delayed']);
         $provider->setTimeout(10);
         $server = null;

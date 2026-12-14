@@ -47,6 +47,18 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 use UnitEnum;
 
+use function array_column;
+use function array_fill;
+use function array_keys;
+use function array_merge;
+use function array_shift;
+use function array_slice;
+use function count;
+use function in_array;
+use function json_encode;
+use function strstr;
+use function substr_count;
+
 class DatabaseEloquentIntegrationTest extends TestCase
 {
     protected DB $db;
@@ -2666,6 +2678,12 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $soleFriend = $user->friends()->where('email', 'abigailotwell@gmail.com')->sole();
 
         $this->assertInstanceOf(FriendPivot::class, $soleFriend->pivot);
+
+        $soleFriendByColumn = $user->friends()->where('email', 'abigailotwell@gmail.com')->sole('users.id');
+
+        $this->assertInstanceOf(FriendPivot::class, $soleFriendByColumn->pivot);
+        $this->assertSame($soleFriend->id, $soleFriendByColumn->id);
+        $this->assertNull($soleFriendByColumn->email);
     }
 
     public function testBelongsToManyRelationshipMissingModelExceptionWithSoleQueryWorks(): void
@@ -2729,6 +2747,50 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $this->assertCount(3, $models);
         $this->assertSame(4, UserWithInstanceCount::$instances);
+    }
+
+    public function testCursorAppliesCallbacksAddedBetweenRowsWithoutReindexing(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com'], ['email' => 'c@example.com']]);
+        $query = User::query()->orderBy('id');
+        $emails = [];
+
+        foreach ($query->cursor() as $key => $user) {
+            $emails[$key] = $user->email;
+
+            if ($key === 0) {
+                $query->afterQuery(fn (Collection $users) => $users->reject(fn (User $user) => $user->email === 'b@example.com'));
+            }
+        }
+
+        $this->assertSame([0 => 'a@example.com', 2 => 'c@example.com'], $emails);
+    }
+
+    public function testCursorChecksAutomaticEagerLoadingAsEachRowIsRead(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com']]);
+        Model::automaticallyEagerLoadRelationships();
+        $cursor = User::query()->cursor()->getIterator();
+
+        $first = Model::withoutAutomaticallyEagerLoadingRelationships(fn () => $cursor->current());
+        $this->assertFalse($first->hasRelationAutoloadCallback());
+        $cursor->next();
+        $this->assertTrue($cursor->current()->hasRelationAutoloadCallback());
+    }
+
+    public function testCursorPreservesCustomCollectionSetupOnEveryRow(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com']]);
+        $model = new class extends User {
+            public function newCollection(array $models = []): Collection
+            {
+                return parent::newCollection($models)->withRelationshipAutoloading();
+            }
+        };
+
+        $users = $model->newQuery()->cursor()->all();
+
+        $this->assertTrue($users[1]->hasRelationAutoloadCallback());
     }
 
     public function testBelongsToManyRelationshipModelsAreProperlyHydratedOverCursorRequest(): void

@@ -13,6 +13,11 @@ use OpenTelemetry\API\Metrics\MeterProviderInterface;
 use OpenTelemetry\API\Metrics\ObservableUpDownCounterInterface;
 use OpenTelemetry\API\Metrics\ObserverInterface;
 
+use function array_filter;
+use function array_map;
+use function array_slice;
+use function array_values;
+
 class PoolInstrumentation extends AbstractInstrumentation
 {
     // Development-status conventions are defined here rather than imported, because

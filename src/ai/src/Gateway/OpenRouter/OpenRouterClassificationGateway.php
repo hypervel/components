@@ -19,6 +19,12 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function array_merge;
+use function base64_encode;
+use function is_array;
+use function is_string;
+
 class OpenRouterClassificationGateway implements ClassificationGateway
 {
     use AnswersQuestions {

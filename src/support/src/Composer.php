@@ -12,9 +12,26 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Traits\GuardsProcessOutput;
 use JsonException;
 use RuntimeException;
+use stdClass;
 use Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
+
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function call_user_func;
+use function clearstatcache;
+use function explode;
+use function get_object_vars;
+use function is_array;
+use function is_file;
+use function is_null;
+use function is_string;
+use function preg_match;
+use function realpath;
+use function reset;
+use function str_starts_with;
 
 class Composer
 {
@@ -127,13 +144,14 @@ class Composer
     public function modify(callable $callback): void
     {
         $composerFile = $this->findComposerFile();
+        $contents = $this->files->get($composerFile);
 
-        $composer = Json::decode($this->files->get($composerFile));
+        $composer = Json::decode($contents);
         $updatedComposer = call_user_func($callback, $composer);
         $encodedComposer = Json::encode(
-            $updatedComposer,
+            $this->preserveEmptyObjects($updatedComposer, Json::decode($contents, assoc: false)),
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-        );
+        ) . "\n";
         $fileMode = $this->fileMode($composerFile);
 
         $this->files->replace(
@@ -141,6 +159,36 @@ class Composer
             $encodedComposer,
             $fileMode,
         );
+    }
+
+    /**
+     * Restore empty JSON objects that were decoded to associative arrays.
+     */
+    protected function preserveEmptyObjects(mixed $updated, mixed $original): mixed
+    {
+        if (! is_array($updated)) {
+            return $updated;
+        }
+
+        if ($updated === []) {
+            return $original instanceof stdClass ? new stdClass : [];
+        }
+
+        if ($original instanceof stdClass) {
+            $original = get_object_vars($original);
+        }
+
+        if (! is_array($original)) {
+            return $updated;
+        }
+
+        foreach ($updated as $key => $value) {
+            if (is_array($value) && isset($original[$key])) {
+                $updated[$key] = $this->preserveEmptyObjects($value, $original[$key]);
+            }
+        }
+
+        return $updated;
     }
 
     /**

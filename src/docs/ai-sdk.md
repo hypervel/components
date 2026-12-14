@@ -9,6 +9,7 @@
     - [On-Demand Providers](#on-demand-providers)
     - [Resolving Provider Configuration](#resolving-provider-configuration)
     - [Amazon Bedrock](#amazon-bedrock)
+    - [Laravel Cloud AI Gateway](#laravel-cloud-ai-gateway)
     - [Provider Support](#provider-support)
 - [Agents](#agents)
     - [Prompting](#prompting)
@@ -54,6 +55,7 @@
     - [Using Stored Files in Conversations](#using-stored-files-in-conversations)
 - [Vector Stores](#vector-stores)
     - [Adding Files to Stores](#adding-files-to-stores)
+    - [Listing Store Documents](#listing-store-documents)
 - [Usage](#usage)
 - [Failover](#failover)
 - [Testing](#testing)
@@ -115,6 +117,7 @@ OPENAI_COMPATIBLE_API_KEY=
 OPENAI_COMPATIBLE_URL=
 OPENROUTER_API_KEY=
 JINA_API_KEY=
+LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY=
 TYPESAFE_API_KEY=
 VOYAGEAI_API_KEY=
 XAI_API_KEY=
@@ -218,7 +221,7 @@ You may add custom HTTP headers to every outgoing request for the provider by de
 ],
 ```
 
-OpenAI-compatible providers support text generation, streaming, tools, structured output, image attachments, embeddings, transcription, and classification. If your endpoint requires additional request body fields, provide them using [provider options](#provider-options).
+OpenAI-compatible providers support text generation, streaming, tools, structured output, image attachments, prompt audio attachments (on endpoints supporting `input_audio`), embeddings, transcription, and classification. If your endpoint requires additional request body fields, provide them using [provider options](#provider-options).
 
 For endpoints that require usage to be requested explicitly when streaming, add `'stream_options' => ['include_usage' => true]` to the provider's configuration.
 
@@ -380,6 +383,17 @@ Configure your region using `AWS_BEDROCK_REGION`. You may authenticate with `AWS
 > [!WARNING]
 > The AWS SDK's event decoder currently has issues with partial checksum reads and the final event at end of stream. Bedrock streaming can fail with a checksum error, omit final usage, or report an incomplete stream instead of a final provider error. See [AWS SDK #3371](https://github.com/aws/aws-sdk-php/issues/3371) and [#3374](https://github.com/aws/aws-sdk-php/issues/3374).
 
+<a name="laravel-cloud-ai-gateway"></a>
+### Laravel Cloud AI Gateway
+
+The `laravel-cloud` provider sends text generation through the Laravel Cloud AI gateway using `LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY`. Name models by their gateway catalog IDs, such as `anthropic/claude-sonnet-5` or `openai/gpt-5-4`. Claude models use the gateway's Anthropic Messages endpoint and every other model uses its Open Responses endpoint:
+
+```php
+$response = (new SalesCoach)->prompt('Analyze this sales transcript...', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+```
+
+Provider options set for `laravel-cloud` override those set for `anthropic` or `open-responses` on the matching endpoint. The gateway does not accept provider file IDs or remote file URLs, so attach file contents instead. Provider tools the gateway cannot run, such as web search, are skipped and logged as a warning.
+
 <a name="provider-support"></a>
 ### Provider Support
 
@@ -389,7 +403,7 @@ The AI SDK supports a variety of providers across its features. The following ta
 
 | Feature | Providers |
 |---|---|
-| Text | OpenAI, OpenAI Compatible, Open Responses, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter |
+| Text | OpenAI, OpenAI Compatible, Open Responses, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter, Laravel Cloud |
 | Images | OpenAI, Gemini, xAI, Azure, Bedrock, OpenRouter |
 | TTS | OpenAI, ElevenLabs, Gemini, Mistral, OpenRouter |
 | STT | OpenAI, OpenAI Compatible, ElevenLabs, Groq, Mistral, Gemini, OpenRouter |
@@ -2518,14 +2532,16 @@ $response->usage->cacheWriteInputTokens;
 
 Both of these counts are subsets of the input token total, which is discussed further in the [usage documentation](#usage).
 
-The `anthropic` and `bedrock` providers only cache when asked. The `CacheInstructions` and `CacheToolDefinitions` attributes place a cache breakpoint at the end of your agent's instructions and tool definitions, so every conversation reads that prefix from the cache instead of writing it again:
+The `anthropic` and `bedrock` providers only cache when asked. The `CacheInstructions`, `CacheToolDefinitions`, and `CacheMessages` attributes place cache breakpoints at the end of your agent's instructions, tool definitions, and conversation messages so subsequent turns read that prefix from the cache instead of writing it again:
 
 ```php
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 
 #[CacheInstructions]
 #[CacheToolDefinitions]
+#[CacheMessages]
 class SalesCoach implements Agent
 {
     use Promptable;
@@ -2536,21 +2552,22 @@ class SalesCoach implements Agent
 
 If your instructions change on every request, such as when they embed the current date, use `CacheToolDefinitions` alone. Caching a prefix that changes on every request creates a new cache entry each time, so you pay to write it to the cache without ever reusing it.
 
-OpenRouter also supports `CacheInstructions` for models that accept cache control. It marks the last content block in the system message and forwards the optional TTL.
+`CacheMessages` enables automatic prompt caching on Anthropic and OpenRouter, and appends a cache point after the last message on each Bedrock Converse step. A top-level `cache_control` option supplied via [provider options](#provider-options) (or `additionalModelRequestFields.cache_control` on Bedrock) takes precedence over `CacheMessages`.
+
+OpenRouter also supports `CacheInstructions` and `CacheMessages` for models that accept cache control.
 
 Providers that do not support these attributes ignore them, so an agent may safely declare them while using [failover](#failover).
 
-Cached prefixes are retained for five minutes by default. Anthropic, and supported Claude models on Amazon Bedrock, may retain them for an hour if you pass a TTL to the attribute:
+Cached prefixes are retained for five minutes by default. Anthropic, OpenRouter, and supported Claude models on Amazon Bedrock may retain them for an hour if you pass a TTL to the attribute:
 
 ```php
 #[CacheInstructions('1h')]
 #[CacheToolDefinitions('1h')]
+#[CacheMessages('1h')]
 ```
 
-Alternatively, Anthropic's automatic caching may be enabled via a top-level `cache_control` [provider option](#provider-options). This places a single breakpoint after the last block of the request, so the breakpoint advances as the conversation grows and each turn reads the previous turns from the cache. Both mechanisms may be combined.
-
 > [!WARNING]
-> Providers build prompts in the order tools, instructions, and messages. A one-hour cache cannot follow a five-minute cache. When a request caches both tool definitions and instructions, caching instructions for an hour requires caching tool definitions for an hour too. Likewise, a one-hour automatic cache requires any cached instructions or tool definitions in the request to use a one-hour TTL. Otherwise, an `InvalidArgumentException` is thrown.
+> Providers build prompts in the order tools, instructions, and messages. A one-hour cache cannot follow a five-minute cache. When a request caches both tool definitions and instructions, caching instructions for an hour requires caching tool definitions for an hour too. Likewise, a one-hour messages or automatic cache requires any cached instructions or tool definitions in the request to use a one-hour TTL. Otherwise, an `InvalidArgumentException` is thrown.
 
 <a name="human-tool-approval"></a>
 ## Human Tool Approval
@@ -3683,16 +3700,6 @@ $store->add(Document::fromPath('/path/to/document.pdf'), metadata: [
 ]);
 ```
 
-To list documents in an OpenAI, Azure OpenAI, or Gemini store, iterate over the lazy collection returned by `documents()`. Pages are fetched as you read them:
-
-```php
-foreach ($store->documents() as $document) {
-    $document->id;
-    $document->status;
-    $document->metadata;
-}
-```
-
 To remove a document from a store, pass the listed document or its document ID to the `remove` method:
 
 ```php
@@ -3716,6 +3723,42 @@ $store = Stores::get($storeId, provider: 'gemini');
 if ($store->remove($documentId)) {
     Files::delete($fileId, provider: 'gemini');
 }
+```
+
+<a name="listing-store-documents"></a>
+### Listing Store Documents
+
+**Supported providers:** OpenAI, Azure, Gemini
+
+To list the documents in a store, use the `documents` method. This method returns a [lazy collection](/docs/{{version}}/collections#lazy-collections), so each page of documents is only requested from the provider as you iterate over the collection:
+
+```php
+use Hypervel\Ai\Stores;
+
+$store = Stores::get('store_id');
+
+foreach ($store->documents() as $document) {
+    $document->id;
+    $document->fileId;
+    $document->status;
+    $document->metadata;
+}
+```
+
+The `status` property is a `Hypervel\Ai\Enums\StoreDocumentStatus` enum value of `Completed`, `Pending`, or `Failed`, or `null` if the provider does not report a status. You may use the `completed` method to determine if the provider has finished processing a document. Any metadata that was attached when the file was added is returned as an array.
+
+A document's ID is not always the same as the ID of the file it was created from, so you should pass the document itself, or its `id`, to the `remove` method. Gemini does not return the ID of the original file, so the `fileId` property will be `null` for Gemini stores.
+
+Since removing documents changes the pages returned by the provider, you should gather the documents you wish to remove using the `collect` method before removing them:
+
+```php
+use Hypervel\Ai\Enums\StoreDocumentStatus;
+use Hypervel\Ai\Responses\Data\StoreDocument;
+
+$store->documents()
+    ->filter(fn (StoreDocument $document) => $document->status === StoreDocumentStatus::Failed)
+    ->collect()
+    ->each(fn (StoreDocument $document) => $store->remove($document));
 ```
 
 <a name="usage"></a>
@@ -4403,6 +4446,21 @@ $store->add(Document::fromString('Hello, World!', 'text/plain')->as('hello.txt')
 
 $store->assertAdded(fn (StorableFile $file) => $file->name() === 'hello.txt');
 $store->assertAdded(fn (StorableFile $file) => $file->content() === 'Hello, World!');
+```
+
+When store operations are faked, files added to a store are returned by the store's `documents` method, and removed files are not. You may also seed a fake store with documents using the `withDocuments` method, which accepts file IDs or `StoreDocument` instances:
+
+```php
+use Hypervel\Ai\Enums\StoreDocumentStatus;
+use Hypervel\Ai\Responses\Data\StoreDocument;
+use Hypervel\Ai\Stores;
+
+Stores::fake()->withDocuments('store_id', [
+    'file_id',
+    new StoreDocument('document_id', status: StoreDocumentStatus::Pending),
+]);
+
+$documents = Stores::get('store_id')->documents();
 ```
 
 <a name="events"></a>

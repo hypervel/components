@@ -24,6 +24,14 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function explode;
+use function json_decode;
+use function sleep;
+use function substr_count;
+
 #[WithMigration]
 #[WithMigration('queue')]
 class WorkCommandTest extends QueueTestCase

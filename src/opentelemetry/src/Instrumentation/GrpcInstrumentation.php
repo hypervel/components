@@ -33,6 +33,9 @@ use OpenTelemetry\SemConv\Attributes\RpcAttributes;
 use OpenTelemetry\SemConv\Attributes\ServerAttributes;
 use Throwable;
 
+use function in_array;
+use function sprintf;
+
 class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperationObserver
 {
     protected const string CLIENT_DURATION_METRIC = 'rpc.client.call.duration';

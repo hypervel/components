@@ -9,7 +9,11 @@ use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Validation\Rules\Concerns\FormatsMembershipRule;
 use UnitEnum;
 
+use function array_map;
+use function array_values;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 class ArrayKeys implements ParameterizedRule
 {
@@ -17,11 +21,15 @@ class ArrayKeys implements ParameterizedRule
 
     /**
      * The accepted keys.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $keys;
 
     /**
      * Create a new array keys rule instance.
+     *
+     * @param array<array-key, int|string|UnitEnum>|Arrayable<array<array-key, mixed>>|int|string|UnitEnum $keys
      */
     public function __construct(array|Arrayable|UnitEnum|int|string $keys)
     {
@@ -39,7 +47,7 @@ class ArrayKeys implements ParameterizedRule
     {
         return ['array_keys', ...array_map(
             static fn (mixed $value): string => (string) enum_value($value),
-            $this->keys,
+            array_values($this->keys),
         )];
     }
 }

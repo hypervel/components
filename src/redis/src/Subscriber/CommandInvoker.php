@@ -12,11 +12,20 @@ use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function sprintf;
+use function strcasecmp;
+use function strtolower;
+
 class CommandInvoker
 {
     private const float MESSAGE_PUSH_TIMEOUT = 30.0;
 
-    /** @var Channel<array|string> */
+    /** @var Channel<array<int, mixed>|string> */
     protected Channel $resultChannel;
 
     /** @var Channel<Message> */
@@ -62,6 +71,9 @@ class CommandInvoker
 
     /**
      * Invoke a Redis subscriber command.
+     *
+     * @param null|array<int, mixed>|int|string $command
+     * @return list<array<int, mixed>|string>
      */
     public function invoke(int|string|array|null $command, int $number): array
     {
@@ -156,7 +168,7 @@ class CommandInvoker
     /**
      * Wait for a sent command's reply.
      *
-     * @template TReply of array|string
+     * @template TReply of array<int, mixed>|string
      * @param Channel<TReply> $channel
      * @return TReply
      */

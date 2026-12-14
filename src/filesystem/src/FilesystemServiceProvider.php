@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
-use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
+
+use function parse_url;
+use function rtrim;
 
 class FilesystemServiceProvider extends ServiceProvider
 {
@@ -62,7 +64,7 @@ class FilesystemServiceProvider extends ServiceProvider
      */
     protected function serveFiles(): void
     {
-        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+        if ($this->app->routesAreCached()) {
             return;
         }
 
@@ -109,6 +111,8 @@ class FilesystemServiceProvider extends ServiceProvider
 
     /**
      * Determine if the disk is serveable.
+     *
+     * @param array<string, mixed> $config
      */
     protected function shouldServeFiles(array $config): bool
     {

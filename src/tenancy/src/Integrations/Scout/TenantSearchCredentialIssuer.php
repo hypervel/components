@@ -17,6 +17,10 @@ use Hypervel\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Tenancy\TenancyManager;
 use UnhandledMatchError;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+
 class TenantSearchCredentialIssuer
 {
     /**

@@ -52,6 +52,11 @@ use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
 
+use function array_values;
+use function in_array;
+use function is_a;
+use function str_starts_with;
+
 class DataClassFactory
 {
     /**

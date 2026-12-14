@@ -8,6 +8,9 @@ use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\ConnectionUnauthorized;
 use Hypervel\Support\Str;
 
+use function hash_equals;
+use function hash_hmac;
+
 trait InteractsWithPrivateChannels
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function json_encode;
+
 class EloquentModelDateCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

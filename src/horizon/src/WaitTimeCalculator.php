@@ -9,6 +9,13 @@ use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use stdClass;
+
+use function array_keys;
+use function array_values;
+use function explode;
+use function in_array;
+use function round;
 
 class WaitTimeCalculator
 {
@@ -74,6 +81,9 @@ class WaitTimeCalculator
 
     /**
      * Get all of the queue names.
+     *
+     * @param Collection<int, stdClass> $supervisors
+     * @return Collection<int, string>
      */
     protected function queueNames(Collection $supervisors, ?string $queue = null): Collection
     {
@@ -88,6 +98,8 @@ class WaitTimeCalculator
 
     /**
      * Get the total process count for a given queue.
+     *
+     * @param Collection<int, stdClass> $allSupervisors
      */
     protected function totalProcessesFor(Collection $allSupervisors, string $queue): int
     {
@@ -117,8 +129,8 @@ class WaitTimeCalculator
      */
     protected function timeToClearFor(string $connection, string $queue): float
     {
-        // @phpstan-ignore method.notFound (RedisQueue has readyNow method)
-        $size = $this->queue->connection($connection)->readyNow($queue);
+        // The Queue contract's pendingSize() returns readyNow()'s count and also works for pooled connections.
+        $size = $this->queue->connection($connection)->pendingSize($queue);
 
         return $size * $this->metrics->runtimeForQueue($queue);
     }

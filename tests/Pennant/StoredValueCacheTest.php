@@ -25,7 +25,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_fill_keys;
 use function Hypervel\Coroutine\parallel;
+use function str_starts_with;
 
 class StoredValueCacheTest extends TestCase
 {

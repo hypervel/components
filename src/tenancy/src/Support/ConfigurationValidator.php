@@ -10,10 +10,10 @@ use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\DnsResolver;
@@ -33,6 +33,33 @@ use Hypervel\Tenancy\Resolution\TenantResolverRegistry;
 use InvalidArgumentException;
 use ReflectionClass;
 use ValueError;
+
+use function array_any;
+use function array_column;
+use function array_diff;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function class_exists;
+use function count;
+use function filter_var;
+use function implode;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_string;
+use function ltrim;
+use function parse_url;
+use function rtrim;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strtolower;
+use function substr;
+use function trim;
 
 class ConfigurationValidator
 {
@@ -1023,7 +1050,7 @@ class ConfigurationValidator
 
         $store = $this->cache->store($name)->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw MisconfigurationException::because(
                 "data_operations.lock_store [{$name}] does not provide locks.",
             );

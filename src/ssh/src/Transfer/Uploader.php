@@ -11,6 +11,15 @@ use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Sftp\Sftp;
 use Throwable;
 
+use function bin2hex;
+use function feof;
+use function fread;
+use function fwrite;
+use function is_resource;
+use function random_bytes;
+use function strlen;
+use function substr;
+
 class Uploader
 {
     /**

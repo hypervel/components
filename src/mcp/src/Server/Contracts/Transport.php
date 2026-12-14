@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Server\Contracts;
 
 use Closure;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 interface Transport
 {
@@ -17,6 +18,8 @@ interface Transport
      * Run the transport.
      *
      * Implementations return a response or nothing, which no native return type can cover.
+     *
+     * @return SymfonyResponse|void
      */
     public function run();
 

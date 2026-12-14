@@ -6,6 +6,9 @@ namespace Hypervel\Tenancy\Exceptions;
 
 use Hypervel\Tenancy\Enums\TenantStatus;
 
+use function array_map;
+use function implode;
+
 class TenantLifecycleException extends TenancyException
 {
     /**

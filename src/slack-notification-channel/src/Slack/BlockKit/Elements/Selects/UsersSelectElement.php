@@ -6,6 +6,9 @@ namespace Hypervel\Notifications\Slack\BlockKit\Elements\Selects;
 
 use Hypervel\Notifications\Slack\BlockKit\Elements\Traits\GeneratesDefaultIds;
 
+use function array_filter;
+use function array_merge;
+
 class UsersSelectElement extends SelectElement
 {
     use GeneratesDefaultIds;

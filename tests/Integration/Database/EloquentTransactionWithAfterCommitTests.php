@@ -12,6 +12,8 @@ use Hypervel\Testbench\Factories\UserFactory;
 use Hypervel\Tests\Queue\Fixtures\EloquentTransactionWithAfterCommitTestsJob;
 use RuntimeException;
 
+use function sha1;
+
 /**
  * Shared test methods for transaction afterCommit behavior.
  *

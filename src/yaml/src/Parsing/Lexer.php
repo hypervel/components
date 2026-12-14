@@ -7,6 +7,18 @@ namespace Hypervel\Yaml\Parsing;
 use Generator;
 use RuntimeException;
 
+use function max;
+use function preg_last_error_msg;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function strpos;
+use function strspn;
+use function substr;
+use function substr_compare;
+
 class Lexer
 {
     public const string BOM = "\xef\xbb\xbf";

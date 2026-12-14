@@ -15,6 +15,14 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function clearstatcache;
+use function file_put_contents;
+use function glob;
+use function json_encode;
+use function mb_convert_encoding;
+use function stream_socket_server;
+use function umask;
+
 class FileFailedJobProviderTest extends TestCase
 {
     protected string $tempDirectory;

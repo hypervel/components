@@ -12,6 +12,9 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function is_resource;
+use function sprintf;
+
 class MultipartValueTest extends TestCase
 {
     #[DataProvider('validValues')]

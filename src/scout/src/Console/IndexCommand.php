@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Console;
 
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
@@ -15,6 +15,9 @@ use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function class_exists;
+use function in_array;
 
 /**
  * Create a search index.

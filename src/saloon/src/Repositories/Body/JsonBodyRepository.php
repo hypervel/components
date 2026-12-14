@@ -10,6 +10,8 @@ use Hypervel\Saloon\Traits\Body\CreatesStreamFromString;
 use JsonException;
 use Stringable;
 
+use function json_encode;
+
 class JsonBodyRepository extends ArrayBodyRepository implements Stringable
 {
     use CreatesStreamFromString;

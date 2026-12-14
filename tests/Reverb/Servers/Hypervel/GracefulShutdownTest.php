@@ -39,6 +39,11 @@ use Swoole\Server;
 use Swoole\WebSocket\Server as WebSocketServer;
 use Throwable;
 
+use function array_replace;
+use function ini_set;
+use function rand;
+use function usleep;
+
 class GracefulShutdownTest extends ReverbTestCase
 {
     // ── Drain connections ─────────────────────────────────────────────

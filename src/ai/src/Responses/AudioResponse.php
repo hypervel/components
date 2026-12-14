@@ -10,6 +10,8 @@ use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Support\Str;
 use Stringable;
 
+use function base64_decode;
+
 class AudioResponse implements Stringable
 {
     use Storable;

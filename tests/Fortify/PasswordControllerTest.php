@@ -13,6 +13,8 @@ use Hypervel\Validation\ValidationException;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
+use function in_array;
+
 #[WithMigration]
 class PasswordControllerTest extends TestCase
 {

@@ -16,6 +16,18 @@ use Stringable;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\InputBag;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function func_get_args;
+use function is_array;
+use function is_null;
+use function str_contains;
+use function strripos;
+use function strstr;
+use function substr;
+
 trait InteractsWithInput
 {
     use Dumpable;
@@ -44,9 +56,9 @@ trait InteractsWithInput
      *
      * A header stored with a null value returns null even when a default is given.
      *
-     * @return ($key is null ? array<string, list<null|string>> : null|string)
+     * @return ($key is null ? array<array-key, list<null|string>> : null|string)
      */
-    public function header(?string $key = null, string|array|null $default = null): string|array|null
+    public function header(?string $key = null, ?string $default = null): string|array|null
     {
         return $this->retrieveItem('headers', $key, $default);
     }
@@ -71,6 +83,8 @@ trait InteractsWithInput
 
     /**
      * Get the keys for all of the input and files.
+     *
+     * @return list<int|string>
      */
     public function keys(): array
     {
@@ -79,6 +93,8 @@ trait InteractsWithInput
 
     /**
      * Get all of the input and files for the request.
+     *
+     * @return array<array-key, mixed>
      */
     public function all(mixed $keys = null): array
     {
@@ -102,6 +118,10 @@ trait InteractsWithInput
     /**
      * Recursively merge files into input, keeping non-empty input values
      * but allowing empty input values to be replaced by files.
+     *
+     * @param array<array-key, mixed> $input
+     * @param array<array-key, mixed> $files
+     * @return array<array-key, mixed>
      */
     protected function mergeFilesWithInput(array $input, array $files): array
     {
@@ -139,6 +159,10 @@ trait InteractsWithInput
 
     /**
      * Retrieve input from the request as a Fluent object instance.
+     *
+     * @param null|array<int, string>|string $key
+     * @param array<array-key, mixed> $default
+     * @return Fluent<array-key, mixed>
      */
     public function fluent(array|string|null $key = null, array $default = []): Fluent
     {

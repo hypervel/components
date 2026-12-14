@@ -11,6 +11,18 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function array_diff_key;
+use function array_intersect_key;
+use function array_keys;
+use function count;
+use function implode;
+use function is_file;
+use function strlen;
+use function strpos;
+use function substr;
+use function sys_get_temp_dir;
+use function touch;
+
 class FindDriver extends AbstractDriver
 {
     /** @var list<string> */

@@ -14,6 +14,7 @@ use function Hypervel\Ai\agent;
 use function Hypervel\Prompts\note;
 use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\textarea;
+use function json_encode;
 
 #[Description('Chat with one of your agents')]
 #[Signature('agent:chat')]

@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function json_decode;
+
 class ProvisioningPlanTest extends IntegrationTestCase
 {
     public function testGetUsesNoSharedOptionsWhenDefaultsAreOmitted(): void

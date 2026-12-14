@@ -15,6 +15,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_merge;
+
 class ValidationRuleParserTest extends TestCase
 {
     public function testParameterizedRulesAreNotStringified(): void
@@ -42,6 +44,31 @@ class ValidationRuleParserTest extends TestCase
         $this->assertSame(['field' => [$rule]], $parser->explode(['field' => $rule])->rules);
         $this->assertSame(['field' => [$rule]], $parser->explode(['field' => [$rule]])->rules);
         $this->assertSame(['AcceptedIf', ['other', 'foo\",bar']], ValidationRuleParser::parse($rule));
+    }
+
+    /**
+     * @param non-empty-list<string> $expected
+     */
+    #[DataProvider('membershipRulesWithAssociativeKeys')]
+    public function testMembershipRuleDeclarationsDropAssociativeKeys(ParameterizedRule $rule, array $expected): void
+    {
+        $this->assertSame($expected, $rule->toArray());
+    }
+
+    /**
+     * Provide membership rules built from associative arrays.
+     *
+     * @return iterable<string, array{ParameterizedRule, non-empty-list<string>}>
+     */
+    public static function membershipRulesWithAssociativeKeys(): iterable
+    {
+        $values = ['first' => 'alpha', 'second' => 'beta'];
+
+        yield 'in' => [Rule::in($values), ['in', 'alpha', 'beta']];
+        yield 'not_in' => [Rule::notIn($values), ['not_in', 'alpha', 'beta']];
+        yield 'contains' => [Rule::contains($values), ['contains', 'alpha', 'beta']];
+        yield 'doesnt_contain' => [Rule::doesntContain($values), ['doesnt_contain', 'alpha', 'beta']];
+        yield 'array_keys' => [Rule::arrayKeys($values), ['array_keys', 'alpha', 'beta']];
     }
 
     public function testConditionalRulesAreProperlyExpandedAndFiltered(): void
@@ -171,6 +198,19 @@ class ValidationRuleParserTest extends TestCase
         $this->assertSame([
             'name' => $condition ? ['required', 'min:2'] : ['nullable', 'max:10'],
         ], ValidationRuleParser::filterConditionalRules(['name' => $rule]));
+    }
+
+    public function testRulesHeldByReferenceAreLeftInPlace(): void
+    {
+        $string = 'required|min:2';
+        $list = ['required', Rule::when(true, ['min:2'])];
+        $conditional = Rule::when(true, ['required']);
+        $rules = ['name' => &$string, 'email' => &$list, 'age' => &$conditional];
+        $given = [$string, $list, $conditional];
+
+        (new ValidationRuleParser([]))->explode(ValidationRuleParser::filterConditionalRules($rules));
+
+        $this->assertSame($given, [$string, $list, $conditional]);
     }
 
     /**

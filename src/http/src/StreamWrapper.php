@@ -10,6 +10,11 @@ use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
+use function is_resource;
+use function stream_context_create;
+use function stream_context_get_options;
+use function stream_context_set_option;
+
 /**
  * Adapt Guzzle's PSR-7 resource bridge so stream callers retain cancellation failures.
  *

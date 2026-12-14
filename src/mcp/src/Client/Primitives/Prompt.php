@@ -7,6 +7,11 @@ namespace Hypervel\Mcp\Client\Primitives;
 use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_values;
+use function is_null;
+use function is_string;
+
 class Prompt
 {
     /**
@@ -38,10 +43,10 @@ class Prompt
         $meta = Arr::get($payload, '_meta');
 
         if (! is_string($name) || blank($name)
-            || ! is_array($arguments)
+            || ! \is_array($arguments)
             || (! is_null($title) && ! is_string($title))
             || (! is_null($description) && ! is_string($description))
-            || (! is_null($meta) && ! is_array($meta))) {
+            || (! is_null($meta) && ! \is_array($meta))) {
             throw new ClientException('Invalid prompt payload from server.');
         }
 

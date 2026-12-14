@@ -12,6 +12,20 @@ use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function array_pad;
+use function compact;
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function is_array;
+use function json_decode;
+use function ltrim;
+use function min;
+use function str_contains;
+use function strtolower;
+use function time;
+use function trim;
+
 /**
  * @phpstan-require-extends AbstractProvider
  */

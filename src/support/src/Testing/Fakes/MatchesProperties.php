@@ -9,6 +9,11 @@ use Hypervel\Support\Collection;
 use PropertyHookType;
 use ReflectionProperty;
 
+use function is_array;
+use function is_callable;
+use function is_object;
+use function property_exists;
+
 trait MatchesProperties
 {
     /**

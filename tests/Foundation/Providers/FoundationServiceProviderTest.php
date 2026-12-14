@@ -36,6 +36,11 @@ use ReflectionProperty;
 use Swoole\Server;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function array_column;
+use function array_filter;
+use function array_key_exists;
+use function symlink;
+
 class FoundationServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

@@ -9,6 +9,12 @@ use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Support\Validation\References\ExternalReference;
 use Hypervel\Support\Arr;
 
+use function class_exists;
+use function get_debug_type;
+use function in_array;
+use function is_string;
+use function sprintf;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Email extends StringValidationAttribute
 {

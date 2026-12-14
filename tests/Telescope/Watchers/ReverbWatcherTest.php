@@ -26,6 +26,12 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use JMac\Testing\Double;
 use Swoole\Server;
 
+use function array_merge;
+use function array_replace;
+use function mb_check_encoding;
+use function str_repeat;
+use function strlen;
+
 #[WithConfig('telescope.watchers', [
     ReverbWatcher::class => [
         'enabled' => true,

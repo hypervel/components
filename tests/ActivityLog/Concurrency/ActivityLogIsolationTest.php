@@ -12,6 +12,8 @@ use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function usleep;
 
 class ActivityLogIsolationTest extends TestCase
 {

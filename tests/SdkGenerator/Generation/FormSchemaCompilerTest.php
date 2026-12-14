@@ -15,6 +15,8 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
 class FormSchemaCompilerTest extends TestCase
 {
     #[DataProvider('declarationRoots')]
@@ -31,7 +33,7 @@ class FormSchemaCompilerTest extends TestCase
         $form = $compiler->compile($content, $content->type);
 
         $this->assertSame($pointer, $form->primary->rawSource->address->pointer);
-        $this->assertSame(['image'], array_keys($form->shape->properties));
+        $this->assertSame(['image'], \array_keys($form->shape->properties));
 
         if ($pointer === '/components/schemas/Upload') {
             $this->assertSame('Upload an image.', $form->primary->description);
@@ -65,10 +67,10 @@ class FormSchemaCompilerTest extends TestCase
         ], ['id' => false, 'metadata' => ['contentType' => 'application/json']]);
         $form = $compiler->compile($content, $content->type);
 
-        $this->assertSame(['file', 'metadata'], array_keys($form->shape->properties));
+        $this->assertSame(['file', 'metadata'], \array_keys($form->shape->properties));
         $this->assertSame(['extra', 'file', 'metadata'], $form->shape->required);
         $this->assertSame(['id'], $form->shape->excluded);
-        $this->assertSame(['metadata'], array_keys($form->encodings));
+        $this->assertSame(['metadata'], \array_keys($form->encodings));
         $this->assertSame('application/json', $form->encodings['metadata']->contentTypes[0]->value);
         $this->assertCount(2, $form->shape->properties['metadata']);
         $this->assertSame(['string', 'object'], $form->shape->additionalProperties[0]->node->get('type')->toNative());
@@ -85,7 +87,7 @@ class FormSchemaCompilerTest extends TestCase
         ], ['excluded' => false]);
         $form = $compiler->compile($content, $content->type);
 
-        $this->assertSame(['shared'], array_keys($form->shape->properties));
+        $this->assertSame(['shared'], \array_keys($form->shape->properties));
         $this->assertSame(['excluded'], $form->shape->excluded);
         $this->assertFalse($form->shape->additionalProperties);
         $this->assertSame([], $form->encodings);
@@ -120,7 +122,7 @@ class FormSchemaCompilerTest extends TestCase
         ], ['id' => false]);
         $form = $compiler->compile($content, $content->type);
 
-        $this->assertSame(['first', 'second'], array_keys($form->shape->properties));
+        $this->assertSame(['first', 'second'], \array_keys($form->shape->properties));
         $this->assertSame(['common'], $form->shape->required);
         $this->assertSame(['id'], $form->shape->excluded);
         $this->assertSame([], $form->encodings);

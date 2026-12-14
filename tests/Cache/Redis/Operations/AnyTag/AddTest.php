@@ -8,6 +8,9 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
 
+use function serialize;
+use function time;
+
 class AddTest extends RedisCacheTestCase
 {
     public function testAddWithTagsReturnsTrueWhenKeyAdded(): void

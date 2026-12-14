@@ -12,6 +12,9 @@ use Hypervel\Support\HtmlString;
 use Mockery;
 use Mockery\MockInterface;
 
+use function array_filter;
+use function func_get_args;
+
 trait InteractsWithContainer
 {
     /**
@@ -198,6 +201,14 @@ trait InteractsWithContainer
             }
 
             /**
+             * Ignore fonts manifest filename configuration.
+             */
+            public function useFontsManifestFilename(string $filename): static
+            {
+                return $this;
+            }
+
+            /**
              * Return an empty list of preloaded assets.
              */
             public function preloadedAssets(): array
@@ -227,6 +238,14 @@ trait InteractsWithContainer
             public function asset(string $asset, ?string $buildDirectory = null): string
             {
                 return '';
+            }
+
+            /**
+             * Return empty font markup.
+             */
+            public function fonts(array|string|null $aliases = null): HtmlString
+            {
+                return new HtmlString('');
             }
         });
 

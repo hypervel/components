@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb\Webhooks;
 
+use function json_encode;
+
 final readonly class WebhookPayload
 {
     /**

@@ -12,6 +12,9 @@ use League\OAuth2\Server\Entities\RefreshTokenEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface;
 
+use function array_flip;
+use function array_intersect_key;
+
 class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 {
     use PersistsTokens;

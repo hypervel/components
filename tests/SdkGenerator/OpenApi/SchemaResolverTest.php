@@ -14,6 +14,11 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function str_ends_with;
+
 class SchemaResolverTest extends TestCase
 {
     #[DataProvider('inferredShapes')]
@@ -92,7 +97,7 @@ class SchemaResolverTest extends TestCase
         [, $types, $groups] = $resolver->probe([$schemas->get('Full')]);
         $group = array_values($groups)[0][0];
         $this->assertSame(['object'], $types);
-        $this->assertSame(['id'], array_keys($group->required()));
+        $this->assertSame(['id'], \array_keys($group->required()));
         $this->assertCount(2, $group->alternatives);
 
         [, $types, $groups] = $resolver->probe([$schemas->get('Outer')], outer: true);
@@ -132,7 +137,7 @@ class SchemaResolverTest extends TestCase
         ]]);
         [, , $groups] = $resolver->probe([$schemas->get('Value')]);
 
-        $this->assertSame(['id'], array_keys(array_values($groups)[0][0]->required()));
+        $this->assertSame(['id'], \array_keys(array_values($groups)[0][0]->required()));
     }
 
     #[DataProvider('outerShapes')]
@@ -176,7 +181,7 @@ class SchemaResolverTest extends TestCase
         $this->assertTrue($outer->readOnly);
         $this->assertSame([], $outer->properties);
         $local = $resolver->resolve($schemas->get('Local'));
-        $this->assertSame(['name'], array_keys($local->properties));
+        $this->assertSame(['name'], \array_keys($local->properties));
         $this->assertSame($local, $resolver->resolve($schemas->get('Local')));
         $this->assertSame($outer, $resolver->resolveOuter($schemas->get('Local')));
     }
@@ -246,11 +251,11 @@ class SchemaResolverTest extends TestCase
         $this->assertSame($schema, $group->schema);
         $this->assertSame('anyOf', $group->kind);
         $this->assertSame([['id', 'name'], ['id', 'other']], array_map(array_keys(...), $group->alternatives));
-        $this->assertSame(['id'], array_keys($group->required()));
+        $this->assertSame(['id'], \array_keys($group->required()));
         $this->assertSame('/components/schemas/First/required/0', $group->required()['id']->pointer);
 
         $single = $resolver->presenceGroup(new SchemaGroup($schema, 'oneOf', [$schema->composition['anyOf'][0]]));
-        $this->assertSame(['id', 'name'], array_keys($single->required()));
+        $this->assertSame(['id', 'name'], \array_keys($single->required()));
     }
 
     public function testPresenceInspectionDoesNotCrossAPolicyBoundaryOrTreatItAsNoRequirements(): void
@@ -279,7 +284,7 @@ class SchemaResolverTest extends TestCase
         ]]);
         $source = $schemas->get('Value');
         [, , $groups] = $resolver->probe([$source]);
-        $this->assertSame(['name'], array_keys(array_values($groups)[0][0]->required()));
+        $this->assertSame(['name'], \array_keys(array_values($groups)[0][0]->required()));
 
         $schema = $resolver->resolve($source);
         $group = new SchemaGroup($schema, 'anyOf', $schema->composition['anyOf']);
@@ -377,7 +382,7 @@ class SchemaResolverTest extends TestCase
         $this->assertSame([], $input->properties);
         $this->assertSame([], $input->required);
         $this->assertSame(['id'], $input->excluded);
-        $this->assertSame(['id'], array_keys($output->properties));
+        $this->assertSame(['id'], \array_keys($output->properties));
         $this->assertSame(['id'], $output->required);
     }
 

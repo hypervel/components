@@ -12,6 +12,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 
+use function array_map;
+use function trim;
+
 class ExcludesPathsTest extends TestCase
 {
     public function testExcludesPathPatterns(): void

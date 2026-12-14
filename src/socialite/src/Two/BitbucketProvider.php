@@ -10,6 +10,9 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function in_array;
+use function json_decode;
+
 class BitbucketProvider extends AbstractProvider implements ProviderInterface
 {
     /**

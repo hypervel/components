@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Oidc;
 
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Passport\Client;
-use Hypervel\Routing\Router;
 use League\OAuth2\Server\Exception\OAuthServerException;
+
+use function array_any;
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function explode;
+use function filter_var;
+use function in_array;
+use function is_string;
 
 class AuthorizationRequestValidator
 {
@@ -18,14 +27,14 @@ class AuthorizationRequestValidator
         protected ClaimResolver $claims,
         protected IdTokenValidator $tokens,
         protected UrlGenerator $urls,
-        protected Router $router,
+        protected Registrar $router,
     ) {
     }
 
     /**
      * Read authoritative Passport parameters, applying the client's identity defaults.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @return array{nonce: null|string, max_age: null|int, acr_values: list<string>, login_hint: null|string, hint_sub: null|string, claims: array<string, array<string, array<string, mixed>>>}
      */
     public function validate(array $parameters, Client $client): array
@@ -86,7 +95,7 @@ class AuthorizationRequestValidator
     /**
      * Preserve protocol strings exactly, including nonce and login-hint whitespace.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function parameter(array $parameters, string $name): ?string
     {

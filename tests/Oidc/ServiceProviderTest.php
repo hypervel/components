@@ -28,9 +28,13 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnitEnum;
 
+use function array_find;
+
 class ServiceProviderTest extends TestCase
 {
     protected ?string $invalidModel = null;
+
+    protected bool $emptyAppKey = false;
 
     /**
      * Load identity integration after Passport.
@@ -45,6 +49,12 @@ class ServiceProviderTest extends TestCase
      */
     protected function defineEnvironment(Application $app): void
     {
+        if ($this->emptyAppKey) {
+            $app->make('config')->set('app.key', '');
+
+            return;
+        }
+
         $app->make('config')->set(['passport.cache.enabled' => true, 'passport.cache.store' => 'file']);
         Passport::useClientModel(ApplicationClient::class);
         Passport::inheritGrantAttributes(['organization_id']);
@@ -121,6 +131,14 @@ class ServiceProviderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
         $this->refreshApplication();
+    }
+
+    public function testBootsWithoutApplicationKey(): void
+    {
+        $this->emptyAppKey = true;
+        $this->refreshApplication();
+
+        $this->assertInstanceOf(IdTokenResponse::class, Passport::$authorizationServerResponseType);
     }
 }
 

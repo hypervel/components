@@ -7,6 +7,16 @@ namespace Hypervel\Passport;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function array_diff;
+use function array_filter;
+use function array_is_list;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_string;
+
 class ResourceRepository
 {
     /**

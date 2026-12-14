@@ -51,6 +51,10 @@ use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
 use ReflectionAttribute;
 use ReflectionClass;
 
+use function array_replace;
+use function in_array;
+use function strtoupper;
+
 class DataPropertyTest extends TestCase
 {
     /**

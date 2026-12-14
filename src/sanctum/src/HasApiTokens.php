@@ -10,7 +10,10 @@ use Hypervel\Sanctum\Contracts\HasAbilities;
 use Hypervel\Support\Str;
 use UnitEnum;
 
+use function array_map;
+use function hash;
 use function Hypervel\Support\enum_value;
+use function sprintf;
 
 /**
  * @template TToken of HasAbilities = PersonalAccessToken
@@ -54,6 +57,8 @@ trait HasApiTokens
 
     /**
      * Instantiate the personal access token relationship.
+     *
+     * @return PersonalAccessTokenRelation<$this>
      */
     protected function newTokenRelation(): PersonalAccessTokenRelation
     {

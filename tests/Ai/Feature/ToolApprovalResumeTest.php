@@ -26,6 +26,14 @@ use Hypervel\Tests\Ai\Fixtures\Tools\ApprovableNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_exists;
+use function array_map;
+use function implode;
+use function is_array;
+use function json_decode;
+use function json_encode;
+
 class ToolApprovalResumeTest extends TestCase
 {
     use RefreshDatabase;

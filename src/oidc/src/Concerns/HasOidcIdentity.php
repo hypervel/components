@@ -9,9 +9,15 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Oidc\Contracts\OidcAuthenticatable;
 use Hypervel\Passport\Token;
 
+use function array_key_exists;
+use function base64_encode;
+use function hash;
+use function rtrim;
+use function strtr;
+
 /**
- * @mixin Model
- * @mixin OidcAuthenticatable
+ * @phpstan-require-extends Model
+ * @phpstan-require-implements OidcAuthenticatable
  */
 trait HasOidcIdentity
 {
@@ -29,8 +35,6 @@ trait HasOidcIdentity
 
     /**
      * Return common profile attributes without loading relationships.
-     *
-     * @return array<string, mixed>
      */
     public function getOidcClaims(Token $token): array
     {

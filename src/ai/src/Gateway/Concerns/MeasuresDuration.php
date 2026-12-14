@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\Concerns;
 
+use function hrtime;
+
 trait MeasuresDuration
 {
     /**

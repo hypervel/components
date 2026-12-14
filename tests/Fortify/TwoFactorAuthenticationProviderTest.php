@@ -15,6 +15,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
+use RuntimeException;
+
+use function hash;
+use function intdiv;
+use function strlen;
 
 class TwoFactorAuthenticationProviderTest extends TestCase
 {
@@ -126,8 +131,8 @@ class TwoFactorAuthenticationProviderTest extends TestCase
         $firstSecret = 'GBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $secondSecret = 'QVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $code = $this->codeAt($firstSecret, self::TIMESTAMP);
-        $firstKey = 'fortify.2fa_codes.' . hash('xxh128', $firstSecret . '|' . $code);
-        $secondKey = 'fortify.2fa_codes.' . hash('xxh128', $secondSecret . '|' . $code);
+        $firstKey = 'fortify.2fa_codes.' . hash('sha256', $firstSecret . '|' . $code);
+        $secondKey = 'fortify.2fa_codes.' . hash('sha256', $secondSecret . '|' . $code);
         $timecode = intdiv(self::TIMESTAMP, TOTPInterface::DEFAULT_PERIOD);
         $ttl = 90;
         $cache = Double::for(CacheRepositoryContract::class)->strict();
@@ -170,12 +175,30 @@ class TwoFactorAuthenticationProviderTest extends TestCase
             Features::twoFactorAuthentication(['window' => $window]);
 
             $cache = Double::for(CacheRepositoryContract::class)->strict();
-            $key = 'fortify.2fa_codes.' . hash('xxh128', self::SECRET . '|' . $this->codeAt(self::SECRET, self::TIMESTAMP));
+            $key = 'fortify.2fa_codes.' . hash('sha256', self::SECRET . '|' . $this->codeAt(self::SECRET, self::TIMESTAMP));
             $timecode = intdiv(self::TIMESTAMP, TOTPInterface::DEFAULT_PERIOD);
 
             $cache->expects('add')->with($key, $timecode, $ttl)->returns(true);
 
             $this->assertTrue($this->provider(cache: $cache)->verify(self::SECRET, $this->codeAt(self::SECRET, self::TIMESTAMP)));
+        }
+    }
+
+    public function testCacheStoreFailurePropagatesOnMatchingCodeAndSkipsCacheForInvalidCode(): void
+    {
+        $exception = new RuntimeException('Cache unavailable');
+        $cache = Double::for(CacheRepositoryContract::class)->strict();
+        $cache->expects('add')->times(1)->throws($exception);
+
+        $provider = $this->provider(cache: $cache);
+
+        $this->assertFalse($provider->verify(self::SECRET, 'invalid'));
+
+        try {
+            $provider->verify(self::SECRET, $this->codeAt(self::SECRET, self::TIMESTAMP));
+            $this->fail('Expected cache failure to propagate.');
+        } catch (RuntimeException $caught) {
+            $this->assertSame($exception, $caught);
         }
     }
 

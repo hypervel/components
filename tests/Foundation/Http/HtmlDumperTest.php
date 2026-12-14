@@ -17,7 +17,12 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\VarDumper\Caster\ReflectionCaster;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
 
+use function array_merge;
 use function Hypervel\Coroutine\parallel;
+use function stream_get_meta_data;
+use function substr_count;
+use function tmpfile;
+use function usleep;
 
 class HtmlDumperTest extends TestCase
 {

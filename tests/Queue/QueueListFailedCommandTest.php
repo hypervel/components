@@ -14,6 +14,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function json_encode;
+
 class QueueListFailedCommandTest extends TestCase
 {
     use VerifiesDoubles;

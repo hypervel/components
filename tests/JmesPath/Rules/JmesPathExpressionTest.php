@@ -14,6 +14,8 @@ use Hypervel\Support\Facades\Validator;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function strtoupper;
+
 class JmesPathExpressionTest extends TestCase
 {
     /**

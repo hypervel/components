@@ -28,6 +28,8 @@ class AnonymousEvent implements ShouldBroadcast
 
     /**
      * The payload the event should be broadcast with.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $payload = [];
 
@@ -43,6 +45,8 @@ class AnonymousEvent implements ShouldBroadcast
 
     /**
      * Create a new anonymous broadcastable event instance.
+     *
+     * @param array<array-key, Channel|string>|Channel|string $channels
      */
     public function __construct(protected array|Channel|string $channels)
     {
@@ -71,6 +75,8 @@ class AnonymousEvent implements ShouldBroadcast
 
     /**
      * Set the payload the event should be broadcast with.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $payload
      */
     public function with(array|Arrayable $payload): static
     {
@@ -128,7 +134,7 @@ class AnonymousEvent implements ShouldBroadcast
     /**
      * Get the payload the event should broadcast with.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function broadcastWith(): array
     {
@@ -138,7 +144,7 @@ class AnonymousEvent implements ShouldBroadcast
     /**
      * Get the channels the event should broadcast on.
      *
-     * @return Channel|Channel[]|string[]
+     * @return array<array-key, Channel|string>|Channel
      */
     public function broadcastOn(): Channel|array
     {

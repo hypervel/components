@@ -180,6 +180,17 @@ class DatabaseEloquentRouteBindingTest extends TestCase
         ];
     }
 
+    #[TestWith(['0'])]
+    #[TestWith(['01'])]
+    public function testNumericRouteFieldsAreDistinctFromTheUniqueKey(string $field): void
+    {
+        $model = (new RouteBindingUuidKeyModel)->setKeyName('1');
+        $query = Double::for(Builder::class)->strict();
+        $query->expects('where')->with($field, 'slug');
+
+        $this->assertSame($query, $model->resolveRouteBindingQuery($query, 'slug', $field));
+    }
+
     public function testItValidatesQualifiedUniqueIdColumnsFromChildBindings(): void
     {
         $query = Double::for(Builder::class)->strict();

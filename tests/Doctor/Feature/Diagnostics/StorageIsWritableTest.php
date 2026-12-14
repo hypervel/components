@@ -13,6 +13,12 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 
+use function clearstatcache;
+use function dirname;
+use function function_exists;
+use function is_writable;
+use function posix_geteuid;
+
 class StorageIsWritableTest extends TestCase
 {
     private string $basePath;

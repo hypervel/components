@@ -78,6 +78,7 @@
     - [Unique Jobs](#unique-jobs)
     - [Queue Configuration](#queue-configuration)
     - [Validation Rules](#validation-rules)
+    - [Module Boundaries](#module-boundaries)
     - [Deprecations](#deprecations)
 
 <a name="introduction"></a>
@@ -139,7 +140,7 @@ $logger = Double::for(LoggerInterface::class);
 <a name="runtime-requirements"></a>
 ### Runtime Requirements
 
-Since PHPStan boots your application, the PHP CLI that runs it needs the same Swoole setup as your application: Swoole (not OpenSwoole) built with OpenSSL and native cURL support, with `swoole.use_shortname` set to `Off`. If the application cannot boot, PHPStan stops and displays the exception that prevented it.
+Since PHPStan boots your application, the PHP CLI that runs it needs the same Swoole setup as your application: Swoole (not OpenSwoole) built with native cURL support, with `swoole.use_shortname` set to `Off`. If the application cannot boot, PHPStan stops and displays the exception that prevented it.
 
 <a name="configuration"></a>
 ## Configuration
@@ -217,6 +218,12 @@ Parameters that accept directories take absolute paths, or paths relative to the
 | `checkUniqueJobUniqueFor` | `false` | [Unique Jobs](#unique-jobs) |
 | `noLegacyQueueProperties` | `true` | [Queue Configuration](#queue-configuration) |
 | `noPipeSeparatedValidationRules` | `true` | [Validation Rules](#validation-rules) |
+| `checkModuleDependencies` | `true` | [Module Boundaries](#module-boundaries) |
+| `checkModuleInternals` | `true` | [Module Boundaries](#module-boundaries) |
+| `noAppDependenciesInModules` | `true` | [Module Boundaries](#module-boundaries) |
+| `checkModuleTables` | `true` | [Module Boundaries](#module-boundaries) |
+| `modulePublicNamespaces` | `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions`, `Facades` | [Module Boundaries](#module-boundaries) |
+| `moduleAllowedAppClasses` | `[]` | [Module Boundaries](#module-boundaries) |
 
 PHPStan's own settings, such as its rule level, paths and baseline, keep working as usual. The extension changes one of them: it enables `reportIgnoresWithoutComments`, as described in [Fixing and Ignoring Diagnostics](#fixing-and-ignoring-diagnostics).
 
@@ -249,6 +256,8 @@ Calls forwarded to a manager's configured default driver use the return type of 
 Filesystem calls use your configured disk types. With the built-in drivers, S3 disks return a `ClientPooledFilesystem` and local disks return a `LocalFilesystemAdapter`. Calls through the `Storage` facade use the default disk's methods. An unknown disk name keeps the `Filesystem` contract type.
 
 Concurrency drivers use your `concurrency` configuration: `Concurrency::driver('sync')` returns a `SyncDriver`. Unknown names and custom drivers registered with `extend()` keep the `Driver` contract type.
+
+Socialite calls narrow to the driver's provider class: `Socialite::driver('github')` returns a `GithubProvider`, and custom drivers registered with `Socialite::extend()` use their callback's declared return type. Unknown names and untyped callbacks keep the `Provider` contract type.
 
 PHPStan reuses cached results for unchanged code. Changes to the environment, service providers or other boot files also invalidate results that depend on the application's registrations.
 
@@ -1747,6 +1756,37 @@ The check covers rules passed to validation helpers and methods, form requests, 
 When a pipe-separated string contains a `regex` or `not_regex` rule, PHPStan reports it without an automatic fix. Give the regex its own array element so the validator keeps any `|` inside the pattern.
 
 An explicit rule list treats each string as one rule, so PHPStan skips pipes inside its elements. Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
+
+<a name="module-boundaries"></a>
+### Module Boundaries
+
+Applications using [modules](/docs/{{version}}/modules) are checked by four boundary rules, all enabled by default. Analysis includes every installed module whether or not it is enabled in the environment where PHPStan runs — disabled modules still have their migrations, views, translations and configuration loaded for analysis without booting their providers, routes or commands.
+
+**Undeclared dependencies (`hypervel.module.undeclaredDependency`).** Code inside a module may reference classes from another module only when that module is listed directly in its `composer.json` `require` (or `require-dev` for files under the module's `tests/` directory). Transitive dependencies do not qualify. Fix by adding the module to `require` (or `require-dev`) and running `php artisan module:sync`, or by removing the coupling. Disable with `checkModuleDependencies`.
+
+**Internal access (`hypervel.module.internalAccess`).** Code outside a module — another module or the application — may reference only that module's public API. A class is public when it carries an `@api` PHPDoc tag or sits under one of the namespaces in `modulePublicNamespaces` relative to the module's root namespace (by default: `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions` and `Facades`). Marking a class `@internal` keeps it private even inside a public namespace. Test files are skipped. Fix by using an existing public class, marking the class `@api`, moving it into a public namespace, or introducing a contract or event. Disable with `checkModuleInternals`.
+
+**Application dependencies (`hypervel.module.appDependency`).** Code inside a module may not reference classes in the application namespace unless listed in `moduleAllowedAppClasses` (empty by default; the application skeleton lists `App\Models\User`). Test files are skipped. Fix by moving shared code into a module or depending on a contract, or add an intentional shared application class to `moduleAllowedAppClasses`. Disable with `noAppDependenciesInModules`.
+
+**Cross-module table access (`hypervel.module.tableAccess`).** Query-builder calls (`table`, `from` and `join` variants) outside a module may not name a table created by that module's migrations. Test files are skipped. Fix by querying through the owning module's public models, contracts or services instead. Disable with `checkModuleTables`.
+
+```neon
+parameters:
+    modulePublicNamespaces:
+        - Contracts
+        - Data
+        - Database\Seeders
+        - Enums
+        - Events
+        - Exceptions
+        - Facades
+    moduleAllowedAppClasses:
+        - App\Models\User
+```
+
+The class-name rules check static references only; runtime coupling through configuration keys, route names, view names or container string keys is not detected statically. The table rule checks literal table names (stripping `as` aliases) and skips raw SQL, dynamically built names, schema-qualified names, expressions, subqueries and tables that exist only in a schema dump. Use `php artisan test --module=<name> --without-unrelated-modules` to verify runtime isolation.
+
+Legitimate reasons to ignore a module diagnostic are rare — mainly temporary ignores during an incremental migration away from coupled legacy code, or an intentional read-only cross-module reporting query where going through the owning module's API is impractical. Always document the reason on the `@phpstan-ignore` comment.
 
 <a name="deprecations"></a>
 ### Deprecations

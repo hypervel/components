@@ -22,6 +22,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+use function serialize;
+
 #[RequiresDatabase('sqlite')]
 class BroadcastBatchingTest extends TestCase
 {

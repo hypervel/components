@@ -19,6 +19,9 @@ class BatchFactory
 
     /**
      * Create a new batch instance.
+     *
+     * @param null|array<int, string> $failedJobIds
+     * @param array<string, mixed> $options
      */
     public function make(
         BatchRepository $repository,

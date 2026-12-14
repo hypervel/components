@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Pipeline;
 
+use function explode;
+use function str_contains;
+
 /**
  * An immutable description of a class-string pipeline pipe.
  */

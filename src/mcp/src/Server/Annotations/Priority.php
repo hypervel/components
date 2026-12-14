@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Server\Annotations;
 use Attribute;
 use InvalidArgumentException;
 
+use function var_export;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 class Priority extends Annotation
 {

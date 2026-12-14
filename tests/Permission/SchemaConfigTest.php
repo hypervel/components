@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Permission;
 
 use Hypervel\Support\Facades\Schema;
 
+use function dirname;
+
 class SchemaConfigTest extends TestCase
 {
     public function testTeamsDisabledSchemaDoesNotCreateTeamColumns(): void

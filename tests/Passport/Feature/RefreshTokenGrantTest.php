@@ -22,7 +22,12 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function hash_hkdf;
+use function http_build_query;
 use function Hypervel\Testbench\artisan;
+use function json_decode;
+use function parse_str;
+use function parse_url;
 
 class RefreshTokenGrantTest extends PassportTestCase
 {

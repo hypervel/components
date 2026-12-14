@@ -11,6 +11,9 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_key_exists;
+use function is_string;
+
 class TenantScopedObserver
 {
     /**

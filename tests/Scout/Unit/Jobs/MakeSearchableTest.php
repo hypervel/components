@@ -18,6 +18,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use JsonException;
 
+use function hash;
+use function json_encode;
+
 class MakeSearchableTest extends ScoutTestCase
 {
     use VerifiesDoubles;

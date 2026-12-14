@@ -27,6 +27,15 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Throwable;
 
+use function base64_encode;
+use function http_build_query;
+use function json_decode;
+use function parse_url;
+use function random_bytes;
+use function rawurlencode;
+use function rtrim;
+use function str_starts_with;
+
 class MercureBroadcasterTest extends TestCase
 {
     use InteractsWithMercure;

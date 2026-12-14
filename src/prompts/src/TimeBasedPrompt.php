@@ -10,6 +10,20 @@ use DateTimeInterface;
 use Exception;
 use InvalidArgumentException;
 
+use function array_search;
+use function count;
+use function ctype_digit;
+use function in_array;
+use function max;
+use function min;
+use function preg_match_all;
+use function str_contains;
+use function str_pad;
+use function str_split;
+use function strcasecmp;
+use function strlen;
+use function substr;
+
 abstract class TimeBasedPrompt extends Prompt
 {
     /**

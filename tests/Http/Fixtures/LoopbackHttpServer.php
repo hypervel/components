@@ -10,6 +10,13 @@ use Swoole\Coroutine;
 use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Socket;
 
+use function count;
+use function explode;
+use function is_string;
+use function preg_match;
+use function str_contains;
+use function strlen;
+
 class LoopbackHttpServer
 {
     /**
@@ -24,8 +31,8 @@ class LoopbackHttpServer
     /**
      * Start a coroutine HTTP listener on an ephemeral loopback port.
      *
-     * Each accepted connection reads one request and receives the next scripted
-     * response; the listener closes after the last one or after two idle seconds.
+     * Each request receives the next scripted response. The listener closes
+     * after the last one or after two idle seconds.
      * A closure receives the client socket after the request is read. It runs in
      * the listener coroutine, so report results through channels rather than asserting there.
      *
@@ -46,7 +53,9 @@ class LoopbackHttpServer
 
         Coroutine::create(static function () use ($server, $requests, $responses): void {
             try {
-                foreach ($responses as $response) {
+                $index = 0;
+
+                while (isset($responses[$index])) {
                     $client = $server->accept(2);
 
                     if ($client === false) {
@@ -54,7 +63,15 @@ class LoopbackHttpServer
                     }
 
                     try {
-                        $requests->push(self::receiveRequest($client));
+                        $request = self::receiveRequest($client);
+
+                        // libcurl can connect and close without sending a request when a rewind fails.
+                        if ($request === '') {
+                            continue;
+                        }
+
+                        $requests->push($request);
+                        $response = $responses[$index++];
 
                         if ($response instanceof Closure) {
                             $response($client);
@@ -107,7 +124,7 @@ class LoopbackHttpServer
         }
 
         [$head, $body] = explode("\r\n\r\n", $request, 2);
-        preg_match('/^Content-Length:\s*(\d+)$/mi', $head, $matches);
+        preg_match('/^Content-Length:[ \t]*(\d+)[ \t]*\r?$/mi', $head, $matches);
         $length = isset($matches[1]) ? (int) $matches[1] : 0;
 
         while (strlen($body) < $length) {

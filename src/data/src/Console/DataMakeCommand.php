@@ -9,6 +9,10 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function dirname;
+use function file_exists;
+use function trim;
+
 #[AsCommand(name: 'make:data')]
 class DataMakeCommand extends GeneratorCommand
 {

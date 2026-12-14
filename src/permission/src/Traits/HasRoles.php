@@ -23,7 +23,22 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use UnitEnum;
 
+use function array_column;
+use function array_diff_key;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function explode;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function str_contains;
+use function str_replace;
+use function strlen;
+use function substr;
+use function trim;
 
 trait HasRoles
 {

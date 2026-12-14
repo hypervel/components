@@ -6,6 +6,12 @@ namespace Hypervel\Ai\Gateway\Cohere\Concerns;
 
 use Hypervel\Ai\Exceptions\AiException;
 
+use function array_is_list;
+use function array_keys;
+use function implode;
+use function is_array;
+use function sprintf;
+
 trait ParsesEmbeddings
 {
     /**

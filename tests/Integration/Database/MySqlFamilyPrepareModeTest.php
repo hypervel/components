@@ -16,6 +16,8 @@ use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function random_bytes;
+
 #[RequiresDatabase(['mysql', 'mariadb'])]
 #[RequiresPhpExtension('pdo_mysql')]
 class MySqlFamilyPrepareModeTest extends DatabaseTestCase

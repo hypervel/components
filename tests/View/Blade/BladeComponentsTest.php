@@ -14,6 +14,11 @@ use Hypervel\View\ComponentAttributeBag;
 use ReflectionClassConstant;
 use RuntimeException;
 
+use function ob_get_clean;
+use function ob_start;
+use function str_replace;
+use function trim;
+
 class BladeComponentsTest extends AbstractBladeTestCase
 {
     public function testComponentsAreCompiled(): void

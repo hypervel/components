@@ -14,6 +14,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
+use function is_link;
+use function symlink;
+
 class DeleteDirectoriesTest extends TestCase
 {
     use VerifiesDoubles;

@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Database\Sqlite;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use RuntimeException;
 
+use function hex2bin;
+
 class EscapeTest extends SqliteTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

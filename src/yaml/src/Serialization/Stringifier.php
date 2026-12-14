@@ -34,6 +34,36 @@ use Hypervel\Yaml\Schema\TimestampParser;
 use LogicException;
 use SplObjectStorage;
 
+use function array_key_last;
+use function array_keys;
+use function array_shift;
+use function array_unshift;
+use function count;
+use function end;
+use function explode;
+use function floor;
+use function implode;
+use function is_bool;
+use function is_float;
+use function is_infinite;
+use function is_int;
+use function is_nan;
+use function is_string;
+use function iterator_to_array;
+use function ltrim;
+use function mb_strlen;
+use function preg_replace;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function strcmp;
+use function strlen;
+use function strspn;
+use function substr;
+use function usort;
+
 class Stringifier
 {
     private readonly ?Aliases $aliases;

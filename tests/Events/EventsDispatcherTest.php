@@ -14,6 +14,7 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Events\NullDispatcher;
 use Hypervel\Foundation\Events\Dispatchable;
 use Hypervel\Tests\Events\Fixtures\CacheInvalidationEvent;
 use Hypervel\Tests\Events\Fixtures\ChildListenerEvent;
@@ -29,6 +30,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+
+use function class_exists;
+use function count;
+use function is_array;
+use function ksort;
 
 class EventsDispatcherTest extends TestCase
 {
@@ -743,6 +749,19 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse($d->hasListeners('ns.event'));
     }
 
+    public function testHasListenersAsksADispatcherClassWithItsOwnWildcardCheck(): void
+    {
+        $d = new class extends Dispatcher {
+            public function hasWildcardListeners(string $eventName): bool
+            {
+                return $eventName === 'ns.event';
+            }
+        };
+
+        $this->assertTrue($d->hasListeners('ns.event'));
+        $this->assertFalse($d->hasListeners('ns.other'));
+    }
+
     public function testHasListenersChecksEachEventNameIndependently(): void
     {
         $d = new Dispatcher;
@@ -1118,6 +1137,35 @@ class EventsDispatcherTest extends TestCase
         $d->dispatch('myEvent', 'somePayload');
 
         unset($_SERVER['__event.test']);
+    }
+
+    public function testIgnoresAnEventThatNothingCanReceive(): void
+    {
+        $events = new Dispatcher;
+        $events->listen('bar', function () {});
+        $events->observe('baz', function () {});
+        $events->listen('heard.*', function () {});
+        $events->observe('watched.*', function () {});
+        $events->listen(SomeEventInterface::class, function () {});
+
+        $this->assertTrue($events->ignores('foo'));
+        $this->assertTrue($events->ignores(TestEvent::class));
+        $this->assertFalse($events->ignores('bar'));
+        $this->assertFalse($events->ignores('baz'));
+        $this->assertFalse($events->ignores('heard.once'));
+        $this->assertFalse($events->ignores('watched.once'));
+        $this->assertFalse($events->ignores(AnotherEvent::class));
+        $this->assertTrue($events->defer(fn () => $events->ignores('foo'), ['bar']));
+        $this->assertFalse($events->defer(fn () => $events->ignores('foo')));
+        $this->assertFalse((new PreparationCountingDispatcher)->ignores('foo'));
+    }
+
+    public function testIgnoresNoEventWhileACatchAllListenerIsRegistered(): void
+    {
+        $events = new Dispatcher;
+        $events->listen('*', function () {});
+
+        $this->assertFalse($events->ignores('foo'));
     }
 
     public function testObserverDoesNotCountAsListener(): void
@@ -1634,6 +1682,29 @@ class EventsDispatcherTest extends TestCase
         $dispatcher->dispatch($second = new DeferTestEvent);
 
         $this->assertSame([$first, $second], $events);
+    }
+
+    public function testNullDispatcherForwardsGetListenersAndDefer(): void
+    {
+        $dispatcher = new Dispatcher;
+        $received = [];
+        $dispatcher->listen('foo', function () use (&$received): void {
+            $received[] = 'fired';
+        });
+
+        $nullDispatcher = new NullDispatcher($dispatcher);
+
+        $this->assertCount(1, $nullDispatcher->getListeners('foo'));
+
+        $result = $nullDispatcher->defer(function () use ($dispatcher, &$received): string {
+            $dispatcher->dispatch('foo');
+            $this->assertSame([], $received);
+
+            return 'done';
+        });
+
+        $this->assertSame('done', $result);
+        $this->assertSame(['fired'], $received);
     }
 
     private function arrayPropertyEntryCounts(Dispatcher $dispatcher): array

@@ -9,6 +9,11 @@ namespace Hypervel\Grpc\Health\V1\HealthCheckResponse;
 
 use UnexpectedValueException;
 
+use function constant;
+use function defined;
+use function sprintf;
+use function strtoupper;
+
 /**
  * Protobuf type <code>grpc.health.v1.HealthCheckResponse.ServingStatus</code>.
  */

@@ -28,6 +28,11 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use ReflectionMethod;
 
+use function array_column;
+use function json_decode;
+use function json_encode;
+use function microtime;
+
 class QueueProcessingTest extends IntegrationTestCase
 {
     public function testLegacyJobsCanBeProcessedWithoutErrors(): void

@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Sentry\Fixtures;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Http\Request;
 use Hypervel\Sentry\Integration;
-use Psr\Log\LogLevel;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -27,9 +26,6 @@ class TestCaseExceptionHandler implements ExceptionHandler
 
     /**
      * Report or log an exception.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
      *
      * @throws Throwable
      */
@@ -75,9 +71,15 @@ class TestCaseExceptionHandler implements ExceptionHandler
     }
 
     /**
+     * Create the complete logging context for an exception.
+     */
+    public function contextForException(Throwable $e): array
+    {
+        return $this->handler->contextForException($e);
+    }
+
+    /**
      * Create the context for an exception.
-     *
-     * @return array<array-key, mixed>
      */
     public function buildContextForException(Throwable $e): array
     {

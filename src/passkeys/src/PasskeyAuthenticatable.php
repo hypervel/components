@@ -8,7 +8,11 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 
+use function hash_hmac;
+use function method_exists;
+
 /**
+ * @phpstan-require-extends Model
  * @phpstan-require-implements PasskeyUser
  */
 trait PasskeyAuthenticatable
@@ -31,7 +35,7 @@ trait PasskeyAuthenticatable
     /**
      * Get the passkeys associated with the user.
      *
-     * @return MorphMany<Passkey, Model>
+     * @return MorphMany<Passkey, $this>
      */
     public function passkeys(): MorphMany
     {

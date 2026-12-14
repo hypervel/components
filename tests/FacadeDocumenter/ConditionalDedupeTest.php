@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
+use function array_unique;
+use function count;
+use function explode;
+use function preg_match;
+
 class ConditionalDedupeTest extends FacadeDocumenterTestCase
 {
     public function testDuplicateNullAcrossBranchesIsDeduped(): void

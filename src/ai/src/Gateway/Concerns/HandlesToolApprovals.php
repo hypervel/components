@@ -13,6 +13,12 @@ use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Support\Collection;
 
+use function array_pop;
+use function assert;
+use function count;
+use function end;
+use function in_array;
+
 trait HandlesToolApprovals
 {
     /**

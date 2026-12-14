@@ -19,6 +19,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\HttpFoundation\Response;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class UseGuardMiddlewareTest extends TestCase
 {

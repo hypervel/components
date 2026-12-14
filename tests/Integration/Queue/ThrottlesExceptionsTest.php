@@ -31,6 +31,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function serialize;
+
 class ThrottlesExceptionsTest extends TestCase
 {
     use VerifiesDoubles;
@@ -615,7 +617,7 @@ class ThrottlesExceptionsTest extends TestCase
         };
 
         $this->assertSame(
-            'hypervel:queue:throttles-exceptions:' . get_class($job),
+            'hypervel:queue:throttles-exceptions:' . $job::class,
             (new ExposesThrottlesExceptions)->getKeyForTest($job),
         );
     }

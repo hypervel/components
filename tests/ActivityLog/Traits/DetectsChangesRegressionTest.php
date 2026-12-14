@@ -36,6 +36,17 @@ use Hypervel\Tests\ActivityLog\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function json_decode;
+use function json_encode;
+use function spl_object_id;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+
 class DetectsChangesRegressionTest extends TestCase
 {
     public function testCreateAndUpdateUseEventSnapshotsWithoutSelectingTheSubject(): void

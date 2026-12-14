@@ -15,6 +15,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function basename;
 use function Hypervel\Coroutine\parallel;
 
 class DatabaseMigrationCreatorTest extends TestCase

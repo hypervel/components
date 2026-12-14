@@ -17,6 +17,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function array_keys;
+
 class DatabaseConnectionIsReachableTest extends TestCase
 {
     use VerifiesDoubles;

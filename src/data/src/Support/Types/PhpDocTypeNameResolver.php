@@ -8,6 +8,18 @@ use PhpToken;
 use ReflectionClass;
 use RuntimeException;
 
+use function array_find_key;
+use function array_pad;
+use function array_slice;
+use function count;
+use function explode;
+use function in_array;
+use function ltrim;
+use function ord;
+use function rtrim;
+use function str_starts_with;
+use function strtolower;
+
 class PhpDocTypeNameResolver
 {
     /** @var array<string, array{imports: array<string, array<string, class-string>>, namespaces: array<int, string>}> */

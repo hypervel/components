@@ -25,6 +25,14 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 
+use function array_fill;
+use function array_key_exists;
+use function count;
+use function in_array;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
+
 /**
  * Resolve declared builders while preserving Eloquent and relation forwarding.
  */

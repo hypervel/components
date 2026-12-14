@@ -13,6 +13,12 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function json_encode;
+use function str_starts_with;
+
 trait MapsMessages
 {
     /**

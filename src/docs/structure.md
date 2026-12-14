@@ -6,6 +6,7 @@
     - [The `bootstrap` Directory](#the-bootstrap-directory)
     - [The `config` Directory](#the-config-directory)
     - [The `database` Directory](#the-database-directory)
+    - [The `modules` Directory](#the-modules-directory)
     - [The `public` Directory](#the-public-directory)
     - [The `resources` Directory](#the-resources-directory)
     - [The `routes` Directory](#the-routes-directory)
@@ -54,6 +55,11 @@ The `config` directory, as the name implies, contains all of your application's 
 ### The Database Directory
 
 The `database` directory contains your database migrations, model factories, and seeds. Hypervel's default skeleton keeps the framework table migrations in separate files, such as users, sessions, cache, jobs, and failed jobs. If you wish, you may also use this directory to hold an SQLite database.
+
+<a name="the-modules-directory"></a>
+### The Modules Directory
+
+The `modules` directory contains your application's local [modules](/docs/{{version}}/modules). Each module is a self-contained Composer package whose routes, configuration, views, translations, migrations, commands, and event listeners are wired automatically by Hypervel. You may create a new module using the `make:module` Artisan command.
 
 <a name="the-public-directory"></a>
 ### The Public Directory

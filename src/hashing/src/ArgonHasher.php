@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Hashing;
 
 use Error;
-use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
 
-class ArgonHasher extends AbstractHasher implements HasherContract
+use function defined;
+use function is_int;
+use function password_hash;
+use function password_needs_rehash;
+
+class ArgonHasher extends AbstractHasher
 {
     /**
      * The default memory cost factor.
@@ -34,6 +38,8 @@ class ArgonHasher extends AbstractHasher implements HasherContract
 
     /**
      * Create a new hasher instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [])
     {
@@ -199,6 +205,8 @@ class ArgonHasher extends AbstractHasher implements HasherContract
 
     /**
      * Extract the memory cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function memory(array $options): int
     {
@@ -207,6 +215,8 @@ class ArgonHasher extends AbstractHasher implements HasherContract
 
     /**
      * Extract the time cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function time(array $options): int
     {
@@ -215,6 +225,8 @@ class ArgonHasher extends AbstractHasher implements HasherContract
 
     /**
      * Extract the thread's value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function threads(array $options): int
     {

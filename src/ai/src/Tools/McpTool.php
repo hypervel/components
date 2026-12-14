@@ -17,6 +17,9 @@ use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Mcp\Client\Primitives\Tool as ClientTool;
 use Throwable;
 
+use function is_array;
+use function is_callable;
+
 class McpTool implements Approvable, Tool
 {
     use InteractsWithApprovals;

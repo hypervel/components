@@ -11,7 +11,14 @@ use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function array_column;
+use function array_map;
+use function dirname;
+use function file_exists;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function in_array;
+use function json_decode;
 
 /**
  * Enforce root-checkable Composer structures without constraining package-specific metadata.

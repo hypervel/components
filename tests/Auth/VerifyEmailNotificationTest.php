@@ -11,6 +11,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use Override;
 
+use function parse_str;
+use function parse_url;
+
 class VerifyEmailNotificationTest extends TestCase
 {
     #[Override]

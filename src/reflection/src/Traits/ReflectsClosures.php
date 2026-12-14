@@ -15,6 +15,8 @@ use ReflectionParameter;
 use ReflectionUnionType;
 use RuntimeException;
 
+use function array_values;
+
 trait ReflectsClosures
 {
     /**

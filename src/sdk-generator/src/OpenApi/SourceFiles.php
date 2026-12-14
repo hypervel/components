@@ -6,6 +6,15 @@ namespace Hypervel\SdkGenerator\OpenApi;
 
 use InvalidArgumentException;
 
+use function array_pop;
+use function explode;
+use function implode;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function realpath;
+use function str_starts_with;
+
 readonly class SourceFiles
 {
     public string $root;

@@ -33,6 +33,16 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_encode;
+use function end;
+use function explode;
+use function json_decode;
+use function json_encode;
+use function ob_end_clean;
+use function ob_start;
+use function str_replace;
+use function trim;
+
 class AgentUserInteractionMessageTest extends TestCase
 {
     public function testAUserMessageBecomesAUserMessage(): void

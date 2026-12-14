@@ -52,8 +52,6 @@ class SshManager extends Manager implements Factory
 
     /**
      * Create a pending multi-host SSH pool.
-     *
-     * @param iterable<int|string, SshTarget|string> $targets
      */
     public function pool(iterable $targets): PendingPool
     {

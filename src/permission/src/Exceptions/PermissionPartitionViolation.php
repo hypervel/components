@@ -8,6 +8,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Support\PermissionPartition;
 use LogicException;
 
+use function get_debug_type;
+use function is_int;
+use function is_string;
+
 class PermissionPartitionViolation extends LogicException
 {
     /**

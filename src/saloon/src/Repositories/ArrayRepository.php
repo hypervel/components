@@ -6,6 +6,8 @@ namespace Hypervel\Saloon\Repositories;
 
 use Hypervel\Support\Traits\Conditionable;
 
+use function array_merge;
+
 class ArrayRepository
 {
     use Conditionable;

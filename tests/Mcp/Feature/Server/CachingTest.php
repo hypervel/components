@@ -14,10 +14,13 @@ use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
 use function Hypervel\Tests\Mcp\Fixtures\callToolMessage;
 use function Hypervel\Tests\Mcp\Fixtures\listToolsMessage;
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
 use function Hypervel\Tests\Mcp\Fixtures\readResourceMessage;
+use function json_decode;
+use function json_encode;
 
 /**
  * Dispatch a message and decode its first response.

@@ -53,7 +53,19 @@ use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_values;
 use function Hypervel\Support\defer;
+use function in_array;
+use function method_exists;
+use function random_int;
+use function range;
+use function serialize;
+use function sys_get_temp_dir;
+use function unserialize;
 
 class CacheRepositoryTest extends TestCase
 {
@@ -1975,6 +1987,65 @@ class CacheRepositoryTest extends TestCase
         $result = $repository->remember('foo', 10, fn () => 'bar');
 
         $this->assertSame('bar', $result);
+    }
+
+    public function testTaggedRepositoryForwardsLockNamesUnchanged(): void
+    {
+        $repository = new Repository(new ArrayStore);
+        $tagged = $repository->tags(['users']);
+
+        $lock = $tagged->lock('job-lock', 10);
+
+        $this->assertTrue($lock->get());
+        $this->assertTrue($repository->lock('job-lock', 10)->isLocked());
+        $this->assertTrue($tagged->restoreLock('job-lock', $lock->owner())->release());
+        $this->assertFalse($repository->lock('job-lock', 10)->isLocked());
+    }
+
+    public function testLockMethodsThrowBadMethodCallExceptionWhenStoreDoesNotImplementLockProvider(): void
+    {
+        $repository = new Repository(Double::for(Store::class)->strict());
+
+        $this->assertFalse($repository->supportsLocks());
+
+        foreach ([
+            fn () => $repository->lock('foo', 10),
+            fn () => $repository->restoreLock('foo', 'owner'),
+            fn () => $repository->withoutOverlapping('foo', fn (): string => 'bar'),
+            fn () => $repository->funnel('foo'),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Expected BadMethodCallException.');
+            } catch (BadMethodCallException $exception) {
+                $this->assertSame('This cache store does not support locks.', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testLockMethodsPreserveCompositeStoreExceptions(): void
+    {
+        $stackRepository = new Repository(new StackStore([Double::for(Store::class)->strict()]));
+
+        $this->assertFalse($stackRepository->supportsLocks());
+
+        foreach ([
+            fn () => $stackRepository->lock('foo', 10),
+            fn () => $stackRepository->restoreLock('foo', 'owner'),
+            fn () => $stackRepository->withoutOverlapping('foo', fn (): string => 'bar'),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Expected NotSupportedException.');
+            } catch (NotSupportedException $exception) {
+                $this->assertStringContainsString('does not support locks', $exception->getMessage());
+            }
+        }
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('This cache store does not support locks.');
+
+        $stackRepository->funnel('foo');
     }
 
     /**

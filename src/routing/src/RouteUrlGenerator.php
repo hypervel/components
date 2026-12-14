@@ -10,7 +10,31 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Stringable;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_search;
+use function array_shift;
+use function array_walk_recursive;
+use function count;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function parse_url;
+use function preg_match_all;
+use function preg_quote;
+use function preg_replace;
+use function preg_replace_callback;
+use function rawurlencode;
+use function str_ends_with;
+use function strtr;
+use function trim;
 
 class RouteUrlGenerator
 {
@@ -30,20 +54,19 @@ class RouteUrlGenerator
     ];
 
     /**
-     * The URL generator instance.
-     */
-    protected UrlGenerator $url;
-
-    /**
      * The global named parameter defaults.
      *
      * Request-scoped defaults are stored on UrlGenerator; read effective
      * defaults through UrlGenerator::getDefaultParameters().
+     *
+     * @var array<string, mixed>
      */
     public array $defaultParameters = [];
 
     /**
      * Characters that should not be URL-encoded.
+     *
+     * @var array<string, string>
      */
     public array $dontEncode = [
         '%2F' => '/',
@@ -65,9 +88,9 @@ class RouteUrlGenerator
     /**
      * Create a new route URL generator.
      */
-    public function __construct(UrlGenerator $url)
-    {
-        $this->url = $url;
+    public function __construct(
+        protected UrlGenerator $url,
+    ) {
     }
 
     /**
@@ -115,6 +138,8 @@ class RouteUrlGenerator
 
     /**
      * Get the formatted domain for a given route.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function getRouteDomain(Route $route, array &$parameters): ?string
     {
@@ -123,6 +148,8 @@ class RouteUrlGenerator
 
     /**
      * Format the domain and port for the route and request.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function formatDomain(Route $route, array &$parameters): string
     {
@@ -162,6 +189,9 @@ class RouteUrlGenerator
 
     /**
      * Format the array of route parameters.
+     *
+     * @param array<string, mixed> $defaultParameters
+     * @return array<array-key, mixed>
      */
     protected function formatParameters(Route $route, mixed $parameters, array $defaultParameters): array
     {
@@ -292,6 +322,9 @@ class RouteUrlGenerator
 
     /**
      * Replace the parameters on the root path.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<string, mixed> $defaultParameters
      */
     protected function replaceRootParameters(
         Route $route,
@@ -313,6 +346,9 @@ class RouteUrlGenerator
 
     /**
      * Replace all of the wildcard parameters for a route path.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<string, mixed> $rootDefaultParameters
      */
     protected function replaceRouteParameters(
         string $path,
@@ -335,6 +371,9 @@ class RouteUrlGenerator
 
     /**
      * Replace all of the named parameters in the path.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<string, mixed> $rootDefaultParameters
      */
     protected function replaceNamedParameters(
         string $path,
@@ -376,6 +415,8 @@ class RouteUrlGenerator
 
     /**
      * Add a query string to the URI.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function addQueryString(string $uri, array $parameters): string
     {
@@ -393,6 +434,8 @@ class RouteUrlGenerator
 
     /**
      * Get the query string for a given route.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function getRouteQueryString(array $parameters): string
     {
@@ -429,6 +472,9 @@ class RouteUrlGenerator
 
     /**
      * Get the string parameters from a given list.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @return array<string, mixed>
      */
     protected function getStringParameters(array $parameters): array
     {
@@ -437,6 +483,9 @@ class RouteUrlGenerator
 
     /**
      * Get the numeric parameters from a given list.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @return array<array-key, mixed>
      */
     protected function getNumericParameters(array $parameters): array
     {
@@ -445,6 +494,8 @@ class RouteUrlGenerator
 
     /**
      * Set the default named parameters used by the URL generator.
+     *
+     * @param array<string, mixed> $defaults
      */
     public function defaults(array $defaults): void
     {

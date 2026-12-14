@@ -16,6 +16,8 @@ use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Testbench\TestCase;
 use TypeError;
 
+use function array_slice;
+
 class EnsureFrontendRequestsAreStatefulTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

@@ -16,6 +16,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function implode;
+use function time;
+
 class StreamCancellationTest extends TestCase
 {
     #[DataProvider('cancellationProtocols')]

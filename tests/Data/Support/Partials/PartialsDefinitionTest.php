@@ -11,6 +11,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_map;
+use function serialize;
+use function unserialize;
+
 class PartialsDefinitionTest extends TestCase
 {
     /**

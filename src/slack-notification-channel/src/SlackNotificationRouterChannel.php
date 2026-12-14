@@ -12,6 +12,8 @@ use Hypervel\Support\Str;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
 
+use function is_string;
+
 class SlackNotificationRouterChannel
 {
     /**

@@ -17,6 +17,9 @@ use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function file_put_contents;
+
 class StartSsrTest extends TestCase
 {
     use VerifiesDoubles;

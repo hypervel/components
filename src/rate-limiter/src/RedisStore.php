@@ -11,6 +11,15 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\CarbonImmutable;
 use UnexpectedValueException;
 
+use function array_column;
+use function array_is_list;
+use function array_map;
+use function count;
+use function intdiv;
+use function is_array;
+use function is_int;
+use function sprintf;
+
 class RedisStore implements Store
 {
     // @TODO Benchmark INCREX against this script once Redis and Valkey support
@@ -468,9 +477,6 @@ LUA;
      *
      * Cluster preflight denials charge nothing. A denial during consumption
      * can leave earlier charges, including when a group repeats a key.
-     *
-     * @param list<array{key: string, policy: AdmissionPolicy}> $policies
-     * @return list<LimitResult>
      */
     public function consumeMany(array $policies): array
     {
@@ -554,8 +560,6 @@ LUA;
 
     /**
      * Inspect a policy without mutating its state.
-     *
-     * @return ($policy is Backoff ? BackoffResult : ($policy is Cooldown ? CooldownResult : LimitResult))
      */
     public function inspect(
         string $key,
@@ -688,6 +692,8 @@ LUA;
 
     /**
      * Execute a rate limiter script through Redis's SHA cache.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function execute(string $script, string $key, array $arguments): mixed
     {

@@ -22,7 +22,11 @@ use JsonException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_slice;
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\registerTextOnlyClassifier;
+use function json_decode;
+use function str_contains;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

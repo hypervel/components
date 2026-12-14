@@ -8,6 +8,12 @@ use Hypervel\Broadcasting\Mercure\CachingTokenProvider;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Mercure\Jwt\TokenProviderInterface;
 
+use function base64_encode;
+use function json_encode;
+use function rtrim;
+use function strtr;
+use function time;
+
 class CachingTokenProviderTest extends TestCase
 {
     public function testItMintsOnceWhileTheTokenIsFresh(): void

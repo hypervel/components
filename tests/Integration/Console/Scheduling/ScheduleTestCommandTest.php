@@ -12,6 +12,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
 
+use function sprintf;
+
 class ScheduleTestCommandTest extends TestCase
 {
     public Schedule $schedule;

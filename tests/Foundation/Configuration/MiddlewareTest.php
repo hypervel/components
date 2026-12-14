@@ -28,6 +28,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionClass;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
+use function array_search;
+use function str_repeat;
+
 class MiddlewareTest extends TestCase
 {
     use VerifiesDoubles;

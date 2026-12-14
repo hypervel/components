@@ -21,6 +21,10 @@ use Hypervel\Routing\Attributes\Controllers\Middleware;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 
+use function array_keys;
+use function array_map;
+use function is_string;
+
 #[Middleware(SetAuthorizationResponseHeaders::class)]
 class DeviceAuthorizationController
 {

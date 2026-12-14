@@ -15,6 +15,12 @@ use Pusher\ApiErrorException;
 use Pusher\Pusher;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function is_string;
+use function json_decode;
+use function method_exists;
+use function sprintf;
+use function str_starts_with;
+
 class PusherBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;
@@ -34,6 +40,8 @@ class PusherBroadcaster extends Broadcaster
      *
      * See: https://pusher.com/docs/channels/library_auth_reference/auth-signatures/#user-authentication
      * See: https://pusher.com/docs/channels/server_api/authenticating-users/#response
+     *
+     * @return null|array<string, mixed>
      */
     public function resolveAuthenticatedUser(Request $request): ?array
     {

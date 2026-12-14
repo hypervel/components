@@ -7,6 +7,11 @@ namespace Hypervel\Grpc\Protocol;
 use Closure;
 use InvalidArgumentException;
 
+use function ceil;
+use function hrtime;
+use function is_finite;
+use function max;
+
 /**
  * @internal
  */

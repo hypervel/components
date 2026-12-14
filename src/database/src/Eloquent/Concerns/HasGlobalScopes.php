@@ -17,6 +17,14 @@ use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
 
+use function class_exists;
+use function get_parent_class;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function spl_object_id;
+
 trait HasGlobalScopes
 {
     /**
@@ -29,6 +37,8 @@ trait HasGlobalScopes
 
     /**
      * Resolve the global scope class names from the attributes.
+     *
+     * @return array<int, class-string<Scope<static>>>
      */
     public static function resolveGlobalScopeAttributes(): array
     {
@@ -59,8 +69,8 @@ trait HasGlobalScopes
      * The scope persists in a static property for the worker lifetime and
      * applies to every query for this model class across all coroutines.
      *
-     * @param (Closure(Builder<static>): mixed)|Scope|string $scope
-     * @param null|(Closure(Builder<static>): mixed)|Scope $implementation
+     * @param (Closure(Builder<static>): mixed)|Scope<static>|string $scope
+     * @param null|(Closure(Builder<static>): mixed)|Scope<static> $implementation
      *
      * @throws InvalidArgumentException
      */
@@ -74,7 +84,7 @@ trait HasGlobalScopes
             return static::$globalScopes[static::class][spl_object_id($scope)] = $scope;
         }
         if ($scope instanceof Scope) {
-            return static::$globalScopes[static::class][get_class($scope)] = $scope;
+            return static::$globalScopes[static::class][$scope::class] = $scope;
         }
         if (class_exists($scope) && is_subclass_of($scope, Scope::class)) {
             return static::$globalScopes[static::class][$scope] = new $scope;
@@ -88,6 +98,8 @@ trait HasGlobalScopes
      *
      * Delegates to addGlobalScope() per entry; each scope persists in a
      * static property for the worker lifetime.
+     *
+     * @param array<array-key, class-string<Scope<static>>|(Closure(Builder<static>): mixed)|Scope<static>> $scopes
      */
     #[BootOnly]
     public static function addGlobalScopes(array $scopes): void
@@ -103,6 +115,8 @@ trait HasGlobalScopes
 
     /**
      * Determine if a model has a global scope.
+     *
+     * @param Scope<*>|int|string $scope
      */
     public static function hasGlobalScope(Scope|int|string $scope): bool
     {
@@ -112,12 +126,13 @@ trait HasGlobalScopes
     /**
      * Get a global scope registered with the model.
      *
-     * @return null|(Closure(Builder<static>): mixed)|Scope
+     * @param Scope<*>|int|string $scope
+     * @return null|(Closure(Builder<static>): mixed)|Scope<static>
      */
     public static function getGlobalScope(Scope|int|string $scope): Scope|Closure|null
     {
         if (is_object($scope)) {
-            $scope = get_class($scope);
+            $scope = $scope::class;
         }
 
         return Arr::get(static::$globalScopes, static::class . '.' . $scope);
@@ -125,6 +140,8 @@ trait HasGlobalScopes
 
     /**
      * Get all of the global scopes that are currently registered.
+     *
+     * @return array<class-string<Model>, array<int|string, Closure|Scope<*>>>
      */
     public static function getAllGlobalScopes(): array
     {
@@ -137,6 +154,8 @@ trait HasGlobalScopes
      * Replaces the worker-wide global scopes registry shared by every
      * coroutine; per-request use changes scope behavior for every
      * concurrent model query.
+     *
+     * @param array<class-string<Model>, array<int|string, Closure|Scope<*>>> $scopes
      */
     #[BootOrTestsOnly]
     public static function setAllGlobalScopes(array $scopes): void
@@ -146,6 +165,8 @@ trait HasGlobalScopes
 
     /**
      * Get the global scopes for this class instance.
+     *
+     * @return array<int|string, Closure|Scope<static>>
      */
     public function getGlobalScopes(): array
     {

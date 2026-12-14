@@ -9,6 +9,22 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Ssh\Exceptions\SftpException;
 use SensitiveParameter;
 
+use function clearstatcache;
+use function closedir;
+use function feof;
+use function file_exists;
+use function fwrite;
+use function is_array;
+use function is_resource;
+use function is_string;
+use function opendir;
+use function readdir;
+use function rtrim;
+use function sort;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class Sftp
 {
     protected ?string $homeDirectory = null;

@@ -27,7 +27,11 @@ use Hypervel\Tests\Ai\Fixtures\Mcp\FakeStructuredMcpServerTool;
 use RuntimeException;
 use stdClass;
 
+use function array_flip;
+use function array_intersect_key;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function usleep;
 
 class McpServerToolTest extends TestCase
 {

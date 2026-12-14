@@ -16,6 +16,8 @@ use ReflectionProperty;
 use Throwable;
 use WeakMap;
 
+use function serialize;
+
 class RouteSignatureParametersTest extends RoutingTestCase
 {
     public function testItCanExtractTheRouteActionSignatureParameters(): void

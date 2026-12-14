@@ -9,7 +9,6 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorContract;
 use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pagination\LengthAwarePaginator;
@@ -26,6 +25,14 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
+
+use function call_user_func;
+use function count;
+use function func_num_args;
+use function max;
+use function min;
+use function strtolower;
+use function trim;
 
 /**
  * Fluent search query builder for searchable models.
@@ -708,10 +715,7 @@ class Builder
      */
     public function modelConnectionType(): string
     {
-        /** @var Connection $connection */
-        $connection = $this->model->getConnection();
-
-        return $connection->getDriverName();
+        return $this->model->getConnection()->getDriverName();
     }
 
     /**

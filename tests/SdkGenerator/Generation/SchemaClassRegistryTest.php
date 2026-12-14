@@ -28,6 +28,15 @@ use Hypervel\SdkGenerator\SdkDefinition;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_reverse;
+use function array_values;
+use function count;
+use function in_array;
+
 class SchemaClassRegistryTest extends TestCase
 {
     public function testInlineComponentNamesDoNotDependOnTheirFirstOperation(): void

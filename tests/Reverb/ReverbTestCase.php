@@ -29,6 +29,17 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Swoole\Server;
 use Throwable;
 
+use function array_replace;
+use function explode;
+use function hash_hmac;
+use function implode;
+use function json_encode;
+use function md5;
+use function range;
+use function sort;
+use function strlen;
+use function time;
+
 #[WithEnv('REVERB_SWOOLE_SHARED_STATE_ROWS', '64')]
 #[WithEnv('REVERB_SWOOLE_SHARED_STATE_LOCK_ROWS', '64')]
 class ReverbTestCase extends TestCase

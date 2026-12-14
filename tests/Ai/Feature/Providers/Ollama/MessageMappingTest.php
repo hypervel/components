@@ -17,7 +17,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function base64_encode;
 use function Hypervel\Ai\agent;
+use function is_array;
+use function json_decode;
 
 class MessageMappingTest extends TestCase
 {

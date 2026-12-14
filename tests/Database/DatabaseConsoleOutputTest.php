@@ -14,6 +14,8 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function json_encode;
+
 class DatabaseConsoleOutputTest extends TestCase
 {
     public function testTableCommandRendersValidJson(): void

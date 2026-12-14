@@ -15,7 +15,6 @@ use Hypervel\Bus\UniqueLock;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
@@ -30,6 +29,16 @@ use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Events\JobDebounced;
 use RuntimeException;
 use Throwable;
+
+use function array_map;
+use function array_merge;
+use function is_a;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function str_starts_with;
+use function unserialize;
 
 class CallQueuedHandler
 {
@@ -54,6 +63,8 @@ class CallQueuedHandler
 
     /**
      * Handle the queued job.
+     *
+     * @param array<string, mixed> $data
      */
     public function call(Job $job, array $data): void
     {
@@ -78,7 +89,23 @@ class CallQueuedHandler
         try {
             $this->dispatchThroughMiddleware($job, $command);
         } finally {
-            $this->runningCommand = null;
+            // Keep the command available for timeout notification before publishing success.
+            // If another job timed out, this job may wait for its own notification until process exit.
+            try {
+                $interruption = CoroutineContext::get(Worker::TIMEOUT_INTERRUPTION_CONTEXT_KEY);
+                $interrupted = $interruption !== null && $interruption['job'] === $job;
+                if ($interrupted) {
+                    $interruption['notification']?->wait();
+                }
+            } finally {
+                // Worker teardown can cancel the wait.
+                $this->runningCommand = null;
+            }
+        }
+
+        // Leave the attempt to the worker's timeout policy if the command caught cancellation and returned.
+        if ($interrupted && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
+            return;
         }
 
         if (! $job->isReleased() && ! $this->commandShouldBeUniqueUntilProcessing($command)) {
@@ -98,6 +125,7 @@ class CallQueuedHandler
     /**
      * Get the command from the given payload.
      *
+     * @param array<string, mixed> $data
      * @throws RuntimeException
      */
     protected function getCommand(array $data): mixed
@@ -343,7 +371,7 @@ class CallQueuedHandler
     /**
      * Release the unique lock of a job whose command cannot be restored because its models are missing.
      *
-     * @param array $payload the job's payload, or a partial payload containing only its data when the job is unavailable
+     * @param array<string, mixed> $payload the job's payload, or a partial payload containing only its data when the job is unavailable
      * @param bool $beforeProcessing whether this attempt failed before its command began processing
      */
     protected function ensureUniqueJobLockIsReleasedForMissingModel(?Job $job, array $payload, bool $beforeProcessing): void
@@ -392,7 +420,7 @@ class CallQueuedHandler
     /**
      * Determine if an ownerless unique lock still belongs to a job whose models are missing.
      *
-     * @param array $payload the job's payload, or a partial payload containing only its data when the job is unavailable
+     * @param array<string, mixed> $payload the job's payload, or a partial payload containing only its data when the job is unavailable
      * @param bool $beforeProcessing whether this attempt failed before its command began processing
      */
     protected function ownerlessUniqueLockMayBeReleasedForMissingModel(?Job $job, array $payload, bool $beforeProcessing): bool
@@ -441,11 +469,10 @@ class CallQueuedHandler
         if ($store && $key) {
             $cache = $this->container->make(CacheFactory::class)->store($store);
 
-            if (is_string($owner) && $owner !== '' && $cache->getStore() instanceof LockProvider) {
-                // @phpstan-ignore method.notFound (restoreLock() is on LockProvider, which concrete stores implement)
+            if (is_string($owner) && $owner !== '' && $cache->supportsLocks()) {
                 $cache->restoreLock($key, $owner)->release();
             } elseif ($owner === null || $owner === '') {
-                $cache->lock($key) // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
+                $cache->lock($key)
                     ->forceRelease();
             }
         }
@@ -483,6 +510,8 @@ class CallQueuedHandler
      * Call the failed method on the job instance.
      *
      * The exception that caused the failure will be passed.
+     *
+     * @param array<string, mixed> $data
      */
     public function failed(array $data, ?Throwable $e, string $uuid, ?Job $job = null): void
     {
@@ -544,6 +573,8 @@ class CallQueuedHandler
 
     /**
      * Record a potentially batched job as failed when its models are missing.
+     *
+     * @param array<string, mixed> $data
      */
     protected function ensureFailedBatchJobIsRecordedForMissingModel(string $uuid, array $data, ?Throwable $e): void
     {

@@ -8,6 +8,8 @@ use Hypervel\Inertia\InertiaState;
 use Hypervel\Inertia\Ssr\Response;
 use Hypervel\View\Component;
 
+use function json_encode;
+
 class App extends Component
 {
     public ?Response $response;

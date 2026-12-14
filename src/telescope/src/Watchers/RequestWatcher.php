@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\View\View;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response as HypervelResponse;
@@ -22,9 +23,29 @@ use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
-use Hypervel\View\View;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+
+use function array_map;
+use function array_replace_recursive;
+use function array_values;
+use function array_walk_recursive;
+use function count;
+use function floor;
+use function get_class;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_last_error;
+use function memory_get_peak_usage;
+use function method_exists;
+use function round;
+use function str_replace;
+use function strlen;
+use function strtolower;
 
 class RequestWatcher extends Watcher
 {

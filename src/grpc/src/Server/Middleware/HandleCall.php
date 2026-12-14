@@ -31,6 +31,21 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function ceil;
+use function count;
+use function explode;
+use function implode;
+use function is_a;
+use function is_array;
+use function is_string;
+use function ltrim;
+use function preg_match;
+use function str_contains;
+use function strcmp;
+use function strlen;
+use function strtolower;
+use function trim;
+
 /**
  * Decode and scope one supported inbound gRPC call.
  *

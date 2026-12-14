@@ -20,6 +20,11 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function array_map;
+use function json_encode;
+use function range;
+use function str_repeat;
+
 /**
  * Exercises IncomingEntryBuilder::build() across the full request/response matrix by
  * feeding it hand-built Request/Response pairs, and proves the recorder never lets a

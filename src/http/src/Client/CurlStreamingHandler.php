@@ -28,6 +28,21 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Runtime;
 use Throwable;
 
+use function array_key_exists;
+use function array_shift;
+use function array_splice;
+use function count;
+use function curl_pause;
+use function function_exists;
+use function hash;
+use function hrtime;
+use function is_callable;
+use function is_finite;
+use function is_numeric;
+use function strlen;
+use function swoole_clear_error;
+use function swoole_last_error;
+
 /**
  * Deliver streaming responses without sharing an active cURL multi handle.
  *
@@ -44,6 +59,8 @@ class CurlStreamingHandler
 
     /**
      * Create a streaming handler with optional named-connection retention.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [], protected int $maxIdleConnections = 0)
     {
@@ -57,6 +74,8 @@ class CurlStreamingHandler
 
     /**
      * Add coroutine streaming while retaining the caller's fallback handler.
+     *
+     * @param array<string, mixed> $options
      */
     public static function wrap(callable $fallback, array $options = [], int $maxIdleConnections = 0): Closure
     {
@@ -75,6 +94,8 @@ class CurlStreamingHandler
 
     /**
      * Determine whether the current execution can use native streaming.
+     *
+     * @param array<string, mixed> $options
      */
     public static function supports(array $options): bool
     {
@@ -88,6 +109,7 @@ class CurlStreamingHandler
     /**
      * Start a transfer and return its response without draining its body.
      *
+     * @param array<string, mixed> $options
      * @return PromiseInterface<ResponseInterface>
      */
     public function __invoke(RequestInterface $request, array $options): PromiseInterface

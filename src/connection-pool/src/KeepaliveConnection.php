@@ -20,6 +20,10 @@ use Psr\Log\LoggerInterface;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function error_log;
+use function hrtime;
+use function sprintf;
+
 /**
  * Abstract connection that maintains a keepalive heartbeat.
  *
@@ -34,6 +38,9 @@ abstract class KeepaliveConnection implements ConnectionContract
 {
     protected Timer $timer;
 
+    /**
+     * @var Channel<mixed>
+     */
     protected Channel $channel;
 
     protected float $lastUseTime = 0.0;

@@ -7,6 +7,9 @@ namespace Hypervel\Testbench\Foundation\Console;
 use Hypervel\Foundation\Console\VendorPublishCommand as Command;
 
 use function Hypervel\Testbench\transform_realpath_to_relative;
+use function is_link;
+use function realpath;
+use function sprintf;
 
 class VendorPublishCommand extends Command
 {

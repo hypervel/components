@@ -26,6 +26,8 @@ use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function is_float;
+
 class ScheduleRunCommandTest extends TestCase
 {
     /**

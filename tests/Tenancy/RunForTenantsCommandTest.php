@@ -22,6 +22,8 @@ use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function ucfirst;
+
 class RunForTenantsCommandTest extends TestCase
 {
     use VerifiesDoubles;

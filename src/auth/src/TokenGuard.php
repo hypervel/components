@@ -14,6 +14,10 @@ use Hypervel\Support\Traits\Macroable;
 use SensitiveParameter;
 use stdClass;
 
+use function hash;
+use function is_string;
+use function random_int;
+
 class TokenGuard implements Guard
 {
     use GuardHelpers;

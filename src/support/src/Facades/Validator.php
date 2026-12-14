@@ -14,12 +14,12 @@ namespace Hypervel\Support\Facades;
  * @method static \Hypervel\Validation\PresenceVerifierInterface|null getPresenceVerifier()
  * @method static \Hypervel\Contracts\Translation\Translator getTranslator()
  * @method static void includeUnvalidatedArrayKeys()
- * @method static \Hypervel\Validation\Validator make(array $data, array $rules, array $messages = [], array $attributes = [])
+ * @method static \Hypervel\Validation\Validator make(array<array-key, mixed> $data, array<array-key, mixed> $rules, array<array-key, array<string, array<string, string>|string>|string> $messages = [], array<array-key, string> $attributes = [])
  * @method static void replacer(string $rule, \Closure|string $replacer)
  * @method static void resolver(\Closure $resolver)
  * @method static \Hypervel\Validation\Factory setContainer(\Hypervel\Contracts\Container\Container $container)
  * @method static void setPresenceVerifier(\Hypervel\Validation\PresenceVerifierInterface $presenceVerifier)
- * @method static array validate(array $data, array $rules, array $messages = [], array $attributes = [])
+ * @method static array<array-key, mixed> validate(array<array-key, mixed> $data, array<array-key, mixed> $rules, array<array-key, array<string, array<string, string>|string>|string> $messages = [], array<array-key, string> $attributes = [])
  *
  * @see \Hypervel\Validation\Factory
  */

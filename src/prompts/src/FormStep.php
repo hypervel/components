@@ -6,6 +6,8 @@ namespace Hypervel\Prompts;
 
 use Closure;
 
+use function is_bool;
+
 class FormStep
 {
     protected readonly Closure $condition;

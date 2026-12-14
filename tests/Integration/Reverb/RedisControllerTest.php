@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use function json_decode;
+use function json_encode;
+use function strlen;
+
 /**
  * HTTP API controller tests with Redis scaling enabled.
  *
@@ -251,6 +255,14 @@ class RedisControllerTest extends ReverbRedisIntegrationTestCase
 
         $this->disconnect($clientOne);
         $this->disconnect($clientTwo);
+    }
+
+    public function testGathersAnEmptyObjectWhenNoChannelsAreOccupied(): void
+    {
+        $result = $this->signedServerRequest('channels?filter_by_prefix=test-gather-unoccupied-');
+
+        $this->assertSame(200, $result['status']);
+        $this->assertSame('{"channels":{}}', $result['body']);
     }
 
     // ── ChannelController ──────────────────────────────────────────────

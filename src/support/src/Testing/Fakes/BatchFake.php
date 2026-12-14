@@ -11,10 +11,14 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Throwable;
 
+use function in_array;
+
 class BatchFake extends Batch
 {
     /**
      * The jobs that have been added to the batch.
+     *
+     * @var list<mixed>
      */
     public array $added = [];
 
@@ -25,6 +29,9 @@ class BatchFake extends Batch
 
     /**
      * Create a new batch instance.
+     *
+     * @param array<int, string> $failedJobIds
+     * @param array<string, mixed> $options
      */
     public function __construct(
         public string $id,
@@ -60,7 +67,7 @@ class BatchFake extends Batch
     /**
      * Add additional jobs to the batch.
      *
-     * @param array|Enumerable|object $jobs
+     * @param array<array-key, mixed>|Enumerable<array-key, mixed>|object $jobs
      */
     public function add(array|object $jobs): static
     {

@@ -7,6 +7,8 @@ namespace Hypervel\Console\View\Components;
 use Hypervel\Console\OutputStyle;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 
+use function array_is_list;
+
 class Choice extends Component
 {
     /**
@@ -30,10 +32,15 @@ class Choice extends Component
 
     /**
      * Get a ChoiceQuestion instance that handles array keys like Prompts.
+     *
+     * @param array<array-key, string> $choices
      */
     protected function getChoiceQuestion(string $question, array $choices, mixed $default): ChoiceQuestion
     {
         return new class($question, $choices, $default) extends ChoiceQuestion {
+            /**
+             * @param array<array-key, mixed> $array
+             */
             protected function isAssoc(array $array): bool
             {
                 return ! array_is_list($array);

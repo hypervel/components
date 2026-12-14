@@ -11,7 +11,17 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_keys;
+use function array_values;
+use function file_exists;
 use function Hypervel\Prompts\suggest;
+use function is_null;
+use function preg_quote;
+use function preg_replace;
+use function str_replace;
+use function str_starts_with;
+use function trim;
+use function vsprintf;
 
 #[AsCommand(name: 'make:policy')]
 class PolicyMakeCommand extends GeneratorCommand

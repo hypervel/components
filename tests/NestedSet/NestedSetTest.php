@@ -24,6 +24,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Stringable;
 
+use function sprintf;
+
 class NestedSetTest extends TestCase
 {
     use VerifiesDoubles;

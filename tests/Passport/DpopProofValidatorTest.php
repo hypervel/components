@@ -26,7 +26,15 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function ceil;
+use function explode;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function random_bytes;
+use function str_repeat;
+use function substr;
+use function usleep;
 
 class DpopProofValidatorTest extends TestCase
 {

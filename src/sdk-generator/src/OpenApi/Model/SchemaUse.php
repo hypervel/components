@@ -8,6 +8,12 @@ use Hypervel\SdkGenerator\Definition\ExternalTypeMapping;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypes;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_map;
+use function array_shift;
+use function array_values;
+use function ksort;
+use function serialize;
+
 readonly class SchemaUse
 {
     /** @var list<SourceTarget> */

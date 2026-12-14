@@ -7,6 +7,18 @@ namespace Hypervel\OpenTelemetry\Support;
 use OpenTelemetry\SemConv\Attributes\HttpAttributes;
 use Psr\Http\Message\UriInterface;
 
+use function array_merge;
+use function explode;
+use function filter_var;
+use function implode;
+use function preg_split;
+use function rawurldecode;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strtolower;
+use function substr;
+
 class HttpTelemetryAttributes
 {
     // Development-status conventions are defined here rather than imported, because
@@ -71,7 +83,7 @@ class HttpTelemetryAttributes
     /**
      * Return configured request-header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @return array<string, list<string>>
      */
     public function requestHeaderAttributes(array $headers): array
@@ -82,7 +94,7 @@ class HttpTelemetryAttributes
     /**
      * Return configured response-header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @return array<string, list<string>>
      */
     public function responseHeaderAttributes(array $headers): array
@@ -180,7 +192,7 @@ class HttpTelemetryAttributes
     /**
      * Return allowlisted header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @param array<string, true> $allowlist
      * @return array<string, list<string>>
      */
@@ -193,7 +205,7 @@ class HttpTelemetryAttributes
         $attributes = [];
 
         foreach ($headers as $name => $values) {
-            $normalizedName = strtolower($name);
+            $normalizedName = strtolower((string) $name);
 
             if (! isset($allowlist[$normalizedName])) {
                 continue;

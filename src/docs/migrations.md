@@ -1431,15 +1431,19 @@ The following table contains all of the available column modifiers. This list do
 | `->lock($mode)`                     | Specify a lock mode for the column operation (MySQL).                                          |
 | `->nullable($value = true)`         | Allow `NULL` values to be inserted into the column.                                            |
 | `->storedAs($expression)`           | Create a stored generated column (MariaDB / MySQL / PostgreSQL / SQLite).                      |
+| `->storedAsJson($path)`             | Create a stored generated column from a JSON path (MariaDB / MySQL / SQLite).                  |
 | `->unsigned()`                      | Set `INTEGER` columns as `UNSIGNED` (MariaDB / MySQL).                                         |
 | `->using($expression)`              | Specify a casting expression when changing the column type (PostgreSQL).                       |
 | `->useCurrent()`                    | Set `TIMESTAMP` columns to use `CURRENT_TIMESTAMP` as default value.                           |
 | `->useCurrentOnUpdate()`            | Set `TIMESTAMP` columns to use `CURRENT_TIMESTAMP` when a record is updated (MariaDB / MySQL). |
 | `->virtualAs($expression)`          | Create a virtual generated column (MariaDB / MySQL / PostgreSQL 18+ / SQLite).                 |
+| `->virtualAsJson($path)`            | Create a virtual generated column from a JSON path (MariaDB / MySQL / SQLite).                 |
 | `->generatedAs($expression)`        | Create an identity column with specified sequence options (PostgreSQL).                        |
 | `->always()`                        | Defines the precedence of sequence values over input for an identity column (PostgreSQL).      |
 
 </div>
+
+On MariaDB, `virtualAsJson` and `storedAsJson` compile to `coalesce(json_value(...), json_query(...))`, matching query-builder JSON selectors so objects and arrays are returned as JSON strings and MariaDB 11.8+ can match generated-column indexes. If you need scalar-only extraction that coerces objects and arrays to `NULL` (for example, on a numeric generated column under strict mode), pass an explicit `json_value(...)` expression to `virtualAs` or `storedAs` instead.
 
 <a name="default-expressions"></a>
 #### Default Expressions

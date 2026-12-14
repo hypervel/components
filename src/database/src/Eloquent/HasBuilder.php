@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent;
 
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use UnitEnum;
 
@@ -75,6 +76,7 @@ trait HasBuilder
     /**
      * Get a new query instance without a given scope.
      *
+     * @param Scope<*>|int|string $scope
      * @return TBuilder
      */
     public function newQueryWithoutScope(Scope|int|string $scope): Builder
@@ -85,6 +87,7 @@ trait HasBuilder
     /**
      * Get a new query to restore one or more models by their queueable IDs.
      *
+     * @param array<array-key, mixed>|int|string $ids
      * @return TBuilder
      */
     public function newQueryForRestoration(array|int|string $ids): Builder
@@ -115,6 +118,7 @@ trait HasBuilder
     /**
      * Begin querying a model with eager loading.
      *
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
      * @return TBuilder
      */
     public static function with(array|string $relations): Builder

@@ -35,6 +35,9 @@ use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 use Typesense\Client as TypesenseClient;
 
+use function array_fill;
+use function array_unique;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
 
 class ScoutServiceProviderTest extends TestCase

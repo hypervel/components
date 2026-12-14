@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Drivers;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Algorithms\HostKeyType;
@@ -35,6 +35,30 @@ use Hypervel\Ssh\Support\DispatchesSshEvents;
 use Hypervel\Ssh\Support\StreamBridge;
 use Hypervel\Ssh\Tunnel\Tunnel;
 use Throwable;
+
+use function array_reverse;
+use function base64_encode;
+use function constant;
+use function defined;
+use function getenv;
+use function is_array;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function rtrim;
+use function ssh2_auth_agent;
+use function ssh2_auth_password;
+use function ssh2_auth_pubkey;
+use function ssh2_disconnect;
+use function ssh2_fingerprint;
+use function ssh2_hostkey;
+use function ssh2_send_eof;
+use function str_contains;
+use function stream_socket_accept;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function strrpos;
+use function substr;
 
 class SwooleDriver implements Driver
 {

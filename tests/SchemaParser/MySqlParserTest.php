@@ -17,6 +17,11 @@ use Hypervel\SchemaParser\TableReference;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_fill;
+use function array_keys;
+use function array_map;
+
 class MySqlParserTest extends TestCase
 {
     public function testGlitchDatabaseDump(): void

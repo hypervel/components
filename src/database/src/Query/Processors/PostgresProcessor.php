@@ -7,10 +7,20 @@ namespace Hypervel\Database\Query\Processors;
 use Hypervel\Database\Query\Builder;
 use Override;
 
+use function array_map;
+use function array_values;
+use function in_array;
+use function is_numeric;
+use function is_object;
+use function str_starts_with;
+use function strtolower;
+
 class PostgresProcessor extends Processor
 {
     /**
      * Process an "insert get ID" query.
+     *
+     * @param array<array-key, mixed> $values
      */
     #[Override]
     public function processInsertGetId(Builder $query, string $sql, array $values, ?string $sequence = null): int|string
@@ -21,7 +31,7 @@ class PostgresProcessor extends Processor
 
         $result = $connection->selectFromWriteConnection($sql, $values)[0];
 
-        $sequence = $sequence ?: 'id';
+        $sequence = $sequence !== null && $sequence !== '' ? $sequence : 'id';
 
         $id = is_object($result) ? $result->{$sequence} : $result[$sequence];
 

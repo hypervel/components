@@ -8,6 +8,12 @@ use Hypervel\Notifications\Slack\BlockKit\Elements\Traits\GeneratesDefaultIds;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+
 class StaticSelectElement extends SelectElement
 {
     use GeneratesDefaultIds;

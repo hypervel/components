@@ -13,6 +13,9 @@ use RuntimeException;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Testbench\is_symlink;
 use function Hypervel\Testbench\transform_realpath_to_relative;
+use function implode;
+use function sprintf;
+use function str_ends_with;
 
 /**
  * @api

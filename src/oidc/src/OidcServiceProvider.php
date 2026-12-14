@@ -12,6 +12,7 @@ use Hypervel\Auth\Events\PasswordConfirmed;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Http\Middleware\FrameGuard;
 use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Oidc\Bridge\IdTokenResponse;
@@ -42,9 +43,13 @@ use Hypervel\Passport\Passport;
 use Hypervel\Passport\RefreshToken as PassportRefreshToken;
 use Hypervel\Passport\RefreshTokenFamily as PassportRefreshTokenFamily;
 use Hypervel\Passport\Token as PassportToken;
-use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
+
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function in_array;
 
 class OidcServiceProvider extends ServiceProvider
 {
@@ -127,7 +132,7 @@ class OidcServiceProvider extends ServiceProvider
             return;
         }
 
-        $router = $this->app->make(Router::class);
+        $router = $this->app->make(Registrar::class);
         $config = $this->app->make(Repository::class);
         $middleware = $config->array('oidc.middleware');
         $router->get('/.well-known/openid-configuration', DiscoveryController::class)

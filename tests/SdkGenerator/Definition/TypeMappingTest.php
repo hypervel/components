@@ -15,6 +15,8 @@ use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class TypeMappingTest extends TestCase
 {
     protected array $sources;

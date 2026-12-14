@@ -11,6 +11,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use SensitiveParameter;
 
+use function hash;
+use function hash_hmac;
+
 class CacheTokenRepository implements TokenRepositoryInterface
 {
     /**

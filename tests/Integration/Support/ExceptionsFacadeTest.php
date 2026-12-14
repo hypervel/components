@@ -20,6 +20,8 @@ use ReflectionClass;
 use RuntimeException;
 use Throwable;
 
+use function trigger_error;
+
 class ExceptionsFacadeTest extends TestCase
 {
     public function testFakeAssertReported(): void

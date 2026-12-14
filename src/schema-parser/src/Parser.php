@@ -12,13 +12,18 @@ use Hypervel\SchemaParser\Parsing\TableDefinition;
 use Hypervel\SchemaParser\Parsing\TokenStream;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function array_column;
+use function array_find;
+use function array_values;
+use function in_array;
+
 /**
  * Read a schema dump statement by statement into immutable results.
  *
  * Parsers hold no state. Each parse creates its own lexer and state, which
  * the grammar methods receive the way schema grammars receive a blueprint.
  *
- * @template TLexer of Lexer
+ * @template TLexer of Lexer = Lexer
  */
 abstract class Parser implements ParserContract
 {

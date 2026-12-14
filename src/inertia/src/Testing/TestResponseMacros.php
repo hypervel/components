@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Inertia\Support\SessionKey;
 use Hypervel\Support\Arr;
 
+use function func_num_args;
+use function is_null;
+
 class TestResponseMacros
 {
     /**

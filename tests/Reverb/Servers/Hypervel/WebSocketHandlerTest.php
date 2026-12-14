@@ -27,6 +27,8 @@ use Swoole\WebSocket\Frame;
 use Swoole\WebSocket\Server as WebSocketServer;
 
 use function Hypervel\Coroutine\go;
+use function str_repeat;
+use function usleep;
 
 class WebSocketHandlerTest extends ReverbTestCase
 {

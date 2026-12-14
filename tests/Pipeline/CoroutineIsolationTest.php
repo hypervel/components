@@ -13,7 +13,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

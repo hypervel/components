@@ -9,6 +9,21 @@ use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\Http\Client;
 use Swoole\WebSocket\Frame;
 
+use function explode;
+use function hash_hmac;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function md5;
+use function microtime;
+use function sort;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function substr;
+use function time;
+
 /**
  * Base test case for Reverb integration tests.
  *

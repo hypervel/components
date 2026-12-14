@@ -13,6 +13,13 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function dirname;
+use function file_exists;
+use function preg_replace;
+use function sprintf;
+use function str_replace;
+use function trim;
+
 #[AsCommand(name: 'make:view')]
 class ViewMakeCommand extends GeneratorCommand
 {
@@ -97,13 +104,9 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function getTestPath(): string
     {
-        return base_path(
-            (new Stringable($this->testClassFullyQualifiedName()))
-                ->replace('\\', '/')
-                ->replaceFirst('Tests/Feature', 'tests/Feature')
-                ->append('Test.php')
-                ->value()
-        );
+        $relative = Str::replaceFirst($this->testNamespacePrefix(), '', $this->testClassFullyQualifiedName());
+
+        return $this->testsPath(str_replace('\\', '/', $relative) . 'Test.php');
     }
 
     /**
@@ -170,7 +173,17 @@ class ViewMakeCommand extends GeneratorCommand
             ->map(fn ($part) => (new Stringable($part))->ucfirst())
             ->implode('');
 
-        return 'Tests\Feature\View\\' . $namespacedName;
+        return $this->testNamespacePrefix() . 'Feature\View\\' . $namespacedName;
+    }
+
+    /**
+     * Get the root test namespace prefix for the target application or module.
+     */
+    protected function testNamespacePrefix(): string
+    {
+        return ($module = $this->localModule())
+            ? $module->namespace() . 'Tests\\'
+            : 'Tests\\';
     }
 
     /**
@@ -186,9 +199,11 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function testViewName(): string
     {
-        return (new Stringable($this->getNameInput()))
-            ->replace('/', '.')
-            ->lower()
-            ->value();
+        return $this->qualifyView(
+            (new Stringable($this->getNameInput()))
+                ->replace('/', '.')
+                ->lower()
+                ->value()
+        );
     }
 }

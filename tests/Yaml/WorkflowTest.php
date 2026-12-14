@@ -10,6 +10,8 @@ use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Yaml;
 
+use function substr;
+
 class WorkflowTest extends TestCase
 {
     public function testActionsFixtureRetainsTypedValuesAndSourcePositions(): void

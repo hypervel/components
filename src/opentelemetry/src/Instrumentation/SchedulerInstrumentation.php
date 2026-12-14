@@ -29,6 +29,11 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 
+use function array_key_last;
+use function array_pop;
+use function preg_split;
+use function trim;
+
 class SchedulerInstrumentation extends AbstractInstrumentation
 {
     protected const string STATE_CONTEXT_KEY = '__opentelemetry.scheduler_states';
@@ -186,11 +191,16 @@ class SchedulerInstrumentation extends AbstractInstrumentation
         $finishedAt = $state->span === null && $this->duration === null
             ? 0
             : $this->clock->now();
-        $exitCode = $task->exitCode();
-        $result = $exitCode === null || $exitCode === 0 ? 'success' : 'failure';
-        $attributes = $state->attributes + ['result' => $result];
 
         try {
+            if ($task->wasSkippedDueToOverlapping()) {
+                return;
+            }
+
+            $exitCode = $task->exitCode();
+            $result = $exitCode === null || $exitCode === 0 ? 'success' : 'failure';
+            $attributes = $state->attributes + ['result' => $result];
+
             if ($state->span?->isRecording()) {
                 $state->span->setAttribute('result', $result);
 
@@ -241,7 +251,9 @@ class SchedulerInstrumentation extends AbstractInstrumentation
                 );
             }
 
-            $this->recordMetrics($state, $finishedAt, $attributes);
+            if (! $task->wasSkippedDueToOverlapping()) {
+                $this->recordMetrics($state, $finishedAt, $attributes);
+            }
         } finally {
             $this->close($state, $finishedAt);
         }

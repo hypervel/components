@@ -24,6 +24,11 @@ use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
 use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\Group;
 
+use function array_fill_keys;
+use function count;
+use function sort;
+use function ucfirst;
+
 abstract class TenantScoutIntegrationTestCase extends TestCase
 {
     use RefreshDatabase;

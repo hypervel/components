@@ -13,6 +13,8 @@ use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteRegistrar;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function get_defined_vars;
+
 /**
  * Registers the withHead() route macros.
  *

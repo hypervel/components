@@ -16,6 +16,10 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Ai\agent;
+use function implode;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
 
 class ReasoningTest extends TestCase
 {

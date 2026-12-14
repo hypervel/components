@@ -26,6 +26,14 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function basename;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function rtrim;
+use function sprintf;
+
 class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
 {
     use Concerns\HandlesGeminiErrors;

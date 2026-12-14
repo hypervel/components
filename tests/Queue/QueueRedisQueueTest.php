@@ -42,6 +42,11 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function json_decode;
+use function json_encode;
+
 class QueueRedisQueueTest extends TestCase
 {
     use VerifiesDoubles;

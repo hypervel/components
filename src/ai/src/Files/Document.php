@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Files;
 
 use Hypervel\Http\UploadedFile;
 
+use function base64_encode;
+
 abstract class Document extends File
 {
     /**

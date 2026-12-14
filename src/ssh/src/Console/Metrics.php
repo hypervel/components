@@ -6,6 +6,12 @@ namespace Hypervel\Ssh\Console;
 
 use InvalidArgumentException;
 
+use function ceil;
+use function count;
+use function max;
+use function min;
+use function sort;
+
 class Metrics
 {
     protected int $operations = 0;

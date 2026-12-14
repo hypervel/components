@@ -11,6 +11,11 @@ use Hypervel\Support\Enumerable;
 use RuntimeException;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+
 class PendingScopedFeatureInteraction
 {
     /**

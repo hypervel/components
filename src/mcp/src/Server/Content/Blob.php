@@ -12,6 +12,8 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Support\Attributes\Unsupported;
 use InvalidArgumentException;
 
+use function base64_encode;
+
 class Blob implements Content
 {
     use HasMeta;

@@ -18,6 +18,28 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function array_chunk;
+use function array_column;
+use function array_diff;
+use function array_filter;
+use function array_first;
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function in_array;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function str_replace;
+use function strtolower;
+use function ucfirst;
+
 class Builder
 {
     use Macroable;
@@ -227,6 +249,7 @@ class Builder
     /**
      * Get the names of the tables that belong to the connection.
      *
+     * @param null|string|string[] $schema
      * @return list<string>
      */
     public function getTableListing(array|string|null $schema = null, bool $schemaQualified = true): array
@@ -240,6 +263,7 @@ class Builder
     /**
      * Get the views that belong to the connection.
      *
+     * @param null|string|string[] $schema
      * @return list<array{name: string, schema: null|string, schema_qualified_name: string, definition: string}>
      */
     public function getViews(array|string|null $schema = null): array
@@ -252,7 +276,8 @@ class Builder
     /**
      * Get the user-defined types that belong to the connection.
      *
-     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: string, category: string, implicit: bool}>
+     * @param null|string|string[] $schema
+     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: null|string, category: null|string, implicit: bool}>
      */
     public function getTypes(array|string|null $schema = null): array
     {
@@ -314,6 +339,8 @@ class Builder
 
     /**
      * Execute a table builder callback if the given table has a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function whenTableHasIndex(string $table, array|string $index, Closure $callback, ?string $type = null): void
     {
@@ -324,6 +351,8 @@ class Builder
 
     /**
      * Execute a table builder callback if the given table doesn't have a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function whenTableDoesntHaveIndex(string $table, array|string $index, Closure $callback, ?string $type = null): void
     {
@@ -446,6 +475,8 @@ class Builder
 
     /**
      * Determine if the given table has a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function hasIndex(string $table, array|string $index, ?string $type = null): bool
     {
@@ -469,6 +500,8 @@ class Builder
 
     /**
      * Determine if the table has a given foreign key.
+     *
+     * @param array<int, string>|string $foreignKey
      */
     public function hasForeignKey(string $table, array|string $foreignKey): bool
     {
@@ -879,6 +912,8 @@ class Builder
 
     /**
      * Read schema metadata from the same write connection that migrations mutate.
+     *
+     * @return array<array-key, mixed>
      */
     protected function selectMetadata(string $query): array
     {

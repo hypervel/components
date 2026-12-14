@@ -11,6 +11,8 @@ use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 
+use function array_is_list;
+
 trait MapsMessages
 {
     /**
@@ -75,6 +77,12 @@ trait MapsMessages
             $msg['tool_calls'] = $message->toolCalls->map(
                 fn (ToolCall $toolCall): array => $this->serializeToolCallToChat($toolCall)
             )->all();
+
+            $reasoning = collect($message->replayBlocks)->firstWhere('type', 'reasoning');
+
+            if (filled($reasoning['thinking'] ?? null)) {
+                $msg['thinking'] = $reasoning['thinking'];
+            }
         }
 
         $chatMessages[] = $msg;

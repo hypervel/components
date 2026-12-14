@@ -8,6 +8,9 @@ use Hypervel\Engine\Channel;
 
 class Coordinator
 {
+    /**
+     * @var Channel<never>
+     */
     private Channel $channel;
 
     public function __construct()

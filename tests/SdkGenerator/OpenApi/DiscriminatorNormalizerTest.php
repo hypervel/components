@@ -16,6 +16,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_array;
+
 class DiscriminatorNormalizerTest extends TestCase
 {
     public function testMappingsRetainLiteralNamesAndTheirReferenceLocations(): void

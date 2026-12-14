@@ -14,6 +14,17 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\RequiresFunction;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function base64_decode;
+use function base64_encode;
+use function getimagesizefromstring;
+use function imagecolorallocate;
+use function imagecreatetruecolor;
+use function imagefill;
+use function imagepng;
+use function ob_get_clean;
+use function ob_start;
+use function strlen;
+
 #[RequiresPhpExtension('gd')]
 class ImageTest extends TestCase
 {

@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function microtime;
+use function number_format;
+
 /**
  * Tests performance with large datasets (500+ items).
  *

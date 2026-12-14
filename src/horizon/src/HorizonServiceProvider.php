@@ -14,6 +14,10 @@ use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 
+use function define;
+use function defined;
+use function realpath;
+
 class HorizonServiceProvider extends ServiceProvider
 {
     use EventMap;

@@ -21,6 +21,8 @@ use Sentry\Integration\OTLPIntegration;
 use Sentry\Integration\RequestIntegration;
 use Sentry\Integration\TransactionIntegration;
 
+use function array_map;
+
 class HypervelIntegrationsConfigOptionTest extends TestCase
 {
     /**

@@ -25,6 +25,11 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_flip;
+use function array_intersect_key;
+use function http_build_query;
+use function str_contains;
+
 class LogoutController
 {
     /**

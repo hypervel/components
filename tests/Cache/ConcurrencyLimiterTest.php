@@ -27,6 +27,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_callable;
+use function range;
+
 class ConcurrencyLimiterTest extends TestCase
 {
     use VerifiesDoubles;
@@ -648,6 +651,7 @@ class ConcurrencyLimiterTest extends TestCase
         ?Throwable $releaseFailure = null,
     ): Store&LockProvider {
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $store->allows('lock')
             ->resolves(function (string $name, int $seconds, ?string $owner) use (&$lock, $releaseFailure): LockContract {
                 return $lock = new LimiterFailingReleaseLock($name, $seconds, $owner, $releaseFailure);

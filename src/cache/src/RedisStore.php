@@ -31,6 +31,12 @@ use Hypervel\Support\Attributes\BootOnly;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function count;
+use function func_get_args;
+use function is_array;
+
 class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
     protected Redis $redis;
@@ -99,6 +105,8 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -109,6 +117,8 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 
     /**
      * Create a new Redis store.
+     *
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         Redis $redis,
@@ -210,6 +220,14 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         }
 
         return $this->getForeverOperation()->executeMany($values);
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**

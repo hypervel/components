@@ -23,7 +23,29 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\SplFileInfo;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function basename;
+use function count;
+use function dirname;
+use function explode;
 use function Hypervel\Prompts\search;
+use function implode;
+use function is_string;
+use function preg_filter;
+use function preg_match;
+use function preg_replace;
+use function realpath;
+use function sort;
+use function sprintf;
+use function str_contains;
+use function strip_tags;
+use function strlen;
+use function strtolower;
+use function substr;
 
 #[AsCommand(name: 'vendor:publish')]
 class VendorPublishCommand extends Command
@@ -58,7 +80,7 @@ class VendorPublishCommand extends Command
      *
      * @param Filesystem $files the filesystem instance
      * @param null|string $provider the provider to publish
-     * @param array $tags the tags to publish
+     * @param array<int, string> $tags the tags to publish
      * @param null|CarbonInterface $publishedAt the time the command started
      */
     public function __construct(
@@ -128,6 +150,8 @@ class VendorPublishCommand extends Command
 
     /**
      * Get the choices available via the prompt.
+     *
+     * @return array<int, string>
      */
     protected function publishableChoices(): array
     {
@@ -186,6 +210,8 @@ class VendorPublishCommand extends Command
 
     /**
      * Get all of the paths to publish.
+     *
+     * @return array<string, string>
      */
     protected function pathsToPublish(?string $tag): array
     {

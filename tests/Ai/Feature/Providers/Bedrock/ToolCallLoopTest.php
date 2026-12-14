@@ -19,6 +19,12 @@ use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+use function count;
+use function iterator_to_array;
+
 function bedrockToolCallResponse(string $toolUseId): array
 {
     return [

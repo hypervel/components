@@ -15,6 +15,9 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Throwable;
 
+use function swoole_clear_error;
+use function usleep;
+
 class RedisCancellationTest extends TestCase
 {
     public function testItPreservesExactCancellation(): void

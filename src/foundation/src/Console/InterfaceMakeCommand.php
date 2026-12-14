@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_dir;
+
 #[AsCommand(name: 'make:interface')]
 class InterfaceMakeCommand extends GeneratorCommand
 {
@@ -41,8 +43,8 @@ class InterfaceMakeCommand extends GeneratorCommand
     protected function getDefaultNamespace(string $rootNamespace): string
     {
         return match (true) {
-            is_dir(app_path('Contracts')) => $rootNamespace . '\Contracts',
-            is_dir(app_path('Interfaces')) => $rootNamespace . '\Interfaces',
+            is_dir($this->sourcePath('Contracts')) => $rootNamespace . '\Contracts',
+            is_dir($this->sourcePath('Interfaces')) => $rootNamespace . '\Interfaces',
             default => $rootNamespace,
         };
     }

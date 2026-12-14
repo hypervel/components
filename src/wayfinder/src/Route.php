@@ -21,8 +21,25 @@ use Laravel\SerializableClosure\UnsignedSerializableClosure;
 use ReflectionClass;
 use ReflectionParameter;
 
+use function class_exists;
+use function is_scalar;
+use function ltrim;
+use function parse_url;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+use function unserialize;
+
+/**
+ * @phpstan-type ParsedUrl array{scheme?: string, host?: string, port?: int, user?: string, pass?: string, path?: string, query?: string, fragment?: string}
+ */
 class Route
 {
+    /** @var null|ParsedUrl */
     private ?array $parsedRoot = null;
 
     /**
@@ -376,6 +393,8 @@ class Route
 
     /**
      * Parse and memoise the components of the configured app URL.
+     *
+     * @return ParsedUrl
      */
     private function getParsedRoot(): array
     {

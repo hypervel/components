@@ -17,7 +17,12 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\multipartField;
+use function json_decode;
+use function serialize;
+use function unserialize;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 

@@ -6,6 +6,10 @@ namespace Hypervel\Queue;
 
 use Throwable;
 
+use function array_diff;
+use function array_keys;
+use function array_values;
+
 /** @internal */
 class BatchEnqueueResult
 {
@@ -27,6 +31,10 @@ class BatchEnqueueResult
 
     /**
      * Classify unattempted members as rejected, preserving earlier confirmed or uncertain sends.
+     *
+     * @param array<int, mixed> $jobs
+     * @param list<int> $accepted
+     * @param list<int> $unknown
      */
     public static function failed(Throwable $failure, array $jobs, array $accepted = [], array $unknown = []): self
     {

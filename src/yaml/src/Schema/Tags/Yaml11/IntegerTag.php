@@ -7,6 +7,10 @@ namespace Hypervel\Yaml\Schema\Tags\Yaml11;
 use Hypervel\Yaml\BigInteger;
 use Hypervel\Yaml\Schema\Tags\IntegerTag as BaseIntegerTag;
 
+use function ltrim;
+use function strcmp;
+use function strlen;
+
 class IntegerTag extends BaseIntegerTag
 {
     protected const array FORMATS = [

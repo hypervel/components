@@ -29,7 +29,29 @@ use InvalidArgumentException;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_diff;
+use function array_fill;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function blank;
+use function call_user_func;
+use function count;
+use function filter_var;
+use function get_class;
+use function implode;
+use function in_array;
+use function json_encode;
+use function ltrim;
+use function method_exists;
+use function min;
+use function preg_match;
+use function str_starts_with;
+use function substr;
 
 /**
  * Database search engine implementation.
@@ -90,6 +112,10 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Perform a paginated search against the engine.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return LengthAwarePaginatorContract<int, TModel>
      */
     public function paginate(Builder $builder, int $perPage, int $page): LengthAwarePaginatorContract
     {
@@ -115,7 +141,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         return $this->searchWithTrigramFallback(
             $builder,
-            fn (Builder $builder): LengthAwarePaginatorContract => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
+            fn (Builder $builder) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
                 ->paginate($perPage, ['*'], $pageName, $page),
             fn (LengthAwarePaginatorContract $paginator): bool => $paginator->total() === 0,
         );
@@ -123,6 +149,10 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Paginate the given search on the engine using simple pagination.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return PaginatorContract<int, TModel>
      */
     public function simplePaginate(Builder $builder, int $perPage, int $page): PaginatorContract
     {
@@ -148,7 +178,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         return $this->searchWithTrigramFallback(
             $builder,
-            fn (Builder $builder): PaginatorContract => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
+            fn (Builder $builder) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
                 ->simplePaginate($perPage, ['*'], $pageName, $page),
             // Unlike upstream, an empty later page falls back only when the search matched nothing at all, so every page
             // belongs to the same result set; otherwise a page past the last full-text match would return trigram matches.
@@ -188,6 +218,10 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Initialize / build the search query for the given Scout builder.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return EloquentBuilder<TModel>
      */
     protected function buildSearchQuery(Builder $builder): EloquentBuilder
     {
@@ -207,9 +241,12 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Build the initial text search database query for all relevant columns.
      *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
      * @param array<string> $columns
      * @param array<string> $prefixColumns
      * @param array<string> $fullTextColumns
+     * @return EloquentBuilder<TModel>
      */
     protected function initializeSearchQuery(
         Builder $builder,
@@ -228,6 +265,10 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Create the model query used for a Scout search.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return EloquentBuilder<TModel>
      */
     protected function newSearchQuery(Builder $builder): EloquentBuilder
     {
@@ -239,9 +280,13 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Add text search constraints to the given query.
      *
+     * @template TModel of Model
+     * @param EloquentBuilder<TModel> $query
+     * @param Builder<TModel> $builder
      * @param array<string> $columns
      * @param array<string> $prefixColumns
      * @param array<string> $fullTextColumns
+     * @return EloquentBuilder<TModel>
      */
     protected function addTextSearchConstraints(
         EloquentBuilder $query,
@@ -358,9 +403,11 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Run the given search, retrying with trigram matching when it finds nothing.
      *
+     * @template TModel of Model
      * @template TResult
      *
-     * @param Closure(Builder): TResult $search
+     * @param Builder<TModel> $builder
+     * @param Closure(Builder<TModel>): TResult $search
      * @param Closure(TResult): bool $isEmpty
      * @return TResult
      */
@@ -507,6 +554,11 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Add the ordering clauses to the search query.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function orderSearchQuery(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {
@@ -574,6 +626,11 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Add additional, developer defined constraints to the search query.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function addAdditionalConstraints(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {
@@ -605,6 +662,11 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Ensure that soft delete constraints are properly applied to the query.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function constrainForSoftDeletes(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {

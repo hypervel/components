@@ -10,6 +10,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\HeaderRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+
 class HeadersTest extends TestCase
 {
     public function testDefaultHeadersAreMergedInFromARequest(): void

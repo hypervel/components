@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
+use function implode;
+use function preg_match;
+use function preg_match_all;
+
 class ClassDocblockMethodFilteringTest extends FacadeDocumenterTestCase
 {
     /**

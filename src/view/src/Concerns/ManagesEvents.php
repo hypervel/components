@@ -8,6 +8,10 @@ use Closure;
 use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function func_get_args;
+use function str_contains;
+
 trait ManagesEvents
 {
     /**
@@ -114,6 +118,8 @@ trait ManagesEvents
 
     /**
      * Parse a class based composer name.
+     *
+     * @return array{string, string}
      */
     protected function parseClassEvent(string $class, string $prefix): array
     {

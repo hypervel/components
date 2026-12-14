@@ -6,6 +6,9 @@ namespace Hypervel\Http\Client;
 
 use CurlMultiHandle;
 
+use function curl_multi_init;
+use function curl_multi_setopt;
+
 /**
  * Retain one native connection cache without retaining a request or its callbacks.
  *

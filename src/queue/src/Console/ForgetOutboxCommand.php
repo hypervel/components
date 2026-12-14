@@ -8,7 +8,6 @@ use Hypervel\Bus\UniqueLock;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
@@ -16,6 +15,11 @@ use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
+
+use function array_key_exists;
+use function is_string;
+use function json_decode;
+use function unserialize;
 
 #[AsCommand(name: 'queue:outbox-forget')]
 class ForgetOutboxCommand extends Command
@@ -110,7 +114,7 @@ class ForgetOutboxCommand extends Command
 
         $cache = $this->cache->store($store);
 
-        if (! $cache->getStore() instanceof LockProvider) {
+        if (! $cache->supportsLocks()) {
             throw new LogicException("Cache store [{$store}] does not support owner-matched lock cleanup.");
         }
 

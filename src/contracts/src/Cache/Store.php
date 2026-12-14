@@ -14,6 +14,9 @@ interface Store
     /**
      * Retrieve multiple items from the cache by key.
      * Items not found in the cache will have a null value.
+     *
+     * @param list<string> $keys
+     * @return array<array-key, mixed>
      */
     public function many(array $keys): array;
 
@@ -24,6 +27,8 @@ interface Store
 
     /**
      * Store multiple items in the cache for a given number of seconds.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function putMany(array $values, int $seconds): bool;
 

@@ -81,6 +81,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use TypeError;
 
+use function array_map;
+use function count;
+use function json_encode;
+use function restore_error_handler;
+use function set_error_handler;
+use function strtoupper;
+
 class CreationTest extends TestCase
 {
     use RefreshDatabase;

@@ -18,6 +18,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function file_put_contents;
+use function readlink;
+use function symlink;
+use function touch;
+
 class PublicStorageLinkExistsTest extends TestCase
 {
     use VerifiesDoubles;

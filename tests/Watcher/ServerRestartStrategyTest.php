@@ -20,6 +20,10 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_shift;
+use function hrtime;
+use function usleep;
+
 class ServerRestartStrategyTest extends TestCase
 {
     use VerifiesDoubles;

@@ -15,6 +15,11 @@ use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 
+use function dirname;
+use function in_array;
+use function str_replace;
+use function substr;
+
 class ArchTest extends UnitTestCase
 {
     public function testSourceUsesStrictTypesAndNoDebuggingHelpers(): void

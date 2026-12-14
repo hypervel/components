@@ -11,6 +11,18 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Support\NodePackageManager;
 use ReflectionClass;
 
+use function array_column;
+use function array_diff;
+use function array_filter;
+use function array_flip;
+use function array_map;
+use function array_values;
+use function count;
+use function debug_backtrace;
+use function in_array;
+use function realpath;
+use function str_starts_with;
+
 /**
  * @phpstan-type DevCommandArray array{command: string, name: string, color: string, source: array{file?: string, line?: int, class?: string, function?: string}, priority: int}
  * @phpstan-type DevCommandInputArray array{command: string, name: string, color: null|string, source: array{file?: string, line?: int, class?: string, function?: string}, priority: int}

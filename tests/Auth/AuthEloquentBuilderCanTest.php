@@ -17,6 +17,8 @@ use InvalidArgumentException;
 use stdClass;
 
 use function Hypervel\Coroutine\parallel;
+use function str_repeat;
+use function usleep;
 
 class AuthEloquentBuilderCanTest extends TestCase
 {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Process;
 
+use Hypervel\Process\Exceptions\ProcessTimedOutException;
+
 interface InvokedProcess
 {
     /**
@@ -50,16 +52,26 @@ interface InvokedProcess
 
     /**
      * Ensure that the process has not timed out.
+     *
+     * @throws ProcessTimedOutException
      */
     public function ensureNotTimedOut(): void;
 
     /**
      * Wait for the process to finish.
+     *
+     * @param null|(callable(string, string): mixed) $output
+     *
+     * @throws ProcessTimedOutException
      */
     public function wait(?callable $output = null): ProcessResult;
 
     /**
      * Wait until the given callback returns true.
+     *
+     * @param null|(callable(string, string): mixed) $output
+     *
+     * @throws ProcessTimedOutException
      */
     public function waitUntil(?callable $output = null): ProcessResult;
 

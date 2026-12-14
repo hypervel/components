@@ -230,11 +230,11 @@ class AiIntegrationTest extends TestCase
         $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
         $spans = $this->runAgentFlow($this->makePromptAndResponse());
         $data = $spans[1]->getData();
-        $input = json_decode($data['gen_ai.input.messages'], true);
+        $input = \json_decode($data['gen_ai.input.messages'], true);
         $this->assertEquals('user', $input[0]['role']);
         $this->assertStringContainsString('Analyze this', $input[0]['parts'][0]['content']);
         $this->assertEquals('You are a helpful assistant.', $data['gen_ai.system_instructions']);
-        $output = json_decode($data['gen_ai.output.messages'], true);
+        $output = \json_decode($data['gen_ai.output.messages'], true);
         $this->assertEquals('assistant', $output[0]['role']);
         // PII disabled: messages omitted
         $this->resetApplicationWithConfig(['sentry.send_default_pii' => false]);
@@ -404,7 +404,7 @@ class AiIntegrationTest extends TestCase
         [$provider, $prompt, $response] = $this->makeEmbeddingsPromptAndResponse();
         $this->dispatchHypervelEvent(new GeneratingEmbeddings('emb-2', $provider, 'text-embedding-3-small', $prompt));
         $this->dispatchHypervelEvent(new EmbeddingsGenerated('emb-2', $provider, 'text-embedding-3-small', $prompt, $response));
-        $inputs = json_decode($transaction->getSpanRecorder()->getSpans()[1]->getData()['gen_ai.embeddings.input'], true);
+        $inputs = \json_decode($transaction->getSpanRecorder()->getSpans()[1]->getData()['gen_ai.embeddings.input'], true);
         $this->assertCount(2, $inputs);
         $this->assertEquals('Napa Valley has great wine.', $inputs[0]);
         // Without PII: inputs omitted
@@ -419,9 +419,9 @@ class AiIntegrationTest extends TestCase
     public function testBinaryContentIsRedacted(): void
     {
         $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
-        $dataUri = 'data:image/png;base64,' . str_repeat('iVBORw0KGgoAAAANSUhEUgAA', 100);
+        $dataUri = 'data:image/png;base64,' . \str_repeat('iVBORw0KGgoAAAANSUhEUgAA', 100);
         $spans = $this->runAgentFlow($this->makePromptAndResponse(60, 130, 0, 0, TestAgent::class, $dataUri));
-        $input = json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true);
+        $input = \json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true);
         $this->assertEquals('[Blob substitute]', $input[0]['parts'][0]['content']);
 
         $transaction = $this->startTransaction();
@@ -446,7 +446,7 @@ class AiIntegrationTest extends TestCase
         ], $provider, 'gpt-4o');
         [, $response] = $this->makePromptAndResponse(100, 20);
         $this->dispatchAgentFlow('inv-a', $prompt, $response);
-        $parts = json_decode($this->findSpanByOp($transaction, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true)[0]['parts'];
+        $parts = \json_decode($this->findSpanByOp($transaction, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true)[0]['parts'];
         $this->assertCount(4, $parts);
         $this->assertEquals('text', $parts[0]['type']);
         $this->assertEquals('blob', $parts[1]['type']);
@@ -469,10 +469,10 @@ class AiIntegrationTest extends TestCase
         // Disable invoke_agent -> no agent or chat spans
         $this->resetApplicationWithConfig(['sentry.tracing.gen_ai_invoke_agent' => false]);
         $spans = $this->runAgentFlow($this->makePromptAndResponse());
-        $this->assertEmpty(array_filter($spans, function (Span $span): bool {
+        $this->assertEmpty(\array_filter($spans, function (Span $span): bool {
             return $span->getOp() === 'gen_ai.invoke_agent';
         }));
-        $this->assertEmpty(array_filter($spans, function (Span $span): bool {
+        $this->assertEmpty(\array_filter($spans, function (Span $span): bool {
             return $span->getOp() === 'gen_ai.chat';
         }));
         // Disable chat -> agent span still created, no chat
@@ -552,7 +552,7 @@ class AiIntegrationTest extends TestCase
         $transaction = $this->startTransaction();
         [$provider, , $response] = $this->makeEmbeddingsPromptAndResponse();
         $prompt = new EmbeddingsPrompt([
-            new Base64Image(str_repeat('QUJD', 10000), 'image/png'),
+            new Base64Image(\str_repeat('QUJD', 10000), 'image/png'),
             new LocalImage('/private/missing-image.png'),
             new RemoteVideo('https://example.com/video.mp4', 'video/mp4'),
         ], 1536, $provider, 'text-embedding-3-small');
@@ -565,19 +565,19 @@ class AiIntegrationTest extends TestCase
             ['type' => 'blob', 'content' => '[Blob substitute]', 'modality' => 'image', 'mime_type' => 'image/png'],
             ['type' => 'blob', 'content' => '[Blob substitute]', 'modality' => 'image'],
             ['type' => 'uri', 'content' => 'https://example.com/video.mp4', 'modality' => 'video', 'mime_type' => 'video/mp4'],
-        ], json_decode($encoded, true, flags: JSON_THROW_ON_ERROR));
+        ], \json_decode($encoded, true, flags: JSON_THROW_ON_ERROR));
         Http::assertNothingSent();
     }
 
     public function testLongUnicodeMessagesRemainValidJson(): void
     {
         $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
-        $spans = $this->runAgentFlow($this->makePromptAndResponse(promptText: str_repeat('€', 10000)));
+        $spans = $this->runAgentFlow($this->makePromptAndResponse(promptText: \str_repeat('€', 10000)));
         $data = $this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData();
 
-        $messages = json_decode($data['gen_ai.input.messages'], true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(str_repeat('€', 3333) . '...', $messages[0]['parts'][0]['content']);
-        $this->assertLessThanOrEqual(20000, strlen($data['gen_ai.input.messages']));
+        $messages = \json_decode($data['gen_ai.input.messages'], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(\str_repeat('€', 3333) . '...', $messages[0]['parts'][0]['content']);
+        $this->assertLessThanOrEqual(20000, \strlen($data['gen_ai.input.messages']));
     }
 
     public function testOversizedMultipartMessagesAreOmittedInsteadOfCuttingJson(): void
@@ -585,9 +585,9 @@ class AiIntegrationTest extends TestCase
         $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
         [$prompt, $response] = $this->makePromptAndResponse();
         $calls = [
-            new ToolCall('one', 'WeatherLookup', ['value' => str_repeat('a', 9000)]),
-            new ToolCall('two', 'WeatherLookup', ['value' => str_repeat('b', 9000)]),
-            new ToolCall('three', 'WeatherLookup', ['value' => str_repeat('c', 9000)]),
+            new ToolCall('one', 'WeatherLookup', ['value' => \str_repeat('a', 9000)]),
+            new ToolCall('two', 'WeatherLookup', ['value' => \str_repeat('b', 9000)]),
+            new ToolCall('three', 'WeatherLookup', ['value' => \str_repeat('c', 9000)]),
         ];
         $response->steps[0]->toolCalls = $calls;
         $response->withToolCallsAndResults(collect($calls), collect());
@@ -627,8 +627,8 @@ class AiIntegrationTest extends TestCase
             true,
             [
                 new ToolResultMessage(collect([new ToolResult('old', 'WeatherLookup', [], ['data' => $oldPayload])])),
-                new UserMessage(str_repeat('Old history. ', 1000)),
-                new UserMessage(str_repeat('Recent prompt. ', 700)),
+                new UserMessage(\str_repeat('Old history. ', 1000)),
+                new UserMessage(\str_repeat('Recent prompt. ', 700)),
                 new AssistantMessage('Checking both cities.', collect($calls)),
                 new ToolResultMessage(collect([
                     new ToolResult('one', 'WeatherLookup', [], 'Sunny'),
@@ -638,14 +638,14 @@ class AiIntegrationTest extends TestCase
             null,
         ));
         $encoded = $this->findSpanByOp($transaction, 'gen_ai.chat')->getData()['gen_ai.input.messages'];
-        $messages = json_decode($encoded, true, flags: JSON_THROW_ON_ERROR);
+        $messages = \json_decode($encoded, true, flags: JSON_THROW_ON_ERROR);
 
-        $this->assertSame(['user', 'assistant', 'tool', 'tool'], array_column($messages, 'role'));
+        $this->assertSame(['user', 'assistant', 'tool', 'tool'], \array_column($messages, 'role'));
         $this->assertStringStartsWith('Recent prompt. ', $messages[0]['parts'][0]['content']);
-        $this->assertSame(['one', 'two'], array_column(array_slice($messages[1]['parts'], 1), 'id'));
+        $this->assertSame(['one', 'two'], \array_column(\array_slice($messages[1]['parts'], 1), 'id'));
         $this->assertSame('Sunny', $messages[2]['parts'][0]['content']);
         $this->assertSame('Rainy', $messages[3]['parts'][0]['content']);
-        $this->assertLessThanOrEqual(20000, strlen($encoded));
+        $this->assertLessThanOrEqual(20000, \strlen($encoded));
         $this->assertSame(0, $oldPayload->serializations);
         $this->dispatchHypervelEvent(new AgentPrompted('history', $prompt, $response));
     }
@@ -656,19 +656,19 @@ class AiIntegrationTest extends TestCase
         $transaction = $this->startTransaction();
         $agent = new TestAgent;
         $tool = new WeatherLookup;
-        $arguments = ['value' => str_repeat('x', 20000)];
+        $arguments = ['value' => \str_repeat('x', 20000)];
         $this->dispatchHypervelEvent(new InvokingTool('tools', 'large-tool', $agent, $tool, $arguments));
-        $this->dispatchHypervelEvent(new ToolInvoked('tools', 'large-tool', $agent, $tool, $arguments, ['result' => str_repeat('y', 20000)], 0.0));
+        $this->dispatchHypervelEvent(new ToolInvoked('tools', 'large-tool', $agent, $tool, $arguments, ['result' => \str_repeat('y', 20000)], 0.0));
 
         $data = $this->findSpanByOp($transaction, 'gen_ai.execute_tool')->getData();
         $this->assertArrayNotHasKey('gen_ai.tool.call.arguments', $data);
         $this->assertArrayNotHasKey('gen_ai.tool.call.result', $data);
 
         [$prompt, $response] = $this->makeMultiStepPromptAndResponse();
-        $response->toolCalls[0]->arguments = ['value' => str_repeat('€', 3400)];
-        $response->toolResults[0]->result = ['value' => str_repeat('€', 3400)];
+        $response->toolCalls[0]->arguments = ['value' => \str_repeat('€', 3400)];
+        $response->toolResults[0]->result = ['value' => \str_repeat('€', 3400)];
         $spans = $this->runAgentFlow([$prompt, $response]);
-        $output = json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.output.messages'], true, flags: JSON_THROW_ON_ERROR);
+        $output = \json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.output.messages'], true, flags: JSON_THROW_ON_ERROR);
         $this->assertArrayNotHasKey('arguments', $output[0]['parts'][1]);
         $this->assertCount(1, $output);
     }
@@ -717,7 +717,7 @@ class AiIntegrationTest extends TestCase
              */
             public function description(): string
             {
-                return str_repeat('Tool description. ', 2000);
+                return \str_repeat('Tool description. ', 2000);
             }
         };
         $this->dispatchHypervelEvent(new PromptingAgent('metadata', $prompt));
@@ -922,7 +922,7 @@ class AiIntegrationTest extends TestCase
         $agentData = $this->findSpanByOp($transaction, 'gen_ai.invoke_agent')->getData();
         $chatSpans = $this->findAllSpansByOp($transaction, 'gen_ai.chat');
         $firstChatData = $chatSpans[0]->getData();
-        $lastChatData = end($chatSpans)->getData();
+        $lastChatData = \end($chatSpans)->getData();
         $toolData = $this->findSpanByOp($transaction, 'gen_ai.execute_tool')->getData();
         $this->assertSame($inputs, isset($agentData['gen_ai.input.messages']));
         $this->assertSame($inputs, isset($agentData['gen_ai.system_instructions']));
@@ -1058,7 +1058,7 @@ class AiIntegrationTest extends TestCase
      */
     private function findAllSpansByOp(Transaction $transaction, string $op): array
     {
-        return array_values(array_filter($transaction->getSpanRecorder()->getSpans(), function (Span $span) use ($op): bool {
+        return \array_values(\array_filter($transaction->getSpanRecorder()->getSpans(), function (Span $span) use ($op): bool {
             return $span->getOp() === $op;
         }));
     }

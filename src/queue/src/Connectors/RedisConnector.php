@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Connectors;
 
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Redis\Factory as Redis;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\RedisQueue;
 use Hypervel\Support\Arr;
 

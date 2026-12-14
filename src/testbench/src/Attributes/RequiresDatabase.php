@@ -14,6 +14,13 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 use InvalidArgumentException;
 
+use function call_user_func;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function sprintf;
+use function version_compare;
+
 /**
  * Skips the test if the required database driver is not configured.
  */
@@ -53,7 +60,6 @@ final class RequiresDatabase implements Actionable
     /**
      * Handle the attribute.
      *
-     * @param Closure(string, array<int, mixed>):void $action
      * @param null|Closure(ConnectionInterface):void $prepareDatabase called when the driver matches, before checking its version
      */
     public function handle(ApplicationContract $app, Closure $action, ?Closure $prepareDatabase = null): mixed

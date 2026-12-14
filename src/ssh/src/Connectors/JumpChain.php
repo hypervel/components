@@ -7,6 +7,10 @@ namespace Hypervel\Ssh\Connectors;
 use Hypervel\Ssh\Exceptions\ConnectionException;
 use Hypervel\Ssh\PendingConnection;
 
+use function array_map;
+use function array_slice;
+use function end;
+
 class JumpChain
 {
     /**

@@ -8,6 +8,9 @@ use Hypervel\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 
+use function is_int;
+use function is_null;
+
 trait ComparesRelatedModels
 {
     /**

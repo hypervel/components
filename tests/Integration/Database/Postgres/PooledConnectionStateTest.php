@@ -9,7 +9,9 @@ use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
 use ReflectionProperty;
 
+use function count;
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 /**
  * Tests that connection state is properly reset when released back to the pool.

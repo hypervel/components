@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Services\Turbopuffer;
 
+use function rawurlencode;
+
 class TurbopufferNamespace
 {
     /**

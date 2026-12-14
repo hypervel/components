@@ -15,6 +15,8 @@ use Swoole\Coroutine\Channel;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function usleep;
 
 /**
  * Tests for the protocol-agnostic AbstractProvider base class.

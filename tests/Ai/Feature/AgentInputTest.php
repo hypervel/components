@@ -19,6 +19,10 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use LogicException;
 
+use function base64_encode;
+use function count;
+use function iterator_to_array;
+
 class AgentInputTest extends TestCase
 {
     public function testAUserMessageMayBeGivenAsThePrompt(): void
@@ -34,6 +38,21 @@ class AgentInputTest extends TestCase
         AssistantAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Hello'
             && $prompt->attachments->count() === 1
             && $prompt->attachments->first() instanceof Base64Image);
+    }
+
+    public function testUserMessageAndPromptAttachmentsWithMatchingStringKeysAreBothPreserved(): void
+    {
+        AssistantAgent::fake(['Hello there.']);
+
+        $first = new Base64Image(base64_encode('first'), 'image/png');
+        $second = new Base64Image(base64_encode('second'), 'image/png');
+
+        (new AssistantAgent)->prompt(
+            new UserMessage('Hello', ['photo' => $first]),
+            attachments: ['photo' => $second],
+        );
+
+        AssistantAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->attachments->all() === [$first, $second]);
     }
 
     public function testAUserMessageMayBeGivenAsThePromptWhenStreaming(): void

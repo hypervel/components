@@ -7,6 +7,7 @@ namespace Hypervel\Queue\Console;
 use Hypervel\Console\MigrationGeneratorCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 #[AsCommand(name: 'make:queue-batches-table', aliases: ['queue:batches-table'])]
@@ -79,9 +80,9 @@ class BatchesTableCommand extends MigrationGeneratorCommand
 
         // Keep this loop to avoid an extra callback per item.
         foreach ([
-            join_paths($this->hypervel->databasePath('migrations'), '*_*_*_*_create_' . $table . '_table.php'),
+            join_paths(glob_quote($this->migrationPath()), '*_*_*_*_create_' . $table . '_table.php'),
             // Laravel applications may keep job_batches in the bundled jobs migration.
-            join_paths($this->hypervel->databasePath('migrations'), '0001_01_01_000002_create_jobs_table.php'),
+            join_paths(glob_quote($this->migrationPath()), '0001_01_01_000002_create_jobs_table.php'),
         ] as $path) {
             if ($this->matchingMigrationFiles($path) !== []) {
                 return true;

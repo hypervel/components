@@ -38,9 +38,22 @@ use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Sentry\Tracing\TransactionSource;
 
+use function array_key_last;
+use function array_merge;
+use function array_pop;
+use function count;
+use function end;
+use function filter_var;
+use function get_class;
+use function is_array;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function microtime;
 use function Sentry\continueTrace;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
+use function strlen;
 
 class QueueIntegration extends Feature
 {

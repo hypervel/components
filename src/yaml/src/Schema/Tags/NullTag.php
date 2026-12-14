@@ -9,6 +9,8 @@ use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Parsing\ParseContext;
 use Hypervel\Yaml\Serialization\StringifyContext;
 
+use function sprintf;
+
 class NullTag extends ScalarTag
 {
     protected const string PATTERN = '/\A(?:~|null|Null|NULL)?\z/';

@@ -7,6 +7,14 @@ namespace Hypervel\Oidc;
 use InvalidArgumentException;
 use SensitiveParameter;
 
+use function array_any;
+use function array_is_list;
+use function array_unique;
+use function array_values;
+use function is_array;
+use function is_string;
+use function strlen;
+
 readonly class OidcSettings
 {
     /**

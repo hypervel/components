@@ -17,6 +17,11 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_shift;
+use function microtime;
+use function round;
+use function usleep;
+
 class SleepTest extends TestCase
 {
     public function testItSleepsForSeconds(): void

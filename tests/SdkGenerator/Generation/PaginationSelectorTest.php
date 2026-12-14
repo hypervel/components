@@ -34,6 +34,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function array_reverse;
+use function compact;
+
 class PaginationSelectorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -6,6 +6,14 @@ namespace Hypervel\Mcp\Transport;
 
 use Stringable;
 
+use function base64_decode;
+use function base64_encode;
+use function preg_match;
+use function str_ends_with;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class HeaderValue implements Stringable
 {
     protected const string BASE64_PREFIX = '=?base64?';

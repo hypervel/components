@@ -14,7 +14,7 @@ use Hypervel\Database\Eloquent\Model;
  * @property string $client_id
  * @property null|string $consent_id
  * @property string $user_code
- * @property array $scopes
+ * @property array<int, string> $scopes
  * @property null|array<string, list<string>> $resources
  * @property bool $revoked
  * @property null|CarbonInterface $user_approved_at

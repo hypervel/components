@@ -16,6 +16,18 @@ use Hypervel\SdkGenerator\OpenApi\SchemaAncestry;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_diff;
+use function array_diff_key;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function sort;
+
 class ExternalCompositionResolver
 {
     /**

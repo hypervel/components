@@ -67,7 +67,7 @@ class KeepingCollection extends Collection
  */
 class KeepingWhereNotNullCollection extends Collection
 {
-    public function whereNotNull(?string $key = null): static
+    public function whereNotNull(int|string|null $key = null): static
     {
         return $this;
     }

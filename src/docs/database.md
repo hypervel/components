@@ -79,17 +79,17 @@ If your application uses `NO_BACKSLASH_ESCAPES`, include it here instead of rely
 <a name="emulated-prepares"></a>
 #### Emulated Prepares
 
-MySQL, MariaDB, and PostgreSQL connections emulate prepared statements by default. Hypervel prepares a query, runs it once, and discards it, so a separate prepare on the server adds a network round trip to each prepared query. With emulation, PDO quotes the bound values itself and sends the finished query in one round trip:
+MySQL and MariaDB connections emulate prepared statements by default. Hypervel prepares a query, runs it once, and discards it, so a separate prepare on the server adds a network round trip to each prepared query. With emulation, PDO quotes the bound values itself and sends the finished query in one round trip:
 
 ```php
 'emulate_prepares' => (bool) env('DB_EMULATE_PREPARES', true),
 ```
 
-We recommend leaving this option enabled. If you need server-side prepared statements, set it to `false` on the connection. These connections also emulate prepares when the option is omitted, and a `PDO::ATTR_EMULATE_PREPARES` value in the connection's `options` array takes precedence over it. SQLite runs in-process, so there is no round trip to save.
+We recommend leaving this option enabled for MySQL and MariaDB. If you need server-side prepared statements, set it to `false` on the connection. These connections also emulate prepares when the option is omitted, and a `PDO::ATTR_EMULATE_PREPARES` value in the connection's `options` array takes precedence over it. SQLite runs in-process, so there is no round trip to save.
 
-PostgreSQL connections bind boolean values to suit the configured mode. If a custom connector uses server-side prepares, set this option to `false` on the connection as well, including in any `read` or `write` configuration that differs.
+PostgreSQL connections do not emulate prepares. PDO sends each query with its bound values in one round trip without creating a prepared statement on the server, so these connections also work with transaction poolers such as PgBouncer. To emulate prepares on a PostgreSQL connection, set `emulate_prepares` to `true`. If a custom PostgreSQL connector enables emulation only through its default PDO options, also set `emulate_prepares` to `true` on the connection, including in any `read` or `write` configuration that differs.
 
-When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. PostgreSQL rejects such values with or without emulation. Validate date input before using it in a query.
+When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. Validate date input before using it in a query.
 
 <a name="sqlite-configuration"></a>
 #### SQLite Configuration
@@ -437,6 +437,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before requests from [Scout's](/docs/{{version}}/scout) default Algolia, Meilisearch and Typesense HTTP clients. This automatic release is not added to a custom Typesense `client` supplied in `client-settings`.
 - During `scout:import`, after each chunk finishes and before the command waits for the remaining chunks.
 - Before sleeping while waiting for a cache lock, a cache or Redis funnel, or a Redis throttle.
+- Before a Redis [`subscribe` or `psubscribe`](/docs/{{version}}/redis#pubsub) call connects, and each time it waits for its next message.
 - Before Saloon waits for a rate limit, a request delay or a retry delay.
 - Before the `retry` helper sleeps between attempts, including HTTP client retry delays.
 - Before the [Concurrency](/docs/{{version}}/concurrency) coroutine driver starts its tasks, and before a [Saloon pool](/docs/{{version}}/saloon#concurrent-requests) admits or waits for requests.
@@ -446,6 +447,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before borrowing a pooled SQS or Beanstalkd queue connection.
 - Before each command from the S3, SQS and SES clients Hypervel creates, including commands sent inside a pooled disk's or queue's borrow callback. This happens before credentials are fetched.
 - Before starting a [gRPC](/docs/{{version}}/grpc) call or retry attempt, and before waiting for a retry delay.
+- Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content and before each chunk it writes to the client, including event streams and streamed downloads. A file sent in chunks releases once, before its first chunk.
 
 The next database operation borrows a session automatically. Existing connection objects, builders, query logs and sticky reads remain valid. No database connection is opened merely to release it.
 
@@ -474,6 +476,8 @@ Faked HTTP requests do not release connections. If you provide your own Guzzle c
 Process waits release idle sessions when the wait begins. If an output callback performs database work, it may call `DB::releaseIdleConnections()` before returning to wait for more output.
 
 The same applies to filesystem and gRPC streams: opening a stream releases idle sessions, but reading each chunk or message does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
+
+A streamed response releases idle sessions before its callback or generator runs and before each chunk is written to the client. If a callback queries the database and then waits on something else before writing a chunk, such as sleeping between the events of an event stream, it may call `DB::releaseIdleConnections()` before that wait.
 
 Socialite clients configured with a custom Guzzle `handler` or supplied through `setHttpClient()`, injected SQS clients, and unpooled custom filesystem drivers control their own transports. Call `DB::releaseIdleConnections()` before their external waits when needed. AWS SDK clients you create yourself can release before each command the same way Hypervel's clients do:
 
@@ -595,7 +599,7 @@ The `getPdo` and `getReadPdo` methods configure the PDO before returning it. The
 
 Hypervel provides separate extension points for PDO drivers and drivers that use another transport.
 
-If your driver uses PDO, register a connection resolver during application boot. The resolver receives the lazy PDO connection, database name, table prefix, and normalized configuration. It should return a `PdoConnection` instance:
+If your driver uses PDO, register a connection resolver during application boot. The resolver receives the PDO connection or a closure that opens it, the database name, table prefix, and normalized configuration. It should return a `PdoConnection` instance:
 
 ```php
 use App\Database\TenantAwareMySqlConnection;

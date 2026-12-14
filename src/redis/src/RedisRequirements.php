@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use function version_compare;
+
 class RedisRequirements
 {
     /**

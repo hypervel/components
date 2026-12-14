@@ -8,7 +8,18 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
+use function array_diff;
+use function array_filter;
+use function array_map;
+use function count;
+use function dirname;
 use function Hypervel\Support\php_binary;
+use function microtime;
+use function posix_getpgid;
+use function preg_match_all;
+use function preg_quote;
+use function substr_count;
+use function usleep;
 
 class ShutdownOnInterruptListenerTest extends TestCase
 {

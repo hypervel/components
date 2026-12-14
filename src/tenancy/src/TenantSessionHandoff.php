@@ -6,13 +6,13 @@ namespace Hypervel\Tenancy;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\Route;
-use Hypervel\Routing\Router;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Events\SessionHandoffConsumed;
@@ -33,6 +33,10 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function bin2hex;
+use function hash;
+use function random_bytes;
+
 class TenantSessionHandoff
 {
     use ValidatesAuthenticatableIdentifiers;
@@ -51,7 +55,7 @@ class TenantSessionHandoff
         protected StatefulGuardResolver $guards,
         protected RelativePathValidator $paths,
         protected TenantOriginGenerator $origins,
-        protected Router $router,
+        protected Registrar $router,
         protected UrlGenerator $urls,
         protected Redirector $redirector,
         protected Repository $config,

@@ -13,6 +13,8 @@ use Swoole\WebSocket\Frame;
 use Swoole\WebSocket\Server as WebSocketServer;
 
 use function Hypervel\Engine\swoole_get_flags_from_frame;
+use function in_array;
+use function sprintf;
 
 /**
  * @method bool push(int $fd, Frame|string $data, int $opcode = 1, int $flags = 1)
@@ -28,6 +30,8 @@ class Sender
 
     /**
      * Proxy push or disconnect calls to the Swoole server.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): bool
     {
@@ -63,6 +67,8 @@ class Sender
 
     /**
      * Proxy a method call to the Swoole server for a specific file descriptor.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function proxy(int $fd, string $method, array $arguments): ?bool
     {
@@ -90,6 +96,7 @@ class Sender
     /**
      * Validate and extract the file descriptor and method name from a proxy call.
      *
+     * @param array<array-key, mixed> $arguments
      * @return array{int, string}
      */
     public function getFdAndMethodFromProxyMethod(string $method, array $arguments): array
@@ -98,7 +105,7 @@ class Sender
             throw new InvalidMethodException(sprintf('Method [%s] is not allowed.', $method));
         }
 
-        return [(int) $arguments[0], $method];
+        return [(int) ($arguments[0] ?? $arguments['fd']), $method];
     }
 
     /**
@@ -117,6 +124,8 @@ class Sender
 
     /**
      * Send a pipe message to all other workers.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function sendPipeMessage(string $name, array $arguments): bool
     {

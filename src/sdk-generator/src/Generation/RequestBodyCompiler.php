@@ -16,6 +16,9 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Hypervel\SdkGenerator\OpenApi\Normalization\MediaNormalizer;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 
+use function in_array;
+use function str_ends_with;
+
 class RequestBodyCompiler
 {
     /**

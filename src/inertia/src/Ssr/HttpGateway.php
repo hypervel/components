@@ -20,6 +20,15 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Vite;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function rtrim;
+use function trim;
+
 class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPaths, Gateway, HasHealthCheck
 {
     use ExcludesPaths;
@@ -51,8 +60,6 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
     /**
      * Dispatch the Inertia page to the SSR engine via HTTP.
-     *
-     * @param array<string, mixed> $page
      */
     public function dispatch(array $page, ?Request $request = null): ?Response
     {
@@ -135,8 +142,6 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
     /**
      * Exclude the given paths from server-side rendering.
-     *
-     * @param array<int, string>|string $paths
      */
     public function except(array|string $paths): void
     {

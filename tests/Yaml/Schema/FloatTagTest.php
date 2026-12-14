@@ -15,6 +15,10 @@ use Hypervel\Yaml\Schema\Tags\Yaml11\FloatTag as Yaml11FloatTag;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_nan;
+use function pack;
+use function str_repeat;
+
 class FloatTagTest extends TestCase
 {
     #[DataProvider('validFloats')]

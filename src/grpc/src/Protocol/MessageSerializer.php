@@ -10,6 +10,12 @@ use Hypervel\Grpc\Exceptions\ProtocolException;
 use InvalidArgumentException;
 use Throwable;
 
+use function count;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_string;
+
 /**
  * @internal
  */

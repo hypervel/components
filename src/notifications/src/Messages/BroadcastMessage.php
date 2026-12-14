@@ -13,7 +13,7 @@ class BroadcastMessage
     /**
      * Create a new message instance.
      *
-     * @param array $data the data for the notification
+     * @param array<array-key, mixed> $data the data for the notification
      */
     public function __construct(
         public array $data
@@ -23,6 +23,7 @@ class BroadcastMessage
     /**
      * Set the message data.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function data(array $data): static

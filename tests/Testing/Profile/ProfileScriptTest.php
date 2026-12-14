@@ -12,6 +12,18 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
+use function dirname;
+use function glob;
+use function implode;
+use function preg_match;
+use function range;
+use function sort;
+use function sprintf;
+use function str_replace;
+use function strpos;
+use function sys_get_temp_dir;
+use function var_export;
+
 class ProfileScriptTest extends TestCase
 {
     #[Test]

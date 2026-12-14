@@ -17,6 +17,18 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Hypervel\SdkGenerator\OpenApi\Model\ValueCodec;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 
+use function array_diff;
+use function array_intersect_key;
+use function array_key_last;
+use function array_keys;
+use function array_values;
+use function count;
+use function in_array;
+use function ksort;
+use function reset;
+use function sort;
+use function str_ends_with;
+
 class FormCompiler
 {
     /**

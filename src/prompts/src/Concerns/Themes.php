@@ -60,6 +60,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
 
+use function get_class;
+
 trait Themes
 {
     /**

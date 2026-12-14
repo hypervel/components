@@ -12,6 +12,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Prompts\select;
+use function strtolower;
 
 class SelectPromptTest extends TestCase
 {

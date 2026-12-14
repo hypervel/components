@@ -7,6 +7,8 @@ namespace Hypervel\Socialite\Two;
 use GuzzleHttp\RequestOptions;
 use SensitiveParameter;
 
+use function json_decode;
+
 class LinkedInOpenIdProvider extends AbstractProvider implements ProviderInterface
 {
     /**

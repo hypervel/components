@@ -39,6 +39,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function sys_get_temp_dir;
+
 class DatabaseMigrationMigrateCommandTest extends TestCase
 {
     use VerifiesDoubles;

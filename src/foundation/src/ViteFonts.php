@@ -6,10 +6,20 @@ namespace Hypervel\Foundation;
 
 use JsonException;
 
+use function array_keys;
+use function dirname;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_file;
+use function json_decode;
+
 class ViteFonts
 {
     /**
      * The cached font manifests.
+     *
+     * @var array<string, array<string, mixed>>
      */
     protected static array $manifests = [];
 

@@ -29,6 +29,13 @@ use SensitiveParameter;
 use Swoole\Coroutine\Channel;
 use TypeError;
 
+use function base64_encode;
+use function hash;
+use function json_encode;
+use function rtrim;
+use function str_repeat;
+use function strtr;
+
 class OAuthTwoTest extends TestCase
 {
     use VerifiesDoubles;

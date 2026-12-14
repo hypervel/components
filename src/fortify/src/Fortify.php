@@ -29,6 +29,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 
+use function is_string;
+
 class Fortify
 {
     public const string PASSWORD_UPDATED = 'password-updated';

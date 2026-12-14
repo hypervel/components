@@ -11,6 +11,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+use function ksort;
+
 #[RequiresDatabase('sqlite')]
 class ActivityLogMigrationTest extends TestCase
 {

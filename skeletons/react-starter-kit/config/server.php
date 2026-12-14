@@ -70,8 +70,7 @@ return [
         Constant::OPTION_OPEN_TCP_NODELAY => true,
         Constant::OPTION_MAX_COROUTINE => 100000,
         Constant::OPTION_OPEN_HTTP2_PROTOCOL => (bool) env('SERVER_HTTP2', true),
-        // Stock Swoole 6.3.0RC2 warns about this option even when it is false.
-        ...((bool) env('SERVER_HTTP2_CANCEL_ON_STREAM_RESET', false) ? ['http2_cancel_on_stream_reset' => true] : []),
+        Constant::OPTION_HTTP2_CANCEL_ON_STREAM_RESET => (bool) env('SERVER_HTTP2_CANCEL_ON_STREAM_RESET', false),
         Constant::OPTION_MAX_REQUEST => (int) env('SERVER_MAX_REQUESTS', 100000),
         Constant::OPTION_MAX_WAIT_TIME => (int) env('SERVER_MAX_WAIT_TIME', 3),
         Constant::OPTION_SOCKET_BUFFER_SIZE => 2 * 1024 * 1024,
@@ -79,7 +78,10 @@ return [
         // Disabled by default — when behind a reverse proxy (nginx), Swoole
         // compression is wasted CPU since the proxy decompresses and
         // re-compresses for the client. Enable for direct-to-client setups.
+        // Higher levels (up to 9) make responses slightly smaller but cost
+        // more worker CPU.
         Constant::OPTION_HTTP_COMPRESSION => (bool) env('SERVER_HTTP_COMPRESSION', false),
+        Constant::OPTION_HTTP_COMPRESSION_LEVEL => (int) env('SERVER_HTTP_COMPRESSION_LEVEL', 1),
     ],
 
     /*

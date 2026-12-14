@@ -10,6 +10,8 @@ use Hypervel\Mcp\Client\Transport\HttpTransport;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function json_encode;
+
 class OAuthTransportTest extends TestCase
 {
     public function testResolvesAClosureTokenAtRequestTime(): void

@@ -6,6 +6,8 @@ namespace Hypervel\Saloon\Exceptions;
 
 use Hypervel\Saloon\Http\Response;
 
+use function sprintf;
+
 class InvalidResponseClassException extends SaloonException
 {
     /**

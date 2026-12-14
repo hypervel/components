@@ -27,6 +27,9 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use LogicException;
 
+use function serialize;
+use function unserialize;
+
 #[WithMigration]
 #[WithMigration('cache')]
 #[WithMigration('queue')]

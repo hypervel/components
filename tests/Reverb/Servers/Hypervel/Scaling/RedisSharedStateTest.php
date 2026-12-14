@@ -17,6 +17,8 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function fnmatch;
+
 class RedisSharedStateTest extends TestCase
 {
     use VerifiesDoubles;

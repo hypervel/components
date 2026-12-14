@@ -24,6 +24,12 @@ use Hypervel\Tests\SdkGenerator\Fixtures\AnalysedSdk\Requests\Submit\Submit;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 
+use function array_map;
+use function count;
+use function iterator_to_array;
+use function str_repeat;
+use function strlen;
+
 class GeneratedSdkTest extends TestCase
 {
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Bus;
 
+use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Support\Attributes\BootOnly;
 
 interface Dispatcher
@@ -33,7 +34,7 @@ interface Dispatcher
     /**
      * Create a new chain of queueable jobs.
      */
-    public function chain(mixed $jobs = null): mixed;
+    public function chain(mixed $jobs = null): PendingChain;
 
     /**
      * Determine if the given command has a handler.
@@ -48,6 +49,7 @@ interface Dispatcher
     /**
      * Set the pipes commands should be piped through before dispatching.
      *
+     * @param array<array-key, callable|object|string> $pipes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -56,8 +58,25 @@ interface Dispatcher
     /**
      * Map a command to a handler.
      *
+     * @param array<class-string, string> $map
      * @return $this
      */
     #[BootOnly(whenShared: true)]
     public function map(array $map): static;
+
+    /**
+     * Allow dispatching after responses.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function withDispatchingAfterResponses(): static;
+
+    /**
+     * Disable dispatching after responses.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function withoutDispatchingAfterResponses(): static;
 }

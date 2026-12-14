@@ -14,6 +14,10 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 
+use function array_keys;
+use function ksort;
+use function sprintf;
+
 // Upstream's live test API is replaced by the engine test server's /user and /error routes.
 class PoolTest extends TestCase
 {

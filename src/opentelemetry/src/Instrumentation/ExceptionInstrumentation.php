@@ -27,6 +27,11 @@ use OpenTelemetry\SemConv\Attributes\CodeAttributes;
 use OpenTelemetry\SemConv\Attributes\ExceptionAttributes;
 use Throwable;
 
+use function array_filter;
+use function is_array;
+use function is_string;
+use function method_exists;
+
 class ExceptionInstrumentation extends AbstractInstrumentation
 {
     use LogsMessagesTrait;

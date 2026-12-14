@@ -15,10 +15,19 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Message;
 
+use function array_filter;
+use function array_merge;
+use function in_array;
+use function is_int;
+use function preg_match;
+use function sprintf;
+
 class SesV2Transport extends AbstractTransport implements Stringable
 {
     /**
      * Create a new SES transport instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected SesV2Client $ses,
@@ -98,6 +107,8 @@ class SesV2Transport extends AbstractTransport implements Stringable
 
     /**
      * Extract the SES list management options, if applicable.
+     *
+     * @return null|array<string, string>
      */
     protected function listManagementOptions(SentMessage $message): ?array
     {
@@ -140,6 +151,8 @@ class SesV2Transport extends AbstractTransport implements Stringable
 
     /**
      * Get the transmission options being used by the transport.
+     *
+     * @return array<string, mixed>
      */
     public function getOptions(): array
     {
@@ -151,6 +164,9 @@ class SesV2Transport extends AbstractTransport implements Stringable
      *
      * Mutates the shared transport's SES send options; per-request use races
      * across coroutines.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     #[BootOnly(whenShared: true)]
     public function setOptions(array $options): array

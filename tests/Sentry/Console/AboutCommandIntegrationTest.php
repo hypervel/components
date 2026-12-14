@@ -12,6 +12,8 @@ use Hypervel\Tests\Sentry\TestCase;
 use Sentry\Client;
 use Sentry\State\HubInterface;
 
+use function json_decode;
+
 class AboutCommandIntegrationTest extends TestCase
 {
     public function testAboutCommandContainsExpectedData(): void

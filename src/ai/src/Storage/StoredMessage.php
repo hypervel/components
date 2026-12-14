@@ -11,6 +11,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Date;
 use JsonSerializable;
 
+use function array_column;
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_values;
+use function is_array;
+use function json_decode;
+
 /**
  * A conversation message as it was persisted, with its JSON columns decoded.
  *

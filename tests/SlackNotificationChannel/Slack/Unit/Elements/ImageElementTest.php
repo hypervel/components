@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use LogicException;
 
+use function str_repeat;
+
 class ImageElementTest extends TestCase
 {
     public function testItIsArrayable(): void

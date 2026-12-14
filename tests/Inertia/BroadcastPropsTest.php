@@ -18,6 +18,8 @@ use Hypervel\Inertia\Response;
 use Hypervel\Inertia\Support\Header;
 use RuntimeException;
 
+use function array_keys;
+
 class BroadcastOrderResource extends JsonResource
 {
     public static ?string $wrap = null;

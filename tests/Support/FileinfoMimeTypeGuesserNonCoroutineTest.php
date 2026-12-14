@@ -9,6 +9,10 @@ use Hypervel\Support\FileinfoMimeTypeGuesser;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function restore_error_handler;
+use function set_error_handler;
+use function stream_wrapper_unregister;
+
 #[RequiresPhpExtension('fileinfo')]
 class FileinfoMimeTypeGuesserNonCoroutineTest extends TestCase
 {

@@ -8,6 +8,9 @@ use Generator;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_keys;
+use function is_array;
+
 /**
  * Get all keys associated with a tag.
  *

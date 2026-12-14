@@ -9,6 +9,8 @@ use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Database\Seeders\LandlordSeeder;
 use Hypervel\Tenancy\TenancyManager;
 
+use function is_string;
+
 trait InteractsWithTenancy
 {
     /**

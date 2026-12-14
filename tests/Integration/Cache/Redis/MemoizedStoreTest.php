@@ -26,7 +26,9 @@ use Hypervel\Testbench\TestCase;
 use Swoole\Coroutine\Channel;
 use Throwable;
 
+use function array_keys;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 #[WithConfig('cache.default', 'redis')]
 #[WithConfig('cache.prefix', 'hypervel-cache-')]

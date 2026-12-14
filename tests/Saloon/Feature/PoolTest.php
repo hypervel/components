@@ -30,6 +30,8 @@ use Hypervel\Tests\Saloon\Fixtures\Responses\UserData;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserResponse;
 use RuntimeException;
 
+use function array_keys;
+
 // Pools send through coroutines, so send() returns the successful responses instead of a promise to wait on.
 // Connectors take no mock client, so the global fake stands in for upstream's connector client.
 // laravel-plugin's Feature/PoolTest repeats these cases, so this file and Integration/Saloon/Feature/PoolTest cover it.

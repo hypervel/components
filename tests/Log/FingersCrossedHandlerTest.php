@@ -12,6 +12,7 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
 
 class FingersCrossedHandlerTest extends TestCase

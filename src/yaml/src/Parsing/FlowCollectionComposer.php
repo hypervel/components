@@ -12,6 +12,13 @@ use Hypervel\Yaml\Nodes\Mapping;
 use Hypervel\Yaml\Nodes\Sequence;
 use Hypervel\Yaml\Schema\Tags\MappingTag;
 
+use function array_slice;
+use function array_unshift;
+use function count;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class FlowCollectionComposer
 {
     /**

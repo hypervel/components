@@ -17,6 +17,12 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_diff;
+use function array_values;
+use function file_put_contents;
+use function glob;
+use function str_replace;
+
 class CommandTest extends TestCase
 {
     /**
@@ -260,6 +266,19 @@ class CommandTest extends TestCase
             ->assertExitCode(1);
 
         $this->assertSame($this->existingTeamsMigrations, $this->teamsMigrations());
+    }
+
+    #[DefineEnvironment('usesTeams')]
+    public function testItLabelsTeamColumnsWithTheTeamIds(): void
+    {
+        Role::query()->delete();
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 9]);
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 5]);
+        Artisan::call('permission:show', ['guard' => 'web']);
+
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|/', $output);
     }
 
     #[DefineEnvironment('usesTeams')]

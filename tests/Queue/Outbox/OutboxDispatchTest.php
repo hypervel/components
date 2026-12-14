@@ -8,7 +8,6 @@ use Aws\Sqs\SqsClient;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -44,6 +43,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
+
+use function array_column;
+use function array_combine;
+use function array_filter;
+use function array_map;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function range;
+use function str_starts_with;
 
 #[ResetRefreshDatabaseState]
 class OutboxDispatchTest extends TestCase
@@ -471,7 +480,7 @@ class OutboxDispatchTest extends TestCase
     }
 }
 
-abstract class OutboxDispatchBaseQueue extends Queue implements QueueContract
+abstract class OutboxDispatchBaseQueue extends Queue
 {
 }
 

@@ -12,6 +12,11 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_keys;
+use function array_values;
+use function is_string;
+use function str_starts_with;
+
 class TenantCacheStore implements LockProvider, Store
 {
     /**
@@ -163,6 +168,14 @@ class TenantCacheStore implements LockProvider, Store
     public function getPrefix(): string
     {
         return $this->store->getPrefix() . $this->tenantPrefix();
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**

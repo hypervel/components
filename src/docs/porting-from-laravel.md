@@ -22,6 +22,7 @@
     - [Coroutine-Aware Dependencies](#coroutine-aware-dependencies)
 - [Configuration](#configuration)
 - [Other API Differences](#other-api-differences)
+    - [Modules](#modules)
     - [Development Processes](#development-processes)
     - [Doctor](#doctor)
     - [Static Analysis](#static-analysis)
@@ -178,13 +179,7 @@ use Hypervel\Contracts\Support\Arrayable;
 
 Some packages also define package-local contracts, such as `Hypervel\Permission\Contracts\Role` or `Hypervel\Scout\Contracts\SearchableInterface`. When porting a package, prefer the contract namespace used by the Hypervel package you are integrating with.
 
-`Hypervel\Contracts\Support\MessageBag` extends `Stringable`, so a custom message bag without `__toString()` fails at class declaration rather than later when `ViewErrorBag` renders it.
-
-Custom `Hypervel\Contracts\View\View` implementations must provide `gatherData(): array`, returning the data used to render the view, including any shared values. Extending `Hypervel\View\View` supplies it.
-
-Custom `Hypervel\Contracts\Debug\ExceptionHandler` implementations must provide `shouldStopRetries(Throwable $e): bool`, which tells queue workers whether a job should stop retrying after the exception. Extending `Hypervel\Foundation\Exceptions\Handler` supplies it.
-
-Custom `Hypervel\View\ViewFinderInterface` implementations must provide `prependLocation()`, `getPaths()` and `getHints()`; extending `Hypervel\View\FileViewFinder` supplies them.
+Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See the `Differences From Laravel` section of [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/README.md#differences-from-laravel) and the owning package's `README.md` for contract-specific additions.
 
 <a name="missing-equivalents"></a>
 ### Missing Equivalents
@@ -521,6 +516,11 @@ Application code should keep request-specific values in the request, session, co
 
 Many Laravel APIs have direct Hypervel equivalents under the `Hypervel` namespace. The following differences commonly require more than a namespace replacement.
 
+<a name="modules"></a>
+### Modules
+
+Replace `nwidart/laravel-modules` or `internachi/modular` with Hypervel's built-in module support rather than porting those packages. Move local modules into `modules/<name>` with `"type": "hypervel-module"` in each `composer.json` (removing `module.json`, `modules_statuses.json`, `wikimedia/composer-merge-plugin`, and boilerplate route/view/migration wiring), switch disabled modules to `MODULES_DISABLED`, and run `php artisan module:sync`. See [Modules](/docs/{{version}}/modules).
+
 <a name="development-processes"></a>
 ### Development Processes
 
@@ -587,7 +587,7 @@ Remote attachments share the HTTP client's destination checks instead of `Untrus
 
 Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [handling tool failures](/docs/{{version}}/ai-sdk#handling-tool-failures).
 
-Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. See [skills](/docs/{{version}}/ai-sdk#skills).
+Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. `Skill::fromDirectory()` parses `SKILL.md` frontmatter with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so update catch blocks expecting `Symfony\Component\Yaml\Exception\ParseException` to handle `Hypervel\Yaml\Exceptions\ParseException`, `ConversionException`, and `DepthLimitException`. See [skills](/docs/{{version}}/ai-sdk#skills).
 
 Existing conversation data needs a schema migration. Compare column types and indexes with Hypervel's migration, add the approval claim and replay columns, and resolve messages whose conversations no longer exist before adding the foreign key. See [migrating conversation data](/docs/{{version}}/ai-sdk#migrating-conversation-data).
 
@@ -617,6 +617,8 @@ MCP servers do not negotiate protocol revision `2025-03-26`. Clients limited to 
 Reformat `LastModified` attribute values as complete date-times with seconds and a timezone, such as `2025-01-12T15:00:58Z`. Other ISO 8601 representations accepted by Laravel are rejected to keep responses compatible with TypeScript-SDK clients. See [resource annotations](/docs/{{version}}/mcp#resource-annotations).
 
 If subclasses redeclare protected properties, use `mixed` for `JsonRpcException::$data` and `?Hypervel\Mcp\Client\Transport\StdioInput` for the client `StdioTransport::$input`. Error data preserves all JSON values, and stdio uses a live input queue so notifications can be sent without waiting for the next request.
+
+`SKILL.md` frontmatter is parsed and emitted with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so unquoted dates and timestamps remain verbatim strings instead of being normalized through `DateTime`, and `InlineSkill` omits unnecessary quotes on plain descriptions, which changes rendered `SKILL.md` SHA-256 digests compared to Laravel MCP. See [skills](/docs/{{version}}/mcp#skills).
 
 <a name="saloon"></a>
 ### Saloon
@@ -865,13 +867,15 @@ Custom non-PDO drivers that relied on generic exception messages for recovery mu
 
 MySQL and MariaDB connection configs must specify `strict` or `modes`; they cannot inherit the server's SQL mode implicitly. See [SQL mode configuration](/docs/{{version}}/database#mysql-and-mariadb-sql-modes).
 
-MySQL, MariaDB, and PostgreSQL connections emulate prepared statements unless `emulate_prepares` is `false`, and MySQL and MariaDB reject several statements in one call. Review code that depends on server-side prepares, `DB::unprepared` calls that send several statements, and unvalidated date strings in MySQL 8 queries; see [emulated prepares](/docs/{{version}}/database#emulated-prepares) and [unprepared statements](/docs/{{version}}/database#running-an-unprepared-statement).
+MySQL and MariaDB connections emulate prepared statements unless `emulate_prepares` is `false` and reject several statements in one call. Review code that depends on server-side prepares, `DB::unprepared` calls that send several statements, and unvalidated date strings in MySQL 8 queries; see [emulated prepares](/docs/{{version}}/database#emulated-prepares) and [unprepared statements](/docs/{{version}}/database#running-an-unprepared-statement).
 
 For schema dumps and loads over TLS, use MySQL command-line tools version 5.7.11 or later. When using MariaDB tools, enable certificate verification and configure a trusted CA; TLS with verification disabled is rejected. See [schema dump TLS connections](/docs/{{version}}/migrations#schema-dump-tls).
 
 SQLite JSON-path updates replace assigned objects and retain JSON null. Review any reliance on Laravel's object merging or null-key deletion when [updating JSON columns](/docs/{{version}}/queries#updating-json-columns).
 
 PostgreSQL multi-column full text indexes and `whereFullText` queries coalesce each column, so a null column no longer hides a row. Indexes created by Laravel's grammar no longer match these queries; recreate existing multi-column full text indexes so searches can use them. See [full text where clauses](/docs/{{version}}/queries#full-text-where-clauses).
+
+MariaDB `virtualAsJson` and `storedAsJson` columns compile to `coalesce(json_value(...), json_query(...))` to match query-builder JSON selectors. Recreate existing MariaDB `json_value(...)` generated columns if you rely on MariaDB 11.8+ index matching, and use explicit `json_value(...)` with `virtualAs` or `storedAs` where strict-mode numeric columns relied on objects or arrays becoming `NULL`. See [column modifiers](/docs/{{version}}/migrations#column-modifiers).
 
 Review pagination on update and delete queries. SQLite and PostgreSQL honor offsets, including without a limit. MySQL and MariaDB reject write offsets and limits on joined updates, and PostgreSQL rejects limits or offsets on `updateFrom`, instead of silently ignoring them. For these unsupported forms, select the intended primary keys first and write those rows explicitly.
 
@@ -967,7 +971,7 @@ When dispatching batched jobs to a queue such as Redis or SQS inside a transacti
 
 Custom queue drivers whose job classes implement `Hypervel\Contracts\Queue\Job` directly must also implement `Hypervel\Contracts\Queue\JobLifecycleCallbacks` to run jobs that use `CountCrashesAsExceptions`; extending `Hypervel\Queue\Jobs\Job` provides it. See [counting worker crashes](/docs/{{version}}/queues#counting-worker-crashes) for the callback requirements.
 
-Timeouts unwind yielding job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. Laravel can interrupt a PHP loop with a process alarm. In Hypervel, a job that never yields blocks timeout checks for the entire worker. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts).
+Timeouts unwind interrupted job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. Job code can also read it from the cancellation exception's `getReason()` when the monitor cancels that job. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts) for recovery behavior and limits.
 
 If you extend Horizon's `RedisQueue`, do not rely on `push()` calling your `pushRaw()` override. Override the protected `preparePayloadForPush()` method to prepare normal pushes, or `handlePayloadPushed()` to run code after Redis accepts the job. Direct calls to `pushRaw()` remain supported.
 

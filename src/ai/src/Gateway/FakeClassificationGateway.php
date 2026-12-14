@@ -24,6 +24,19 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_combine;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_sum;
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function max;
+use function mt_getrandmax;
+use function mt_rand;
+use function round;
+
 class FakeClassificationGateway implements ClassificationGateway
 {
     protected int $currentResponseIndex = 0;

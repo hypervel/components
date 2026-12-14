@@ -28,6 +28,7 @@ use ReflectionProperty;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\Socket as SwooleSocket;
 
+use function array_keys;
 use function Hypervel\Coroutine\co;
 use function Hypervel\Coroutine\go;
 

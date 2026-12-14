@@ -7,6 +7,10 @@ namespace Hypervel\Http;
 use Override;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag as SymfonyResponseHeaderBag;
 
+use function array_key_exists;
+use function array_map;
+use function strtr;
+
 /**
  * Response headers optimized for Swoole emission.
  */
@@ -44,6 +48,8 @@ class ResponseHeaderBag extends SymfonyResponseHeaderBag
 
     /**
      * Return headers with their original capitalization, excluding cookies.
+     *
+     * @return array<array-key, list<null|string>>
      */
     #[Override]
     public function allPreserveCaseWithoutCookies(): array

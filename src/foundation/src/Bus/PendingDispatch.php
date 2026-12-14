@@ -19,8 +19,11 @@ use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Support\Traits\Conditionable;
+use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
 use UnitEnum;
+
+use function is_null;
 
 class PendingDispatch
 {
@@ -69,6 +72,7 @@ class PendingDispatch
      *
      * This feature is only supported by some queues, such as Amazon SQS.
      *
+     * @param null|array<string, null|int|string|UnitEnum>|int|string|UnitEnum $group
      * @return $this
      */
     public function onGroup(array|UnitEnum|string|int|null $group): static
@@ -85,6 +89,7 @@ class PendingDispatch
      *
      * This feature is only supported by some queues, such as Amazon SQS FIFO.
      *
+     * @param null|array<string, null|callable|SerializableClosure>|callable $deduplicator
      * @return $this
      */
     public function withDeduplicator(array|callable|null $deduplicator): static
@@ -205,6 +210,7 @@ class PendingDispatch
     /**
      * Set the jobs that should run if this job is successful.
      *
+     * @param array<array-key, null|array<array-key, mixed>|object> $chain
      * @return $this
      */
     public function chain(array $chain): static
@@ -296,6 +302,7 @@ class PendingDispatch
     /**
      * Dynamically proxy methods to the underlying job.
      *
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function __call(string $method, array $parameters): static

@@ -16,6 +16,16 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_filter;
+use function array_intersect;
+use function array_keys;
+use function array_values;
+use function bin2hex;
+use function count;
+use function is_array;
+use function is_string;
+use function random_bytes;
+
 class TenantDomainObserver
 {
     /**

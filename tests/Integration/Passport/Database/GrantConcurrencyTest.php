@@ -41,7 +41,22 @@ use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function array_map;
+use function array_pop;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function dirname;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function parse_str;
+use function parse_url;
+use function str_contains;
+use function str_starts_with;
+use function time;
+use function usleep;
 
 #[ResetRefreshDatabaseState]
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]

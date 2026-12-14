@@ -25,8 +25,13 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
+use function compact;
+use function dirname;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\package_path;
+use function symlink;
 
 #[WithConfig('app.debug', true)]
 class RenderBladeFilesTest extends TestCase

@@ -6,6 +6,8 @@ namespace Hypervel\Tests\NestedSet;
 
 use Hypervel\Tests\NestedSet\Fixtures\Models\MenuItemUuid;
 
+use function sprintf;
+
 class ScopedNodeUuidTest extends ScopedNodeTestBase
 {
     protected string $menuItem = MenuItemUuid::class;

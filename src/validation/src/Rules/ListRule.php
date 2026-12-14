@@ -8,10 +8,17 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function implode;
+
 class ListRule implements Stringable, Transient
 {
     /**
      * The additional constraints for the list rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -79,6 +86,7 @@ class ListRule implements Stringable, Transient
     /**
      * Add custom rules to the validation rules array.
      *
+     * @param array<int, string>|string $rules
      * @return $this
      */
     protected function addRule(array|string $rules): static

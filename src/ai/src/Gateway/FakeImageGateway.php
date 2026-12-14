@@ -17,6 +17,12 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function base64_encode;
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class FakeImageGateway implements ImageGateway
 {
     protected int $currentResponseIndex = 0;

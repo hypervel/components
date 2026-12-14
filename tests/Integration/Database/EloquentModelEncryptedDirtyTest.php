@@ -9,6 +9,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Crypt;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+use function str_repeat;
+
 class EloquentModelEncryptedDirtyTest extends DatabaseTestCase
 {
     public function testDirtyAttributeBehaviorWithNoPreviousKeys(): void

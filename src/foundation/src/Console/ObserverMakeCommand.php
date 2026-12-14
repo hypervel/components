@@ -10,7 +10,14 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_keys;
+use function array_values;
+use function file_exists;
 use function Hypervel\Prompts\suggest;
+use function lcfirst;
+use function preg_match;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:observer')]
 class ObserverMakeCommand extends GeneratorCommand

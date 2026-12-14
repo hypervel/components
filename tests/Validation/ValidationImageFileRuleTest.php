@@ -20,6 +20,10 @@ use Hypervel\Validation\Rules\ImageFile;
 use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function is_object;
+use function stream_get_meta_data;
+use function tmpfile;
+
 #[RequiresPhpExtension('gd')]
 class ValidationImageFileRuleTest extends TestCase
 {

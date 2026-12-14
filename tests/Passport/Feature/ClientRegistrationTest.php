@@ -31,6 +31,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_encode;
+use function random_bytes;
+use function str_replace;
+use function time;
+
 class ClientRegistrationTest extends PassportTestCase
 {
     use VerifiesDoubles;

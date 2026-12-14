@@ -11,6 +11,12 @@ use Hypervel\Http\Client\Factory as HttpClientFactory;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 
+use function explode;
+use function sha1;
+use function str_contains;
+use function strtoupper;
+use function substr;
+
 class NotPwnedVerifier implements UncompromisedVerifier
 {
     /**
@@ -49,10 +55,12 @@ class NotPwnedVerifier implements UncompromisedVerifier
 
     /**
      * Get the hash and its first 5 chars.
+     *
+     * @return array{string, string}
      */
     protected function getHash(string $value): array
     {
-        $hash = strtoupper(sha1((string) $value));
+        $hash = strtoupper(sha1($value));
 
         $hashPrefix = substr($hash, 0, 5);
 
@@ -61,6 +69,8 @@ class NotPwnedVerifier implements UncompromisedVerifier
 
     /**
      * Search by the given hash prefix and returns all occurrences of leaked passwords.
+     *
+     * @return Collection<int, string>
      */
     protected function search(string $hashPrefix): Collection
     {

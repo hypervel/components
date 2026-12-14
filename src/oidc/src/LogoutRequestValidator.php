@@ -9,6 +9,8 @@ use Hypervel\Passport\ClientRepository;
 use Lcobucci\JWT\UnencryptedToken;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function in_array;
+
 class LogoutRequestValidator
 {
     public const array PARAMETERS = ['id_token_hint', 'client_id', 'post_logout_redirect_uri', 'state', 'logout_hint', 'ui_locales'];

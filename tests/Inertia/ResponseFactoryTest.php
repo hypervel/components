@@ -38,6 +38,9 @@ use Hypervel\Tests\Inertia\Fixtures\FakeGateway;
 use InvalidArgumentException;
 use LogicException;
 
+use function hash;
+use function json_encode;
+
 class ResponseFactoryTest extends TestCase
 {
     public function testCanMacro(): void

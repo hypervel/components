@@ -43,6 +43,8 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
+use function is_callable;
+
 class SanctumIntegrationTest extends TestCase
 {
     use RefreshDatabase;

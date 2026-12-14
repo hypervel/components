@@ -10,6 +10,10 @@ use Monolog\Formatter\JsonFormatter as MonologJsonFormatter;
 use Override;
 use Throwable;
 
+use function array_replace;
+use function is_array;
+use function method_exists;
+
 class JsonFormatter extends MonologJsonFormatter
 {
     /**

@@ -25,6 +25,17 @@ use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function array_find_key;
+use function array_key_last;
+use function array_map;
+use function array_values;
+use function count;
+use function end;
+use function in_array;
+use function json_decode;
+use function strtolower;
+use function time;
+
 trait HandlesTextStreaming
 {
     use StreamsToolInput;

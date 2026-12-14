@@ -12,6 +12,18 @@ use Hypervel\Validation\DatabaseCondition;
 use Hypervel\Validation\DatabaseConditionOperator;
 use Hypervel\Validation\DatabaseConditions;
 
+use function array_chunk;
+use function array_filter;
+use function array_map;
+use function class_exists;
+use function implode;
+use function is_array;
+use function is_null;
+use function is_subclass_of;
+use function str_contains;
+use function str_replace;
+use function trim;
+
 trait DatabaseRule
 {
     /**
@@ -33,6 +45,8 @@ trait DatabaseRule
 
     /**
      * The array of custom query callbacks.
+     *
+     * @var list<Closure>
      */
     protected array $using = [];
 
@@ -137,6 +151,7 @@ trait DatabaseRule
     /**
      * Set a "where in" constraint on the query.
      *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BackedEnum $values
      * @return $this
      */
     public function whereIn(string $column, array|Arrayable|BackedEnum $values): static
@@ -149,6 +164,7 @@ trait DatabaseRule
     /**
      * Set a "where not in" constraint on the query.
      *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BackedEnum $values
      * @return $this
      */
     public function whereNotIn(string $column, array|Arrayable|BackedEnum $values): static
@@ -196,6 +212,8 @@ trait DatabaseRule
 
     /**
      * Get the custom query callbacks for the rule.
+     *
+     * @return list<Closure>
      */
     public function queryCallbacks(): array
     {

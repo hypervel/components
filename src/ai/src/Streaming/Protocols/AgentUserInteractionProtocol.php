@@ -34,7 +34,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Arr;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
 use function Hypervel\Ai\ulid;
+use function is_string;
 
 /**
  * The Agent User Interaction (AG-UI) protocol.

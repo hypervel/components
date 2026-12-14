@@ -15,7 +15,7 @@ use UnitEnum;
 use function Hypervel\Support\enum_value;
 
 /**
- * @method array run(Closure|array $tasks, CarbonInterval|int|null $timeout = null)
+ * @method ($tasks is Closure ? array{0: TValue} : array<TKey, TValue>) run<TKey of array-key, TValue = mixed>(array<TKey, Closure(): TValue>|(Closure(): TValue) $tasks, CarbonInterval|int|null $timeout = null)
  *
  * @mixin Driver
  */
@@ -83,6 +83,8 @@ class ConcurrencyManager extends MultipleInstanceManager
 
     /**
      * Get the instance specific configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getInstanceConfig(string $name): array
     {

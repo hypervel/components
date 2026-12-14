@@ -7,6 +7,10 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use GuzzleHttp\Psr7\Uri;
 use Psr\Http\Message\UriInterface;
 
+use function rawurlencode;
+use function str_replace;
+use function strtr;
+
 readonly class SourceAddress
 {
     /**

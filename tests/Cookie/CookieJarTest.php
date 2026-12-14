@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function time;
+
 enum CookieJarTestNameEnum: string
 {
     case Session = 'session_id';
@@ -403,6 +405,13 @@ class CookieJarTest extends TestCase
 
         $this->assertSame(['theme' => 'dark'], $manager->get('preferences'));
         $this->assertSame(['theme' => 'light'], $manager->get('missing', ['theme' => 'light']));
+    }
+
+    public function testGetReturnsDefaultWithoutRequestInContext(): void
+    {
+        $manager = new CookieJar;
+
+        $this->assertSame('dark', $manager->get('theme', 'dark'));
     }
 
     // =========================================================================

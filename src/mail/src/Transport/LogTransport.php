@@ -12,6 +12,11 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\RawMessage;
 
+use function explode;
+use function implode;
+use function quoted_printable_decode;
+use function str_contains;
+
 class LogTransport implements Stringable, TransportInterface
 {
     /**

@@ -11,6 +11,9 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function usort;
+
 class TypeRuleTest extends TestCase
 {
     public function testPointerRulesUseCurrentAddressesAndIndependentSourceAndFileScopes(): void

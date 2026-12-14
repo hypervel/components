@@ -14,6 +14,32 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function ctype_space;
+use function explode;
+use function getenv;
+use function in_array;
+use function ini_get;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function openssl_get_cert_locations;
+use function ord;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function stripos;
+use function strlen;
+use function strpos;
+use function strtoupper;
+use function substr;
+use function substr_compare;
+use function version_compare;
+
 /**
  * @property MySqlConnection $connection
  */

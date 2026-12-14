@@ -10,6 +10,11 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use InvalidArgumentException;
 
+use function in_array;
+use function is_string;
+use function preg_match;
+use function sprintf;
+
 trait HasApiVersion
 {
     /**

@@ -52,6 +52,15 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_values;
+use function func_get_args;
+use function json_encode;
+use function serialize;
+use function strlen;
+use function strtolower;
+use function strtoupper;
+use function unserialize;
+
 class RoutingRouteTest extends TestCase
 {
     public function testBasicDispatchingOfRoutes(): void
@@ -235,7 +244,7 @@ class RoutingRouteTest extends TestCase
         $this->assertSame([RoutingTestMiddlewareGroupTwo::class], $router->gatherRouteMiddleware($route));
     }
 
-    public function testMiddlewareWithParametersCanBeSkipped(): void
+    public function testWithoutMiddlewareDoesNotExcludeParameterizedMiddleware(): void
     {
         $router = $this->getRouter();
         $router->aliasMiddleware('two', RoutingTestMiddlewareGroupTwo::class);
@@ -248,8 +257,13 @@ class RoutingRouteTest extends TestCase
             return 'hello';
         }])->withoutMiddleware('two');
 
-        $this->assertSame('hello', $router->dispatch(Request::create('foo/bar', 'GET'))->getContent());
-        $this->assertSame('hello', $router->dispatch(Request::create('foo/baz', 'GET'))->getContent());
+        $router->get('foo/qux', ['middleware' => 'two:taylor', function (): string {
+            return 'hello';
+        }])->withoutMiddleware('two:taylor');
+
+        $this->assertSame('caught taylor', $router->dispatch(Request::create('foo/bar', 'GET'))->getContent());
+        $this->assertSame('caught taylor', $router->dispatch(Request::create('foo/baz', 'GET'))->getContent());
+        $this->assertSame('hello', $router->dispatch(Request::create('foo/qux', 'GET'))->getContent());
     }
 
     public function testMiddlewareCanBeSkippedFromResources(): void
@@ -1119,6 +1133,24 @@ class RoutingRouteTest extends TestCase
         $this->assertSame('dragon', $router->dispatch(Request::create('foo/Dragon', 'GET'))->getContent());
     }
 
+    public function testRouteCallableBinding(): void
+    {
+        $router = $this->getRouter();
+        $router->get('array/{bar}', ['middleware' => SubstituteBindings::class, 'uses' => fn (string $name): string => $name]);
+        $router->get('invokable/{baz}', ['middleware' => SubstituteBindings::class, 'uses' => fn (string $name): string => $name]);
+
+        $router->bind('bar', [new RouteBindingStub, 'find']);
+        $router->bind('baz', new class {
+            public function __invoke(string $value): string
+            {
+                return strtoupper($value);
+            }
+        });
+
+        $this->assertSame('dragon', $router->dispatch(Request::create('array/Dragon', 'GET'))->getContent());
+        $this->assertSame('DRAGON', $router->dispatch(Request::create('invokable/Dragon', 'GET'))->getContent());
+    }
+
     public function testMiddlewarePrioritySorting(): void
     {
         $middleware = [
@@ -1335,7 +1367,7 @@ class RoutingRouteTest extends TestCase
         $this->assertTrue($router->uses(['*BarController*', '*FooController*'], '*RouteTestControllerStub*'));
         $this->assertFalse($router->uses(['*BarController*', '*FooController*']));
 
-        $this->assertEquals($router->currentRouteAction(), RouteTestControllerStub::class . '@index');
+        $this->assertEquals(RouteTestControllerStub::class . '@index', $router->currentRouteAction());
         $this->assertTrue($router->currentRouteUses(RouteTestControllerStub::class . '@index'));
     }
 
@@ -2236,6 +2268,34 @@ class RoutingRouteTest extends TestCase
         $this->assertInstanceOf(JsonResponse::class, $response);
     }
 
+    public function testCreatedModelIsReturnedAsCreatedJsonResponse(): void
+    {
+        $router = $this->getRouter();
+        $router->get('foo/bar', function () {
+            $model = new RoutingTestUserModel;
+            $model->wasRecentlyCreated = true;
+
+            return $model;
+        });
+
+        $response = $router->dispatch(Request::create('foo/bar', 'GET'));
+
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame(201, $response->getStatusCode());
+    }
+
+    public function testStringableIsReturnedAsHtmlResponse(): void
+    {
+        $router = $this->getRouter();
+        $router->get('foo/bar', fn () => Str::of('hello'));
+
+        $response = $router->dispatch(Request::create('foo/bar', 'GET'));
+
+        $this->assertNotInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('hello', $response->getContent());
+        $this->assertStringStartsWith('text/html', $response->headers->get('Content-Type'));
+    }
+
     public function testRouteFlushController(): void
     {
         $container = new Container;
@@ -2604,7 +2664,7 @@ class RouteTestControllerMiddleware
     {
         $_SERVER['route.test.controller.middleware'] = true;
         $response = $next($request);
-        $_SERVER['route.test.controller.middleware.class'] = get_class($response);
+        $_SERVER['route.test.controller.middleware.class'] = $response::class;
 
         return $response;
     }

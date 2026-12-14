@@ -19,16 +19,6 @@
         })();
     </script>
 
-    <style>
-        html {
-            background-color: oklch(1 0 0);
-        }
-
-        html.dark {
-            background-color: oklch(0.145 0 0);
-        }
-    </style>
-
     <title>{{ __('Authorize Application') }} - {{ config()->string('app.name') }}</title>
 
     <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
@@ -42,6 +32,78 @@
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
 
     @vite(['resources/css/app.css'])
+
+    <style>
+        @layer theme, base, components, utilities;
+
+        @layer theme {
+            :where(:root) {
+                --color-background: oklch(1 0 0);
+                --color-foreground: oklch(0.145 0 0);
+                --color-card: oklch(1 0 0);
+                --color-card-foreground: oklch(0.145 0 0);
+                --color-primary: oklch(0.205 0 0);
+                --color-primary-foreground: oklch(0.985 0 0);
+                --color-muted: oklch(0.97 0 0);
+                --color-muted-foreground: oklch(0.556 0 0);
+                --color-accent: oklch(0.97 0 0);
+                --color-accent-foreground: oklch(0.205 0 0);
+                --color-border: oklch(0.922 0 0);
+                --color-input: oklch(0.922 0 0);
+                --color-ring: oklch(0.87 0 0);
+            }
+
+            :where(.dark) {
+                --color-background: oklch(0.145 0 0);
+                --color-foreground: oklch(0.985 0 0);
+                --color-card: oklch(0.145 0 0);
+                --color-card-foreground: oklch(0.985 0 0);
+                --color-primary: oklch(0.985 0 0);
+                --color-primary-foreground: oklch(0.205 0 0);
+                --color-muted: oklch(0.269 0 0);
+                --color-muted-foreground: oklch(0.708 0 0);
+                --color-accent: oklch(0.269 0 0);
+                --color-accent-foreground: oklch(0.985 0 0);
+                --color-border: oklch(0.269 0 0);
+                --color-input: oklch(0.269 0 0);
+                --color-ring: oklch(0.439 0 0);
+            }
+        }
+
+        @layer base {
+            html {
+                background-color: var(--color-background);
+            }
+
+            *,
+            ::after,
+            ::before {
+                border-color: var(--color-border);
+            }
+        }
+
+        @layer components {
+            .bg-background { background-color: var(--color-background); }
+            .bg-card { background-color: var(--color-card); }
+            .bg-muted\/50 { background-color: color-mix(in oklab, var(--color-muted) 50%, transparent); }
+            .bg-primary { background-color: var(--color-primary); }
+            .bg-primary\/10 { background-color: color-mix(in oklab, var(--color-primary) 10%, transparent); }
+            .text-foreground { color: var(--color-foreground); }
+            .text-card-foreground { color: var(--color-card-foreground); }
+            .text-muted-foreground { color: var(--color-muted-foreground); }
+            .text-primary { color: var(--color-primary); }
+            .text-primary-foreground { color: var(--color-primary-foreground); }
+            .border-input { border-color: var(--color-input); }
+            .ring-offset-background { --tw-ring-offset-color: var(--color-background); }
+            .focus-visible\:ring-ring:focus-visible { --tw-ring-color: var(--color-ring); }
+
+            @media (hover: hover) {
+                .hover\:bg-accent:hover { background-color: var(--color-accent); }
+                .hover\:text-accent-foreground:hover { color: var(--color-accent-foreground); }
+                .hover\:bg-primary\/90:hover { background-color: color-mix(in oklab, var(--color-primary) 90%, transparent); }
+            }
+        }
+    </style>
 </head>
 <body class="font-sans antialiased bg-background text-foreground">
 <div class="min-h-screen flex items-center justify-center p-4">
@@ -126,7 +188,7 @@
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 w-full" id="denyButton">
+                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 w-full" id="denyButton">
                         <svg class="mr-2 h-4 w-4" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                         </svg>
@@ -138,7 +200,7 @@
                 <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="flex-1" id="authorizeForm">
                     @csrf
                     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full" id="authorizeButton">
+                    <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full" id="authorizeButton">
                         <span id="authorizeText">{{ __('Authorize') }}</span>
 
                         <svg id="loadingSpinner" class="animate-spin -ml-1 mr-3 h-4 w-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

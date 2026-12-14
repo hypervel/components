@@ -10,6 +10,8 @@ use PHPStan\Analyser\Error;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function array_map;
+
 /** @extends RuleTestCase<NoPublicModelScopeAndAccessorRule> */
 class NoPublicModelScopeAndAccessorRuleTest extends RuleTestCase
 {

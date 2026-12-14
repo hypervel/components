@@ -8,6 +8,8 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Horizon\Events\MasterSupervisorLooped;
 use Hypervel\Horizon\Events\MasterSupervisorOutOfMemory;
 
+use function ceil;
+
 class MonitorMasterSupervisorMemory
 {
     /**

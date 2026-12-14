@@ -13,6 +13,13 @@ use Hypervel\Process\PendingProcess;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Tests\TestCase;
 
+use function base64_decode;
+use function base64_encode;
+use function hash_hmac;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 class ProcessDriverWithoutFacadesTest extends TestCase
 {
     /**

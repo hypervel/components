@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\Query\Builder;
 
+use Closure;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
@@ -11,6 +12,7 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Database\Query\Processors\Processor;
+use Hypervel\Support\Collection;
 use PDO;
 use stdClass;
 use User;
@@ -48,9 +50,9 @@ function test(Builder $query, EloquentBuilder $userQuery): void
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->lazy());
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->lazyById());
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->lazyByIdDesc());
-    assertType('Hypervel\Pagination\LengthAwarePaginator', $query->paginate());
-    assertType('Hypervel\Contracts\Pagination\Paginator', $query->simplePaginate());
-    assertType('Hypervel\Contracts\Pagination\CursorPaginator', $query->cursorPaginate());
+    assertType('Hypervel\Pagination\LengthAwarePaginator<int, stdClass, Hypervel\Support\Collection<int, stdClass>>', $query->paginate());
+    assertType('Hypervel\Contracts\Pagination\Paginator<int, stdClass>', $query->simplePaginate());
+    assertType('Hypervel\Contracts\Pagination\CursorPaginator<int, stdClass>', $query->cursorPaginate());
     assertType('Hypervel\Database\Eloquent\Collection<int, User>', $userQuery->get());
     assertType('User|null', $userQuery->first());
     assertType(
@@ -199,6 +201,21 @@ function testJoinBuilderFactories(JoinClause $join, CustomJoinClause $custom): v
 {
     assertType('Hypervel\Database\Query\JoinClause', $join->newQuery());
     assertType('Hypervel\Database\Query\Builder', $custom->subQuery());
+}
+
+/**
+ * @param Closure(Collection<int, string>): void $pluckCallback
+ */
+function testAfterQuery(Builder $query, Closure $pluckCallback): void
+{
+    assertType(
+        'Hypervel\Database\Query\Builder',
+        $query->afterQuery(static fn (Collection $items): Collection => new Collection([null]))
+    );
+    assertType(
+        'Hypervel\Database\Query\Builder',
+        $query->afterQuery($pluckCallback)
+    );
 }
 
 /** @extends Builder<int, stdClass, 'expressions'|'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where'> */

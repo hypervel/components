@@ -6,6 +6,7 @@ namespace Hypervel\Scout\Contracts;
 
 use Hypervel\Contracts\Pagination\LengthAwarePaginator;
 use Hypervel\Contracts\Pagination\Paginator;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Builder;
 
 /**
@@ -19,11 +20,19 @@ interface PaginatesEloquentModels
 {
     /**
      * Paginate the given search on the engine.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return LengthAwarePaginator<int, TModel>
      */
     public function paginate(Builder $builder, int $perPage, int $page): LengthAwarePaginator;
 
     /**
      * Paginate the given search on the engine using simple pagination.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return Paginator<int, TModel>
      */
     public function simplePaginate(Builder $builder, int $perPage, int $page): Paginator;
 }

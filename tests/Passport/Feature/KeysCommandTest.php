@@ -7,6 +7,13 @@ namespace Hypervel\Tests\Passport\Feature;
 use Hypervel\Filesystem\Filesystem;
 use OpenSSLAsymmetricKey;
 
+use function clearstatcache;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_get_public;
+use function openssl_sign;
+use function openssl_verify;
+
 class KeysCommandTest extends PassportTestCase
 {
     public function testPrivateAndPublicKeysAreGenerated(): void

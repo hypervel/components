@@ -12,6 +12,9 @@ use Hypervel\Tests\Database\Fixtures\Enums\StringStatus;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+use function json_encode;
+
 class QueryBuilderUpdateTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

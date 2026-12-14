@@ -13,6 +13,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_first;
+
 class EntryStoreTest extends TestCase
 {
     public function testFlushPersistsThePendingEntryPayload(): void

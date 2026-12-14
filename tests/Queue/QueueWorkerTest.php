@@ -89,7 +89,6 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
-use Psr\Log\LogLevel;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -98,7 +97,21 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use UnitEnum;
 
+use function array_intersect;
+use function array_shift;
+use function array_slice;
+use function array_values;
+use function count;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function ini_set;
+use function is_float;
+use function is_numeric;
+use function json_encode;
+use function sprintf;
+use function str_contains;
+use function substr_count;
+use function time;
 
 class QueueWorkerTest extends TestCase
 {
@@ -731,6 +744,9 @@ class QueueWorkerTest extends TestCase
             $this->assertNull($monitorException);
             $this->assertTrue($unwound);
             $this->assertInstanceOf(CanceledException::class, $cancellation);
+            $reason = $cancellation->getReason();
+            $this->assertInstanceOf(TimeoutExceededException::class, $reason);
+            $this->assertSame($expired, $reason->job);
             $this->assertTrue($expired->released);
             $this->assertSame(7, $expired->releaseAfter);
             $this->assertFalse($expired->failed);
@@ -4191,14 +4207,10 @@ class BrokenQueueConnection implements Queue
 {
     use HasQueue;
 
-    public string $connectionName;
-
-    public Throwable $exception;
-
-    public function __construct($connectionName, $exception)
-    {
-        $this->connectionName = $connectionName;
-        $this->exception = $exception;
+    public function __construct(
+        public string $connectionName,
+        public Throwable $exception,
+    ) {
     }
 
     public function pop(UnitEnum|string|null $queue = null): ?Job
@@ -4216,9 +4228,6 @@ class ShouldntRetryExceptionHandler implements ExceptionHandlerContract
 {
     /**
      * Report or log an exception.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
     {
@@ -4253,6 +4262,14 @@ class ShouldntRetryExceptionHandler implements ExceptionHandlerContract
     public function isReporting(Throwable $e): bool
     {
         return true;
+    }
+
+    /**
+     * Create the complete logging context for an exception.
+     */
+    public function contextForException(Throwable $e): array
+    {
+        return ['exception' => $e];
     }
 
     /**
@@ -4610,6 +4627,16 @@ class WorkerContractOnlyJob implements Job
     }
 
     public function maxExceptions(): ?int
+    {
+        return null;
+    }
+
+    public function shouldFailOnTimeout(): bool
+    {
+        return false;
+    }
+
+    public function backoff(): array|int|string|null
     {
         return null;
     }

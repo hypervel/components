@@ -16,6 +16,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
+use function file_put_contents;
+
 class NotificationMailMessageTest extends TestCase
 {
     protected string $filesystemRoot;

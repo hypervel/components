@@ -37,6 +37,9 @@ use Swoole\Http\Response as SwooleResponse;
 use Swoole\Server as SwooleServer;
 use Swoole\Server\Port as SwoolePort;
 
+use function array_map;
+use function ini_set;
+
 class ServerTest extends TestCase
 {
     use VerifiesDoubles;
@@ -562,6 +565,33 @@ class ServerTest extends TestCase
                 ['name' => 'http'],
             ],
         ]));
+    }
+
+    public function testBeforeStartCallbackAcceptsClosure(): void
+    {
+        $called = false;
+        $mainPort = Double::for(SwoolePort::class)->strict();
+        $nativeServer = Double::for(SwooleServer::class)->strict();
+        $nativeServer->ports = [$mainPort];
+        $nativeServer->expects('set')->with([])->returns(true);
+
+        $server = $this->server(Double::for(Container::class, override: true)->strict()->instance());
+        $server->createWith($nativeServer);
+
+        $server->init(new ServerConfig([
+            'servers' => [
+                [
+                    'name' => 'http',
+                    'callbacks' => [
+                        Event::ON_BEFORE_START => static function () use (&$called): void {
+                            $called = true;
+                        },
+                    ],
+                ],
+            ],
+        ]));
+
+        $this->assertTrue($called);
     }
 
     public function testListenerCreationFailureStopsConfiguration(): void

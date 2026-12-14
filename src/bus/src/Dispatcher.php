@@ -23,6 +23,13 @@ use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_merge;
+use function call_user_func;
+use function is_object;
+use function json_encode;
+use function method_exists;
+
 class Dispatcher implements QueueingDispatcher
 {
     use ReadsClassAttributes;
@@ -35,11 +42,15 @@ class Dispatcher implements QueueingDispatcher
 
     /**
      * The pipes to send commands through before dispatching.
+     *
+     * @var array<array-key, callable|object|string>
      */
     protected array $pipes = [];
 
     /**
      * The command to handler mapping for non-self-handling events.
+     *
+     * @var array<class-string, string>
      */
     protected array $handlers = [];
 
@@ -191,7 +202,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function hasCommandHandler(mixed $command): bool
     {
-        return array_key_exists(get_class($command), $this->handlers);
+        return array_key_exists($command::class, $this->handlers);
     }
 
     /**
@@ -200,7 +211,7 @@ class Dispatcher implements QueueingDispatcher
     public function getCommandHandler(mixed $command): mixed
     {
         if ($this->hasCommandHandler($command)) {
-            return $this->container->make($this->handlers[get_class($command)]);
+            return $this->container->make($this->handlers[$command::class]);
         }
 
         return false;

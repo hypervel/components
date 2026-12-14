@@ -7,12 +7,33 @@ namespace Hypervel\Encryption;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use Hypervel\Contracts\Encryption\EncryptException;
-use Hypervel\Contracts\Encryption\StringEncrypter;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
 
-class Encrypter implements EncrypterContract, StringEncrypter
+use function array_keys;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function mb_strlen;
+use function openssl_cipher_iv_length;
+use function openssl_decrypt;
+use function openssl_encrypt;
+use function random_bytes;
+use function serialize;
+use function strlen;
+use function strtolower;
+use function unserialize;
+
+class Encrypter implements EncrypterContract
 {
     /**
      * The encryption key.
@@ -21,6 +42,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * The previous / legacy encryption keys.
+     *
+     * @var list<string>
      */
     protected array $previousKeys = [];
 
@@ -31,6 +54,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * The supported cipher algorithms and their properties.
+     *
+     * @var array<string, array{size: int, aead: bool}>
      */
     private static array $supportedCiphers = [
         'aes-128-cbc' => ['size' => 16, 'aead' => false],
@@ -212,6 +237,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
     /**
      * Get the JSON array from the given payload.
      *
+     * @return array{iv: string, value: string, mac: string, tag?: null|string, ...}
+     *
      * @throws DecryptException
      */
     protected function getJsonPayload(string $payload): array
@@ -230,6 +257,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * Verify that the encryption payload is valid.
+     *
+     * @phpstan-assert-if-true =array{iv: string, value: string, mac: string, tag?: null|string, ...} $payload
      */
     protected function validPayload(mixed $payload): bool
     {
@@ -252,6 +281,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * Determine if the MAC for the given payload is valid.
+     *
+     * @param array{iv: string, value: string, mac: string, ...} $payload
      */
     protected function validMac(array $payload): bool
     {
@@ -260,6 +291,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * Determine if the MAC is valid for the given payload and key.
+     *
+     * @param array{iv: string, value: string, mac: string, ...} $payload
      */
     protected function validMacForKey(#[SensitiveParameter] array $payload, #[SensitiveParameter] string $key): bool
     {
@@ -342,6 +375,7 @@ class Encrypter implements EncrypterContract, StringEncrypter
      * Mutates the previous-key list; the encrypter is registered as a
      * container singleton, so per-request use races across coroutines.
      *
+     * @param array<array-key, string> $keys
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -355,7 +389,7 @@ class Encrypter implements EncrypterContract, StringEncrypter
             }
         }
 
-        $this->previousKeys = $keys;
+        $this->previousKeys = array_values($keys);
 
         return $this;
     }

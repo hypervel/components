@@ -16,6 +16,9 @@ use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\Str;
 
+use function is_null;
+use function reset;
+
 /**
  * @template TRelatedModel of Model
  * @template TIntermediateModel of Model
@@ -52,11 +55,13 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
     {
         $dictionary = $this->buildDictionary($results);
 
+        $localKeys = $this->takeEagerKeys($models, $this->localKey);
+
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
+        foreach ($models as $index => $model) {
+            $key = $this->getDictionaryKey($localKeys !== null ? $localKeys[$index] : $model->getAttribute($this->localKey));
 
             if ($key !== null && isset($dictionary[$key])) {
                 $value = $dictionary[$key];
@@ -107,6 +112,11 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
         }
     }
 
+    /**
+     * Add constraints for inner join subselect for one of many relationships.
+     *
+     * @param Builder<TRelatedModel> $query
+     */
     public function addOneOfManySubQueryConstraints(Builder $query, ?string $column = null, ?string $aggregate = null): void
     {
         $query->addSelect([$this->getQualifiedFirstKeyName()]);
@@ -117,11 +127,15 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
 
         // We need to join subqueries that aren't the inner-most subquery which is joined in the CanBeOneOfMany::ofMany method...
         if ($this->getOneOfManySubQuery() !== null) {
-            // @phpstan-ignore argument.type (Builder param typed without template in inherited interface)
             $this->performJoin($query);
         }
     }
 
+    /**
+     * Get the columns that should be selected by the one of many subquery.
+     *
+     * @return array<int, string>|string
+     */
     public function getOneOfManySubQuerySelectColumns(): array|string
     {
         return [$this->getQualifiedFirstKeyName()];

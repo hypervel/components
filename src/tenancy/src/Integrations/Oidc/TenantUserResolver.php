@@ -14,6 +14,8 @@ use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 
+use function is_string;
+
 class TenantUserResolver extends UserResolver
 {
     /**

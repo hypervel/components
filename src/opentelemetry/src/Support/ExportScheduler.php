@@ -10,6 +10,11 @@ use Hypervel\OpenTelemetry\OpenTelemetryManager;
 use OpenTelemetry\API\Behavior\LogsMessagesTrait;
 use Throwable;
 
+use function floor;
+use function hrtime;
+use function max;
+use function min;
+
 class ExportScheduler
 {
     use LogsMessagesTrait;

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
+use function str_repeat;
+use function str_replace;
+
 class DocTagParsingTest extends FacadeDocumenterTestCase
 {
     /**

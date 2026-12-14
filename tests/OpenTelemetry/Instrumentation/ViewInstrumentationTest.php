@@ -41,6 +41,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ViewInstrumentationTest extends TestCase
 {

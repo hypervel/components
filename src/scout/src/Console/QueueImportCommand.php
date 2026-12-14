@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Console;
 
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;
@@ -13,6 +13,13 @@ use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\MakeRangeSearchable;
 use Hypervel\Scout\Scout;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function filter_var;
+use function in_array;
+use function is_int;
+use function is_string;
+use function max;
+use function preg_match;
 
 /**
  * Import the given model into the search index via chunked, queued jobs.

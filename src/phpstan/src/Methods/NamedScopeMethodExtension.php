@@ -17,6 +17,12 @@ use PHPStan\Type\StaticType;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function count;
+use function sprintf;
+
 /**
  * Describe model scopes exposed through models, builders, and relations.
  */

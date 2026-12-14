@@ -17,6 +17,12 @@ use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
 use JsonSerializable;
 use Throwable;
 
+use function array_map;
+use function count;
+use function microtime;
+use function sort;
+use function usleep;
+
 class AlgoliaTenantScoutTest extends TenantScoutIntegrationTestCase
 {
     use InteractsWithAlgolia;

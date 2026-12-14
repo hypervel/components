@@ -10,15 +10,21 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
 
+use function call_user_func;
+
 class EngineResolver
 {
     /**
      * The array of engine resolvers.
+     *
+     * @var array<string, Closure>
      */
     protected array $resolvers = [];
 
     /**
      * The resolved engine instances.
+     *
+     * @var array<string, Engine>
      */
     protected array $resolved = [];
 

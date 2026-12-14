@@ -10,6 +10,8 @@ class Request implements RequestInterface
 {
     /**
      * Create a new HTTP/2 request instance.
+     *
+     * @param array<string, string> $headers
      */
     public function __construct(
         protected string $path = '/',
@@ -79,6 +81,8 @@ class Request implements RequestInterface
 
     /**
      * Set the request headers.
+     *
+     * @param array<string, string> $headers
      */
     public function setHeaders(array $headers): void
     {

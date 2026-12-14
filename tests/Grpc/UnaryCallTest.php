@@ -31,10 +31,14 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use RuntimeException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
+use WeakReference;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class UnaryCallTest extends TestCase
 {
@@ -204,10 +208,8 @@ class UnaryCallTest extends TestCase
             $state,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: static function () use (&$attempts): void {
                 ++$attempts;
-
-                return $this->state($deadline);
             },
         );
 
@@ -412,12 +414,9 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function (int $attempts) use (&$previousAttempts, $deadline): StreamState {
+            attemptFactory: function (int $attempts, StreamState $state) use (&$previousAttempts): void {
                 $previousAttempts[] = $attempts;
-                $state = $this->state($deadline);
                 $this->respondSuccessfully($state, 'retried');
-
-                return $state;
             },
             operationHandle: $operationHandle,
         );
@@ -432,6 +431,30 @@ class UnaryCallTest extends TestCase
         $this->assertSame(StatusCode::Ok, $observer->results[0]->status?->code());
         $this->assertNull($observer->results[0]->exception);
         $this->assertSame(2, $observer->results[0]->attemptCount);
+    }
+
+    public function testMetadataRetriesAResetOnlyUntilInitialHeadersArrive(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_INTERNAL_ERROR));
+        $retries = 0;
+        $call = $this->call(
+            $first,
+            $deadline,
+            retryPolicy: new RetryPolicy(maxAttempts: 3, initialBackoff: 0.001, retryableStatusCodes: [StatusCode::Internal]),
+            attemptFactory: static function (int $previousAttempts, StreamState $state) use (&$retries): void {
+                ++$retries;
+                $state->handle(new Response(3, -3, [
+                    'content-type' => 'application/grpc',
+                    'x-request-id' => 'started',
+                ], null, false, SWOOLE_HTTP2_ERROR_INTERNAL_ERROR));
+            },
+        );
+
+        $this->assertSame(['x-request-id' => ['started']], $call->metadata()->all());
+        $this->assertSame(StatusCode::Internal, $call->status()->code());
+        $this->assertSame(1, $retries);
     }
 
     public function testWaiterCancellationDuringRetryBackoffRestoresTheBackoffSequence(): void
@@ -453,12 +476,9 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: $policy,
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: function (int $previousAttempts, StreamState $state) use (&$attempts): void {
                 ++$attempts;
-                $state = $this->state($deadline);
                 $this->respondSuccessfully($state, 'retried');
-
-                return $state;
             },
             retryBackoff: $backoff,
         );
@@ -514,14 +534,13 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: $policy,
-            attemptFactory: function () use (
-                $deadline,
+            attemptFactory: function (int $previousAttempts, StreamState $state) use (
                 $factoryStarted,
                 $releaseFactory,
                 &$attempts,
                 $cleanupThrows,
                 $cleanupException,
-            ): StreamState {
+            ): void {
                 try {
                     $factoryStarted->push(true);
                     $releaseFactory->pop();
@@ -537,10 +556,7 @@ class UnaryCallTest extends TestCase
                     }
                 }
                 ++$attempts;
-                $state = $this->state($deadline);
                 $this->respondSuccessfully($state, 'retried');
-
-                return $state;
             },
             retryBackoff: $backoff,
         );
@@ -606,10 +622,8 @@ class UnaryCallTest extends TestCase
                 initialBackoff: 60,
                 maxBackoff: 60,
             ),
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: static function () use (&$attempts): void {
                 ++$attempts;
-
-                return $this->state($deadline);
             },
         );
         $waiter = EngineCoroutine::create(static function () use (
@@ -665,17 +679,14 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (
-                $deadline,
+            attemptFactory: static function (int $previousAttempts, StreamState $state) use (
                 $factoryStarted,
                 $releaseFactory,
                 &$replacement,
-            ): StreamState {
+            ): void {
+                $replacement = $state;
                 $factoryStarted->push(true);
                 $releaseFactory->pop();
-                $replacement = $this->state($deadline);
-
-                return $replacement;
             },
             operationHandle: $operationHandle,
         );
@@ -697,6 +708,8 @@ class UnaryCallTest extends TestCase
         try {
             $this->assertTrue($factoryStarted->pop(1));
             $this->assertCancellationReturnsPromptly($call);
+            $this->assertInstanceOf(StreamState::class, $replacement);
+            $this->assertTrue($replacement->isAbandoned());
             $this->assertTrue($releaseFactory->push(true));
             $this->assertTrue($waiterCompleted->pop(1));
         } finally {
@@ -814,13 +827,10 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: function (int $previousAttempts, StreamState $state) use (&$attempts): void {
                 ++$attempts;
                 usleep(1_000);
-                $state = $this->state($deadline);
                 $this->respondSuccessfully($state, 'retried');
-
-                return $state;
             },
         );
 
@@ -848,7 +858,7 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: static function () use (&$attempts, $failure): StreamState {
+            attemptFactory: static function () use (&$attempts, $failure): never {
                 ++$attempts;
                 usleep(1_000);
 
@@ -899,14 +909,11 @@ class UnaryCallTest extends TestCase
             $first,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (&$attempts, &$now, $deadline): StreamState {
+            attemptFactory: function (int $previousAttempts, StreamState $state) use (&$attempts, &$now): void {
                 ++$attempts;
                 $now = 1_010_000_000;
-                $state = $this->state($deadline);
                 $this->assertTrue($state->expireIfNeeded());
                 usleep(1_000);
-
-                return $state;
             },
         );
 
@@ -948,10 +955,8 @@ class UnaryCallTest extends TestCase
             $state,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: static function () use (&$attempts): void {
                 ++$attempts;
-
-                return $this->state($deadline);
             },
         );
 
@@ -972,15 +977,512 @@ class UnaryCallTest extends TestCase
             $state,
             $deadline,
             retryPolicy: new RetryPolicy(maxAttempts: 2),
-            attemptFactory: function () use (&$attempts, $deadline): StreamState {
+            attemptFactory: static function () use (&$attempts): void {
                 ++$attempts;
-
-                return $this->state($deadline);
             },
         );
 
         $this->assertSame(StatusCode::Unavailable, $call->status()->code());
         $this->assertSame(0, $attempts);
+    }
+
+    public function testValidRetryPushbackResetsAnAdvancedBackoffSequenceOnThePolicyPath(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $policy = new RetryPolicy(
+            maxAttempts: 4,
+            initialBackoff: 0.001,
+            maxBackoff: 0.002,
+            backoffMultiplier: 2,
+        );
+        $backoff = new RetryBackoff($policy, new Randomizer(new Mt19937(1234)));
+        $first = $this->state($deadline);
+        $first->handle($this->trailersOnly(status: StatusCode::Unavailable));
+        $checkpoints = [];
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            retryPolicy: $policy,
+            attemptFactory: function (int $previousAttempts, StreamState $state) use (&$checkpoints, $backoff): void {
+                $checkpoints[] = $backoff->checkpoint();
+
+                if ($previousAttempts === 1) {
+                    $state->handle($this->trailersOnly(
+                        status: StatusCode::Unavailable,
+                        headers: ['grpc-retry-pushback-ms' => '0'],
+                    ));
+
+                    return;
+                }
+
+                if ($previousAttempts === 2) {
+                    $state->handle($this->trailersOnly(status: StatusCode::Unavailable));
+
+                    return;
+                }
+
+                $this->respondSuccessfully($state, 'reset-ok');
+            },
+            retryBackoff: $backoff,
+        );
+
+        $response = $call->wait();
+
+        $this->assertInstanceOf(StringValue::class, $response);
+        $this->assertSame('reset-ok', $response->getValue());
+        $this->assertSame([1, 0, 1], $checkpoints);
+    }
+
+    public function testTransparentlyRetriesRefusedStreamOnceWithoutPolicyOrBackoff(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle($this->refusedStream());
+        $observer = new UnaryCallGrpcOperationObserverStub;
+        $recordedAttempts = [];
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            attemptFactory: function (int $previousAttempts, StreamState $second) use (&$recordedAttempts): void {
+                $recordedAttempts[] = $previousAttempts;
+                $this->respondSuccessfully($second, 'recovered');
+            },
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$observer, null]],
+            ),
+        );
+
+        $response = $call->wait();
+
+        $this->assertInstanceOf(StringValue::class, $response);
+        $this->assertSame('recovered', $response->getValue());
+        $this->assertSame([0], $recordedAttempts);
+        $this->assertCount(1, $observer->results);
+        $this->assertSame(StatusCode::Ok, $observer->results[0]->status?->code());
+        $this->assertSame(2, $observer->results[0]->attemptCount);
+
+        $doubleRefused = $this->state($deadline);
+        $doubleRefused->handle($this->refusedStream());
+        $doubleObserver = new UnaryCallGrpcOperationObserverStub;
+        $doubleAttempts = 0;
+
+        $doubleCall = $this->call(
+            $doubleRefused,
+            $deadline,
+            attemptFactory: function (int $previousAttempts, StreamState $next) use (&$doubleAttempts): void {
+                ++$doubleAttempts;
+                $next->handle($this->refusedStream());
+            },
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$doubleObserver, null]],
+            ),
+        );
+
+        $this->assertSame(StatusCode::Unavailable, $doubleCall->status()->code());
+        $this->assertSame(1, $doubleAttempts);
+        $this->assertCount(1, $doubleObserver->results);
+        $this->assertSame(2, $doubleObserver->results[0]->attemptCount);
+
+        foreach (
+            [
+                $this->trailersOnly(StatusCode::Unavailable),
+                $this->refusedStream(hasHeaders: true),
+            ] as $nonTransparentResponse
+        ) {
+            $state = $this->state($deadline);
+            $state->handle($nonTransparentResponse);
+            $attempts = 0;
+
+            $nonRetried = $this->call(
+                $state,
+                $deadline,
+                attemptFactory: function () use (&$attempts, $deadline): StreamState {
+                    ++$attempts;
+
+                    return $this->state($deadline);
+                },
+            );
+
+            $this->assertSame(StatusCode::Unavailable, $nonRetried->status()->code());
+            $this->assertSame(0, $attempts);
+        }
+    }
+
+    public function testTransparentAndPolicyRetriesCombineInBothOrderingsWithoutChangingPreviousAttempts(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $policy = new RetryPolicy(
+            maxAttempts: 2,
+            initialBackoff: 0.001,
+            maxBackoff: 0.001,
+            retryableStatusCodes: [StatusCode::Unavailable],
+        );
+
+        $transparentFirst = $this->state($deadline);
+        $transparentFirst->handle($this->refusedStream());
+        $backoff = new RetryBackoff($policy, new Randomizer(new Mt19937(1)));
+        $observer = new UnaryCallGrpcOperationObserverStub;
+        $recordedAttempts = [];
+        $backoffAtFirstFactory = null;
+
+        $call = $this->call(
+            $transparentFirst,
+            $deadline,
+            retryPolicy: $policy,
+            attemptFactory: function (int $previousAttempts, StreamState $next) use (
+                &$recordedAttempts,
+                &$backoffAtFirstFactory,
+                $backoff,
+            ): void {
+                $recordedAttempts[] = $previousAttempts;
+
+                if (count($recordedAttempts) === 1) {
+                    $backoffAtFirstFactory = $backoff->checkpoint();
+                    $next->handle($this->refusedStream());
+
+                    return;
+                }
+
+                $this->respondSuccessfully($next, 'after-policy');
+            },
+            retryBackoff: $backoff,
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$observer, null]],
+            ),
+        );
+
+        $response = $call->wait();
+
+        $this->assertInstanceOf(StringValue::class, $response);
+        $this->assertSame('after-policy', $response->getValue());
+        $this->assertSame([0, 1], $recordedAttempts);
+        $this->assertSame(0, $backoffAtFirstFactory);
+        $this->assertSame(1, $backoff->checkpoint());
+        $this->assertCount(1, $observer->results);
+        $this->assertSame(3, $observer->results[0]->attemptCount);
+
+        $policyFirst = $this->state($deadline);
+        $policyFirst->handle($this->trailersOnly(StatusCode::Unavailable));
+        $policyObserver = new UnaryCallGrpcOperationObserverStub;
+        $policyAttempts = [];
+        $policyBackoff = new RetryBackoff($policy, new Randomizer(new Mt19937(2)));
+        $backoffOnTransparent = null;
+
+        $policyFirstCall = $this->call(
+            $policyFirst,
+            $deadline,
+            retryPolicy: $policy,
+            attemptFactory: function (int $previousAttempts, StreamState $next) use (
+                &$policyAttempts,
+                &$backoffOnTransparent,
+                $policyBackoff,
+            ): void {
+                $policyAttempts[] = $previousAttempts;
+
+                if (count($policyAttempts) === 1) {
+                    $next->handle($this->refusedStream());
+
+                    return;
+                }
+
+                $backoffOnTransparent = $policyBackoff->checkpoint();
+                $this->respondSuccessfully($next, 'after-transparent');
+            },
+            retryBackoff: $policyBackoff,
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$policyObserver, null]],
+            ),
+        );
+
+        $secondResponse = $policyFirstCall->wait();
+
+        $this->assertInstanceOf(StringValue::class, $secondResponse);
+        $this->assertSame('after-transparent', $secondResponse->getValue());
+        $this->assertSame([1, 1], $policyAttempts);
+        $this->assertSame(1, $backoffOnTransparent);
+        $this->assertCount(1, $policyObserver->results);
+        $this->assertSame(3, $policyObserver->results[0]->attemptCount);
+    }
+
+    public function testExpiredDeadlineBeforeTransparentRetrySkipsFactoryAndReportsDeadlineConsistently(): void
+    {
+        $now = 1_000_000_000;
+        $deadline = Deadline::usingClock(
+            1_010_000_000,
+            static function () use (&$now): int {
+                return $now;
+            },
+        );
+        $first = $this->state($deadline);
+        $first->handle($this->refusedStream());
+        $observer = new UnaryCallGrpcOperationObserverStub;
+        $attempts = 0;
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            attemptFactory: static function () use (&$attempts): void {
+                ++$attempts;
+            },
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$observer, null]],
+            ),
+        );
+
+        $now = 1_010_000_000;
+
+        try {
+            $call->wait();
+            $this->fail('Expected the expired deadline to fail before retrying.');
+        } catch (RpcException $exception) {
+            $this->assertSame(StatusCode::DeadlineExceeded, $exception->status()->code());
+        }
+
+        $this->assertSame(StatusCode::DeadlineExceeded, $call->status()->code());
+        $this->assertSame(0, $attempts);
+        $this->assertCount(1, $observer->results);
+        $this->assertSame(StatusCode::DeadlineExceeded, $observer->results[0]->status?->code());
+        $this->assertSame(1, $observer->results[0]->attemptCount);
+    }
+
+    public function testLogicalCancellationAfterRefusedStreamSkipsTransparentRetry(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle($this->refusedStream());
+        $observer = new UnaryCallGrpcOperationObserverStub;
+        $attempts = 0;
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            attemptFactory: static function () use (&$attempts): void {
+                ++$attempts;
+            },
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$observer, null]],
+            ),
+        );
+
+        $call->cancel();
+
+        $this->assertSame(StatusCode::Cancelled, $call->status()->code());
+        $this->assertSame(0, $attempts);
+        $this->assertCount(1, $observer->results);
+        $this->assertSame(StatusCode::Cancelled, $observer->results[0]->status?->code());
+        $this->assertSame(1, $observer->results[0]->attemptCount);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCanceledTransparentRetryCanBeResumedByAnotherWaiter(bool $cleanupThrows): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle($this->refusedStream());
+        $blocker = new Channel(1);
+        $cleanupException = new RuntimeException('Transparent retry cleanup failed.');
+        $recordedAttempts = [];
+        $cancellation = null;
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            attemptFactory: function (int $previousAttempts, StreamState $second) use (
+                &$recordedAttempts,
+                &$cancellation,
+                $blocker,
+                $cleanupThrows,
+                $cleanupException,
+            ): void {
+                $recordedAttempts[] = $previousAttempts;
+
+                if (count($recordedAttempts) === 1) {
+                    try {
+                        $blocker->pop();
+                    } catch (CanceledException $exception) {
+                        $cancellation = $exception;
+
+                        throw $exception;
+                    } finally {
+                        if ($cleanupThrows) {
+                            usleep(1_000);
+
+                            throw $cleanupException;
+                        }
+                    }
+                }
+
+                $this->respondSuccessfully($second, 'resumed');
+            },
+        );
+
+        $failure = null;
+        $waiter = EngineCoroutine::create(static function () use ($call, &$failure): void {
+            try {
+                $call->wait();
+            } catch (Throwable $throwable) {
+                $failure = $throwable;
+            }
+        });
+
+        try {
+            $this->assertTrue(EngineCoroutine::cancelById($waiter->getId(), throwException: true));
+            EngineCoroutine::join([$waiter->getId()]);
+            $this->assertInstanceOf(CanceledException::class, $cancellation);
+            $this->assertSame($cleanupThrows ? $cleanupException : $cancellation, $failure);
+        } finally {
+            $blocker->close();
+
+            if (EngineCoroutine::exists($waiter->getId())) {
+                EngineCoroutine::cancelById($waiter->getId(), throwException: true);
+            }
+        }
+
+        $response = $call->wait();
+
+        $this->assertInstanceOf(StringValue::class, $response);
+        $this->assertSame('resumed', $response->getValue());
+        $this->assertSame([0, 0], $recordedAttempts);
+    }
+
+    #[TestWith([false], 'transparent retry')]
+    #[TestWith([true], 'policy retry')]
+    public function testWaiterCancellationAfterStartedRetryPublishesTransportFailureWithoutReplaying(bool $usePolicy): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle($usePolicy
+            ? $this->trailersOnly(StatusCode::Unavailable, ['grpc-retry-pushback-ms' => '0'])
+            : $this->refusedStream());
+        $policy = $usePolicy ? new RetryPolicy(maxAttempts: 3) : null;
+        $observer = new UnaryCallGrpcOperationObserverStub;
+        $attempts = 0;
+        $ownerCancellation = new CanceledException('Send canceled.');
+        $transportFailure = new ConnectionException('example.test:8443', 'Send terminated after cancellation.');
+
+        $call = $this->call(
+            $first,
+            $deadline,
+            retryPolicy: $policy,
+            attemptFactory: static function (int $previousAttempts, StreamState $state) use (
+                &$attempts,
+                $ownerCancellation,
+                $transportFailure,
+            ): never {
+                ++$attempts;
+                $state->fail($transportFailure);
+
+                throw $ownerCancellation;
+            },
+            operationHandle: new GrpcOperationHandle(
+                new UnaryCallGrpcOperationStub,
+                [[$observer, null]],
+            ),
+        );
+
+        try {
+            $call->wait();
+            $this->fail('Expected the canceled waiter to receive CanceledException.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($ownerCancellation, $exception);
+        }
+
+        try {
+            $call->wait();
+            $this->fail('Expected the next waiter to observe the failed replacement attempt.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame($transportFailure, $exception);
+        }
+
+        $this->assertSame(1, $attempts);
+        $this->assertCount(1, $observer->results);
+        $this->assertSame($transportFailure, $observer->results[0]->exception);
+        $this->assertSame(2, $observer->results[0]->attemptCount);
+    }
+
+    public function testReleasesCapturedAttemptFactoryEagerlyWhenReplayIsRuledOut(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+
+        $headersState = $this->state($deadline);
+        [$headersCall, $headersReference] = $this->trackedReplayCall($headersState, $deadline);
+        $this->assertNotNull($headersReference->get());
+        $headersState->handle(new Response(1, 200, ['content-type' => 'application/grpc+proto'], '', true));
+        $this->assertNull($headersReference->get());
+        $headersCall->cancel();
+
+        $nonRetryableState = $this->state($deadline);
+        [$nonRetryableCall, $nonRetryableReference] = $this->trackedReplayCall(
+            $nonRetryableState,
+            $deadline,
+            new RetryPolicy(maxAttempts: 2, retryableStatusCodes: [StatusCode::Unavailable]),
+        );
+        $nonRetryableState->handle($this->trailersOnly(StatusCode::InvalidArgument));
+        $this->assertNull($nonRetryableReference->get());
+        $this->assertSame(StatusCode::InvalidArgument, $nonRetryableCall->status()->code());
+
+        $pushbackState = $this->state($deadline);
+        [$pushbackCall, $pushbackReference] = $this->trackedReplayCall(
+            $pushbackState,
+            $deadline,
+            new RetryPolicy(maxAttempts: 2, retryableStatusCodes: [StatusCode::Unavailable]),
+        );
+        $pushbackState->handle($this->trailersOnly(
+            StatusCode::Unavailable,
+            ['grpc-retry-pushback-ms' => '-1'],
+        ));
+        $this->assertNull($pushbackReference->get());
+        $pushbackCall->cancel();
+        $this->assertSame(StatusCode::Unavailable, $pushbackCall->status()->code());
+
+        $finalAttemptFirst = $this->state($deadline);
+        $finalAttemptSecond = null;
+        [$finalAttemptCall, $finalAttemptReference] = $this->trackedReplayCall(
+            $finalAttemptFirst,
+            $deadline,
+            onAttempt: static function (StreamState $state) use (&$finalAttemptSecond): void {
+                $finalAttemptSecond = $state;
+            },
+        );
+        $finalAttemptFirst->handle($this->refusedStream());
+        $this->assertNotNull($finalAttemptReference->get());
+        $results = parallel([
+            'wait' => static fn (): Message => $finalAttemptCall->wait(),
+            'verify' => function () use (&$finalAttemptSecond, $finalAttemptReference): bool {
+                usleep(2_000);
+                $released = $finalAttemptReference->get() === null;
+                $this->assertInstanceOf(StreamState::class, $finalAttemptSecond);
+                $this->respondSuccessfully($finalAttemptSecond, 'done');
+
+                return $released;
+            },
+        ]);
+        $this->assertTrue($results['verify']);
+        $this->assertInstanceOf(StringValue::class, $results['wait']);
+        $this->assertSame('done', $results['wait']->getValue());
+
+        $canceledState = $this->state($deadline);
+        [$canceledCall, $canceledReference] = $this->trackedReplayCall($canceledState, $deadline);
+        $canceledState->handle($this->refusedStream());
+        $this->assertNotNull($canceledReference->get());
+        $canceledCall->cancel();
+        $this->assertNull($canceledReference->get());
+
+        $droppedState = $this->state($deadline);
+        [$droppedCall, $droppedReference] = $this->trackedReplayCall($droppedState, $deadline);
+        $droppedCallReference = WeakReference::create($droppedCall);
+        unset($droppedCall);
+        $this->assertNull($droppedCallReference->get());
+        $this->assertNull($droppedReference->get());
     }
 
     public function testDeserializerFailureBecomesTheCallProtocolFailure(): void
@@ -1010,7 +1512,7 @@ class UnaryCallTest extends TestCase
 
     /**
      * @param array{class-string<Message>, string}|callable(string): Message $deserialize
-     * @param null|Closure(int): StreamState $attemptFactory
+     * @param null|Closure(int, StreamState): void $attemptFactory
      */
     private function call(
         StreamState $state,
@@ -1094,6 +1596,47 @@ class UnaryCallTest extends TestCase
             '',
             false,
         );
+    }
+
+    private function refusedStream(bool $hasHeaders = false): Response
+    {
+        return new Response(
+            1,
+            -3,
+            [],
+            null,
+            false,
+            SWOOLE_HTTP2_ERROR_REFUSED_STREAM,
+            hasHeaders: $hasHeaders,
+        );
+    }
+
+    /**
+     * @param null|Closure(StreamState): void $onAttempt
+     * @return array{UnaryCall, WeakReference<stdClass>}
+     */
+    private function trackedReplayCall(
+        StreamState $state,
+        Deadline $deadline,
+        ?RetryPolicy $retryPolicy = null,
+        ?Closure $onAttempt = null,
+    ): array {
+        $retained = new stdClass;
+        $reference = WeakReference::create($retained);
+        $call = $this->call(
+            $state,
+            $deadline,
+            retryPolicy: $retryPolicy,
+            attemptFactory: static function (int $previousAttempts, StreamState $nextState) use ($retained, $onAttempt): void {
+                $retained->used = true;
+
+                if ($onAttempt !== null) {
+                    $onAttempt($nextState);
+                }
+            },
+        );
+
+        return [$call, $reference];
     }
 
     private function serialized(string $value): string

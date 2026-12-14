@@ -6,6 +6,12 @@ namespace Hypervel\Prompts\Themes\Default\Concerns;
 
 use Hypervel\Support\Collection;
 
+use function array_map;
+use function array_values;
+use function count;
+use function range;
+use function round;
+
 trait DrawsScrollbars
 {
     use InteractsWithStrings;

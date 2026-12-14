@@ -11,12 +11,13 @@ use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\Testing\Assert;
 use Hypervel\Validation\ValidationException;
-use Psr\Log\LogLevel;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
+
+use function sprintf;
 
 trait InteractsWithExceptionHandling
 {
@@ -96,9 +97,6 @@ trait InteractsWithExceptionHandling
 
             /**
              * Report or log an exception.
-             *
-             * @param array<array-key, mixed> $context
-             * @param null|LogLevel::* $level
              */
             public function report(Throwable $e, array $context = [], ?string $level = null): void
             {
@@ -153,9 +151,15 @@ trait InteractsWithExceptionHandling
             }
 
             /**
+             * Create the complete logging context for an exception.
+             */
+            public function contextForException(Throwable $e): array
+            {
+                return $this->originalHandler->contextForException($e);
+            }
+
+            /**
              * Create the context for an exception.
-             *
-             * @return array<array-key, mixed>
              */
             public function buildContextForException(Throwable $e): array
             {
@@ -240,7 +244,7 @@ trait InteractsWithExceptionHandling
         } catch (Throwable $exception) {
             $thrown = true;
 
-            $exceptionClass = get_class($exception);
+            $exceptionClass = $exception::class;
             $exceptionMessage = $exception->getMessage();
         }
 

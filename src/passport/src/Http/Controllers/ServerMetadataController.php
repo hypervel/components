@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\ServerMetadata;
 
+use function rtrim;
+
 class ServerMetadataController
 {
     /**
@@ -41,6 +43,8 @@ class ServerMetadataController
 
     /**
      * Bound document freshness by the server's key publication and removal policy.
+     *
+     * @param array<string, mixed> $data
      */
     protected function response(array $data): JsonResponse
     {

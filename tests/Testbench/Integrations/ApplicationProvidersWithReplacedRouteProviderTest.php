@@ -12,6 +12,8 @@ use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_keys;
+
 class ApplicationProvidersWithReplacedRouteProviderTest extends TestCase
 {
     /**

@@ -8,6 +8,10 @@ use Hypervel\Passport\Bridge\ParsedKey;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_new;
+
 class KeyGenerator
 {
     public const int DEFAULT_LENGTH = 4096;

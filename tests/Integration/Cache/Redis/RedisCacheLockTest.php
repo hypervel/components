@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 
+use function sleep;
+
 class RedisCacheLockTest extends TestCase
 {
     use InteractsWithRedis;

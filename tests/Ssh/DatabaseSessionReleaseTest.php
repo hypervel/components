@@ -34,6 +34,16 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 
+use function fwrite;
+use function is_resource;
+use function rewind;
+use function str_repeat;
+use function stream_socket_client;
+use function stream_socket_pair;
+use function stream_wrapper_unregister;
+use function strlen;
+use function usleep;
+
 #[WithConfig('ssh.governance.per_target_concurrency', 0)]
 #[WithConfig('ssh.governance.per_group_concurrency', 0)]
 class DatabaseSessionReleaseTest extends TestCase
@@ -109,6 +119,7 @@ class DatabaseSessionReleaseTest extends TestCase
 
     public function testAsyncOperationWaitsReturnIdleSessionsWhileTheOperationRuns(): void
     {
+        DB::connection('sessions')->selectOne('select 1');
         $operation = new AsyncOperation('operation-1');
         $borrowed = null;
         $owner = Coroutine::create(function () use ($operation, &$borrowed): void {
@@ -120,8 +131,6 @@ class DatabaseSessionReleaseTest extends TestCase
         });
 
         try {
-            DB::connection('sessions')->selectOne('select 1');
-
             $operation->wait();
         } finally {
             Coroutine::join([$owner], 1);
@@ -180,6 +189,7 @@ class DatabaseSessionReleaseTest extends TestCase
     #[WithConfig('ssh.pools.default.max_connections', 1)]
     public function testPooledCheckoutsReturnIdleSessionsWhileWaitingForAnSshConnection(): void
     {
+        DB::connection('sessions')->selectOne('select 1');
         $ssh = $this->ssh(new SessionObservingSshConnection($this->pool()));
         $holding = new Channel(1);
         $borrowed = null;
@@ -194,7 +204,6 @@ class DatabaseSessionReleaseTest extends TestCase
 
         try {
             $this->assertTrue($holding->pop(1));
-            DB::connection('sessions')->selectOne('select 1');
 
             $ssh->to('node.internal')->pooled()->run('uptime');
         } finally {

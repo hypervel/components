@@ -9,6 +9,17 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use Traversable;
 
+use function array_is_list;
+use function count;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function preg_match;
+use function str_ends_with;
+use function str_starts_with;
+use function strtolower;
+
 /** @implements IteratorAggregate<string, list<string>> */
 final class Metadata implements Countable, IteratorAggregate
 {

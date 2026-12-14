@@ -11,11 +11,15 @@ interface MasterSupervisorRepository
 {
     /**
      * Get the names of all the master supervisors currently running.
+     *
+     * @return list<string>
      */
     public function names(): array;
 
     /**
      * Get information on all of the master supervisors.
+     *
+     * @return array<int, stdClass>
      */
     public function all(): array;
 
@@ -26,6 +30,9 @@ interface MasterSupervisorRepository
 
     /**
      * Get information on the given master supervisors.
+     *
+     * @param array<int, string> $names
+     * @return array<int, stdClass>
      */
     public function get(array $names): array;
 

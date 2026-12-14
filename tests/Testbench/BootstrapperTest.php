@@ -23,7 +23,33 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function basename;
+use function bin2hex;
+use function define;
+use function defined;
+use function dirname;
+use function fgets;
+use function file_put_contents;
+use function getenv;
+use function getmypid;
 use function Hypervel\Testbench\testbench_path;
+use function is_dir;
+use function is_link;
+use function is_resource;
+use function json_decode;
+use function json_encode;
+use function posix_getppid;
+use function proc_close;
+use function proc_get_status;
+use function proc_open;
+use function putenv;
+use function random_bytes;
+use function readlink;
+use function realpath;
+use function str_replace;
+use function symlink;
+use function sys_get_temp_dir;
 
 class BootstrapperTest extends TestCase
 {

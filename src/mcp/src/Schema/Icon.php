@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Schema;
 use Hypervel\Mcp\Enums\IconTheme;
 use Hypervel\Support\Arr;
 
+use function parse_url;
+
 class Icon
 {
     /**

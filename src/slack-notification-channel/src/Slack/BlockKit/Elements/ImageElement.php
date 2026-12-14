@@ -8,6 +8,9 @@ use Hypervel\Notifications\Slack\Contracts\ElementContract;
 use InvalidArgumentException;
 use LogicException;
 
+use function is_null;
+use function mb_strlen;
+
 class ImageElement implements ElementContract
 {
     /**

@@ -23,6 +23,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
+use function str_repeat;
+
 class EloquentModelEncryptedCastingTest extends DatabaseTestCase
 {
     use VerifiesDoubles;
@@ -199,8 +201,9 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
             ->times(2)
             ->with('{"key1":"value1"}')
             ->returns('encrypted-secret-collection-string-1');
+        // One fewer than Laravel: a save without touched relations does not merge the cached casts to look for changes.
         $this->encrypter->expects('encryptString')
-            ->times(9)
+            ->times(8)
             ->with('{"key1":"value1","key2":"value2"}')
             ->returns('encrypted-secret-collection-string-2');
         $this->encrypter->expects('decryptString')
@@ -248,8 +251,9 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
             ->times(2)
             ->with('[{"key1":"value1"}]')
             ->returns('encrypted-secret-collection-string-1');
+        // One fewer than Laravel: a save without touched relations does not merge the cached casts to look for changes.
         $this->encrypter->expects('encryptString')
-            ->times(11)
+            ->times(10)
             ->with('[{"key1":"value1"},{"key2":"value2"}]')
             ->returns('encrypted-secret-collection-string-2');
         $this->encrypter->expects('decryptString')
@@ -301,8 +305,9 @@ class EloquentModelEncryptedCastingTest extends DatabaseTestCase
         $this->encrypter->expects('decryptString')
             ->with('encrypted-secret-array-string-1')
             ->returns('{"key1":"value1"}');
+        // One fewer than Laravel: a save without touched relations does not merge the cached casts to look for changes.
         $this->encrypter->expects('encryptString')
-            ->times(9)
+            ->times(8)
             ->with('{"key1":"value1","key2":"value2"}')
             ->returns('encrypted-secret-array-string-2');
         $this->encrypter->expects('decryptString')

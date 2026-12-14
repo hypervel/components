@@ -22,10 +22,17 @@ use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Throwable;
 
+use function ceil;
+use function debug_backtrace;
+use function defined;
+use function htmlspecialchars;
+use function ltrim;
+use function max;
 use function Sentry\addBreadcrumb;
 use function Sentry\configureScope;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
+use function sprintf;
 
 use const SWOOLE_VERSION;
 

@@ -16,6 +16,8 @@ use Hypervel\Inertia\Ssr\Response;
 use Hypervel\Support\Arr;
 use LogicException;
 
+use function is_null;
+
 class UniqueHeadGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPaths, Gateway, HasHealthCheck
 {
     /**

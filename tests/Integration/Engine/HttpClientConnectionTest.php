@@ -6,7 +6,12 @@ namespace Hypervel\Tests\Integration\Engine;
 
 use Hypervel\Http\Client\Factory;
 
+use function array_fill;
+use function array_map;
+use function array_slice;
 use function Hypervel\Coroutine\parallel;
+use function range;
+use function sprintf;
 
 /**
  * Integration tests for shared HTTP client connection handlers under Swoole hooks.

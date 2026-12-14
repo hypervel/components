@@ -8,6 +8,8 @@ use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class JsonRpcExceptionTest extends TestCase
 {
     #[DataProvider('errorData')]

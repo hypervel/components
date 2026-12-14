@@ -23,6 +23,20 @@ use Serializable;
 use SplObjectStorage;
 use Throwable;
 
+use function count;
+use function explode;
+use function fwrite;
+use function get_mangled_object_vars;
+use function in_array;
+use function is_a;
+use function is_object;
+use function method_exists;
+use function property_exists;
+use function str_starts_with;
+use function stream_get_meta_data;
+use function strlen;
+use function substr;
+
 /**
  * Preserve notification transport objects across serialization without serializing live streams.
  *

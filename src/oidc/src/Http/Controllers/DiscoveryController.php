@@ -10,6 +10,8 @@ use Hypervel\Oidc\ProviderMetadata;
 use Hypervel\Passport\ServerFactory;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function rtrim;
+
 class DiscoveryController
 {
     /**

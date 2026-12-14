@@ -15,8 +15,14 @@ use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 use UnitEnum;
 
+use function array_filter;
+use function array_map;
 use function Hypervel\Support\enum_try_from;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_subclass_of;
+use function str_replace;
 
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Enum implements Rule, Stringable, ValidatorAwareRule, Transient
@@ -30,11 +36,15 @@ class Enum implements Rule, Stringable, ValidatorAwareRule, Transient
 
     /**
      * The cases that should be considered valid.
+     *
+     * @var array<array-key, UnitEnum>
      */
     protected array $only = [];
 
     /**
      * The cases that should be considered invalid.
+     *
+     * @var array<array-key, UnitEnum>
      */
     protected array $except = [];
 

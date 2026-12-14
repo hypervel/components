@@ -8,6 +8,8 @@ use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 
+use function array_map;
+
 class ReverbRouterTest extends ReverbTestCase
 {
     public function testReverbRouterIsSeparateFromGlobalRouter(): void

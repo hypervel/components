@@ -15,6 +15,9 @@ use Hypervel\Queue\Attributes\Backoff;
 use Hypervel\Queue\Attributes\Tries;
 use LengthException;
 
+use function in_array;
+use function strlen;
+
 #[Tries(4)]
 #[Backoff([10, 60, 300])]
 class SendBackChannelLogout implements ShouldQueue

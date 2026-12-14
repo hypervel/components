@@ -18,6 +18,11 @@ use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
 
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function strtoupper;
+
 class DetectsChangesTest extends TestCase
 {
     /**
@@ -607,6 +612,33 @@ class DetectsChangesTest extends TestCase
                 'name' => 'name #2',
                 'text' => 'text #2',
                 'user.latest_article.name' => 'name #1',
+            ],
+        ];
+
+        $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
+    }
+
+    public function testCanStoreAnEmptyIntermediateRelationOfAMultiLevelRelatedAttribute(): void
+    {
+        $articleClass = new class extends Article {
+            use LogsActivity;
+
+            /**
+             * Return the activity log options for the test model.
+             */
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()
+                    ->logOnly(['name', 'user.latestArticle.name']);
+            }
+        };
+
+        $articleClass::create(['name' => 'article without a user']);
+
+        $expectedChanges = [
+            'attributes' => [
+                'name' => 'article without a user',
+                'user.latestArticle.name' => null,
             ],
         ];
 

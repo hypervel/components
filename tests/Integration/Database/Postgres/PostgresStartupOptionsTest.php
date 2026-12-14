@@ -6,13 +6,13 @@ namespace Hypervel\Tests\Integration\Database\Postgres;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\DB;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+
+use function array_merge;
 
 /**
  * Verify startup values through libpq's connection-string parser and the
  * server's options parser; DSN-only assertions cannot catch lost escaping.
  */
-#[RequiresPhpExtension('pdo_pgsql')]
 class PostgresStartupOptionsTest extends PostgresTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

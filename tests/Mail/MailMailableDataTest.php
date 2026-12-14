@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Mail\Mailable;
 use Hypervel\Tests\TestCase;
 
+use function array_merge;
+
 class MailMailableDataTest extends TestCase
 {
     public function testMailableDataIsNotLost(): void

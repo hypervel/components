@@ -25,6 +25,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function serialize;
+
 class FailOnExceptionMiddlewareTest extends TestCase
 {
     use VerifiesDoubles;

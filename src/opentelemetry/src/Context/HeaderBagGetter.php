@@ -8,6 +8,9 @@ use InvalidArgumentException;
 use OpenTelemetry\Context\Propagation\ExtendedPropagationGetterInterface;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
+use function get_debug_type;
+use function sprintf;
+
 class HeaderBagGetter implements ExtendedPropagationGetterInterface
 {
     /**

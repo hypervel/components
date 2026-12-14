@@ -16,6 +16,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function is_int;
+
 class SearchableDispatchTest extends ScoutTestCase
 {
     use VerifiesDoubles;

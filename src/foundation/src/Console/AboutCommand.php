@@ -13,7 +13,20 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_search;
+use function class_exists;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_link;
+use function is_string;
+use function json_encode;
+use function phpversion;
+use function strip_tags;
+use function swoole_version;
 
 #[AsCommand(name: 'about')]
 class AboutCommand extends Command
@@ -31,11 +44,15 @@ class AboutCommand extends Command
 
     /**
      * The data to display.
+     *
+     * @var array<string, list<array{array-key, mixed}|callable|string>>
      */
     protected static array $data = [];
 
     /**
      * The registered callables that add custom data to the command output.
+     *
+     * @var list<Closure>
      */
     protected static array $customDataResolvers = [];
 
@@ -90,6 +107,8 @@ class AboutCommand extends Command
 
     /**
      * Display the application information.
+     *
+     * @param Collection<string, Collection<int, mixed>> $data
      */
     protected function display(Collection $data): void
     {
@@ -98,6 +117,8 @@ class AboutCommand extends Command
 
     /**
      * Display the application information as a detail view.
+     *
+     * @param Collection<string, Collection<int, mixed>> $data
      */
     protected function displayDetail(Collection $data): void
     {
@@ -116,6 +137,8 @@ class AboutCommand extends Command
 
     /**
      * Display the application information as JSON.
+     *
+     * @param Collection<string, Collection<int, mixed>> $data
      */
     protected function displayJson(Collection $data): void
     {
@@ -268,6 +291,8 @@ class AboutCommand extends Command
      *
      * The data resolver persists in a static property for the worker lifetime
      * and affects every subsequent about command run.
+     *
+     * @param array<string, mixed>|callable|string $data
      */
     #[BootOnly]
     public static function add(string $section, callable|string|array $data, ?string $value = null): void
@@ -277,6 +302,8 @@ class AboutCommand extends Command
 
     /**
      * Add additional data to the output of the "about" command.
+     *
+     * @param array<string, mixed>|callable|string $data
      */
     protected static function addToSection(string $section, callable|string|array $data, ?string $value = null): void
     {
@@ -293,6 +320,8 @@ class AboutCommand extends Command
 
     /**
      * Get the sections provided to the command.
+     *
+     * @return array<int, string>
      */
     protected function sections(): array
     {

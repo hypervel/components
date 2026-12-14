@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Scout\Fixtures\Models;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Searchable;
 
+use function str_contains;
+
 /**
  * Test model that uses shouldBeSearchable() for conditional indexing.
  */

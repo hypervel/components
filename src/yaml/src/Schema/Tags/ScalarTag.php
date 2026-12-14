@@ -15,6 +15,16 @@ use Hypervel\Yaml\Serialization\StringifyContext;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function get_debug_type;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_nan;
+use function is_string;
+use function preg_last_error_msg;
+use function preg_match;
+use function sprintf;
+
 abstract class ScalarTag
 {
     /**

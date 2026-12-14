@@ -10,6 +10,8 @@ use Hypervel\Testbench\Exceptions\DeprecatedException;
 use Hypervel\Testbench\Foundation\Env;
 use Override;
 
+use function array_merge;
+use function class_exists;
 use function Hypervel\Filesystem\join_paths;
 
 /**

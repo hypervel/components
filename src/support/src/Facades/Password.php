@@ -12,15 +12,15 @@ use Hypervel\Contracts\Auth\PasswordBroker;
  * @method static void refreshEventDispatcher(\Hypervel\Contracts\Events\Dispatcher $events)
  * @method static string|null resolveBrokerNameForGuard(\UnitEnum|string $guard)
  * @method static void setDefaultDriver(\UnitEnum|string $name)
- * @method static void deleteToken(\Hypervel\Contracts\Auth\CanResetPassword $user)
- * @method static mixed reset(array $credentials, \Closure $callback)
- * @method static string sendResetLink(array $credentials, \Closure|null $callback = null)
  * @method static string createToken(\Hypervel\Contracts\Auth\CanResetPassword $user)
+ * @method static void deleteToken(\Hypervel\Contracts\Auth\CanResetPassword $user)
+ * @method static \Hypervel\Contracts\Auth\CanResetPassword|null getUser(array<array-key, mixed> $credentials)
+ * @method static mixed reset(array<array-key, mixed> $credentials, \Closure $callback)
+ * @method static string sendResetLink(array<array-key, mixed> $credentials, \Closure|null $callback = null)
+ * @method static bool tokenExists(\Hypervel\Contracts\Auth\CanResetPassword $user, string $token)
  * @method static \Hypervel\Auth\Passwords\TokenRepositoryInterface getRepository()
  * @method static \Hypervel\Support\Timebox getTimebox()
- * @method static \Hypervel\Contracts\Auth\CanResetPassword|null getUser(array $credentials)
  * @method static void setDispatcher(\Hypervel\Contracts\Events\Dispatcher $events)
- * @method static bool tokenExists(\Hypervel\Contracts\Auth\CanResetPassword $user, string $token)
  *
  * @see \Hypervel\Auth\Passwords\PasswordBrokerManager
  * @see \Hypervel\Auth\Passwords\PasswordBroker

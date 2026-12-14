@@ -19,6 +19,13 @@ use ReflectionMethod;
 use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_key_exists;
+use function base64_decode;
+use function base64_encode;
+use function getenv;
+use function serialize;
+use function unserialize;
+
 class InvokeSerializedClosureCommandTest extends TestCase
 {
     use VerifiesDoubles;

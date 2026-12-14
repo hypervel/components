@@ -11,6 +11,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Throwable;
 use WeakMap;
 
+use function compact;
+
 /**
  * Track dispatch lock ownership until a queue accepts the job.
  *

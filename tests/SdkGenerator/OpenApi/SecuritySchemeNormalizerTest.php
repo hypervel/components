@@ -9,6 +9,8 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\SecuritySchemeNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class SecuritySchemeNormalizerTest extends TestCase
 {
     #[DataProvider('schemes')]

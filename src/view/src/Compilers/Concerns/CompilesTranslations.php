@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
+use function is_null;
+
 trait CompilesTranslations
 {
     /**

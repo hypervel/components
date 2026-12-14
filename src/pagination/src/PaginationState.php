@@ -9,6 +9,8 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function max;
+
 class PaginationState
 {
     /**

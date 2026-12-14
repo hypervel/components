@@ -6,6 +6,15 @@ namespace Hypervel\SdkGenerator\Definition;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_finite;
+use function is_float;
+use function preg_match;
+use function sort;
+use function strtolower;
+
 class Pagination
 {
     private ?int $perPageLimit = null;

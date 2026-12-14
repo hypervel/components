@@ -10,6 +10,12 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use Symfony\Component\Finder\Finder;
 
+use function basename;
+use function count;
+use function preg_replace;
+use function preg_replace_callback;
+use function sprintf;
+
 class ListCommand extends Command
 {
     /**

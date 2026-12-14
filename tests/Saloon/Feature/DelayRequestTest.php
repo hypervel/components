@@ -26,6 +26,8 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use InvalidArgumentException;
 
+use function intdiv;
+
 // REMOVED: upstream Unit/Body/IntegerBodyRepositoryTest. Delays are nullable integers, so there is no
 // public integer store; the empty, default, set, and zero cases below cover the same delay semantics.
 // Upstream waits in real time; these cases assert the delay with Sleep::fake(). Sends that upstream makes to its live

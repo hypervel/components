@@ -24,6 +24,13 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use Traversable;
 
+use function getcwd;
+use function is_array;
+use function is_int;
+use function is_iterable;
+use function is_string;
+use function method_exists;
+
 class PendingProcess
 {
     use Conditionable;
@@ -67,7 +74,7 @@ class PendingProcess
     /**
      * The standard input data that should be piped into the command.
      *
-     * @var null|bool|float|int|resource|string|Traversable
+     * @var null|bool|float|int|resource|string|Traversable<mixed, mixed>
      */
     public mixed $input = null;
 
@@ -80,6 +87,11 @@ class PendingProcess
      * Indicates if TTY mode should be enabled.
      */
     public bool $tty = false;
+
+    /**
+     * Indicates if the process should inherit the standard streams of the current process.
+     */
+    public bool $inheritStdio = false;
 
     /**
      * The options that will be passed to "proc_open".
@@ -106,6 +118,7 @@ class PendingProcess
     /**
      * Specify the command that will invoke the process.
      *
+     * @param array<array-key, string>|string $command
      * @return $this
      */
     public function command(array|string $command): static
@@ -179,7 +192,7 @@ class PendingProcess
     /**
      * Set the standard input that should be provided when invoking the process.
      *
-     * @param null|bool|float|int|resource|string|Traversable $input
+     * @param null|bool|float|int|resource|string|Traversable<mixed, mixed> $input
      * @return $this
      */
     public function input(mixed $input): static
@@ -214,6 +227,18 @@ class PendingProcess
     }
 
     /**
+     * Make the process inherit the standard input, output, and error streams of the current process.
+     *
+     * @return $this
+     */
+    public function inheritStdio(bool $inheritStdio = true): static
+    {
+        $this->inheritStdio = $inheritStdio;
+
+        return $this;
+    }
+
+    /**
      * Set the "proc_open" options that should be used when invoking the process.
      *
      * @param array<string, mixed> $options
@@ -228,6 +253,8 @@ class PendingProcess
 
     /**
      * Run the process.
+     *
+     * @param null|array<array-key, string>|string $command
      *
      * @throws ProcessTimedOutException
      * @throws RuntimeException
@@ -247,6 +274,8 @@ class PendingProcess
                 throw new RuntimeException('Attempted process [' . $command . '] without a matching fake.');
             }
 
+            $process = $this->withInheritedStdio($process);
+
             ConnectionResolver::releaseIdleConnections();
 
             return new ProcessResult(tap($process)->run($this->guardProcessOutput($process, $output)));
@@ -262,6 +291,8 @@ class PendingProcess
      *
      * Start the process in the coroutine that will wait for it. It is stopped when that
      * coroutine exits, unless the create_new_console option explicitly detaches it.
+     *
+     * @param null|array<array-key, string>|string $command
      *
      * @throws RuntimeException
      */
@@ -281,7 +312,7 @@ class PendingProcess
         }
 
         try {
-            $process->start($this->guardProcessOutput($process, $output));
+            $this->withInheritedStdio($process)->start($this->guardProcessOutput($process, $output));
 
             if (Coroutine::inCoroutine() && ! ($this->options['create_new_console'] ?? false)) {
                 ProcessState::current()->processes[$process] = true;
@@ -309,6 +340,8 @@ class PendingProcess
 
     /**
      * Get a Symfony Process instance from the current pending command.
+     *
+     * @param null|array<array-key, string>|string $command
      */
     protected function toSymfonyProcess(array|string|null $command): Process
     {
@@ -342,6 +375,25 @@ class PendingProcess
         }
 
         return $process;
+    }
+
+    /**
+     * Make the given Symfony process inherit the standard streams, if requested.
+     *
+     * @throws LogicException
+     */
+    protected function withInheritedStdio(Process $process): Process
+    {
+        if (! $this->inheritStdio) {
+            return $process;
+        }
+
+        // @phpstan-ignore function.alreadyNarrowedType (symfony/process ^8.1 allows 8.1 installs where inheritStdio() does not exist)
+        if (! method_exists($process, 'inheritStdio')) {
+            throw new LogicException('Inheriting the standard streams requires symfony/process 8.2 or later.');
+        }
+
+        return $process->inheritStdio();
     }
 
     /**
@@ -393,8 +445,8 @@ class PendingProcess
         }
 
         return match (true) {
-            $result instanceof ProcessResult => $result,
             $result instanceof FakeProcessResult => $result->withCommand($command),
+            $result instanceof ProcessResultContract => $result,
             $result instanceof FakeProcessDescription => $result->toProcessResult($command),
             $result instanceof FakeProcessSequence => $this->resolveSynchronousFake($command, fn () => $result()),
             $result instanceof Throwable => throw $result,
@@ -420,17 +472,7 @@ class PendingProcess
             $result = new FakeProcessResult(output: $result);
         }
 
-        if ($result instanceof ProcessResult) {
-            return (new FakeInvokedProcess(
-                $command,
-                (new FakeProcessDescription)
-                    ->replaceOutput($result->output())
-                    ->replaceErrorOutput($result->errorOutput())
-                    ->runsFor(iterations: 0)
-                    ->exitCode($result->exitCode())
-            ))->withOutputHandler($output);
-        }
-        if ($result instanceof FakeProcessResult) {
+        if ($result instanceof ProcessResultContract) {
             return (new FakeInvokedProcess(
                 $command,
                 (new FakeProcessDescription)

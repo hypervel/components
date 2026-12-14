@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Tools;
 use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Providers\Tools\ProviderTool;
 
+use function is_callable;
+
 class ToolNameResolver
 {
     /**

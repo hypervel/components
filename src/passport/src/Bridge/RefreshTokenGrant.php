@@ -8,6 +8,9 @@ use League\OAuth2\Server\Grant\RefreshTokenGrant as LeagueRefreshTokenGrant;
 use Psr\Http\Message\ServerRequestInterface;
 use UnexpectedValueException;
 
+use function is_string;
+use function json_decode;
+
 class RefreshTokenGrant extends LeagueRefreshTokenGrant
 {
     use AuthenticatesClients;

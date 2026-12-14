@@ -11,6 +11,8 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
+use function json_encode;
+
 class ChannelUsersControllerTest extends ReverbTestCase
 {
     public function testReturnsErrorWhenNonPresenceChannelProvided(): void

@@ -23,7 +23,12 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function array_keys;
+use function array_sum;
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\registerTextOnlyClassifier;
+use function max;
+use function round;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 

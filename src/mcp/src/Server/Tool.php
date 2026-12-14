@@ -12,6 +12,8 @@ use Hypervel\Mcp\Server\Concerns\HasAnnotations;
 use Hypervel\Mcp\Server\Tools\Annotations\ToolAnnotation;
 use Hypervel\Mcp\Server\Ui\Enums\Visibility;
 
+use function array_map;
+
 abstract class Tool extends Primitive
 {
     use HasAnnotations;

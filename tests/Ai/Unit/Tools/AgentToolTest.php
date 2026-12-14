@@ -20,6 +20,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function iterator_to_array;
+use function time;
+
 class AgentToolTest extends TestCase
 {
     use VerifiesDoubles;

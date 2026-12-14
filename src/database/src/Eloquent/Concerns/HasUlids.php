@@ -6,6 +6,8 @@ namespace Hypervel\Database\Eloquent\Concerns;
 
 use Hypervel\Support\Str;
 
+use function strtolower;
+
 trait HasUlids
 {
     use HasUniqueStringIds;

@@ -14,6 +14,10 @@ use Hypervel\Tests\Saloon\Pagination\Fixtures\Requests\SuperheroPagedRequest;
 use Hypervel\Tests\Saloon\Pagination\PaginationTestCase;
 use LogicException;
 
+use function array_map;
+use function array_merge;
+use function range;
+
 // REMOVED: async(), isAsyncPaginationEnabled() and iterating promises. Pages are sent concurrently in coroutines by
 // pool(), which returns the responses keyed by page position, so these cases traverse through pool().
 class AsyncPaginationTest extends PaginationTestCase

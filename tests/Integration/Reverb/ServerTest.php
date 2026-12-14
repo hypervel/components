@@ -9,6 +9,15 @@ use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\Http\Client;
 
+use function array_column;
+use function json_decode;
+use function json_encode;
+use function rawurlencode;
+use function sprintf;
+use function str_repeat;
+use function strlen;
+use function usleep;
+
 /**
  * End-to-end integration tests for the Reverb WebSocket server.
  *

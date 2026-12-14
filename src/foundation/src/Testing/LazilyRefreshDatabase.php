@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Testing;
 
 use Throwable;
 
+use function property_exists;
+
 trait LazilyRefreshDatabase
 {
     use RefreshDatabase {

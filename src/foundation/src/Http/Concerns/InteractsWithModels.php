@@ -10,7 +10,14 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
+
+use function array_filter;
+use function array_values;
+use function class_exists;
+use function is_array;
+use function is_null;
 
 trait InteractsWithModels
 {
@@ -121,11 +128,26 @@ trait InteractsWithModels
     /**
      * Guess the model class for the given input key.
      *
+     * A form request that belongs to a module looks in its module's Models and
+     * root namespaces before the application's.
+     *
      * @return class-string<Model>
      */
     protected function guessModelClass(string $key): string
     {
         $name = Str::studly(Str::singular(Str::chopEnd($key, ['_ids', '_id'])));
+
+        $module = $this->container->make(ModuleRegistry::class)->forClass(static::class);
+
+        if ($module !== null) {
+            if (class_exists($module->namespace() . 'Models\\' . $name)) {
+                return $module->namespace() . 'Models\\' . $name;
+            }
+
+            if (class_exists($module->namespace() . $name)) {
+                return $module->namespace() . $name;
+            }
+        }
 
         $namespace = $this->container->make(Application::class)->getNamespace();
 

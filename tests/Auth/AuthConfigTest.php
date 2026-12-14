@@ -9,6 +9,11 @@ use Hypervel\Auth\Passwords\PasswordBrokerManager;
 use Hypervel\Support\Env;
 use Hypervel\Tests\TestCase;
 
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function putenv;
+
 class AuthConfigTest extends TestCase
 {
     public function testUserCacheEnabledIsLoadedAsBooleanFromEnvironment(): void

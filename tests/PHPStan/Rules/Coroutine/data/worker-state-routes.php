@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState;
 
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Route;
 
@@ -64,3 +65,14 @@ Route::get('/locale', fn (): string => config()['app.locale'] = 'fr');
 Route::get('/nested-locale', function (): void {
     collect([1])->each(fn (): string => config()['app.locale'] = 'fr');
 });
+
+Route::query('/search', function (): void {
+    CountingMiddleware::$seen = true;
+});
+
+function registerContractRoutes(Registrar $registrar): void
+{
+    $registrar->get('/contract', function (): void {
+        CountingMiddleware::$seen = true;
+    });
+}

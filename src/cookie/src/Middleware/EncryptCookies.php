@@ -14,6 +14,13 @@ use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_string;
+
 class EncryptCookies
 {
     /**
@@ -58,6 +65,8 @@ class EncryptCookies
      *
      * On the shared middleware, the list persists for the worker's lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $name
      */
     #[BootOnly(whenShared: true)]
     public function disableFor(array|string $name): void
@@ -108,7 +117,8 @@ class EncryptCookies
     /**
      * Validate and remove the cookie value prefix from the value.
      *
-     * @phpstan-return ($value is array ? array<string|null> : string|null)
+     * @param array<array-key, mixed>|string $value
+     * @phpstan-return ($value is array ? array<array-key, mixed> : ?string)
      */
     protected function validateValue(string $key, array|string $value): array|string|null
     {
@@ -119,6 +129,9 @@ class EncryptCookies
 
     /**
      * Validate and remove the cookie value prefix from all values of an array.
+     *
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
      */
     protected function validateArray(string $key, array $value): array
     {
@@ -133,6 +146,9 @@ class EncryptCookies
 
     /**
      * Decrypt the given cookie and return the value.
+     *
+     * @param array<array-key, mixed>|string $cookie
+     * @return array<array-key, mixed>|string
      */
     protected function decryptCookie(string $name, array|string $cookie): array|string
     {
@@ -143,6 +159,9 @@ class EncryptCookies
 
     /**
      * Decrypt an array based cookie.
+     *
+     * @param array<array-key, mixed> $cookie
+     * @return array<array-key, mixed>
      */
     protected function decryptArray(array $cookie): array
     {
@@ -208,6 +227,8 @@ class EncryptCookies
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $cookies
      */
     #[BootOnly]
     public static function except(array|string $cookies): void
@@ -225,6 +246,8 @@ class EncryptCookies
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $cookies
      */
     #[BootOnly]
     public static function only(array|string $cookies): void

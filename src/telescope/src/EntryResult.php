@@ -8,6 +8,8 @@ use Carbon\CarbonInterface;
 use Hypervel\Support\Collection;
 use JsonSerializable;
 
+use function is_array;
+
 class EntryResult implements JsonSerializable
 {
     /**

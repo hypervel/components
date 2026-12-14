@@ -36,7 +36,32 @@ use Hypervel\Tests\Ai\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_fill;
+use function array_map;
+use function ceil;
+use function count;
+use function file_put_contents;
+use function filter_var;
+use function gc_collect_cycles;
+use function getenv;
+use function getrusage;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function ltrim;
+use function max;
+use function memory_get_peak_usage;
+use function memory_reset_peak_usage;
+use function min;
+use function range;
+use function sort;
+use function spl_object_id;
+use function str_repeat;
+use function strtok;
+use function strtolower;
 
 class ConversationBenchmark extends TestCase
 {

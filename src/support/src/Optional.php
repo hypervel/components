@@ -7,8 +7,13 @@ namespace Hypervel\Support;
 use ArrayAccess;
 use Hypervel\Support\Traits\Macroable;
 
+use function is_array;
+use function is_object;
+
 /**
  * @template TValue
+ *
+ * @implements ArrayAccess<array-key, mixed>
  */
 class Optional implements ArrayAccess
 {
@@ -17,18 +22,13 @@ class Optional implements ArrayAccess
     }
 
     /**
-     * The underlying object.
-     */
-    protected mixed $value;
-
-    /**
      * Create a new optional instance.
      *
      * @param TValue $value
      */
-    public function __construct(mixed $value)
-    {
-        $this->value = $value;
+    public function __construct(
+        protected mixed $value,
+    ) {
     }
 
     /**
@@ -105,6 +105,8 @@ class Optional implements ArrayAccess
 
     /**
      * Dynamically pass a method to the underlying object.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

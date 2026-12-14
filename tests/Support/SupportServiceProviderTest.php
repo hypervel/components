@@ -16,6 +16,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function file_put_contents;
+use function is_null;
+use function trim;
+
 class SupportServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

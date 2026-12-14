@@ -6,6 +6,8 @@ namespace Hypervel\Console\View\Components\Mutators;
 
 use Hypervel\Support\Stringable;
 
+use function substr_replace;
+
 class EnsureNoPunctuation
 {
     /**

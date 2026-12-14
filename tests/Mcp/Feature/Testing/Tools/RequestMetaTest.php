@@ -14,6 +14,8 @@ use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Tool;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function array_key_exists;
+
 class RequestMetaServer extends Server
 {
     public int $defaultPaginationLength = 1;

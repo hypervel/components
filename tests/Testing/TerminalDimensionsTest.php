@@ -11,6 +11,10 @@ use ReflectionProperty;
 use Swoole\Coroutine;
 use Symfony\Component\Console\Terminal;
 
+use function getenv;
+use function putenv;
+use function stream_isatty;
+
 #[RunTestsInSeparateProcesses]
 class TerminalDimensionsTest extends UnitTestCase
 {

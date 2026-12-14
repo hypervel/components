@@ -9,6 +9,8 @@ use Hypervel\Ai\Support\ConversationPartition;
 use Hypervel\Database\Eloquent\Builder;
 use LogicException;
 
+use function array_key_exists;
+
 trait HasConversationPartition
 {
     /**

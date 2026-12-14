@@ -47,6 +47,11 @@ use ReflectionMethod;
 use ReflectionProperty;
 use Traversable;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function is_a;
+
 class DataIterableAnnotationReaderTest extends TestCase
 {
     // The reader parses annotations and the PHPDoc name resolver resolves their item types, where Spatie's reader

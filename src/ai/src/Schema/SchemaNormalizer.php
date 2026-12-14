@@ -7,6 +7,28 @@ namespace Hypervel\Ai\Schema;
 use Generator;
 use InvalidArgumentException;
 
+use function array_diff_key;
+use function array_filter;
+use function array_intersect;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function rawurldecode;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+
 class SchemaNormalizer
 {
     /**

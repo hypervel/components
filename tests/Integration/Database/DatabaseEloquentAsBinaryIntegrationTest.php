@@ -23,6 +23,20 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
+use function array_push;
+use function array_reverse;
+use function count;
+use function ftell;
+use function fwrite;
+use function in_array;
+use function is_resource;
+use function mb_check_encoding;
+use function rewind;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function stream_get_contents;
+
 class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
 {
     use RefreshDatabase;
@@ -106,7 +120,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         $this->assertSame($nilUuid, $hydratedNil->uuid);
         $this->assertSame($nilUlid, $hydratedNil->ulid);
 
-        if (in_array($model->getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)) {
+        if (in_array($model->getConnection()->getDriverName(), ['mariadb', 'pgsql', 'sqlite'], true)) {
             $saveOrIgnoreUuid = '550e8400-e29b-41d4-a716-446655440000';
             $saveOrIgnoreUlid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
             $saveOrIgnoreUuidBytes = Uuid::fromString($saveOrIgnoreUuid)->toBinary();

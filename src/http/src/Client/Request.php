@@ -16,12 +16,30 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Stringable;
 
+use function array_all;
+use function array_diff;
+use function array_replace;
+use function explode;
+use function http_build_query;
+use function is_array;
+use function is_null;
+use function is_string;
+use function parse_str;
+use function str_contains;
+use function strtolower;
+use function trim;
+
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class Request implements ArrayAccess
 {
     use Macroable;
 
     /**
      * The decoded payload for the request.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
@@ -32,6 +50,8 @@ class Request implements ArrayAccess
 
     /**
      * The attribute data passed when building the PendingRequest.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $attributes = [];
 
@@ -86,6 +106,8 @@ class Request implements ArrayAccess
 
     /**
      * Determine if the request has the given headers.
+     *
+     * @param array<string, mixed>|string $headers
      */
     public function hasHeaders(array|string $headers): bool
     {
@@ -98,6 +120,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the values for the header with the given name.
+     *
+     * @return array<array-key, string>
      */
     public function header(string $key): array
     {
@@ -106,6 +130,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the request headers.
+     *
+     * @return array<array-key, array<array-key, string>>
      */
     public function headers(): array
     {
@@ -158,6 +184,8 @@ class Request implements ArrayAccess
     /**
      * Get the request's data (form parameters or JSON).
      *
+     * @return array<array-key, mixed>
+     *
      * @throws InvalidArgumentException
      * @throws JsonException
      */
@@ -175,6 +203,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the request's form parameters.
+     *
+     * @return array<array-key, mixed>
      */
     protected function parameters(): array
     {
@@ -190,6 +220,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the decoded JSON body of the request.
+     *
+     * @return array<array-key, mixed>
      *
      * @throws InvalidArgumentException
      * @throws JsonException
@@ -259,6 +291,7 @@ class Request implements ArrayAccess
      *
      * This does not mark the body as decoded, so a final JSON or form body may replace it.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function withData(array $data): static
@@ -270,6 +303,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the request query parameters.
+     *
+     * @return array<array-key, mixed>
      */
     public function query(): array
     {
@@ -281,6 +316,7 @@ class Request implements ArrayAccess
     /**
      * Add query parameters to the request.
      *
+     * @param array<array-key, mixed> $query
      * @return $this
      */
     public function withQuery(array $query = []): static
@@ -295,6 +331,7 @@ class Request implements ArrayAccess
     /**
      * Remove query parameters from the request.
      *
+     * @param array<int, array-key>|string $keys
      * @return $this
      */
     public function withoutQuery(array|string $keys = []): static
@@ -310,6 +347,8 @@ class Request implements ArrayAccess
 
     /**
      * Get the attribute data from the request.
+     *
+     * @return array<array-key, mixed>
      */
     public function attributes(): array
     {
@@ -319,6 +358,7 @@ class Request implements ArrayAccess
     /**
      * Set the request's attribute data.
      *
+     * @param array<array-key, mixed> $attributes
      * @return $this
      */
     public function setRequestAttributes(array $attributes): static
@@ -339,7 +379,7 @@ class Request implements ArrayAccess
     /**
      * Determine if the given offset exists.
      *
-     * @param string $offset
+     * @param array-key $offset
      */
     public function offsetExists($offset): bool
     {
@@ -349,7 +389,7 @@ class Request implements ArrayAccess
     /**
      * Get the value for a given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      */
     public function offsetGet($offset): mixed
     {
@@ -359,7 +399,7 @@ class Request implements ArrayAccess
     /**
      * Set the value at the given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      *
      * @throws LogicException
      */
@@ -371,7 +411,7 @@ class Request implements ArrayAccess
     /**
      * Unset the value at the given offset.
      *
-     * @param string $offset
+     * @param array-key $offset
      *
      * @throws LogicException
      */

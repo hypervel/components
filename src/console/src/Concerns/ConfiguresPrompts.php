@@ -33,6 +33,21 @@ use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function array_filter;
+use function array_is_list;
+use function array_map;
+use function array_values;
+use function current;
+use function defined;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function key;
+use function preg_replace;
+use function stream_isatty;
+use function trim;
+
 trait ConfiguresPrompts
 {
     /**
@@ -306,6 +321,8 @@ trait ConfiguresPrompts
      * @param mixed $field
      * @param mixed $value
      * @param mixed $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      * @return Validator
      */
     protected function getPromptValidatorInstance($field, $value, $rules, array $messages = [], array $attributes = [])
@@ -422,10 +439,10 @@ trait ConfiguresPrompts
      * Multi-select fallback.
      *
      * @param string $label
-     * @param array $options
-     * @param array $default
+     * @param array<array-key, string> $options
+     * @param array<array-key, int|string> $default
      * @param bool|string $required
-     * @return array
+     * @return array<int, int|string>
      */
     private function multiselectFallback($label, $options, $default = [], $required = false)
     {
@@ -436,9 +453,7 @@ trait ConfiguresPrompts
                 ? ['None', ...$options]
                 : ['' => 'None'] + $options;
 
-            if ($default === null) {
-                $default = 'None';
-            }
+            $default ??= 'None';
         }
 
         $answers = $this->components->choice($label, $options, $default, null, true);

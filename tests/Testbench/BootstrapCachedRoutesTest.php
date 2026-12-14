@@ -9,8 +9,10 @@ use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function file_put_contents;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\refresh_router_lookups;
+use function is_file;
 
 class BootstrapCachedRoutesTest extends TestCase
 {

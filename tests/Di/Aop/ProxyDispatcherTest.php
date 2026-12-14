@@ -17,7 +17,10 @@ use RuntimeException;
 use ValueError;
 use WeakReference;
 
+use function array_key_exists;
+use function array_keys;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ProxyDispatcherTest extends TestCase
 {

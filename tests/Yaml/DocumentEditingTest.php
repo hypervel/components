@@ -22,6 +22,9 @@ use InvalidArgumentException;
 use OutOfBoundsException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function iterator_to_array;
+
 class DocumentEditingTest extends TestCase
 {
     public function testReadsPreserveLiteralKeysTypesAndNullValues(): void

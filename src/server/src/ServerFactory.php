@@ -27,6 +27,8 @@ class ServerFactory
 
     /**
      * Configure the server with the given config array.
+     *
+     * @param array<string, mixed> $config
      */
     public function configure(array $config): void
     {

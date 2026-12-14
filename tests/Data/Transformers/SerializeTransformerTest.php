@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function serialize;
+
 class SerializeTransformerTest extends TestCase
 {
     use VerifiesDoubles;

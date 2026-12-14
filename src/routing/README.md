@@ -13,4 +13,6 @@ Rebinding the container's `request` service does not update the URL generator. H
 
 Hypervel checks integer primary keys during route model binding, including non-incrementing keys. Models with string primary keys must declare their [key type](https://hypervel.org/docs/eloquent#primary-keys).
 
+The `RouteCollectionInterface` contract extends `Countable` and `IteratorAggregate` and also requires `compile()` and `getWarmableRoutes()`. Extending `Hypervel\Routing\AbstractRouteCollection` supplies them.
+
 Ported from: https://github.com/laravel/framework

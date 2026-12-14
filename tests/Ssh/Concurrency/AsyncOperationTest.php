@@ -17,6 +17,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function serialize;
+
 class AsyncOperationTest extends TestCase
 {
     /**

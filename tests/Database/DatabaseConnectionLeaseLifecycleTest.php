@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Closure;
 use Hypervel\ConnectionPool\Events\ConnectionReleasing;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
@@ -14,7 +15,16 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use WeakReference;
+
+use function array_key_exists;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function str_ends_with;
+use function str_starts_with;
 
 class DatabaseConnectionLeaseLifecycleTest extends TestCase
 {
@@ -207,6 +217,97 @@ class DatabaseConnectionLeaseLifecycleTest extends TestCase
         ];
     }
 
+    #[TestWith(['coroutine end'])]
+    #[TestWith(['task end after an early release'])]
+    #[TestWith(['discard'])]
+    #[TestWith(['discard after an early release'])]
+    public function testAnEndedConnectionIsFreedWithoutTheCycleCollector(string $ending): void
+    {
+        $resolver = $this->app->make('db.resolver');
+        $pool = $this->app->make(PoolManager::class)->pool('leases');
+        $use = static function (): WeakReference {
+            $connection = DB::connection('leases');
+            $connection->selectOne('select 1');
+            $connection->getSchemaBuilder();
+
+            return WeakReference::create($connection);
+        };
+
+        $reference = null;
+        $garbageCollectionEnabled = gc_enabled();
+        gc_disable();
+
+        try {
+            if ($ending === 'coroutine end') {
+                $this->runInCoroutine(static function () use ($use, &$reference): void {
+                    $reference = $use();
+                });
+            } else {
+                $reference = $use();
+
+                if (str_ends_with($ending, 'after an early release')) {
+                    DB::releaseIdleConnections();
+                }
+
+                str_starts_with($ending, 'discard') ? $resolver->discardConnections() : $resolver->releaseConnections();
+            }
+
+            $this->assertNull($reference->get());
+        } finally {
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
+
+            $resolver->discardConnections();
+            $pool->close();
+        }
+    }
+
+    public function testAnEndedConnectionStillCompilesQueries(): void
+    {
+        $resolver = $this->app->make('db.resolver');
+        $connection = DB::connection('leases');
+        $connection->selectOne('select 1');
+        $pool = $this->app->make(PoolManager::class)->pool('leases');
+
+        try {
+            $resolver->releaseConnections();
+
+            $this->assertSame('select * from "users" where "id" = ?', $connection->table('users')->where('id', 1)->toSql());
+        } finally {
+            $resolver->discardConnections();
+            $pool->close();
+        }
+    }
+
+    public function testAResolverKeptFromAnEarlyReleaseCannotBorrowOnceItsOwnerHasEnded(): void
+    {
+        $resolver = $this->app->make('db.resolver');
+        $connection = DB::connection('leases');
+        $connection->selectOne('select 1');
+        $pool = $this->app->make(PoolManager::class)->pool('leases');
+
+        try {
+            DB::releaseIdleConnections();
+            $borrow = $connection->getRawPdo();
+            $this->assertInstanceOf(Closure::class, $borrow);
+
+            $resolver->releaseConnections();
+
+            try {
+                $borrow();
+                $this->fail('Expected the finished connection owner to reject a new borrow.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('coroutine or task that resolved it has finished', $exception->getMessage());
+            }
+
+            $this->assertSame(0, $pool->getBorrowedCount());
+        } finally {
+            $resolver->discardConnections();
+            $pool->close();
+        }
+    }
+
     public function testPurgingAndReplacingAConnectionDoesNotLoseItsPreviousOwner(): void
     {
         $resolver = $this->app->make('db.resolver');
@@ -225,6 +326,55 @@ class DatabaseConnectionLeaseLifecycleTest extends TestCase
             $this->assertTrue($previousPool->isClosed());
             $this->assertSame(0, $previousPool->getManagedCount());
             $this->assertSame(1, $pools->pool('leases')->getIdleCount());
+        } finally {
+            $resolver->discardConnections();
+            $pools->purgeAll();
+        }
+    }
+
+    public function testReleaseListenerPurgingAndReplacingSameConnectionKeepsReplacementLookupAndLease(): void
+    {
+        $resolver = $this->app->make('db.resolver');
+        $pools = $this->app->make(PoolManager::class);
+        $connection = DB::connection('leases');
+        $connection->selectOne('select 1');
+        $previousPool = $pools->pool('leases');
+        $replacement = null;
+        $replaced = false;
+
+        Event::listen(ConnectionReleasing::class, static function () use (&$replacement, &$replaced): void {
+            if ($replaced) {
+                return;
+            }
+
+            $replaced = true;
+            DB::purge('leases');
+            $replacement = DB::connection('leases');
+            $replacement->selectOne('select 2');
+        });
+
+        try {
+            $resolver->releaseConnections();
+
+            $this->assertNotNull($replacement);
+            $this->assertNotSame($connection, $replacement);
+            $this->assertSame($replacement, $resolver->getHeldConnection('leases'));
+            $this->assertSame($replacement, DB::connection('leases'));
+
+            $replacementPool = $pools->pool('leases');
+            $this->assertSame(1, $replacementPool->getBorrowedCount());
+
+            DB::releaseIdleConnections();
+
+            $this->assertSame(0, $replacementPool->getBorrowedCount());
+            $this->assertSame(1, $replacementPool->getIdleCount());
+
+            $resolver->releaseConnections();
+
+            $this->assertNull($resolver->getHeldConnection('leases'));
+            $this->assertSame(0, $replacementPool->getBorrowedCount());
+            $this->assertSame(1, $replacementPool->getIdleCount());
+            $this->assertTrue($previousPool->isClosed());
         } finally {
             $resolver->discardConnections();
             $pools->purgeAll();

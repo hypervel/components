@@ -27,6 +27,17 @@ use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use Nette\PhpGenerator\Literal;
 use Nette\PhpGenerator\PhpNamespace;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_push;
+use function implode;
+use function is_string;
+use function str_starts_with;
+use function strlen;
+use function strrpos;
+use function substr;
+
 class RequestGenerator
 {
     /** @var array<string, true> */

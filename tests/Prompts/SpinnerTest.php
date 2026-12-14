@@ -19,6 +19,7 @@ use Swoole\Event;
 use Throwable;
 
 use function Hypervel\Prompts\spin;
+use function usleep;
 
 class SpinnerTest extends TestCase
 {

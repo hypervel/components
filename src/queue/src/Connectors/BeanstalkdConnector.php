@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Connectors;
 
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Queue\BeanstalkdQueue;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 use Pheanstalk\Pheanstalk;
 use Pheanstalk\Values\Timeout;
@@ -28,6 +28,8 @@ class BeanstalkdConnector implements ConnectorInterface
 
     /**
      * Create a Pheanstalk instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function pheanstalk(array $config): Pheanstalk
     {

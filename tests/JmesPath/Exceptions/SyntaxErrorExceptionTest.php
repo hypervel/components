@@ -8,6 +8,8 @@ use Hypervel\JmesPath\Exceptions\SyntaxErrorException;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class SyntaxErrorExceptionTest extends TestCase
 {
     public function testCreatesWithNoArray(): void

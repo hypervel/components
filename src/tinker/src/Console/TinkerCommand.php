@@ -6,21 +6,28 @@ namespace Hypervel\Tinker\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Foundation\PackageManifest;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Tinker\ClassAliasAutoloader;
 use Psy\Configuration;
 use Psy\Exception\BreakException;
 use Psy\Shell;
 use Psy\VersionUpdater\Checker;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
+
+use function array_merge;
+use function in_array;
 
 #[AsCommand(name: 'tinker')]
 class TinkerCommand extends Command
 {
     /**
      * Artisan commands to include in the tinker shell.
+     *
+     * @var array<int, string>
      */
     protected array $commandWhitelist = [
         'clear-compiled', 'down', 'env', 'inspire', 'migrate', 'migrate:install', 'optimize', 'up',
@@ -69,13 +76,22 @@ class TinkerCommand extends Command
         $shell->addCommands($this->getCommands());
         $shell->setIncludes($this->argument('include'));
 
-        $path = $this->getHypervel()->make(PackageManifest::class)->vendorPath . '/composer/autoload_classmap.php';
+        $vendorPath = $this->getHypervel()->make(PackageManifest::class)->vendorPath;
+        $path = $vendorPath . '/composer/autoload_classmap.php';
+        $modulePaths = [];
+
+        foreach ($this->getHypervel()->make(ModuleRegistry::class)->enabled() as $module) {
+            if ($module->local) {
+                $modulePaths[] = $vendorPath . DIRECTORY_SEPARATOR . $module->package;
+            }
+        }
 
         $loader = ClassAliasAutoloader::register(
             $shell,
             $path,
             $appConfig->array('tinker.alias', []),
-            $appConfig->array('tinker.dont_alias', [])
+            $appConfig->array('tinker.dont_alias', []),
+            $modulePaths,
         );
 
         if ($code !== null) {
@@ -104,6 +120,8 @@ class TinkerCommand extends Command
 
     /**
      * Get artisan commands to pass through to PsySH.
+     *
+     * @return list<SymfonyCommand>
      */
     protected function getCommands(): array
     {
@@ -130,6 +148,8 @@ class TinkerCommand extends Command
 
     /**
      * Get an array of Hypervel tailored casters.
+     *
+     * @return array<string, callable>
      */
     protected function getCasters(): array
     {

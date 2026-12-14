@@ -7,6 +7,9 @@ namespace Hypervel\Mcp\Exceptions;
 use Exception;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 
+use function is_int;
+use function is_string;
+
 class JsonRpcException extends Exception
 {
     /**

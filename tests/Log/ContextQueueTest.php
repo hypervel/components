@@ -31,6 +31,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function serialize;
+use function unserialize;
+
 class ContextQueueTest extends TestCase
 {
     use VerifiesDoubles;

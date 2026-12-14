@@ -16,7 +16,7 @@ readonly class CreateOptions
     /**
      * Configure native construction without storing per-operation graph state.
      *
-     * @param null|Closure(mixed, mixed, array): mixed $replacer
+     * @param null|Closure(mixed, mixed, list<mixed>): mixed $replacer
      */
     public function __construct(
         public Version $version = Version::Yaml12,

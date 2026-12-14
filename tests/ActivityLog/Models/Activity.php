@@ -17,6 +17,8 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\SoftDeletingScope;
 use Hypervel\Support\Arr;
 
+use function array_push;
+
 #[Table('activity_log')]
 #[Unguarded]
 class Activity extends Model implements ActivityContract

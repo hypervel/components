@@ -11,6 +11,10 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectSet;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
 
+use function hash;
+use function str_replace;
+use function strlen;
+
 class TenantArchiveObjectTest extends TestCase
 {
     /**

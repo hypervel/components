@@ -14,6 +14,8 @@ use Hypervel\Data\Support\Partials\PartialsDefinition;
 use Hypervel\Data\Support\Wrapping\WrapExecutionType;
 use Hypervel\Data\Transformers\Transformer;
 
+use function array_push;
+
 class TransformationContextFactory implements Transient
 {
     use ForwardsToPartialsDefinition;

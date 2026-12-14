@@ -7,6 +7,8 @@ namespace Hypervel\Queue\Events;
 use Closure;
 use JsonException;
 
+use function json_decode;
+
 class JobPayloadFinalizing
 {
     /**
@@ -27,6 +29,7 @@ class JobPayloadFinalizing
     /**
      * Get the decoded job payload.
      *
+     * @return array<string, mixed>
      * @throws JsonException
      */
     public function payload(): array

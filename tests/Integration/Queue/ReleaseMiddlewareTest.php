@@ -13,6 +13,8 @@ use Hypervel\Queue\Middleware\Release;
 use Hypervel\Testbench\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function serialize;
+
 class ReleaseMiddlewareTest extends TestCase
 {
     public function testJobIsReleasedWhenConditionIsTrue(): void

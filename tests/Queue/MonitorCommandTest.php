@@ -20,6 +20,8 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function json_decode;
+
 class MonitorCommandTest extends TestCase
 {
     use VerifiesDoubles;

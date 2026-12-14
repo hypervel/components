@@ -15,6 +15,10 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use ReflectionProperty;
 use Symfony\Component\Console\Terminal;
 
+use function getenv;
+use function putenv;
+use function stream_isatty;
+
 #[RunTestsInSeparateProcesses]
 class TerminalDimensionsTest extends TestCase
 {

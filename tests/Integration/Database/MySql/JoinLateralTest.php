@@ -10,6 +10,9 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function str_contains;
+use function version_compare;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class JoinLateralTest extends MySqlTestCase
 {

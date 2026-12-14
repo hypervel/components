@@ -17,6 +17,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_int;
+
 class DeadlineTest extends TestCase
 {
     /**

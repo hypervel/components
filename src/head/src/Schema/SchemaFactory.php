@@ -8,6 +8,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function is_subclass_of;
+
 /**
  * @method Article article()
  * @method BlogPosting blogPosting()

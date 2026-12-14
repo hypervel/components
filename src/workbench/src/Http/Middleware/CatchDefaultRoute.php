@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\Response;
 use Hypervel\Workbench\Workbench;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function is_null;
+
 class CatchDefaultRoute
 {
     /**
@@ -21,7 +23,7 @@ class CatchDefaultRoute
     {
         $workbench = Workbench::config();
 
-        if ($request->decodedPath() === '/' && ! \is_null($workbench['user']) && \is_null($request->user($workbench['guard']))) {
+        if ($request->decodedPath() === '/' && ! is_null($workbench['user']) && is_null($request->user($workbench['guard']))) {
             return redirect('/_workbench');
         }
 

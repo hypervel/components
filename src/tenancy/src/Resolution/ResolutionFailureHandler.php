@@ -13,6 +13,10 @@ use Hypervel\Tenancy\Events\TenantResolutionFailed;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class ResolutionFailureHandler
 {
     /**

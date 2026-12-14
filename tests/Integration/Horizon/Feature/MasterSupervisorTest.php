@@ -26,6 +26,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 
+use function json_decode;
+use function realpath;
+
 class MasterSupervisorTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

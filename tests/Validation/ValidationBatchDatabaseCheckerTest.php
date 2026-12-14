@@ -19,6 +19,10 @@ use RuntimeException;
 use stdClass;
 use Stringable;
 
+use function array_map;
+use function count;
+use function range;
+
 class ValidationBatchDatabaseCheckerTest extends TestCase
 {
     use VerifiesDoubles;

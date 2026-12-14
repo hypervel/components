@@ -10,7 +10,11 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function file_exists;
 use function Hypervel\Prompts\select;
+use function rtrim;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:test')]
 class TestMakeCommand extends GeneratorCommand
@@ -59,7 +63,7 @@ class TestMakeCommand extends GeneratorCommand
     {
         $name = Str::replaceFirst($this->rootNamespace(), '', $name);
 
-        return base_path('tests') . str_replace('\\', '/', $name) . '.php';
+        return $this->testsPath(str_replace('\\', '/', $name) . '.php');
     }
 
     /**
@@ -79,6 +83,10 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function rootNamespace(): string
     {
+        if ($module = $this->localModule()) {
+            return rtrim($module->namespace(), '\\') . '\Tests';
+        }
+
         return 'Tests';
     }
 

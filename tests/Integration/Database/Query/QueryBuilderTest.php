@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function strtolower;
+
 class QueryBuilderTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

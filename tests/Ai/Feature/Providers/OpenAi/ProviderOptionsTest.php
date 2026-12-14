@@ -12,9 +12,12 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\StructuredWithThinkingAgent;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
+use function count;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiToolCallResponse;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

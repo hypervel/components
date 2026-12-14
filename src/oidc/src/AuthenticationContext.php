@@ -9,6 +9,10 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Support\Facades\Date;
 
+use function array_flip;
+use function array_intersect_key;
+use function hash;
+
 class AuthenticationContext
 {
     protected const string REQUEST_SESSION_KEY = 'oidc.requested_authentication';

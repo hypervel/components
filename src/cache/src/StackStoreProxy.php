@@ -7,6 +7,8 @@ namespace Hypervel\Cache;
 use Hypervel\Contracts\Cache\Store;
 use InvalidArgumentException;
 
+use function is_null;
+
 class StackStoreProxy implements Store
 {
     /**

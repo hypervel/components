@@ -7,6 +7,8 @@ namespace Hypervel\Saloon\Exceptions;
 use Hypervel\Saloon\Http\Response;
 use Throwable;
 
+use function array_first;
+
 class PoolException extends SaloonException
 {
     /**

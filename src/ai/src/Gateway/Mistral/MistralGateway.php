@@ -32,6 +32,16 @@ use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Contracts\Events\Dispatcher;
 use RuntimeException;
 
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function hash;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function str_starts_with;
+use function substr;
+
 class MistralGateway implements AudioGateway, EmbeddingGateway, StepTextGateway, TranscriptionGateway
 {
     use Concerns\BuildsTextRequests;

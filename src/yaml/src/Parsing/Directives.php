@@ -8,6 +8,26 @@ use Closure;
 use Hypervel\Yaml\Enums\Version;
 use InvalidArgumentException;
 
+use function array_any;
+use function array_shift;
+use function count;
+use function implode;
+use function ltrim;
+use function mb_check_encoding;
+use function preg_match;
+use function preg_split;
+use function rawurldecode;
+use function rawurlencode;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function strspn;
+use function substr;
+use function trim;
+
 class Directives
 {
     private const array DEFAULT_TAGS = ['!' => '!', '!!' => 'tag:yaml.org,2002:'];

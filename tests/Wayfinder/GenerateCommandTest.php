@@ -16,6 +16,7 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Http\Controllers\PostController;
 use Hypervel\Tests\Wayfinder\Fixtures\Controllers\Index as IndexController;
 use Hypervel\Tests\Wayfinder\Fixtures\Controllers\TwoRoutesSameActionController;
 use Hypervel\View\Factory;
@@ -24,6 +25,7 @@ use Hypervel\Wayfinder\WayfinderServiceProvider;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
 use function Hypervel\Filesystem\join_paths;
+use function preg_match;
 
 class GenerateCommandTest extends TestCase
 {
@@ -318,6 +320,35 @@ PHP);
 
         $this->assertStringContainsString("url: '/uppercase-octal/{uppercaseOctalDefault?}'", $content);
         $this->assertStringContainsString('uppercaseOctalDefault: args?.uppercaseOctalDefault ?? 10', $content);
+    }
+
+    public function testGeneratesActionsAndRoutesForAModuleController(): void
+    {
+        Route::get('/blog/posts', [PostController::class, 'index'])->name('blog.posts.index');
+
+        $this->artisan('wayfinder:generate', [
+            '--path' => $this->tempPath,
+        ])->assertSuccessful();
+
+        $actionPath = join_paths(
+            $this->tempPath,
+            'actions',
+            'Hypervel',
+            'Tests',
+            'Foundation',
+            'Fixtures',
+            'Modules',
+            'Blog',
+            'Http',
+            'Controllers',
+            'PostController.ts',
+        );
+        $routePath = join_paths($this->tempPath, 'routes', 'blog', 'posts', 'index.ts');
+
+        $this->assertFileExists($actionPath);
+        $this->assertStringContainsString("url: '/blog/posts'", (new Filesystem)->get($actionPath));
+        $this->assertFileExists($routePath);
+        $this->assertStringContainsString("url: '/blog/posts'", (new Filesystem)->get($routePath));
     }
 }
 

@@ -13,6 +13,9 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use ReflectionProperty;
 
+use function range;
+use function time;
+
 class PruneStaleConnectionsTest extends ReverbTestCase
 {
     public function testCleansUpStaleConnectionsIncludingConnectionsWithoutSubscriptions(): void

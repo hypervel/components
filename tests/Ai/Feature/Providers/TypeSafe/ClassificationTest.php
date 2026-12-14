@@ -25,6 +25,14 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function array_keys;
+use function array_values;
+use function base64_encode;
+use function is_object;
+use function json_decode;
+use function str_contains;
+
 /**
  * Get questions for triaging a support request.
  */

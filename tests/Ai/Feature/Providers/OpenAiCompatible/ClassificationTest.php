@@ -14,6 +14,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
+use function json_decode;
+
 class ClassificationTest extends TestCase
 {
     /**

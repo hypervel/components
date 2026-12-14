@@ -20,8 +20,12 @@ use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\Fixtures\Tools\RandomNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
+use function is_array;
+use function json_decode;
+use function str_contains;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

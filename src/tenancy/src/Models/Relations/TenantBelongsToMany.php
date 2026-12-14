@@ -13,6 +13,9 @@ use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Support\TenantColumn;
 use Hypervel\Tenancy\TenancyManager;
 
+use function is_string;
+use function str_contains;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

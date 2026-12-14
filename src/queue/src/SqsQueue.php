@@ -15,7 +15,6 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
@@ -31,7 +30,33 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
-class SqsQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
+use function array_column;
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function call_user_func;
+use function count;
+use function filter_var;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function method_exists;
+use function min;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function strlen;
+
+/**
+ * @phpstan-import-type PreparedBatchJob from Queue
+ * @phpstan-type SqsBatchEntry array{Id: string, MessageBody: string, ...<string, mixed>}
+ */
+class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
 
@@ -52,6 +77,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * The overflow storage options for large payload offloading.
+     *
+     * @var array<string, mixed>
      */
     protected array $overflowStorage;
 
@@ -62,6 +89,7 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
      * @param string $default the name of the default queue
      * @param string $prefix the queue URL prefix
      * @param string $suffix the queue name suffix
+     * @param array<string, mixed> $overflowStorage
      */
     public function __construct(
         protected SqsClient $sqs,
@@ -326,6 +354,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Ensure the jobs do not request unsupported FIFO delays.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function validateBulkJobs(array $jobs, ?string $queue): void
     {
@@ -342,6 +372,9 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Reuse SQS payload preparation for set-based outbox staging.
+     *
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -353,7 +386,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
      *
      * Payloads are created at dispatch time, even for jobs deferred until after the transaction commits.
      *
-     * @return array<int, array{job: mixed, delay: mixed, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchMessages(array $jobs, mixed $data, ?string $queue): array
     {
@@ -380,6 +414,7 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
     /**
      * Build entries, dispatch chunks, and raise queued events with SQS message IDs.
      *
+     * @param array<int, PreparedBatchJob> $messages
      * @throws SqsException
      * @throws Throwable
      */
@@ -390,6 +425,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Preserve custom SQS batch senders and report the built-in sender's per-entry results.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function publishPreparedBatch(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -406,6 +443,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Send prepared chunks and preserve each entry's confirmed outcome.
+     *
+     * @param array<int, PreparedBatchJob> $messages
      */
     protected function writePreparedMessages(array $messages, ?string $queue, ?BatchEnqueueAttempt $attempt): void
     {
@@ -662,6 +701,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Describe explicit SQS rejects while retaining the complete response.
+     *
+     * @param list<SqsBatchEntry> $chunk
      */
     protected function batchRejectionException(string $queueUrl, array $chunk, ResultInterface $result): SqsException
     {
@@ -689,6 +730,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
      *
      * Treat explicit sender-fault entries as rejected. SDK retries can make
      * server-fault responses ambiguous, so those payloads are retained.
+     *
+     * @param array<string, mixed> $failure
      */
     protected function isSenderFaultRejection(array $failure): bool
     {
@@ -698,8 +741,9 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
     /**
      * Raise queueing-failed or canceled events for every outstanding message.
      *
+     * @param array<int, PreparedBatchJob> $messages
      * @param array<int, true> $outstandingMessageIds
-     * @param array<int, true> $attemptedMessageIds
+     * @param array<array-key, true> $attemptedMessageIds
      */
     protected function raiseBatchFailedEvents(
         array $messages,
@@ -727,7 +771,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
     /**
      * Build the SendMessageBatch entry for a prepared message.
      *
-     * @param array{job: mixed, delay: mixed, payload: string} $message
+     * @param PreparedBatchJob $message
+     * @return SqsBatchEntry
      */
     protected function prepareSendMessageBatchEntry(int $id, array $message, ?string $queue): array
     {
@@ -745,6 +790,9 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Chunk batch entries by SQS count and payload-size limits.
+     *
+     * @param list<SqsBatchEntry> $entries
+     * @return list<non-empty-list<SqsBatchEntry>>
      */
     protected function chunkBatchEntries(array $entries): array
     {
@@ -816,6 +864,9 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Store one chunk's overflow payloads, cleaning every attempted write on failure.
+     *
+     * @param list<SqsBatchEntry> $chunk
+     * @param array<array-key, array{path: string, payload: string}> $overflow
      */
     protected function storeBatchOverflowPayloads(array $chunk, array $overflow, CacheRepository $store): void
     {
@@ -1042,6 +1093,8 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue, Publishes
 
     /**
      * Capture FIFO options once while the original job and callbacks are available.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxOptions(object|string $job, ?string $queue, string $payload): array
     {

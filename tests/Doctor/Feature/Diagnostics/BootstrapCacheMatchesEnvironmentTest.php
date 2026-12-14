@@ -10,6 +10,9 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 
+use function dirname;
+use function file_put_contents;
+
 class BootstrapCacheMatchesEnvironmentTest extends TestCase
 {
     private string $basePath;

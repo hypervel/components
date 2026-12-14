@@ -6,6 +6,9 @@ namespace Hypervel\Notifications\Slack\Contracts;
 
 use Hypervel\Contracts\Support\Arrayable;
 
+/**
+ * @extends Arrayable<array<string, mixed>>
+ */
 interface ObjectContract extends Arrayable
 {
 }

@@ -8,6 +8,9 @@ use Hypervel\Grpc\Client\Endpoint;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function implode;
+use function str_repeat;
+
 class EndpointTest extends TestCase
 {
     public function testParsesHttpHttpsAndSchemeLessTargets(): void

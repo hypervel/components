@@ -6,6 +6,9 @@ namespace Hypervel\Head\Tags;
 
 use Hypervel\Head\Rendering\ResolvedHead;
 
+use function is_null;
+use function is_string;
+
 /**
  * A tag builder holding a single string value.
  *

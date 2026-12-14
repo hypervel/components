@@ -18,6 +18,11 @@ use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 use Hypervel\Tests\Oidc\Fixtures\User;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function urlencode;
+
 class LogoutFlowTest extends FeatureTestCase
 {
     #[TestWith([false, false])]

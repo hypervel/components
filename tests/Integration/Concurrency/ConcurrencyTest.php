@@ -35,6 +35,16 @@ use stdClass;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Process as SwooleProcess;
 
+use function array_unique;
+use function array_values;
+use function base64_encode;
+use function getmypid;
+use function hash_hmac;
+use function json_encode;
+use function serialize;
+use function str_contains;
+use function usleep;
+
 class ConcurrencyTest extends TestCase
 {
     private CoroutineDriver $coroutineDriver;
@@ -452,6 +462,30 @@ class ConcurrencyTest extends TestCase
 
         $this->assertInstanceOf(DeferredCallback::class, $result);
         $this->assertCount(1, $collection);
+    }
+
+    public function testSyncDriverDeferRunsEveryTaskWhenOneReturnsFalse(): void
+    {
+        $collection = new DeferredCallbackCollection;
+        $this->app->scoped(DeferredCallbackCollection::class, fn (): DeferredCallbackCollection => $collection);
+
+        $ran = [];
+
+        $driver = new SyncDriver;
+        $driver->defer([
+            function () use (&$ran): false {
+                $ran[] = 'first';
+
+                return false;
+            },
+            function () use (&$ran): void {
+                $ran[] = 'second';
+            },
+        ]);
+
+        $collection->invoke();
+
+        $this->assertSame(['first', 'second'], $ran);
     }
 
     public function testProcessDriverRunReturnsResults(): void

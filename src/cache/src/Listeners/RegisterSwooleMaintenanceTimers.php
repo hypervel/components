@@ -12,6 +12,9 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_keys;
+use function count;
+
 class RegisterSwooleMaintenanceTimers extends BaseListener
 {
     public function __construct(

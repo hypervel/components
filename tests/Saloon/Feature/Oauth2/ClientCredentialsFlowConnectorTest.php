@@ -27,6 +27,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
+use function base64_encode;
+
 // Connectors take no mock client, so sends are faked through Saloon::fake(), and changed configuration is passed to
 // the connector. Upstream's global clock is the framework Date clock.
 class ClientCredentialsFlowConnectorTest extends TestCase

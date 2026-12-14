@@ -16,6 +16,12 @@ use Hypervel\Support\Facades\Http;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_filter;
+use function array_merge;
+use function hash_hmac;
+use function in_array;
+use function strtolower;
+
 class WebhookDeliveryJob implements ShouldQueue
 {
     use Dispatchable;
@@ -39,6 +45,8 @@ class WebhookDeliveryJob implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<string, mixed> $headers
      */
     public function __construct(
         public WebhookPayload $payload,

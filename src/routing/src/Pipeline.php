@@ -11,6 +11,7 @@ use Hypervel\Pipeline\Pipeline as BasePipeline;
 use Throwable;
 
 use function Hypervel\Support\throw_with_previous;
+use function method_exists;
 
 /**
  * This extended pipeline catches any exceptions that occur during each slice.

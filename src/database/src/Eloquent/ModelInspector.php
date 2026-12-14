@@ -17,7 +17,24 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use SplFileObject;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_replace;
+use function class_exists;
+use function count;
+use function get_class;
+use function get_class_methods;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_dir;
+use function is_string;
+use function is_subclass_of;
+use function ltrim;
+use function preg_match;
+use function str_contains;
+use function str_replace;
+use function trim;
 
 class ModelInspector
 {
@@ -69,7 +86,7 @@ class ModelInspector
         }
 
         return new ModelInfo(
-            class: get_class($model),
+            class: $model::class,
             database: $model->getConnection()->getName(),
             table: $model->getConnection()->getTablePrefix() . $model->getTable(),
             policy: $this->getPolicy($model),
@@ -137,19 +154,23 @@ class ModelInspector
                 }
                 return [];
             })
-            ->reject(fn ($cast, $name) => (new BaseCollection($columns))->contains('name', $name))
-            ->map(fn ($cast, $name) => [
-                'name' => $name,
-                'type' => null,
-                'increments' => false,
-                'nullable' => null,
-                'default' => null,
-                'unique' => null,
-                'fillable' => $model->isFillable($name),
-                'hidden' => $this->attributeIsHidden($name, $model),
-                'appended' => $model->hasAppended($name),
-                'cast' => $cast,
-            ])
+            ->diffKeys(array_column($columns, 'name', 'name'))
+            ->map(function (string $cast, int|string $name) use ($model): array {
+                $name = (string) $name;
+
+                return [
+                    'name' => $name,
+                    'type' => null,
+                    'increments' => false,
+                    'nullable' => null,
+                    'default' => null,
+                    'unique' => null,
+                    'fillable' => $model->isFillable($name),
+                    'hidden' => $this->attributeIsHidden($name, $model),
+                    'appended' => $model->hasAppended($name),
+                    'cast' => $cast,
+                ];
+            })
             ->values();
     }
 
@@ -194,7 +215,7 @@ class ModelInspector
 
                 return [
                     'name' => $method->getName(),
-                    'type' => Str::afterLast(get_class($relation), '\\'),
+                    'type' => Str::afterLast($relation::class, '\\'),
                     'related' => get_class($relation->getRelated()),
                 ];
             })
@@ -266,7 +287,7 @@ class ModelInspector
     /**
      * Get the collection class being used by the model.
      *
-     * @return class-string<Collection<array-key, Model>>
+     * @return class-string<Collection<*, *>>
      */
     protected function getCollectedBy(Model $model): string
     {
@@ -276,7 +297,7 @@ class ModelInspector
     /**
      * Get the builder class being used by the model.
      *
-     * @return class-string<Builder<Model>>
+     * @return class-string<Builder<*>>
      */
     protected function getBuilder(Model $model): string
     {
@@ -340,15 +361,19 @@ class ModelInspector
     /**
      * Get the model casts, including any date casts.
      *
-     * @return BaseCollection<string, string>
+     * @return BaseCollection<array-key, string>
      */
     protected function getCastsWithDates(Model $model): BaseCollection
     {
-        return (new BaseCollection($model->getDates()))
-            ->filter()
-            ->flip()
-            ->map(fn () => 'datetime')
-            ->merge($model->getCasts());
+        $dates = [];
+
+        foreach ($model->getDates() as $column) {
+            if ($column !== null && $column !== '') {
+                $dates[$column] = 'datetime';
+            }
+        }
+
+        return new BaseCollection(array_replace($dates, $model->getCasts()));
     }
 
     /**
@@ -356,19 +381,16 @@ class ModelInspector
      */
     protected function attributeIsHidden(string $attribute, Model $model): bool
     {
-        if (count($model->getHidden()) > 0) {
-            return in_array($attribute, $model->getHidden());
-        }
+        $visible = $model->getVisible();
 
-        if (count($model->getVisible()) > 0) {
-            return ! in_array($attribute, $model->getVisible());
-        }
-
-        return false;
+        return in_array($attribute, $model->getHidden(), true)
+            || ($visible !== [] && ! in_array($attribute, $visible, true));
     }
 
     /**
      * Get the default value for the given column.
+     *
+     * @param array<string, mixed> $column
      */
     protected function getColumnDefault(array $column, Model $model): mixed
     {
@@ -379,6 +401,8 @@ class ModelInspector
 
     /**
      * Determine if the given attribute is unique.
+     *
+     * @param array<int, array<string, mixed>> $indexes
      */
     protected function columnIsUnique(string $column, array $indexes): bool
     {

@@ -10,6 +10,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function fwrite;
+use function rewind;
+use function stream_get_contents;
+use function strtolower;
+use function ucfirst;
+
 class DatabaseEloquentWithAttributesTest extends TestCase
 {
     protected function setUp(): void

@@ -8,6 +8,21 @@ use Closure;
 use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithStrings;
 
+use function array_map;
+use function array_slice;
+use function array_sum;
+use function count;
+use function explode;
+use function floor;
+use function implode;
+use function max;
+use function mb_str_split;
+use function mb_strlen;
+use function mb_strwidth;
+use function min;
+use function preg_match_all;
+use function range;
+
 class TextareaPrompt extends Prompt
 {
     use Concerns\Scrolling;

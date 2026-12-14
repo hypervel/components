@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Yaml\Fixtures;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function strlen;
+use function substr;
+
 class ConformanceSuite
 {
     /**

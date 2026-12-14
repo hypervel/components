@@ -8,6 +8,8 @@ use Carbon\CarbonInterval;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Model;
 
+use function is_string;
+
 /** @implements CastsAttributes<string, CarbonInterval|string> */
 class IntervalCasts implements CastsAttributes
 {

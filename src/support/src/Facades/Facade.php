@@ -21,6 +21,8 @@ use Mockery\MockInterface;
 use RuntimeException;
 use Throwable;
 
+use function func_get_args;
+
 abstract class Facade
 {
     /**
@@ -35,6 +37,8 @@ abstract class Facade
 
     /**
      * The resolved object instances.
+     *
+     * @var array<string, mixed>
      */
     protected static array $resolvedInstance;
 
@@ -202,7 +206,7 @@ abstract class Facade
     protected static function getMockableClass(): ?string
     {
         if ($root = static::getFacadeRoot()) {
-            return get_class($root);
+            return $root::class;
         }
 
         return null;
@@ -354,6 +358,8 @@ abstract class Facade
 
     /**
      * Handle dynamic, static calls to the object.
+     *
+     * @param array<array-key, mixed> $args
      *
      * @throws RuntimeException
      * @throws Throwable when the resolved service throws

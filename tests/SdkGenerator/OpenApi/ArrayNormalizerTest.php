@@ -15,6 +15,10 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function array_slice;
+use function json_decode;
+
 class ArrayNormalizerTest extends TestCase
 {
     public function testTuplePositionsIntersectWithOtherBranchesTrailingRules(): void

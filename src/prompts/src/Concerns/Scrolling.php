@@ -6,6 +6,10 @@ namespace Hypervel\Prompts\Concerns;
 
 use Hypervel\Prompts\Themes\Contracts\Scrolling as ScrollingRenderer;
 
+use function floor;
+use function max;
+use function min;
+
 trait Scrolling
 {
     /**

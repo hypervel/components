@@ -8,6 +8,8 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 
+use function sprintf;
+
 class LogBeforeProcessStartListener
 {
     public function __construct(protected Container $container)

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Sftp;
 
+use function is_int;
+
 class FileAttributes
 {
     /**

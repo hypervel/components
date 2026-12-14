@@ -7,14 +7,23 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Validation\Rules\Concerns\FormatsParameters;
 
+use function array_values;
+use function func_get_args;
+use function is_array;
+
 class PresentWithAll implements ParameterizedRule
 {
     use FormatsParameters;
 
+    /**
+     * @var array<array-key, string>
+     */
     protected array $fields;
 
     /**
      * Create a new present_with_all rule instance.
+     *
+     * @param array<array-key, string>|string $fields
      */
     public function __construct(array|string $fields)
     {

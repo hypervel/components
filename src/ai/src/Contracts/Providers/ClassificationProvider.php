@@ -30,6 +30,8 @@ interface ClassificationProvider extends Provider
 
     /**
      * Set the provider's classification gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useClassificationGateway(ClassificationGateway $gateway): self;

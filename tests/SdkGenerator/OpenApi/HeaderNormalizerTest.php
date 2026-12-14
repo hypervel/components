@@ -10,6 +10,8 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\MediaNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class HeaderNormalizerTest extends TestCase
 {
     public function testHeaderNamesAreNormalizedWithoutDiscardingSourceMetadata(): void

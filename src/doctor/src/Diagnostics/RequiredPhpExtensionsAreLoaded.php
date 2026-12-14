@@ -14,6 +14,13 @@ use Hypervel\Doctor\Support\ComposerJson;
 use Hypervel\Doctor\Support\InstalledPackages;
 use UnexpectedValueException;
 
+use function array_all;
+use function array_map;
+use function implode;
+use function preg_match;
+use function sprintf;
+use function str_starts_with;
+
 class RequiredPhpExtensionsAreLoaded extends Diagnostic
 {
     public string $name = 'Required PHP extensions loaded';

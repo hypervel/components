@@ -19,8 +19,12 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_exists;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function in_array;
+use function is_array;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

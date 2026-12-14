@@ -7,26 +7,36 @@ namespace Hypervel\Testbench\Foundation;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use InvalidArgumentException;
 use Symfony\Component\Yaml\Yaml;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function array_values;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\parse_environment_variables;
 use function Hypervel\Testbench\transform_relative_path;
+use function is_array;
+use function is_file;
+use function is_null;
+use function iterator_to_array;
+use function str_contains;
 
 /**
  * @api
  *
  * @phpstan-type TExtraConfig array{
- *   env: array,
+ *   env: array<int, string>,
  *   providers: array<int, class-string>,
  *   dont-discover: array<int, string>,
  *   bootstrappers: array<int, class-string>|class-string|null
  * }
  * @phpstan-type TOptionalExtraConfig array{
- *   env?: array,
+ *   env?: array<int, string>,
  *   providers?: array<int, class-string>,
  *   dont-discover?: array<int, string>,
  *   bootstrappers?: array<int, class-string>|class-string|null
@@ -81,7 +91,7 @@ use function Hypervel\Testbench\transform_relative_path;
  * }
  * @phpstan-type TConfig array{
  *   hypervel: string|null,
- *   env: array,
+ *   env: array<int, string>,
  *   providers: array<int, class-string>,
  *   dont-discover: array<int, string>,
  *   bootstrappers: array<int, class-string>|class-string|null,
@@ -92,7 +102,7 @@ use function Hypervel\Testbench\transform_relative_path;
  * }
  * @phpstan-type TOptionalConfig array{
  *   hypervel?: string|null,
- *   env?: array,
+ *   env?: array<int, string>,
  *   providers?: array<int, class-string>,
  *   dont-discover?: array<int, string>,
  *   bootstrappers?: array<int, class-string>|class-string|null,
@@ -101,6 +111,8 @@ use function Hypervel\Testbench\transform_relative_path;
  *   purge?: TOptionalPurgeConfig|null,
  *   workbench?: TOptionalWorkbenchConfig|null
  * }
+ *
+ * @extends Fluent<string, mixed>
  */
 class Config extends Fluent implements ConfigContract
 {
@@ -220,7 +232,7 @@ class Config extends Fluent implements ConfigContract
         })->filter(static fn ($file) => is_file($file))
             ->first();
 
-        if (! \is_null($filename)) {
+        if (! is_null($filename)) {
             $parsed = Yaml::parseFile($filename);
 
             /**
@@ -243,7 +255,7 @@ class Config extends Fluent implements ConfigContract
                 static fn (?string $path): ?string => $path === '@testbench' ? null : transform_relative_path($path, $workingPath)
             );
 
-            if (isset($config['env']) && \is_array($config['env']) && Arr::isAssoc($config['env'])) {
+            if (isset($config['env']) && is_array($config['env']) && Arr::isAssoc($config['env'])) {
                 $config['env'] = parse_environment_variables($config['env']);
             }
         }
@@ -283,9 +295,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Add additional service providers.
-     *
-     * @param array<int, class-string<ServiceProvider>> $providers
-     * @return $this
      */
     public function addProviders(array $providers): static
     {
@@ -304,10 +313,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get extra attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TExtraConfig
      */
     public function getExtraAttributes(): array
     {
@@ -323,10 +328,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get purge attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TPurgeConfig
      */
     public function getPurgeAttributes(): array
     {
@@ -338,10 +339,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get workbench attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchConfig
      */
     public function getWorkbenchAttributes(): array
     {
@@ -363,10 +360,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get workbench discovers attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchDiscoversConfig
      */
     public function getWorkbenchDiscoversAttributes(): array
     {

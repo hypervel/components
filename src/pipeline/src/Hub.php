@@ -11,6 +11,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
+use function call_user_func;
+
 class Hub implements HubContract
 {
     /**
@@ -20,6 +22,8 @@ class Hub implements HubContract
 
     /**
      * All of the available pipelines.
+     *
+     * @var array<string, Closure>
      */
     protected array $pipelines = [];
 

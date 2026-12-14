@@ -6,6 +6,12 @@ namespace Hypervel\Ai\Gateway\Concerns;
 
 use Hypervel\Ai\Exceptions\AiException;
 
+use function array_fill;
+use function array_map;
+use function count;
+use function is_array;
+use function is_int;
+
 trait ParsesIndexedEmbeddings
 {
     /**

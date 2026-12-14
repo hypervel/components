@@ -14,6 +14,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Stringable;
 use TypeError;
 
+use function array_fill;
+use function implode;
+use function str_repeat;
+
 class DomainParserTest extends TestCase
 {
     /**

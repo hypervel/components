@@ -23,6 +23,11 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_all;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class CompletionComplete implements Method
 {
     use ResolvesPrompts;

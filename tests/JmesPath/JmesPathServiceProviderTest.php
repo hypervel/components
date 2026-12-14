@@ -13,6 +13,8 @@ use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 
+use function dirname;
+
 class JmesPathServiceProviderTest extends TestCase
 {
     /**

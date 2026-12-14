@@ -11,6 +11,27 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use JsonException;
 
+use function array_all;
+use function array_column;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function hash;
+use function hash_equals;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function preg_match;
+use function sort;
+
 final readonly class TenantArchiveManifest
 {
     public const int FORMAT_VERSION = 1;

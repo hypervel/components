@@ -12,6 +12,13 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_fill;
+use function implode;
+use function mb_check_encoding;
+use function str_repeat;
+use function strlen;
+use function substr_count;
+
 class ListenerTest extends TestCase
 {
     use VerifiesDoubles;

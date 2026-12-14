@@ -8,10 +8,15 @@ use Hypervel\Contracts\Engine\Http\ClientInterface;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Swoole\Coroutine\Http\Client as HttpClient;
 
+use function implode;
+use function is_array;
+
 class Client extends HttpClient implements ClientInterface
 {
     /**
      * Set the client settings.
+     *
+     * @param array<string, mixed> $settings
      */
     public function set(array $settings): bool
     {
@@ -20,8 +25,6 @@ class Client extends HttpClient implements ClientInterface
 
     /**
      * Send an HTTP request.
-     *
-     * @param array<string, string|string[]> $headers
      */
     public function request(string $method = 'GET', string $path = '/', array $headers = [], string $contents = '', string $version = '1.1'): RawResponse
     {

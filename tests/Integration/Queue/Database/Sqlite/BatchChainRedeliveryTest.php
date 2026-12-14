@@ -20,6 +20,11 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
+use function array_replace;
+use function dirname;
+use function str_starts_with;
+use function unserialize;
+
 #[RequiresDatabase('sqlite')]
 #[WithConfig('queue.default', 'database')]
 #[ResetRefreshDatabaseState]

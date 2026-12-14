@@ -14,6 +14,8 @@ use Sentry\ExceptionDataBag;
 use Sentry\Frame;
 use Sentry\Stacktrace;
 
+use function error_reporting;
+
 class TestCommandTest extends TestCase
 {
     protected array $defaultSetupConfig = [

@@ -13,6 +13,24 @@ use Nette\PhpGenerator\Helpers as PhpHelpers;
 use ReflectionClass;
 use stdClass;
 
+use function array_key_exists;
+use function count;
+use function dirname;
+use function explode;
+use function file_exists;
+use function implode;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function is_string;
+use function json_decode;
+use function ksort;
+use function realpath;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+
 readonly class PackageLayout
 {
     /**

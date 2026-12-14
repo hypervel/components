@@ -18,6 +18,12 @@ use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function implode;
+use function is_string;
+use function sprintf;
+use function trim;
+
 class QueueConnectionIsReachable extends Diagnostic
 {
     public string $name = 'Queue connects';

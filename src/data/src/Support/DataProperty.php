@@ -20,6 +20,8 @@ use Hypervel\Support\StrCache;
 use ReflectionAttribute;
 use ReflectionProperty;
 
+use function is_a;
+
 class DataProperty
 {
     /**

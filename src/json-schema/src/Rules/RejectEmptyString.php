@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Translation\PotentiallyTranslatedString;
 
+use function is_string;
+use function trim;
+
 class RejectEmptyString implements ValidationRule
 {
     /**

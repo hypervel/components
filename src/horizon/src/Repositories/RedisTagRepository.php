@@ -8,6 +8,10 @@ use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Redis\RedisProxy;
 
+use function array_intersect;
+use function microtime;
+use function str_replace;
+
 class RedisTagRepository implements TagRepository
 {
     use UsesClusterAwarePipeline;
@@ -118,6 +122,9 @@ class RedisTagRepository implements TagRepository
 
     /**
      * Remove the given job IDs from the given tag.
+     *
+     * @param array<array-key, string>|string $tags
+     * @param array<int, string>|string $ids
      */
     public function forgetJobs(array|string $tags, array|string $ids): void
     {

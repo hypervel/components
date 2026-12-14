@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\SchemaParser\Parsing;
 
+use function count;
+use function preg_match;
+use function strlen;
+use function strpos;
+use function strspn;
+use function strtoupper;
+use function substr;
+use function substr_compare;
+
 /**
  * Lex SQLite schema output with the statement boundaries of sqlite3_complete().
  *

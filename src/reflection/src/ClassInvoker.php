@@ -11,6 +11,9 @@ use ReflectionClass;
  */
 class ClassInvoker
 {
+    /**
+     * @var ReflectionClass<object>
+     */
     protected ReflectionClass $reflection;
 
     public function __construct(
@@ -31,6 +34,8 @@ class ClassInvoker
 
     /**
      * Call a method on the wrapped instance.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {

@@ -15,6 +15,12 @@ use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use RuntimeException;
 
+use function array_key_exists;
+use function getmypid;
+use function max;
+use function stream_wrapper_unregister;
+use function strlen;
+
 class ExecutionFinishedSubscriberTest extends TestCase
 {
     #[Test]

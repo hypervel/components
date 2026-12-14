@@ -18,7 +18,15 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_pop;
+use function array_unique;
+use function array_values;
 use function Hypervel\Testbench\testbench_path;
+use function implode;
+use function is_array;
+use function uniqid;
 
 class RouteCacheCommandTest extends TestCase
 {

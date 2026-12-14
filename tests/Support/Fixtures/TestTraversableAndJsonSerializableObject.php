@@ -9,16 +9,16 @@ use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
 
+use function json_decode;
+use function json_encode;
+
 class TestTraversableAndJsonSerializableObject implements IteratorAggregate, JsonSerializable
 {
-    public array $items;
-
     /**
      * Create a new fixture instance.
      */
-    public function __construct(array $items = [])
+    public function __construct(public array $items = [])
     {
-        $this->items = $items;
     }
 
     /**

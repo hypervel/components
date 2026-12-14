@@ -15,6 +15,12 @@ use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Database\Fixtures\Enums\StringStatus;
 use ValueError;
 
+use function is_string;
+use function json_encode;
+use function sprintf;
+use function str_replace;
+use function var_export;
+
 class EloquentModelEnumCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

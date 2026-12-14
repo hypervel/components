@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Routing\Fixtures\Integration\CategoryBackedEnum;
 
+use function str_repeat;
+
 class ImplicitBackedEnumRouteBindingTest extends RoutingTestCase
 {
     /**

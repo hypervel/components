@@ -16,6 +16,7 @@ use Override;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
 use function Hypervel\Testbench\workbench_path;
 
 #[ResetRefreshDatabaseState]

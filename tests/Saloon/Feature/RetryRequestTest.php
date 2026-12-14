@@ -29,6 +29,11 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+use function fseek;
+use function fwrite;
+use function rewind;
+
 // Upstream's request retry properties ($tries, $retryInterval, $throwOnMaxTries) and handleRetry() map to the
 // request's default retry policy: attempts, the delay between attempts in milliseconds, throw and when. The when
 // callback receives the failed attempt's pending request; changes to its request() apply to the next attempt.

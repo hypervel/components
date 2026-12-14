@@ -12,6 +12,15 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function array_pop;
+use function dirname;
+use function explode;
+use function file_exists;
+use function is_string;
+use function sprintf;
+use function str_replace;
+use function trim;
+
 #[AsCommand(name: 'make:component')]
 class ComponentMakeCommand extends GeneratorCommand
 {
@@ -96,7 +105,7 @@ class ComponentMakeCommand extends GeneratorCommand
 
         return str_replace(
             ['DummyView', '{{ view }}'],
-            'view(\'' . $this->getView() . '\')',
+            'view(\'' . $this->qualifyView($this->getView()) . '\')',
             parent::buildClass($name)
         );
     }

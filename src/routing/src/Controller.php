@@ -8,15 +8,23 @@ use BadMethodCallException;
 use Closure;
 use Hypervel\Container\NativeInvoker;
 
+use function array_values;
+use function sprintf;
+
 abstract class Controller
 {
     /**
      * The middleware registered on the controller.
+     *
+     * @var list<array{middleware: Closure|string, options: array<string, mixed>}>
      */
     protected array $middleware = [];
 
     /**
      * Register middleware on the controller.
+     *
+     * @param array<int, Closure|string>|Closure|string $middleware
+     * @param array<string, mixed> $options
      */
     public function middleware(Closure|array|string $middleware, array $options = []): ControllerMiddlewareOptions
     {
@@ -32,6 +40,8 @@ abstract class Controller
 
     /**
      * Get the middleware assigned to the controller.
+     *
+     * @return list<array{middleware: Closure|string, options: array<string, mixed>}>
      */
     public function getMiddleware(): array
     {
@@ -40,6 +50,8 @@ abstract class Controller
 
     /**
      * Execute an action on the controller.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function callAction(string $method, array $parameters): mixed
     {
@@ -50,6 +62,8 @@ abstract class Controller
 
     /**
      * Handle calls to missing methods on the controller.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

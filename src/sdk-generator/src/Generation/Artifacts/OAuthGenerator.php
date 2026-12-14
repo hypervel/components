@@ -25,6 +25,9 @@ use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use Nette\PhpGenerator\PhpNamespace;
 use SensitiveParameter;
 
+use function array_any;
+use function implode;
+
 class OAuthGenerator
 {
     /**

@@ -7,6 +7,23 @@ namespace Hypervel\Prompts\Concerns;
 use Hypervel\Prompts\Key;
 use IntlBreakIterator;
 
+use function array_reverse;
+use function count;
+use function extension_loaded;
+use function implode;
+use function in_array;
+use function max;
+use function mb_ord;
+use function mb_str_split;
+use function mb_strimwidth;
+use function mb_strlen;
+use function mb_strwidth;
+use function mb_substr;
+use function min;
+use function preg_match_all;
+use function strlen;
+use function substr;
+
 trait TypedValue
 {
     /**

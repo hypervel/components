@@ -20,55 +20,83 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 
+use function array_diff;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function is_null;
+
 class Middleware
 {
     /**
      * The user defined global middleware stack.
+     *
+     * @var null|array<int, string>
      */
     protected ?array $global = null;
 
     /**
      * The middleware that should be prepended to the global middleware stack.
+     *
+     * @var array<int, string>
      */
     protected array $prepends = [];
 
     /**
      * The middleware that should be appended to the global middleware stack.
+     *
+     * @var array<int, string>
      */
     protected array $appends = [];
 
     /**
      * The middleware that should be removed from the global middleware stack.
+     *
+     * @var array<int, string>
      */
     protected array $removals = [];
 
     /**
      * The middleware that should be replaced in the global middleware stack.
+     *
+     * @var array<string, array<int, string>|string>
      */
     protected array $replacements = [];
 
     /**
      * The user defined middleware groups.
+     *
+     * @var array<string, array<int, string>>
      */
     protected array $groups = [];
 
     /**
      * The middleware that should be prepended to the specified groups.
+     *
+     * @var array<string, array<int, string>>
      */
     protected array $groupPrepends = [];
 
     /**
      * The middleware that should be appended to the specified groups.
+     *
+     * @var array<string, array<int, string>>
      */
     protected array $groupAppends = [];
 
     /**
      * The middleware that should be removed from the specified groups.
+     *
+     * @var array<string, array<int, string>>
      */
     protected array $groupRemovals = [];
 
     /**
      * The middleware that should be replaced in the specified groups.
+     *
+     * @var array<string, array<string, array<int, string>|string>>
      */
     protected array $groupReplacements = [];
 
@@ -94,27 +122,36 @@ class Middleware
 
     /**
      * The custom middleware aliases.
+     *
+     * @var array<string, Closure|string>
      */
     protected array $customAliases = [];
 
     /**
      * The custom middleware priority definition.
+     *
+     * @var array<int, string>
      */
     protected array $priority = [];
 
     /**
      * The middleware to prepend to the middleware priority definition.
+     *
+     * @var array<string, array<int, string>|string>
      */
     protected array $prependPriority = [];
 
     /**
      * The middleware to append to the middleware priority definition.
+     *
+     * @var array<string, array<int, string>|string>
      */
     protected array $appendPriority = [];
 
     /**
      * Prepend middleware to the application's global middleware stack.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function prepend(array|string $middleware): static
@@ -130,6 +167,7 @@ class Middleware
     /**
      * Append middleware to the application's global middleware stack.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function append(array|string $middleware): static
@@ -145,6 +183,7 @@ class Middleware
     /**
      * Remove middleware from the application's global middleware stack.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function remove(array|string $middleware): static
@@ -160,6 +199,7 @@ class Middleware
     /**
      * Specify a middleware that should be replaced with another middleware.
      *
+     * @param array<int, string>|string $replace
      * @return $this
      */
     public function replace(string $search, array|string $replace): static
@@ -172,6 +212,7 @@ class Middleware
     /**
      * Insert middleware before the given middleware in the global middleware stack.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function insertBefore(string $search, array|string $middleware): static
@@ -185,6 +226,7 @@ class Middleware
     /**
      * Insert middleware after the given middleware in the global middleware stack.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function insertAfter(string $search, array|string $middleware): static
@@ -198,6 +240,7 @@ class Middleware
     /**
      * Define the global middleware for the application.
      *
+     * @param array<int, string> $middleware
      * @return $this
      */
     public function use(array $middleware): static
@@ -210,6 +253,7 @@ class Middleware
     /**
      * Define a middleware group.
      *
+     * @param array<int, string> $middleware
      * @return $this
      */
     public function group(string $group, array $middleware): static
@@ -222,6 +266,7 @@ class Middleware
     /**
      * Prepend the given middleware to the specified group.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function prependToGroup(string $group, array|string $middleware): static
@@ -237,6 +282,7 @@ class Middleware
     /**
      * Append the given middleware to the specified group.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function appendToGroup(string $group, array|string $middleware): static
@@ -252,6 +298,7 @@ class Middleware
     /**
      * Remove the given middleware from the specified group.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function removeFromGroup(string $group, array|string $middleware): static
@@ -267,6 +314,7 @@ class Middleware
     /**
      * Replace the given middleware in the specified group with another middleware.
      *
+     * @param array<int, string>|string $replace
      * @return $this
      */
     public function replaceInGroup(string $group, string $search, array|string $replace): static
@@ -279,6 +327,7 @@ class Middleware
     /**
      * Insert middleware before the given middleware in the specified group.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function insertBeforeInGroup(string $group, string $search, array|string $middleware): static
@@ -292,6 +341,7 @@ class Middleware
     /**
      * Insert middleware after the given middleware in the specified group.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function insertAfterInGroup(string $group, string $search, array|string $middleware): static
@@ -305,6 +355,10 @@ class Middleware
     /**
      * Modify the middleware in the "web" group.
      *
+     * @param array<int, string>|string $append
+     * @param array<int, string>|string $prepend
+     * @param array<int, string>|string $remove
+     * @param array<string, array<int, string>|string> $replace
      * @return $this
      */
     public function web(array|string $append = [], array|string $prepend = [], array|string $remove = [], array $replace = []): static
@@ -315,6 +369,10 @@ class Middleware
     /**
      * Modify the middleware in the "api" group.
      *
+     * @param array<int, string>|string $append
+     * @param array<int, string>|string $prepend
+     * @param array<int, string>|string $remove
+     * @param array<string, array<int, string>|string> $replace
      * @return $this
      */
     public function api(array|string $append = [], array|string $prepend = [], array|string $remove = [], array $replace = []): static
@@ -325,6 +383,10 @@ class Middleware
     /**
      * Modify the middleware in the given group.
      *
+     * @param array<int, string>|string $append
+     * @param array<int, string>|string $prepend
+     * @param array<int, string>|string $remove
+     * @param array<string, array<int, string>|string> $replace
      * @return $this
      */
     protected function modifyGroup(string $group, array|string $append, array|string $prepend, array|string $remove, array $replace): static
@@ -355,6 +417,7 @@ class Middleware
     /**
      * Register additional middleware aliases.
      *
+     * @param array<string, Closure|string> $aliases
      * @return $this
      */
     public function alias(array $aliases): static
@@ -367,6 +430,7 @@ class Middleware
     /**
      * Define the middleware priority for the application.
      *
+     * @param array<int, string> $priority
      * @return $this
      */
     public function priority(array $priority): static
@@ -379,6 +443,7 @@ class Middleware
     /**
      * Prepend middleware to the priority middleware.
      *
+     * @param array<int, string>|string $before
      * @return $this
      */
     public function prependToPriorityList(array|string $before, string $prepend): static
@@ -391,6 +456,7 @@ class Middleware
     /**
      * Append middleware to the priority middleware.
      *
+     * @param array<int, string>|string $after
      * @return $this
      */
     public function appendToPriorityList(array|string $after, string $append): static
@@ -402,6 +468,8 @@ class Middleware
 
     /**
      * Get the global middleware.
+     *
+     * @return list<string>
      */
     public function getGlobalMiddleware(): array
     {
@@ -431,6 +499,8 @@ class Middleware
 
     /**
      * Get the middleware groups.
+     *
+     * @return array<string, list<string>>
      */
     public function getMiddlewareGroups(): array
     {
@@ -550,6 +620,7 @@ class Middleware
      * The settings persist in static properties for the worker lifetime and
      * apply to every subsequent request.
      *
+     * @param array<int, string> $except
      * @return $this
      */
     #[BootOnly]
@@ -723,6 +794,8 @@ class Middleware
 
     /**
      * Get the middleware aliases.
+     *
+     * @return array<string, Closure|string>
      */
     public function getMiddlewareAliases(): array
     {
@@ -731,6 +804,8 @@ class Middleware
 
     /**
      * Get the default middleware aliases.
+     *
+     * @return array<string, string>
      */
     protected function defaultAliases(): array
     {
@@ -752,6 +827,8 @@ class Middleware
 
     /**
      * Get the middleware priority for the application.
+     *
+     * @return array<int, string>
      */
     public function getMiddlewarePriority(): array
     {
@@ -760,6 +837,8 @@ class Middleware
 
     /**
      * Get the middleware to prepend to the middleware priority definition.
+     *
+     * @return array<string, array<int, string>|string>
      */
     public function getMiddlewarePriorityPrepends(): array
     {
@@ -768,6 +847,8 @@ class Middleware
 
     /**
      * Get the middleware to append to the middleware priority definition.
+     *
+     * @return array<string, array<int, string>|string>
      */
     public function getMiddlewarePriorityAppends(): array
     {

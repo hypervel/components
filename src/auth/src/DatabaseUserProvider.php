@@ -13,6 +13,13 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use SensitiveParameter;
 
+use function array_filter;
+use function hash_equals;
+use function is_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+
 class DatabaseUserProvider implements UserProvider
 {
     /**
@@ -93,7 +100,8 @@ class DatabaseUserProvider implements UserProvider
         // First we will add each credential element to the query as a where clause.
         // Then we can execute the query and, if we found a user, return it in a
         // generic "user" object that will be utilized by the Guard instances.
-        $query = $this->getConnection()->table($this->table);
+        $connection = $this->getConnection();
+        $query = $connection->table($this->table);
 
         foreach ($credentials as $key => $value) {
             if (is_array($value) || $value instanceof Arrayable) {
@@ -108,7 +116,9 @@ class DatabaseUserProvider implements UserProvider
         // Now we are ready to execute the query to see if we have a user matching
         // the given credentials. If not, we will just return null and indicate
         // that there are no matching users from the given credential arrays.
-        $user = $query->first();
+        $user = CredentialLookup::shouldIsolate($connection)
+            ? $connection->transaction(static fn (): mixed => $query->first())
+            : $query->first();
 
         return $this->getGenericUser($user);
     }

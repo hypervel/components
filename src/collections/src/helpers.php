@@ -26,6 +26,8 @@ if (! function_exists('collect')) {
 if (! function_exists('data_fill')) {
     /**
      * Fill in data where it's missing.
+     *
+     * @param array<array-key, null|int|string>|int|string $key
      */
     function data_fill(mixed &$target, array|int|string $key, mixed $value): mixed
     {
@@ -36,6 +38,8 @@ if (! function_exists('data_fill')) {
 if (! function_exists('data_has')) {
     /**
      * Determine if a key / property exists on an array or object using "dot" notation.
+     *
+     * @param null|array<array-key, null|int|string>|int|string $key
      */
     function data_has(mixed $target, array|int|string|null $key): bool
     {
@@ -62,6 +66,8 @@ if (! function_exists('data_has')) {
 if (! function_exists('data_get')) {
     /**
      * Get an item from an array or object using "dot" notation.
+     *
+     * @param null|array<array-key, null|int|string>|int|string $key
      */
     function data_get(mixed $target, array|int|string|null $key, mixed $default = null): mixed
     {
@@ -120,6 +126,8 @@ if (! function_exists('data_get')) {
 if (! function_exists('data_set')) {
     /**
      * Set an item on an array or object using dot notation.
+     *
+     * @param array<array-key, null|int|string>|int|string $key
      */
     function data_set(mixed &$target, array|int|string $key, mixed $value, bool $overwrite = true): mixed
     {
@@ -200,6 +208,8 @@ if (! function_exists('data_set')) {
 if (! function_exists('data_forget')) {
     /**
      * Remove / unset an item from an array or object using "dot" notation.
+     *
+     * @param null|array<array-key, null|int|string>|int|string $key
      */
     function data_forget(mixed &$target, array|int|string|null $key): mixed
     {
@@ -230,6 +240,7 @@ if (! function_exists('data_forget')) {
                     data_forget($inner, $segments);
 
                     if (is_array($inner)) {
+                        // @phpstan-ignore offsetAssign.valueType (writing back a modified array copy read from this offset on a star-projected ArrayAccess)
                         $target[$segment] = $inner;
                     }
                 } else {

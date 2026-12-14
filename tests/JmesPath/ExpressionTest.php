@@ -12,6 +12,9 @@ use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+use function strlen;
+
 class ExpressionTest extends TestCase
 {
     public function testCompilesAndSearchesAnExpression(): void

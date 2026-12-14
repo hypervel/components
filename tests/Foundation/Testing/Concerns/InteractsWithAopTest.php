@@ -14,6 +14,9 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithAop;
 use Hypervel\Testbench\TestCase;
 use LogicException;
 
+use function array_merge;
+use function strtoupper;
+
 class InteractsWithAopTest extends TestCase
 {
     use InteractsWithAop;

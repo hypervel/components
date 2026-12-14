@@ -13,6 +13,11 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Json;
 use JsonException;
 
+use function get_object_vars;
+use function is_array;
+use function is_object;
+use function is_string;
+
 class SourceResolver
 {
     /**

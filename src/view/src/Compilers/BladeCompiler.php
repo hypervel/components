@@ -24,7 +24,38 @@ use Hypervel\View\View;
 use InvalidArgumentException;
 use ParseError;
 
-class BladeCompiler extends Compiler implements CompilerInterface
+use function array_last;
+use function array_reverse;
+use function bin2hex;
+use function call_user_func;
+use function count;
+use function explode;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function ltrim;
+use function method_exists;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace_callback;
+use function random_bytes;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function substr;
+use function substr_replace;
+use function token_get_all;
+use function touch;
+use function trim;
+use function ucfirst;
+
+class BladeCompiler extends Compiler
 {
     use Concerns\CompilesAuthorizations;
     use Concerns\CompilesClasses;
@@ -74,26 +105,36 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * All of the registered extensions.
+     *
+     * @var list<callable>
      */
     protected array $extensions = [];
 
     /**
      * All custom "directive" handlers.
+     *
+     * @var array<string, callable>
      */
     protected array $customDirectives = [];
 
     /**
      * All custom "condition" handlers.
+     *
+     * @var array<string, callable>
      */
     protected array $conditions = [];
 
     /**
      * The registered string preparation callbacks.
+     *
+     * @var list<callable>
      */
     protected array $prepareStringsForCompilationUsing = [];
 
     /**
      * All of the registered precompilers.
+     *
+     * @var list<callable>
      */
     protected array $precompilers = [];
 
@@ -104,6 +145,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * All of the available compiler functions.
+     *
+     * @var list<string>
      */
     protected array $compilers = [
         'Extensions',
@@ -113,16 +156,22 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Array of opening and closing tags for raw echos.
+     *
+     * @var array{string, string}
      */
     protected array $rawTags = ['{!!', '!!}'];
 
     /**
      * Array of opening and closing tags for regular echos.
+     *
+     * @var array{string, string}
      */
     protected array $contentTags = ['{{', '}}'];
 
     /**
      * Array of opening and closing tags for escaped echos.
+     *
+     * @var array{string, string}
      */
     protected array $escapedTags = ['{{{', '}}}'];
 
@@ -133,21 +182,29 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * The array of anonymous component paths to search for components in.
+     *
+     * @var list<array{path: string, prefix: ?string, prefixHash: string}>
      */
     protected array $anonymousComponentPaths = [];
 
     /**
      * The array of anonymous component namespaces to autoload from.
+     *
+     * @var array<string, string>
      */
     protected array $anonymousComponentNamespaces = [];
 
     /**
      * The array of class component aliases and their class names.
+     *
+     * @var array<string, string>
      */
     protected array $classComponentAliases = [];
 
     /**
      * The array of class component namespaces to autoload from.
+     *
+     * @var array<string, string>
      */
     protected array $classComponentNamespaces = [];
 
@@ -159,7 +216,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
     /**
      * The component tag compiler instance.
      */
-    protected ComponentTagCompiler $componentTagCompiler;
+    protected ?ComponentTagCompiler $componentTagCompiler = null;
 
     /**
      * Compile the view at the given path.
@@ -224,6 +281,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the open and closing PHP tag tokens from the given string.
+     *
+     * @return Collection<int, int>
      */
     protected function getOpenAndClosingPhpTokens(string $contents): Collection
     {
@@ -324,6 +383,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Evaluate and render a Blade string to HTML.
+     *
+     * @param array<string, mixed> $data
      */
     public static function render(string $string, array $data = [], bool $deleteCachedView = false): string
     {
@@ -494,7 +555,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
      */
     protected function getComponentTagCompiler(): ComponentTagCompiler
     {
-        if (isset($this->componentTagCompiler)) {
+        if ($this->componentTagCompiler !== null) {
             return $this->componentTagCompiler;
         }
 
@@ -552,6 +613,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Parse the tokens from the template.
+     *
+     * @param array{int, string, int} $token
      */
     protected function parseToken(array $token): string
     {
@@ -631,11 +694,11 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Replace the first match for a statement compilation operation.
+     *
+     * @return array{string, int}
      */
     protected function replaceFirstStatement(string $search, string $replace, string $subject, int $offset): array
     {
-        $search = (string) $search;
-
         if ($search === '') {
             return [$subject, 0];
         }
@@ -684,6 +747,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Compile a single Blade @ statement.
+     *
+     * @param array{string, string, string, ?string, ?string} $match
      */
     protected function compileStatement(array $match): string
     {
@@ -794,6 +859,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the extensions used by the compiler.
+     *
+     * @return list<callable>
      */
     public function getExtensions(): array
     {
@@ -867,7 +934,10 @@ class BladeCompiler extends Compiler implements CompilerInterface
             $alias = $prefix . '-' . $alias;
         }
 
-        $this->classComponentAliases[$alias] = $class;
+        if (($this->classComponentAliases[$alias] ?? null) !== $class) {
+            $this->classComponentAliases[$alias] = $class;
+            $this->componentTagCompiler = null;
+        }
     }
 
     /**
@@ -875,6 +945,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
      *
      * Delegates to component() per entry; all aliases persist on the singleton
      * BladeCompiler for the worker lifetime.
+     *
+     * @param array<array-key, string> $components
      */
     #[BootOnly(whenShared: true)]
     public function components(array $components, string $prefix = ''): void
@@ -890,6 +962,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the registered class component aliases.
+     *
+     * @return array<string, string>
      */
     public function getClassComponentAliases(): array
     {
@@ -945,11 +1019,16 @@ class BladeCompiler extends Compiler implements CompilerInterface
     #[BootOnly(whenShared: true)]
     public function componentNamespace(string $namespace, string $prefix): void
     {
-        $this->classComponentNamespaces[$prefix] = $namespace;
+        if (($this->classComponentNamespaces[$prefix] ?? null) !== $namespace) {
+            $this->classComponentNamespaces[$prefix] = $namespace;
+            $this->componentTagCompiler = null;
+        }
     }
 
     /**
      * Get the registered anonymous component paths.
+     *
+     * @return list<array{path: string, prefix: ?string, prefixHash: string}>
      */
     public function getAnonymousComponentPaths(): array
     {
@@ -958,6 +1037,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the registered anonymous component namespaces.
+     *
+     * @return array<string, string>
      */
     public function getAnonymousComponentNamespaces(): array
     {
@@ -966,6 +1047,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the registered class component namespaces.
+     *
+     * @return array<string, string>
      */
     public function getClassComponentNamespaces(): array
     {
@@ -1056,6 +1139,8 @@ class BladeCompiler extends Compiler implements CompilerInterface
 
     /**
      * Get the list of custom directives.
+     *
+     * @return array<string, callable>
      */
     public function getCustomDirectives(): array
     {

@@ -7,6 +7,9 @@ namespace Hypervel\Routing\Matching;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 
+use function is_null;
+use function preg_match;
+
 class HostValidator implements ValidatorInterface
 {
     /**

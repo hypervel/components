@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 
+use function hash;
+use function password_hash;
+
 class SimpleGuardTest extends TestCase
 {
     use RefreshDatabase;

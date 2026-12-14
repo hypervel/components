@@ -34,6 +34,23 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_replace_recursive;
+use function array_reverse;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function trim;
+
 class GeminiGateway implements Gateway, StepTextGateway
 {
     use Concerns\BuildsTextRequests;
@@ -270,14 +287,16 @@ class GeminiGateway implements Gateway, StepTextGateway
             throw new RuntimeException('No audio data received from Gemini API.');
         }
 
-        $pcm = base64_decode($encodedAudio, true);
+        $bytes = base64_decode($encodedAudio, true);
 
-        if ($pcm === false) {
+        if ($bytes === false) {
             throw new RuntimeException('Gemini returned invalid audio data.');
         }
 
         return new AudioResponse(
-            base64_encode($this->pcmToWav($pcm, $audio['sample_rate'] ?? 24000, $audio['channels'] ?? 1)),
+            base64_encode(($audio['mime_type'] ?? null) === 'audio/wav'
+                ? $bytes
+                : $this->pcmToWav($bytes, $audio['sample_rate'] ?? 24000, $audio['channels'] ?? 1)),
             $this->extractUsage($data),
             new Meta($provider->name(), $model),
             'audio/wav',

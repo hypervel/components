@@ -30,7 +30,12 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use UnexpectedValueException;
 
+use function error_reporting;
 use function Hypervel\Coroutine\parallel;
+use function ini_set;
+use function restore_error_handler;
+use function set_error_handler;
+use function time;
 
 class SwooleStoreTest extends TestCase
 {

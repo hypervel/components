@@ -26,6 +26,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use UnitEnum;
 
+use function count;
+use function in_array;
+
 class QueuePauseResumeTest extends TestCase
 {
     use VerifiesDoubles;
@@ -404,6 +407,7 @@ class QueuePauseResumeTest extends TestCase
         $this->manager->pause($queue, $connection);
         $this->assertTrue($this->manager->isPaused($queueName, $connectionName));
         $this->assertTrue($this->manager->isPaused($queue, $connection));
+        $this->assertSame([$queueName], $this->manager->getPausedQueues([$queueName], $connection));
 
         $this->manager->resume($queue, $connection);
         $this->assertFalse($this->manager->isPaused($queueName, $connectionName));

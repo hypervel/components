@@ -13,6 +13,8 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Query\JoinClause;
 
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model
@@ -71,6 +73,8 @@ class HasOne extends HasOneOrMany implements SupportsPartialRelations
 
     /**
      * Get the columns that should be selected by the one of many subquery.
+     *
+     * @return array<int, string>|string
      */
     public function getOneOfManySubQuerySelectColumns(): array|string
     {

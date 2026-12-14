@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Mail\Factory as MailFactory;
 use Hypervel\Contracts\Mail\Mailable;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Mail\Markdown;
 use Hypervel\Mail\Message;
 use Hypervel\Mail\SentMessage;
@@ -21,6 +22,13 @@ use Hypervel\Support\HtmlString;
 use Hypervel\Support\Str;
 use Symfony\Component\Mailer\Header\MetadataHeader;
 use Symfony\Component\Mailer\Header\TagHeader;
+
+use function array_merge;
+use function class_implements;
+use function in_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
 
 class MailChannel
 {
@@ -69,6 +77,8 @@ class MailChannel
 
     /**
      * Build the notification's view.
+     *
+     * @return array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|string
      */
     protected function buildView(MailMessage $message): array|string
     {
@@ -126,12 +136,14 @@ class MailChannel
 
     /**
      * Get additional meta-data to pass along with the view data.
+     *
+     * @return array<string, mixed>
      */
     protected function additionalMessageData(Notification $notification): array
     {
         return [
             '__hypervel_notification_id' => $notification->id,
-            '__hypervel_notification' => get_class($notification),
+            '__hypervel_notification' => $notification::class,
             '__hypervel_notification_queued' => in_array(
                 ShouldQueue::class,
                 class_implements($notification),
@@ -212,6 +224,8 @@ class MailChannel
 
     /**
      * Get the recipients of the given message.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getRecipients(mixed $notifiable, Notification $notification, MailMessage $message): array
     {

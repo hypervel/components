@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Tests\TestCase;
 
+use function array_push;
+use function in_array;
+
 class SupportConditionableTest extends TestCase
 {
     public function testWhenConditionCallback(): void

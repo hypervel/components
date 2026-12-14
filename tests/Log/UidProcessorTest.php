@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function strlen;
 
 class UidProcessorTest extends TestCase
 {

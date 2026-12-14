@@ -13,6 +13,8 @@ use Hypervel\Testbench\Concerns\HandlesRoutes;
 use Hypervel\Testbench\Concerns\InteractsWithTestCase;
 use Hypervel\Testbench\TestCase;
 
+use function method_exists;
+
 #[WithConfig('testing.testcase_class', 'class_level')]
 class TestCaseTraitsTest extends TestCase
 {

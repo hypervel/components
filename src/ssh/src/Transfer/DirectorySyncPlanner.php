@@ -10,6 +10,17 @@ use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use SplFileInfo;
 
+use function array_diff_key;
+use function array_keys;
+use function array_map;
+use function dirname;
+use function feof;
+use function fread;
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function ksort;
+
 class DirectorySyncPlanner
 {
     public function __construct(

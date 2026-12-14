@@ -11,6 +11,9 @@ use Hypervel\Redis\PhpRedisConnection;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Matching\Argument;
 
+use function array_values;
+use function iterator_to_array;
+
 class AnyTagSetTest extends RedisCacheTestCase
 {
     private RedisStore $store;

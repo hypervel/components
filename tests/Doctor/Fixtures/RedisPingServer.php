@@ -10,6 +10,10 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
 use PHPUnit\Framework\Assert;
 
+use function fwrite;
+use function stream_set_timeout;
+use function strlen;
+
 class RedisPingServer
 {
     /**

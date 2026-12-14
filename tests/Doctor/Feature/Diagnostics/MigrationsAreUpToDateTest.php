@@ -22,6 +22,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function touch;
+
 class MigrationsAreUpToDateTest extends TestCase
 {
     use VerifiesDoubles;

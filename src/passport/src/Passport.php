@@ -31,6 +31,22 @@ use League\OAuth2\Server\ResponseTypes\ResponseTypeInterface;
 use Mockery;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function explode;
+use function func_num_args;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function ltrim;
+use function rtrim;
+use function str_ends_with;
+
 class Passport
 {
     public const string DEFAULT_GUARD = 'passport';

@@ -16,6 +16,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
+use function array_column;
+use function array_splice;
+use function count;
+use function var_export;
+
 class PropertiesTest extends TestCase
 {
     #[DataProvider('seeds')]

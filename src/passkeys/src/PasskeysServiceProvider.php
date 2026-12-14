@@ -6,6 +6,7 @@ namespace Hypervel\Passkeys;
 
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
+use Hypervel\Contracts\Routing\BindingRegistrar;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Passkeys\Console\PruneOrphanedPasskeys;
 use Hypervel\Passkeys\Contracts\PasskeyConfirmationResponse as PasskeyConfirmationResponseContract;
@@ -17,7 +18,6 @@ use Hypervel\Passkeys\Http\Responses\PasskeyConfirmationResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyDeletedResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyLoginResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyRegistrationResponse;
-use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
 
 class PasskeysServiceProvider extends ServiceProvider
@@ -83,7 +83,7 @@ class PasskeysServiceProvider extends ServiceProvider
      */
     protected function registerRouteBindings(): void
     {
-        $this->app->make(Router::class)->bind('passkey', function (string $value): Passkey {
+        $this->app->make(BindingRegistrar::class)->bind('passkey', function (string $value): Passkey {
             $model = Passkeys::passkeyModel();
             $guard = $this->app->make(AuthFactory::class)->guard();
             $user = $guard instanceof StatefulGuard ? $guard->user() : null;

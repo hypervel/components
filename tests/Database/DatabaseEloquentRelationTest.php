@@ -18,6 +18,9 @@ use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+use function range;
+
 class DatabaseEloquentRelationTest extends TestCase
 {
     public function testSetRelationFail(): void
@@ -46,6 +49,44 @@ class DatabaseEloquentRelationTest extends TestCase
         $relation->touch();
 
         $this->assertSame('2023-01-01 00:00:00', $this->updatedAt($connection, 'table'));
+    }
+
+    public function testTouchSkipsADisabledUpdateColumn(): void
+    {
+        $connection = $this->newConnection();
+        $model = new class extends NoTouchingModelStub {
+            public const ?string CREATED_AT = null;
+
+            /**
+             * Disable the update timestamp on this instance.
+             */
+            public function getUpdatedAtColumn(): ?string
+            {
+                return null;
+            }
+        };
+        $relation = $this->newHasOne($connection, $model, $model);
+        $this->assertNull($relation->createdAt());
+        $this->assertNull($relation->updatedAt());
+        $this->assertNull($relation->relatedUpdatedAt());
+
+        $connection->enableQueryLog();
+        $relation->touch();
+
+        $this->assertSame([], $connection->getQueryLog());
+    }
+
+    public function testTouchAcceptsZeroAsAColumnName(): void
+    {
+        $connection = $this->newConnection();
+        $connection->statement('alter table "table" add "0" text');
+        $related = new class extends NoTouchingModelStub {
+            public const ?string UPDATED_AT = '0';
+        };
+
+        $this->newHasOne($connection, $related, new NoTouchingModelStub)->touch();
+
+        $this->assertSame('2023-01-01 00:00:00', $connection->table('table')->value('0'));
     }
 
     #[DataProvider('relatedKeyUpdateCases')]

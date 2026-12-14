@@ -7,6 +7,7 @@ namespace Hypervel\Validation;
 use BadMethodCallException;
 use Closure;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Translation\Translator;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\ImplicitRule;
@@ -33,6 +34,45 @@ use Throwable;
 use ValueError;
 use WeakMap;
 
+use function array_all;
+use function array_combine;
+use function array_diff_key;
+use function array_intersect;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_shift;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function count;
+use function explode;
+use function get_class;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function serialize;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function strpos;
+use function strrchr;
+use function substr;
+use function trim;
+use function vsprintf;
+
 /**
  * @phpstan-import-type RuleDeclarations from RuleCompiler
  */
@@ -54,6 +94,8 @@ class Validator implements ValidatorContract
 
     /**
      * The failed validation rules.
+     *
+     * @var array<array-key, array<string, array<array-key, mixed>>>
      */
     protected array $failedRules = [];
 
@@ -71,6 +113,8 @@ class Validator implements ValidatorContract
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
@@ -81,6 +125,8 @@ class Validator implements ValidatorContract
 
     /**
      * The initial rules provided.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $initialRules = [];
 
@@ -93,11 +139,15 @@ class Validator implements ValidatorContract
 
     /**
      * The rules to be applied to the data.
+     *
+     * @var array<array-key, array<int, array<array-key, mixed>|object|string>>
      */
     protected array $rules = [];
 
     /**
      * The current rule that is validating.
+     *
+     * @var null|array<int, mixed>|object|string
      */
     protected array|object|string|null $currentRule = null;
 
@@ -119,6 +169,8 @@ class Validator implements ValidatorContract
 
     /**
      * The array of wildcard attributes with their asterisks expanded.
+     *
+     * @var array<string, list<string>>
      */
     protected array $implicitAttributes = [];
 
@@ -139,6 +191,8 @@ class Validator implements ValidatorContract
 
     /**
      * The cached data for the "distinct" rule.
+     *
+     * @var array<string, array<array-key, mixed>>
      */
     protected array $distinctValues = [];
 
@@ -155,6 +209,13 @@ class Validator implements ValidatorContract
      * @var array<string, array<string, array<string, array<array-key, mixed>>>>
      */
     protected array $distinctValueGroups = [];
+
+    /**
+     * Cached strict lookups for the "in_array" rule during this validation pass.
+     *
+     * @var array<string, array{keys: array<string, true>, unkeyed: list<mixed>}>
+     */
+    protected array $inArrayValues = [];
 
     /**
      * The compiled execution plans for the current passes() invocation.
@@ -185,26 +246,36 @@ class Validator implements ValidatorContract
 
     /**
      * All of the registered "after" callbacks.
+     *
+     * @var list<Closure>
      */
     protected array $after = [];
 
     /**
      * The array of custom error messages.
+     *
+     * @var array<array-key, array<string, array<string, string>|string>|string>
      */
     public array $customMessages = [];
 
     /**
      * The array of fallback error messages.
+     *
+     * @var array<string, string>
      */
     public array $fallbackMessages = [];
 
     /**
      * The array of custom attribute names.
+     *
+     * @var array<array-key, string>
      */
     public array $customAttributes = [];
 
     /**
      * The array of custom displayable values.
+     *
+     * @var array<array-key, array<array-key, string>>
      */
     public array $customValues = [];
 
@@ -220,6 +291,8 @@ class Validator implements ValidatorContract
 
     /**
      * All of the custom validator extensions.
+     *
+     * @var array<string, Closure|string>
      */
     public array $extensions = [];
 
@@ -414,6 +487,10 @@ class Validator implements ValidatorContract
      * Create a new Validator instance.
      *
      * @param Translator $translator the Translator implementation
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      */
     public function __construct(
         protected Translator $translator,
@@ -432,6 +509,9 @@ class Validator implements ValidatorContract
 
     /**
      * Parse the data array, converting dots and asterisks.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public function parseData(array $data): array
     {
@@ -440,6 +520,9 @@ class Validator implements ValidatorContract
 
     /**
      * Replace the placeholders used in data keys.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function replacePlaceholders(array $data): array
     {
@@ -456,6 +539,9 @@ class Validator implements ValidatorContract
 
     /**
      * Replace each field parameter key placeholder.
+     *
+     * @param array<int, mixed> $parameters
+     * @return array<int, string>
      */
     protected function replaceDotPlaceholderInParameters(array $parameters): array
     {
@@ -474,7 +560,7 @@ class Validator implements ValidatorContract
     {
         if (is_array($callback) && ! is_callable($callback)) {
             foreach ($callback as $rule) {
-                $this->after(method_exists($rule, 'after') ? $rule->after(...) : $rule);
+                $this->after(is_object($rule) && method_exists($rule, 'after') ? $rule->after(...) : $rule);
             }
 
             return $this;
@@ -493,7 +579,7 @@ class Validator implements ValidatorContract
         $this->messages = new MessageBag;
         $this->failedRules = [];
         $this->excludeAttributes = [];
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
         $this->originalPresenceVerifier = null;
         $this->parsedTables = [];
 
@@ -961,12 +1047,6 @@ class Validator implements ValidatorContract
 
     /**
      * Execute the callback if the data passes the validation rules.
-     *
-     * @template TWhenReturnType = never
-     *
-     * @param (callable($this): (null|TWhenReturnType|void)) $callback
-     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
-     * @return $this|TWhenReturnType
      */
     public function whenPasses(callable $callback, ?callable $default = null): mixed
     {
@@ -982,12 +1062,6 @@ class Validator implements ValidatorContract
 
     /**
      * Execute the callback if the data fails the validation rules.
-     *
-     * @template TWhenReturnType = never
-     *
-     * @param (callable($this): (null|TWhenReturnType|void)) $callback
-     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
-     * @return $this|TWhenReturnType
      */
     public function whenFails(callable $callback, ?callable $default = null): mixed
     {
@@ -1039,6 +1113,7 @@ class Validator implements ValidatorContract
     {
         Arr::forget($this->data, $attribute);
         Arr::forget($this->rules, $attribute);
+        $this->clearDataCaches();
     }
 
     /**
@@ -1073,9 +1148,6 @@ class Validator implements ValidatorContract
 
     /**
      * Get a validated input container for the validated input.
-     *
-     * @param null|array<int, string> $keys
-     * @return ($keys is array ? array<array-key, mixed> : ValidatedInput)
      *
      * @throws ValidationException
      */
@@ -1154,6 +1226,8 @@ class Validator implements ValidatorContract
 
     /**
      * Validate a given attribute against a rule.
+     *
+     * @param array<int, mixed>|object|string $rule
      */
     protected function validateAttribute(string $attribute, array|object|string $rule): void
     {
@@ -1253,6 +1327,8 @@ class Validator implements ValidatorContract
      * Get the explicit keys from an attribute flattened with dot notation.
      *
      * E.g. 'foo.1.bar.spark.baz' -> [1, 'spark'] for 'foo.*.bar.*.baz'
+     *
+     * @return list<string>
      */
     protected function getExplicitKeys(string $attribute): array
     {
@@ -1300,6 +1376,10 @@ class Validator implements ValidatorContract
 
     /**
      * Resolve field parameters without rewriting literal comparison or database values.
+     *
+     * @param list<mixed> $parameters
+     * @param list<string> $keys
+     * @return list<mixed>
      */
     protected function replaceFieldsInParameters(string $rule, array $parameters, array $keys): array
     {
@@ -1323,6 +1403,9 @@ class Validator implements ValidatorContract
 
     /**
      * Replace each escaped field parameter separator with its placeholder.
+     *
+     * @param list<mixed> $parameters
+     * @return list<?string>
      */
     protected function replaceDotInParameters(array $parameters): array
     {
@@ -1334,6 +1417,10 @@ class Validator implements ValidatorContract
 
     /**
      * Replace each field parameter which has asterisks with the given keys.
+     *
+     * @param list<?string> $parameters
+     * @param list<string> $keys
+     * @return list<?string>
      */
     protected function replaceAsterisksInParameters(array $parameters, array $keys): array
     {
@@ -1472,7 +1559,7 @@ class Validator implements ValidatorContract
         if (! $rule->passes($attribute, $value)) { // @phpstan-ignore method.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
             $ruleClass = $rule instanceof InvokableValidationRule
                 ? get_class($rule->invokable())
-                : get_class($rule);
+                : $rule::class;
 
             $this->failedRules[$originalAttribute][$ruleClass] = [];
 
@@ -1521,6 +1608,8 @@ class Validator implements ValidatorContract
 
     /**
      * Add a failed rule and error message to the collection.
+     *
+     * @param array<int, mixed> $parameters
      */
     public function addFailure(string $attribute, string $rule, array $parameters = []): void
     {
@@ -1605,11 +1694,13 @@ class Validator implements ValidatorContract
 
     /**
      * Generate an array of all attributes that have messages.
+     *
+     * @return array<array-key, array-key>
      */
     protected function attributesThatHaveMessages(): array
     {
         return (new Collection($this->messages()->toArray()))
-            ->map(fn ($message, $key) => explode('.', $key)[0])
+            ->map(fn ($message, $key) => explode('.', (string) $key)[0])
             ->unique()
             ->flip()
             ->all();
@@ -1661,6 +1752,9 @@ class Validator implements ValidatorContract
 
     /**
      * Get a rule and its parameters for a given attribute.
+     *
+     * @param array<int, string>|string $rules
+     * @return null|array{object|string, list<mixed>}
      */
     protected function getRule(string $attribute, array|string $rules): ?array
     {
@@ -1690,6 +1784,9 @@ class Validator implements ValidatorContract
 
     /**
      * Parse a rule using its captured declaration during validation.
+     *
+     * @param array<int, mixed>|object|string $rule
+     * @return array{object|string, list<mixed>}
      */
     private function parseRuleDeclaration(array|object|string $rule): array
     {
@@ -1702,6 +1799,8 @@ class Validator implements ValidatorContract
 
     /**
      * Get the data under validation.
+     *
+     * @return array<array-key, mixed>
      */
     public function attributes(): array
     {
@@ -1724,9 +1823,9 @@ class Validator implements ValidatorContract
     public function setData(array $data): static
     {
         $this->data = $this->parseData($data);
+        $this->clearDataCaches();
 
         $this->setRules($this->initialRules);
-        $this->clearDistinctValues();
 
         return $this;
     }
@@ -1745,17 +1844,18 @@ class Validator implements ValidatorContract
     public function setValue(string $attribute, mixed $value): void
     {
         Arr::set($this->data, $attribute, $value);
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
     }
 
     /**
-     * Discard distinct lookups derived from the previous data.
+     * Discard cached lookups derived from the previous data.
      */
-    private function clearDistinctValues(): void
+    private function clearDataCaches(): void
     {
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];
+        $this->inArrayValues = [];
     }
 
     /**
@@ -1795,11 +1895,16 @@ class Validator implements ValidatorContract
      */
     public function setRules(array $rules): static
     {
-        $rules = (new Collection($rules))
-            ->mapWithKeys(function ($value, $key) {
-                return [static::encodeAttributeWithPlaceholder((string) $key) => $value];
-            })
-            ->toArray();
+        $encodedRules = [];
+
+        // A loop replaces upstream's collection pipeline, which every validator ran when it was built.
+        foreach ($rules as $key => $value) {
+            $encodedRules[static::encodeAttributeWithPlaceholder((string) $key)] = $value instanceof Arrayable
+                ? $value->toArray()
+                : $value;
+        }
+
+        $rules = $encodedRules;
 
         $this->initialRules = $rules;
 
@@ -1818,7 +1923,6 @@ class Validator implements ValidatorContract
      * Retention applies only to the current prepared graph. Calling setData()
      * rebuilds the complete original rule graph.
      *
-     * @param list<string> $attributes
      * @return $this
      */
     public function retainRules(array $attributes): static
@@ -1826,7 +1930,7 @@ class Validator implements ValidatorContract
         $retained = [];
 
         foreach ($attributes as $attribute) {
-            $retained[static::encodeAttributeWithPlaceholder($attribute)] = true;
+            $retained[static::encodeAttributeWithPlaceholder((string) $attribute)] = true;
         }
 
         $this->rules = array_intersect_key($this->rules, $retained);
@@ -1841,15 +1945,25 @@ class Validator implements ValidatorContract
      */
     public function appendRules(array $rules): static
     {
-        $rules = (new Collection($rules))
-            ->map(fn ($value) => is_string($value) ? explode('|', $value) : $value)
-            ->all();
+        $merged = $this->getRulesWithoutPlaceholders();
 
-        return $this->setRules(array_merge_recursive($this->getRulesWithoutPlaceholders(), $rules));
+        foreach ($rules as $attribute => $rule) {
+            $rule = is_string($rule) ? explode('|', $rule) : $rule;
+
+            if (isset($merged[$attribute])) {
+                $merged[$attribute] = array_merge($merged[$attribute], Arr::wrap($rule));
+            } else {
+                $merged[$attribute] = $rule;
+            }
+        }
+
+        return $this->setRules($merged);
     }
 
     /**
      * Parse the given rules and merge them into current rules.
+     *
+     * @param array<array-key, mixed> $rules
      *
      * @internal
      */
@@ -1933,6 +2047,8 @@ class Validator implements ValidatorContract
 
     /**
      * Register an array of custom validator extensions.
+     *
+     * @param array<string, Closure|string> $extensions
      */
     public function addExtensions(array $extensions): void
     {
@@ -1947,6 +2063,8 @@ class Validator implements ValidatorContract
 
     /**
      * Register an array of custom implicit validator extensions.
+     *
+     * @param array<string, Closure|string> $extensions
      */
     public function addImplicitExtensions(array $extensions): void
     {
@@ -1959,6 +2077,8 @@ class Validator implements ValidatorContract
 
     /**
      * Register an array of custom dependent validator extensions.
+     *
+     * @param array<string, Closure|string> $extensions
      */
     public function addDependentExtensions(array $extensions): void
     {
@@ -2024,11 +2144,12 @@ class Validator implements ValidatorContract
     /**
      * Set the custom messages for the validator.
      *
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
      * @return $this
      */
     public function setCustomMessages(array $messages): static
     {
-        $this->customMessages = array_merge($this->customMessages, $messages);
+        $this->customMessages = array_replace($this->customMessages, $messages);
 
         return $this;
     }
@@ -2036,6 +2157,7 @@ class Validator implements ValidatorContract
     /**
      * Set the custom attributes on the validator.
      *
+     * @param array<array-key, string> $attributes
      * @return $this
      */
     public function setAttributeNames(array $attributes): static
@@ -2048,11 +2170,12 @@ class Validator implements ValidatorContract
     /**
      * Add custom attributes to the validator.
      *
+     * @param array<array-key, string> $attributes
      * @return $this
      */
     public function addCustomAttributes(array $attributes): static
     {
-        $this->customAttributes = array_merge($this->customAttributes, $attributes);
+        $this->customAttributes = array_replace($this->customAttributes, $attributes);
 
         return $this;
     }
@@ -2072,6 +2195,7 @@ class Validator implements ValidatorContract
     /**
      * Set the custom values on the validator.
      *
+     * @param array<array-key, array<array-key, string>> $values
      * @return $this
      */
     public function setValueNames(array $values): static
@@ -2084,17 +2208,20 @@ class Validator implements ValidatorContract
     /**
      * Add the custom values for the validator.
      *
+     * @param array<array-key, array<array-key, string>> $customValues
      * @return $this
      */
     public function addCustomValues(array $customValues): static
     {
-        $this->customValues = array_merge($this->customValues, $customValues);
+        $this->customValues = array_replace($this->customValues, $customValues);
 
         return $this;
     }
 
     /**
      * Set the fallback messages for the validator.
+     *
+     * @param array<string, string> $messages
      */
     public function setFallbackMessages(array $messages): void
     {
@@ -2125,8 +2252,6 @@ class Validator implements ValidatorContract
 
     /**
      * Get the exception to throw upon failed validation.
-     *
-     * @return class-string<ValidationException>|ValidationException
      */
     public function getException(): string|ValidationException
     {
@@ -2193,6 +2318,8 @@ class Validator implements ValidatorContract
 
     /**
      * Call a custom validator extension.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function callExtension(string $rule, array $parameters): ?bool
     {
@@ -2210,6 +2337,8 @@ class Validator implements ValidatorContract
 
     /**
      * Call a class based validator extension.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function callClassBasedExtension(string $callback, array $parameters): bool
     {
@@ -2259,6 +2388,8 @@ class Validator implements ValidatorContract
 
     /**
      * Handle dynamic calls to class methods.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

@@ -13,6 +13,8 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Type;
 
+use function array_map;
+
 /**
  * Describe the routing macro using its native signature and receiver-specific result.
  */

@@ -25,6 +25,9 @@ use OpenTelemetry\API\Trace\TracerProviderInterface;
 use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 
+use function array_key_last;
+use function array_pop;
+
 class ConsoleInstrumentation extends AbstractInstrumentation
 {
     protected const string STATE_CONTEXT_KEY = '__opentelemetry.console_states';

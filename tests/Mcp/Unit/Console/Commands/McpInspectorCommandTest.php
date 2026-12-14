@@ -29,6 +29,10 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\Question;
 
+use function array_keys;
+use function json_decode;
+use function strlen;
+
 class McpInspectorCommandTest extends TestCase
 {
     use VerifiesDoubles;

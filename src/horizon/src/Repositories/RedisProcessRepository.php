@@ -9,6 +9,8 @@ use Hypervel\Horizon\Contracts\ProcessRepository;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_diff;
+
 class RedisProcessRepository implements ProcessRepository
 {
     use UsesClusterAwarePipeline;

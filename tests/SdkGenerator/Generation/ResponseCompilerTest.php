@@ -31,6 +31,8 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
 class ResponseCompilerTest extends TestCase
 {
     public function testExcludedDeclarationsKeepPrecedenceWithoutLoadingTheirBodies(): void

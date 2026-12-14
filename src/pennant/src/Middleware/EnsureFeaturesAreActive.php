@@ -11,7 +11,10 @@ use Hypervel\Pennant\Feature;
 use Hypervel\Support\Attributes\BootOnly;
 use UnitEnum;
 
+use function array_map;
+use function call_user_func;
 use function Hypervel\Pennant\enum_value;
+use function implode;
 
 class EnsureFeaturesAreActive
 {

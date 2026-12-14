@@ -8,6 +8,8 @@ use Hypervel\Ssh\Doctor;
 use Hypervel\Ssh\Exceptions\SshExtensionMissingException;
 use Hypervel\Tests\TestCase;
 
+use function function_exists;
+
 class DoctorTest extends TestCase
 {
     /**
@@ -25,6 +27,7 @@ class DoctorTest extends TestCase
         $this->assertArrayHasKey('sftp_stream_wrapper', $report);
         $this->assertArrayHasKey('sha256_fingerprints', $report);
         $this->assertArrayHasKey('raw_hostkey', $report);
+        $this->assertSame(function_exists('ssh2_send_signal'), $report['command_signals']);
         $this->assertArrayHasKey('rsync_binary', $report);
         $this->assertArrayHasKey('ssh_binary', $report);
         $this->assertArrayHasKey('ssh_agent_socket', $report);

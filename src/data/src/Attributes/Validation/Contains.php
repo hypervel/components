@@ -11,6 +11,9 @@ use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Support\Arr;
 use Hypervel\Validation\Rules\Contains as BaseContains;
 
+use function array_map;
+use function count;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Contains extends ObjectValidationAttribute
 {

@@ -12,6 +12,13 @@ use Stringable;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Formatter\OutputFormatterInterface;
 
+use function in_array;
+use function max;
+use function mb_strimwidth;
+use function mb_strwidth;
+use function str_contains;
+use function str_repeat;
+
 abstract class Renderer implements Stringable
 {
     use Colors;

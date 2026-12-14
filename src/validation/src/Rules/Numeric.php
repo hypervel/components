@@ -10,12 +10,20 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function implode;
+use function str_replace;
+
 class Numeric implements Stringable, Transient
 {
     use Conditionable;
 
     /**
      * The constraints for the number rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -224,6 +232,7 @@ class Numeric implements Stringable, Transient
     /**
      * Add custom rules to the validation rules array.
      *
+     * @param array<int, string>|string $rules
      * @return $this
      */
     protected function addRule(array|string $rules): static

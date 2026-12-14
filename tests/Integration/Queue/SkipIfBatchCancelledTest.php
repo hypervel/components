@@ -16,6 +16,8 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function serialize;
+
 class SkipIfBatchCancelledTest extends TestCase
 {
     use VerifiesDoubles;

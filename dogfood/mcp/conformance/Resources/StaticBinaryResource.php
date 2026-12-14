@@ -8,6 +8,8 @@ use Hypervel\Dogfood\Mcp\Conformance\Fixtures;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Resource;
 
+use function base64_decode;
+
 class StaticBinaryResource extends Resource
 {
     protected string $name = 'static-binary';

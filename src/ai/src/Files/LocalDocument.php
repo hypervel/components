@@ -12,6 +12,8 @@ use Hypervel\Http\UploadedFile;
 use InvalidArgumentException;
 use JsonSerializable;
 
+use function get_object_vars;
+
 class LocalDocument extends Document implements Arrayable, JsonSerializable, StorableFile
 {
     use CanBeUploadedToProvider;

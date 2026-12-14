@@ -12,6 +12,12 @@ use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Helper\TableCell;
 
+use function array_merge;
+use function array_pop;
+use function array_unshift;
+use function explode;
+use function implode;
+
 #[AsCommand(name: 'permission:show')]
 class ShowCommand extends Command
 {
@@ -80,7 +86,7 @@ class ShowCommand extends Command
             if ($teamsEnabled) {
                 $teams = $roles->groupBy($teamKey)->map(
                     fn ($group, $id) => new TableCell('Team ID: ' . ($id === null || $id === '' ? 'NULL' : $id), ['colspan' => $group->count()])
-                );
+                )->values();
             }
 
             $roleHeaders = $roles->keys()->map(function ($val) {

@@ -60,6 +60,16 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_unique;
+use function array_values;
+use function count;
+use function dirname;
+use function implode;
+use function is_string;
+use function json_encode;
+
 class PassportIntegration
 {
     use ParsesPassportSettings;

@@ -24,6 +24,10 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function array_map;
+use function is_int;
+use function putenv;
+
 class WatchCommandTest extends TestCase
 {
     use VerifiesDoubles;

@@ -11,6 +11,17 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_map;
+use function array_values;
+use function explode;
+use function implode;
+use function is_array;
+use function is_int;
+use function is_string;
+use function preg_match;
+use function str_starts_with;
+use function trim;
+
 class TrustProxies
 {
     /**
@@ -53,7 +64,39 @@ class TrustProxies
 
         $this->setTrustedProxyIpAddresses($request);
 
+        $this->normalizeForwardedPrefix($request);
+
         return $next($request);
+    }
+
+    /**
+     * Ensure the X-Forwarded-Prefix header only contains valid URL paths.
+     */
+    protected function normalizeForwardedPrefix(Request $request): void
+    {
+        if (! $request->headers->has('X-Forwarded-Prefix')) {
+            return;
+        }
+
+        $prefixes = [];
+
+        foreach (explode(',', (string) $request->headers->get('X-Forwarded-Prefix')) as $prefix) {
+            $prefix = trim($prefix);
+
+            if ($prefix !== '' && ! str_starts_with($prefix, '/')) {
+                $prefix = '/' . $prefix;
+            }
+
+            if (preg_match('#^(/[A-Za-z0-9\-._~%!$&*+;=:@]+)*/?$#D', $prefix) !== 1) {
+                $request->headers->remove('X-Forwarded-Prefix');
+
+                return;
+            }
+
+            $prefixes[] = $prefix;
+        }
+
+        $request->headers->set('X-Forwarded-Prefix', implode(', ', $prefixes));
     }
 
     /**
@@ -82,6 +125,8 @@ class TrustProxies
 
     /**
      * Specify the IP addresses to trust explicitly.
+     *
+     * @param array<int, string> $trustedIps
      */
     protected function setTrustedProxyIpAddressesToSpecificIps(Request $request, array $trustedIps): void
     {
@@ -133,6 +178,8 @@ class TrustProxies
 
     /**
      * Get the trusted proxies.
+     *
+     * @return null|array<int, string>|string
      */
     protected function proxies(): array|string|null
     {
@@ -144,6 +191,8 @@ class TrustProxies
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $proxies
      */
     #[BootOnly]
     public static function at(array|string $proxies): void

@@ -19,6 +19,8 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
+use function is_string;
+
 class PendingClassification
 {
     use Conditionable;

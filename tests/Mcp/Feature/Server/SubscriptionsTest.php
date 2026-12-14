@@ -8,7 +8,11 @@ use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function array_map;
+use function end;
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
+use function json_decode;
+use function json_encode;
 
 class SubscriptionsTest extends TestCase
 {

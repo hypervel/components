@@ -10,6 +10,9 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
 
+use function in_array;
+use function is_string;
+
 class TenantObserver
 {
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Data\Exceptions;
 
 use InvalidArgumentException;
 
+use function sprintf;
+
 class CannotPerformPartialOnDataField extends InvalidArgumentException
 {
     /**

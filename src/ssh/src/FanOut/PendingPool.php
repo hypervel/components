@@ -23,6 +23,9 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 use function Hypervel\Coroutine\parallel;
+use function is_finite;
+use function is_string;
+use function min;
 
 class PendingPool
 {

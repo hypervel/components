@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function sleep;
+use function usleep;
+
 class HashLifecycleIntegrationTest extends RedisCacheIntegrationTestCase
 {
     protected function setUpInCoroutine(): void

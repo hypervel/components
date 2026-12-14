@@ -16,6 +16,10 @@ use PHPStan\Reflection\MethodsClassReflectionExtension;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 
+use function array_key_exists;
+use function in_array;
+use function sprintf;
+
 /**
  * Describe the methods an Eloquent model's __call() and __callStatic() handle.
  */

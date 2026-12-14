@@ -29,6 +29,12 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Redis;
 
+use function constant;
+use function defined;
+use function ini_get;
+use function ini_set;
+use function is_string;
+
 class ModelCacheStoreValidatorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -15,6 +15,9 @@ use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function is_object;
+use function method_exists;
+
 class GateWatcher extends Watcher
 {
     use FetchesStackTrace;

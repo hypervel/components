@@ -7,6 +7,8 @@ namespace Hypervel\Queue;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use UnitEnum;
 
+use function func_get_args;
+
 class ClearableQueuePoolProxy extends QueuePoolProxy implements ClearableQueue
 {
     /**

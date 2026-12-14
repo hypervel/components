@@ -12,6 +12,9 @@ use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
 use RedisException;
 
+use function sha1;
+use function uniqid;
+
 class EvalWithShaCacheIntegrationTest extends TestCase
 {
     use InteractsWithRedis;

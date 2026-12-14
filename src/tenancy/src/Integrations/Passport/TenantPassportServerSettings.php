@@ -11,6 +11,13 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Passport\Concerns\ParsesPassportSettings;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_any;
+use function hash;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function json_encode;
+
 class TenantPassportServerSettings implements ServerSettingsResolver
 {
     use ParsesPassportSettings;

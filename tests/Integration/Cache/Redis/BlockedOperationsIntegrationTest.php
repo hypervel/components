@@ -8,6 +8,8 @@ use BadMethodCallException;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function iterator_to_array;
+
 class BlockedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
 {
     protected function setUpInCoroutine(): void

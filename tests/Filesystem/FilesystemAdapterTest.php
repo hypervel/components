@@ -64,6 +64,25 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Runtime;
 use Throwable;
 
+use function basename;
+use function dirname;
+use function file_put_contents;
+use function fwrite;
+use function get_class;
+use function implode;
+use function is_resource;
+use function is_writable;
+use function json_encode;
+use function rewind;
+use function str_contains;
+use function str_repeat;
+use function stream_get_contents;
+use function stream_get_meta_data;
+use function stream_set_blocking;
+use function stream_socket_pair;
+use function strlen;
+use function tmpfile;
+
 class FilesystemAdapterTest extends TestCase
 {
     use VerifiesDoubles;
@@ -1739,6 +1758,10 @@ class FilesystemAdapterTest extends TestCase
         $this->assertSame(
             'https://example.org/storage/images/leading.txt',
             $filesystemAdapter->url('/leading.txt'),
+        );
+        $this->assertSame(
+            'https://example.org/storage/images/avatars/1.jpg',
+            $filesystemAdapter->url('avatars//1.jpg'),
         );
     }
 

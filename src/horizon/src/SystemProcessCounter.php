@@ -6,6 +6,8 @@ namespace Hypervel\Horizon;
 
 use Symfony\Component\Process\Process;
 
+use function substr_count;
+
 class SystemProcessCounter
 {
     /**

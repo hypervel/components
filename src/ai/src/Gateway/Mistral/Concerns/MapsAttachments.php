@@ -18,6 +18,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function base64_encode;
+use function in_array;
+
 trait MapsAttachments
 {
     use ResolvesDocumentFilenames;

@@ -12,6 +12,8 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
 use Hypervel\Support\Facades\Date;
 
+use function array_filter;
+
 class ConfirmedPasswordStatusController extends Controller
 {
     /**

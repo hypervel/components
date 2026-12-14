@@ -8,6 +8,9 @@ use Hypervel\PHPStan\Rules\Coroutine\BorrowedResourceEscapeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function sprintf;
+use function str_starts_with;
+
 /** @extends RuleTestCase<BorrowedResourceEscapeRule> */
 class BorrowedResourceEscapeRuleTest extends RuleTestCase
 {
@@ -188,6 +191,33 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
             $borrowed($connection, 'is used in a generator callback', 1668),
             $pinned('The PDO taken inside withPinnedSession()', 'is used in a generator callback', 1669),
             $borrowed($connection, 'is stored on a property', 1678),
+        ]);
+    }
+
+    public function testConcurrencyManagerSpawns(): void
+    {
+        $this->analyse([__DIR__ . '/data/borrowed-resources-concurrency.php'], [
+            [
+                'The Redis connection borrowed by withConnection() is captured by a closure passed to ConcurrencyManager::run(), so it can be used after the borrow ends.',
+                16,
+                'Finish using it inside the callback, which holds the borrow. A child coroutine that must use it can run through wait() with waitForChildTermination: true.',
+            ],
+            [
+                'The Redis connection borrowed by withConnection() is captured by a closure passed to Driver::defer(), so it can be used after the borrow ends.',
+                17,
+                'Finish using it inside the callback, which holds the borrow. A child coroutine that must use it can run through wait() with waitForChildTermination: true.',
+            ],
+        ]);
+    }
+
+    public function testFlysystemFilesystemBorrowEscapes(): void
+    {
+        $this->analyse([__DIR__ . '/data/borrowed-resources-flysystem.php'], [
+            [
+                'The Flysystem driver borrowed by withDriver() is returned, so it can be used after the borrow ends.',
+                15,
+                self::BORROW_TIP,
+            ],
         ]);
     }
 

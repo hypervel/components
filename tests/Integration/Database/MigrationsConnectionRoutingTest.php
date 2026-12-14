@@ -13,6 +13,8 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
 
+use function touch;
+
 /**
  * End-to-end proof that the "migrations_connection" config key routes migration
  * SQL, the migration repository, and the Migrator's resolver through the swapped

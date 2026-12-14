@@ -12,6 +12,11 @@ use Hypervel\Database\Console\Seeds\WithoutModelEvents;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function in_array;
+use function method_exists;
+use function microtime;
+use function number_format;
+
 abstract class Seeder implements Transient
 {
     /**
@@ -40,6 +45,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function call(array|string $class, bool $silent = false, array $parameters = []): static
@@ -49,7 +55,7 @@ abstract class Seeder implements Transient
         foreach ($classes as $class) {
             $seeder = $this->resolve($class);
 
-            $name = get_class($seeder);
+            $name = $seeder::class;
 
             if ($silent === false && isset($this->command)) {
                 (new TwoColumnDetail($this->command->getOutput()))
@@ -88,6 +94,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callWith(array|string $class, array $parameters = []): static
     {
@@ -98,6 +105,7 @@ abstract class Seeder implements Transient
      * Silently run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callSilent(array|string $class, array $parameters = []): static
     {
@@ -108,6 +116,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class once.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callOnce(array|string $class, bool $silent = false, array $parameters = []): static
     {
@@ -173,6 +182,8 @@ abstract class Seeder implements Transient
     /**
      * Run the database seeds.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws InvalidArgumentException
      */
     public function __invoke(array $parameters = []): mixed
@@ -182,7 +193,7 @@ abstract class Seeder implements Transient
         }
 
         if (! method_exists($this, 'run')) {
-            throw new InvalidArgumentException('Method [run] missing from ' . get_class($this));
+            throw new InvalidArgumentException('Method [run] missing from ' . $this::class);
         }
 
         $callback = fn () => isset($this->container)

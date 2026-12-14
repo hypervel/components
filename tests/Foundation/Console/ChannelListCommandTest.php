@@ -32,4 +32,39 @@ class ChannelListCommandTest extends TestCase
             ->expectsOutputToContain('Showing [1] private channels')
             ->assertSuccessful();
     }
+
+    public function testItFormatsCallableArrayAndInvokableObjectChannels(): void
+    {
+        Broadcast::channel('static.{order}', [ChannelListTestAuthorizer::class, 'authorizeStatic']);
+        Broadcast::channel('instance.{order}', [new ChannelListTestAuthorizer, 'authorizeInstance']);
+        Broadcast::channel('invokable.{order}', new ChannelListTestInvokableAuthorizer);
+
+        $this->artisan('channel:list')
+            ->expectsOutputToContain(ChannelListTestAuthorizer::class . '@authorizeStatic')
+            ->expectsOutputToContain(ChannelListTestAuthorizer::class . '@authorizeInstance')
+            ->expectsOutputToContain(ChannelListTestInvokableAuthorizer::class)
+            ->expectsOutputToContain('Showing [3] private channels')
+            ->assertSuccessful();
+    }
+}
+
+class ChannelListTestAuthorizer
+{
+    public static function authorizeStatic(): bool
+    {
+        return true;
+    }
+
+    public function authorizeInstance(): bool
+    {
+        return true;
+    }
+}
+
+class ChannelListTestInvokableAuthorizer
+{
+    public function __invoke(): bool
+    {
+        return true;
+    }
 }

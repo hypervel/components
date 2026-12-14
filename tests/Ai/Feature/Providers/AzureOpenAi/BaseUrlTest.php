@@ -8,8 +8,11 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_filter;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeAzureResponse;
+use function str_contains;
+use function strtok;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

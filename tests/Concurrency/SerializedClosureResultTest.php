@@ -13,6 +13,10 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 use TypeError;
 
+use function base64_encode;
+use function hash_hmac;
+use function serialize;
+
 class SerializedClosureResultTest extends TestCase
 {
     public function testItDecodesBinaryAndFalseResultsLosslessly(): void

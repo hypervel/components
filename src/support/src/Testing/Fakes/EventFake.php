@@ -17,6 +17,16 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionFunction;
 
+use function array_merge;
+use function count;
+use function func_get_args;
+use function is_int;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function print_r;
+use function sprintf;
+
 class EventFake implements Fake, DispatcherContract
 {
     use ForwardsCalls;
@@ -30,21 +40,29 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * The event types that should be intercepted instead of dispatched.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $eventsToFake = [];
 
     /**
      * The event types that should be dispatched instead of intercepted.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $eventsToDispatch = [];
 
     /**
      * All of the events that have been intercepted keyed by type.
+     *
+     * @var array<string, list<list<mixed>>>
      */
     protected array $events = [];
 
     /**
      * Create a new event fake instance.
+     *
+     * @param array<array-key, Closure|string>|string $eventsToFake
      */
     public function __construct(DispatcherContract $dispatcher, array|string $eventsToFake = [])
     {
@@ -56,6 +74,7 @@ class EventFake implements Fake, DispatcherContract
     /**
      * Specify the events that should be dispatched instead of faked.
      *
+     * @param array<array-key, Closure|string>|string $eventsToDispatch
      * @return $this
      */
     public function except(array|string $eventsToDispatch): static
@@ -70,10 +89,11 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Assert if an event has a listener attached to it.
+     *
+     * @param array{class-string|object, string}|string $expectedListener
      */
     public function assertListening(string $expectedEvent, array|string $expectedListener): void
     {
-        /* @phpstan-ignore method.notFound (Laravel's dispatcher contract omits its listener-introspection seam) */
         foreach ($this->dispatcher->getListeners($expectedEvent) as $listenerClosure) {
             $actualListener = (new ReflectionFunction($listenerClosure))
                 ->getStaticVariables()['listener'];
@@ -207,6 +227,7 @@ class EventFake implements Fake, DispatcherContract
      * Get all of the events matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, list<mixed>>
      */
     public function dispatched(string $event, callable|array|null $callback = null): Collection
     {
@@ -318,7 +339,7 @@ class EventFake implements Fake, DispatcherContract
      */
     public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
     {
-        $name = is_object($event) ? get_class($event) : (string) $event;
+        $name = is_object($event) ? $event::class : (string) $event;
 
         if ($this->shouldFakeEvent($name, $payload)) {
             $this->fakeEvent($event, $name, func_get_args());
@@ -352,6 +373,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Push the event onto the fake events array immediately or after the next database transaction.
+     *
+     * @param list<mixed> $arguments
      */
     protected function fakeEvent(object|string $event, string $name, array $arguments): void
     {
@@ -397,6 +420,22 @@ class EventFake implements Fake, DispatcherContract
     }
 
     /**
+     * Get all of the listeners for a given event name.
+     */
+    public function getListeners(string $eventName): array
+    {
+        return $this->dispatcher->getListeners($eventName);
+    }
+
+    /**
+     * Execute the given callback while deferring events, then dispatch all deferred events.
+     */
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $this->dispatcher->defer($callback, $events);
+    }
+
+    /**
      * Dispatch an event and call the listeners.
      */
     public function until(object|string $event, mixed $payload = []): mixed
@@ -406,6 +445,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Get the events that have been dispatched.
+     *
+     * @return array<string, list<list<mixed>>>
      */
     public function dispatchedEvents(): array
     {
@@ -414,6 +455,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Handle dynamic method calls to the dispatcher.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -11,6 +11,16 @@ use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_unique;
+use function array_values;
+use function basename;
+use function dirname;
+use function glob;
+use function implode;
+use function json_decode;
+use function str_starts_with;
+
 class JsonCorpusTest extends TestCase
 {
     #[DataProvider('cases')]

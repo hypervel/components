@@ -16,6 +16,10 @@ use Hypervel\Testbench\TestCase as BaseTestCase;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 
+use function base64_encode;
+use function dirname;
+use function str_repeat;
+
 abstract class TestCase extends BaseTestCase
 {
     protected Article $article;

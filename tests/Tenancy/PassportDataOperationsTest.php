@@ -39,6 +39,13 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function hash;
+use function str_starts_with;
+
 class PassportDataOperationsTest extends PassportTestCase
 {
     use VerifiesDoubles;

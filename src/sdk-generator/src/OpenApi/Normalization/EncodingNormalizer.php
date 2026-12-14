@@ -14,6 +14,10 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use InvalidArgumentException;
 
+use function array_fill_keys;
+use function in_array;
+use function ksort;
+
 class EncodingNormalizer
 {
     /**

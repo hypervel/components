@@ -9,6 +9,11 @@ use Lcobucci\JWT\Signer\Key;
 use OpenSSLAsymmetricKey;
 use SensitiveParameter;
 
+use function openssl_error_string;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_get_public;
+
 final readonly class ParsedKey implements Key
 {
     private OpenSSLAsymmetricKey $key;

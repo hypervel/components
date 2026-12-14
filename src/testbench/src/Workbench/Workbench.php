@@ -23,10 +23,27 @@ use Hypervel\Workbench\WorkbenchServiceProvider;
 use ReflectionClass;
 use Symfony\Component\Finder\Finder;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function class_exists;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\workbench_path;
 use function Hypervel\Testbench\workbench_relative_path;
+use function is_dir;
+use function is_file;
+use function is_null;
+use function is_string;
+use function is_subclass_of;
+use function json_decode;
+use function method_exists;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function trim;
 
 /**
  * @api
@@ -149,7 +166,7 @@ class Workbench
             ]))->filter(static fn ($path) => is_dir($path))
                 ->first();
 
-            if (\is_null($path)) {
+            if (is_null($path)) {
                 return;
             }
 
@@ -268,7 +285,7 @@ class Workbench
     {
         if (! array_key_exists('console', static::$cachedCoreBindings['kernel'])) {
             static::$cachedCoreBindings['kernel']['console'] = is_file(workbench_path('app', 'Console', 'Kernel.php'))
-                ? \sprintf('%sConsole\Kernel', static::detectNamespace('app'))
+                ? sprintf('%sConsole\Kernel', static::detectNamespace('app'))
                 : null;
         }
 
@@ -282,7 +299,7 @@ class Workbench
     {
         if (! array_key_exists('http', static::$cachedCoreBindings['kernel'])) {
             static::$cachedCoreBindings['kernel']['http'] = is_file(workbench_path('app', 'Http', 'Kernel.php'))
-                ? \sprintf('%sHttp\Kernel', static::detectNamespace('app'))
+                ? sprintf('%sHttp\Kernel', static::detectNamespace('app'))
                 : null;
         }
 
@@ -296,7 +313,7 @@ class Workbench
     {
         if (! array_key_exists('exception', static::$cachedCoreBindings['handler'])) {
             static::$cachedCoreBindings['handler']['exception'] = is_file(workbench_path('app', 'Exceptions', 'ExceptionHandler.php'))
-                ? \sprintf('%sExceptions\ExceptionHandler', static::detectNamespace('app'))
+                ? sprintf('%sExceptions\ExceptionHandler', static::detectNamespace('app'))
                 : null;
         }
 
@@ -310,14 +327,14 @@ class Workbench
      */
     public static function applicationUserModel(): ?string
     {
-        if (\is_null(static::$cachedUserModel)) {
+        if (is_null(static::$cachedUserModel)) {
             // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (Workbench detects the user model while configuration loads)
             $authModel = Env::get('AUTH_MODEL');
 
             /** @var class-string<AuthenticatableContract>|false $userModel */
             $userModel = match (true) {
                 is_string($authModel) && $authModel !== '' => $authModel,
-                is_file(workbench_path('app', 'Models', 'User.php')) => \sprintf('%sModels\User', static::detectNamespace('app')),
+                is_file(workbench_path('app', 'Models', 'User.php')) => sprintf('%sModels\User', static::detectNamespace('app')),
                 is_file(base_path('app/Models/User.php')) => 'App\Models\User',
                 default => false,
             };

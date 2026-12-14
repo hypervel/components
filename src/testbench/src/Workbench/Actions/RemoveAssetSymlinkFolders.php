@@ -12,8 +12,11 @@ use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use RuntimeException;
 use Throwable;
 
+use function clearstatcache;
 use function Hypervel\Testbench\is_symlink;
 use function Hypervel\Testbench\package_path;
+use function readlink;
+use function realpath;
 
 /**
  * @internal

@@ -10,6 +10,12 @@ use SebastianBergmann\CodeCoverage\Report\Thresholds;
 use SebastianBergmann\Environment\Runtime;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function bin2hex;
+use function getmypid;
+use function is_file;
+use function random_bytes;
+use function sys_get_temp_dir;
+
 class Coverage
 {
     /**

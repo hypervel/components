@@ -14,6 +14,9 @@ use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 use Hypervel\SdkGenerator\OpenApi\Model\ResponseDecoder;
 use Hypervel\SdkGenerator\OpenApi\Model\ResponseSet;
 
+use function array_any;
+use function in_array;
+
 class TransportSelector
 {
     use SelectsQualifiedRules;

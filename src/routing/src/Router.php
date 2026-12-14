@@ -38,9 +38,38 @@ use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 use ReflectionClass;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+
+use function array_any;
+use function array_diff;
+use function array_flip;
+use function array_key_exists;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_push;
+use function array_unshift;
+use function call_user_func;
+use function class_exists;
+use function func_get_args;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function spl_object_id;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strrchr;
+use function trim;
 
 /**
  * @mixin RouteRegistrar
@@ -74,7 +103,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * All of the short-hand keys for middlewares.
      *
-     * @var array<string, string>
+     * @var array<string, Closure|string>
      */
     protected array $middleware = [];
 
@@ -110,6 +139,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * The route group attribute stack.
+     *
+     * @var list<array<array-key, mixed>>
      */
     protected array $groupStack = [];
 
@@ -398,6 +429,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Update the group stack with the given attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function updateGroupStack(array $attributes): void
     {
@@ -410,6 +443,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Merge the given array with the last group stack.
+     *
+     * @param array<array-key, mixed> $new
+     * @return array<array-key, mixed>
      */
     public function mergeWithLastGroup(array $new, bool $prependExistingPrefix = true): array
     {
@@ -444,6 +480,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Add a route to the underlying route collection.
+     *
+     * @param array<int, string>|string $methods
+     * @param null|array<array-key, mixed>|callable|string $action
      */
     public function addRoute(array|string $methods, string $uri, array|string|callable|null $action): Route
     {
@@ -452,6 +491,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Create a new route instance.
+     *
+     * @param array<int, string>|string $methods
      */
     protected function createRoute(array|string $methods, string $uri, mixed $action): Route
     {
@@ -495,6 +536,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Add a controller based route action to the action array.
+     *
+     * @param array<array-key, mixed>|string $action
+     * @return array<array-key, mixed>
      */
     protected function convertToControllerAction(array|string $action): array
     {
@@ -537,15 +581,17 @@ class Router implements BindingRegistrar, RegistrarContract
     {
         $group = array_last($this->groupStack);
 
-        if (! isset($group['controller'])) {
+        if (! isset($group['controller']) || str_contains($class, '@')) {
             return $class;
         }
 
         if (class_exists($class)) {
-            return $class;
-        }
+            $controller = $this->prependGroupNamespace($group['controller']);
 
-        if (str_contains($class, '@')) {
+            if (method_exists($controller, $class) && (new ReflectionMethod($controller, $class))->isPublic()) {
+                return $group['controller'] . '@' . $class;
+            }
+
             return $class;
         }
 
@@ -554,6 +600,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Create a new Route object.
+     *
+     * @param array<int, string>|string $methods
      */
     public function newRoute(array|string $methods, string $uri, mixed $action): Route
     {
@@ -710,12 +758,19 @@ class Router implements BindingRegistrar, RegistrarContract
         if ($route->middlewarePipeline === null
             || $route->pipelineMiddleware !== $middleware
         ) {
-            $route->pipelineMiddleware = $middleware;
-            $route->middlewarePipeline = $this->newPipeline()
+            $pipeline = $this->newPipeline()
                 ->through($this->middlewareDescriptorsFor($route, $middleware))
                 ->toClosure(function ($request) use ($route) {
                     return $this->prepareResponse($request, $route->run());
                 });
+
+            // A controller or router override can supply a closure that captures request state.
+            if ($middleware !== $route->resolvedMiddleware && array_any($middleware, static fn (mixed $pipe): bool => ! is_string($pipe))) {
+                return $pipeline($request);
+            }
+
+            $route->pipelineMiddleware = $middleware;
+            $route->middlewarePipeline = $pipeline;
         }
 
         return ($route->middlewarePipeline)($request);
@@ -751,6 +806,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Convert gathered middleware into descriptors, caching only the route's canonical list.
      *
+     * @param array<int, mixed> $middleware
      * @return array<int, mixed>
      */
     protected function middlewareDescriptorsFor(Route $route, array $middleware): array
@@ -771,6 +827,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Convert class-string middleware into immutable pipe descriptors.
      *
+     * @param array<int, mixed> $middleware
      * @return array<int, mixed>
      */
     protected function describeMiddleware(array $middleware): array
@@ -790,15 +847,26 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function gatherRouteMiddleware(Route $route): array
     {
-        return $route->resolvedMiddleware ??= $this->resolveMiddleware(
-            $route->gatherMiddleware(),
-            $route->excludedMiddleware()
-        );
+        $names = $route->gatherMiddleware();
+
+        if ($route->resolvedMiddleware !== null && $names === $route->computedMiddleware) {
+            return $route->resolvedMiddleware;
+        }
+
+        $middleware = $this->resolveMiddleware($names, $route->excludedMiddleware());
+
+        if ($names === $route->computedMiddleware) {
+            $route->resolvedMiddleware = $middleware;
+        }
+
+        return $middleware;
     }
 
     /**
      * Resolve a flat array of middleware classes from the provided array.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
      * @return array<int, mixed>
      */
     public function resolveMiddleware(array $middleware, array $excluded = []): array
@@ -809,6 +877,8 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Resolve middleware aliases without expanding middleware groups.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
      * @return array<int, mixed>
      */
     public function resolveMiddlewareWithoutGroups(array $middleware, array $excluded = []): array
@@ -819,54 +889,65 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Resolve middleware using the given middleware groups.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
+     * @param array<string, array<int, string>> $middlewareGroups
      * @return array<int, mixed>
      */
     protected function resolveMiddlewareUsingGroups(array $middleware, array $excluded, array $middlewareGroups): array
     {
-        $excluded = $excluded === []
-            ? $excluded
-            : (new Collection($excluded))
-                ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-                ->flatten()
-                ->values()
-                ->all();
+        $excluded = $this->expandMiddleware($excluded, $middlewareGroups);
+        $middleware = new Collection($this->expandMiddleware($middleware, $middlewareGroups));
 
-        $middleware = (new Collection($middleware))
-            ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-            ->flatten()
-            ->when(
-                ! empty($excluded),
-                fn (Collection $collection): Collection => $collection->reject(function (mixed $name) use ($excluded): bool {
-                    if ($name instanceof Closure) {
-                        // Aliases resolve to the same closure instance on both sides.
-                        return in_array($name, $excluded, true);
-                    }
+        if ($excluded !== []) {
+            $middleware = $middleware->reject(function (Closure|string $name) use ($excluded): bool {
+                // Aliases resolve to the same closure instance on both sides.
+                if (in_array($name, $excluded, true)) {
+                    return true;
+                }
 
-                    $class = explode(':', $name, 2)[0];
+                if ($name instanceof Closure || ! class_exists($name)) {
+                    return false;
+                }
 
-                    if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
-                        return true;
-                    }
+                $reflection = new ReflectionClass($name);
 
-                    if (! class_exists($class)) {
-                        return false;
-                    }
-
-                    $reflection = new ReflectionClass($class);
-
-                    return (new Collection($excluded))->contains(
-                        fn (string|Closure $exclude): bool => is_string($exclude) && class_exists($exclude) && $reflection->isSubclassOf($exclude)
-                    );
-                })
-            )
-            ->values();
+                return array_any($excluded, static fn (string|Closure $exclude): bool => is_string($exclude)
+                    && class_exists($exclude) && $reflection->isSubclassOf($exclude));
+            })->values();
+        }
 
         return $this->sortMiddleware($middleware);
     }
 
     /**
+     * Expand aliases and groups into a flat middleware list.
+     *
+     * @param array<int, Closure|string> $middleware
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @return list<Closure|string>
+     */
+    private function expandMiddleware(array $middleware, array $middlewareGroups): array
+    {
+        $result = [];
+
+        foreach ($middleware as $name) {
+            $resolved = MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups);
+
+            if (is_array($resolved)) {
+                array_push($result, ...$resolved);
+            } else {
+                $result[] = $resolved;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Sort the given middleware by priority.
      *
+     * @param Collection<int, mixed> $middlewares
      * @return array<int, mixed>
      */
     protected function sortMiddleware(Collection $middlewares): array
@@ -903,20 +984,22 @@ class Router implements BindingRegistrar, RegistrarContract
 
         if ($response instanceof PsrResponseInterface) {
             $response = (new HttpFoundationFactory)->createResponse($response);
-        } elseif ($response instanceof Model && $response->wasRecentlyCreated) {
-            $response = new JsonResponse($response, 201);
-        } elseif ($response instanceof Stringable) {
-            $response = new Response($response->__toString(), 200, ['Content-Type' => 'text/html']);
-        } elseif (! $response instanceof SymfonyResponse
-                   && ($response instanceof Arrayable
-                    || $response instanceof Jsonable
-                    || $response instanceof ArrayObject
-                    || $response instanceof JsonSerializable
-                    || $response instanceof stdClass
-                    || is_array($response))) {
-            $response = new JsonResponse($response);
         } elseif (! $response instanceof SymfonyResponse) {
-            $response = new Response((string) $response, 200, ['Content-Type' => 'text/html']);
+            // Unlike Laravel, a response that is already a Symfony response skips the type tests below.
+            if ($response instanceof Model && $response->wasRecentlyCreated) {
+                $response = new JsonResponse($response, 201);
+            } elseif ($response instanceof Stringable) {
+                $response = new Response($response->__toString(), 200, ['Content-Type' => 'text/html']);
+            } elseif ($response instanceof Arrayable
+                || $response instanceof Jsonable
+                || $response instanceof ArrayObject
+                || $response instanceof JsonSerializable
+                || $response instanceof stdClass
+                || is_array($response)) {
+                $response = new JsonResponse($response);
+            } else {
+                $response = new Response((string) $response, 200, ['Content-Type' => 'text/html']);
+            }
         }
 
         if ($response->getStatusCode() === Response::HTTP_NOT_MODIFIED) {
@@ -1002,7 +1085,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Get all of the defined middleware short-hand names.
      *
-     * @return array<string, string>
+     * @return array<string, Closure|string>
      */
     public function getMiddleware(): array
     {
@@ -1049,6 +1132,7 @@ class Router implements BindingRegistrar, RegistrarContract
      * The middleware group persists in the singleton Router for the worker
      * lifetime and applies to every subsequent route resolution.
      *
+     * @param array<int, string> $middleware
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -1109,6 +1193,7 @@ class Router implements BindingRegistrar, RegistrarContract
      * The group mutation persists on the singleton Router and does not
      * invalidate middleware already resolved on routes.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -1234,6 +1319,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Get the current group stack for the router.
+     *
+     * @return list<array<array-key, mixed>>
      */
     public function getGroupStack(): array
     {
@@ -1364,6 +1451,8 @@ class Router implements BindingRegistrar, RegistrarContract
      * Set the global resource parameter mapping.
      *
      * The mapping persists in static state for the worker lifetime.
+     *
+     * @param array<string, string> $parameters
      */
     #[BootOnly]
     public function resourceParameters(array $parameters = []): void
@@ -1375,6 +1464,9 @@ class Router implements BindingRegistrar, RegistrarContract
      * Get or set the verbs used in the resource URIs.
      *
      * Given verbs persist in static state for the worker lifetime.
+     *
+     * @param array<string, string> $verbs
+     * @return null|array<string, string>
      */
     #[BootOnly(whenNotDefault: 'verbs')]
     public function resourceVerbs(array $verbs = []): ?array
@@ -1420,6 +1512,8 @@ class Router implements BindingRegistrar, RegistrarContract
      * Replaces the singleton Router's route collection and rebinds the
      * container's 'routes' instance; runtime use breaks every concurrent
      * request mid-dispatch.
+     *
+     * @param array{compiled: array<int, mixed>, attributes: array<array-key, array{methods: array<array-key, string>, uri: string, action: array<array-key, mixed>, fallback: bool, defaults: array<string, mixed>, wheres: array<string, string>, bindingFields: array<string, ?string>, lockSeconds?: ?int, waitSeconds?: ?int, readOnlySession: bool, withTrashed?: bool}>} $routes
      */
     #[BootOnly]
     public function setCompiledRoutes(array $routes): void
@@ -1513,8 +1607,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
             // 2. Pre-warm middleware (populates Route::$computedMiddleware)
             // Safe for HasMiddleware (static method) and attribute-based middleware
-            // (pure reflection). The only unsafe path is legacy getMiddleware() which
-            // calls getController() → CoroutineContext::getOrSet() — no coroutine at boot.
+            // (pure reflection). Legacy getMiddleware() resolves a controller
+            // that may need request state unavailable at boot.
             if ($class !== null
                 && (is_a($class, \Hypervel\Routing\Controllers\HasMiddleware::class, true)
                     || ! method_exists($class, 'getMiddleware'))
@@ -1538,6 +1632,11 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Remove any duplicate middleware from the given array.
+     *
+     * @template TMiddleware
+     *
+     * @param array<array-key, TMiddleware> $middleware
+     * @return list<TMiddleware>
      */
     public static function uniqueMiddleware(array $middleware): array
     {
@@ -1582,6 +1681,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Dynamically handle calls into the router instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

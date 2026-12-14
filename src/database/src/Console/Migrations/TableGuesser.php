@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console\Migrations;
 
+use function preg_match;
+
 class TableGuesser
 {
     public const array CREATE_PATTERNS = [

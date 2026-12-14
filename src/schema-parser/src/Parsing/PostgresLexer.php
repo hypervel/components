@@ -4,6 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\SchemaParser\Parsing;
 
+use function chr;
+use function count;
+use function hexdec;
+use function implode;
+use function max;
+use function min;
+use function octdec;
+use function preg_last_error_msg;
+use function preg_match;
+use function str_replace;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function strpos;
+use function strspn;
+use function strtolower;
+use function strtoupper;
+use function substr;
+use function substr_compare;
+
 /**
  * Lex plain-text pg_dump output with psql's statement boundaries.
  *

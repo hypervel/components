@@ -14,9 +14,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
-use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
@@ -29,6 +27,7 @@ use Hypervel\Queue\Attributes\CountCrashesAsExceptions;
 use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\CallQueuedHandler;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\QueueManager;
@@ -41,6 +40,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
+
+use function call_user_func;
+use function count;
+use function hash;
+use function is_callable;
+use function serialize;
 
 class QueuedEventsTest extends TestCase
 {
@@ -526,12 +531,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -557,12 +563,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(false);
 
@@ -576,18 +583,47 @@ class QueuedEventsTest extends TestCase
         $fakeQueue->assertNothingPushed();
     }
 
+    public function testUniqueJobSkippedEventIsDispatchedWhenUniqueListenerIsSkipped(): void
+    {
+        $container = new Container;
+        $container->instance(Cache::class, new Repository(new ArrayStore));
+
+        $queue = new QueueFake($container);
+        $dispatcher = new Dispatcher($container);
+        $dispatcher->setQueueResolver(static fn (): QueueFake => $queue);
+
+        $skipped = [];
+
+        $dispatcher->listen(UniqueJobSkipped::class, function (UniqueJobSkipped $event) use (&$skipped): void {
+            $this->assertInstanceOf(CallQueuedListener::class, $event->job);
+            $this->assertSame(TestDispatcherShouldBeUnique::class, $event->job->class);
+            $skipped[] = $event->job;
+        });
+        $dispatcher->listen(UniqueJobSkipped::class, TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('Hypervel\Queue\Events\*', TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
+
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
+
+        $this->assertCount(2, $skipped);
+        $queue->assertPushed(CallQueuedListener::class, 2);
+    }
+
     public function testQueuePropagatesShouldBeUniqueUntilProcessing(): void
     {
         $container = new Container;
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -611,12 +647,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -652,7 +689,7 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
@@ -662,7 +699,8 @@ class QueuedEventsTest extends TestCase
         $cache->expects('lock')
             ->with($expectedKey, 60)
             ->returns($lock);
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
 
@@ -682,8 +720,8 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $defaultCache = Double::for(Cache::class, LockProvider::class)->strict();
-        $uniqueCache = Double::for(Cache::class, LockProvider::class)->strict();
+        $defaultCache = Double::for(Cache::class)->strict();
+        $uniqueCache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $defaultCache);
@@ -697,7 +735,8 @@ class QueuedEventsTest extends TestCase
         $uniqueCache->expects('lock')
             ->with($expectedKey, 60)
             ->returns($lock);
-        $uniqueCache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $uniqueCache->expects('supportsLocks')->returns(true);
+        $uniqueCache->allows('getName')->returns(null);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
 
@@ -714,7 +753,7 @@ class QueuedEventsTest extends TestCase
     public function testUniqueLockIsReleasedOnProcessingWithListenerClassName(): void
     {
         $container = new Container;
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
@@ -883,7 +922,7 @@ class QueuedEventsTest extends TestCase
         $container = new Container;
         $dispatcher = new Dispatcher($container);
         $queue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
 
         $cache->expects('put')->never();
         $cache->expects('lock')->never();
@@ -1311,6 +1350,10 @@ class TestDispatcherShouldBeUnique implements ShouldQueue, ShouldBeUnique
     public function handle()
     {
     }
+}
+
+class TestDispatcherUniqueJobSkippedListener extends TestDispatcherShouldBeUnique
+{
 }
 
 class TestDispatcherShouldBeUniqueUntilProcessing implements ShouldQueue, ShouldBeUniqueUntilProcessing

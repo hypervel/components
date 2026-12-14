@@ -7,6 +7,28 @@ namespace Hypervel\Prompts\Support;
 use Closure;
 use RuntimeException;
 
+use function array_reverse;
+use function explode;
+use function feof;
+use function fwrite;
+use function in_array;
+use function is_int;
+use function mb_str_split;
+use function ord;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace;
+use function round;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function stream_get_meta_data;
+use function stream_select;
+use function stream_set_blocking;
+use function strlen;
+use function strpos;
+use function substr;
+
 /**
  * @internal
  */

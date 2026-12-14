@@ -14,6 +14,8 @@ use Hypervel\Fortify\Fortify;
 use Hypervel\Fortify\RecoveryCode;
 use Hypervel\Support\Collection;
 
+use function json_encode;
+
 class EnableTwoFactorAuthentication
 {
     use DispatchesEvents;

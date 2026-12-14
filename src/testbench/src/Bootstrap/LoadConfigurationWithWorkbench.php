@@ -12,7 +12,12 @@ use Hypervel\Testbench\Workbench\Workbench;
 use Override;
 use Symfony\Component\Finder\Finder;
 
+use function basename;
 use function Hypervel\Testbench\workbench_path;
+use function is_a;
+use function is_dir;
+use function is_file;
+use function is_string;
 
 /**
  * @internal

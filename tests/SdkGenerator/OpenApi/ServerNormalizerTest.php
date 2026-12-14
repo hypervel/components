@@ -18,6 +18,8 @@ use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+
 class ServerNormalizerTest extends TestCase
 {
     public function testPrimaryIndexAndVariablesDoNotLeakIntoNestedOrAdditionalServers(): void

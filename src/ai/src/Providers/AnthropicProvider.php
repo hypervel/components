@@ -22,6 +22,8 @@ use Hypervel\Ai\Providers\Tools\CodeExecution;
 use Hypervel\Ai\Providers\Tools\WebFetch;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 
+use function array_filter;
+
 class AnthropicProvider extends Provider implements FileProvider, SupportsCodeExecution, SupportsToolSearch, SupportsWebFetch, SupportsWebSearch, TextProvider
 {
     use GeneratesText;

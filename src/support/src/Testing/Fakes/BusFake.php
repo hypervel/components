@@ -19,6 +19,19 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function array_keys;
+use function array_merge;
+use function array_slice;
+use function count;
+use function get_class;
+use function implode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
 class BusFake implements Fake, QueueingDispatcher
 {
     use MatchesProperties;
@@ -26,11 +39,15 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * The job types that should be intercepted instead of dispatched.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $jobsToFake = [];
 
     /**
      * The job types that should be dispatched instead of faked.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $jobsToDispatch = [];
 
@@ -41,21 +58,29 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * The commands that have been dispatched.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commands = [];
 
     /**
      * The commands that have been dispatched synchronously.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commandsSync = [];
 
     /**
      * The commands that have been dispatched after the response has been sent.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commandsAfterResponse = [];
 
     /**
      * The batches that have been dispatched.
+     *
+     * @var list<PendingBatchFake>
      */
     protected array $batches = [];
 
@@ -68,6 +93,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Create a new bus fake instance.
      *
      * @param QueueingDispatcher $dispatcher the original Bus dispatcher implementation
+     * @param array<array-key, Closure|string>|string $jobsToFake
      */
     public function __construct(
         public QueueingDispatcher $dispatcher,
@@ -81,6 +107,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Specify the jobs that should be dispatched instead of faked.
      *
+     * @param array<array-key, Closure|string>|string $jobsToDispatch
      * @return $this
      */
     public function except(array|string $jobsToDispatch): static
@@ -309,6 +336,8 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * Assert if a chain of jobs was dispatched.
+     *
+     * @param array<int, object|string> $expectedChain
      */
     public function assertChained(array $expectedChain): void
     {
@@ -329,7 +358,7 @@ class BusFake implements Fake, QueueingDispatcher
         } elseif (! is_string($command)) {
             $instance = $command;
 
-            $command = get_class($instance);
+            $command = $instance::class;
 
             $callback = function ($job) use ($instance) {
                 return Batch::matchesChainedJob($instance, serialize($this->resetChainPropertiesToDefaults($job)));
@@ -387,6 +416,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Assert if a job was dispatched with chained jobs based on a truth-test callback.
      *
+     * @param array<int, object|string> $expectedChain
      * @param null|array<string, mixed>|callable $callback
      *
      * @throws RuntimeException
@@ -451,7 +481,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Assert if a batch was dispatched based on a truth-test callback.
      *
-     * @param array|(callable(PendingBatchFake): bool) $callback
+     * @param array<int, array<array-key, mixed>|object|string>|(callable(PendingBatchFake): bool) $callback
      */
     public function assertBatched(callable|array $callback): void
     {
@@ -480,8 +510,9 @@ class BusFake implements Fake, QueueingDispatcher
     public function assertNothingBatched(): void
     {
         $jobNames = (new Collection($this->batches))
-            ->map(fn ($batch) => $batch->jobs->map(fn ($job) => get_class($job)))
+            ->map(fn ($batch) => $batch->jobs)
             ->flatten()
+            ->map(fn ($job) => $job::class)
             ->join("\n- ");
 
         PHPUnit::assertEmpty($this->batches, "The following batched jobs were dispatched unexpectedly:\n\n- {$jobNames}\n");
@@ -500,6 +531,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatched(string $command, callable|array|null $callback = null): Collection
     {
@@ -516,6 +548,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs dispatched synchronously matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatchedSync(string $command, callable|array|null $callback = null): Collection
     {
@@ -532,6 +565,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs dispatched after the response was sent matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatchedAfterResponse(string $command, callable|array|null $callback = null): Collection
     {
@@ -589,7 +623,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatch(mixed $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -605,7 +639,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchSync(mixed $command, mixed $handler = null): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commandsSync[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commandsSync[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -619,7 +653,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchNow(mixed $command, mixed $handler = null): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -633,7 +667,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchToQueue(mixed $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -647,7 +681,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchAfterResponse(mixed $command, mixed $handler = null): void
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commandsAfterResponse[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commandsAfterResponse[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
             return;
         }
@@ -701,6 +735,8 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * Record the fake pending batch dispatch.
+     *
+     * @param PendingBatchFake $pendingBatch
      */
     public function recordPendingBatch(PendingBatch $pendingBatch): Batch
     {
@@ -732,7 +768,7 @@ class BusFake implements Fake, QueueingDispatcher
             ->contains(function ($job) use ($command) {
                 return $job instanceof Closure
                     ? $job($command)
-                    : $job === get_class($command);
+                    : $job === $command::class;
             });
     }
 
@@ -745,7 +781,7 @@ class BusFake implements Fake, QueueingDispatcher
             ->contains(function ($job) use ($command) {
                 return $job instanceof Closure
                     ? $job($command)
-                    : $job === get_class($command);
+                    : $job === $command::class;
             });
     }
 
@@ -830,7 +866,7 @@ class BusFake implements Fake, QueueingDispatcher
      */
     public function withDispatchingAfterResponses(): static
     {
-        $this->dispatcher->withDispatchingAfterResponses(); // @phpstan-ignore method.notFound (Laravel forwards this optional concrete dispatcher API.)
+        $this->dispatcher->withDispatchingAfterResponses();
 
         return $this;
     }
@@ -844,13 +880,15 @@ class BusFake implements Fake, QueueingDispatcher
      */
     public function withoutDispatchingAfterResponses(): static
     {
-        $this->dispatcher->withoutDispatchingAfterResponses(); // @phpstan-ignore method.notFound (Laravel forwards this optional concrete dispatcher API.)
+        $this->dispatcher->withoutDispatchingAfterResponses();
 
         return $this;
     }
 
     /**
      * Get the batches that have been dispatched.
+     *
+     * @return list<PendingBatchFake>
      */
     public function dispatchedBatches(): array
     {

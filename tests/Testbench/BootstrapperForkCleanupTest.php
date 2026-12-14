@@ -13,6 +13,20 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
 
+use function bin2hex;
+use function file_put_contents;
+use function getmypid;
+use function is_dir;
+use function is_string;
+use function pcntl_fork;
+use function pcntl_waitpid;
+use function pcntl_wexitstatus;
+use function pcntl_wifexited;
+use function random_bytes;
+use function realpath;
+use function register_shutdown_function;
+use function sys_get_temp_dir;
+
 class BootstrapperForkCleanupTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

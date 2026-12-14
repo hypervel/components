@@ -18,6 +18,13 @@ use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Builder;
 use SensitiveParameter;
 
+use function base64_encode;
+use function hash;
+use function max;
+use function rtrim;
+use function strtr;
+use function substr;
+
 class IdTokenFactory
 {
     /**

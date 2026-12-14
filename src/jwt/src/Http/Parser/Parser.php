@@ -7,6 +7,8 @@ namespace Hypervel\Jwt\Http\Parser;
 use Hypervel\Http\Request;
 use Hypervel\Jwt\Contracts\TokenExtractor;
 
+use function is_string;
+
 class Parser
 {
     /**

@@ -17,6 +17,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function class_exists;
+
 class RoutingServiceProvider extends ServiceProvider
 {
     /**

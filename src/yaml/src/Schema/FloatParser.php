@@ -6,6 +6,10 @@ namespace Hypervel\Yaml\Schema;
 
 use OverflowException;
 
+use function explode;
+use function is_finite;
+use function ltrim;
+
 /**
  * Convert finite float spellings after the owning tag validates their grammar
  * and removes numeric separators.

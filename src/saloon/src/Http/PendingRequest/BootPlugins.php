@@ -8,6 +8,8 @@ use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 
+use function method_exists;
+
 class BootPlugins
 {
     /**

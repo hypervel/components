@@ -17,6 +17,16 @@ use Hypervel\Support\Attributes\BootOnly;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_any;
+use function array_flip;
+use function array_keys;
+use function count;
+use function error_log;
+use function hrtime;
+use function intval;
+use function swoole_last_error;
+use function usleep;
+
 class Coroutine
 {
     public const string DETACHED_CONTEXT_KEY = '__coroutine.detached';
@@ -115,7 +125,7 @@ class Coroutine
     /**
      * Create a coroutine with a copy of the parent coroutine context.
      *
-     * @param array<string> $keys Context keys to copy (empty = all keys)
+     * @param array<array-key> $keys Context keys to copy (empty = all keys)
      */
     public static function fork(callable $callable, array $keys = []): int
     {
@@ -136,7 +146,7 @@ class Coroutine
      * Detachment prevents parent fallback without discarding the copied context.
      *
      * @param Closure(Closure(): void): void $wrapper
-     * @param array<string> $keys Context keys to copy (empty = all keys)
+     * @param array<array-key> $keys Context keys to copy (empty = all keys)
      */
     public static function forkOwned(callable $callable, Closure $wrapper, array $keys = [], bool $detached = false): int
     {
@@ -152,6 +162,8 @@ class Coroutine
 
     /**
      * Create a coroutine after installing its initial context.
+     *
+     * @param array<array-key, mixed> $context
      */
     private static function createWithContext(callable $callable, array $context, ?Closure $wrapper): int
     {
@@ -177,6 +189,8 @@ class Coroutine
 
     /**
      * Install startup context and run a child callable.
+     *
+     * @param array<array-key, mixed> $context
      */
     private static function runChild(callable $callable, array $context): void
     {
@@ -266,6 +280,8 @@ class Coroutine
 
     /**
      * Get coroutine statistics.
+     *
+     * @return array<string, int>
      */
     public static function stats(): array
     {

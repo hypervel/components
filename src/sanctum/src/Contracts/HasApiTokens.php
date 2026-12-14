@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Sanctum\Contracts;
 
 use DateTimeInterface;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Sanctum\NewAccessToken;
+use Hypervel\Sanctum\PersonalAccessToken;
 use UnitEnum;
 
 interface HasApiTokens
 {
     /**
      * Get the access tokens that belong to model.
+     *
+     * @return MorphMany<PersonalAccessToken, covariant Model>
      */
     public function tokens(): MorphMany;
 

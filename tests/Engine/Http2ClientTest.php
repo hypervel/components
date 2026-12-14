@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Engine;
 
 use Hypervel\Contracts\Engine\Http\V2\ClientInterface;
+use Hypervel\Engine\Exceptions\Http2StreamException;
+use Hypervel\Engine\Exceptions\Http2StreamFailure;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Hypervel\Engine\Http\V2\Client;
 use Hypervel\Engine\Http\V2\ClientFactory;
@@ -20,15 +22,18 @@ use Swoole\Coroutine\Socket;
 use Swoole\Http2\Request as NativeRequest;
 use Swoole\Http2\Response as NativeResponse;
 
+use function method_exists;
+use function str_repeat;
+
 class Http2ClientTest extends TestCase
 {
     public function testConstructionRejectsAFailedConnection(): void
     {
         // Bind without listening so the connection is refused on every Swoole version.
         $socket = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($socket->bind('127.0.0.1', 0));
 
         try {
+            $this->assertTrue($socket->bind('127.0.0.1', 0));
             $this->expectException(HttpClientException::class);
 
             new Client('127.0.0.1', $socket->getsockname()['port']);
@@ -166,9 +171,45 @@ class Http2ClientTest extends TestCase
         $this->assertNotNull($response);
         $this->assertSame(3, $response->getStreamId());
         $this->assertFalse($response->isEndStream());
+        $this->assertTrue($response->hasHeaders());
     }
 
-    public function testReceiveTimeoutReturnsNullAndOtherFailuresThrow(): void
+    public function testResponseDistinguishesAbsentAndEmptyHeaderBlocks(): void
+    {
+        $this->assertFalse((new Response(1, SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM))->hasHeaders());
+        $this->assertTrue((new Response(1, SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: true))->hasHeaders());
+        $this->assertTrue((new Response(1, 200, [], '', false))->hasHeaders());
+        $this->assertFalse((new Response(1, 0, [], 'chunk', true))->hasHeaders());
+
+        $native = new Http2ClientTestNativeClient;
+        $withoutHeaders = new NativeResponse;
+        $withoutHeaders->streamId = 1;
+        $withoutHeaders->statusCode = SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET;
+        $withoutHeaders->errCode = SWOOLE_HTTP2_ERROR_REFUSED_STREAM;
+        $withoutHeaders->headers = null;
+        $withoutHeaders->pipeline = false;
+        $native->receiveResult = $withoutHeaders;
+
+        $response = Http2ClientTestClient::fromNative($native)->recv();
+        $this->assertNotNull($response);
+        $this->assertFalse($response->hasHeaders());
+        $this->assertSame([], $response->getHeaders());
+
+        $statusOnlyHeaders = new NativeResponse;
+        $statusOnlyHeaders->streamId = 3;
+        $statusOnlyHeaders->statusCode = SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET;
+        $statusOnlyHeaders->errCode = SWOOLE_HTTP2_ERROR_REFUSED_STREAM;
+        $statusOnlyHeaders->headers = [];
+        $statusOnlyHeaders->pipeline = false;
+        $native->receiveResult = $statusOnlyHeaders;
+
+        $response = Http2ClientTestClient::fromNative($native)->recv();
+        $this->assertNotNull($response);
+        $this->assertTrue($response->hasHeaders());
+        $this->assertSame([], $response->getHeaders());
+    }
+
+    public function testReceiveTimeoutReturnsNullOnlyWhileConnectedAndOtherFailuresThrow(): void
     {
         $native = new Http2ClientTestNativeClient;
         $native->errCode = SOCKET_ETIMEDOUT;
@@ -177,6 +218,18 @@ class Http2ClientTest extends TestCase
 
         $this->assertNull($client->recv(0.1));
 
+        $native->connected = false;
+        $native->errMsg = 'HTTP/2 GOAWAY drain timed out';
+
+        try {
+            $client->recv(0.1);
+            $this->fail('Expected a disconnected timeout to throw.');
+        } catch (HttpClientException $exception) {
+            $this->assertSame(SOCKET_ETIMEDOUT, $exception->getCode());
+            $this->assertSame('HTTP/2 GOAWAY drain timed out', $exception->getMessage());
+        }
+
+        $native->connected = true;
         $native->errCode = 111;
         $native->errMsg = 'connection refused';
 
@@ -189,29 +242,148 @@ class Http2ClientTest extends TestCase
         }
     }
 
-    public function testWriteFalseBecomesAnHttpClientException(): void
+    public function testSendAndWriteClassifyStreamAndDisconnectFailures(): void
+    {
+        $native = new Http2ClientTestNativeClient;
+        $native->sendResult = false;
+        $native->serverLastStreamId = 1;
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->send(new Request);
+            $this->fail('Expected a draining admission rejection.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::Draining, $exception->reason);
+            $this->assertNull($exception->streamId);
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->sendResult = false;
+        $native->errCode = SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS;
+        $native->errMsg = 'HTTP/2 peer concurrent stream limit reached';
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->send(new Request);
+            $this->fail('Expected a stream limit rejection.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::StreamLimitReached, $exception->reason);
+            $this->assertNull($exception->streamId);
+            $this->assertSame(SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS, $exception->getCode());
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->sendResult = false;
+        $native->sendStreamIncrement = 2;
+        $native->currentStreamId = 3;
+        $native->streamOpen = false;
+        $native->errCode = SWOOLE_ERROR_HTTP2_STREAM_NOT_FOUND;
+        $native->errMsg = 'HTTP/2 upload stream is closed';
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->send(new Request);
+            $this->fail('Expected a closed stream exception with the reserved ID.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::StreamClosed, $exception->reason);
+            $this->assertSame(3, $exception->streamId);
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->sendResult = false;
+        $native->sendStreamIncrement = 4;
+        $native->currentStreamId = 3;
+        $native->streamOpen = false;
+        $native->serverLastStreamId = 1;
+        $native->errCode = SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS;
+        $native->errMsg = 'ambiguous concurrent send';
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->send(new Request);
+            $this->fail('Expected an ambiguous multi-stream increment to fall back to HttpClientException.');
+        } catch (HttpClientException $exception) {
+            $this->assertNotInstanceOf(Http2StreamException::class, $exception);
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->sendResult = false;
+        $native->sendStreamIncrement = 2;
+        $native->currentStreamId = 5;
+        $native->connectedAfterSend = false;
+        $native->errCode = 104;
+        $native->errMsg = 'connection reset';
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->send(new Request);
+            $this->fail('Expected a disconnect exception preserving the reserved stream ID.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::Disconnected, $exception->reason);
+            $this->assertSame(5, $exception->streamId);
+            $this->assertSame(104, $exception->getCode());
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->writeResult = false;
+        $native->streamOpen = false;
+        $native->errCode = SWOOLE_ERROR_HTTP2_STREAM_NOT_FOUND;
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->write(7, 'frame');
+            $this->fail('Expected a closed stream write failure.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::StreamClosed, $exception->reason);
+            $this->assertSame(7, $exception->streamId);
+        }
+
+        $native = new Http2ClientTestNativeClient;
+        $native->writeResult = false;
+        $native->connected = false;
+        $native->errCode = 104;
+        $client = Http2ClientTestClient::fromNative($native);
+
+        try {
+            $client->write(7, 'frame');
+            $this->fail('Expected a disconnected write failure.');
+        } catch (Http2StreamException $exception) {
+            $this->assertSame(Http2StreamFailure::Disconnected, $exception->reason);
+            $this->assertSame(7, $exception->streamId);
+        }
+    }
+
+    public function testWriteFalseOnAnOpenStreamBecomesPlainHttpClientException(): void
     {
         $native = new Http2ClientTestNativeClient;
         $native->writeResult = false;
+        $native->streamOpen = true;
         $native->errCode = 32;
         $native->errMsg = 'broken pipe';
         $client = Http2ClientTestClient::fromNative($native);
 
-        $this->expectExceptionObject(new HttpClientException('broken pipe', 32));
-
-        $client->write(1, 'frame');
+        try {
+            $client->write(1, 'frame');
+            $this->fail('Expected a plain HttpClientException.');
+        } catch (HttpClientException $exception) {
+            $this->assertNotInstanceOf(Http2StreamException::class, $exception);
+            $this->assertSame('broken pipe', $exception->getMessage());
+            $this->assertSame(32, $exception->getCode());
+        }
     }
 
     public function testFailedSendDisconnectsTheClient(): void
     {
         // Nothing accepts or reads the connection, so the request body fills both socket buffers.
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->setOption(SOL_SOCKET, SO_RCVBUF, 64 * 1024));
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port'], settings: ['socket_buffer_size' => 64 * 1024]);
+        $client = null;
 
         try {
+            $this->assertTrue($server->setOption(SOL_SOCKET, SO_RCVBUF, 64 * 1024));
+            $this->assertTrue($server->bind('127.0.0.1', 0));
+            $this->assertTrue($server->listen());
+            $client = new Client('127.0.0.1', $server->getsockname()['port'], settings: ['socket_buffer_size' => 64 * 1024]);
+
             try {
                 $client->send(new Request(method: 'POST', body: str_repeat('a', 1024 * 1024)), 0.1);
                 $this->fail('Expected the stalled send to time out.');
@@ -221,49 +393,29 @@ class Http2ClientTest extends TestCase
 
             $this->assertFalse($client->isConnected());
         } finally {
-            $client->close();
-            $server->close();
+            try {
+                $client?->close();
+            } finally {
+                $server->close();
+            }
         }
     }
 
     public function testReceiveAcknowledgesServerPingsWithTheirPayload(): void
     {
-        $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port']);
-        $connection = $server->accept(1);
-        $this->assertInstanceOf(Socket::class, $connection);
-
-        try {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
             // An empty SETTINGS frame, then a PING carrying "ABCDEFGH".
             $connection->sendAll("\0\0\0\x04\0\0\0\0\0\0\0\x08\x06\0\0\0\0\0ABCDEFGH");
 
             $this->assertNull($client->recv(0.1));
             $client->close();
             $this->assertStringContainsString("\0\0\x08\x06\x01\0\0\0\0ABCDEFGH", $connection->recvAll(65535, 1));
-        } finally {
-            $client->close();
-            $connection->close();
-            $server->close();
-        }
+        });
     }
 
     public function testReceiveParsesHeaderBlocksSplitAcrossContinuationFrames(): void
     {
-        // @TODO: Remove this skip once https://github.com/swoole/swoole-src/pull/6399 is released.
-        if (version_compare(SWOOLE_VERSION, '6.3.0RC2', '<=')) {
-            $this->markTestSkipped("Swoole's HTTP/2 client ignores CONTINUATION frames, so a split header block fails to parse.");
-        }
-
-        $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port']);
-        $connection = $server->accept(1);
-        $this->assertInstanceOf(Socket::class, $connection);
-
-        try {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
             $streamId = $client->send(new Request);
 
             // Servers split header blocks larger than the client's 16 KB max frame size into CONTINUATION frames.
@@ -275,29 +427,69 @@ class Http2ClientTest extends TestCase
             );
 
             $response = $client->recv(1);
-        } finally {
-            $client->close();
-            $connection->close();
-            $server->close();
-        }
 
-        $this->assertNotNull($response);
-        $this->assertSame($streamId, $response->getStreamId());
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame(['x-a' => 'b'], $response->getHeaders());
+            $this->assertNotNull($response);
+            $this->assertSame($streamId, $response->getStreamId());
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(['x-a' => 'b'], $response->getHeaders());
+        });
     }
 
-    public function testExposesNormalizedStreamExistence(): void
+    public function testExposesNormalizedStreamExistenceAndDrainingState(): void
     {
         $native = new Http2ClientTestNativeClient;
         $native->streamOpen = true;
         $client = Http2ClientTestClient::fromNative($native);
 
         $this->assertTrue($client->isStreamOpen(3));
+        $this->assertFalse($client->isDraining());
+
+        $native->serverLastStreamId = 1;
+        $this->assertTrue($client->isDraining());
+
+        $native->connected = false;
+        $this->assertFalse($client->isDraining());
 
         $native->streamOpen = false;
 
         $this->assertFalse($client->isStreamOpen(3));
+    }
+
+    public function testLoopbackPreservesHeaderPresenceOnResetAndGoawayDraining(): void
+    {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
+            $firstStreamId = $client->send(new Request);
+            $secondStreamId = $client->send(new Request);
+            $thirdStreamId = $client->send(new Request);
+
+            // Empty SETTINGS, stream 3 :status: 200-only HEADERS + REFUSED_STREAM,
+            // and GOAWAY(NO_ERROR, last=1) refusing stream 5 without headers while keeping stream 1 open.
+            $connection->sendAll(
+                "\0\0\0\x04\0\0\0\0\0"
+                . "\0\0\x01\x01\x04\0\0\0\x03\x88"
+                . "\0\0\x04\x03\x00\0\0\0\x03\0\0\0\x07"
+                . "\0\0\x08\x07\x00\0\0\0\x00\0\0\0\x01\0\0\0\x00"
+            );
+
+            $statusOnlyReset = $client->recv(1);
+            $goawayRefusal = $client->recv(1);
+
+            $this->assertNotNull($statusOnlyReset);
+            $this->assertSame($secondStreamId, $statusOnlyReset->getStreamId());
+            $this->assertSame(SWOOLE_HTTP2_ERROR_REFUSED_STREAM, $statusOnlyReset->getResetCode());
+            $this->assertTrue($statusOnlyReset->hasHeaders());
+            $this->assertSame([], $statusOnlyReset->getHeaders());
+
+            $this->assertNotNull($goawayRefusal);
+            $this->assertSame($thirdStreamId, $goawayRefusal->getStreamId());
+            $this->assertSame(SWOOLE_HTTP2_ERROR_REFUSED_STREAM, $goawayRefusal->getResetCode());
+            $this->assertFalse($goawayRefusal->hasHeaders());
+            $this->assertSame([], $goawayRefusal->getHeaders());
+
+            $this->assertTrue($client->isConnected());
+            $this->assertTrue($client->isDraining());
+            $this->assertTrue($client->isStreamOpen($firstStreamId));
+        });
     }
 
     public function testCloseIsVoidAndIdempotent(): void
@@ -362,6 +554,40 @@ class Http2ClientTest extends TestCase
         $this->assertCount(4, $factoryMethod->getParameters());
         $this->assertSame('settings', $factoryMethod->getParameters()[3]->getName());
     }
+
+    /**
+     * Run a callback against a loopback HTTP/2 client and accepted server socket.
+     *
+     * @param callable(Client, Socket): void $callback
+     */
+    private function withLoopbackClient(callable $callback): void
+    {
+        $server = new Socket(AF_INET, SOCK_STREAM, 0);
+        $client = null;
+        $connection = null;
+
+        try {
+            $this->assertTrue($server->bind('127.0.0.1', 0));
+            $this->assertTrue($server->listen());
+            $client = new Client('127.0.0.1', $server->getsockname()['port']);
+            $connection = $server->accept(1);
+            $this->assertInstanceOf(Socket::class, $connection);
+
+            $callback($client, $connection);
+        } finally {
+            try {
+                $client?->close();
+            } finally {
+                try {
+                    if ($connection instanceof Socket) {
+                        $connection->close();
+                    }
+                } finally {
+                    $server->close();
+                }
+            }
+        }
+    }
 }
 
 class Http2ClientTestClient extends Client
@@ -380,6 +606,12 @@ class Http2ClientTestNativeClient extends NativeClient
     public ?NativeRequest $lastRequest = null;
 
     public int|false $sendResult = 1;
+
+    public int $currentStreamId = 1;
+
+    public int $sendStreamIncrement = 0;
+
+    public ?bool $connectedAfterSend = null;
 
     public NativeResponse|false $receiveResult = false;
 
@@ -405,14 +637,29 @@ class Http2ClientTestNativeClient extends NativeClient
         $this->connected = true;
         $this->errCode = 0;
         $this->errMsg = '';
+        $this->serverLastStreamId = 0;
     }
 
     public function send(NativeRequest $request): int|false
     {
         $this->throwFor('send');
         $this->lastRequest = $request;
+        $this->currentStreamId += $this->sendStreamIncrement;
+
+        if ($this->connectedAfterSend !== null) {
+            $this->connected = $this->connectedAfterSend;
+        }
 
         return $this->sendResult;
+    }
+
+    public function stats(string $key = ''): int|array
+    {
+        if ($key === 'current_stream_id') {
+            return $this->currentStreamId;
+        }
+
+        return ['current_stream_id' => $this->currentStreamId];
     }
 
     public function set(array $settings): bool

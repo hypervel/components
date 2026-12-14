@@ -34,6 +34,14 @@ use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionProperty;
 
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function in_array;
+use function is_a;
+use function is_int;
+
 class DataPropertyFactory
 {
     /**

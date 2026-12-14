@@ -11,6 +11,10 @@ use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function class_exists;
+use function class_implements;
+use function is_string;
+
 /**
  * Parses PHPUnit test case attributes for testing features.
  *
@@ -82,7 +86,7 @@ class AttributeParser
      */
     public static function validAttribute(object|string $class): bool
     {
-        if (\is_string($class) && ! class_exists($class)) {
+        if (is_string($class) && ! class_exists($class)) {
             return false;
         }
 

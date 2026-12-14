@@ -12,7 +12,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Facades\Facade;
 
 /**
- * @method static \Hypervel\Socialite\Two\AbstractProvider buildOAuth2Provider(string $provider, array|null $config)
+ * @method static TProvider buildOAuth2Provider<TProvider of \Hypervel\Socialite\Two\AbstractProvider>(class-string<TProvider> $provider, array|null $config)
  * @method static \Hypervel\Socialite\Contracts\Provider driver(\UnitEnum|string|null $driver = null)
  * @method static \Hypervel\Socialite\SocialiteManager extend(string $driver, Closure $callback)
  * @method static \Hypervel\Socialite\SocialiteManager forgetDrivers()

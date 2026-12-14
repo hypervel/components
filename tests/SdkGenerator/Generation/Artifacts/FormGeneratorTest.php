@@ -33,6 +33,15 @@ use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_column;
+use function array_map;
+use function array_push;
+use function dirname;
+use function hash;
+use function preg_match_all;
+use function strrpos;
+use function substr;
+
 class FormGeneratorTest extends TestCase
 {
     #[DataProvider('arrayNaming')]

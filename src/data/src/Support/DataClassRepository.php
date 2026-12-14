@@ -9,6 +9,11 @@ use Hypervel\Data\Exceptions\CannotFindDataClass;
 use Hypervel\Data\Support\Factories\DataClassFactory;
 use Hypervel\Support\ClassMetadataCache;
 
+use function array_key_exists;
+use function array_keys;
+use function count;
+use function is_a;
+
 class DataClassRepository
 {
     /** @var array<class-string<BaseData>, DataClass> */

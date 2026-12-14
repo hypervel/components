@@ -7,6 +7,11 @@ namespace Hypervel\Data;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Exceptions\CannotFindDataClass;
 
+use function is_a;
+use function is_string;
+use function method_exists;
+use function property_exists;
+
 /**
  * @template TData of BaseData
  */

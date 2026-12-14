@@ -9,6 +9,7 @@ use Aws\Exception\EventStreamDataException;
 use Aws\Result;
 use Generator;
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 use Hypervel\Ai\Concerns\JoinsReasoning;
 use Hypervel\Ai\Contracts\Gateway\EmbeddingGateway;
@@ -34,6 +35,7 @@ use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\FinishReason;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\TextUsage;
@@ -58,7 +60,23 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
+
+use function array_filter;
+use function array_is_list;
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function preg_match;
+use function round;
+use function str_contains;
+use function time;
 
 class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 {
@@ -306,13 +324,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $timestamp = time();
         $totalUsage = new TextUsage;
 
-        yield (new StreamStart(
-            (string) Str::uuid(),
-            $provider->name(),
-            $model,
-            $timestamp,
-        ))->withInvocationId($invocationId);
-
+        $streamStarted = false;
         $assistantText = '';
         $pendingToolCalls = [];
         $incompleteToolCalls = [];
@@ -359,6 +371,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         };
 
         foreach ($stream as $event) {
+            // Delivering StreamStart commits the caller to this provider.
+            if (! $streamStarted) {
+                $streamStarted = true;
+                yield (new StreamStart(
+                    (string) Str::uuid(),
+                    $provider->name(),
+                    $model,
+                    $timestamp,
+                ))->withInvocationId($invocationId);
+            }
+
             if (isset($event['contentBlockStart'])) {
                 $currentBlockIndex = $event['contentBlockStart']['contentBlockIndex'] ?? 0;
                 $start = $event['contentBlockStart']['start'] ?? [];
@@ -737,7 +760,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Resolve the maximum number of steps for the given tools and options.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function resolveMaxSteps(array $tools, ?TextGenerationOptions $options): int
     {
@@ -830,9 +853,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['system'][] = ['text' => $this->jsonInstruction($jsonSchema)];
         }
 
-        if (isset($parameters['system'], $parameters['toolConfig']['tools'])) {
-            $this->ensureValidPromptCacheOrder($options);
-        }
+        $this->ensureValidPromptCacheOrder($parameters, $options);
 
         if (isset($parameters['system']) && $options?->cacheInstructions instanceof CacheInstructions) {
             $parameters['system'][] = $this->cachePoint($options->cacheInstructions->ttl);
@@ -842,19 +863,87 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['toolConfig']['tools'][] = $this->cachePoint($options->cacheToolDefinitions->ttl);
         }
 
+        if (($cacheMessages = $this->messagesCache($parameters, $options)) instanceof CacheMessages) {
+            $parameters['messages'] = $this->withMessagesCachePoint($parameters['messages'], $cacheMessages->ttl);
+        }
+
         return $parameters;
     }
 
     /**
      * Ensure longer-lived cache points precede shorter-lived cache points.
+     *
+     * @param array<string, mixed> $parameters
      */
-    protected function ensureValidPromptCacheOrder(?TextGenerationOptions $options): void
+    protected function ensureValidPromptCacheOrder(array $parameters, ?TextGenerationOptions $options): void
     {
-        if ($options?->cacheInstructions?->ttl === '1h'
-            && $options->cacheToolDefinitions instanceof CacheToolDefinitions
+        $cachesInstructions = isset($parameters['system']) && $options?->cacheInstructions instanceof CacheInstructions;
+        $cachesTools = isset($parameters['toolConfig']['tools']) && $options?->cacheToolDefinitions instanceof CacheToolDefinitions;
+
+        if ($cachesInstructions && $cachesTools
+            && $options->cacheInstructions->ttl === '1h'
             && $options->cacheToolDefinitions->ttl !== '1h') {
             throw new InvalidArgumentException('A one-hour instructions cache requires the tool definitions cache to also use a one-hour TTL.');
         }
+
+        if (! ($cachesInstructions && $options->cacheInstructions->ttl !== '1h')
+            && ! ($cachesTools && $options->cacheToolDefinitions->ttl !== '1h')) {
+            return;
+        }
+
+        if ($this->messagesCache($parameters, $options)?->ttl === '1h'
+            && $this->lastCacheableMessageIndex($parameters['messages'] ?? []) !== null) {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+        }
+
+        if (($parameters['additionalModelRequestFields']['cache_control']['ttl'] ?? null) === '1h') {
+            throw new InvalidArgumentException('A one-hour automatic cache requires all explicit cache breakpoints to also use a one-hour TTL.');
+        }
+    }
+
+    /**
+     * Get the messages cache, unless automatic caching through provider options replaces it.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    protected function messagesCache(array $parameters, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($parameters['additionalModelRequestFields']['cache_control'])
+            ? null
+            : $options?->cacheMessages;
+    }
+
+    /**
+     * Add a cache point after the last message so the next step reads the history from cache.
+     *
+     * @param array<int, array<string, mixed>> $messages
+     * @return array<int, array<string, mixed>>
+     */
+    protected function withMessagesCachePoint(array $messages, ?string $ttl): array
+    {
+        $last = $this->lastCacheableMessageIndex($messages);
+
+        if ($last === null) {
+            return $messages;
+        }
+
+        $messages[$last]['content'][] = $this->cachePoint($ttl);
+
+        return $messages;
+    }
+
+    /**
+     * Get the index of the last message that can carry a cache point.
+     *
+     * @param array<int, array<string, mixed>> $messages
+     */
+    protected function lastCacheableMessageIndex(array $messages): ?int
+    {
+        $last = array_key_last($messages);
+
+        return $last !== null && ! blank($messages[$last]['content'] ?? null)
+            ? $last
+            : null;
     }
 
     /**
@@ -1017,13 +1106,13 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      */
     protected function formatMessages(array $messages): array
     {
-        return (new Collection($messages))->map(fn (AssistantMessage|ToolResultMessage|UserMessage|Message|array $message): array => match (true) {
+        return $this->ensureUniqueDocumentNames((new Collection($messages))->map(fn (AssistantMessage|ToolResultMessage|UserMessage|Message|array $message): array => match (true) {
             $message instanceof AssistantMessage => $this->formatAssistantMessage($message),
             $message instanceof ToolResultMessage => $this->formatToolResultMessage($message),
             $message instanceof UserMessage => $this->formatUserMessage($message),
             $message instanceof Message => $this->formatGenericMessage($message),
             default => $this->formatArrayMessage($message),
-        })->all();
+        })->all());
     }
 
     /**
@@ -1119,23 +1208,31 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Format tools for the Converse API.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function formatTools(array $tools): array
     {
-        return (new Collection($tools))
-            ->filter(fn (mixed $tool): bool => $tool instanceof Tool)
-            ->map(fn (Tool $tool): array => [
-                'toolSpec' => [
-                    'name' => ToolNameResolver::resolve($tool),
-                    'description' => (string) $tool->description(),
-                    'inputSchema' => [
-                        'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+        $formatted = [];
+
+        foreach ($tools as $tool) {
+            if ($tool instanceof ProviderTool) {
+                throw new RuntimeException('Bedrock does not support [' . class_basename($tool) . '] provider tools.');
+            }
+
+            if ($tool instanceof Tool) {
+                $formatted[] = [
+                    'toolSpec' => [
+                        'name' => ToolNameResolver::resolve($tool),
+                        'description' => (string) $tool->description(),
+                        'inputSchema' => [
+                            'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+                        ],
                     ],
-                ],
-            ])
-            ->values()
-            ->all();
+                ];
+            }
+        }
+
+        return $formatted;
     }
 
     /**

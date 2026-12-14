@@ -7,6 +7,12 @@ namespace Hypervel\Broadcasting\Mercure;
 use Closure;
 use Symfony\Component\Mercure\Jwt\TokenProviderInterface;
 
+use function base64_decode;
+use function explode;
+use function json_decode;
+use function strtr;
+use function time;
+
 class CachingTokenProvider implements TokenProviderInterface
 {
     /**

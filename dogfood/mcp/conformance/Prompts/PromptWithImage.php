@@ -8,6 +8,8 @@ use Hypervel\Dogfood\Mcp\Conformance\Fixtures;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Prompt;
 
+use function base64_decode;
+
 class PromptWithImage extends Prompt
 {
     protected string $name = 'test_prompt_with_image';

@@ -32,6 +32,9 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use LogicException;
 use Throwable;
 
+use function ceil;
+use function max;
+
 class TokenIssuance implements NonCopyableContext, Transient
 {
     protected const string CONTEXT_KEY = '__passport.issuance';

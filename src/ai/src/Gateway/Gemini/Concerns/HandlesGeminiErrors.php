@@ -8,6 +8,8 @@ use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Str;
 
+use function is_string;
+
 trait HandlesGeminiErrors
 {
     use HandlesFailoverErrors;

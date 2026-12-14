@@ -15,6 +15,10 @@ use Jose\Component\Encryption\Serializer\CompactSerializer;
 use LogicException;
 use SensitiveParameter;
 
+use function class_exists;
+use function hash_hkdf;
+use function strlen;
+
 /**
  * Encrypts Mercure updates end to end, so the hub never sees their content.
  */

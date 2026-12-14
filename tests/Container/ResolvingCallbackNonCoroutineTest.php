@@ -45,4 +45,37 @@ class ResolvingCallbackNonCoroutineTest extends TestCase
         $this->assertSame(2, $resolved->construction);
         $this->assertSame($resolved, $container->make('service'));
     }
+
+    public function testAFailedSingletonIsBuiltAgainAfterItsCallbackLookedItUp(): void
+    {
+        $container = new Container;
+        $constructions = 0;
+        $shouldFail = true;
+
+        $container->singleton('service', function () use (&$constructions) {
+            $service = new stdClass;
+            $service->construction = ++$constructions;
+
+            return $service;
+        });
+        $failure = new RuntimeException('Callback failed.');
+        $container->resolving('service', function () use ($container, $failure, &$shouldFail): void {
+            if ($shouldFail) {
+                $shouldFail = false;
+                $container->make('service');
+
+                throw $failure;
+            }
+        });
+        $thrown = null;
+
+        try {
+            $container->make('service');
+        } catch (RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        $this->assertSame($failure, $thrown);
+        $this->assertSame(2, $container->make('service')->construction);
+    }
 }

@@ -9,6 +9,11 @@ use Monolog\LogRecord;
 use Monolog\Processor\UidProcessor as MonologUidProcessor;
 use Override;
 
+use function bin2hex;
+use function ceil;
+use function random_bytes;
+use function substr;
+
 class UidProcessor extends MonologUidProcessor
 {
     /**

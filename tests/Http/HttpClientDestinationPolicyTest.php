@@ -35,6 +35,10 @@ use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 use Throwable;
 
+use function array_intersect_key;
+use function array_replace;
+use function array_unique;
+
 class HttpClientDestinationPolicyTest extends TestCase
 {
     /**

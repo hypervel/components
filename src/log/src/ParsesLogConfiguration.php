@@ -11,6 +11,8 @@ trait ParsesLogConfiguration
 {
     /**
      * The Log levels.
+     *
+     * @var array<string, Level>
      */
     protected array $levels = [
         'debug' => Level::Debug,
@@ -31,6 +33,8 @@ trait ParsesLogConfiguration
     /**
      * Parse the string level into a Monolog constant.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     protected function level(array $config): Level
@@ -47,6 +51,8 @@ trait ParsesLogConfiguration
     /**
      * Parse the action level from the given configuration.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     protected function actionLevel(array $config): Level
@@ -62,6 +68,8 @@ trait ParsesLogConfiguration
 
     /**
      * Extract the log channel from the given configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function parseChannel(array $config): string
     {

@@ -20,7 +20,11 @@ use Hypervel\Coroutine\Coroutine;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function array_map;
+use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 /**
  * Any-mode tagged cache for Redis 8.0+ enhanced tagging.
@@ -277,6 +281,8 @@ class AnyTaggedCache extends AnyModeTaggedCache
 
     /**
      * Store multiple items in the cache indefinitely.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function putManyForever(array $values): bool
     {

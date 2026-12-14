@@ -11,6 +11,12 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function mb_convert_encoding;
+
 class DatabaseUuidFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
     /**

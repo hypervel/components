@@ -11,6 +11,9 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Prompts\confirm;
+use function implode;
+use function random_int;
+use function trim;
 
 #[AsCommand(name: 'reverb:install')]
 class InstallCommand extends Command

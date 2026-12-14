@@ -19,7 +19,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static void macro(string $name, callable|object $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void oauthRoutes(string $oauthPrefix = 'oauth', bool $registration = true)
- * @method static void oAuthRoutesFor(string $client, array|Closure $handler, array<int, string>|string $middleware = 'web', string|null $connectUri = null, string|null $callbackUri = null, string|null $clientMetadataUri = null, array<string, mixed> $clientMetadata = [])
+ * @method static void oAuthRoutesFor(string $client, array{0: class-string, 1: string}|Closure $handler, array<int, string>|string $middleware = 'web', string|null $connectUri = null, string|null $callbackUri = null, string|null $clientMetadataUri = null, array<string, mixed> $clientMetadata = [])
  * @method static void registerClient(string $name, (Closure(): \Hypervel\Mcp\Client) $factory)
  * @method static array<string, callable|\Hypervel\Routing\Route> servers()
  * @method static \Hypervel\Routing\Route web(string $route, string $serverClass)

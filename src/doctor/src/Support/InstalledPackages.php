@@ -7,6 +7,14 @@ namespace Hypervel\Doctor\Support;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\File;
 
+use function get_loaded_extensions;
+use function in_array;
+use function json_decode;
+use function phpversion;
+use function str_replace;
+use function str_starts_with;
+use function strtolower;
+
 class InstalledPackages
 {
     /**

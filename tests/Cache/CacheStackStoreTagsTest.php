@@ -42,6 +42,10 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+use function serialize;
+use function unserialize;
+
 class CacheStackStoreTagsTest extends TestCase
 {
     use VerifiesDoubles;

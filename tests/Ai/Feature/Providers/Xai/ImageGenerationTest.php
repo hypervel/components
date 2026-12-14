@@ -24,6 +24,12 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function base64_encode;
+use function json_decode;
+
 class ImageGenerationTest extends TestCase
 {
     /**

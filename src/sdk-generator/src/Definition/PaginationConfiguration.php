@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\SdkGenerator\Definition;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function ksort;
+use function sort;
+use function strtolower;
+
 readonly class PaginationConfiguration
 {
     /**
@@ -49,7 +56,7 @@ readonly class PaginationConfiguration
         $terminals = array_values(array_unique(array_map(serialize(...), $this->terminalValues)));
         sort($terminals, SORT_STRING);
 
-        return serialize([
+        return \serialize([
             $this->strategy,
             $this->parameters,
             $this->items,

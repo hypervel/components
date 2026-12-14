@@ -16,6 +16,15 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function base64_encode;
+use function explode;
+use function rtrim;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function umask;
+
 class EnvironmentEncryptCommandTest extends TestCase
 {
     use VerifiesDoubles;

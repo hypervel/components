@@ -16,6 +16,9 @@ use Swoole\Coroutine\CanceledException;
  */
 class WaitGroup
 {
+    /**
+     * @var Channel<true>
+     */
     protected Channel $chan;
 
     protected int $count = 0;

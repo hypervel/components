@@ -28,6 +28,8 @@ use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
 use Override;
 
+use function array_filter;
+
 class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvider, RerankingProvider, TextProvider
 {
     use GeneratesEmbeddings;

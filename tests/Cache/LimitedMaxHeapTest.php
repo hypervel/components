@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function iterator_to_array;
+use function sort;
+
 class LimitedMaxHeapTest extends TestCase
 {
     #[DataProvider('invalidLimits')]

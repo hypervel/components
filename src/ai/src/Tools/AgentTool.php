@@ -17,6 +17,8 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Stringable;
 
+use function sprintf;
+
 class AgentTool implements Approvable, Tool, Transient
 {
     use InteractsWithApprovals;

@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Routing;
 
 use ArrayIterator;
-use Countable;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Support\Str;
-use IteratorAggregate;
 use LogicException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -17,7 +15,18 @@ use Symfony\Component\Routing\Matcher\Dumper\CompiledUrlMatcherDumper;
 use Symfony\Component\Routing\RouteCollection as SymfonyRouteCollection;
 use Traversable;
 
-abstract class AbstractRouteCollection implements Countable, IteratorAggregate, RouteCollectionInterface
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function is_null;
+use function sprintf;
+use function str_ends_with;
+
+abstract class AbstractRouteCollection implements RouteCollectionInterface
 {
     /**
      * Handle the matched route.
@@ -113,6 +122,8 @@ abstract class AbstractRouteCollection implements Countable, IteratorAggregate, 
 
     /**
      * Throw a method not allowed HTTP exception.
+     *
+     * @param array<int, string> $others
      *
      * @throws MethodNotAllowedHttpException
      */

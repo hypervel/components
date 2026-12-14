@@ -7,6 +7,11 @@ namespace Hypervel\Data\Exceptions;
 use DateTimeInterface;
 use Exception;
 
+use function get_debug_type;
+use function implode;
+use function is_scalar;
+use function var_export;
+
 class CannotCastDate extends Exception
 {
     /**

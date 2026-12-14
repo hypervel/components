@@ -12,6 +12,8 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function implode;
+
 class PublishCommandTest extends TestCase
 {
     private string $environmentPath;
@@ -147,5 +149,14 @@ class PublishCommandTest extends TestCase
             'empty assignment' => ["SENTRY_HYPERVEL_DSN=\n"],
             'assignment text inside a multiline value' => ["SENTRY_NOTES=\"Copied from the old server:\nSENTRY_HYPERVEL_DSN=https://public@sentry.test/1\"\n"],
         ];
+    }
+
+    public function testDsnIsRequiredWhenTheEnvironmentFileIsUnreadable(): void
+    {
+        $this->artisan('sentry:publish', ['--no-interaction' => true])
+            ->expectsOutputToContain('Please provide a valid DSN')
+            ->assertExitCode(1);
+
+        $this->assertFileDoesNotExist($this->app->environmentFilePath());
     }
 }

@@ -12,6 +12,11 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
+use function count;
+use function implode;
+use function str_replace;
+use function str_starts_with;
+
 class HeadRenderer
 {
     protected TagRenderer $tags;

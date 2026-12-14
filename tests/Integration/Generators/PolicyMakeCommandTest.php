@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+
 class PolicyMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected $files = [
         'app/Policies/FooPolicy.php',
     ];
@@ -65,5 +70,24 @@ class PolicyMakeCommandTest extends TestCase
         $this->assertFileContains([
             'use Hypervel\Foundation\Auth\User;',
         ], 'app/Policies/FooPolicy.php');
+    }
+
+    public function testItCanGeneratePolicyFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+
+        $this->artisan('make:policy', [
+            'name' => 'OrderPolicy',
+            '--model' => 'Order',
+            '--module' => $module->name,
+        ])->assertExitCode(0);
+
+        $path = $module->sourcePath('Policies/OrderPolicy.php');
+        $this->assertFileExists($path);
+        $contents = file_get_contents($path);
+        $this->assertStringContainsString('namespace Modules\Shop\Policies;', $contents);
+        $this->assertStringContainsString('use Modules\Shop\Models\Order;', $contents);
+        $this->assertStringContainsString('use Hypervel\Foundation\Auth\User;', $contents);
     }
 }

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport;
 
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Passport\Contracts\OAuthenticatable;
 use Hypervel\Passport\Contracts\ScopeAuthorizable;
 use LogicException;
 
+use function in_array;
+use function is_a;
+
 /**
+ * @phpstan-require-extends Model
  * @phpstan-require-implements OAuthenticatable
  */
 trait HasApiTokens
@@ -111,7 +116,7 @@ trait HasApiTokens
     /**
      * Create a new personal access token for the user.
      *
-     * @param string[] $scopes
+     * @param array<array-key, string> $scopes
      */
     public function createToken(string $name, array $scopes = []): PersonalAccessTokenResult
     {

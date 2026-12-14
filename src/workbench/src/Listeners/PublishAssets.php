@@ -12,6 +12,12 @@ use Hypervel\Testbench\Foundation\Events\ServeCommandStarted;
 use Hypervel\Workbench\AuthServiceProvider;
 use RuntimeException;
 
+use function dirname;
+use function file_exists;
+use function realpath;
+use function sprintf;
+use function str_starts_with;
+
 class PublishAssets
 {
     /**

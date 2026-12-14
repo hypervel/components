@@ -8,6 +8,10 @@ use DateInterval;
 use DateMalformedIntervalStringException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
+use function array_is_list;
+use function is_array;
+use function is_string;
+
 trait ParsesPassportSettings
 {
     /**

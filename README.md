@@ -60,6 +60,7 @@ Hypervel will continue to track and port Laravel features where they fit, while 
 - A [transactional queue outbox](https://github.com/hypervel/components/blob/0.4/src/docs/queue-outbox.md) that stores jobs in the same transaction as your database changes, so they survive an application crash or queue outage after commit.
 - [gRPC client and server support](https://github.com/hypervel/components/blob/0.4/src/docs/grpc.md).
 - [OpenTelemetry integration](https://github.com/hypervel/components/blob/0.4/src/docs/opentelemetry.md) for metrics, traces, and logs.
+- First-party [ClickHouse database support](https://github.com/hypervel/components/blob/0.4/src/docs/clickhouse.md) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
 - [API integrations and SDKs](https://github.com/hypervel/components/blob/0.4/src/docs/saloon.md), built on Hypervel's HTTP client with coroutine concurrency, caching, rate limiting, and Telescope support.
 - [Typed data objects](https://github.com/hypervel/components/blob/0.4/src/docs/data-objects.md) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://github.com/hypervel/components/blob/0.4/src/docs/permission.md) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.
@@ -77,7 +78,7 @@ Built-in integration with [SonicStack](https://sonicstack.io) is also planned. S
 
 ## Requirements
 
-Hypervel 0.4 requires PHP 8.4 or later and the official Swoole extension 6.3.0 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
+Hypervel 0.4 requires PHP 8.4 or later and the official Swoole extension 6.3.1 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
 
 See the [installation documentation](https://github.com/hypervel/components/blob/0.4/src/docs/installation.md#requirements) for the complete list of required PHP extensions and setup instructions.
 

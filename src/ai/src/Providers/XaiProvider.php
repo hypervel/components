@@ -25,6 +25,8 @@ use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 
+use function array_filter;
+
 class XaiProvider extends Provider implements ImageProvider, SupportsCodeExecution, SupportsFileSearch, SupportsWebSearch, TextProvider
 {
     use GeneratesImages;

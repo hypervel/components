@@ -14,6 +14,8 @@ use Hypervel\Ai\Prompts\AgentPrompt;
 use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Support\Collection;
 
+use function array_map;
+
 trait ResumesToolApprovals
 {
     /**

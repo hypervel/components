@@ -8,6 +8,8 @@ use Hypervel\SdkGenerator\OpenApi\Model\ResponseStatus;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_reverse;
+
 class ResponseStatusTest extends TestCase
 {
     #[DataProvider('dispatchCases')]

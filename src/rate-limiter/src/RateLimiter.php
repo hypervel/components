@@ -16,7 +16,12 @@ use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use UnitEnum;
 
+use function get_debug_type;
 use function Hypervel\Support\enum_value;
+use function is_float;
+use function is_int;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin Limiter
@@ -213,6 +218,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a database store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDatabaseDriver(array $config): Store
     {
@@ -236,6 +243,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a Redis store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRedisDriver(array $config): Store
     {
@@ -253,6 +262,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a Swoole store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSwooleDriver(array $config): Store
     {

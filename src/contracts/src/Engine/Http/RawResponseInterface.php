@@ -12,7 +12,9 @@ interface RawResponseInterface
     public function getStatusCode(): int;
 
     /**
-     * @return string[][]
+     * Get the response headers.
+     *
+     * @return array<string, string[]>
      */
     public function getHeaders(): array;
 

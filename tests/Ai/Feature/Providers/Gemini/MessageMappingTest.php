@@ -27,7 +27,11 @@ use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\GeminiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_column;
+use function array_is_list;
+use function base64_encode;
 use function Hypervel\Ai\agent;
+use function str_contains;
 
 /**
  * Get the recorded Gemini request body.

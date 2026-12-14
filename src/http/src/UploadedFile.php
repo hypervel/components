@@ -12,6 +12,10 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function is_array;
+use function is_null;
+use function is_string;
+
 class UploadedFile extends SymfonyUploadedFile
 {
     use FileHelpers;
@@ -27,6 +31,8 @@ class UploadedFile extends SymfonyUploadedFile
 
     /**
      * Store the uploaded file on a filesystem disk.
+     *
+     * @param array<string, mixed>|string $options
      */
     public function store(string $path = '', array|string $options = []): string|false
     {
@@ -35,6 +41,8 @@ class UploadedFile extends SymfonyUploadedFile
 
     /**
      * Store the uploaded file on a filesystem disk with public visibility.
+     *
+     * @param array<string, mixed>|string $options
      */
     public function storePublicly(string $path = '', array|string $options = []): string|false
     {
@@ -47,6 +55,9 @@ class UploadedFile extends SymfonyUploadedFile
 
     /**
      * Store the uploaded file on a filesystem disk with public visibility.
+     *
+     * @param null|array<string, mixed>|string $name
+     * @param array<string, mixed>|string $options
      */
     public function storePubliclyAs(string $path, array|string|null $name = null, array|string $options = []): string|false
     {
@@ -63,6 +74,9 @@ class UploadedFile extends SymfonyUploadedFile
 
     /**
      * Store the uploaded file on a filesystem disk.
+     *
+     * @param null|array<string, mixed>|string $name
+     * @param array<string, mixed>|string $options
      */
     public function storeAs(string $path, array|string|null $name = null, array|string $options = []): string|false
     {
@@ -120,6 +134,9 @@ class UploadedFile extends SymfonyUploadedFile
 
     /**
      * Parse and format the given options.
+     *
+     * @param array<string, mixed>|string $options
+     * @return array<string, mixed>
      */
     protected function parseOptions(array|string $options): array
     {

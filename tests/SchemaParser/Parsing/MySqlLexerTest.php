@@ -12,6 +12,10 @@ use Hypervel\Tests\SchemaParser\Fixtures\LexesStatements;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function strpos;
+use function substr;
+
 class MySqlLexerTest extends TestCase
 {
     use LexesStatements;

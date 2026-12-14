@@ -34,7 +34,32 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function array_column;
+use function array_filter;
+use function array_replace;
+use function array_sum;
+use function array_unique;
+use function ceil;
+use function count;
+use function explode;
+use function file_put_contents;
+use function gc_collect_cycles;
+use function getenv;
+use function getrusage;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function intdiv;
+use function json_decode;
+use function json_encode;
+use function max;
+use function memory_get_peak_usage;
+use function memory_reset_peak_usage;
+use function min;
+use function sort;
+use function str_repeat;
+use function strlen;
+use function time;
+use function usleep;
 
 class BroadcastBenchmark extends TestCase
 {

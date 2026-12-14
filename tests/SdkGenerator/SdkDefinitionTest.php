@@ -24,6 +24,12 @@ use Hypervel\SdkGenerator\SdkDefinition;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function json_encode;
+
 class SdkDefinitionTest extends TestCase
 {
     /**

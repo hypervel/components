@@ -8,6 +8,8 @@ use Hypervel\Config\Repository;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisSentinelFactory;
+use Hypervel\Redis\Subscriber\CommandBuilder;
+use Hypervel\Tests\Redis\Fixtures\RespServer;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -15,6 +17,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RedisSentinel;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+
+use function array_replace;
+use function array_shift;
+use function fwrite;
+use function strlen;
 
 class RedisSentinelFactoryTest extends TestCase
 {
@@ -254,6 +261,34 @@ class RedisSentinelFactoryTest extends TestCase
         );
 
         $factory->resolveMaster($this->sentinelConfig());
+    }
+
+    public function testResolveMasterRedactsSentinelAuthErrors(): void
+    {
+        $command = CommandBuilder::build(['AUTH', 'sentinel-secret']);
+        $server = new RespServer;
+        $endpoint = $server->endpoint();
+        $server->start(function ($client) use ($command): void {
+            RespServer::readExact($client, strlen($command));
+            fwrite($client, "-ERR unknown command 'AUTH', with args beginning with: 'sentinel-secret'\r\n");
+        });
+
+        try {
+            (new RedisSentinelFactory)->resolveMaster($this->sentinelConfig([
+                'nodes' => [$endpoint],
+                'password' => 'sentinel-secret',
+                'timeout' => 1.0,
+                'read_timeout' => 1.0,
+            ]));
+            $this->fail('Expected Sentinel resolution to fail.');
+        } catch (InvalidRedisConnectionException $exception) {
+            $this->assertSame(
+                "Unable to resolve Redis master [primary] from Sentinel nodes: [{$endpoint}]: authentication failed.",
+                $exception->getMessage(),
+            );
+        } finally {
+            $server->wait();
+        }
     }
 
     /**

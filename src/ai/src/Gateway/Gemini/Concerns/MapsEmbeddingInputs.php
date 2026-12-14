@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\Gemini\Concerns;
 
+use function array_filter;
+use function is_string;
+use function str_starts_with;
+use function substr;
+
 trait MapsEmbeddingInputs
 {
     /**

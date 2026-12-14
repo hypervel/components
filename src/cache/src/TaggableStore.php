@@ -7,6 +7,9 @@ namespace Hypervel\Cache;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Contracts\Cache\Store;
 
+use function func_get_args;
+use function is_array;
+
 abstract class TaggableStore implements Store
 {
     /**

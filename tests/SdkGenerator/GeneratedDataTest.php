@@ -33,6 +33,16 @@ use ReflectionClass;
 use SensitiveParameter;
 use stdClass;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function dirname;
+use function get_object_vars;
+use function hash;
+use function property_exists;
+use function sort;
+
 class GeneratedDataTest extends TestCase
 {
     /**

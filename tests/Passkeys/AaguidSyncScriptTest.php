@@ -7,8 +7,14 @@ namespace Hypervel\Tests\Passkeys;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
+use Hypervel\Yaml\Yaml;
 use RuntimeException;
-use Symfony\Component\Yaml\Yaml;
+
+use function array_column;
+use function dirname;
+use function file_put_contents;
+use function glob;
+use function publishAaguids;
 
 require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
 
@@ -39,11 +45,11 @@ class AaguidSyncScriptTest extends TestCase
     {
         $destination = $this->tempDirectory . '/aaguids.php';
 
-        \publishAaguids($destination, 'first catalogue');
+        publishAaguids($destination, 'first catalogue');
         $this->assertSame('first catalogue', file_get_contents($destination));
         $this->assertSame(0644, fileperms($destination) & 0777);
 
-        \publishAaguids($destination, 'replacement catalogue');
+        publishAaguids($destination, 'replacement catalogue');
         $this->assertSame('replacement catalogue', file_get_contents($destination));
         $this->assertSame(0644, fileperms($destination) & 0777);
         $this->assertSame([], glob($this->tempDirectory . '/.aaguids-*'));
@@ -56,7 +62,7 @@ class AaguidSyncScriptTest extends TestCase
         file_put_contents($destination . '/existing', 'existing catalogue');
 
         try {
-            \publishAaguids($destination, 'replacement catalogue');
+            publishAaguids($destination, 'replacement catalogue');
             $this->fail('Expected AAGUID publication to fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Unable to publish the AAGUID catalogue.', $exception->getMessage());
@@ -68,8 +74,8 @@ class AaguidSyncScriptTest extends TestCase
 
     public function testTheSynchronizationWorkflowTargetsTheDefaultBranch(): void
     {
-        $workflow = Yaml::parseFile(
-            dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml',
+        $workflow = Yaml::parse(
+            (string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml'),
         );
         $steps = array_column($workflow['jobs']['synchronize']['steps'], null, 'name');
         $defaultBranch = '${{ github.event.repository.default_branch }}';
@@ -79,7 +85,7 @@ class AaguidSyncScriptTest extends TestCase
         $this->assertArrayHasKey('workflow_dispatch', $workflow['on']);
         $this->assertSame(['contents' => 'write', 'pull-requests' => 'write'], $workflow['permissions']);
         $this->assertSame(
-            'ghcr.io/hypervel/components-ci:php8.4-swoole6.3.0-rc2',
+            'ghcr.io/hypervel/components-ci:php8.4-swoole6.3.1',
             $workflow['jobs']['synchronize']['container']['image'],
         );
         $this->assertSame($defaultBranch, $steps['Checkout default branch']['with']['ref']);

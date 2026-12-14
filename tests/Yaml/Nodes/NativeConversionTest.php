@@ -20,6 +20,12 @@ use RuntimeException;
 use stdClass;
 use WeakReference;
 
+use function array_map;
+use function is_int;
+use function property_exists;
+use function str_replace;
+use function substr;
+
 class NativeConversionTest extends TestCase
 {
     #[DataProvider('documents')]

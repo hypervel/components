@@ -44,6 +44,18 @@ use Hypervel\SdkGenerator\OpenApi\SourceStructure;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Support\Str;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_intersect_key;
+use function array_map;
+use function array_push;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function ksort;
+use function sort;
+
 class ModelCompiler
 {
     /**

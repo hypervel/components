@@ -11,6 +11,8 @@ use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 
+use function sha1;
+
 class EloquentTransactionWithAfterCommitTestsJob implements ShouldQueue
 {
     use Dispatchable;

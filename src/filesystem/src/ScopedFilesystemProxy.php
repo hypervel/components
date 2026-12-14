@@ -25,6 +25,17 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
+use function array_map;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+
 /**
  * Isolate every filesystem path behind a dynamically resolved prefix on a
  * fixed disk or one resolved for each operation.
@@ -58,6 +69,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Assert that the given file or directory exists.
+     *
+     * @param array<int, string>|string $path
      */
     public function assertExists(array|string $path, ?string $content = null): static
     {
@@ -83,6 +96,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Assert that the given file or directory does not exist.
+     *
+     * @param array<int, string>|string $path
      */
     public function assertMissing(array|string $path): static
     {
@@ -169,6 +184,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Write a scoped file using the Flysystem operator.
+     *
+     * @param array<string, mixed> $config
      */
     public function write(string $location, string $contents, array $config = []): void
     {
@@ -178,6 +195,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Create a scoped directory using the Flysystem operator.
+     *
+     * @param array<string, mixed> $config
      */
     public function createDirectory(string $location, array $config = []): void
     {
@@ -362,7 +381,7 @@ class ScopedFilesystemProxy implements Filesystem
      */
     public function putFileAs(
         string|File|UploadedFile $path,
-        array|string|File|UploadedFile|null $file,
+        string|File|UploadedFile|null $file,
         array|string|null $name = null,
         mixed $options = [],
     ): false|string {
@@ -490,6 +509,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Transfer a file using one resolved source disk and prefix.
+     *
+     * @param array<string, mixed>|string $options
      */
     protected function transferToDisk(Filesystem|string|UnitEnum $disk, string $from, ?string $to, bool $move, array|string $options = []): bool
     {
@@ -577,6 +598,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Get a temporary URL for a scoped file.
+     *
+     * @param array<string, mixed> $options
      */
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
     {
@@ -587,12 +610,15 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Get a temporary upload URL for a scoped file.
+     *
+     * @param array<string, mixed> $options
+     * @return array{url: string, headers: array<string, mixed>}
      */
     public function temporaryUploadUrl(
         string $path,
         DateTimeInterface $expiration,
         array $options = [],
-    ): array|string {
+    ): array {
         $prefix = $this->prefix();
 
         return $this->call(__FUNCTION__, [$this->applyPrefix($prefix, $path), $expiration, $options]);
@@ -616,6 +642,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Get the inner disk configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getConfig(): array
     {
@@ -748,6 +776,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Reject calls that have not been explicitly mapped through the prefix boundary.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): never
     {
@@ -817,6 +847,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Forward one audited method to the inner disk.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function call(string $method, array $arguments): mixed
     {

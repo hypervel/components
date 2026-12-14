@@ -24,6 +24,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_find;
+use function dirname;
+use function json_decode;
+
 class ActivityLogServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

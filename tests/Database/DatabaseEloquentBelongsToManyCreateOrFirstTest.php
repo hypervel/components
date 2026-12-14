@@ -21,6 +21,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function get_class;
+
 class DatabaseEloquentBelongsToManyCreateOrFirstTest extends TestCase
 {
     use VerifiesDoubles;

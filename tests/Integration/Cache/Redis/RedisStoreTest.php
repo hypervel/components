@@ -31,6 +31,13 @@ use Redis;
 use RuntimeException;
 use UnitEnum;
 
+use function defined;
+use function implode;
+use function is_array;
+use function microtime;
+use function sleep;
+use function time;
+
 class RedisStoreTest extends TestCase
 {
     use InteractsWithRedis;

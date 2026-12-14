@@ -8,7 +8,6 @@ use Closure;
 use DateInterval;
 use Hypervel\Ai\Contracts\Gateway\ListsStoreFiles;
 use Hypervel\Ai\Contracts\Gateway\StoreGateway;
-use Hypervel\Ai\Contracts\Providers\FileProvider;
 use Hypervel\Ai\Contracts\Providers\StoreProvider;
 use Hypervel\Ai\Enums\StoreDocumentStatus;
 use Hypervel\Ai\Responses\Data\StoreDocument;
@@ -19,6 +18,12 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use RuntimeException;
+
+use function array_values;
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_string;
 
 class FakeStoreGateway implements StoreGateway, ListsStoreFiles
 {
@@ -83,7 +88,6 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
                 throw new RuntimeException('Attempted store retrieval without a fake response.');
             }
 
-            /** @var FileProvider&StoreProvider $provider */
             return new Store(
                 provider: $provider,
                 id: $storeId,
@@ -94,7 +98,6 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
         }
 
         if (is_string($response)) {
-            /** @var FileProvider&StoreProvider $provider */
             return new Store(
                 provider: $provider,
                 id: $storeId,
@@ -121,7 +124,6 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
         $this->documents[$storeId] = [];
         $this->withDocuments($storeId, $fileIds?->values()->all() ?? []);
 
-        /** @var FileProvider&StoreProvider $provider */
         return new Store(
             provider: $provider,
             id: $storeId,

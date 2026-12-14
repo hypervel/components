@@ -46,6 +46,7 @@ use Swoole\Http\Request;
 use Swoole\WebSocket\Frame;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class WebSocketInstrumentationTest extends TestCase
 {

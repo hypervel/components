@@ -22,13 +22,19 @@ use Hypervel\Mail\Mailables\Address;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Traits\Macroable;
-use InvalidArgumentException;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_unique;
+use function is_null;
+use function is_string;
+use function preg_match_all;
+use function str_replace;
 use function value;
 
 class Mailer implements MailerContract, MailQueueContract
@@ -37,21 +43,29 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * The global from address and name.
+     *
+     * @var array{address: string, name: null|string}|array{}
      */
     protected array $from = [];
 
     /**
      * The global reply-to address and name.
+     *
+     * @var array{address: string, name: null|string}|array{}
      */
     protected array $replyTo = [];
 
     /**
      * The global return path address.
+     *
+     * @var array{address: string}|array{}
      */
     protected array $returnPath = [];
 
     /**
      * The global to address and name.
+     *
+     * @var array{address: string, name: null|string}|array{}
      */
     protected array $to = [];
 
@@ -206,6 +220,8 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Replace the embedded image attachments with raw, inline image data for browser rendering.
+     *
+     * @param array<int, DataPart> $attachments
      */
     protected function replaceEmbeddedAttachments(string $renderedView, array $attachments): string
     {
@@ -307,7 +323,8 @@ class Mailer implements MailerContract, MailQueueContract
     /**
      * Parse the given view name or array.
      *
-     * @throws InvalidArgumentException
+     * @param array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|Closure|string $view
+     * @return array{null|Closure|Htmlable|string, null|Closure|Htmlable|string, null|string}
      */
     protected function parseView(array|Closure|string $view): array
     {
@@ -334,6 +351,8 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Add the content to a given message.
+     *
+     * @param array<string, mixed> $data
      */
     protected function addContent(Message $message, Closure|Htmlable|string|null $view, Closure|Htmlable|string|null $plain, ?string $raw, array $data = []): void
     {
@@ -352,6 +371,8 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Render the given view.
+     *
+     * @param array<string, mixed> $data
      */
     protected function renderView(Closure|Htmlable|string $view, array $data): string
     {
@@ -377,15 +398,9 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Queue a new mail message for sending.
-     *
-     * @throws InvalidArgumentException
      */
-    public function queue(array|MailableContract|string $view, UnitEnum|string|null $queue = null): mixed
+    public function queue(MailableContract $view, UnitEnum|string|null $queue = null): mixed
     {
-        if (! $view instanceof MailableContract) {
-            throw new InvalidArgumentException('Only mailables may be queued.');
-        }
-
         if ($queue !== null) {
             // Queueable owns identifier normalization, so it is intentionally absent from the Mailable contract.
             $view->onQueue($queue); // @phpstan-ignore method.notFound (Queueable method outside the Mailable contract)
@@ -414,15 +429,9 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Queue a new mail message for sending after (n) seconds.
-     *
-     * @throws InvalidArgumentException
      */
-    public function later(DateInterval|DateTimeInterface|int $delay, array|MailableContract|string $view, UnitEnum|string|null $queue = null): mixed
+    public function later(DateInterval|DateTimeInterface|int $delay, MailableContract $view, UnitEnum|string|null $queue = null): mixed
     {
-        if (! $view instanceof MailableContract) {
-            throw new InvalidArgumentException('Only mailables may be queued.');
-        }
-
         if ($queue !== null) {
             // Queueable owns identifier normalization, so it is intentionally absent from the Mailable contract.
             $view->onQueue($queue); // @phpstan-ignore method.notFound (Queueable method outside the Mailable contract)
@@ -482,6 +491,8 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Determines if the email can be sent.
+     *
+     * @param array<string, mixed> $data
      */
     protected function shouldSendMessage(Email $message, array $data = []): bool
     {
@@ -500,6 +511,8 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Dispatch the message sent event.
+     *
+     * @param array<string, mixed> $data
      */
     protected function dispatchSentEvent(SentMessage $message, array $data = []): void
     {

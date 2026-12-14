@@ -31,6 +31,13 @@ use Hypervel\SdkGenerator\OpenApi\MediaType;
 use InvalidArgumentException;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function array_key_first;
+use function array_keys;
+use function array_values;
+use function is_string;
+use function ksort;
+use function serialize;
+
 class SdkDefinition
 {
     /** @var list<OpenApiSource> */

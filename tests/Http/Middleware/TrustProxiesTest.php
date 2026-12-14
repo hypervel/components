@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_replace;
+use function end;
+
 class TrustProxiesTest extends TestCase
 {
     /**
@@ -490,6 +493,51 @@ class TrustProxiesTest extends TestCase
             );
             $this->assertSame(8888, $request->getPort(), 'Assert trusted proxy did not use forwarded header for port');
             $this->assertSame('/prefix', $request->getBaseUrl(), 'Assert trusted proxy used forwarded header for prefix');
+        });
+    }
+
+    #[TestWith(['/prefix', '/prefix'])]
+    #[TestWith(['/prefix/', '/prefix'])]
+    #[TestWith(['/api/v1.0', '/api/v1.0'])]
+    #[TestWith(['/caf%C3%A9', '/caf%C3%A9'])]
+    #[TestWith(['/', ''])]
+    #[TestWith(['/first, /second', '/first'])]
+    #[TestWith(['prefix', '/prefix'])]
+    #[TestWith(['@evil.example', '/@evil.example'])]
+    #[TestWith(['.evil.example', '/.evil.example'])]
+    #[TestWith(['first, second', '/first'])]
+    public function testValidXForwardedPrefixIsUsed(string $prefix, string $expected): void
+    {
+        $trustedProxy = $this->createTrustedProxy($this->headerAll, '*');
+
+        $request = $this->createProxiedRequest(['HTTP_X_FORWARDED_PREFIX' => $prefix]);
+
+        $this->assertThroughMiddleware($trustedProxy, $request, function (Request $request) use ($expected): void {
+            $this->assertSame($expected, $request->getBaseUrl());
+            $this->assertSame('https://serversforhackers.com' . $expected, $request->root());
+        });
+    }
+
+    #[TestWith(['//evil.example'])]
+    #[TestWith(['/prefix//evil'])]
+    #[TestWith(['/\evil.example'])]
+    #[TestWith(['/prefix?evil'])]
+    #[TestWith(['/prefix#evil'])]
+    #[TestWith(['/pre fix'])]
+    #[TestWith(["/prefix\nevil"])]
+    #[TestWith(['\Q![x](http://evil.example'])]
+    #[TestWith(['/![x](http://evil.example'])]
+    #[TestWith(['/prefix, /![x](http://evil.example'])]
+    public function testInvalidXForwardedPrefixIsIgnored(string $prefix): void
+    {
+        $trustedProxy = $this->createTrustedProxy($this->headerAll, '*');
+
+        $request = $this->createProxiedRequest(['HTTP_X_FORWARDED_PREFIX' => $prefix]);
+
+        $this->assertThroughMiddleware($trustedProxy, $request, function (Request $request): void {
+            $this->assertSame('', $request->getBaseUrl());
+            $this->assertSame('https://serversforhackers.com', $request->root());
+            $this->assertFalse($request->headers->has('X-Forwarded-Prefix'));
         });
     }
 

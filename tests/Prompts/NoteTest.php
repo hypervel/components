@@ -10,8 +10,13 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function explode;
 use function Hypervel\Prompts\intro;
 use function Hypervel\Prompts\note;
+use function mb_strwidth;
 
 class NoteTest extends TestCase
 {

@@ -13,6 +13,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use stdClass;
 
+use function serialize;
+use function time;
+
 class CookieSessionHandlerTest extends TestCase
 {
     use VerifiesDoubles;

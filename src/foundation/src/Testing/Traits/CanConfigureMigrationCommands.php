@@ -10,6 +10,9 @@ use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_merge;
+use function property_exists;
+
 trait CanConfigureMigrationCommands
 {
     /**

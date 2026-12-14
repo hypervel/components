@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 
+use function file_exists;
+
 class ConnectorTest extends SqliteTestCase
 {
     /**

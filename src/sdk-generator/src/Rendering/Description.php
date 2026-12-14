@@ -6,6 +6,13 @@ namespace Hypervel\SdkGenerator\Rendering;
 
 use Hypervel\Support\Str;
 
+use function html_entity_decode;
+use function preg_replace;
+use function preg_replace_callback;
+use function str_replace;
+use function strtolower;
+use function trim;
+
 class Description
 {
     public const int MAX_LENGTH = 2000;

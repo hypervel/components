@@ -18,6 +18,21 @@ use JsonException;
 use LogicException;
 use UnexpectedValueException;
 
+use function array_intersect;
+use function array_keys;
+use function array_unique;
+use function explode;
+use function filter_var;
+use function implode;
+use function in_array;
+use function json_encode;
+use function parse_url;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+
 class ClientMetadataValidator
 {
     /**

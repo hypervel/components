@@ -13,6 +13,9 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
 
+use function is_string;
+use function json_decode;
+
 class RecoveryCodeController extends Controller
 {
     /**

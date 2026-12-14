@@ -29,7 +29,7 @@ use Hypervel\Support\Testing\Fakes\NotificationFake;
  * @method static string|null resolveConnectionFromQueueRoute(object $queueable, null|string|\UnitEnum $queue = null)
  * @method static string|null resolveQueueFromQueueRoute(object $queueable)
  * @method static void send(mixed $notifiables, mixed $notification)
- * @method static void sendNow(mixed $notifiables, mixed $notification, array|null $channels = null)
+ * @method static void sendNow(mixed $notifiables, mixed $notification, null|array<array-key, string> $channels = null)
  * @method static \Hypervel\Notifications\ChannelManager setContainer(\Hypervel\Contracts\Container\Container $container)
  * @method static ($callback is null ? ($default is null ? \Hypervel\Notifications\ChannelManager|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Notifications\ChannelManager, bool>|TUnlessReturnType : \Hypervel\Notifications\ChannelManager|TUnlessReturnType) : \Hypervel\Notifications\ChannelManager|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|\Closure(\Hypervel\Notifications\ChannelManager): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Notifications\ChannelManager, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Notifications\ChannelManager, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
  * @method static ($callback is null ? ($default is null ? \Hypervel\Notifications\ChannelManager|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Notifications\ChannelManager, bool>|TWhenReturnType : \Hypervel\Notifications\ChannelManager|TWhenReturnType) : \Hypervel\Notifications\ChannelManager|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|\Closure(\Hypervel\Notifications\ChannelManager): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Notifications\ChannelManager, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Notifications\ChannelManager, TWhenParameter): (null|TWhenReturnType|void) $default = null)
@@ -45,8 +45,8 @@ use Hypervel\Support\Testing\Fakes\NotificationFake;
  * @method static void assertSentToOnce(mixed $notifiable, string $notification)
  * @method static void assertSentToTimes(mixed $notifiable, string $notification, int $times = 1)
  * @method static bool hasSent(mixed $notifiable, string $notification)
- * @method static \Hypervel\Support\Collection sent(mixed $notifiable, string $notification, null|array<string, mixed>|callable $callback = null)
- * @method static array sentNotifications()
+ * @method static \Hypervel\Support\Collection<int, mixed> sent(mixed $notifiable, string $notification, null|array<string, mixed>|callable $callback = null)
+ * @method static array<string, array<array-key, array<string, array<int, array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>> sentNotifications()
  * @method static \Hypervel\Support\Testing\Fakes\NotificationFake serializeAndRestore(bool $serializeAndRestore = true)
  *
  * @see \Hypervel\Notifications\ChannelManager
@@ -69,6 +69,8 @@ class Notification extends Facade
 
     /**
      * Begin sending a notification to an anonymous notifiable on the given channels.
+     *
+     * @param array<string, mixed> $channels
      */
     public static function routes(array $channels): AnonymousNotifiable
     {

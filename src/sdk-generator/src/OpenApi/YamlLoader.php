@@ -22,6 +22,10 @@ use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Schema\Tags\MergeTag;
 use Hypervel\Yaml\Yaml;
 
+use function is_finite;
+use function is_float;
+use function is_string;
+
 class YamlLoader
 {
     private readonly ParseOptions $options;

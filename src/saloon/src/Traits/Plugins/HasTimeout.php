@@ -7,6 +7,9 @@ namespace Hypervel\Saloon\Traits\Plugins;
 use GuzzleHttp\RequestOptions;
 use Hypervel\Saloon\Http\PendingRequest;
 
+use function array_key_exists;
+use function property_exists;
+
 trait HasTimeout
 {
     /**

@@ -6,6 +6,9 @@ namespace Hypervel\SdkGenerator\Generation;
 
 use Hypervel\SdkGenerator\Exceptions\GenerationException;
 
+use function array_values;
+use function strtolower;
+
 class ArtifactRegistry
 {
     /** @var array<string, GeneratedType> */

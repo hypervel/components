@@ -220,7 +220,7 @@ vp test
 vp run build
 ```
 
-Vite+ selects the Node.js and pnpm versions declared in the root `package.json`. You can also use Node.js 24 (24.15 or later) and the exact declared pnpm version directly: run `pnpm install --frozen-lockfile`, then `pnpm check`, `pnpm test`, and `pnpm build`. Plain pnpm does not switch its own version in this repository.
+Vite+ selects the Node.js and pnpm versions declared in the root `package.json`. You can also use Node.js 26 or later and the exact declared pnpm version directly: run `pnpm install --frozen-lockfile`, then `pnpm check`, `pnpm test`, and `pnpm build`. Plain pnpm does not switch its own version in this repository.
 
 The root build compiles every framework frontend and the AI demo, and minifies the MCP browser SDK. To build one package, use `pnpm build:horizon`, `pnpm build:telescope`, `pnpm build:exception-renderer`, `pnpm build:workbench`, or `pnpm build:ai-workbench`. To rebuild a dashboard as you edit, run `pnpm --dir src/horizon watch` or `pnpm --dir src/telescope watch`. The same commands are available through `vp run`.
 

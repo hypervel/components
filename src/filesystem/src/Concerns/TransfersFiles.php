@@ -13,6 +13,15 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\WhitespacePathNormalizer;
 use UnitEnum;
 
+use function is_resource;
+use function is_string;
+use function rewind;
+use function stream_copy_to_stream;
+use function stream_get_meta_data;
+
+/**
+ * @phpstan-require-implements FilesystemContract
+ */
 trait TransfersFiles
 {
     /**
@@ -37,6 +46,8 @@ trait TransfersFiles
 
     /**
      * Transfer a file without holding a source lease during the destination write.
+     *
+     * @param array<string, mixed>|string $options
      */
     protected function transferFile(FilesystemContract $source, string $from, FilesystemContract $destination, string $to, array|string $options = []): bool
     {

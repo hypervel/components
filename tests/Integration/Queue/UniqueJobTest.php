@@ -14,7 +14,6 @@ use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Hypervel\Contracts\Queue\ShouldQueue;
@@ -26,6 +25,7 @@ use Hypervel\Queue\Connectors\ConnectorInterface;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\NullQueue;
+use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\SerializesModels;
 use Hypervel\Support\Facades\Bus;
@@ -41,6 +41,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
+
+use function hash;
+use function is_string;
+use function serialize;
+use function unserialize;
 
 #[WithMigration]
 #[WithMigration('cache')]
@@ -517,7 +522,7 @@ class UniqueJobTest extends QueueTestCase
             /**
              * Establish a queue connection.
              */
-            public function connect(array $config): QueueContract
+            public function connect(array $config): BaseQueue
             {
                 return new class extends NullQueue {
                     /**
@@ -552,7 +557,7 @@ class UniqueJobTest extends QueueTestCase
             /**
              * Establish a queue connection.
              */
-            public function connect(array $config): QueueContract
+            public function connect(array $config): BaseQueue
             {
                 return new class extends NullQueue {
                     /**
@@ -588,7 +593,7 @@ class UniqueJobTest extends QueueTestCase
      */
     protected function getLockKey(object|string $job): string
     {
-        return 'laravel_unique_job:' . (is_string($job) ? $job : get_class($job)) . ':';
+        return 'laravel_unique_job:' . (is_string($job) ? $job : $job::class) . ':';
     }
 
     public function testLockUsesDisplayNameWhenAvailable(): void

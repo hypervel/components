@@ -6,6 +6,22 @@ namespace Hypervel\Ai\Gateway\Concerns;
 
 use Hypervel\Support\Str;
 
+use function array_map;
+use function array_pop;
+use function array_unique;
+use function end;
+use function is_array;
+use function json_decode;
+use function ltrim;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace_callback;
+use function rtrim;
+use function strlen;
+use function strncasecmp;
+use function substr;
+use function trim;
+
 trait DecodesStructuredOutput
 {
     /**

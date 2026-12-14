@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Cookie;
 
-use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Cookie\QueueingFactory as JarContract;
@@ -17,6 +16,9 @@ use Symfony\Component\HttpFoundation\Cookie;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_null;
+use function is_string;
 
 class CookieJar implements JarContract
 {
@@ -64,7 +66,7 @@ class CookieJar implements JarContract
         $request = RequestContext::getOrNull();
 
         if ($request === null) {
-            return null;
+            return $default;
         }
 
         return $request->cookie(
@@ -76,8 +78,9 @@ class CookieJar implements JarContract
     /**
      * Get a string cookie authenticated by this request's encryption middleware.
      */
-    public function getDecrypted(string $name): ?string
+    public function getDecrypted(UnitEnum|string $name): ?string
     {
+        $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
         $request = RequestContext::getOrNull();
         $value = isset($request?->attributes->get(EncryptCookies::class)[$name]) ? $request->cookie($name) : null;
 
@@ -128,11 +131,6 @@ class CookieJar implements JarContract
 
     /**
      * Get a queued cookie instance.
-     *
-     * @template TQueuedDefault
-     *
-     * @param (Closure(): TQueuedDefault)|TQueuedDefault $default
-     * @return ($default is null ? null|Cookie : Cookie|TQueuedDefault)
      */
     public function queued(UnitEnum|string $key, mixed $default = null, ?string $path = null): mixed
     {
@@ -207,6 +205,8 @@ class CookieJar implements JarContract
 
     /**
      * Get the path and domain, or the default values.
+     *
+     * @return array{string, ?string, ?bool, ?string}
      */
     protected function getPathAndDomain(?string $path, ?string $domain, ?bool $secure = null, ?string $sameSite = null): array
     {
@@ -232,8 +232,6 @@ class CookieJar implements JarContract
 
     /**
      * Get the cookies which have been queued for the next request.
-     *
-     * @return array<int, Cookie>
      */
     public function getQueuedCookies(): array
     {

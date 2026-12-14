@@ -12,6 +12,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Saloon\Fixtures\Requests\SoloErrorRequest;
 use Hypervel\Tests\Integration\Saloon\Fixtures\Requests\SoloUserRequest;
 
+use function sprintf;
+
 // The fake case for standalone requests is in tests/Saloon/Feature/SoloRequestTest.php.
 class SoloRequestTest extends TestCase
 {

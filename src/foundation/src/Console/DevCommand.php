@@ -16,6 +16,10 @@ use Hypervel\Support\NodePackageManagers\Yarn;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_any;
+use function basename;
+use function implode;
+
 /**
  * @phpstan-import-type DevCommandArray from DevCommands
  */
@@ -136,16 +140,16 @@ class DevCommand extends Command
             ->map(fn (string $flag): string => "--{$flag}");
 
         if (($bufferSize = $this->option('buffer-size') ?? DevCommands::getBufferSize()) !== null) {
-            $flags->push('--buffer-size=' . escapeshellarg((string) $bufferSize));
+            $flags->push('--buffer-size=' . \escapeshellarg((string) $bufferSize));
         }
 
         if (($streamBufferSize = $this->option('stream-buffer-size') ?? DevCommands::getStreamBufferSize()) !== null) {
-            $flags->push('--stream-buffer-size=' . escapeshellarg((string) $streamBufferSize));
+            $flags->push('--stream-buffer-size=' . \escapeshellarg((string) $streamBufferSize));
         }
 
         $title = 'artisan dev · ' . (Config::string('app.name') === 'Hypervel' ? basename(base_path()) : Config::string('app.name'));
 
-        $command = '@laravel/multiplex --title ' . escapeshellarg($title);
+        $command = '@laravel/multiplex --title ' . \escapeshellarg($title);
 
         if (! $flags->isEmpty()) {
             $command .= ' ' . $flags->implode(' ');

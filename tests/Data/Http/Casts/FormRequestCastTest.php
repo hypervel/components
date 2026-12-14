@@ -18,6 +18,8 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_keys;
+
 class FormRequestCastTest extends TestCase
 {
     /**

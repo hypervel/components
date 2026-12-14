@@ -15,6 +15,8 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Collection;
 
+use function is_iterable;
+
 class ToolInvoker implements Errable
 {
     use InteractsWithResponses;

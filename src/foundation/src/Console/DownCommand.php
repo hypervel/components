@@ -17,6 +17,12 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function sprintf;
+use function trim;
+
 #[AsCommand(name: 'down')]
 class DownCommand extends Command
 {
@@ -108,6 +114,8 @@ class DownCommand extends Command
 
     /**
      * Get the payload to be placed in the "down" file.
+     *
+     * @return array{except: array<int, string>, redirect: ?string, retry: null|int|string, refresh: mixed, secret: ?string, status: int, template: ?string}
      */
     protected function getDownFilePayload(): array
     {
@@ -124,6 +132,8 @@ class DownCommand extends Command
 
     /**
      * Get the paths that should be excluded from maintenance mode.
+     *
+     * @return array<int, string>
      */
     protected function excludedPaths(): array
     {

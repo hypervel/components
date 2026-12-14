@@ -23,6 +23,17 @@ use JMac\Testing\DoubleInterface;
 use ReflectionClass;
 use TypeError;
 
+use function array_fill;
+use function array_map;
+use function count;
+use function dirname;
+use function ftell;
+use function implode;
+use function is_resource;
+use function range;
+use function sprintf;
+use function strlen;
+
 #[WithConfig('telescope.watchers', [
     QueryWatcher::class => [
         'enabled' => true,

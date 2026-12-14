@@ -13,6 +13,19 @@ use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Support\Number;
 
+use function array_diff_key;
+use function array_filter;
+use function array_intersect;
+use function array_map;
+use function array_values;
+use function count;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function str_contains;
+use function strpbrk;
+
 class DatabasePresenceVerifier implements PresenceVerifierInterface
 {
     /**
@@ -82,6 +95,7 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
     /**
      * Get the distinct existing candidate values for a batch.
      *
+     * @param array<array-key, mixed> $values
      * @return array<int, mixed>
      */
     public function getExistingValues(PresenceQuery $query, array $values): array
@@ -141,7 +155,7 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
      */
     protected function addComparison(Builder $query, string $column, string $operator, mixed $value): Builder
     {
-        if ($value === null || is_bool($value) || ! str_contains($column, '->') || ! $query->getGrammar() instanceof SQLiteGrammar) {
+        if ($value === null || \is_bool($value) || ! str_contains($column, '->') || ! $query->getGrammar() instanceof SQLiteGrammar) {
             return $query->where($column, $operator, $value);
         }
 
@@ -150,6 +164,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Add a membership comparison with prepared values, keeping native JSON booleans.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function addWhereIn(Builder $query, string $column, array $values, bool $not = false): Builder
     {
@@ -188,6 +204,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
      * Match SQLite JSON values by their text, as other databases extract them.
      *
      * Strings and integers compare with the extracted value so its index stays usable.
+     *
+     * @param array<array-key, float|int|string> $values
      */
     protected function whereJsonText(Builder $query, SQLiteGrammar $grammar, string $column, array $values): void
     {
@@ -262,6 +280,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Normalize the members of a membership condition like an equality operand.
+     *
+     * @return array<array-key, mixed>
      */
     protected function prepareConditionValues(DatabaseCondition $condition): array
     {

@@ -16,6 +16,10 @@ use Hypervel\Tests\Ssh\Fixtures\FilesystemFunctions;
 use Hypervel\Tests\Ssh\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
 
+use function file_put_contents;
+use function fwrite;
+use function stream_get_contents;
+
 #[WithConfig('ssh.governance.per_target_concurrency', 0)]
 #[WithConfig('ssh.governance.per_group_concurrency', 0)]
 class FakeSftpTest extends TestCase

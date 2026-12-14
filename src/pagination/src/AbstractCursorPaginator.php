@@ -8,6 +8,7 @@ use ArrayAccess;
 use ArrayIterator;
 use Closure;
 use Exception;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Database\Eloquent\Builder;
@@ -24,6 +25,14 @@ use Hypervel\Support\Traits\Tappable;
 use Hypervel\Support\Traits\TransformsToResourceCollection;
 use Stringable;
 use Traversable;
+
+use function array_replace;
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_object;
+use function method_exists;
+use function str_contains;
 
 /**
  * @template TKey of array-key
@@ -114,19 +123,50 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function url(?Cursor $cursor): string
     {
+        return $this->encodedUrl($cursor?->encode());
+    }
+
+    /**
+     * Build a URL from an already encoded cursor.
+     */
+    private function encodedUrl(?string $encoded): string
+    {
         // If we have any extra query string key / value pairs that need to be added
         // onto the URL, we will put them in query string form and then attach it
         // to the URL. This allows for extra information like sortings storage.
-        $parameters = is_null($cursor) ? [] : [$this->cursorName => $cursor->encode()];
+        $parameters = $encoded === null ? [] : [$this->cursorName => $encoded];
 
-        if (count($this->query) > 0) {
+        if ($this->query !== []) {
             $parameters = array_replace($this->query, $parameters);
         }
 
-        return $this->path()
-            . (str_contains($this->path(), '?') ? '&' : '?')
-            . Arr::query($parameters)
-            . $this->buildFragment();
+        $path = $this->path();
+
+        return $path . (str_contains($path, '?') ? '&' : '?') . Arr::query($parameters) . $this->buildFragment();
+    }
+
+    /**
+     * Add cursor metadata to a response without transforming its items again.
+     *
+     * @internal
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function cursorMetadata(array $data = []): array
+    {
+        $direct = static::class === CursorPaginator::class;
+        $data['path'] = $this->path();
+        $data['per_page'] = $this->perPage();
+
+        $next = $this->nextCursor()?->encode();
+        $data['next_cursor'] = $next;
+        $data['next_page_url'] = $direct ? ($next === null ? null : $this->encodedUrl($next)) : $this->nextPageUrl();
+
+        $previous = $this->previousCursor()?->encode();
+        $data['prev_cursor'] = $previous;
+        $data['prev_page_url'] = $direct ? ($previous === null ? null : $this->encodedUrl($previous)) : $this->previousPageUrl();
+
+        return $data;
     }
 
     /**
@@ -189,6 +229,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
     /**
      * Get a cursor instance for the given item.
+     *
+     * @param array<array-key, mixed>|object $item
      */
     public function getCursorForItem(array|object $item, bool $isNext = true): Cursor
     {
@@ -198,42 +240,46 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     /**
      * Get the cursor parameters for a given object.
      *
-     * @return array<string, mixed>
+     * @param array<array-key, mixed>|object $item
+     * @return array<array-key, mixed>
      *
      * @throws Exception
      */
     public function getParametersForItem(array|object $item): array
     {
-        /** @var Collection<string, int> $flipped */
-        $flipped = (new Collection($this->parameters))->filter()->flip();
+        if ($item instanceof JsonResource) {
+            $item = $item->resource;
+        }
 
-        return $flipped->map(function (int $_, string $parameterName) use ($item) {
-            if ($item instanceof JsonResource) {
-                $item = $item->resource;
+        $parameters = [];
+
+        foreach ($this->parameters as $parameterName) {
+            if ($parameterName === '' || isset($parameters[$parameterName])) {
+                continue;
             }
 
-            if ($item instanceof Model
-                && ! is_null($parameter = $this->getPivotParameterForItem($item, $parameterName))) {
-                return $parameter;
-            }
-            if ($item instanceof ArrayAccess || is_array($item)) {
-                $parameter = $this->ensureParameterIsPrimitive(
-                    $item[$parameterName] ?? $item[Str::afterLast($parameterName, '.')] ?? null
-                );
-            } elseif (is_object($item)) {
-                $parameter = $this->ensureParameterIsPrimitive(
-                    $item->{$parameterName} ?? $item->{Str::afterLast($parameterName, '.')} ?? null
-                );
-            } else {
-                throw new Exception('Only arrays and objects are supported when cursor paginating items.');
-            }
+            $parameter = $item instanceof Model ? $this->getPivotParameterForItem($item, $parameterName) : null;
 
             if ($parameter === null) {
-                throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
+                if ($item instanceof ArrayAccess || is_array($item)) {
+                    $value = $item[$parameterName] ?? $item[Str::afterLast($parameterName, '.')] ?? null;
+                } elseif (is_object($item)) {
+                    $value = $item->{$parameterName} ?? $item->{Str::afterLast($parameterName, '.')} ?? null;
+                } else {
+                    throw new Exception('Only arrays and objects are supported when cursor paginating items.');
+                }
+
+                $parameter = $this->ensureParameterIsPrimitive($value);
+
+                if ($parameter === null) {
+                    throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
+                }
             }
 
-            return $parameter;
-        })->toArray();
+            $parameters[$parameterName] = $parameter instanceof Arrayable ? $parameter->toArray() : $parameter;
+        }
+
+        return $parameters;
     }
 
     /**
@@ -293,6 +339,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     /**
      * Add a set of query string values to the paginator.
      *
+     * @param null|array<array-key, mixed>|int|string $key
+     * @param null|array<array-key, mixed>|bool|float|int|string $value
      * @return $this
      */
     public function appends(
@@ -346,7 +394,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected function addQuery(int|string $key, mixed $value): static
     {
-        if ($key !== $this->cursorName) {
+        if ((string) $key !== $this->cursorName) {
             $this->query[$key] = $value;
         }
 
@@ -358,7 +406,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected function buildFragment(): string
     {
-        return $this->fragment ? '#' . $this->fragment : '';
+        return $this->fragment !== null && $this->fragment !== '' ? '#' . $this->fragment : '';
     }
 
     /**
@@ -657,6 +705,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
     /**
      * Make dynamic calls into the collection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

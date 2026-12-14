@@ -6,6 +6,8 @@ namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\JobRepository;
 
+use function json_decode;
+
 class JobsController extends Controller
 {
     /**
@@ -19,6 +21,8 @@ class JobsController extends Controller
 
     /**
      * Get the details of a recent job by ID.
+     *
+     * @return array<string, mixed>
      */
     public function show(string $id): array
     {

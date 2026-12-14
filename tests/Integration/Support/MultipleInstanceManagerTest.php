@@ -12,6 +12,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function spl_object_id;
+
 class MultipleInstanceManagerTest extends TestCase
 {
     use VerifiesDoubles;

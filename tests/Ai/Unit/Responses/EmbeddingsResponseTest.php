@@ -9,6 +9,9 @@ use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+use function json_encode;
+
 class EmbeddingsResponseTest extends TestCase
 {
     public function testEmbeddingsResponseSerializesItsUsageUnderAUsageKey(): void

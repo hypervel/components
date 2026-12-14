@@ -11,6 +11,10 @@ use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\Test\FinishedSubscriber;
 use Throwable;
 
+use function class_exists;
+use function gc_collect_cycles;
+use function gc_enabled;
+
 /**
  * Coordinates exactly one global cleanup after every test method.
  *
@@ -98,6 +102,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         try {
             $this->flushFrameworkState();
         } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
+        try {
+            if (gc_enabled()) {
+                // Collect cycles after releasing framework state so prior stream teardown cannot yield in a later coroutine test.
+                gc_collect_cycles();
+            }
+        } catch (Throwable $throwable) { // @phpstan-ignore catch.neverThrown (gc_collect_cycles invokes destructors of collected objects)
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
@@ -193,6 +206,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Database\DatabaseManager::class);
         $this->callIfLoaded(\Hypervel\Database\Eloquent\Builder::class);
         $this->callIfLoaded(\Hypervel\Database\Eloquent\Casts\Json::class);
+        $this->callIfLoaded(\Hypervel\Database\Eloquent\Collection::class);
         $this->callIfLoaded(\Hypervel\Database\Eloquent\Factories\Factory::class);
         $this->callIfLoaded(\Hypervel\Database\Eloquent\Model::class);
         $this->callIfLoaded(\Hypervel\Database\Eloquent\Relations\Relation::class);
@@ -605,7 +619,12 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushSentryState(): void
     {
         $this->callIfExists(\Hypervel\Sentry\Features\HttpClientIntegration::class, 'flushState');
-        if (class_exists(\Sentry\SentrySdk::class, false)) {
+        // Only reset Sentry SDK globals when hypervel/sentry is installed and pins the compatible SDK API.
+        if (
+            class_exists(\Sentry\SentrySdk::class, false)
+            && class_exists(\Hypervel\Sentry\SentryServiceProvider::class)
+        ) {
+            \Sentry\SentrySdk::setCancellationDetector(null);
             \Sentry\SentrySdk::setRuntimeContextStorage(null);
             \Sentry\SentrySdk::init();
         }

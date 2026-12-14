@@ -19,7 +19,13 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_unique;
+use function array_values;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function method_exists;
+use function ucfirst;
 
 /**
  * @mixin Guard
@@ -42,11 +48,15 @@ class AuthManager implements FactoryContract
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
     /**
      * The array of created "drivers".
+     *
+     * @var array<array-key, Guard|StatefulGuard>
      */
     protected array $guards = [];
 
@@ -112,6 +122,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(string $name, array $config): mixed
     {
@@ -120,6 +132,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Create a session based authentication guard.
+     *
+     * @param array<string, mixed> $config
      */
     public function createSessionDriver(string $name, array $config): SessionGuard
     {
@@ -151,6 +165,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Create a token based authentication guard.
+     *
+     * @param array<string, mixed> $config
      */
     public function createTokenDriver(string $name, array $config): TokenGuard
     {
@@ -170,6 +186,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Get the guard configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -269,10 +287,8 @@ class AuthManager implements FactoryContract
      * Clear the cached user for the given identifier.
      *
      * Uses the specified guard's existing provider instance to avoid
-     * creating throwaway provider objects. If the guard doesn't expose
-     * getProvider() (custom guards that don't use GuardHelpers), or the
-     * provider is not an EloquentUserProvider, or caching is disabled,
-     * this is a no-op.
+     * creating throwaway provider objects. If the guard's provider is
+     * not an EloquentUserProvider, or caching is disabled, this is a no-op.
      */
     public function clearUserCache(mixed $identifier, UnitEnum|string|null $guard = null): void
     {
@@ -280,17 +296,7 @@ class AuthManager implements FactoryContract
             $guard = (string) enum_value($guard);
         }
 
-        $guardInstance = $this->guard($guard);
-
-        // getProvider() lives on the GuardHelpers trait, not the Guard
-        // contract. Custom guards (via extend()/viaRequest()) may not use
-        // the trait — without this check, __call forwarding would throw
-        // BadMethodCallException at runtime.
-        if (! method_exists($guardInstance, 'getProvider')) {
-            return;
-        }
-
-        $provider = $guardInstance->getProvider();
+        $provider = $this->guard($guard)->getProvider();
 
         if ($provider instanceof EloquentUserProvider) {
             $provider->clearUserCache($identifier);
@@ -409,6 +415,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Get all of the created guard instances.
+     *
+     * @return array<array-key, Guard|StatefulGuard>
      */
     public function getGuards(): array
     {
@@ -457,6 +465,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

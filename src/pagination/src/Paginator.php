@@ -10,11 +10,14 @@ use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\Support\Jsonable;
-use Hypervel\Contracts\View\View;
 use Hypervel\Support\Collection;
 use IteratorAggregate;
 use JsonException;
 use JsonSerializable;
+
+use function array_merge;
+use function json_encode;
+use function rtrim;
 
 /**
  * @template TKey of array-key
@@ -110,8 +113,6 @@ class Paginator extends AbstractPaginator implements Arrayable, ArrayAccess, Cou
      */
     public function render(?string $view = null, array $data = []): Htmlable
     {
-        // Laravel's View contract omits Htmlable, but factory-created views fulfill both contracts.
-        /** @var Htmlable&View */
         return static::viewFactory()->make($view ?: static::$defaultSimpleView, array_merge($data, [
             'paginator' => $this,
         ]));

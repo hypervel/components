@@ -21,6 +21,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function substr_count;
+use function usleep;
 
 class MigratorCoroutineIsolationTest extends TestCase
 {

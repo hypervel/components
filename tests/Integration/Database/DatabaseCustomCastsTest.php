@@ -16,6 +16,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Stringable;
 
+use function json_encode;
+
 class DatabaseCustomCastsTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

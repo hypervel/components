@@ -28,6 +28,11 @@ use PHPUnit\Framework\AssertionFailedError;
 use ReflectionMethod;
 use SensitiveParameter;
 
+use function base64_encode;
+use function call_user_func;
+use function json_decode;
+use function spl_object_id;
+
 class MakesHttpRequestsTest extends TestCase
 {
     public function testFromSetsHeaderAndSession(): void

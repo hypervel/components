@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use function in_array;
+use function json_encode;
+
 class SupervisorOptions
 {
     /**
@@ -150,6 +153,8 @@ class SupervisorOptions
 
     /**
      * Convert the options to a raw array.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -182,6 +187,8 @@ class SupervisorOptions
 
     /**
      * Create a new options instance from the given array.
+     *
+     * @param array<string, mixed> $array
      */
     public static function fromArray(array $array): static
     {

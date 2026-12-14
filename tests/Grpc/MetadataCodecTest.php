@@ -10,6 +10,9 @@ use Hypervel\Grpc\Protocol\MetadataCodec;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function str_repeat;
+use function strlen;
+
 class MetadataCodecTest extends TestCase
 {
     public function testEncodesBinaryValuesWithoutPaddingAndCombinesRepeatedValues(): void
@@ -143,6 +146,22 @@ class MetadataCodecTest extends TestCase
         $this->assertSame(8192, MetadataCodec::wireSize([
             'x' => str_repeat('a', 8192 - 33),
         ]));
+    }
+
+    public function testCountsNumericWireHeaderNamesByTheirWireByteLength(): void
+    {
+        $headers = [
+            0 => 'a',
+            123 => 'foo',
+            -1 => 'bc',
+            'x-tag' => 'value',
+        ];
+        $expected = (1 + 1 + 32)
+            + (3 + 3 + 32)
+            + (2 + 2 + 32)
+            + (5 + 5 + 32);
+
+        $this->assertSame($expected, MetadataCodec::wireSize($headers));
     }
 
     public function testReflectsSwooleLossOfOverwrittenRepetitionsAndScheme(): void

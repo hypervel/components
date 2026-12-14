@@ -9,6 +9,9 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Http\Kernel;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Http\Request;
@@ -30,6 +33,7 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use RuntimeException;
@@ -42,7 +46,14 @@ use Sentry\State\HubInterface;
 use Sentry\State\Scope;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+use function dirname;
+use function realpath;
+use function str_contains;
+use function symlink;
 
 class ServiceProviderTest extends TestCase
 {
@@ -453,6 +464,62 @@ class ServiceProviderTest extends TestCase
         $middleware->terminate($request, $response);
 
         $this->assertSentryTransactionCount(1);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCancellationDuringBeforeSendReachesCallingCoroutine(bool $wrappedCleanupFailure): void
+    {
+        $entered = new Channel(1);
+        $gate = new Channel(1);
+        $cleanupFailure = null;
+        $caught = null;
+
+        $this->getSentryClientFromContainer()->getOptions()->setBeforeSendCallback(
+            static function () use ($entered, $gate, $wrappedCleanupFailure, &$cleanupFailure): ?Event {
+                $entered->push(true);
+
+                try {
+                    if (! $gate->pop(1.0) && $gate->wasCanceled()) {
+                        throw new CanceledException('Callback canceled.');
+                    }
+                } catch (CanceledException $exception) {
+                    if ($wrappedCleanupFailure) {
+                        $cleanupFailure = new RuntimeException('Callback cleanup failed.', previous: $exception);
+
+                        throw $cleanupFailure;
+                    }
+
+                    throw $exception;
+                }
+
+                return null;
+            },
+        );
+
+        $coroutineId = Coroutine::create(static function () use (&$caught): void {
+            try {
+                SentrySdk::getCurrentHub()->captureMessage('cancel me');
+            } catch (Throwable $exception) {
+                $caught = $exception;
+            }
+        });
+
+        try {
+            $this->assertTrue($entered->pop(1.0));
+            $this->assertTrue(EngineCoroutine::cancelById($coroutineId));
+            Coroutine::join([$coroutineId]);
+        } finally {
+            $entered->close();
+            $gate->close();
+        }
+
+        if ($wrappedCleanupFailure) {
+            $this->assertSame($cleanupFailure, $caught);
+            $this->assertInstanceOf(CanceledException::class, $caught?->getPrevious());
+        } else {
+            $this->assertInstanceOf(CanceledException::class, $caught);
+        }
     }
 
     /**

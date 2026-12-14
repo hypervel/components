@@ -22,6 +22,11 @@ use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function is_float;
+use function is_nan;
+use function pack;
+use function str_repeat;
+
 class ScalarTagFormattingTest extends TestCase
 {
     #[DataProvider('scalarFormats')]

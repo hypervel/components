@@ -35,6 +35,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
 use function Hypervel\Coroutine\go;
+use function sort;
+use function usleep;
 
 class AlgoliaEngineTest extends TestCase
 {

@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Mail;
 
-use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
+use Symfony\Component\Mime\Email;
+
+use function base64_decode;
+use function base64_encode;
+use function serialize;
+use function unserialize;
 
 /**
  * @mixin SymfonySentMessage
@@ -33,6 +38,8 @@ class SentMessage
 
     /**
      * Dynamically pass missing methods to the Symfony instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {
@@ -44,7 +51,9 @@ class SentMessage
      */
     public function __serialize(): array
     {
-        $hasAttachments = (new Collection($this->sentMessage->getOriginalMessage()->getAttachments()))->isNotEmpty(); // @phpstan-ignore method.notFound (the mailer always sends a Symfony Email)
+        $originalMessage = $this->sentMessage->getOriginalMessage();
+        $hasAttachments = $originalMessage instanceof Email
+            && $originalMessage->getAttachments() !== [];
 
         return [
             'hasAttachments' => $hasAttachments,
@@ -54,6 +63,8 @@ class SentMessage
 
     /**
      * Marshal the object from its serialized data.
+     *
+     * @param array<string, mixed> $data
      */
     public function __unserialize(array $data): void
     {

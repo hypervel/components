@@ -26,8 +26,13 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function method_exists;
+use function touch;
+use function usleep;
 
 /**
  * Tests coroutine safety of database components.

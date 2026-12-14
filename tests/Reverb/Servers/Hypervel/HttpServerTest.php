@@ -26,6 +26,10 @@ use Swoole\Http\Response as SwooleResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_keys;
+use function array_replace;
+use function str_repeat;
+
 class HttpServerTest extends ReverbTestCase
 {
     /**

@@ -47,6 +47,16 @@ use Stringable;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
 
+use function array_map;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function getimagesizefromstring;
+use function in_array;
+use function serialize;
+use function strpos;
+use function substr;
+
 class ImageTest extends TestCase
 {
     use VerifiesDoubles;

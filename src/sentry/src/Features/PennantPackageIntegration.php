@@ -10,6 +10,10 @@ use Hypervel\Pennant\Feature as Pennant;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 
+use function class_exists;
+use function ltrim;
+use function str_replace;
+
 class PennantPackageIntegration extends Feature
 {
     /**

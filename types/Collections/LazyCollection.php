@@ -199,6 +199,7 @@ assertType('Hypervel\Support\LazyCollection<int, string>', $collection::make(['s
 assertType('Hypervel\Support\LazyCollection<string, string>', $collection::make(['string' => 'string'])
     ->duplicates());
 assertType('Hypervel\Support\LazyCollection<int, mixed>', $collection->duplicates('name', true));
+assertType('Hypervel\Support\LazyCollection<int, mixed>', $collection->duplicates(0));
 assertType('Hypervel\Support\LazyCollection<int, bool>', $collection::make([3, 'string'])
     ->duplicates(function ($intOrString) {
         assertType('int|string', $intOrString);
@@ -209,6 +210,7 @@ assertType('Hypervel\Support\LazyCollection<int, bool>', $collection::make([3, '
 assertType('Hypervel\Support\LazyCollection<string, string>', $collection::make(['string' => 'string'])
     ->duplicatesStrict());
 assertType('Hypervel\Support\LazyCollection<int, mixed>', $collection->duplicatesStrict('name'));
+assertType('Hypervel\Support\LazyCollection<int, mixed>', $collection->duplicatesStrict(0));
 assertType('Hypervel\Support\LazyCollection<int, bool>', $collection::make([3, 'string'])
     ->duplicatesStrict(function ($intOrString) {
         assertType('int|string', $intOrString);
@@ -422,6 +424,7 @@ assertType('Hypervel\Support\LazyCollection<(int|string), int>', $collection::ma
 
 assertType('Hypervel\Support\LazyCollection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy('name'));
 assertType('Hypervel\Support\LazyCollection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy('name', true));
+assertType('Hypervel\Support\LazyCollection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy(0));
 assertType('Hypervel\Support\LazyCollection<(int|string), Hypervel\Support\Collection<(int|string), mixed>>', $collection->groupBy(['name', 'email']));
 assertType('Hypervel\Support\LazyCollection<string, Hypervel\Support\Collection<int, User>>', $collection->groupBy(function ($user, $int) {
     assertType('User', $user);
@@ -439,6 +442,7 @@ assertType('Hypervel\Support\LazyCollection<string, Hypervel\Support\Collection<
 }, preserveKeys: true));
 
 assertType('Hypervel\Support\LazyCollection<(int|string), User>', $collection->keyBy('name'));
+assertType('Hypervel\Support\LazyCollection<(int|string), User>', $collection->keyBy(0));
 assertType('Hypervel\Support\LazyCollection<string, User>', $collection->keyBy(function ($user, $int) {
     assertType('User', $user);
     assertType('int', $int);
@@ -812,6 +816,7 @@ assertType('Hypervel\Support\LazyCollection<int, int>', $collection::make([1])->
 assertType('Hypervel\Support\LazyCollection<string, string>', $collection::make(['string' => 'string'])->sortKeysDesc(1));
 
 assertType('mixed', $collection::make([1])->sum('string'));
+assertType('mixed', $collection::make([[1]])->sum(0));
 assertType('float|int', $collection::make(['string'])->sum(function ($string) {
     assertType('string', $string);
 

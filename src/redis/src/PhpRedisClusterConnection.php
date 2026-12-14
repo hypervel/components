@@ -11,6 +11,25 @@ use RedisCluster;
 use RedisException;
 use Throwable;
 
+use function array_any;
+use function array_filter;
+use function array_map;
+use function array_shift;
+use function array_slice;
+use function base64_decode;
+use function base64_encode;
+use function current;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+use function strlen;
+use function strtoupper;
+use function substr;
+use function swoole_clear_error;
+
 /**
  * Redis Cluster connection using phpredis RedisCluster client.
  */
@@ -35,6 +54,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * The default node to use from the cluster.
+     *
+     * @var null|array{string, int}|string
      */
     protected string|array|null $defaultNode = null;
 
@@ -49,7 +70,13 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
         $redis = $this->createRedisCluster();
 
-        $this->setOptions($redis);
+        try {
+            $this->setOptions($redis);
+        } catch (Throwable $exception) {
+            $this->closeClient($redis);
+
+            throw $exception;
+        }
 
         // RedisCluster handles auth in its constructor, no separate auth call needed.
         // RedisCluster doesn't support select(), no database selection.
@@ -186,12 +213,14 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Get server information from the default Cluster node.
+     *
+     * @return array<string, mixed>|false
      */
     protected function callInfo(string ...$sections): array|false
     {
         /** @var RedisCluster $connection */
         $connection = $this->connection;
-        /** @var array|false $result */
+        /** @var array<string, mixed>|false $result */
         $result = $connection->info($this->defaultNode(), ...$sections);
 
         return $result;
@@ -254,6 +283,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Execute a raw command against the node owning its first argument.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function callExecuteRaw(array $parameters): mixed
     {
@@ -418,6 +449,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Return default node to use for cluster.
+     *
+     * @return array{string, int}|string
      *
      * @throws InvalidArgumentException
      */

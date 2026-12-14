@@ -19,6 +19,10 @@ use function Hypervel\Tests\Mcp\Fixtures\discoverResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
 use function Hypervel\Tests\Mcp\Fixtures\methodNotFoundResponse;
 use function Hypervel\Tests\Mcp\Fixtures\toolCallResponse;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function str_contains;
 
 /**
  * Create a modern tool-list response.

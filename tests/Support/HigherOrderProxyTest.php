@@ -9,6 +9,8 @@ use Hypervel\Support\HigherOrderCollectionProxy;
 use Hypervel\Support\HigherOrderTapProxy;
 use Hypervel\Tests\TestCase;
 
+use function strtoupper;
+
 class HigherOrderProxyTest extends TestCase
 {
     public function testGetProxiesPropertyAccessToItems(): void

@@ -13,6 +13,10 @@ use Hypervel\Tests\Inertia\Fixtures\FakeGateway;
 use Hypervel\View\ViewException;
 use JsonException;
 
+use function glob;
+use function substr_count;
+use function trim;
+
 class ComponentTest extends TestCase
 {
     protected function setUp(): void

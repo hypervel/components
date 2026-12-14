@@ -21,6 +21,8 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Group;
 
+use function ucfirst;
+
 class TenantUrlGeneratorTest extends TestCase
 {
     use RefreshDatabase;

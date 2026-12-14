@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use function array_column;
+use function array_shift;
+use function count;
+use function json_decode;
+
 /**
  * Multi-worker integration tests for Reverb (non-scaling mode).
  *

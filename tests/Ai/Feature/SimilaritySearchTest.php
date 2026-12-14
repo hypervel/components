@@ -14,6 +14,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function json_encode;
+
 class SimilaritySearchTest extends TestCase
 {
     public function testSearchResultsAreReturned(): void

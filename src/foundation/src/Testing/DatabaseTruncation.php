@@ -15,6 +15,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use LogicException;
 
+use function array_intersect;
+use function array_merge;
+use function in_array;
+use function is_array;
+use function property_exists;
+
 /**
  * This concern may be combined with RefreshDatabase or DatabaseTransactions;
  * each trait should manage its own connections. It cannot be combined with

@@ -11,6 +11,9 @@ use Hypervel\Support\Attributes\Unsupported;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function explode;
+
 class Spinner extends Prompt
 {
     use Concerns\RendersAnimations;

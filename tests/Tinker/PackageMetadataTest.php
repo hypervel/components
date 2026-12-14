@@ -8,6 +8,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Tinker\TinkerServiceProvider;
 use JsonException;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**

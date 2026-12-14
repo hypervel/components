@@ -10,6 +10,11 @@ use ReflectionClass;
 use Symfony\Component\Console\Helper\SymfonyQuestionHelper;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function extract;
+use function is_iterable;
+use function ob_end_clean;
+use function ob_get_contents;
+use function ob_start;
 use function Termwind\render;
 use function Termwind\renderUsing;
 
@@ -32,16 +37,20 @@ abstract class Component
 
     /**
      * Render the given view.
+     *
+     * @param array<string, mixed> $data
      */
     protected function renderView(string $view, array $data, int $verbosity): void
     {
         renderUsing($this->output);
 
-        render((string) $this->compile($view, $data), $verbosity);
+        render($this->compile($view, $data), $verbosity);
     }
 
     /**
      * Compile the given view contents.
+     *
+     * @param array<string, mixed> $data
      */
     protected function compile(string $view, array $data): string
     {

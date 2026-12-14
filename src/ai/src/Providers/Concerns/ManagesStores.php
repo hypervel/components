@@ -25,6 +25,8 @@ use Hypervel\Support\Str;
 use LogicException;
 use Throwable;
 
+use function method_exists;
+
 trait ManagesStores
 {
     /**

@@ -15,6 +15,15 @@ use Override;
 use RuntimeException;
 use Throwable;
 
+use function array_column;
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function count;
+use function is_null;
+use function is_string;
+use function version_compare;
+
 /**
  * @property SQLiteGrammar $grammar
  */

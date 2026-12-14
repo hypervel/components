@@ -6,6 +6,7 @@ namespace Hypervel\Mail\Transport;
 
 use Hypervel\Context\ReplicableContext;
 use Hypervel\Support\Collection;
+use Symfony\Component\Mailer\SentMessage;
 use WeakMap;
 
 class ArrayTransportMessageStore implements ReplicableContext
@@ -13,7 +14,7 @@ class ArrayTransportMessageStore implements ReplicableContext
     /**
      * The messages stored for each transport.
      *
-     * @var WeakMap<ArrayTransport, Collection>
+     * @var WeakMap<ArrayTransport, Collection<int, SentMessage>>
      */
     protected WeakMap $messages;
 
@@ -27,6 +28,8 @@ class ArrayTransportMessageStore implements ReplicableContext
 
     /**
      * Retrieve the messages for the given transport.
+     *
+     * @return Collection<int, SentMessage>
      */
     public function messagesFor(ArrayTransport $transport): Collection
     {
@@ -35,6 +38,8 @@ class ArrayTransportMessageStore implements ReplicableContext
 
     /**
      * Clear the messages for the given transport.
+     *
+     * @return Collection<int, SentMessage>
      */
     public function flush(ArrayTransport $transport): Collection
     {

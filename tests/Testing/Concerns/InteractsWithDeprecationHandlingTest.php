@@ -9,6 +9,9 @@ use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDeprecationHandling;
 use Hypervel\Tests\TestCase;
 
+use function set_error_handler;
+use function trigger_error;
+
 class InteractsWithDeprecationHandlingTest extends TestCase
 {
     use InteractsWithDeprecationHandling;

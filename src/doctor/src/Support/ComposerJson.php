@@ -7,6 +7,16 @@ namespace Hypervel\Doctor\Support;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\File;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function is_array;
+use function json_decode;
+use function str_starts_with;
+use function substr;
+
 class ComposerJson
 {
     /**
@@ -24,7 +34,7 @@ class ComposerJson
     {
         $constraint = Arr::get($this->contents() ?? [], 'require.php');
 
-        return is_string($constraint) && $constraint !== '' ? $constraint : null;
+        return \is_string($constraint) && $constraint !== '' ? $constraint : null;
     }
 
     /**

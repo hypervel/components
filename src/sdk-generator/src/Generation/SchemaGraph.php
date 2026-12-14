@@ -20,6 +20,19 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\ObjectNormalizer;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypes;
 
+use function array_any;
+use function array_diff;
+use function array_filter;
+use function array_intersect;
+use function array_key_first;
+use function array_pop;
+use function array_values;
+use function count;
+use function explode;
+use function in_array;
+use function is_string;
+use function ksort;
+
 class SchemaGraph
 {
     /**

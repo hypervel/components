@@ -13,6 +13,8 @@ use Hypervel\Tests\Horizon\UnitTestCase;
 use JMac\Testing\Double;
 use RuntimeException;
 
+use function json_encode;
+
 class UpdateJobMetricsTest extends UnitTestCase
 {
     public function testQueueMetricFailureStillReleasesTheStopwatchEntry(): void

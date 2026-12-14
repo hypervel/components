@@ -38,6 +38,14 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function abs;
+use function intdiv;
+use function microtime;
+use function posix_getpid;
+use function round;
+use function spl_object_id;
+use function sprintf;
+
 #[AsCommand(name: 'schedule:run')]
 class ScheduleRunCommand extends Command
 {
@@ -235,6 +243,8 @@ class ScheduleRunCommand extends Command
 
     /**
      * Run the given repeating events for the remainder of the current minute.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function repeatEvents(Collection $events): void
     {
@@ -289,6 +299,8 @@ class ScheduleRunCommand extends Command
 
     /**
      * Evaluate and run the scheduled events for the given time.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function runEvents(Collection $events, CarbonInterface $startedAt): void
     {
@@ -505,6 +517,7 @@ class ScheduleRunCommand extends Command
         // an outcome: cancellation publishes ScheduledTaskCanceled in place of the one it prevented.
         try {
             if ($this->dispatcher->hasListeners(ScheduledTaskStarting::class)) {
+                $event->resetRunState();
                 $this->dispatcher->dispatch(new ScheduledTaskStarting($event));
             }
 

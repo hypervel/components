@@ -14,7 +14,11 @@ use Hypervel\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_merge;
+use function array_replace;
 use function Hypervel\Coroutine\parallel;
+use function ltrim;
+use function usleep;
 
 class HandleCorsTest extends TestCase
 {
@@ -168,6 +172,46 @@ class HandleCorsTest extends TestCase
 
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
         $this->assertSame(500, $response->getStatusCode());
+    }
+
+    public function testAResolverNeedsNoCorsConfiguration(): void
+    {
+        $container = new Container;
+        $container->instance('config', new Repository([]));
+
+        HandleCors::resolveConfigUsing(fn () => $this->defaultConfig);
+
+        try {
+            $response = (new HandleCors($container))->handle(
+                $this->makeRequest('OPTIONS', 'api/ping', [
+                    'Origin' => 'http://localhost',
+                    'Access-Control-Request-Method' => 'POST',
+                ]),
+                fn () => new Response('', 200),
+            );
+
+            $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+        } finally {
+            HandleCors::flushState();
+        }
+    }
+
+    public function testConfigurationChangedAfterTheMiddlewareWasCreatedApplies(): void
+    {
+        $container = $this->makeContainer($this->defaultConfig);
+        $middleware = new HandleCors($container);
+
+        $container->make('config')->set('cors.allowed_origins', ['http://changed.test']);
+
+        $response = $middleware->handle(
+            $this->makeRequest('OPTIONS', 'api/ping', [
+                'Origin' => 'http://changed.test',
+                'Access-Control-Request-Method' => 'POST',
+            ]),
+            fn () => new Response('', 200),
+        );
+
+        $this->assertSame('http://changed.test', $response->headers->get('Access-Control-Allow-Origin'));
     }
 
     public function testSkipWhenCallbackBypassesMiddleware(): void

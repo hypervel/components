@@ -10,6 +10,8 @@ use Hypervel\Data\Exceptions\CannotCreateData;
 use Hypervel\Data\Optional;
 use Hypervel\Data\Support\DataClass;
 
+use function array_key_exists;
+
 class DataInstantiator
 {
     /**

@@ -34,6 +34,14 @@ use ReflectionClass;
 use RuntimeException;
 use Throwable;
 
+use function array_column;
+use function array_keys;
+use function count;
+use function file_put_contents;
+use function max;
+use function preg_match;
+use function str_starts_with;
+
 class SshFakeTest extends TestCase
 {
     /**

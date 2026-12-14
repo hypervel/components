@@ -37,6 +37,18 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_fill_keys;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function basename;
+use function file_put_contents;
+use function getenv;
+use function gmdate;
+use function json_encode;
+use function putenv;
+use function time;
+
 class QueueSqsConnectorTest extends TestCase
 {
     use VerifiesDoubles;

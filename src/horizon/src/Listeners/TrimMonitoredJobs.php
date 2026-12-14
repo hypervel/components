@@ -9,6 +9,9 @@ use Hypervel\Horizon\Events\MasterSupervisorLooped;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\CarbonImmutable;
 
+use function intdiv;
+use function max;
+
 class TrimMonitoredJobs
 {
     /**

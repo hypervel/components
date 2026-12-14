@@ -20,6 +20,24 @@ use Swoole\Atomic;
 use Swoole\Process;
 use Throwable;
 
+use function array_reverse;
+use function end;
+use function getmypid;
+use function hrtime;
+use function is_array;
+use function is_string;
+use function pack;
+use function pcntl_get_last_error;
+use function pcntl_strerror;
+use function pcntl_waitpid;
+use function serialize;
+use function sprintf;
+use function strlen;
+use function substr;
+use function unpack;
+use function unserialize;
+use function usleep;
+
 class SwooleStoreConcurrencyTest extends TestCase
 {
     use InteractsWithSwooleTables;

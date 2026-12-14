@@ -15,6 +15,16 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\AssertionFailedError;
 
+use function array_keys;
+use function array_merge;
+use function explode;
+use function func_num_args;
+use function implode;
+use function is_array;
+use function is_null;
+use function is_string;
+use function sprintf;
+
 class AssertableInertia extends AssertableJson
 {
     /**

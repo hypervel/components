@@ -12,6 +12,8 @@ use Hypervel\Mcp\Server\Skill;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 
+use function is_string;
+
 class GetSkill implements Method
 {
     /**

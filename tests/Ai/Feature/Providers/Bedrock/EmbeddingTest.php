@@ -9,6 +9,8 @@ use Hypervel\Tests\Ai\Fixtures\BedrockHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class EmbeddingTest extends TestCase
 {
     use BedrockHelpers;

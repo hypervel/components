@@ -12,6 +12,8 @@ use Hypervel\Grpc\StatusCode;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function error_log;
+
 /**
  * Map service and protocol failures without invoking the HTTP exception renderer.
  *

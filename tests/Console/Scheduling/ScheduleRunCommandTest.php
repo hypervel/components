@@ -54,8 +54,18 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_filter;
+use function array_pop;
+use function array_values;
+use function count;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\defer;
+use function is_string;
+use function microtime;
+use function spl_object_id;
+use function substr_count;
+use function usleep;
 
 class ScheduleRunCommandTest extends TestCase
 {
@@ -244,6 +254,8 @@ class ScheduleRunCommandTest extends TestCase
     {
         $calls = [];
         $failed = [];
+        $observedExitCode = -1;
+        $observedSkipped = true;
         $exception = new RuntimeException('Starting listener failed');
         $this->dispatcher = $this->app->make(Dispatcher::class);
         $this->dispatcher->listen(ScheduledTaskStarting::class, function () use (&$calls, $exception): void {
@@ -256,10 +268,14 @@ class ScheduleRunCommandTest extends TestCase
 
             throw $exception;
         });
-        $this->dispatcher->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event) use (&$failed): void {
+        $this->dispatcher->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event) use (&$failed, &$observedExitCode, &$observedSkipped): void {
             $failed[] = $event;
+            $observedExitCode = $event->task->exitCode();
+            $observedSkipped = $event->task->wasSkippedDueToOverlapping();
         });
         $event = new CallbackEvent(Double::for(EventMutex::class)->strict(), static fn (): bool => true);
+        $event->finish($this->app, 1);
+        $event->skippedBecauseOverlapping = true;
         $caught = null;
 
         try {
@@ -273,6 +289,9 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertCount(1, $failed);
         $this->assertSame($exception, $failed[0]->exception);
         $this->assertNull($failed[0]->runtime);
+        $this->assertNull($observedExitCode);
+        $this->assertFalse($observedSkipped);
+        $this->assertSame(1, $event->exitCode);
     }
 
     #[TestWith([false], 'starting listener canceled')]
@@ -855,6 +874,17 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testOverlapSkipDoesNotReportThePreviousNonZeroExitAgain(): void
     {
+        $this->dispatcher = $this->app->make(Dispatcher::class);
+        $failedEvents = [];
+        $durationCalls = 0;
+
+        $this->dispatcher->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event) use (&$failedEvents): void {
+            $failedEvents[] = $event;
+        });
+        (new Schedule)->whenTaskRunsLongerThan(-1, function () use (&$durationCalls): void {
+            ++$durationCalls;
+        });
+
         $mutex = Double::for(EventMutex::class)->strict();
         $mutex->expects('create')->returns(false);
 
@@ -868,13 +898,11 @@ class ScheduleRunCommandTest extends TestCase
         $output = $this->captureOutput($command);
         $this->invokeRunEvent($command, $event);
 
-        $failedEvents = array_filter(
-            $this->dispatched,
-            static fn (object $event): bool => $event instanceof ScheduledTaskFailed
-        );
-
-        $this->assertSame([], array_values($failedEvents));
+        $this->assertSame([], $failedEvents);
+        $this->assertSame(0, $durationCalls);
         $this->assertTrue($event->wasSkippedDueToOverlapping());
+        $this->assertNull($event->exitCode());
+        $this->assertSame(1, $event->exitCode);
 
         $rendered = $output->fetch();
 

@@ -10,6 +10,9 @@ use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function json_decode;
+use function range;
+
 class ListCommandTest extends FeatureTestCase
 {
     use CreatesTelescopeEntries;

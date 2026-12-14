@@ -21,6 +21,8 @@ use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 
+use function array_map;
+
 class DataAttributesCollectionTest extends TestCase
 {
     // The collection holds attribute recipes, which create the attribute on newInstance(), where Spatie's holds

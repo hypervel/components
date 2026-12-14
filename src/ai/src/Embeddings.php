@@ -15,6 +15,13 @@ use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_map;
+use function array_sum;
+use function mt_getrandmax;
+use function mt_rand;
+use function range;
+use function sqrt;
+
 class Embeddings
 {
     /**

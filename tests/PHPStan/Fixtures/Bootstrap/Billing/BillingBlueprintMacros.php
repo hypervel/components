@@ -7,6 +7,8 @@ namespace Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing;
 use Hypervel\PHPStan\Schema\BlueprintMacroCall;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 
+use function array_fill_keys;
+
 class BillingBlueprintMacros implements BlueprintMacroExtension
 {
     /**

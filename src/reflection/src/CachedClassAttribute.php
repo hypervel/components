@@ -10,6 +10,8 @@ readonly class CachedClassAttribute
 {
     /**
      * Create a new cached class attribute metadata instance.
+     *
+     * @param ReflectionClass<object> $declaringClass
      */
     public function __construct(
         public object $instance,

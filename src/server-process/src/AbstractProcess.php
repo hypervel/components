@@ -26,6 +26,9 @@ use Swoole\Server;
 use Swoole\Timer;
 use Throwable;
 
+use function sprintf;
+use function unserialize;
+
 abstract class AbstractProcess implements ProcessInterface
 {
     public string $name = 'process';
@@ -159,6 +162,8 @@ abstract class AbstractProcess implements ProcessInterface
 
     /**
      * Listen for data from worker/task processes via IPC pipe.
+     *
+     * @param Channel<*> $quit
      */
     protected function listen(Channel $quit): void
     {

@@ -9,9 +9,7 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Filesystem\ClientPooledFilesystem;
-use Hypervel\Filesystem\FilesystemAdapter;
-use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
@@ -26,6 +24,15 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use League\Flysystem\FilesystemOperator;
 use RuntimeException;
 use Throwable;
+
+use function array_fill_keys;
+use function array_keys;
+use function in_array;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function strrpos;
+use function substr;
 
 class TenantArchivePublisher
 {
@@ -102,7 +109,7 @@ class TenantArchivePublisher
      * Publish one bounded set of final archive objects.
      */
     public function publish(
-        FilesystemAdapter|ClientPooledFilesystem|FilesystemPoolProxy $disk,
+        FlysystemFilesystem $disk,
         string $diskName,
         TenantArchivePath $path,
         TenantArchiveManifest $manifest,
@@ -470,7 +477,7 @@ class TenantArchivePublisher
      * disk's borrow ends when the callback returns.
      */
     protected function ensureFinalPrefixIsComplete(
-        FilesystemAdapter|ClientPooledFilesystem|FilesystemPoolProxy $disk,
+        FlysystemFilesystem $disk,
         string $diskName,
         TenantArchivePath $path,
         TenantArchiveManifest $manifest,

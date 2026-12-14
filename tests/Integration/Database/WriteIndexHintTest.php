@@ -14,7 +14,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function range;
 
 class WriteIndexHintTest extends DatabaseTestCase
 {

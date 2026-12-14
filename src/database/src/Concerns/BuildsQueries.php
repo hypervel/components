@@ -27,9 +27,19 @@ use InvalidArgumentException;
 use RuntimeException;
 use SortDirection;
 
+use function array_column;
+use function array_key_exists;
+use function is_null;
+use function is_string;
+use function max;
+use function min;
+use function strripos;
+use function substr;
+
 /**
  * @template TKey of array-key
  * @template TValue
+ * @template TCollection of Collection<TKey, TValue> = Collection<TKey, TValue>
  *
  * @mixin QueryBuilder<TKey, TValue>
  */
@@ -442,6 +452,7 @@ trait BuildsQueries
     /**
      * Execute the query and get the first result.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return null|TValue
      */
     public function first(array|string $columns = ['*'])
@@ -452,6 +463,7 @@ trait BuildsQueries
     /**
      * Execute the query and get the first result or throw an exception.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return TValue
      *
      * @throws RecordNotFoundException
@@ -471,6 +483,7 @@ trait BuildsQueries
     /**
      * Execute the query and get the first result if it's the sole matching record.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return TValue
      *
      * @throws RecordsNotFoundException
@@ -495,6 +508,9 @@ trait BuildsQueries
 
     /**
      * Paginate the given query using a cursor paginator.
+     *
+     * @param array<array-key, ExpressionContract|string>|string $columns
+     * @return CursorPaginator<int, TValue, TCollection>
      */
     protected function paginateUsingCursor(
         int $perPage,
@@ -551,8 +567,39 @@ trait BuildsQueries
         return $this->cursorPaginator($builder->get($columns), $perPage, $cursor, [
             'path' => Paginator::resolveCurrentPath(),
             'cursorName' => $cursorName,
-            'parameters' => $orders->pluck('column')->toArray(),
+            'parameters' => array_column($orders->all(), 'column'),
         ]);
+    }
+
+    /**
+     * Prepare the query's ordering and return the columns used for cursor comparisons.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function cursorOrders(QueryBuilder $query, bool $shouldReverse): Collection
+    {
+        $query->prepareCursorOrdering();
+
+        if ($shouldReverse) {
+            // Reversing the page must not change a bounded first SELECT's rows.
+            $property = ! empty($query->unionOrders) ? 'unionOrders' : 'orders';
+
+            foreach ($query->{$property} ?? [] as $index => $order) {
+                if (isset($order['direction'])) {
+                    $query->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
+                }
+            }
+        }
+
+        $directed = [];
+
+        foreach (($query->unions ? $query->unionOrders : $query->orders) ?? [] as $order) {
+            if (array_key_exists('direction', $order)) {
+                $directed[] = $order;
+            }
+        }
+
+        return new Collection($directed);
     }
 
     /**
@@ -625,6 +672,10 @@ trait BuildsQueries
 
     /**
      * Create a new length-aware paginator instance.
+     *
+     * @param TCollection $items
+     * @param array<string, mixed> $options
+     * @return LengthAwarePaginator<TKey, TValue, TCollection>
      */
     protected function paginator(Collection $items, int $total, int $perPage, int $currentPage, array $options): LengthAwarePaginator
     {
@@ -635,6 +686,10 @@ trait BuildsQueries
 
     /**
      * Create a new simple paginator instance.
+     *
+     * @param TCollection $items
+     * @param array<string, mixed> $options
+     * @return Paginator<TKey, TValue, TCollection>
      */
     protected function simplePaginator(Collection $items, int $perPage, int $currentPage, array $options): Paginator
     {
@@ -645,6 +700,10 @@ trait BuildsQueries
 
     /**
      * Create a new cursor paginator instance.
+     *
+     * @param TCollection $items
+     * @param array<string, mixed> $options
+     * @return CursorPaginator<int, TValue, TCollection>
      */
     protected function cursorPaginator(Collection $items, int $perPage, ?Cursor $cursor, array $options): CursorPaginator
     {

@@ -10,6 +10,9 @@ use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 
+use function array_map;
+use function explode;
+
 /**
  * Telescope supplies created_at for every entry even though its migration permits null.
  *

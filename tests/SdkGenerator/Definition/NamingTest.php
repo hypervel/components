@@ -14,6 +14,8 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class NamingTest extends TestCase
 {
     public function testFreezePreservesExactNamesAndDoesNotRunTheNamingCallback(): void

@@ -9,6 +9,8 @@ use Hypervel\Yaml\BigInteger;
 use Hypervel\Yaml\Schema\IntegerParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class IntegerParserTest extends TestCase
 {
     #[DataProvider('integerSpellings')]

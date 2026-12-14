@@ -12,6 +12,8 @@ use League\OAuth2\Server\Entities\Traits\DeviceCodeTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
 use League\OAuth2\Server\Entities\Traits\TokenEntityTrait;
 
+use function is_null;
+
 class DeviceCode implements DeviceCodeEntityInterface, Transient
 {
     use EntityTrait;

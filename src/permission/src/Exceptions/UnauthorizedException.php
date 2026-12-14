@@ -9,6 +9,8 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Permission\Support\Config;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function implode;
+
 class UnauthorizedException extends HttpException
 {
     /**

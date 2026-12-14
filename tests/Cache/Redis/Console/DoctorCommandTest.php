@@ -33,6 +33,11 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function extension_loaded;
+use function phpversion;
+use function substr_count;
+use function version_compare;
+
 class DoctorCommandTest extends RedisCacheTestCase
 {
     private const int CLEANUP_TEST_TAG_COUNT = 25;

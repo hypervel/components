@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
+use function explode;
+use function preg_replace;
+use function trim;
+
 trait CompilesInjections
 {
     /**

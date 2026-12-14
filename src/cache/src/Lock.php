@@ -15,6 +15,9 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
+use function is_callable;
+use function min;
+
 abstract class Lock implements LockContract
 {
     use InteractsWithTime;
@@ -44,9 +47,7 @@ abstract class Lock implements LockContract
      */
     public function __construct(string $name, int $seconds, ?string $owner = null)
     {
-        if (is_null($owner)) {
-            $owner = Str::random();
-        }
+        $owner ??= Str::random();
 
         $this->name = $name;
         $this->owner = $owner;

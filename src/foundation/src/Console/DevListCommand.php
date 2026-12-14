@@ -13,6 +13,22 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function implode;
+use function is_string;
+use function json_encode;
+use function max;
+use function mb_strwidth;
+use function sprintf;
+use function str_contains;
+use function str_pad;
+use function str_repeat;
+
 #[AsCommand(name: 'dev:list')]
 class DevListCommand extends Command
 {

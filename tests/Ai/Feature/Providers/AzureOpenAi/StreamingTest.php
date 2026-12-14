@@ -24,6 +24,11 @@ use Hypervel\Tests\Ai\Fixtures\AzureOpenAiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
+
 class StreamingTest extends TestCase
 {
     use AzureOpenAiHelpers;

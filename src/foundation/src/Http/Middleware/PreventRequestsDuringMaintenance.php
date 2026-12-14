@@ -13,6 +13,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function hash_equals;
+use function is_string;
+use function trim;
+
 class PreventRequestsDuringMaintenance
 {
     use ExcludesPaths;
@@ -97,6 +104,8 @@ class PreventRequestsDuringMaintenance
 
     /**
      * Determine if the incoming request has a maintenance mode bypass cookie.
+     *
+     * @param array<array-key, mixed> $data
      */
     protected function hasValidBypassCookie(Request $request, array $data): bool
     {
@@ -121,6 +130,9 @@ class PreventRequestsDuringMaintenance
 
     /**
      * Get the headers that should be sent with the response.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<string, mixed>
      */
     protected function getHeaders(array $data): array
     {
@@ -135,6 +147,8 @@ class PreventRequestsDuringMaintenance
 
     /**
      * Get the URIs that should be excluded.
+     *
+     * @return array<int, string>
      */
     public function getExcludedPaths(): array
     {
@@ -146,6 +160,8 @@ class PreventRequestsDuringMaintenance
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $uris
      */
     #[BootOnly]
     public static function except(array|string $uris): void

@@ -8,6 +8,12 @@ use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_filter;
+use function array_values;
+use function base64_decode;
+use function implode;
+use function is_string;
+
 class ResourceReadResult implements Stringable
 {
     /**
@@ -32,13 +38,13 @@ class ResourceReadResult implements Stringable
         $contents = Arr::get($result, 'contents', []);
         $meta = Arr::get($result, '_meta');
 
-        if (! is_array($contents)) {
+        if (! \is_array($contents)) {
             throw new ClientException('Invalid resources/read result from server.');
         }
 
         return new self(
             contents: array_values(array_filter($contents, is_array(...))),
-            meta: is_array($meta) ? $meta : null,
+            meta: \is_array($meta) ? $meta : null,
         );
     }
 

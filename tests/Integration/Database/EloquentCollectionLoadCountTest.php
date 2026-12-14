@@ -14,6 +14,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function array_key_exists;
+
 class EloquentCollectionLoadCountTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

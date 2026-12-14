@@ -33,6 +33,12 @@ use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
 
+use function array_replace;
+use function array_shift;
+use function in_array;
+use function json_decode;
+use function preg_match;
+
 class SoakCommandTest extends TestCase
 {
     use VerifiesDoubles;

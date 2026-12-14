@@ -15,6 +15,9 @@ use Hypervel\Tenancy\Database\Import\TenantImportCursor;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 
+use function count;
+use function min;
+
 #[MaxExceptions(5)]
 class ImportTenantData implements NotTenantAware, ShouldQueue
 {

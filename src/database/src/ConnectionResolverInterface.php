@@ -24,5 +24,5 @@ interface ConnectionResolverInterface
     /**
      * Set the default connection name.
      */
-    public function setDefaultConnection(?string $name): void;
+    public function setDefaultConnection(UnitEnum|string|null $name): void;
 }

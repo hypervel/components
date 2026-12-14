@@ -29,6 +29,13 @@ use Override;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function count;
+use function http_build_query;
+
 class JsonApiResourceTest extends TestCase
 {
     public function testItCanGenerateJsonApiResponse(): void

@@ -7,6 +7,9 @@ namespace Hypervel\Http\Client;
 use GuzzleHttp\Psr7\Message;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function is_int;
+use function is_null;
+
 class RequestException extends HttpClientException
 {
     /**

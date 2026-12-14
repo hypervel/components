@@ -13,7 +13,7 @@ interface ApplicationProvider
     /**
      * Get all configured applications.
      *
-     * @return Collection<int, Application>
+     * @return Collection<array-key, Application>
      */
     public function all(): Collection;
 

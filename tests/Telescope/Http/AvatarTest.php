@@ -14,6 +14,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 use Psr\Log\LoggerInterface;
 
+use function md5;
+
 #[WithConfig('logging.default', 'null')]
 #[WithConfig('telescope.watchers', [
     LogWatcher::class => true,

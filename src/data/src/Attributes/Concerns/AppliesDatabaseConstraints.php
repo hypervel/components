@@ -10,6 +10,8 @@ use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\Unique;
 use InvalidArgumentException;
 
+use function is_array;
+
 trait AppliesDatabaseConstraints
 {
     /**

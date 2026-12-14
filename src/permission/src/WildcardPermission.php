@@ -9,6 +9,11 @@ use Hypervel\Permission\Contracts\Wildcard;
 use Hypervel\Permission\Exceptions\WildcardPermissionNotProperlyFormatted;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_shift;
+use function explode;
+use function strval;
+
 class WildcardPermission implements Wildcard
 {
     public const string WILDCARD_TOKEN = '*';
@@ -26,8 +31,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Get the wildcard permission index.
-     *
-     * @return array<string, array<string, mixed>>
      */
     public function getIndex(): array
     {
@@ -37,8 +40,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Get the wildcard index of the record's denied permissions.
-     *
-     * @return array<string, array<string, mixed>>
      */
     public function getDeniedIndex(): array
     {
@@ -103,8 +104,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Determine if the wildcard permission implies another permission.
-     *
-     * @param array<string, array<string, mixed>> $index
      */
     public function implies(string $permission, string $guardName, array $index): bool
     {

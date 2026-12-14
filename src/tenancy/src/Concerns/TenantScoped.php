@@ -22,6 +22,12 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\TenancyManager;
 
+use function debug_backtrace;
+use function is_a;
+
+/**
+ * @phpstan-require-extends Model
+ */
 trait TenantScoped
 {
     /** @use HasBuilder<TenantEloquentBuilder<static>> */

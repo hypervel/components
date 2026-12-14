@@ -14,6 +14,13 @@ use Hypervel\Support\Uri;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_any;
+use function count;
+use function in_array;
+use function is_string;
+use function strpbrk;
+use function substr_count;
+
 class ValidateOrigin
 {
     /**

@@ -9,6 +9,10 @@ use Hypervel\Saloon\Contracts\Body\MergeableBody;
 use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
+use function array_merge;
+use function is_array;
+use function is_null;
+
 abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 {
     use Conditionable;
@@ -49,9 +53,6 @@ abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 
     /**
      * Merge arrays into the repository.
-     *
-     * @param array<array-key, mixed> ...$arrays
-     * @return $this
      */
     public function merge(array ...$arrays): static
     {
@@ -77,8 +78,6 @@ abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 
     /**
      * Get the raw data in the repository.
-     *
-     * @return array<mixed, mixed>
      */
     public function all(): array
     {

@@ -11,6 +11,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Fluent;
 use Stringable;
 
+use function call_user_func;
+use function explode;
+use function is_bool;
+use function is_callable;
+use function is_string;
+
 class ConditionalRules
 {
     /**
@@ -22,8 +28,8 @@ class ConditionalRules
      * Create a new conditional rules instance.
      *
      * @param bool|callable $condition the boolean condition indicating if the rules should be added to the attribute
-     * @param array|Closure|Rule|string|Stringable|ValidationRule $rules the rules to be added to the attribute
-     * @param array|Closure|Rule|string|Stringable|ValidationRule $defaultRules the rules to be added to the attribute if the condition fails
+     * @param array<array-key, mixed>|Closure|Rule|string|Stringable|ValidationRule $rules the rules to be added to the attribute
+     * @param array<array-key, mixed>|Closure|Rule|string|Stringable|ValidationRule $defaultRules the rules to be added to the attribute if the condition fails
      */
     public function __construct(
         bool|callable $condition,
@@ -37,6 +43,8 @@ class ConditionalRules
 
     /**
      * Determine if the conditional rules should be added.
+     *
+     * @param array<array-key, mixed> $data
      */
     public function passes(array $data = []): bool
     {
@@ -47,6 +55,9 @@ class ConditionalRules
 
     /**
      * Get the rules.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public function rules(array $data = []): array
     {
@@ -57,6 +68,9 @@ class ConditionalRules
 
     /**
      * Get the default rules.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public function defaultRules(array $data = []): array
     {

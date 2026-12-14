@@ -13,6 +13,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 
+use function sprintf;
+
 // Upstream's live test API is replaced by the engine test server's /user route.
 class ConfigTest extends TestCase
 {

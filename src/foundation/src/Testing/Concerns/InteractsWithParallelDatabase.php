@@ -16,6 +16,16 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_replace;
+use function in_array;
+use function is_array;
+use function is_string;
+use function sort;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 /**
  * Provides per-worker database isolation for parallel testing.
  *

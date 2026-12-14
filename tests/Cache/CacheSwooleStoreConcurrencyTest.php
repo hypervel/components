@@ -16,6 +16,27 @@ use Swoole\Atomic;
 use Swoole\Process;
 use Throwable;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function getmypid;
+use function hrtime;
+use function is_array;
+use function is_string;
+use function min;
+use function pack;
+use function pcntl_get_last_error;
+use function pcntl_strerror;
+use function pcntl_waitpid;
+use function serialize;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function time;
+use function unpack;
+use function unserialize;
+use function usleep;
+
 class CacheSwooleStoreConcurrencyTest extends TestCase
 {
     use InteractsWithSwooleTables;

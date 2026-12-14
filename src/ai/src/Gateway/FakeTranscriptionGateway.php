@@ -17,6 +17,11 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class FakeTranscriptionGateway implements TranscriptionGateway
 {
     protected int $currentResponseIndex = 0;

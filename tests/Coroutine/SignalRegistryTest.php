@@ -19,6 +19,9 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use RuntimeException;
 use stdClass;
 
+use function posix_getpid;
+use function usleep;
+
 class SignalRegistryTest extends TestCase
 {
     use VerifiesDoubles;

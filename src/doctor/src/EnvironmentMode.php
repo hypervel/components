@@ -6,6 +6,11 @@ namespace Hypervel\Doctor;
 
 use InvalidArgumentException;
 
+use function get_debug_type;
+use function is_array;
+use function is_string;
+use function sprintf;
+
 enum EnvironmentMode: string
 {
     case Local = 'local';
@@ -16,7 +21,7 @@ enum EnvironmentMode: string
      */
     public static function current(): self
     {
-        return self::fromHypervelEnvironment((string) app()->environment());
+        return self::fromHypervelEnvironment(app()->environment());
     }
 
     /**

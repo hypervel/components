@@ -6,6 +6,10 @@ namespace Hypervel\Mcp\Server\Concerns;
 
 use InvalidArgumentException;
 
+use function array_merge;
+use function is_array;
+use function is_null;
+
 trait HasMeta
 {
     /**

@@ -124,7 +124,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(($operator is null ? model-query-of<TRelatedModel> : QueryBuilder)): mixed)|model-property<TRelatedModel>  $column
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<model-query-of<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|model-property<TRelatedModel>  $column
      * @return null|TRelatedModel
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model;
@@ -152,7 +152,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return TRelatedModel|TValue
      */
@@ -190,7 +190,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return (
      *     $id is Model ? TRelatedModel|TValue : (

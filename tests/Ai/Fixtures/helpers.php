@@ -19,6 +19,13 @@ use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Http;
 use PHPUnit\Framework\Assert;
 
+use function array_map;
+use function array_values;
+use function implode;
+use function is_array;
+use function json_encode;
+use function pack;
+
 function requiresApiKey(string ...$keys): void
 {
     foreach ($keys as $key) {
@@ -188,6 +195,21 @@ function fakeAzureResponse(string $text = 'Hello'): PromiseInterface
             'input_tokens' => 1,
             'output_tokens' => 1,
         ],
+    ]);
+}
+
+function fakeOpenAiCompatibleResponse(string $content): PromiseInterface
+{
+    return Http::response([
+        'id' => 'chatcmpl-123',
+        'object' => 'chat.completion',
+        'model' => 'local-model',
+        'choices' => [[
+            'index' => 0,
+            'message' => ['role' => 'assistant', 'content' => $content],
+            'finish_reason' => 'stop',
+        ]],
+        'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
     ]);
 }
 
@@ -399,6 +421,11 @@ function fakeDeepSeekToolCallResponse(): PromiseInterface
             'completion_tokens' => 5,
         ],
     ]);
+}
+
+function wavBytes(): string
+{
+    return 'RIFF' . pack('V', 36) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8) . 'data' . pack('V', 0);
 }
 
 function toolInputEvents(iterable $events): array

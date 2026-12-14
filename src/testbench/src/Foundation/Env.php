@@ -6,6 +6,8 @@ namespace Hypervel\Testbench\Foundation;
 
 use Hypervel\Support\UndefinedValue;
 
+use function is_bool;
+
 /**
  * @api
  */
@@ -60,7 +62,7 @@ class Env extends \Hypervel\Support\Env
             return '(null)';
         }
 
-        if (\is_bool($value)) {
+        if (is_bool($value)) {
             // Raw environment consumers do not recognize Laravel's parenthesized booleans.
             return $value === true ? 'true' : 'false';
         }

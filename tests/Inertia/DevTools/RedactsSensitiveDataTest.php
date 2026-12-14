@@ -8,6 +8,9 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Inertia\DevTools\RedactsSensitiveData;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function array_map;
+use function range;
+
 class RedactsSensitiveDataTest extends TestCase
 {
     protected ExposedRedactsSensitiveData $redactor;

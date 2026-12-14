@@ -15,6 +15,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 
 use function Hypervel\Coroutine\run;
+use function touch;
 
 class PoolConnectionManagementTest extends TestCase
 {

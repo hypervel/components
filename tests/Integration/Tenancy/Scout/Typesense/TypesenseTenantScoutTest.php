@@ -14,6 +14,9 @@ use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
 use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
 use Typesense\Client as TypesenseClient;
 
+use function array_map;
+use function sort;
+
 class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
 {
     use InteractsWithTypesense;

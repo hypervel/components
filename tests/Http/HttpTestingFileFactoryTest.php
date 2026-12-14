@@ -10,6 +10,10 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function gd_info;
+use function getimagesize;
+use function mime_content_type;
+
 /**
  * @link https://www.php.net/manual/en/function.gd-info.php
  */

@@ -12,6 +12,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class AboutCommandTest extends TestCase
 {
     use VerifiesDoubles;

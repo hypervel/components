@@ -18,6 +18,10 @@ use Hypervel\Support\Manager;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function base64_decode;
+use function method_exists;
+use function stream_get_contents;
+
 class ImageManager extends Manager
 {
     /**

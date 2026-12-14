@@ -23,6 +23,9 @@ use League\OAuth2\Server\Exception\OAuthServerException as LeagueException;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_key_exists;
+use function strlen;
+
 class PushedAuthorizationRequestController
 {
     /**

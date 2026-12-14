@@ -43,6 +43,13 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function basename;
+use function dirname;
+use function fwrite;
+use function gc_collect_cycles;
+use function rewind;
+use function stream_get_contents;
+
 class ClientPooledFilesystemTest extends TestCase
 {
     use VerifiesDoubles;
@@ -106,9 +113,9 @@ class ClientPooledFilesystemTest extends TestCase
 
         try {
             $this->assertSame(0, $pool->getBorrowedCount());
-            $this->assertSame('contents', is_resource($result) ? stream_get_contents($result) : $result);
+            $this->assertSame('contents', \is_resource($result) ? stream_get_contents($result) : $result);
         } finally {
-            if (is_resource($result)) {
+            if (\is_resource($result)) {
                 fclose($result);
             }
         }
@@ -154,7 +161,7 @@ class ClientPooledFilesystemTest extends TestCase
 
         $this->assertFalse($source->moveToDisk($failedDestination, 'file.txt'));
         $this->assertSame('retained', $source->get('file.txt'));
-        $this->assertFalse(is_resource($stream));
+        $this->assertFalse(\is_resource($stream));
         $this->assertSame(0, $this->pools->get('filesystem:transfer')->getBorrowedCount());
     }
 

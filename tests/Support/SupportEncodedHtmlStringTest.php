@@ -12,6 +12,7 @@ use Hypervel\View\InvokableComponentVariable;
 use Swoole\Coroutine\Channel;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class SupportEncodedHtmlStringTest extends TestCase
 {

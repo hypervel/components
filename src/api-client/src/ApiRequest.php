@@ -14,6 +14,15 @@ use JsonException;
 use Psr\Http\Message\RequestInterface;
 use SensitiveParameter;
 
+use function array_merge;
+use function http_build_query;
+use function in_array;
+use function is_string;
+use function json_encode;
+use function strlen;
+use function strtoupper;
+use function trim;
+
 class ApiRequest extends HttpClientRequest
 {
     use HasContext;
@@ -57,6 +66,8 @@ class ApiRequest extends HttpClientRequest
 
     /**
      * Add the request header.
+     *
+     * @param array<int, string>|string $value
      */
     public function withHeader(string $key, array|string $value): static
     {
@@ -65,6 +76,8 @@ class ApiRequest extends HttpClientRequest
 
     /**
      * Add the request headers.
+     *
+     * @param array<string, array<int, string>|string> $headers
      */
     public function withHeaders(array $headers): static
     {
@@ -161,6 +174,8 @@ class ApiRequest extends HttpClientRequest
 
     /**
      * Add a request header.
+     *
+     * @param array<int, string>|string $value
      */
     public function withAddedHeader(string $key, array|string $value): static
     {
@@ -169,6 +184,8 @@ class ApiRequest extends HttpClientRequest
 
     /**
      * Add request headers.
+     *
+     * @param array<string, array<int, string>|string> $headers
      */
     public function withAddedHeaders(array $headers): static
     {
@@ -189,6 +206,8 @@ class ApiRequest extends HttpClientRequest
 
     /**
      * Remove request headers.
+     *
+     * @param array<int, string> $headers
      */
     public function withoutHeaders(array $headers): static
     {
@@ -214,6 +233,7 @@ class ApiRequest extends HttpClientRequest
     /**
      * Replace the request data.
      *
+     * @param array<array-key, mixed> $data
      * @throws InvalidArgumentException
      * @throws JsonException
      */
@@ -231,6 +251,7 @@ class ApiRequest extends HttpClientRequest
     /**
      * Merge the request data.
      *
+     * @param array<array-key, mixed> $data
      * @throws InvalidArgumentException
      * @throws JsonException
      */
@@ -248,6 +269,7 @@ class ApiRequest extends HttpClientRequest
     /**
      * Remove keys from the request data.
      *
+     * @param array<int, array-key>|string $keys
      * @throws InvalidArgumentException
      * @throws JsonException
      */

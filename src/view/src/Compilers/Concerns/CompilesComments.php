@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers\Concerns;
 
+use function preg_replace;
+use function sprintf;
+
 trait CompilesComments
 {
     /**

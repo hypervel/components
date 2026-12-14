@@ -21,6 +21,8 @@ use Hypervel\Tests\Tenancy\Fixtures\TenancyRole;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
+use function array_column;
+
 #[WithConfig('database.default', 'testing')]
 class PermissionIntegrationTest extends TestCase
 {

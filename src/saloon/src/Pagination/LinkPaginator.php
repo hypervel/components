@@ -12,6 +12,12 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Pagination\Exceptions\PaginationException;
 use Psr\Http\Message\UriInterface;
 
+use function array_key_exists;
+use function filter_var;
+use function hash;
+use function is_string;
+use function serialize;
+
 /**
  * @template TItem
  * @extends PagedPaginator<TItem>

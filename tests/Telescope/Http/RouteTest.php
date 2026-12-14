@@ -16,6 +16,10 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function http_build_query;
+use function json_encode;
+
 class RouteTest extends FeatureTestCase
 {
     protected function setUp(): void

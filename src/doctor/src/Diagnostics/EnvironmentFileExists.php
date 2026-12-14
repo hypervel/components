@@ -13,6 +13,12 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Support\Facades\File;
 
+use function copy;
+use function file_exists;
+use function is_file;
+use function is_link;
+use function sprintf;
+
 class EnvironmentFileExists extends Diagnostic implements Fixable
 {
     public string $name = '.env file exists';

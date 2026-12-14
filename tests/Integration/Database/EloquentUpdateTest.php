@@ -19,6 +19,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_intersect_key;
+use function array_key_exists;
+use function explode;
+use function str_repeat;
+
 class EloquentUpdateTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

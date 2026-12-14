@@ -15,7 +15,18 @@ use PDOException;
 use RuntimeException;
 use Throwable;
 
+use function array_keys;
+use function array_merge;
+use function assert;
+use function file_exists;
+use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
+use function implode;
+use function in_array;
+use function is_dir;
+use function sprintf;
+use function str_ends_with;
+use function touch;
 
 abstract class BaseCommand extends Command
 {

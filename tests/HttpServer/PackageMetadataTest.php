@@ -7,6 +7,9 @@ namespace Hypervel\Tests\HttpServer;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+use function trim;
+
 class PackageMetadataTest extends TestCase
 {
     /**
@@ -29,6 +32,7 @@ class PackageMetadataTest extends TestCase
             'hypervel/contracts',
             'hypervel/coordinator',
             'hypervel/coroutine',
+            'hypervel/database',
             'hypervel/http',
             'hypervel/server',
             'symfony/http-foundation',

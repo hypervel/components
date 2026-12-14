@@ -18,6 +18,12 @@ use Hypervel\Yaml\Schema\Tags\StringTag;
 use OverflowException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function implode;
+use function strlen;
+use function strpos;
+
 class ComposerTest extends TestCase
 {
     public function testDocumentBoundariesRetainCommentsRangesAndTypedValues(): void

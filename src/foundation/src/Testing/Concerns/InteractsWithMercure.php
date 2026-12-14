@@ -7,6 +7,9 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Support\Env;
 use Hypervel\Testing\ParallelTesting;
 
+use function bin2hex;
+use function random_bytes;
+
 /**
  * Opt into real-hub tests with MERCURE_URL and isolate each test's topics.
  */

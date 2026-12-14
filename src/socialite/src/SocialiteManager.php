@@ -25,6 +25,15 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use UnitEnum;
 
+use function array_diff;
+use function array_keys;
+use function filter_var;
+use function in_array;
+use function ltrim;
+use function parse_url;
+use function rtrim;
+use function strtolower;
+
 class SocialiteManager extends Manager implements Contracts\Factory
 {
     /**

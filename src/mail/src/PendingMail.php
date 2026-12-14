@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Mail;
 
+use BadMethodCallException;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Mail\Mailable as MailableContract;
 use Hypervel\Contracts\Mail\Mailer as MailerContract;
+use Hypervel\Contracts\Mail\MailQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
 use Hypervel\Support\Traits\Conditionable;
 
@@ -116,7 +118,11 @@ class PendingMail
      */
     public function queue(MailableContract $mailable): mixed
     {
-        return $this->mailer->queue( // @phpstan-ignore method.notFound (MailQueue contract method, which the framework Mailer implements)
+        if (! $this->mailer instanceof MailQueue) {
+            throw new BadMethodCallException('This mailer does not support queueing.');
+        }
+
+        return $this->mailer->queue(
             $this->fill($mailable)
         );
     }
@@ -126,7 +132,11 @@ class PendingMail
      */
     public function later(DateInterval|DateTimeInterface|int $delay, MailableContract $mailable): mixed
     {
-        return $this->mailer->later( // @phpstan-ignore method.notFound (MailQueue contract method, which the framework Mailer implements)
+        if (! $this->mailer instanceof MailQueue) {
+            throw new BadMethodCallException('This mailer does not support queueing.');
+        }
+
+        return $this->mailer->later(
             $delay,
             $this->fill($mailable)
         );

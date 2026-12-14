@@ -11,6 +11,9 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\ParameterNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function array_replace;
+
 class ParameterNormalizerTest extends TestCase
 {
     public function testOperationParametersReplaceOnlyTheSameNameAndLocation(): void

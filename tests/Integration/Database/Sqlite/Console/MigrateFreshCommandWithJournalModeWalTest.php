@@ -14,6 +14,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Override;
 
+use function touch;
+
 /**
  * Tests that migrate:fresh works correctly with WAL journal mode.
  *

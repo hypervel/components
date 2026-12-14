@@ -8,12 +8,16 @@ use Hypervel\Queue\Attributes\WithoutRelations;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionProperty;
 
+use function array_key_exists;
+
 trait SerializesModels
 {
     use SerializesAndRestoresModelIdentifiers;
 
     /**
      * Prepare the instance values for serialization.
+     *
+     * @return array<string, mixed>
      */
     public function __serialize(): array
     {
@@ -65,6 +69,8 @@ trait SerializesModels
 
     /**
      * Restore the model after serialization.
+     *
+     * @param array<string, mixed> $values
      */
     public function __unserialize(array $values): void
     {

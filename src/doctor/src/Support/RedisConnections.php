@@ -11,6 +11,9 @@ use InvalidArgumentException;
 use RedisClusterException;
 use RuntimeException;
 
+use function array_unique;
+use function array_values;
+
 final class RedisConnections
 {
     /**

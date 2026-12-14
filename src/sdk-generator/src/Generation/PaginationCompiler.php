@@ -20,6 +20,19 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Hypervel\SdkGenerator\OpenApi\Normalization\ArrayNormalizer;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 
+use function array_any;
+use function array_diff;
+use function array_fill_keys;
+use function array_intersect;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function str_starts_with;
+
 class PaginationCompiler
 {
     /**

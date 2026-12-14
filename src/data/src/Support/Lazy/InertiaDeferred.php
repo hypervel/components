@@ -9,6 +9,8 @@ use Hypervel\Data\Lazy;
 use Hypervel\Inertia\DeferProp;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function is_callable;
+
 class InertiaDeferred extends Lazy
 {
     protected DeferProp|Closure $value;

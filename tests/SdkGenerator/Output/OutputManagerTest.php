@@ -16,6 +16,20 @@ use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_keys;
+use function basename;
+use function clearstatcache;
+use function filemtime;
+use function implode;
+use function is_dir;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function str_contains;
+use function str_repeat;
+use function symlink;
+use function touch;
+
 class OutputManagerTest extends TestCase
 {
     private OutputManager $output;

@@ -39,6 +39,17 @@ use stdClass;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_keys;
+use function array_replace;
+use function array_shift;
+use function count;
+use function json_decode;
+use function json_encode;
+use function preg_quote;
+use function serialize;
+use function str_ends_with;
+use function substr_count;
+
 class QueueRetryCommandTest extends TestCase
 {
     use VerifiesDoubles;
@@ -236,7 +247,9 @@ class QueueRetryCommandTest extends TestCase
         $this->runRetryCommand(['id' => ['1']], $failer, ['database' => $queue]);
     }
 
-    public function testKeepsTheRetryUntilPropertyOfAJobWithTheRetryForAttribute(): void
+    #[TestWith([QueueRetryCommandTestJobWithRetryForAttributeAndRetryUntilProperty::class])]
+    #[TestWith([QueueRetryCommandTestJobWithRetryUntilMethodAndProperty::class])]
+    public function testKeepsTheRetryUntilPropertyOfAJob(string $jobClass): void
     {
         $failer = Double::for(FailedJobProviderInterface::class)->strict();
         $queue = Double::for(QueueContract::class)->strict();
@@ -246,12 +259,89 @@ class QueueRetryCommandTest extends TestCase
             connection: 'database',
             queue: 'default',
             payload: ['retryUntil' => 1234567890],
-            job: new QueueRetryCommandTestJobWithRetryForAttributeAndRetryUntilProperty
+            job: new $jobClass
         );
 
         $failer->expects('find')->with('1')->returns($job);
         $queue->expects('pushRaw')->with(Argument::satisfies(function (string $payload): bool {
             return json_decode($payload, true)['retryUntil'] === 1234567890;
+        }), 'default', []);
+        $failer->expects('forget')->with('1');
+
+        $this->runRetryCommand(['id' => ['1']], $failer, ['database' => $queue]);
+    }
+
+    public function testRefreshesTheRetryUntilTimestampWhenTheQueuedListenerDefinesRetryUntil(): void
+    {
+        $failer = Double::for(FailedJobProviderInterface::class)->strict();
+        $queue = Double::for(QueueContract::class)->strict();
+
+        $listener = new CallQueuedListener(QueueRetryCommandTestListenerWithRetryUntil::class, 'handle', [1234567890]);
+        $listener->retryUntil = 0;
+
+        $job = $this->failedJob(
+            id: '1',
+            connection: 'database',
+            queue: 'default',
+            payload: ['retryUntil' => 0],
+            job: $listener
+        );
+
+        $failer->expects('find')->with('1')->returns($job);
+        $queue->expects('pushRaw')->with(Argument::satisfies(function (string $payload): bool {
+            return json_decode($payload, true)['retryUntil'] === 1234567890;
+        }), 'default', []);
+        $failer->expects('forget')->with('1');
+
+        $this->runRetryCommand(['id' => ['1']], $failer, ['database' => $queue]);
+    }
+
+    public function testRefreshesTheRetryUntilTimestampWhenTheQueuedListenerDefinesRetryForAttribute(): void
+    {
+        CarbonImmutable::setTestNow('2026-01-01 00:00:00');
+
+        $failer = Double::for(FailedJobProviderInterface::class)->strict();
+        $queue = Double::for(QueueContract::class)->strict();
+
+        $listener = new CallQueuedListener(QueueRetryCommandTestListenerWithRetryForAttribute::class, 'handle', []);
+        $listener->retryUntil = 0;
+
+        $job = $this->failedJob(
+            id: '1',
+            connection: 'database',
+            queue: 'default',
+            payload: ['retryUntil' => 0],
+            job: $listener
+        );
+
+        $failer->expects('find')->with('1')->returns($job);
+        $queue->expects('pushRaw')->with(Argument::satisfies(function (string $payload): bool {
+            return json_decode($payload, true)['retryUntil'] === CarbonImmutable::now()->addSeconds(90)->getTimestamp();
+        }), 'default', []);
+        $failer->expects('forget')->with('1');
+
+        $this->runRetryCommand(['id' => ['1']], $failer, ['database' => $queue]);
+    }
+
+    public function testKeepsTheRetryUntilTimestampWhenTheQueuedListenerClassDoesNotExist(): void
+    {
+        $failer = Double::for(FailedJobProviderInterface::class)->strict();
+        $queue = Double::for(QueueContract::class)->strict();
+
+        $listener = new CallQueuedListener('Hypervel\Tests\Queue\MissingQueuedListenerClass', 'handle', []);
+        $listener->retryUntil = 111;
+
+        $job = $this->failedJob(
+            id: '1',
+            connection: 'database',
+            queue: 'default',
+            payload: ['retryUntil' => 111],
+            job: $listener
+        );
+
+        $failer->expects('find')->with('1')->returns($job);
+        $queue->expects('pushRaw')->with(Argument::satisfies(function (string $payload): bool {
+            return json_decode($payload, true)['retryUntil'] === 111;
         }), 'default', []);
         $failer->expects('forget')->with('1');
 
@@ -874,9 +964,9 @@ class QueueRetryCommandTest extends TestCase
             'queue' => $queue,
             'payload' => json_encode([
                 'uuid' => $id,
-                'displayName' => get_class($job),
+                'displayName' => $job::class,
                 'data' => [
-                    'commandName' => get_class($job),
+                    'commandName' => $job::class,
                     'command' => serialize($job),
                 ],
                 ...$payload,
@@ -893,7 +983,7 @@ class QueueRetryCommandTest extends TestCase
             'uuid' => $id,
             'displayName' => QueueRetryCommandTestJob::class,
             'data' => [
-                'commandName' => get_class($job),
+                'commandName' => $job::class,
                 'command' => serialize($job),
             ],
         ]);
@@ -994,6 +1084,19 @@ class QueueRetryCommandTestJobWithRetryForAttribute
 class QueueRetryCommandTestJobWithRetryForAttributeAndRetryUntilProperty
 {
     public int $retryUntil = 1234567890;
+}
+
+class QueueRetryCommandTestJobWithRetryUntilMethodAndProperty
+{
+    public int $retryUntil = 1234567890;
+
+    /**
+     * Return a different deadline that the explicit property overrides.
+     */
+    public function retryUntil(): int
+    {
+        return 1999999999;
+    }
 }
 
 class QueueRetryCommandTestListener implements ShouldQueue

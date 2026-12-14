@@ -9,6 +9,8 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Redis;
 
+use function array_keys;
+
 /**
  * Integration tests for prune (cleanup) operations.
  *

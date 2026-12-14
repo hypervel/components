@@ -15,6 +15,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Pdp\Rules;
 
+use function dirname;
+use function str_replace;
+
 class CurrentPublicSuffixListTest extends TestCase
 {
     use VerifiesDoubles;

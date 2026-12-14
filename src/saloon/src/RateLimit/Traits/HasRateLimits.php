@@ -12,6 +12,8 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\RetryAfter;
 use UnitEnum;
 
+use function intdiv;
+
 trait HasRateLimits
 {
     /**

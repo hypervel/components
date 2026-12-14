@@ -9,6 +9,11 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_any;
+use function count;
+use function in_array;
+use function is_bool;
+
 readonly class Schema
 {
     /**

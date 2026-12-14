@@ -8,11 +8,18 @@ use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\ProvisioningPlan;
 use Hypervel\Support\Collection;
+use stdClass;
+
+use function array_key_exists;
+use function implode;
+use function is_array;
 
 class MasterSupervisorController extends Controller
 {
     /**
      * Get all of the master supervisors and their underlying supervisors.
+     *
+     * @return Collection<array-key, stdClass>
      */
     public function index(
         MasterSupervisorRepository $masters,

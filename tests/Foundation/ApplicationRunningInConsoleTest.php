@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Foundation;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 
+use function putenv;
+
 class ApplicationRunningInConsoleTest extends TestCase
 {
     private ?array $originalArgv = null;
@@ -276,6 +278,7 @@ class ApplicationRunningInConsoleTest extends TestCase
         $app = new Application;
 
         $this->assertTrue($app->runningConsoleCommand(['serve', 'queue:work']));
+        $this->assertTrue($app->runningConsoleCommand(commands: ['serve', 'queue:work']));
     }
 
     public function testRunningConsoleCommandReturnsFalseWithNoArguments(): void

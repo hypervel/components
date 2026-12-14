@@ -24,6 +24,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function gc_collect_cycles;
+
 class DatabaseSessionConfiguratorTest extends TestCase
 {
     public function testUnconfiguredConnectionsDoNotAllocateOrSynchronizeSessionState(): void
@@ -166,6 +169,38 @@ class DatabaseSessionConfiguratorTest extends TestCase
         $this->assertSame(4, $configurator->stateCalls);
         $this->assertSame(2, $configurator->applyCalls);
         $this->assertSame(2, TestSessionConnection::physicalSessionStateCount());
+    }
+
+    public function testLazyPdosAreResolvedOnceAndConfiguredOnFirstUse(): void
+    {
+        $configurator = $this->configurator();
+        PdoConnection::configureSessionUsing($configurator);
+        $writeResolutions = 0;
+        $readResolutions = 0;
+        $writePdo = $this->pdo();
+        $readPdo = $this->pdo();
+        $connection = $this->connection(function () use (&$writeResolutions, $writePdo): PDO {
+            ++$writeResolutions;
+
+            return $writePdo;
+        });
+        $connection->setReadPdo(function () use (&$readResolutions, $readPdo): PDO {
+            ++$readResolutions;
+
+            return $readPdo;
+        });
+
+        $this->assertSame(0, $writeResolutions);
+        $this->assertSame(0, $readResolutions);
+
+        $this->assertSame($writePdo, $connection->getPdo());
+        $this->assertSame($writePdo, $connection->getPdo());
+        $this->assertSame($readPdo, $connection->getReadPdo());
+        $this->assertSame($readPdo, $connection->getReadPdo());
+
+        $this->assertSame(1, $writeResolutions);
+        $this->assertSame(1, $readResolutions);
+        $this->assertSame(2, $configurator->applyCalls);
     }
 
     public function testReadFallbackAndMultipleWrappersShareThePhysicalMemo(): void

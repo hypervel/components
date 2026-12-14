@@ -10,7 +10,7 @@ class VendorTagPublished
      * Create a new event instance.
      *
      * @param null|string $tag the vendor tag that was published
-     * @param array $paths the publishable paths registered by the tag
+     * @param array<string, string> $paths the publishable paths registered by the tag
      */
     public function __construct(
         public readonly ?string $tag,

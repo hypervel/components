@@ -10,6 +10,8 @@ use Hypervel\Passkeys\Http\Responses\PasskeyRegistrationResponse;
 use Hypervel\Passkeys\Passkey;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class PasskeyRegistrationResponseTest extends TestCase
 {
     /**

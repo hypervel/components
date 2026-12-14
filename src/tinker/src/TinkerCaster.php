@@ -13,10 +13,17 @@ use Hypervel\Support\Stringable;
 use Symfony\Component\VarDumper\Caster\Caster;
 use Throwable;
 
+use function array_diff;
+use function array_flip;
+use function array_keys;
+use function array_merge;
+
 class TinkerCaster
 {
     /**
      * Application methods to include in the presenter.
+     *
+     * @var list<string>
      */
     private static array $appProperties = [
         'configurationIsCached',
@@ -38,6 +45,8 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of an application.
+     *
+     * @return array<string, mixed>
      */
     public static function castApplication(Application $app): array
     {
@@ -60,6 +69,9 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of a collection.
+     *
+     * @param Collection<array-key, mixed> $collection
+     * @return array<string, array<array-key, mixed>>
      */
     public static function castCollection(Collection $collection): array
     {
@@ -70,6 +82,8 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of an html string.
+     *
+     * @return array<string, string>
      */
     public static function castHtmlString(HtmlString $htmlString): array
     {
@@ -80,6 +94,8 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of a fluent string.
+     *
+     * @return array<string, string>
      */
     public static function castStringable(Stringable $stringable): array
     {
@@ -90,6 +106,8 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of a process result.
+     *
+     * @return array<string, null|bool|int|string>
      */
     public static function castProcessResult(ProcessResult $result): array
     {
@@ -103,6 +121,8 @@ class TinkerCaster
 
     /**
      * Get an array representing the properties of a model.
+     *
+     * @return array<string, mixed>
      */
     public static function castModel(Model $model): array
     {

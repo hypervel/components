@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Session;
 
 use BadMethodCallException;
-use Hypervel\Auth\AuthManager;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Session\Contracts\CanManageUserSessions;
@@ -17,6 +17,10 @@ use SessionHandlerInterface;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_int;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin Store
@@ -195,7 +199,7 @@ class SessionManager extends Manager
             $guard = (string) enum_value($guard);
         }
 
-        /** @var AuthManager $auth */
+        /** @var AuthFactory $auth */
         $auth = $this->container->make('auth');
         $guard ??= $auth->getDefaultDriver();
         $authProvider = $auth->getUserProviderName($guard);
@@ -274,6 +278,8 @@ class SessionManager extends Manager
 
     /**
      * Get the session configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getSessionConfig(): array
     {
@@ -284,6 +290,7 @@ class SessionManager extends Manager
      * Determine whether the scheduler collects expired sessions for the configured driver.
      *
      * @internal
+     * @param array<string, mixed> $config
      */
     public static function usesScheduledGarbageCollection(array $config): bool
     {

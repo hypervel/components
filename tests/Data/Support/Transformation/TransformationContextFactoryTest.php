@@ -16,6 +16,8 @@ use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\Transformers\StringToUpperTransformer;
 use stdClass;
 
+use function array_map;
+
 class TransformationContextFactoryTest extends TestCase
 {
     /**

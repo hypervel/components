@@ -23,6 +23,8 @@ use Hypervel\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function in_array;
+
 class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenticatable
 {
     use DispatchesEvents;
@@ -110,15 +112,9 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
      */
     protected function provider(): UserProvider
     {
-        $guard = Fortify::guard();
+        $provider = Fortify::guard()->getProvider();
 
-        if (! method_exists($guard, 'getProvider')) {
-            throw new RuntimeException('Fortify password authentication requires a guard with a user provider.');
-        }
-
-        $provider = $guard->getProvider();
-
-        if (! $provider instanceof UserProvider) {
+        if ($provider === null) {
             throw new RuntimeException('Fortify password authentication requires a guard with a user provider.');
         }
 

@@ -21,6 +21,9 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
+use function array_key_exists;
+use function dirname;
+
 class WithCachedStateTest extends TestCase
 {
     protected Filesystem $filesystem;

@@ -21,6 +21,13 @@ use Hypervel\Support\InteractsWithTime;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function hash_equals;
+use function in_array;
+use function is_string;
+
 // REMOVED: Deprecated VerifyCsrfToken and ValidateCsrfToken aliases; use this middleware directly.
 class PreventRequestForgery
 {
@@ -194,6 +201,8 @@ class PreventRequestForgery
 
     /**
      * Create a new "XSRF-TOKEN" cookie that contains the CSRF token.
+     *
+     * @param array<string, mixed> $config
      */
     protected function newCookie(Request $request, array $config): Cookie
     {
@@ -216,6 +225,8 @@ class PreventRequestForgery
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $uris
      */
     #[BootOnly]
     public static function except(array|string $uris): void
@@ -251,6 +262,8 @@ class PreventRequestForgery
 
     /**
      * Get the URIs that should be excluded.
+     *
+     * @return array<int, string>
      */
     public function getExcludedPaths(): array
     {

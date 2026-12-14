@@ -13,6 +13,12 @@ use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_slice;
+use function implode;
+use function json_encode;
+use function str_repeat;
+
 class YamlLoaderTest extends TestCase
 {
     public function testPreservesJsonValuesAndNumericKinds(): void

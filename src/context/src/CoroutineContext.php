@@ -11,7 +11,12 @@ use Hypervel\Engine\Exceptions\CoroutineDestroyedException;
 use Hypervel\Support\Attributes\TestsOnly;
 use UnitEnum;
 
+use function array_flip;
+use function array_intersect_key;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @template TKey of string
@@ -106,6 +111,8 @@ class CoroutineContext
      *
      * Merges into the current coroutine's context — existing values that are
      * not in the source are preserved. Matching keys are overwritten.
+     *
+     * @param array<array-key> $keys
      */
     public static function copyFrom(int $fromCoroutineId, array $keys = []): void
     {
@@ -121,6 +128,7 @@ class CoroutineContext
      * Replicable values are copied and non-copyable values are omitted in the
      * calling coroutine at capture time.
      *
+     * @param array<array-key> $keys
      * @return array<TKey, TValue>
      */
     public static function captureFrom(array $keys = [], ?int $fromCoroutineId = null): array
@@ -165,6 +173,8 @@ class CoroutineContext
 
     /**
      * Set multiple key-value pairs in the context.
+     *
+     * @param array<array-key, mixed> $values
      */
     public static function setMany(array $values, ?int $coroutineId = null): void
     {
@@ -196,6 +206,8 @@ class CoroutineContext
      *
      * Merges into the target coroutine's context — existing values that are
      * not in the source are preserved. Matching keys are overwritten.
+     *
+     * @param array<array-key> $keys
      */
     public static function copyFromNonCoroutine(array $keys = [], ?int $coroutineId = null): void
     {
@@ -221,6 +233,8 @@ class CoroutineContext
      *
      * This copies coroutine-local values into worker-global storage, so
      * request-time use can leak or race across concurrent requests.
+     *
+     * @param array<array-key> $keys
      */
     #[TestsOnly]
     public static function copyToNonCoroutine(array $keys = [], ?int $coroutineId = null): void
@@ -242,6 +256,9 @@ class CoroutineContext
 
     /**
      * Prepare context values for copying.
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
      */
     private static function prepareForCopy(array $values): array
     {
@@ -298,6 +315,8 @@ class CoroutineContext
      *
      * This mutates worker-global storage, so request-time use can race with
      * concurrent requests using the same keys.
+     *
+     * @param array<array-key> $keys
      */
     #[TestsOnly]
     public static function clearFromNonCoroutine(array $keys): void

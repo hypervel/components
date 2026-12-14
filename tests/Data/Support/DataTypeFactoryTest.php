@@ -31,6 +31,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 
+use function array_column;
+use function array_map;
+
 class DataTypeFactoryTest extends TestCase
 {
     /**

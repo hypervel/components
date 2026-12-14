@@ -12,6 +12,10 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use Throwable;
 
+use function hash;
+use function max;
+use function method_exists;
+
 class DebounceLock
 {
     use ReadsClassAttributes;
@@ -225,7 +229,7 @@ class DebounceLock
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
-            : get_class($job);
+            : $job::class;
 
         // IMPORTANT: Uses Laravel's prefix for cross-framework queue interoperability.
         return 'laravel_debounced_job:' . $jobName . ':' . $debounceId;

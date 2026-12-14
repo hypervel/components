@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Support;
 
+use function array_slice;
+use function count;
+use function implode;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+
 class RedisQueryTextFormatter
 {
     /**

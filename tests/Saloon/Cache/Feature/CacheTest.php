@@ -54,6 +54,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Psr\Http\Message\StreamInterface;
 use stdClass;
 
+use function count;
+use function str_repeat;
+use function strlen;
+
 // Requests choose a framework cache store with cacheStore() in place of the plugin's cache drivers.
 // REMOVED: Feature/PsrCacheDriverTest - the plugin's PSR cache adapter is not included. Other caches are added as
 // framework cache stores. Its miss, hit and single-entry assertions are covered by

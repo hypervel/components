@@ -16,6 +16,20 @@ use Hypervel\Support\Str;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function rtrim;
+use function str_starts_with;
+use function strlen;
+use function strtr;
+use function substr;
+
 class ClientRepository
 {
     public const string STATELESS_PREFIX = 'passport_sc_';
@@ -69,12 +83,12 @@ class ClientRepository
      */
     public function isResolvableIdentifier(string|int $id): bool
     {
-        if (Passport::$clientResolver === null || $this->isStatelessIdentifier($id) || Str::isUuid((string) $id)) {
+        if (Passport::$clientResolver === null || $this->isStatelessIdentifier($id)) {
             return false;
         }
 
         if (Passport::clientModel() === Client::class) {
-            return true;
+            return ! Str::isUuid((string) $id);
         }
 
         $client = Passport::client();
@@ -360,6 +374,7 @@ class ClientRepository
      * Prepare a public registration for persistence on first approval.
      *
      * @param string[] $redirectUris
+     * @param list<string> $columns
      */
     private function preparePublicClient(Client $client, string $key, string $name, array $redirectUris, bool $revoked, array $columns): Client
     {

@@ -13,6 +13,9 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Support\Attributes\Unsupported;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_map;
+
 class ResourceLink implements Content
 {
     use HasMeta;

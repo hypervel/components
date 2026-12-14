@@ -10,6 +10,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function strtolower;
+use function ucfirst;
+
 class DatabaseEloquentWithAttributesPendingTest extends TestCase
 {
     protected function setUp(): void

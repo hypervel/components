@@ -6,6 +6,11 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\Progress;
 
+use function ceil;
+use function min;
+use function number_format;
+use function str_repeat;
+
 class ProgressRenderer extends Renderer
 {
     use Concerns\DrawsBoxes;

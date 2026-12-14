@@ -17,6 +17,11 @@ use Hypervel\Ai\Responses\StoredFileResponse;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_replace_recursive;
+use function rtrim;
+use function str_replace;
+
 class GeminiFileGateway implements FileGateway
 {
     use Concerns\HandlesGeminiErrors;

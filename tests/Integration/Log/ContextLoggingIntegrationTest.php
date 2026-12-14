@@ -10,6 +10,8 @@ use Hypervel\Log\LogManager;
 use Hypervel\Testbench\TestCase;
 use Monolog\LogRecord;
 
+use function is_file;
+
 class ContextLoggingIntegrationTest extends TestCase
 {
     /**

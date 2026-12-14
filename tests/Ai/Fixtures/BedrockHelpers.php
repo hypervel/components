@@ -19,6 +19,14 @@ use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Providers\BedrockProvider;
 use Hypervel\Ai\Providers\Provider;
 
+use function array_map;
+use function chr;
+use function hash;
+use function is_string;
+use function json_encode;
+use function pack;
+use function strlen;
+
 trait BedrockHelpers
 {
     /**
@@ -99,7 +107,7 @@ trait BedrockHelpers
     /**
      * Run a single generation step and return the parameters sent to the Converse API.
      */
-    protected function capturedConverseParameters(?TextGenerationOptions $options = null, array $tools = [], ?string $instructions = 'You are a helpful assistant.'): array
+    protected function capturedConverseParameters(?TextGenerationOptions $options = null, array $tools = [], ?string $instructions = 'You are a helpful assistant.', array $messages = []): array
     {
         $captured = [];
 
@@ -117,6 +125,7 @@ trait BedrockHelpers
             $this->bedrockProvider(),
             'anthropic.claude-opus-4-7-v1:0',
             $instructions,
+            messages: $messages,
             tools: $tools,
             options: $options,
         );

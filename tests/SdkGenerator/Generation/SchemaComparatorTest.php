@@ -23,6 +23,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_contains;
+
 class SchemaComparatorTest extends TestCase
 {
     public function testIdenticalRecursiveInputAndOutputGraphsCanShareAClass(): void

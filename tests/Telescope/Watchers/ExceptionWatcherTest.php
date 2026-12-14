@@ -24,6 +24,10 @@ use ParseError;
 use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
+use function array_keys;
+use function range;
+use function str_repeat;
+
 #[WithConfig('logging.default', 'null')]
 #[WithConfig('telescope.watchers', [
     ExceptionWatcher::class => true,

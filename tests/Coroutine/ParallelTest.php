@@ -28,7 +28,20 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_values;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function ini_get;
+use function ini_set;
+use function is_int;
+use function ob_get_clean;
+use function ob_start;
+use function sort;
+use function str_contains;
+use function uniqid;
+use function usleep;
+use function var_dump;
 
 class ParallelTest extends TestCase
 {

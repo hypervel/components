@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Generator;
+use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use stdClass;
+use Throwable;
 
 use function PHPStan\Testing\assertType;
 
@@ -90,6 +92,26 @@ function assertEnumerableTypes(Enumerable $enumerable): void
     assertType('Hypervel\Support\Enumerable<(int|string), int>', $enumerable->countBy(static fn (int $value): bool => $value > 1));
     assertType('Hypervel\Support\Enumerable<int, Hypervel\Support\Collection<int, int>>', $enumerable->groupBy(static fn (int $value): bool => $value > 1));
     assertType('Hypervel\Support\Enumerable<string, Hypervel\Support\Collection<string, int>>', $enumerable->groupBy(static fn () => null, preserveKeys: true));
+
+    assertType('Hypervel\Support\Enumerable<(int|string), mixed>', $enumerable::fromJson('{"a":1}'));
+    assertType('Hypervel\Support\Enumerable<(int|string), mixed>', $enumerable->collapseWithKeys());
+    assertType('bool', $enumerable->doesntContainStrict(1));
+    assertType('Hypervel\Support\Enumerable<int, int>', $enumerable->multiply(2));
+    assertType('Hypervel\Support\Enumerable<string, array<mixed>>', $enumerable->select(['a']));
+    assertType('Hypervel\Support\Enumerable<string, int>', $enumerable->select(null));
+    assertType('mixed', $enumerable->value('a'));
+    assertType('float|null', $enumerable->percentage(static fn (int $value): bool => $value > 1));
+    assertType('int', $enumerable->reduceWithKeys(static fn (int $carry, int $value, string $key): int => $carry + $value, 0));
+    assertType('array<mixed>', $enumerable->reduceSpread(static fn (int $carry, int $value): array => [$carry + $value], 0));
+    assertType('CachingIterator<string, int, covariant Iterator<string, int>>', $enumerable->getCachingIterator());
+
+    assertType('Hypervel\Support\Enumerable<string, int>', $enumerable->ensure('int'));
+    assertType('Hypervel\Support\Enumerable<string, int|string>', $enumerable->ensure(['int', 'string']));
+    assertType('Hypervel\Support\Enumerable<string, int|Throwable>', $enumerable->ensure([Throwable::class, 'int']));
+    assertType('Hypervel\Support\Enumerable<string, stdClass>', $enumerable->ensure(stdClass::class));
+
+    $acceptEscapable = static fn (CanBeEscapedWhenCastToString $value): CanBeEscapedWhenCastToString => $value->escapeWhenCastingToString();
+    assertType('Hypervel\Contracts\Support\CanBeEscapedWhenCastToString', $acceptEscapable($enumerable));
 }
 
 assertEnumerableTypes($collection);

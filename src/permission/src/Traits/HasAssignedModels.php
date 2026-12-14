@@ -16,6 +16,11 @@ use Hypervel\Permission\Support\PermissionRelationContext;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_diff;
+use function array_key_exists;
+use function count;
+use function in_array;
+
 trait HasAssignedModels
 {
     use BuildsPermissionRelations;

@@ -16,7 +16,7 @@ interface MergeableBody extends BodyRepository
     /**
      * Merge arrays into the repository.
      *
-     * @param array<mixed, mixed> ...$arrays
+     * @param array<array-key, mixed> ...$arrays
      * @return $this
      */
     public function merge(array ...$arrays): static;

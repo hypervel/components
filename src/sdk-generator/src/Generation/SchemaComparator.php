@@ -11,6 +11,19 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Hypervel\SdkGenerator\OpenApi\Model\SdkModel;
 use Hypervel\SdkGenerator\Rendering\SchemaDocumentation;
 
+use function array_any;
+use function array_filter;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_pop;
+use function count;
+use function in_array;
+use function ksort;
+use function serialize;
+use function sort;
+use function str_starts_with;
+
 class SchemaComparator
 {
     /** @var array<string, string> */

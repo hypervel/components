@@ -32,6 +32,9 @@ use OpenTelemetry\SemConv\Attributes\ServiceAttributes;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
+use function getmypid;
+
 class ProviderFactoryTest extends TestCase
 {
     use VerifiesDoubles;

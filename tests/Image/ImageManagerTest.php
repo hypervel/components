@@ -31,6 +31,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use TypeError;
 use WeakReference;
 
+use function base64_encode;
+use function ftell;
+use function fwrite;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function rewind;
+
 class ImageManagerTest extends TestCase
 {
     use VerifiesDoubles;
@@ -452,6 +460,7 @@ class ImageManagerTest extends TestCase
         $app = $this->makeApp([]);
         $manager = new ImageManager($app);
 
+        $garbageCollectionEnabled = gc_enabled();
         gc_disable();
 
         try {
@@ -463,7 +472,9 @@ class ImageManagerTest extends TestCase
 
             $this->assertNull($reference->get());
         } finally {
-            gc_enable();
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
         }
     }
 

@@ -18,13 +18,16 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\LazyCollection;
 use LogicException;
 
+use function is_string;
+use function method_exists;
+
 class Store
 {
     /**
      * Create a new store instance.
      */
     public function __construct(
-        protected FileProvider&StoreProvider $provider,
+        protected StoreProvider $provider,
         public readonly string $id,
         public readonly ?string $name,
         public readonly StoreFileCounts $fileCounts,

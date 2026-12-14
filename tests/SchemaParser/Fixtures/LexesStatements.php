@@ -7,6 +7,8 @@ namespace Hypervel\Tests\SchemaParser\Fixtures;
 use Hypervel\SchemaParser\Parsing\Lexer;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function strlen;
+
 trait LexesStatements
 {
     /**

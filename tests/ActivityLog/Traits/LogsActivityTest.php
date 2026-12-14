@@ -19,6 +19,10 @@ use Hypervel\Tests\ActivityLog\Models\Issue733;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
 
+use function in_array;
+use function serialize;
+use function unserialize;
+
 class LogsActivityTest extends TestCase
 {
     /**

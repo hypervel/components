@@ -6,6 +6,10 @@ namespace Hypervel\Prompts\Output;
 
 use Symfony\Component\Console\Output\ConsoleOutput as SymfonyConsoleOutput;
 
+use function preg_match;
+use function substr_count;
+use function trim;
+
 use const PHP_EOL;
 
 class ConsoleOutput extends SymfonyConsoleOutput

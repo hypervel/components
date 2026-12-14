@@ -26,6 +26,12 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function array_unique;
+use function array_values;
+use function serialize;
+use function time;
+use function unserialize;
+
 class BroadcastAgentTest extends TestCase
 {
     use VerifiesDoubles;

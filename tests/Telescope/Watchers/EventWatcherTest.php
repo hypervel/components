@@ -184,12 +184,12 @@ class EventWatcherTest extends FeatureTestCase
                     {
                     }
                 },
-                get_class($class) . '@__invoke',
+                \get_class($class) . '@__invoke',
             ],
             'closure' => [
                 function () {
                 },
-                sprintf('Closure at %s[%s:%s]', __FILE__, __LINE__ - 2, __LINE__ - 1),
+                \sprintf('Closure at %s[%s:%s]', __FILE__, __LINE__ - 2, __LINE__ - 1),
             ],
         ];
     }
@@ -203,7 +203,7 @@ class EventWatcherTest extends FeatureTestCase
 
         try {
             $path = $directory . '/listener.php';
-            file_put_contents($path, '<?php return static function (): void {};');
+            \file_put_contents($path, '<?php return static function (): void {};');
 
             /** @var Closure $listener */
             $listener = require $path;

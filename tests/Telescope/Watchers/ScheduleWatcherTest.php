@@ -26,6 +26,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function microtime;
+
 #[WithConfig('telescope.watchers', [
     ScheduleWatcher::class => true,
 ])]

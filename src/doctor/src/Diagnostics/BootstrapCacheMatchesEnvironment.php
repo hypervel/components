@@ -11,6 +11,11 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Support\Str;
 
+use function array_diff;
+use function array_values;
+use function count;
+use function is_file;
+
 class BootstrapCacheMatchesEnvironment extends Diagnostic
 {
     public string $name = 'Bootstrap cache matches environment';

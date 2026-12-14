@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Collection;
 
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
 
 class SyncTestbenchCachedRoutes

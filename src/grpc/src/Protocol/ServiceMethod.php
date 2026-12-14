@@ -6,6 +6,12 @@ namespace Hypervel\Grpc\Protocol;
 
 use InvalidArgumentException;
 
+use function count;
+use function explode;
+use function preg_match;
+use function str_starts_with;
+use function substr;
+
 /**
  * @internal
  */

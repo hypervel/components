@@ -17,6 +17,8 @@ use Hypervel\Head\Tags\Title;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 
+use function reset;
+
 class ResolvedHead implements Transient
 {
     /**

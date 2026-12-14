@@ -38,6 +38,10 @@ use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+
 class QueueDatabaseQueueIntegrationTest extends TestCase
 {
     use RefreshDatabase;

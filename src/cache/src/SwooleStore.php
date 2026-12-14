@@ -17,6 +17,24 @@ use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Throwable;
 
+use function array_keys;
+use function count;
+use function crc32;
+use function file_put_contents;
+use function hash;
+use function is_null;
+use function max;
+use function microtime;
+use function round;
+use function serialize;
+use function str_starts_with;
+use function unserialize;
+
+/**
+ * @phpstan-type TableRow array{value: string, expiration: float, last_used_at: float, used_count: int}
+ * @phpstan-type EvictionFingerprint array{value_hash: string, expiration: float, last_used_at: float, used_count: int}
+ * @phpstan-type IntervalMetadata array{key: string, metadataKey: string, resolver: string, lastRefreshedAt: ?float, refreshingAt: ?float, refreshInterval: int}
+ */
 class SwooleStore implements CanFlushLocks, LockProvider, Store
 {
     public const string EVICTION_POLICY_LRU = 'lru';
@@ -321,6 +339,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if the given interval record should be refreshed.
+     *
+     * @param IntervalMetadata $metadata
      */
     protected function intervalShouldBeRefreshed(array $metadata, float $now): bool
     {
@@ -406,6 +426,14 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
             return true;
         });
+    }
+
+    /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
     }
 
     /**
@@ -540,6 +568,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if the record is missing or expired.
+     *
+     * @param false|TableRow $record
      */
     protected function recordIsFalseOrExpired(array|false $record): bool
     {
@@ -666,7 +696,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
             return 0;
         }
 
-        $heap = new class($quantity) extends LimitedMaxHeap {
+        $heap = new /** @extends LimitedMaxHeap<array{key: string, value: mixed, fingerprint: array{value_hash: string, expiration: float, last_used_at: float, used_count: int}}> */ class($quantity) extends LimitedMaxHeap {
             protected function compare($left, $right): int
             {
                 return $left['value'] <=> $right['value'];
@@ -701,7 +731,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Get the compact eviction fingerprint for a raw table record.
      *
-     * @return array{value_hash: string, expiration: float, last_used_at: float, used_count: int}
+     * @param TableRow $record
+     * @return EvictionFingerprint
      */
     protected function evictionFingerprint(array $record): array
     {
@@ -768,6 +799,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Delete a stale row if the observed columns still match.
+     *
+     * @param array<string, mixed> $expected
      */
     protected function forgetIfUnchanged(string $key, array $expected): void
     {
@@ -776,6 +809,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Forget an eviction candidate by table key.
+     *
+     * @param EvictionFingerprint $fingerprint
      */
     protected function forgetEvictionCandidate(string $key, array $fingerprint): bool
     {
@@ -793,6 +828,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Get a raw table record.
+     *
+     * @return false|TableRow
      */
     protected function rawGet(string $key): array|false
     {
@@ -860,6 +897,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Get registered interval metadata keys.
+     *
+     * @return list<string>
      */
     protected function registeredIntervalMetadataKeys(): array
     {
@@ -970,7 +1009,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Prepare a claimed interval refresh for public value commit.
      *
-     * @return null|array{0: array, 1: float}
+     * @return null|array{0: IntervalMetadata, 1: float}
      */
     protected function prepareIntervalRefreshCommit(string $metadataKey, float $claimedAt): ?array
     {
@@ -1044,6 +1083,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Get interval metadata by internal key.
+     *
+     * @return null|IntervalMetadata
      */
     protected function getIntervalMetadataByInternalKey(string $metadataKey): ?array
     {
@@ -1056,6 +1097,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Store interval metadata by internal key.
+     *
+     * @param IntervalMetadata $metadata
      */
     protected function putIntervalMetadataByInternalKey(string $metadataKey, array $metadata): bool
     {
@@ -1118,6 +1161,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if a raw lock payload is expired.
+     *
+     * @param TableRow $row
      */
     protected function rawLockPayloadIsExpired(array $row): bool
     {

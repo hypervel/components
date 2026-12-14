@@ -13,6 +13,12 @@ use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function implode;
+use function is_array;
+use function is_object;
+use function str_repeat;
+use function var_export;
+
 class ValidationEmailRuleTest extends TestCase
 {
     private const string ATTRIBUTE = 'my_email';

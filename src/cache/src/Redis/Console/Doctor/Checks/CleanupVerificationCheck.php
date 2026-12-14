@@ -7,6 +7,15 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function array_filter;
+use function array_merge;
+use function array_slice;
+use function array_unique;
+use function count;
+use function implode;
+use function is_array;
+use function str_starts_with;
+
 /**
  * Verifies that cleanup properly removes all test data.
  *

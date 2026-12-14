@@ -21,6 +21,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function serialize;
+use function unserialize;
+
 #[RequiresPhpExtension('redis')]
 // REMOVED: RateLimitedWithRedis is replaced by RateLimited::store('redis').
 class RateLimitedRedisStoreTest extends TestCase

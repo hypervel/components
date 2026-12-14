@@ -15,6 +15,10 @@ use ReflectionClass;
 use ReflectionNamedType;
 use SensitiveParameter;
 
+use function array_unique;
+use function in_array;
+use function preg_match;
+
 class SensitiveParameterTest extends TestCase
 {
     public function testSecretBearingProviderParametersAreSensitive(): void

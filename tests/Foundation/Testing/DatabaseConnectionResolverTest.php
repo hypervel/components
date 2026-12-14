@@ -22,6 +22,10 @@ use PDO;
 use ReflectionProperty;
 use RuntimeException;
 
+use function array_replace_recursive;
+use function spl_object_id;
+use function touch;
+
 #[WithConfig('database.default', 'testing')]
 class DatabaseConnectionResolverTest extends TestCase
 {

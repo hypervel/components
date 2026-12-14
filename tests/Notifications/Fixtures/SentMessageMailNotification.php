@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Notifications\Fixtures;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification;
 
+use function dirname;
+
 class SentMessageMailNotification extends Notification
 {
     /**

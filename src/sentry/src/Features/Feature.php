@@ -9,6 +9,8 @@ use Hypervel\Sentry\SentryConfig;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\SentrySdk;
 
+use function array_key_exists;
+
 abstract class Feature
 {
     /**

@@ -15,6 +15,10 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function array_merge;
+use function in_array;
+use function spl_object_id;
+
 class ScheduleWatcher extends Watcher
 {
     protected const string LAST_RECORDED_TASK_CONTEXT_KEY = '__telescope.schedule_watcher.last_recorded_task';
@@ -64,7 +68,7 @@ class ScheduleWatcher extends Watcher
         $task = $event->task;
         $exitCode = $task->exitCode();
 
-        // ScheduleRunCommand::runEvent() follows skipped and nonzero Finished events with Failed.
+        // Overlap skips never ran, and non-zero exits are recorded by the following Failed event.
         if ($task->wasSkippedDueToOverlapping() || ($exitCode !== null && $exitCode !== 0)) {
             return;
         }

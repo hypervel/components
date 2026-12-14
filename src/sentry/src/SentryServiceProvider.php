@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Sentry;
 
 use ArrayObject;
-use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -68,6 +67,22 @@ use Sentry\State\HubInterface;
 use Sentry\State\Layer;
 use Sentry\State\Scope;
 use Throwable;
+
+use function array_diff;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function extension_loaded;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 class SentryServiceProvider extends ServiceProvider
 {
@@ -138,6 +153,7 @@ class SentryServiceProvider extends ServiceProvider
             : null;
 
         SentrySdk::setRuntimeContextStorage($runtimeContextStorage);
+        SentrySdk::setCancellationDetector(Coroutine::causedByCancellation(...));
 
         // Eagerly resolve the Hub so SentrySdk has it available globally
         $this->app->make(HubInterface::class);
@@ -186,7 +202,7 @@ class SentryServiceProvider extends ServiceProvider
         $configRoot = static::$abstract;
         $this->app->singleton(
             SentryConfig::class,
-            fn (): SentryConfig => new SentryConfig($this->app->make(ConfigRepository::class), $configRoot),
+            fn (): SentryConfig => new SentryConfig($this->app->make(Repository::class), $configRoot),
         );
 
         $this->mergeConfigFrom(__DIR__ . '/../config/sentry.php', static::$abstract);

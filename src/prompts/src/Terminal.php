@@ -12,6 +12,25 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
 use Symfony\Component\Console\Terminal as SymfonyTerminal;
 
+use function feof;
+use function fflush;
+use function fread;
+use function function_exists;
+use function fwrite;
+use function getenv;
+use function hexdec;
+use function in_array;
+use function is_resource;
+use function method_exists;
+use function preg_match;
+use function preg_match_all;
+use function proc_close;
+use function proc_open;
+use function stream_get_contents;
+use function stream_isatty;
+use function strlen;
+use function trim;
+
 class Terminal
 {
     /**

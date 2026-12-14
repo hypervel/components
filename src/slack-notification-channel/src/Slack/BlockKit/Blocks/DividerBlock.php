@@ -7,6 +7,10 @@ namespace Hypervel\Notifications\Slack\BlockKit\Blocks;
 use Hypervel\Notifications\Slack\Contracts\BlockContract;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function mb_strlen;
+
 class DividerBlock implements BlockContract
 {
     /**

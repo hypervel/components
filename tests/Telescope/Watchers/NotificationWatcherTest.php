@@ -12,6 +12,9 @@ use Hypervel\Telescope\Watchers\NotificationWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function implode;
+use function is_array;
+
 #[WithConfig('mail.default', 'array')]
 #[WithConfig('telescope.watchers', [
     NotificationWatcher::class => true,

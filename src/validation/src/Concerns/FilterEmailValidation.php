@@ -9,6 +9,9 @@ use Egulias\EmailValidator\Result\InvalidEmail;
 use Egulias\EmailValidator\Validation\EmailValidation;
 use Egulias\EmailValidator\Warning\Warning;
 
+use function filter_var;
+use function is_null;
+
 class FilterEmailValidation implements EmailValidation
 {
     /**

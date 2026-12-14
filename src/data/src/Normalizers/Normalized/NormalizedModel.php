@@ -9,6 +9,8 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\StrCache;
 
+use function array_key_exists;
+
 class NormalizedModel implements Normalized
 {
     /** @var array<string, mixed> */

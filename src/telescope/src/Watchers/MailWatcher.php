@@ -13,6 +13,10 @@ use Hypervel\Telescope\Telescope;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Part\AbstractPart;
 
+use function array_keys;
+use function array_merge;
+use function is_null;
+
 class MailWatcher extends Watcher
 {
     /**

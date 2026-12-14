@@ -30,6 +30,31 @@ use RuntimeException;
 use stdClass;
 use WeakMap;
 
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function count;
+use function explode;
+use function get_object_vars;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function json_decode;
+use function json_encode;
+use function max;
+use function method_exists;
+use function serialize;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 trait ResolvesJsonApiElements
 {
     /**
@@ -64,6 +89,8 @@ trait ResolvesJsonApiElements
 
     /**
      * Cached loaded relationship identifiers.
+     *
+     * @var array<string, mixed>
      */
     protected array $loadedRelationshipIdentifiers = [];
 
@@ -95,6 +122,8 @@ trait ResolvesJsonApiElements
 
     /**
      * Resolve `data` for the resource.
+     *
+     * @return array<string, mixed>
      */
     protected function resolveResourceObject(JsonApiRequest $request): array
     {
@@ -169,6 +198,8 @@ trait ResolvesJsonApiElements
     /**
      * Resolve the resource's attributes.
      *
+     * @return array<array-key, mixed>
+     *
      * @throws RuntimeException
      */
     protected function resolveResourceAttributes(JsonApiRequest $request, string $resourceType): array
@@ -197,6 +228,8 @@ trait ResolvesJsonApiElements
     /**
      * Resolve `relationships` for the resource's data object.
      *
+     * @return array<array-key, mixed>
+     *
      * @throws RuntimeException
      */
     protected function resolveResourceRelationshipIdentifiers(JsonApiRequest $request): array
@@ -210,7 +243,7 @@ trait ResolvesJsonApiElements
         return [
             ...(new Collection($this->filter($this->loadedRelationshipIdentifiers)))
                 ->map(function ($relation) {
-                    return ! is_null($relation) ? $relation : ['data' => null];
+                    return $relation ?? ['data' => null];
                 })->all(),
         ];
     }
@@ -248,6 +281,9 @@ trait ResolvesJsonApiElements
 
     /**
      * Compile resource relations.
+     *
+     * @param null|Collection<array-key, JsonApiResource|Model>|JsonApiResource|Model $relatedModels
+     * @return Generator<string, mixed>
      */
     protected function compileResourceRelationshipUsingResolver(
         JsonApiRequest $request,
@@ -406,6 +442,7 @@ trait ResolvesJsonApiElements
      * Load the requested relationships that are missing on the given models at once.
      *
      * @internal
+     * @param Collection<array-key, Model> $models
      */
     public function loadMissingRequestedRelationshipsOn(JsonApiRequest $request, Collection $models): void
     {
@@ -426,6 +463,10 @@ trait ResolvesJsonApiElements
      *
      * Collection loading starts on the first resource with every root model, then recurses with each nested batch.
      * Overrides must apply constraints to the supplied models, which may belong to different parents.
+     *
+     * @param Collection<array-key, Model> $relatedModels
+     * @param null|class-string<JsonApiResource> $resourceClass
+     * @param array<int, string> $requestedRelationships
      */
     protected function loadMissingRequestedRelationships(
         JsonApiRequest $request,
@@ -485,6 +526,8 @@ trait ResolvesJsonApiElements
 
     /**
      * Get the requested relationships for this resource or one of its relationships.
+     *
+     * @return array<int, string>
      */
     protected function requestedResourceRelationships(JsonApiRequest $request, ?string $relationName = null): array
     {
@@ -584,6 +627,8 @@ trait ResolvesJsonApiElements
 
     /**
      * Resolve `included` for the resource.
+     *
+     * @return Collection<int, array<string, mixed>>
      */
     public function resolveIncludedResourceObjects(JsonApiRequest $request): Collection
     {
@@ -693,6 +738,7 @@ trait ResolvesJsonApiElements
      *
      * @internal
      * @param Collection<array-key, JsonApiResource> $resources
+     * @return list<array<string, mixed>>
      */
     public static function resolveIncludedResources(Collection $resources, JsonApiRequest $request, int $jsonOptions): array
     {
@@ -746,6 +792,10 @@ trait ResolvesJsonApiElements
 
     /**
      * Merge relationship linkage without discarding descendants of duplicate resources.
+     *
+     * @param array<array-key, mixed> $relationships
+     * @param array<array-key, mixed> $additional
+     * @param array<array-key, array<array-key, array<array-key, mixed>>> $identifiers
      */
     protected static function mergeResourceRelationships(array &$relationships, array $additional, array &$identifiers, int $jsonOptions): void
     {

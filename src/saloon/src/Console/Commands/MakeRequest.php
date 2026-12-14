@@ -12,7 +12,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_map;
 use function Hypervel\Prompts\select;
+use function is_string;
+use function str_replace;
+use function strtoupper;
 
 class MakeRequest extends MakeCommand
 {

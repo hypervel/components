@@ -8,6 +8,9 @@ use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Support\Collection;
 use Symfony\Component\Process\Process;
 
+use function is_array;
+use function rtrim;
+
 class FakeProcessDescription
 {
     /**
@@ -47,6 +50,7 @@ class FakeProcessDescription
     /**
      * Describe a line of standard output.
      *
+     * @param array<int, string>|string $output
      * @return $this
      */
     public function output(array|string $output): static
@@ -65,6 +69,7 @@ class FakeProcessDescription
     /**
      * Describe a line of error output.
      *
+     * @param array<int, string>|string $output
      * @return $this
      */
     public function errorOutput(array|string $output): static

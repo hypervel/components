@@ -26,6 +26,11 @@ use Meilisearch\Meilisearch;
 use RuntimeException;
 use Typesense\Client as TypesenseClient;
 
+use function class_exists;
+use function method_exists;
+use function ucfirst;
+use function version_compare;
+
 /**
  * Manages search engine instances and driver creation.
  *

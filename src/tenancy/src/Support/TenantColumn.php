@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Support;
 
+use function end;
+use function explode;
+use function strcasecmp;
+
 class TenantColumn
 {
     /**

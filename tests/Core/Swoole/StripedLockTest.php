@@ -9,8 +9,10 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 use Swoole\Atomic;
 
+use function array_search;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\run;
+use function usleep;
 
 class StripedLockTest extends TestCase
 {

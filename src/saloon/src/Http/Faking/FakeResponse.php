@@ -16,6 +16,8 @@ use Hypervel\Saloon\Traits\Makeable;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
+use function is_array;
+
 /**
  * @method static static make(array|string $body = [], int $status = 200, array<string, mixed> $headers = [])
  */
@@ -69,8 +71,6 @@ class FakeResponse implements FakeResponseContract
 
     /**
      * Get the response headers.
-     *
-     * @return array<string, mixed>
      */
     public function headers(): array
     {

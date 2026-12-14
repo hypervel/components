@@ -16,6 +16,9 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function is_string;
+
 class PendingReranking
 {
     use Conditionable;

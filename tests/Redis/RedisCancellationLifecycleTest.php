@@ -23,6 +23,14 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+use function fread;
+use function fwrite;
+use function is_string;
+use function sprintf;
+use function str_contains;
+use function usleep;
+
 class RedisCancellationLifecycleTest extends TestCase
 {
     #[TestWith([true], 'throwing cancellation')]
@@ -102,7 +110,9 @@ class RedisCancellationLifecycleTest extends TestCase
         }
     }
 
-    public function testBlockedSelectCancellationRepairsPoolCapacity(): void
+    #[TestWith([true], 'throwing cancellation')]
+    #[TestWith([false], 'non-throwing cancellation')]
+    public function testBlockedSelectCancellationRepairsPoolCapacity(bool $throwException): void
     {
         $server = new RespServer;
         $selectReceived = new Channel(1);
@@ -127,11 +137,16 @@ class RedisCancellationLifecycleTest extends TestCase
                 $exception = $this->cancelAfter(
                     static fn () => $connection->get('blocked'),
                     $selectReceived,
+                    $throwException,
                 );
 
-                $this->assertInstanceOf(CanceledException::class, $exception);
-                $this->assertSame('Connecting to Redis was canceled.', $exception->getMessage());
-                $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
+                if ($throwException) {
+                    $this->assertInstanceOf(CanceledException::class, $exception);
+                    $this->assertSame('Connecting to Redis was canceled.', $exception->getMessage());
+                    $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
+                } else {
+                    $this->assertInstanceOf(RedisException::class, $exception);
+                }
 
                 // Initial SELECT was canceled before admission, so the pool discards the lease.
                 $this->assertSame(0, $pool->getManagedCount());
@@ -206,7 +221,7 @@ class RedisCancellationLifecycleTest extends TestCase
     }
 
     /**
-     * Provide native-client operations that wait outside command dispatch, in both cancellation modes.
+     * Provide native-client operations that wait outside command dispatch.
      */
     public static function nativeClientOperations(): iterable
     {

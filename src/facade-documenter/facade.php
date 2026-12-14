@@ -83,8 +83,9 @@ const ARRAY_REFINEMENT_TYPES = [
     'non-empty-array',
 ];
 
+$arguments = $GLOBALS['argv'];
 $supportedOptions = ['--lint', '--verbose'];
-$unknownOption = collect($argv)
+$unknownOption = collect($arguments)
     ->skip(1)
     ->first(fn ($argument) => str_starts_with($argument, '-') && ! in_array($argument, $supportedOptions, true));
 
@@ -93,15 +94,15 @@ if ($unknownOption !== null) {
     exit(1);
 }
 
-$linting = in_array('--lint', $argv, true);
-$verbose = in_array('--verbose', $argv, true);
+$linting = in_array('--lint', $arguments, true);
+$verbose = in_array('--verbose', $arguments, true);
 $lintFailed = false;
 
 set_exception_handler('exceptionHandler');
 
 $filesystem = new Filesystem;
 
-collect($argv)
+collect($arguments)
     ->skip(1)
     ->filter(fn ($arg) => ! str_starts_with($arg, '-'))
     ->map(fn ($class) => new ReflectionClass($class))
@@ -147,7 +148,7 @@ collect($argv)
         $methods = $resolvedMethods->map(function ($method) use ($facadeName, $globalClassImports) {
             if ($method instanceof MethodTagValueNode) {
                 // The node renders its own static marker, while every facade method must be static.
-                $method = ' * @method ' . ($method->isStatic ? '' : 'static ') . $method;
+                $method = ' * @method ' . ($method->isStatic ? '' : 'static ') . (new Printer)->print($method);
             } else {
                 $parameters = $method['parameters']->map(function ($parameter) use ($facadeName, $method) {
                     $rest = $parameter['variadic'] ? '...' : '';
@@ -237,7 +238,7 @@ exit(0);
 /**
  * Handle the uncaught exceptions.
  */
-function exceptionHandler(Throwable $exception)
+function exceptionHandler(Throwable $exception): never
 {
     fwrite(STDERR, (string) $exception . PHP_EOL);
     exit(1);
@@ -245,10 +246,8 @@ function exceptionHandler(Throwable $exception)
 
 /**
  * Log the given message when running with --verbose.
- *
- * @param string $message
  */
-function debug($message)
+function debug(string $message): void
 {
     global $verbose;
 
@@ -260,8 +259,8 @@ function debug($message)
 /**
  * Resolve the proxies for the Facade.
  *
- * @param ReflectionClass $class
- * @return Collection<class-string>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, class-string>
  */
 function resolveProxies($class)
 {
@@ -273,7 +272,7 @@ function resolveProxies($class)
  * Determine the fully qualified class name.
  *
  * @param string $class
- * @param ReflectionClass $source
+ * @param ReflectionClass<object> $source
  * @return class-string
  */
 function determineFqcn($class, $source)
@@ -346,8 +345,8 @@ function resolveRelativeClassName($method, string $name): ?string
 /**
  * Resolve the classes referenced in the @see docblocks.
  *
- * @param ReflectionClass $class
- * @return Collection<class-string>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, class-string>
  */
 function resolveDocSees($class)
 {
@@ -358,8 +357,8 @@ function resolveDocSees($class)
 /**
  * Resolve the classes referenced methods in the @methods docblocks.
  *
- * @param ReflectionClass $class
- * @return Collection<MethodTagValueNode>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, MethodTagValueNode>
  */
 function resolveDocMethods($class)
 {
@@ -416,20 +415,32 @@ function resolveDocParamType($method, $parameter, array &$templates)
     ])
         ->firstWhere('parameterName', '$' . $parameter->getName());
 
-    // As we didn't find a param type, we will now recursively check if the prototype has a value specified...
+    // As we didn't find a param type, we will now recursively check if the inherited declarations have a value specified...
 
     if ($paramTypeNode === null) {
-        try {
-            $prototype = $method->getPrototype();
-        } catch (ReflectionException) {
-            return null;
+        $methodParamType = resolveType($method, $parameter->getType());
+
+        foreach (resolveInheritedMethods($method) as $inherited) {
+            if ($parameter instanceof ReflectionParameter) {
+                $inheritedParameter = $inherited->getParameters()[$parameter->getPosition()] ?? null;
+                $inheritedParamType = $inheritedParameter !== null
+                    ? resolveType($inherited, $inheritedParameter->getType())
+                    : null;
+
+                // Do not inherit a narrower @param when the override widened its native parameter type.
+                if ($methodParamType !== null && $inheritedParamType !== null && $methodParamType !== $inheritedParamType) {
+                    continue;
+                }
+            }
+
+            $resolved = resolveDocParamType($inherited, $parameter, $templates);
+
+            if ($resolved !== null) {
+                return $resolved;
+            }
         }
 
-        return resolveDocParamType(
-            new ReflectionMethodDecorator($prototype, $method->sourceClass()),
-            $parameter,
-            $templates,
-        );
+        return null;
     }
 
     return resolveFacadeSignatureType($method, $paramTypeNode->type, $templates);
@@ -451,10 +462,67 @@ function resolveReturnDocType($method, array &$templates)
         ?? null;
 
     if ($returnTypeNode === null) {
+        // Walk inherited declarations just like resolveDocParamType() so implementations
+        // that omit redundant @return tags still inherit contract return types.
+        $methodNativeType = resolveType($method, $method->getReturnType());
+
+        foreach (resolveInheritedMethods($method) as $inherited) {
+            $inheritedNativeType = resolveType($inherited, $inherited->getReturnType());
+
+            // Do not inherit a broader @return when the override narrowed its native return type.
+            if ($methodNativeType !== null && ($inheritedNativeType ?? 'mixed') !== $methodNativeType) {
+                continue;
+            }
+
+            $resolved = resolveReturnDocType($inherited, $templates);
+
+            if ($resolved !== null) {
+                return $resolved;
+            }
+        }
+
         return null;
     }
 
-    return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates);
+    return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates, isReturn: true);
+}
+
+/**
+ * Resolve direct inherited method declarations, preferring the parent class over interface prototypes.
+ *
+ * PHP's ReflectionMethod::getPrototype() jumps straight to the interface and skips
+ * intermediate parent classes, so we check the parent class first and keep the
+ * prototype as a fallback when a subclass implements an interface its parent does not.
+ *
+ * @return list<ReflectionMethodDecorator>
+ */
+function resolveInheritedMethods(ReflectionMethodDecorator $method): array
+{
+    $inherited = [];
+    $declaringClass = $method->getDeclaringClass();
+    $parent = $declaringClass->getParentClass();
+    $parentDeclaringClass = null;
+
+    if ($parent !== false && $parent->hasMethod($method->getName())) {
+        $parentMethod = $parent->getMethod($method->getName());
+
+        if (! $parentMethod->isPrivate()) {
+            $parentDeclaringClass = $parentMethod->getDeclaringClass()->getName();
+            $inherited[] = new ReflectionMethodDecorator($parentMethod, $method->sourceClass());
+        }
+    }
+
+    try {
+        $prototype = $method->getPrototype();
+    } catch (ReflectionException) {
+        return $inherited;
+    }
+
+    if ($prototype->getDeclaringClass()->getName() !== $parentDeclaringClass) {
+        $inherited[] = new ReflectionMethodDecorator($prototype, $method->sourceClass());
+    }
+
+    return $inherited;
 }
 
 /**
@@ -492,44 +560,53 @@ function parseDocblock($docblock)
 }
 
 /**
- * Keep method templates in a signature when they link a callback to its caller.
+ * Keep method templates in a signature when a parameter binds them at the call site.
  *
  * @param array<string, TemplateTagValueNode> $templates
  */
-function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode $type, array &$templates): ?string
+function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode $type, array &$templates, bool $isReturn = false): ?string
 {
     $doc = parseDocblock($method->getDocComment());
     $declared = facadeTemplateTags($doc);
 
-    if ($declared === [] || facadeTemplateReferences($doc, $declared, callbacksOnly: true) === []) {
+    if ($declared === []) {
         return resolveDocblockTypes($method, $type);
     }
 
-    $node = qualifyFacadeDocNode($method, $type, $declared);
+    $activeTemplates = $isReturn
+        ? array_intersect_key($templates, $declared)
+        : facadeParamTemplateReferences($doc, $declared);
+
+    if ($activeTemplates === []) {
+        return resolveDocblockTypes($method, $type);
+    }
+
+    $node = qualifyFacadeDocNode($method, $type, $activeTemplates);
     if ($node === null) {
         return resolveDocblockTypes($method, $type);
     }
 
-    $printer = new Printer;
-    $declarations = [];
-    $pending = facadeTemplateReferences($node, $declared);
-    while ($pending !== []) {
-        $name = array_key_first($pending);
-        unset($pending[$name]);
-        $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
-        if (! $qualified instanceof TemplateTagValueNode) {
-            return resolveDocblockTypes($method, $type);
+    if (! $isReturn) {
+        $declarations = [];
+        $pending = facadeTemplateReferences($node, $activeTemplates);
+        while ($pending !== []) {
+            $name = array_key_first($pending);
+            unset($pending[$name]);
+            $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
+            if (! $qualified instanceof TemplateTagValueNode) {
+                return resolveDocblockTypes($method, $type);
+            }
+            $qualified->description = '';
+            $declarations[$name] = $qualified;
+            $pending += array_diff_key(facadeTemplateReferences($qualified, $declared), $declarations);
         }
-        $qualified->description = '';
-        $declarations[$name] = $qualified;
-        $pending += array_diff_key(facadeTemplateReferences($qualified, $declared), $declarations);
+
+        // Preserve declaration order, including templates referenced by another template's bound.
+        $templates += $declarations;
+        $templates = array_replace(array_intersect_key($declared, $templates), $templates);
     }
 
-    // Preserve declaration order, including templates referenced by another template's bound.
-    $templates += $declarations;
-    $templates = array_replace(array_intersect_key($declared, $templates), $templates);
-
-    $printed = $printer->print($node);
+    $printed = (new Printer)->print($node);
 
     return $node instanceof CallableTypeNode ? "({$printed})" : $printed;
 }
@@ -553,19 +630,42 @@ function facadeTemplateTags(PhpDocNode $doc): array
 }
 
 /**
- * Find the method templates referenced in this type or its callbacks.
+ * Find the declared method templates referenced by effective parameter tags.
  *
  * @param array<string, TemplateTagValueNode> $templates
  * @return array<string, TemplateTagValueNode>
  */
-function facadeTemplateReferences(Node $node, array $templates, bool $callbacksOnly = false): array
+function facadeParamTemplateReferences(PhpDocNode $doc, array $templates): array
+{
+    $params = [];
+    foreach ($doc->getParamTagValues('@phpstan-param') as $tag) {
+        $params[$tag->parameterName] = $tag->type;
+    }
+    foreach ($doc->getParamTagValues() as $tag) {
+        $params[$tag->parameterName] ??= $tag->type;
+    }
+
+    $used = [];
+    foreach ($params as $paramType) {
+        $used += facadeTemplateReferences($paramType, $templates);
+    }
+
+    return $used;
+}
+
+/**
+ * Find the method templates referenced in this type node.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ * @return array<string, TemplateTagValueNode>
+ */
+function facadeTemplateReferences(Node $node, array $templates): array
 {
     if ($node instanceof IdentifierTypeNode) {
-        return ! $callbacksOnly && isset($templates[$node->name]) ? [$node->name => $templates[$node->name]] : [];
+        return isset($templates[$node->name]) ? [$node->name => $templates[$node->name]] : [];
     }
 
     if ($node instanceof CallableTypeNode) {
-        $callbacksOnly = false;
         $templates = array_diff_key($templates, array_column($node->templateTypes, null, 'name'));
     }
 
@@ -577,7 +677,7 @@ function facadeTemplateReferences(Node $node, array $templates, bool $callbacksO
 
         foreach (is_array($property) ? $property : [$property] as $child) {
             if ($child instanceof Node) {
-                $used += facadeTemplateReferences($child, $templates, $callbacksOnly);
+                $used += facadeTemplateReferences($child, $templates);
             }
         }
     }
@@ -865,7 +965,9 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof ArrayShapeNode) {
-            return 'array';
+            $node = qualifyFacadeDocNode($method, $typeNode, []);
+
+            return $node === null ? 'array' : (new Printer)->print($node);
         }
 
         if ($typeNode instanceof ConditionalTypeForParameterNode) {
@@ -1424,7 +1526,7 @@ function resolveType($method, $type)
  *
  * @param string $docblock
  * @param string $tag
- * @return Collection<string>
+ * @return Collection<int, string>
  */
 function resolveDocTags($docblock, $tag)
 {
@@ -1441,7 +1543,7 @@ function resolveDocTags($docblock, $tag)
 /**
  * Resolve method names that should be excluded from a facade docblock.
  *
- * @param ReflectionClass $facade
+ * @param ReflectionClass<object> $facade
  * @return Collection<int, string>
  */
 function resolveIgnoredMethods($facade)
@@ -1460,9 +1562,9 @@ function resolveIgnoredMethods($facade)
 /**
  * Recursively resolve docblock mixins.
  *
- * @param ReflectionClass $class
- * @param Collection<class-string> $encountered
- * @return Collection<ReflectionClass>
+ * @param ReflectionClass<object> $class
+ * @param Collection<int, class-string> $encountered
+ * @return Collection<int, ReflectionClass<object>>
  */
 function resolveDocMixins($class, $encountered = new Collection)
 {
@@ -1570,8 +1672,8 @@ function resolveName($method)
 /**
  * Resolve the classes methods.
  *
- * @param ReflectionClass $class
- * @return Collection<MethodTagValueNode|ReflectionMethodDecorator>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, MethodTagValueNode|ReflectionMethodDecorator>
  */
 function resolveMethods($class)
 {
@@ -1586,7 +1688,7 @@ function resolveMethods($class)
 /**
  * Determine if the given method conflicts with a Facade method.
  *
- * @param ReflectionClass $facade
+ * @param ReflectionClass<object> $facade
  * @param MethodTagValueNode|ReflectionMethodDecorator $method
  * @return bool
  */
@@ -1607,7 +1709,7 @@ function conflictsWithFacade($facade, $method)
  * Normalise the method details into a easier format to work with.
  *
  * @param MethodTagValueNode|ReflectionMethodDecorator $method
- * @return array|MethodTagValueNode
+ * @return array{name: string, templates: string, declaringClass: class-string, parameters: Collection<int, array{name: string, optional: bool, default: mixed, variadic: bool, type: string}>, returns: string}|MethodTagValueNode
  */
 function normaliseDetails($method)
 {
@@ -1668,7 +1770,7 @@ function resolveParameters($method)
  * statements.
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
- * @return ReflectionClass
+ * @return ReflectionClass<object>
  */
 function resolveImportSource($method)
 {
@@ -1701,8 +1803,9 @@ function resolveImportSource($method)
 /**
  * Resolve every direct and nested trait used by a class.
  *
+ * @param ReflectionClass<object> $class
  * @param array<class-string, true> $resolved
- * @return list<ReflectionClass>
+ * @return list<ReflectionClass<object>>
  */
 function resolveNestedTraits(ReflectionClass $class, array &$resolved = []): array
 {
@@ -1724,7 +1827,7 @@ function resolveNestedTraits(ReflectionClass $class, array &$resolved = []): arr
 /**
  * Resolve the classes imports.
  *
- * @param ReflectionClass $class
+ * @param ReflectionClass<object> $class
  * @return Collection<string, class-string>
  */
 function resolveClassImports($class)
@@ -1980,6 +2083,8 @@ function shortenImportedGlobalTypes($method, $imports)
 
 /**
  * Resolve the default value for the parameter.
+ *
+ * @param array{name: string, optional: bool, default: mixed, variadic: bool, type: string} $parameter
  */
 function resolveDefaultValue(array $parameter, string $facade, string $declaringClass, string $method): string
 {
@@ -2052,6 +2157,8 @@ class ReflectionClassDocblockContext
 {
     /**
      * Create a class docblock context.
+     *
+     * @param ReflectionClass<object> $class
      */
     public function __construct(
         private ReflectionClass $class,
@@ -2061,6 +2168,8 @@ class ReflectionClassDocblockContext
 
     /**
      * Return the class that declares the docblock.
+     *
+     * @return ReflectionClass<object>
      */
     public function getDeclaringClass(): ReflectionClass
     {
@@ -2101,6 +2210,8 @@ class ReflectionClassDocblockContext
 
     /**
      * Return the source class.
+     *
+     * @return ReflectionClass<object>
      */
     public function sourceClass(): ReflectionClass
     {
@@ -2115,6 +2226,8 @@ class ReflectionMethodDecorator
 {
     /**
      * Create a reflection method decorator.
+     *
+     * @param ReflectionClass<object> $sourceClass
      */
     public function __construct(
         private ReflectionMethod $method,
@@ -2124,6 +2237,8 @@ class ReflectionMethodDecorator
 
     /**
      * Pass calls to the underlying reflection method.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
@@ -2140,6 +2255,8 @@ class ReflectionMethodDecorator
 
     /**
      * Return the source class.
+     *
+     * @return ReflectionClass<object>
      */
     public function sourceClass(): ReflectionClass
     {

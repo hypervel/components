@@ -5,10 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Server\Skills;
 
 use Hypervel\Mcp\Server\Skill;
+use Hypervel\Yaml\Frontmatter;
+use Hypervel\Yaml\Options\DumpOptions;
 use InvalidArgumentException;
 use ReflectionMethod;
 use Stringable;
-use Symfony\Component\Yaml\Yaml;
+
+use function array_keys;
+use function array_map;
+use function array_sum;
+use function count;
+use function preg_match;
+use function sort;
+use function sprintf;
 
 class InlineSkill extends Skill
 {
@@ -70,7 +79,7 @@ class InlineSkill extends Skill
             default => null,
         };
 
-        if ($contents === null || strlen($contents) > self::MAX_SIZE) {
+        if ($contents === null || \strlen($contents) > self::MAX_SIZE) {
             throw new InvalidArgumentException("The skill file [{$file}] is not readable.");
         }
 
@@ -92,8 +101,11 @@ class InlineSkill extends Skill
      */
     private function markdown(): string
     {
-        $frontmatter = Yaml::dump(['name' => $this->name, 'description' => (string) $this->description]);
-
-        return "---\n{$frontmatter}---\n\n{$this->instructions}\n";
+        // Use hypervel/yaml instead of symfony/yaml (upstream Laravel) for consistent frontmatter framing and closer checks.
+        return Frontmatter::dump(
+            ['name' => $this->name, 'description' => (string) $this->description],
+            "\n{$this->instructions}\n",
+            new DumpOptions(singleQuote: true),
+        );
     }
 }

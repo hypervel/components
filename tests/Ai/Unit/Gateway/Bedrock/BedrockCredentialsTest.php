@@ -14,6 +14,8 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function time;
+use function usleep;
 
 class BedrockCredentialsTest extends TestCase
 {

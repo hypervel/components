@@ -7,6 +7,8 @@ namespace Hypervel\Data\Attributes\Validation;
 use Attribute;
 use Hypervel\Data\Support\Validation\References\FieldReference;
 
+use function is_numeric;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class GreaterThanOrEqualTo extends StringValidationAttribute
 {

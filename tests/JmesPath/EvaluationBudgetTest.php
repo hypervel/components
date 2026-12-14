@@ -10,6 +10,16 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+use function array_combine;
+use function array_fill;
+use function array_map;
+use function implode;
+use function ini_set;
+use function range;
+use function shuffle;
+use function str_repeat;
+use function usort;
+
 /**
  * Each case runs in its own process with a 128M memory limit, so a budget regression fails the test instead of the worker.
  */

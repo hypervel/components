@@ -10,6 +10,8 @@ use Hypervel\Session\SessionServiceProvider;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Integration\Routing\RoutingTestCase;
 
+use function array_filter;
+
 class PreviousUrlTest extends RoutingTestCase
 {
     public function testPreviousUrlWithoutSession(): void

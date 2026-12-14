@@ -6,6 +6,10 @@ namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
+use stdClass;
+
+use function round;
+use function urldecode;
 
 class JobMetricsController extends Controller
 {
@@ -20,6 +24,8 @@ class JobMetricsController extends Controller
 
     /**
      * Get all of the measured jobs.
+     *
+     * @return list<string>
      */
     public function index(): array
     {
@@ -28,6 +34,8 @@ class JobMetricsController extends Controller
 
     /**
      * Get metrics for a given job.
+     *
+     * @return Collection<int, stdClass>
      */
     public function show(string $id): Collection
     {

@@ -10,6 +10,8 @@ use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_replace;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model
@@ -96,6 +98,8 @@ class MorphToMany extends BelongsToMany
 
     /**
      * Create a new pivot attachment record.
+     *
+     * @return array<string, mixed>
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
@@ -125,17 +129,18 @@ class MorphToMany extends BelongsToMany
     /**
      * Create a new pivot model instance.
      *
+     * @param array<string, mixed> $attributes
      * @return TPivotModel
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model
     {
         $using = $this->using;
 
-        $attributes = array_merge([$this->morphType => $this->morphClass], $attributes);
+        $attributes = array_replace([$this->morphType => $this->morphClass] + $this->pivotValues, $attributes);
 
         $pivot = $using
             ? $using::fromRawAttributes($this->parent, $attributes, $this->table, $exists)
-            : MorphPivot::fromAttributes($this->parent, $attributes, $this->table, $exists);
+            : MorphPivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps, raw: $exists);
 
         $pivot->setConnection($this->getPivotConnection()->getWritableName())
             ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)
@@ -154,6 +159,8 @@ class MorphToMany extends BelongsToMany
      * Get the pivot columns for the relation.
      *
      * "pivot_" is prefixed at each column for easy removal later.
+     *
+     * @return array<int, string>
      */
     protected function aliasedPivotColumns(): array
     {

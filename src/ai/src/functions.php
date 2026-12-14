@@ -11,6 +11,19 @@ use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Support\Str;
 
+use function array_key_exists;
+use function array_rand;
+use function count;
+use function date;
+use function is_array;
+use function is_object;
+use function max;
+use function min;
+use function mt_getrandmax;
+use function mt_rand;
+use function random_int;
+use function strtolower;
+
 /**
  * Get an ad-hoc agent instance.
  *

@@ -13,6 +13,11 @@ use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\KeyType;
 use Hypervel\Tests\TestCase;
 
+use function json_encode;
+use function print_r;
+use function serialize;
+use function var_export;
+
 class CredentialTest extends TestCase
 {
     /**

@@ -13,6 +13,25 @@ use Monolog\LogRecord;
 use Override;
 use UnexpectedValueException;
 
+use function array_diff;
+use function array_pad;
+use function array_slice;
+use function count;
+use function dirname;
+use function explode;
+use function file_exists;
+use function fnmatch;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function is_writable;
+use function preg_match;
+use function strcmp;
+use function strrpos;
+use function strtr;
+use function substr;
+use function usort;
+
 class RotatingFileHandler extends MonologRotatingFileHandler
 {
     use PerformsSafeStreamOperations;

@@ -16,6 +16,9 @@ use Hypervel\Tests\Fortify\Fixtures\FormRequestInteractsWithTwoFactorState;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_merge;
+use function time;
+
 #[WithMigration]
 class InteractsWithTwoFactorStateTest extends TestCase
 {

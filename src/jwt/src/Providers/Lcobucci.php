@@ -29,6 +29,11 @@ use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use SensitiveParameter;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function is_array;
+use function str_starts_with;
+
 class Lcobucci extends Provider implements ProviderContract
 {
     /**
@@ -50,6 +55,8 @@ class Lcobucci extends Provider implements ProviderContract
      * Create the Lcobucci provider.
      *
      * A given configuration signs and verifies tokens instead of one built from the secret and keys.
+     *
+     * @param array<string, ?string> $keys
      */
     public function __construct(
         #[SensitiveParameter]
@@ -66,6 +73,8 @@ class Lcobucci extends Provider implements ProviderContract
 
     /**
      * Signers that this provider supports.
+     *
+     * @var array<string, class-string<Signer>>
      */
     protected array $signers = [
         self::ALGO_HS256 => Signer\Hmac\Sha256::class,
@@ -142,6 +151,8 @@ class Lcobucci extends Provider implements ProviderContract
 
     /**
      * Create an instance of the builder with all of the claims applied.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function getBuilderFromClaims(array $payload): Builder
     {

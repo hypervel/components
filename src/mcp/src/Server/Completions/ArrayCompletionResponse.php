@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Server\Completions;
 
+use function array_slice;
+use function count;
+
 class ArrayCompletionResponse extends CompletionResponse
 {
     /**

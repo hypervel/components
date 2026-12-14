@@ -13,6 +13,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function dirname;
+
 class ImageServiceProviderTest extends TestCase
 {
     protected function getPackageProviders(Application $app): array

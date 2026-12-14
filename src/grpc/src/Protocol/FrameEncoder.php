@@ -9,6 +9,10 @@ use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Exceptions\RpcException;
 use Hypervel\Grpc\StatusCode;
 
+use function gzencode;
+use function pack;
+use function strlen;
+
 /**
  * @internal
  */

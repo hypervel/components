@@ -13,6 +13,7 @@ use Hypervel\Tests\Fortify\Fixtures\FixedClock;
 use OTPHP\TOTP;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class TwoFactorAuthenticationProviderCoroutineSafetyTest extends TestCase
 {

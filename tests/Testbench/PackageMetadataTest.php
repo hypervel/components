@@ -9,7 +9,9 @@ use Hypervel\Di\Bootstrap\GenerateProxies;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function class_exists;
 use function Hypervel\Testbench\package_version_compare;
+use function json_decode;
 
 class PackageMetadataTest extends TestCase
 {

@@ -14,9 +14,14 @@
 
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
-- Audit the entire codebase for behavior missing from its contracts, designing them as complete greenfield framework interfaces rather than copying Laravel's omissions. Add methods every conforming implementation must provide, based on real consumers and implementation semantics; keep internal helpers and implementation- or driver-specific capabilities off general contracts. Update implementations, tests and public-contract documentation together.
+## Swoole
 
-- Once a released `nesbot/carbon` version fixes generated fluent return annotations to preserve subclasses, raise the applicable Carbon minimum through Composer and remove the redundant `@method static` overrides from `Hypervel\Support\CarbonImmutable` (`src/support/src/CarbonImmutable.php`). Carbon's `phpdoc.php::compileDoc()` currently emits concrete `CarbonImmutable`/`CarbonInterface` return types for these methods even though runtime preserves the calling class. Retain the existing overrides until a fixed release is verified; do not expand them into a duplicate of Carbon's complete method list. Keep `types/Support/CarbonImmutable.php` as dependency regression coverage, verify further subclasses as well, and remove `SupportCarbonImmutableTest::testMagicModifierMetadataMatchesRuntimeStaticType()` if no local overrides remain.
+- Once a Swoole release includes [swoole-src #6549](https://github.com/swoole/swoole-src/pull/6549), require that release and turn on `enable_error_handler_isolation` before the coroutine scheduler starts: in `ServerStartCommand` next to `hook_flags`, and in `Hypervel\Coroutine\run()`, which console commands and coroutine tests go through. PHP's error handler is shared by every coroutine in a worker, so today:
+  - While one coroutine waits on a Symfony `Process`, the temporary handler in `UnixPipes::readAndWrite()` silently swallows warnings and deprecations raised in every other coroutine. This affects `hypervel/process` and every direct user of Symfony `Process`.
+  - While `HandleExceptions` writes a deprecation to the log, PHP has removed the handler, so errors in other coroutines go to PHP's built-in handler instead of becoming `ErrorException`.
+  - If another coroutine sets and restores a handler during that write, PHP releases the application's handler and the worker has none until it restarts.
+
+  With the option on, each coroutine has its own handler and starts with the one registered outside coroutines. A handler registered inside a coroutine then applies to that coroutine only, so keep bootstrapping `HandleExceptions` outside coroutines, and check any test helper that registers a handler inside a coroutine test and then creates child coroutines. Add regression coverage for the three cases.
 
 ## Testing
 
@@ -42,10 +47,6 @@
 
 - Port `spatie/typescript-transformer` as a general first-party Hypervel package, then add an optional Hypervel Data adapter that recognizes data classes and their existing mapping, Optional, lazy, and collection metadata. Keep TypeScript generation outside `hypervel/data`: the transformer must also support ordinary PHP classes and enums without making runtime data construction depend on filesystem discovery or code generation.
 
-## Sentry
-
-- Once a Sentry PHP SDK release includes [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420), require that release and register `Coroutine::causedByCancellation(...)` with `SentrySdk::setCancellationDetector()` in `SentryServiceProvider`. Verify that cancellation during a Sentry callback reaches the calling coroutine.
-
 ## Notifications
 
 - Design a provider-agnostic first-party SMS notification API before adding an SMS provider. Keep Horizon's existing `Horizon::routeSmsNotificationsTo(...)`, but have Horizon target the generic channel and message contract rather than a vendor class; provider packages should adapt that contract to Vonage or other services. Decide routing, provider selection, message construction, per-message client overrides, and failure reporting, then implement the first adapter and update the notification and Horizon documentation, stubs, and Boost references. Keep mutable third-party SDK clients isolated per send—Vonage's client caches resources that mutate request and response state around yielding HTTP calls—while reusing only immutable configuration and the coroutine-safe transport. Add standalone package, provider, direct-construction, routing, failure, Horizon mail/Slack/SMS, and deterministic concurrent-send coverage. Do not add obsolete Nexmo names or compatibility aliases.
@@ -53,3 +54,13 @@
 ## Tenancy
 
 - Investigate what the framework development application would need to register `TenancyServiceProvider` in the root `composer.json` alongside Sanctum, Passport and the other providers. Decide whether sharing that setup across framework tooling would justify the changes, compared with maintaining the Tenancy models and provider registration used only for source analysis.
+
+## Database
+
+- Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, `preventAccessingMissingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide what Hypervel's defaults should be—for example, enabling strict mode in non-production (or logging violations in production) in the skeletons/starter kits versus changing defaults on `Model`—and whether any of the three checks should be hardcoded rather than configurable, weighing Laravel API parity, ported packages, `$fillable`-as-whitelist usage, optional `withCount()`/`selectRaw()` attributes, conflicts with automatic eager loading, and production failure modes.
+
+## Performance audit
+
+- Run dedicated performance audits and optimization sweeps across the remaining hot-path packages once the database/query-builder and container sweeps are complete, skipping anything already covered organically along the way. Measure each area first with reproducible micro and whole-request benchmarks before changing code:
+  - Core always-on hot paths: `routing` (route matching, middleware gathering and sorting, `SubstituteBindings`, response preparation, `UrlGenerator`), `context` and `coroutine` (`CoroutineContext` reads/writes, `Coroutine::defer()`, `parallel()`, context replication on child spawn), `events` (`Dispatcher::dispatch()`, `getListeners()`, `hasListeners()`, wildcard/interface listeners, observers), `collections` and `support` (`Collection`/`LazyCollection` hot methods, `Arr` dot/pluck helpers, `Str` helpers), `config` (`Repository` dot-path reads and typed getters), `validation` (`FormRequest` lifecycle, nested/wildcard rules, message formatting, `validated()`), and `http` / `http-server` / `server` (`Request`, `Response`, `JsonResource`, request dispatch loop).
+  - Production-app hot paths: `rate-limiter` (throttle middleware, Redis scripts, policy resolution), `data` (`from()`, `toArray()`, `collect()`, cast/validation pipelines), `tenancy` (tenant resolution, context replication, query/connection scoping), `encryption` and `cookie` (cookie and session encryption/decryption on stateful requests), and `jwt` / `passport` (authenticated API request paths alongside `sanctum`).

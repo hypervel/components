@@ -17,6 +17,8 @@ use Hypervel\Saloon\Data\CachedToken;
 use Hypervel\Saloon\Http\PendingRequest;
 use SensitiveParameter;
 
+use function hash;
+
 class CachedTokenAuthenticator implements Authenticator
 {
     protected readonly string $cacheKey;

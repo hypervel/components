@@ -13,6 +13,12 @@ use Hypervel\Support\Traits\Tappable;
 use Hypervel\Testing\AssertableJsonString;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function array_keys;
+use function implode;
+use function is_null;
+use function rtrim;
+use function sprintf;
+
 class AssertableJson implements Arrayable
 {
     use Concerns\Has;
@@ -24,22 +30,15 @@ class AssertableJson implements Arrayable
     use Tappable;
 
     /**
-     * The properties in the current scope.
-     */
-    private array $props;
-
-    /**
-     * The "dot" path to the current scope.
-     */
-    private ?string $path;
-
-    /**
      * Create a new fluent, assertable JSON data instance.
+     *
+     * @param array<array-key, mixed> $props the properties in the current scope
+     * @param ?string $path the "dot" path to the current scope
      */
-    protected function __construct(array $props, ?string $path = null)
-    {
-        $this->path = $path;
-        $this->props = $props;
+    protected function __construct(
+        private array $props,
+        private ?string $path = null,
+    ) {
     }
 
     /**

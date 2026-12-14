@@ -6,6 +6,9 @@ namespace Hypervel\SdkGenerator\OpenApi\Model;
 
 use Hypervel\SdkGenerator\OpenApi\MediaType;
 
+use function array_any;
+use function array_values;
+
 readonly class MediaSelection
 {
     /**

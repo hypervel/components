@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function in_array;
+use function substr_count;
+
 class QueueConnectionIsReachableTest extends TestCase
 {
     use VerifiesDoubles;

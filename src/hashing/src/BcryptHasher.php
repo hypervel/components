@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Hashing;
 
 use Error;
-use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 use RuntimeException;
 use SensitiveParameter;
 
-class BcryptHasher extends AbstractHasher implements HasherContract
+use function is_int;
+use function password_hash;
+use function password_needs_rehash;
+use function strlen;
+
+class BcryptHasher extends AbstractHasher
 {
     /**
      * The default cost factor.
@@ -30,6 +34,8 @@ class BcryptHasher extends AbstractHasher implements HasherContract
 
     /**
      * Create a new hasher instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [])
     {
@@ -143,13 +149,15 @@ class BcryptHasher extends AbstractHasher implements HasherContract
     #[BootOnly(whenShared: true)]
     public function setRounds(int $rounds): static
     {
-        $this->rounds = (int) $rounds;
+        $this->rounds = $rounds;
 
         return $this;
     }
 
     /**
      * Extract the cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function cost(array $options = []): int
     {

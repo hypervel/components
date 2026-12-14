@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\OpenRouter;
 
+use finfo;
 use Hypervel\Ai\Contracts\Files\TranscribableAudio;
 use Hypervel\Ai\Contracts\Gateway\Gateway;
 use Hypervel\Ai\Contracts\Gateway\RerankingGateway;
@@ -15,6 +16,7 @@ use Hypervel\Ai\Contracts\Providers\RerankingProvider;
 use Hypervel\Ai\Contracts\Providers\SupportsWebFetch;
 use Hypervel\Ai\Contracts\Providers\SupportsWebSearch;
 use Hypervel\Ai\Contracts\Providers\TranscriptionProvider;
+use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
 use Hypervel\Ai\Gateway\Concerns\ParsesIndexedEmbeddings;
 use Hypervel\Ai\Gateway\Concerns\ParsesServerSentEvents;
@@ -46,9 +48,18 @@ use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+
+use function array_filter;
+use function array_merge;
+use function base64_encode;
+use function count;
+use function str_contains;
+use function strtolower;
+use function trim;
 
 class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 {
@@ -277,13 +288,19 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
             );
         }
 
-        $mimeType = $audio->mimeType();
+        $mimeType = $audio instanceof RemoteAudio ? $audio->contentType() : $audio->mimeType();
         $content = $audio->content();
 
-        if ($mimeType === 'audio/pcm') {
+        if ($this->shouldSniffAudioMimeType($mimeType)) {
+            $mimeType = $this->sniffAudioMimeType($content);
+        }
+
+        if (strtolower(trim($mimeType)) === 'audio/pcm') {
             $content = $this->pcmToWav($content);
             $mimeType = 'audio/wav';
         }
+
+        $format = $this->audioFormat($mimeType);
 
         $response = $this->withErrorHandling(
             $provider->name(),
@@ -291,7 +308,7 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
                 'model' => $model,
                 'input_audio' => [
                     'data' => base64_encode($content),
-                    'format' => $this->audioFormat($mimeType),
+                    'format' => $format,
                 ],
                 'language' => $language,
             ]))),
@@ -312,14 +329,38 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
     }
 
     /**
+     * Determine whether an audio MIME type is missing or generic and needs byte sniffing.
+     *
+     * @phpstan-assert-if-false non-empty-string $mimeType
+     */
+    protected function shouldSniffAudioMimeType(?string $mimeType): bool
+    {
+        if ($mimeType === null) {
+            return true;
+        }
+
+        $normalized = strtolower(trim(Str::before($mimeType, ';')));
+
+        return $normalized === '' || $normalized === 'application/octet-stream';
+    }
+
+    /**
+     * Sniff the MIME type of the given audio bytes.
+     */
+    protected function sniffAudioMimeType(string $content): string
+    {
+        return (string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
+    }
+
+    /**
      * Map an audio MIME type to OpenRouter's input_audio.format value.
      */
     protected function audioFormat(string $mimeType): string
     {
-        return match ($mimeType) {
+        return match (strtolower(trim(Str::before($mimeType, ';')))) {
             'audio/webm' => 'webm',
-            'audio/ogg', 'audio/ogg; codecs=opus' => 'ogg',
-            'audio/wav', 'audio/x-wav' => 'wav',
+            'audio/ogg' => 'ogg',
+            'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave' => 'wav',
             'audio/mp4', 'audio/m4a', 'audio/x-m4a' => 'm4a',
             'audio/flac', 'audio/x-flac' => 'flac',
             'audio/aac' => 'aac',

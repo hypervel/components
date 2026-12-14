@@ -26,6 +26,23 @@ use Pdo\Mysql;
 use RuntimeException;
 use stdClass;
 
+use function array_chunk;
+use function array_diff_key;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function intdiv;
+use function json_decode;
+use function json_encode;
+use function sort;
+use function str_ends_with;
+use function strlen;
+
 class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes, Driver, UsesDatabaseConnection
 {
     /**
@@ -133,8 +150,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      *
      * On a shared store, the definition persists for the worker lifetime and
      * applies to every subsequent request.
-     *
-     * @param (callable(mixed $scope): mixed) $resolver
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function define(string $feature, callable $resolver): void
@@ -144,8 +159,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
 
     /**
      * Retrieve the names of all defined features.
-     *
-     * @return array<string>
      */
     public function defined(): array
     {
@@ -155,8 +168,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
 
     /**
      * Retrieve the names of all stored features.
-     *
-     * @return array<string>
      */
     public function stored(): array
     {
@@ -170,9 +181,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
 
     /**
      * Get multiple feature flag values.
-     *
-     * @param array<string, array<int, mixed>> $features
-     * @return array<string, array<int, mixed>>
      */
     public function getAll(array $features): array
     {
@@ -405,8 +413,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
 
     /**
      * Set multiple feature flag values.
-     *
-     * @param list<array{ feature: string, scope: mixed, value: mixed }> $features
      */
     public function setAll(array $features): void
     {
@@ -742,7 +748,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     protected function connection(): Connection
     {
-        /** @var Connection */
         return $this->db->connection($this->connectionName());
     }
 }

@@ -12,6 +12,8 @@ use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
+use function random_bytes;
+
 class GenerateVerificationOptions
 {
     /**

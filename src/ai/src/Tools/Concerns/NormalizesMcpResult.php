@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Tools\Concerns;
 
+use function json_encode;
+
 trait NormalizesMcpResult
 {
     /**

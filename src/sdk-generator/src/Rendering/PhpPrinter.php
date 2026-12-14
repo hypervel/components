@@ -6,6 +6,10 @@ namespace Hypervel\SdkGenerator\Rendering;
 
 use Nette\PhpGenerator\PsrPrinter;
 
+use function str_starts_with;
+use function strpos;
+use function substr_replace;
+
 class PhpPrinter extends PsrPrinter
 {
     /**

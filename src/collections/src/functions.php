@@ -10,6 +10,21 @@ use Stringable;
 use UnitEnum;
 use ValueError;
 
+use function enum_exists;
+use function floor;
+use function get_debug_type;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_scalar;
+use function is_string;
+use function is_subclass_of;
+use function sprintf;
+use function trim;
+use function var_export;
+
 /**
  * Attempt to create a backed enum from the given value.
  *

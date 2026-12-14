@@ -8,6 +8,8 @@ use Hypervel\Console\Command;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_link;
+
 #[AsCommand(name: 'storage:unlink')]
 class StorageUnlinkCommand extends Command
 {
@@ -39,6 +41,8 @@ class StorageUnlinkCommand extends Command
 
     /**
      * Get the symbolic links that are configured for the application.
+     *
+     * @return array<string, string>
      */
     protected function links(): array
     {

@@ -11,6 +11,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Saloon\Fixtures\Requests\MixedMultipartRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 
+use function sprintf;
+
 // The other upstream cases in this file use fakes and are in tests/Saloon/Feature/Body/HasMultipartBodyTest.php.
 class HasMultipartBodyTest extends TestCase
 {

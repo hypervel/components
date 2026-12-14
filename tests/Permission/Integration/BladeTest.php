@@ -12,6 +12,10 @@ use Hypervel\Tests\Permission\Fixtures\Models\Admin;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
 
+use function compact;
+use function implode;
+use function trim;
+
 class BladeTest extends TestCase
 {
     protected function setUpInCoroutine(): void

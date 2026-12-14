@@ -8,6 +8,20 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Hypervel\Support\UndefinedValue;
 
+use function array_key_exists;
+use function array_replace;
+use function array_unique;
+use function count;
+use function explode;
+use function is_array;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function substr;
+
 class ValidationData
 {
     /**
@@ -59,6 +73,9 @@ class ValidationData
 
     /**
      * Encode literal dots and asterisks in data keys.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public static function encodeKeys(array $data): array
     {
@@ -85,6 +102,9 @@ class ValidationData
 
     /**
      * Decode literal dots and asterisks in data keys.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public static function decodeKeys(array $data): array
     {
@@ -131,12 +151,15 @@ class ValidationData
 
     /**
      * Initialize and gather data for the given attribute.
+     *
+     * @param array<array-key, mixed> $masterData
+     * @return array<array-key, mixed>
      */
     public static function initializeAndGatherData(string $attribute, array $masterData): array
     {
         $data = Arr::dot(static::initializeAttributeOnData($attribute, $masterData));
 
-        return array_merge($data, static::extractValuesForWildcards(
+        return array_replace($data, static::extractValuesForWildcards(
             $masterData,
             $data,
             $attribute
@@ -145,6 +168,9 @@ class ValidationData
 
     /**
      * Gather a copy of the attribute data filled with any missing attributes.
+     *
+     * @param array<array-key, mixed> $masterData
+     * @return array<array-key, mixed>
      */
     protected static function initializeAttributeOnData(string $attribute, array $masterData): array
     {
@@ -166,6 +192,10 @@ class ValidationData
 
     /**
      * Get all of the exact attribute values for a given wildcard attribute.
+     *
+     * @param array<array-key, mixed> $masterData
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected static function extractValuesForWildcards(array $masterData, array $data, string $attribute): array
     {
@@ -194,6 +224,9 @@ class ValidationData
      * Extract data based on the given dot-notated path.
      *
      * Used to extract a sub-section of the data for faster iteration.
+     *
+     * @param array<array-key, mixed> $masterData
+     * @return array<array-key, mixed>
      */
     public static function extractDataFromPath(?string $attribute, array $masterData): array
     {

@@ -10,6 +10,8 @@ use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
 
+use function is_string;
+
 class ProfileExtension implements Extension
 {
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Data\Fixtures;
 
 use Hypervel\Data\Data;
 
+use function strtoupper;
+
 class SimpleDataWithPropertyHooks extends Data
 {
     public string $virtual {

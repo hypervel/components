@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Testbench\Concerns;
 use Hypervel\Routing\Router;
 use Hypervel\Testbench\TestCase;
 
+use function method_exists;
+
 class HandlesRoutesTest extends TestCase
 {
     protected bool $defineRoutesCalled = false;

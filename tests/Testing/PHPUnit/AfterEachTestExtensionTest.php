@@ -9,6 +9,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function file;
+
 class AfterEachTestExtensionTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Redis\Console\Doctor;
 
+use function array_filter;
+use function array_map;
+use function count;
+
 /**
  * Result container for Doctor checks.
  *

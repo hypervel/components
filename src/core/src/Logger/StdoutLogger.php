@@ -19,6 +19,26 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function date;
+use function get_debug_type;
+use function get_resource_type;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_object;
+use function is_resource;
+use function is_string;
+use function json_encode;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function strtoupper;
+use function strtr;
+
 /**
  * Low-level PSR-3 logger that writes directly to stdout.
  *
@@ -138,6 +158,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Format a human-readable log line with timestamp, colored level tag and context tags.
+     *
+     * @param array<string, string> $tags
      */
     protected function getLineMessage(string $message, string $level = LogLevel::INFO, array $tags = []): string
     {
@@ -160,6 +182,9 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Format a structured JSON log line for log aggregators.
+     *
+     * @param array<string, string> $tags
+     * @param array<array-key, mixed> $context
      */
     protected function getJsonMessage(string $message, string $level, array $tags, array $context): string
     {
@@ -188,6 +213,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Encode a structured log entry without allowing user serializers to escape.
+     *
+     * @param array<string, mixed> $entry
      */
     protected function encodeJson(array $entry): ?string
     {
@@ -206,6 +233,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Interpolate context values into a message.
+     *
+     * @param array<array-key, mixed> $context
      */
     protected function interpolate(string $message, array $context): string
     {

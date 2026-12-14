@@ -31,6 +31,18 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
+use function array_keys;
+use function array_sum;
+use function basename;
+use function count;
+use function escapeshellarg;
+use function implode;
+use function is_string;
+use function php_uname;
+use function str_repeat;
+use function str_replace;
+use function strtolower;
+
 #[AsCommand(name: 'cache:redis-benchmark')]
 class BenchmarkCommand extends Command
 {
@@ -195,6 +207,8 @@ class BenchmarkCommand extends Command
 
     /**
      * Create a benchmark context with the given configuration.
+     *
+     * @param array{items: int, tags_per_item: int, heavy_tags: int} $config
      */
     protected function createContext(array $config, CacheContract $cacheManager): BenchmarkContext
     {
@@ -488,11 +502,7 @@ class BenchmarkCommand extends Command
         $phpVersion = PHP_VERSION;
         $this->line("  PHP: <fg=cyan>{$phpVersion}</>");
 
-        $cpuCores = $systemInfo->getCpuCores();
-
-        if ($cpuCores) {
-            $this->line("  CPU Cores: <fg=cyan>{$cpuCores}</>");
-        }
+        $this->line("  Available CPUs: <fg=cyan>{$systemInfo->getCpuCount()}</>");
 
         $totalMemory = $systemInfo->getTotalMemory();
 

@@ -26,7 +26,10 @@ use Swoole\Http\Response as SwooleResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function ctype_digit;
 use function Hypervel\Support\throw_with_previous;
+use function is_string;
+use function strlen;
 
 /**
  * Isolated HTTP request handler for the Reverb WebSocket server port.

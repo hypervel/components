@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Ai\Store;
 use Hypervel\Support\Collection;
 
+use function is_array;
+
 class FileSearch extends ProviderTool
 {
     /**

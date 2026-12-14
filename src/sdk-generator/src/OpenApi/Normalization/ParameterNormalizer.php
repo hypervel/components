@@ -13,6 +13,17 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_fill_keys;
+use function array_keys;
+use function implode;
+use function in_array;
+use function preg_match;
+use function preg_match_all;
+use function serialize;
+use function str_replace;
+use function strpbrk;
+use function strtolower;
+
 class ParameterNormalizer
 {
     /**

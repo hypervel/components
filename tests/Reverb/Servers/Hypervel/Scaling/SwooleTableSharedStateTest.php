@@ -12,6 +12,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Table;
 
+use function array_key_first;
+use function get_error_handler;
+use function ini_set;
+use function iterator_to_array;
+use function microtime;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_contains;
+use function str_repeat;
+use function strlen;
+use function swoole_clear_error;
+use function usleep;
+
 class SwooleTableSharedStateTest extends ReverbTestCase
 {
     protected SwooleTableSharedState $state;

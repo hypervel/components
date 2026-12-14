@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Redis\Fixtures;
 use Redis;
 use RedisCluster;
 
+use function implode;
+use function is_array;
+
 /**
  * Fake RedisCluster client for testing cluster-specific operations.
  *

@@ -125,13 +125,13 @@ function pull(array $shape, array $list, array $map, string $anyKey, string $foo
     // Keys in "dot" notation keep the declared type
     $array = $shape;
     assertType('bool', Arr::pull($array, 'nested.deep'));
-    assertType('array', $array);
+    assertType('array<mixed>', $array);
 
     assertType('int|null', Arr::pull($list, 0));
     assertType('array<int<1, max>, int>', $list);
 
     assertType('mixed', Arr::pull($map, $anyKey));
-    assertType('array', $map);
+    assertType('array<mixed>', $map);
 }
 
 /**
@@ -191,5 +191,5 @@ function overriddenForget(array $shape): void
     assertType('string', ArrGetPullOverridingForget::pull($shape, 'foo'));
 
     // The inherited pull() removes the key through the overriding forget().
-    assertType('array', $shape);
+    assertType('array<mixed>', $shape);
 }

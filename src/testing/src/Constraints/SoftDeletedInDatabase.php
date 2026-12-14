@@ -7,6 +7,9 @@ namespace Hypervel\Testing\Constraints;
 use Hypervel\Database\Connection;
 use PHPUnit\Framework\Constraint\Constraint;
 
+use function json_encode;
+use function sprintf;
+
 class SoftDeletedInDatabase extends Constraint
 {
     /**

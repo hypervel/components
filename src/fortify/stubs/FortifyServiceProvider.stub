@@ -10,11 +10,11 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use Hypervel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Hypervel\Fortify\Fortify;
+use Hypervel\Fortify\LoginRateLimiter;
 use Hypervel\Http\Request;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Support\Facades\RateLimiter;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Support\Str;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -37,10 +37,10 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
-        RateLimiter::for('login', function (Request $request): Limit {
-            $throttleKey = Str::transliterate(Str::lower((string) $request->input(Fortify::username())) . '|' . $request->ip());
+        $loginRateLimiter = $this->app->make(LoginRateLimiter::class);
 
-            return Limit::perMinute(5)->by($throttleKey);
+        RateLimiter::for('login', function (Request $request) use ($loginRateLimiter): Limit {
+            return Limit::perMinute(5)->by($loginRateLimiter->throttleKeyFor($request));
         });
 
         RateLimiter::for('passkeys', function (Request $request): Limit {

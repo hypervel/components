@@ -19,6 +19,8 @@ use Hypervel\Support\Facades\Password;
 use InvalidArgumentException;
 use SensitiveParameter;
 
+use function call_user_func;
+
 class ResetPassword extends Notification
 {
     /**
@@ -52,6 +54,8 @@ class ResetPassword extends Notification
 
     /**
      * Get the notification's channels.
+     *
+     * @return array<int, string>
      */
     public function via(mixed $notifiable): array
     {

@@ -40,6 +40,28 @@ use Hypervel\Validation\ValidationRuleParser;
 use TypeError;
 use UnitEnum;
 
+use function array_filter;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function array_values;
+use function count;
+use function explode;
+use function get_debug_type;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+use function reset;
+use function spl_object_id;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function strcasecmp;
+use function trim;
+
 class DataValidationCompiler
 {
     /** @var list<string> */

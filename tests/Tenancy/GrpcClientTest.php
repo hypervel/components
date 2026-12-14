@@ -37,7 +37,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Throwable;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class GrpcClientTest extends TestCase
 {

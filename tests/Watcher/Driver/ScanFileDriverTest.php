@@ -19,6 +19,16 @@ use Hypervel\Watcher\WatchPathType;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_keys;
+use function array_reverse;
+use function clearstatcache;
+use function dirname;
+use function file_put_contents;
+use function filemtime;
+use function is_readable;
+use function symlink;
+use function touch;
+
 class ScanFileDriverTest extends TestCase
 {
     use VerifiesDoubles;

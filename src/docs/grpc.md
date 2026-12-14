@@ -750,7 +750,7 @@ Per-call options are:
 |---|---|
 | `timeout` | Replace the default deadline in seconds; `null` disables it |
 | `compression` | Replace the default compression; `null` selects identity |
-| `retry` | Replace the default policy; `null` disables retries |
+| `retry` | Replace the default policy; `null` disables policy retries |
 
 The `retry` option is only available for unary and server-streaming calls. Hypervel rejects unknown client, TLS, and per-call option names instead of silently ignoring them. Settings within the `swoole` array are passed to the native client except `write_timeout`. Hypervel enforces a timeout for each native write using `swoole.write_timeout` when present, then `swoole.timeout`, or 60 seconds by default.
 
@@ -851,7 +851,7 @@ Timeouts are positive, finite numbers expressed in seconds. A `null` timeout dis
 <a name="retries"></a>
 ## Retries
 
-Retries are disabled by default. Enable them with a typed policy:
+Policy retries are disabled by default. Enable them with a typed policy:
 
 ```php
 use Hypervel\Grpc\Client\RetryPolicy;
@@ -873,10 +873,9 @@ $reply = $client->sayHello(
 
 The `maxAttempts` value includes the original call. Hypervel uses capped exponential backoff with jitter of up to 20 percent in either direction. A server may replace the next delay using `RpcException::withRetryAfter` or prevent another retry using `RpcException::withoutRetry`.
 
-Retries are only available for unary and server-streaming calls that have not received initial metadata or a response message. Hypervel does not retry a failed send because the server may already have received part or all of the request. All attempts and delays share the call's original deadline.
+Separately, unary and server-streaming calls automatically perform at most one immediate transparent retry if the peer refuses a stream with HTTP/2 `REFUSED_STREAM` before sending any response headers, such as during a server `GOAWAY` drain. This transparent retry does not require a `RetryPolicy`, skips backoff, does not count against `maxAttempts`, and leaves `grpc-previous-rpc-attempts` unchanged.
 
-> [!NOTE]
-> An explicitly retry-enabled call may retry a zero-message response that contains early metadata. Swoole presents this response as a single event that cannot be distinguished from a Trailers-Only response. See [Platform Limitations](#platform-limitations) for details.
+Both transparent and policy retries are only available for unary and server-streaming calls. Once initial metadata or a response message arrives, the call is committed and will not be retried; trailers-only responses end the stream without initial metadata and may still trigger policy retries when their status code matches the configured policy. Unary and server-streaming calls retain the encoded request payload while a retry remains possible and release it once replay is no longer possible. Client-streaming and bidirectional-streaming calls are not retried, and Hypervel does not retry an unverified send failure because the server may already have received part or all of the request. All attempts and delays share the call's original deadline.
 
 <a name="compression"></a>
 ## Compression
@@ -946,6 +945,5 @@ Hypervel's gRPC client and server are tested against an independent grpc-go impl
 
 - Hypervel servers support unary and server-streaming methods. Server-side client streaming and bidirectional streaming are not available because Swoole gives the request handler the complete body instead of exposing each incoming HTTP/2 data frame. Hypervel clients may use all four call types against compatible servers.
 - Swoole cannot reset an individual client stream. Calling `cancel` abandons the stream locally, reports `CANCELLED`, and retires the connection instead of sending `RST_STREAM`. Deadlines are still enforced.
-- Swoole may reduce independently repeated metadata fields to one value and does not expose the inbound `:scheme` pseudo-header. Hypervel preserves repeated values whenever the transport exposes them, but inbound duplicate-field and metadata-size validation can only cover the values Swoole provides.
-- Swoole merges initial response metadata immediately followed by final metadata without a response message into one uncommitted response. Since this cannot be distinguished from a Trailers-Only response, an explicitly retry-enabled call may retry it.
+- Swoole may reduce independently repeated metadata fields to one value and does not expose the inbound `:scheme` pseudo-header. Hypervel preserves repeated values whenever the transport exposes them, but inbound duplicate-field and metadata-size validation can only cover the values Swoole provides. When a call ends without a response message and the same field appears in initial and trailing metadata, only its trailing value is available.
 - The built-in health service returns `Unimplemented` from `Watch` because it does not publish health changes across workers.

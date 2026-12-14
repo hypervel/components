@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Container;
 use Hypervel\Container\RewindableGenerator;
 use Hypervel\Tests\TestCase;
 
+use function count;
+
 class RewindableGeneratorTest extends TestCase
 {
     public function testCountUsesProvidedValue(): void

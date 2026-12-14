@@ -11,6 +11,10 @@ use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Support\Str;
 use Hypervel\Validation\Rules\Dimensions as BaseDimensions;
 
+use function array_diff;
+use function array_keys;
+use function implode;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Dimensions extends ObjectValidationAttribute
 {

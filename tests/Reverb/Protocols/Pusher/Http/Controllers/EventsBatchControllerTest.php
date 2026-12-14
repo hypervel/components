@@ -9,6 +9,8 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 
+use function json_encode;
+
 class EventsBatchControllerTest extends ReverbTestCase
 {
     public function testCanReceiveAnEventBatchTrigger(): void

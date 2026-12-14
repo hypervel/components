@@ -27,7 +27,12 @@ use Hypervel\Tests\Ai\Fixtures\CohereHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_slice;
+use function array_values;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+use function iterator_to_array;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

@@ -19,6 +19,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function serialize;
+use function unserialize;
+
 enum RateLimitedTestStringEnum: string
 {
     case Default = 'default';

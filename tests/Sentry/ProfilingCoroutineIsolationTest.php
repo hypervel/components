@@ -16,7 +16,13 @@ use Sentry\Profiling\Profile;
 use Sentry\Tracing\TransactionContext;
 use WeakReference;
 
+use function array_column;
+use function array_map;
+use function end;
+use function gc_collect_cycles;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
 
 #[RequiresPhpExtension('excimer')]
 class ProfilingCoroutineIsolationTest extends TestCase

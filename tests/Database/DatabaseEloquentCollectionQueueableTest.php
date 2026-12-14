@@ -13,6 +13,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 
+use function json_encode;
+
 class DatabaseEloquentCollectionQueueableTest extends TestCase
 {
     use VerifiesDoubles;

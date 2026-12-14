@@ -12,31 +12,25 @@ use Hypervel\Support\Collection;
 class BelongsToRelationship
 {
     /**
-     * The related factory instance.
-     */
-    protected Factory|Model $factory;
-
-    /**
-     * The relationship name.
-     */
-    protected string $relationship;
-
-    /**
      * The cached, resolved parent instance ID.
      */
     protected int|string|null $resolved = null;
 
     /**
      * Create a new "belongs to" relationship definition.
+     *
+     * @param Factory<*>|Model $factory
      */
-    public function __construct(Factory|Model $factory, string $relationship)
-    {
-        $this->factory = $factory;
-        $this->relationship = $relationship;
+    public function __construct(
+        protected Factory|Model $factory,
+        protected string $relationship,
+    ) {
     }
 
     /**
      * Get the parent model attributes and resolvers for the given child model.
+     *
+     * @return array<string, Closure|string>
      */
     public function attributesFor(Model $model): array
     {
@@ -70,6 +64,8 @@ class BelongsToRelationship
 
     /**
      * Specify the model instances to always use when creating relationships.
+     *
+     * @param Collection<array-key, mixed> $recycle
      */
     public function recycle(Collection $recycle): static
     {

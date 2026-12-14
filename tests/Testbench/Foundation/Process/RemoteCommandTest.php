@@ -19,7 +19,15 @@ use ReflectionProperty;
 use Stringable;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
+use function array_key_exists;
+use function array_keys;
+use function base64_encode;
+use function getenv;
+use function hash_hmac;
 use function Hypervel\Testbench\remote;
+use function json_decode;
+use function json_encode;
+use function putenv;
 
 #[WithConfig('app.key', 'SECXIvnK5r28GVIWUAxmbBSjTsmF')]
 class RemoteCommandTest extends TestCase

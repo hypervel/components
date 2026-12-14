@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function random_bytes;
+use function str_repeat;
+
 /**
  * Integration tests for edge cases in both tag modes.
  *

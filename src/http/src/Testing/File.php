@@ -6,6 +6,8 @@ namespace Hypervel\Http\Testing;
 
 use Hypervel\Http\UploadedFile;
 
+use function stream_get_meta_data;
+
 class File extends UploadedFile
 {
     /**

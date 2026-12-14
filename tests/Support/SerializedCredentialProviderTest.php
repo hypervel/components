@@ -20,6 +20,10 @@ use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function max;
+use function strtoupper;
+use function time;
+use function usleep;
 
 class SerializedCredentialProviderTest extends TestCase
 {

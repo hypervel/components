@@ -14,6 +14,9 @@ use Lcobucci\JWT\Signer\InvalidKeyProvided;
 use Lcobucci\JWT\Signer\Key;
 use Lcobucci\JWT\Signer\Rsa;
 
+use function openssl_sign;
+use function openssl_verify;
+
 /**
  * Reuse parsed keys without duplicating lcobucci's ECDSA signature conversion.
  *

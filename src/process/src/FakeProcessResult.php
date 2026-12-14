@@ -8,6 +8,10 @@ use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Support\Collection;
 
+use function is_string;
+use function rtrim;
+use function str_contains;
+
 class FakeProcessResult implements ProcessResultContract
 {
     /**
@@ -25,8 +29,8 @@ class FakeProcessResult implements ProcessResultContract
      *
      * @param string $command the command string
      * @param int $exitCode the process exit code
-     * @param array|string $output the process output
-     * @param array|string $errorOutput the process error output
+     * @param array<int, string>|string $output the process output
+     * @param array<int, string>|string $errorOutput the process error output
      */
     public function __construct(
         protected string $command = '',
@@ -40,6 +44,8 @@ class FakeProcessResult implements ProcessResultContract
 
     /**
      * Normalize the given output into a string with newlines.
+     *
+     * @param array<int, string>|string $output
      */
     protected function normalizeOutput(array|string $output): string
     {

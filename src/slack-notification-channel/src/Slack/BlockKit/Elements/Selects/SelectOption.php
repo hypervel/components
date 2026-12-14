@@ -9,6 +9,8 @@ use Hypervel\Notifications\Slack\BlockKit\Composites\TextObject;
 use InvalidArgumentException;
 use Stringable;
 
+use function mb_strlen;
+
 class SelectOption implements Arrayable
 {
     /**

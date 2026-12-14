@@ -27,6 +27,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function method_exists;
+
 /**
  * Tests for RedisManager — the named connection manager.
  */

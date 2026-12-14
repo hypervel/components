@@ -19,6 +19,15 @@ use JsonException;
 use LengthException;
 use UnexpectedValueException;
 
+use function array_any;
+use function array_diff;
+use function array_is_list;
+use function array_key_exists;
+use function array_unique;
+use function count;
+use function is_string;
+use function parse_url;
+
 class ValidateClientMetadata
 {
     /**

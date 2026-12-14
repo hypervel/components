@@ -11,6 +11,8 @@ use Hypervel\Ai\Providers\OpenAiProvider;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Ai\TestCase;
 
+use function str_contains;
+
 class SummarizeMacroTest extends TestCase
 {
     public function testSummaryCanBeGeneratedFromStringableMacro(): void

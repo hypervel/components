@@ -9,6 +9,9 @@ use Hypervel\Tests\Yaml\Fixtures\ConformanceSuite;
 use Hypervel\Yaml\Cst\Parser;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function preg_match_all;
+use function strlen;
+
 class ConformanceTest extends TestCase
 {
     #[DataProviderExternal(ConformanceSuite::class, 'cases')]

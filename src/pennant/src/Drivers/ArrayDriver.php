@@ -17,6 +17,10 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Facades\Event;
 use stdClass;
 
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+
 class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes, Driver, HasFlushableCache
 {
     /**
@@ -66,8 +70,6 @@ class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes,
      *
      * On a shared store, the definition persists for the worker lifetime and
      * applies to every subsequent request.
-     *
-     * @param (callable(mixed $scope): mixed) $resolver
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function define(string $feature, callable $resolver): void
@@ -77,8 +79,6 @@ class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes,
 
     /**
      * Retrieve the names of all defined features.
-     *
-     * @return array<string>
      */
     public function defined(): array
     {
@@ -88,8 +88,6 @@ class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes,
 
     /**
      * Retrieve the names of all stored features.
-     *
-     * @return array<string>
      */
     public function stored(): array
     {
@@ -98,9 +96,6 @@ class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes,
 
     /**
      * Get multiple feature flag values.
-     *
-     * @param array<string, array<int, mixed>> $features
-     * @return array<string, array<int, mixed>>
      */
     public function getAll(array $features): array
     {
@@ -173,8 +168,6 @@ class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes,
 
     /**
      * Set multiple feature flag values.
-     *
-     * @param list<array{ feature: string, scope: mixed, value: mixed }> $features
      */
     public function setAll(array $features): void
     {

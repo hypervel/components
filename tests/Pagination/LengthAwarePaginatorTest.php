@@ -10,6 +10,11 @@ use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
 use JsonException;
 
+use function array_is_list;
+use function array_map;
+use function http_build_query;
+use function json_encode;
+
 class LengthAwarePaginatorTest extends TestCase
 {
     private LengthAwarePaginator $p;
@@ -104,6 +109,25 @@ class LengthAwarePaginatorTest extends TestCase
             'http://website.com?foo=1',
             $this->p->url($this->p->currentPage() - 2)
         );
+    }
+
+    public function testUrlRangesMatchIndividualUrlsForCustomPageNamesAndFilters(): void
+    {
+        $paginator = (new LengthAwarePaginator([], 10, 1))->withPath('/items?sort=id')->fragment('0');
+
+        foreach (['page [ä]&+~', '7', ''] as $name) {
+            $paginator->setPageName($name);
+            $expected = '/items?sort=id&' . http_build_query([$name => 1], '', '&', PHP_QUERY_RFC3986) . '#0';
+
+            $this->assertSame($expected, $paginator->url(1));
+            $this->assertSame([1 => $expected, 0 => $expected], $paginator->getUrlRange(1, 0));
+        }
+
+        $paginator->setPageName('page[]')->appends(['filter' => ['name' => 'a b'], 7 => 'seven']);
+        $this->assertSame([
+            2 => '/items?sort=id&filter%5Bname%5D=a%20b&7=seven&page%5B%5D=2#0',
+            1 => '/items?sort=id&filter%5Bname%5D=a%20b&7=seven&page%5B%5D=1#0',
+        ], $paginator->getUrlRange(2, 1));
     }
 
     public function testLengthAwarePaginatorCanGenerateUrlsWithQuery(): void
@@ -269,6 +293,37 @@ class LengthAwarePaginatorTest extends TestCase
             array_map(static fn (array $link) => $link['page'] ?? $link['label'], $links),
         );
         $this->assertSame(['url' => '/?page=50', 'label' => '50', 'page' => 50, 'active' => true], $links[5]);
+
+        $page = $paginator->toArray();
+        $this->assertSame($links, $page['links']);
+        $this->assertSame('/?page=49', $page['prev_page_url']);
+        $this->assertSame('/?page=51', $page['next_page_url']);
+    }
+
+    public function testCustomLinksDoNotReplaceThePaginatorsOwnPageUrls(): void
+    {
+        $paginator = new class([], 3, 1, 2) extends LengthAwarePaginator {
+            /**
+             * Use path segments for page numbers.
+             */
+            public function url(int $page): string
+            {
+                return "/items/{$page}";
+            }
+
+            /**
+             * Return only the current page.
+             */
+            public function linkCollection(): Collection
+            {
+                return parent::linkCollection()->where('active', true)->values();
+            }
+        };
+
+        $page = $paginator->toArray();
+        $this->assertSame([['url' => '/items/2', 'label' => '2', 'page' => 2, 'active' => true]], $page['links']);
+        $this->assertSame('/items/1', $page['prev_page_url']);
+        $this->assertSame('/items/3', $page['next_page_url']);
     }
 
     public function testPreviousPageUrlReturnsNullOnFirstPage(): void

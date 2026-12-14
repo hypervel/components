@@ -7,6 +7,8 @@ namespace Hypervel\Support\Testing\Fakes;
 use Closure;
 use Hypervel\Bus\PendingBatch;
 
+use function call_user_func;
+
 class ChainedBatchTruthTest
 {
     /**

@@ -9,6 +9,7 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\remote;
+use function json_decode;
 
 class AboutCommandTest extends TestCase
 {

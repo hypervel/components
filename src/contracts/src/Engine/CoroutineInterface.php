@@ -46,12 +46,17 @@ interface CoroutineInterface
      *
      * The configuration affects every coroutine subsequently created in
      * the worker process.
+     *
+     * @param array<string, mixed> $config
      */
     #[BootOnly]
     public static function set(array $config): void;
 
     /**
+     * Get the coroutine context.
+     *
      * @param null|int $id coroutine id
+     * @return null|ArrayObject<array-key, mixed>
      */
     public static function getContextFor(?int $id = null): ?ArrayObject;
 
@@ -72,8 +77,10 @@ interface CoroutineInterface
 
     /**
      * Cancel the coroutine by coroutine ID.
+     *
+     * @param mixed $reason non-null values require $throwException and are available through the cancellation exception's getReason()
      */
-    public static function cancelById(int $id, bool $throwException = false): bool;
+    public static function cancelById(int $id, bool $throwException = false, mixed $reason = null): bool;
 
     /**
      * Determine whether the current coroutine was canceled.
@@ -95,6 +102,8 @@ interface CoroutineInterface
 
     /**
      * Get the coroutine stats.
+     *
+     * @return array<string, int>
      */
     public static function stats(): array;
 

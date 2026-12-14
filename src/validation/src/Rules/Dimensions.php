@@ -8,6 +8,8 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function substr;
+
 class Dimensions implements Stringable, Transient
 {
     use Conditionable;
@@ -15,7 +17,7 @@ class Dimensions implements Stringable, Transient
     /**
      * Create a new dimensions rule instance.
      *
-     * @param array $constraints the constraints for the dimensions rule
+     * @param array<string, float|int|string> $constraints the constraints for the dimensions rule
      */
     public function __construct(
         protected array $constraints = []

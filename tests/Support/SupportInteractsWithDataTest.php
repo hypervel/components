@@ -17,6 +17,9 @@ use Hypervel\Tests\TestCase;
 use stdClass;
 use Stringable;
 
+use function func_get_args;
+use function is_array;
+
 enum InteractsWithDataTestStringEnum: string
 {
     case Utc = 'UTC';

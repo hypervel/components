@@ -8,7 +8,6 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\Rule;
 use Hypervel\Contracts\Validation\ValidationRule;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -23,6 +22,21 @@ use InvalidArgumentException;
 use ReflectionClass;
 use Stringable;
 
+use function array_diff;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function count;
+use function implode;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function property_exists;
+use function round;
+use function str_contains;
+use function trim;
+
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 {
@@ -32,11 +46,15 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * The MIME types that the given file should match. This array may also contain file extensions.
+     *
+     * @var array<int, string>
      */
     protected array $allowedMimetypes = [];
 
     /**
      * The extensions that the given file should match.
+     *
+     * @var array<int, string>
      */
     protected array $allowedExtensions = [];
 
@@ -57,28 +75,34 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * An array of custom rules that will be merged into the validation rules.
+     *
+     * @var list<mixed>
      */
     protected array $customRules = [];
 
     /**
      * The error message after validation, if any.
+     *
+     * @var list<string>
      */
     protected array $messages = [];
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?Validator $validator = null;
 
     /**
      * The callback that will generate the "default" version of the file rule.
      *
-     * @var null|array|callable|string
+     * @var null|callable|self
      */
     public static $defaultCallback;
 
@@ -154,6 +178,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Limit the uploaded file to the given file extensions.
      *
+     * @param array<int, string>|string $extensions
      * @return $this
      */
     public function extensions(array|string $extensions): static
@@ -238,7 +263,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
             return $size;
         }
 
-        $size = strtolower(trim($size));
+        $size = \strtolower(trim($size));
 
         $value = (float) $size;
 
@@ -254,6 +279,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Specify additional validation rules that should be merged with the default rules during validation.
      *
+     * @param array<int, mixed>|string|Stringable $rules
      * @return $this
      */
     public function rules(array|string|Stringable $rules): static
@@ -273,11 +299,11 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = ValidatorFacade::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
-            $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-            $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+            $this->validator->customMessages,
+            $this->validator->customAttributes
         );
 
-        if ($validator instanceof Validator && $this->validator instanceof Validator) {
+        if ($validator instanceof Validator) {
             $validator->setParentValidator($this->validator);
         }
 
@@ -290,6 +316,9 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Include the declarations of built-in file rules when inspecting sibling rules.
+     *
+     * @param array<int, mixed> $rules
+     * @return iterable<int, mixed>
      *
      * @internal
      */
@@ -338,6 +367,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Build the array of underlying validation rules based on the current state.
+     *
+     * @return list<mixed>
      */
     protected function buildValidationRules(): array
     {
@@ -366,6 +397,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Separate the given MIME types from extensions and return an array of correct rules to validate against.
+     *
+     * @return list<string>
      */
     protected function buildMimetypes(): array
     {
@@ -395,6 +428,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Adds the given failures, and return false.
+     *
+     * @param array<int, string>|string $messages
      */
     protected function fail(array|string $messages): bool
     {
@@ -416,7 +451,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(Validator $validator): static
     {
         $this->validator = $validator;
 

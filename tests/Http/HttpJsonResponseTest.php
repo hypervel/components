@@ -17,6 +17,9 @@ use Stringable;
 use Symfony\Component\HttpFoundation\JsonResponse as SymfonyJsonResponse;
 use TypeError;
 
+use function json_decode;
+use function tmpfile;
+
 class HttpJsonResponseTest extends TestCase
 {
     #[DataProvider('setAndRetrieveDataProvider')]
@@ -107,12 +110,42 @@ class HttpJsonResponseTest extends TestCase
         ];
     }
 
+    public function testAnEarlierJsonErrorDoesNotFailAValidResponse(): void
+    {
+        $jsonable = new class implements Jsonable {
+            public function toJson(int $options = 0): string
+            {
+                return '{"foo":"bar"}';
+            }
+        };
+
+        foreach ([[['foo' => 'bar'], 0], [['foo' => 'bar'], JSON_THROW_ON_ERROR], [$jsonable, 0]] as [$data, $options]) {
+            json_decode('{');
+
+            $this->assertSame('{"foo":"bar"}', (new JsonResponse($data, 200, [], $options))->getContent());
+        }
+    }
+
     public function testFromJsonString(): void
     {
         $jsonString = '{"foo":"bar"}';
         $response = JsonResponse::fromJsonString($jsonString);
 
         $this->assertSame('bar', $response->getData()->foo);
+    }
+
+    public function testContentTypeIsJsonUnlessTheCallerOrACallbackSetsAnother(): void
+    {
+        $this->assertSame('application/json', (new JsonResponse(['foo' => 'bar']))->headers->get('Content-Type'));
+        $this->assertSame(
+            'application/vnd.api+json',
+            (new JsonResponse(['foo' => 'bar'], headers: ['content-type' => 'application/vnd.api+json']))->headers->get('Content-Type')
+        );
+
+        $response = (new JsonResponse(['foo' => 'bar']))->withCallback('handle');
+
+        $this->assertSame('text/javascript', $response->headers->get('Content-Type'));
+        $this->assertSame('application/json', $response->withCallback()->headers->get('Content-Type'));
     }
 
     #[DataProvider('rawJsonDataProvider')]

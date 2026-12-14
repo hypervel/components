@@ -24,6 +24,20 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function base64_encode;
+use function count;
+use function hash;
+use function http_build_query;
+use function in_array;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function strtr;
+
 class AuthorizationCodeGrantTest extends PassportTestCase
 {
     use WithHypervelMigrations;

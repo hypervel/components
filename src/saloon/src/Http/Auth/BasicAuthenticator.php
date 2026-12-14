@@ -8,6 +8,8 @@ use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Http\PendingRequest;
 use SensitiveParameter;
 
+use function base64_encode;
+
 class BasicAuthenticator implements Authenticator
 {
     /**

@@ -34,6 +34,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 
+use function json_encode;
+
 class QueueBeanstalkdQueueTest extends TestCase
 {
     use VerifiesDoubles;

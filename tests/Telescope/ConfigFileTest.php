@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Telescope;
 use Hypervel\Telescope\Watchers;
 use Hypervel\Tests\TestCase;
 
+use function dirname;
+
 class ConfigFileTest extends TestCase
 {
     public function testEnvironmentBooleanValuesAreNormalized(): void

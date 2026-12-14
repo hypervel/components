@@ -9,6 +9,8 @@ use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Support\Fluent;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+
 class DispatchableTest extends TestCase
 {
     public function testPendingDispatchFactoryIsUsedByEveryConditionalSuccessBranch(): void

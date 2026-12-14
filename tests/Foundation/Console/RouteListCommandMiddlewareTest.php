@@ -15,6 +15,8 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
+use function json_decode;
+
 class RouteListCommandMiddlewareTest extends TestCase
 {
     #[DataProvider('middlewareCacheStates')]

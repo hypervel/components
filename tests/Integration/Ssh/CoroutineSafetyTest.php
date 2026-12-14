@@ -13,6 +13,7 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

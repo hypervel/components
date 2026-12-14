@@ -8,6 +8,14 @@ use Hypervel\Tests\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function array_filter;
+use function array_values;
+use function in_array;
+use function is_array;
+use function ltrim;
+use function strtolower;
+use function token_get_all;
+
 class ArchTest extends TestCase
 {
     public function testNoDebugging(): void

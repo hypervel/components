@@ -12,6 +12,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Database\Sqlite\SqliteTestCase;
 use Symfony\Component\Process\Process;
 
+use function array_column;
+use function array_keys;
+
 class SchemaParserTest extends SqliteTestCase
 {
     public function testNativeDumpMatchesTheDatabaseSchema(): void

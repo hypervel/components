@@ -15,6 +15,9 @@ use Hypervel\Telescope\IncomingExceptionEntry;
 use Hypervel\Telescope\Telescope;
 use Throwable;
 
+use function array_merge;
+use function get_class;
+
 class ExceptionWatcher extends Watcher
 {
     /**

@@ -14,6 +14,9 @@ use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
 use RuntimeException;
 use SensitiveParameter;
 
+use function array_intersect;
+use function array_values;
+
 class ClientRepository implements ClientRepositoryInterface
 {
     /**

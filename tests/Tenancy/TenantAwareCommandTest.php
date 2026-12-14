@@ -27,7 +27,9 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function array_keys;
 use function Hypervel\Support\defer;
+use function ucfirst;
 
 class TenantAwareCommandTest extends TestCase
 {

@@ -11,7 +11,14 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Routing\Exceptions\BackedEnumCaseNotFoundException;
 use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
+use ReflectionNamedType;
+use ReflectionParameter;
 use WeakMap;
+
+use function array_key_exists;
+use function assert;
+use function is_null;
+use function is_string;
 
 class ImplicitRouteBinding
 {
@@ -19,7 +26,7 @@ class ImplicitRouteBinding
      * Cached signature parameters keyed by action.
      * Persists for worker lifetime — reflection resolved once per action.
      *
-     * @var array<string, array{0: array, 1: array}>
+     * @var array<string, array{0: array<int, ReflectionParameter>, 1: array<int, ReflectionParameter>}>
      */
     protected static array $signatureCache = [];
 
@@ -29,7 +36,7 @@ class ImplicitRouteBinding
      * WeakMap ensures signature metadata disappears with the callable, preventing
      * stale binding metadata from leaking to later objects that reuse an object ID.
      *
-     * @var null|WeakMap<object, array{0: array, 1: array}>
+     * @var null|WeakMap<object, array{0: array<int, ReflectionParameter>, 1: array<int, ReflectionParameter>}>
      */
     protected static ?WeakMap $objectSignatureCache = null;
 
@@ -118,10 +125,10 @@ class ImplicitRouteBinding
                     $parameterValue,
                     $route->bindingFieldFor($parameterName)
                 )) {
-                    throw (new ModelNotFoundException)->setModel(get_class($instance), $parameterValue === null ? [] : [$parameterValue]);
+                    throw (new ModelNotFoundException)->setModel($instance::class, $parameterValue === null ? [] : [$parameterValue]);
                 }
             } elseif (! $model = $instance->{$routeBindingMethod}($parameterValue, $route->bindingFieldFor($parameterName))) {
-                throw (new ModelNotFoundException)->setModel(get_class($instance), $parameterValue === null ? [] : [$parameterValue]);
+                throw (new ModelNotFoundException)->setModel($instance::class, $parameterValue === null ? [] : [$parameterValue]);
             }
 
             $route->setParameter($parameterName, $model);
@@ -130,6 +137,9 @@ class ImplicitRouteBinding
 
     /**
      * Resolve the backed enum route bindings for the route.
+     *
+     * @param array<string, mixed> $parameters
+     * @param array<int, ReflectionParameter> $backedEnumParameters
      *
      * @throws BackedEnumCaseNotFoundException
      */
@@ -146,7 +156,9 @@ class ImplicitRouteBinding
                 continue;
             }
 
-            $backedEnumClass = $parameter->getType()?->getName();
+            $type = $parameter->getType();
+            assert($type instanceof ReflectionNamedType);
+            $backedEnumClass = $type->getName();
 
             $backedEnum = $parameterValue instanceof $backedEnumClass
                 ? $parameterValue
@@ -162,6 +174,8 @@ class ImplicitRouteBinding
 
     /**
      * Return the parameter name if it exists in the given parameters.
+     *
+     * @param array<string, mixed> $parameters
      */
     protected static function getParameterName(string $name, array $parameters): ?string
     {

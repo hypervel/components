@@ -22,6 +22,9 @@ use League\OAuth2\Server\Entities\Traits\EntityTrait;
 use League\OAuth2\Server\Entities\Traits\TokenEntityTrait;
 use SensitiveParameter;
 
+use function in_array;
+use function is_null;
+
 class AccessToken implements AccessTokenEntityInterface, Transient
 {
     use AccessTokenTrait;

@@ -12,6 +12,10 @@ use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use UnexpectedValueException;
 
+use function array_column;
+use function end;
+use function is_int;
+
 class SwooleStore implements Store
 {
     use CalculatesRateLimits;
@@ -77,9 +81,6 @@ class SwooleStore implements Store
 
     /**
      * Consume all policies while holding their shared table locks.
-     *
-     * @param list<array{key: string, policy: AdmissionPolicy}> $policies
-     * @return list<LimitResult>
      */
     public function consumeMany(array $policies): array
     {
@@ -188,8 +189,6 @@ class SwooleStore implements Store
 
     /**
      * Inspect a policy without mutating its state.
-     *
-     * @return ($policy is Backoff ? BackoffResult : ($policy is Cooldown ? CooldownResult : LimitResult))
      */
     public function inspect(
         string $key,
@@ -314,6 +313,7 @@ class SwooleStore implements Store
     /**
      * Read the validated policy values from a table row.
      *
+     * @param array<string, mixed>|false $row
      * @return array{int, int, int}
      */
     protected function parseStoredState(array|false $row): array

@@ -39,6 +39,8 @@ interface FakeResponse
 
     /**
      * Resolve the configured exception.
+     *
+     * @param PendingRequest<*> $pendingRequest
      */
     public function getException(PendingRequest $pendingRequest): ?Throwable;
 

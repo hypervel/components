@@ -9,6 +9,8 @@ use Hypervel\Di\Exceptions\Exception;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionMethod;
 
+use function is_string;
+
 class ProceedingJoinPoint
 {
     public mixed $result;
@@ -17,6 +19,8 @@ class ProceedingJoinPoint
 
     /**
      * Create an invocation of an intercepted method.
+     *
+     * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
      */
     public function __construct(
         public Closure $originalMethod,
@@ -53,6 +57,8 @@ class ProceedingJoinPoint
 
     /**
      * Get the ordered arguments array for the original method call.
+     *
+     * @return array<array-key, mixed>
      */
     public function getArguments(): array
     {

@@ -9,6 +9,16 @@ use Lcobucci\JWT\Signer\Key;
 use OpenSSLAsymmetricKey;
 use SensitiveParameter;
 
+use function base64_encode;
+use function hash;
+use function json_encode;
+use function openssl_error_string;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_get_public;
+use function rtrim;
+use function strtr;
+
 final readonly class ParsedKey implements Key
 {
     private const int MINIMUM_KEY_LENGTH = 2048;

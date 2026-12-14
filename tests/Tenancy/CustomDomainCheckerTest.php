@@ -28,6 +28,10 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function bin2hex;
+use function random_bytes;
+use function str_repeat;
+
 class CustomDomainCheckerTest extends TestCase
 {
     use DatabaseTruncation;

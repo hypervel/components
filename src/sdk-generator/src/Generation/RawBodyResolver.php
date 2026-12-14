@@ -10,6 +10,8 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceKind;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function in_array;
+
 class RawBodyResolver
 {
     /**

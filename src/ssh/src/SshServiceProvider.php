@@ -9,6 +9,8 @@ use Hypervel\Ssh\Console\SoakCommand;
 use Hypervel\Ssh\Contracts\Factory;
 use Hypervel\Support\ServiceProvider;
 
+use function dirname;
+
 class SshServiceProvider extends ServiceProvider
 {
     /**

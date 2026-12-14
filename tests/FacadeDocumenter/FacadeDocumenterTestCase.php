@@ -8,6 +8,17 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
+use function array_keys;
+use function array_merge;
+use function dirname;
+use function explode;
+use function is_dir;
+use function ltrim;
+use function realpath;
+use function str_replace;
+use function strlen;
+use function substr;
+
 abstract class FacadeDocumenterTestCase extends TestCase
 {
     /**

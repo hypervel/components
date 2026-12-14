@@ -12,6 +12,10 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+
 class InstallCommandTest extends TestCase
 {
     /**

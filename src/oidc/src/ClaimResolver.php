@@ -13,6 +13,28 @@ use JsonException;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use stdClass;
 
+use function array_all;
+use function array_any;
+use function array_diff_key;
+use function array_filter;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function get_object_vars;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function json_decode;
+use function json_encode;
+use function property_exists;
+use function strlen;
+
 class ClaimResolver
 {
     public const array PROTOCOL_CLAIMS = [

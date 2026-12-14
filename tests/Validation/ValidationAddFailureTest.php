@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Validation;
 use Hypervel\Tests\TestCase;
 use Hypervel\Validation\Validator;
 
+use function json_decode;
+use function method_exists;
+
 class ValidationAddFailureTest extends TestCase
 {
     /**

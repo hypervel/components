@@ -17,11 +17,13 @@ use Hypervel\Support\Str;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\SupportTitleAgent;
 use Hypervel\Tests\Ai\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqResponse;
+use function str_repeat;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 
@@ -153,6 +155,26 @@ class ConversationTitleTest extends TestCase
         SupportTitleAgent::fake(['Billing Refund Request']);
 
         $this->assertSame('Billing Refund Request', $this->titleOfConversationStartedWith('I want a refund'));
+    }
+
+    #[DataProvider('untrimmedGeneratedTitles')]
+    public function testTheGeneratedTitleIsTrimmedBeforeItIsShortened(string $title, string $expected): void
+    {
+        RememberingAssistantAgent::fake(['First answer']);
+        ConversationTitleAgent::fake([$title]);
+
+        $this->assertSame($expected, $this->titleOfConversationStartedWith('Hello'));
+    }
+
+    /**
+     * Return generated titles with surrounding whitespace.
+     */
+    public static function untrimmedGeneratedTitles(): array
+    {
+        return [
+            'surrounding whitespace' => ["\n\nGreeting Conversation\n", 'Greeting Conversation'],
+            'whitespace past the limit' => ["\n\n" . str_repeat('a', 100), str_repeat('a', 100)],
+        ];
     }
 
     public function testATitleRunsOnTheProviderInstanceOfTheTurn(): void

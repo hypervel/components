@@ -18,6 +18,16 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_count_values;
+use function array_map;
+use function count;
+use function is_dir;
+use function is_file;
+use function realpath;
+use function sort;
+use function sprintf;
+use function str_starts_with;
+
 class GenerateCommand extends Command
 {
     /**

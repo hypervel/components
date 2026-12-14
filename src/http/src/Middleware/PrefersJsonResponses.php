@@ -7,6 +7,13 @@ namespace Hypervel\Http\Middleware;
 use Closure;
 use Hypervel\Http\Request;
 
+use function explode;
+use function in_array;
+use function strpos;
+use function strtolower;
+use function substr;
+use function trim;
+
 class PrefersJsonResponses
 {
     /**

@@ -9,6 +9,8 @@ use Hypervel\Data\Support\Creation\CreationContext;
 use Hypervel\Data\Support\DataProperty;
 use Throwable;
 
+use function unserialize;
+
 class UnserializeCast implements Cast
 {
     /**

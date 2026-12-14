@@ -21,6 +21,9 @@ use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function chdir;
+use function getcwd;
+
 #[UsesVendor]
 class ComposerScriptsUninstallTest extends TestCase
 {

@@ -12,6 +12,8 @@ use Hypervel\Horizon\SupervisorCommands\Terminate;
 use Override;
 use Symfony\Component\Process\Process;
 
+use function in_array;
+
 class SupervisorProcess extends WorkerProcess
 {
     /**
@@ -26,6 +28,8 @@ class SupervisorProcess extends WorkerProcess
 
     /**
      * The exit codes on which supervisor should be marked as dead.
+     *
+     * @var array<int, int>
      */
     public array $dontRestartOn = [
         0,

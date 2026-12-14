@@ -27,6 +27,10 @@ use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 
+use function is_a;
+use function is_callable;
+use function is_string;
+
 class SanctumIntegration
 {
     /**

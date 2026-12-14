@@ -17,6 +17,8 @@ use Hypervel\Support\Timebox;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function is_null;
+
 class PasswordBroker implements PasswordBrokerContract
 {
     /**
@@ -126,6 +128,8 @@ class PasswordBroker implements PasswordBrokerContract
 
     /**
      * Validate a password reset for the given credentials.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function validateReset(#[SensitiveParameter] array $credentials): CanResetPasswordContract|string
     {

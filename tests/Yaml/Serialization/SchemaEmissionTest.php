@@ -19,6 +19,10 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function iterator_to_array;
+use function strlen;
+use function substr;
+
 class SchemaEmissionTest extends TestCase
 {
     #[DataProvider('schemaChanges')]

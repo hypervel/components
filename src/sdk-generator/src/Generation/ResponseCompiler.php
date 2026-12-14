@@ -19,6 +19,11 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\MediaNormalizer;
 use Hypervel\SdkGenerator\OpenApi\Normalization\ResponseNormalizer;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 
+use function array_any;
+use function array_keys;
+use function array_map;
+use function in_array;
+
 class ResponseCompiler
 {
     /**

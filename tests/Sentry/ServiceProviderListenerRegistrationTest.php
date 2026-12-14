@@ -18,6 +18,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionFunction;
 
+use function array_filter;
+use function count;
+use function is_array;
+
 class ServiceProviderListenerRegistrationTest extends TestCase
 {
     use VerifiesDoubles;

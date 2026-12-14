@@ -16,6 +16,18 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\Yaml\BigInteger;
 
+use function array_all;
+use function array_any;
+use function array_filter;
+use function array_intersect_key;
+use function array_values;
+use function count;
+use function in_array;
+use function ksort;
+use function reset;
+use function sort;
+use function strtolower;
+
 class EnumResolver
 {
     /**

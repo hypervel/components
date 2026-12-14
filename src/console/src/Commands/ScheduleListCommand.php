@@ -23,6 +23,19 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
+use function array_map;
+use function call_user_func;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function max;
+use function preg_replace;
+use function preg_split;
+use function sprintf;
+use function str_pad;
+use function str_repeat;
+
 #[AsCommand(name: 'schedule:list')]
 class ScheduleListCommand extends Command
 {
@@ -86,6 +99,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information as JSON.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function displayJson(Collection $events, DateTimeZone $timezone): void
     {
@@ -133,6 +148,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information formatted for the CLI.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function displayForCli(Collection $events, DateTimeZone $timezone): void
     {
@@ -154,6 +171,7 @@ class ScheduleListCommand extends Command
     /**
      * Get the spacing to be used on each event row.
      *
+     * @param Collection<int, Event> $events
      * @return array<int, int>
      */
     private function getCronExpressionSpacing(Collection $events): array
@@ -165,14 +183,19 @@ class ScheduleListCommand extends Command
 
     /**
      * Get the spacing to be used on each event row.
+     *
+     * @param Collection<int, Event> $events
      */
     private function getRepeatExpressionSpacing(Collection $events): int
     {
-        return $events->map(fn ($event) => mb_strlen($this->getRepeatExpression($event)))->max();
+        return $events->map(fn ($event) => \mb_strlen($this->getRepeatExpression($event)))->max();
     }
 
     /**
-     * List the given even in the console.
+     * List the given event in the console.
+     *
+     * @param array<int, int> $expressionSpacing
+     * @return array{string, string}
      */
     private function listEvent(Event $event, int $terminalWidth, array $expressionSpacing, int $repeatExpressionSpacing, DateTimeZone $timezone): array
     {
@@ -202,7 +225,7 @@ class ScheduleListCommand extends Command
             $command = 'php artisan ' . $command;
         }
 
-        $command = mb_strlen($command) > 1 ? "{$command} " : '';
+        $command = \mb_strlen($command) > 1 ? "{$command} " : '';
 
         $nextDueDateLabel = 'Next Due:';
 
@@ -215,7 +238,7 @@ class ScheduleListCommand extends Command
         $hasMutex = $event->mutex->exists($event) ? 'Has Mutex › ' : '';
 
         $dots = str_repeat('.', max(
-            $terminalWidth - mb_strlen($expression . $repeatExpression . $command . $nextDueDateLabel . $nextDueDate . $hasMutex) - 8,
+            $terminalWidth - \mb_strlen($expression . $repeatExpression . $command . $nextDueDateLabel . $nextDueDate . $hasMutex) - 8,
             0
         ));
 
@@ -231,9 +254,9 @@ class ScheduleListCommand extends Command
             $hasMutex,
             $nextDueDateLabel,
             $nextDueDate
-        ), $this->output->isVerbose() && mb_strlen($description) > 1 ? sprintf(
+        ), $this->output->isVerbose() && \mb_strlen($description) > 1 ? sprintf(
             '  <fg=#6C7280>%s%s %s</>',
-            str_repeat(' ', mb_strlen($expression) + 2),
+            str_repeat(' ', \mb_strlen($expression) + 2),
             '⇁',
             $description
         ) : ''];
@@ -249,6 +272,9 @@ class ScheduleListCommand extends Command
 
     /**
      * Sort the events by due date if option set.
+     *
+     * @param Collection<int, Event> $events
+     * @return Collection<int, Event>
      */
     private function sortEvents(Collection $events, DateTimeZone $timezone): Collection
     {
@@ -259,6 +285,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function display(Collection $events, DateTimeZone $timezone): void
     {

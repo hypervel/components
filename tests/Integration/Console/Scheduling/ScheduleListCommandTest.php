@@ -18,6 +18,10 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function dirname;
+use function json_decode;
+
 class ScheduleListCommandTest extends TestCase
 {
     public Schedule $schedule;
@@ -624,7 +628,8 @@ class FooCall
     {
     }
 
-    public function fooFunction(): void
+    // Static so the pair is callable; upstream's non-static method only passes because the event is never run.
+    public static function fooFunction(): void
     {
     }
 }

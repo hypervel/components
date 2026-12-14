@@ -7,6 +7,9 @@ namespace Hypervel\Ai\Support;
 use Hypervel\Ai\AiManager;
 use Hypervel\Container\Container;
 
+use function is_int;
+use function is_string;
+
 readonly class ConversationPartition
 {
     /**

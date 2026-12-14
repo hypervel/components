@@ -11,6 +11,13 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use ReflectionClass;
 use RuntimeException;
 
+use function array_intersect_key;
+use function array_merge;
+use function class_exists;
+use function interface_exists;
+use function realpath;
+use function trait_exists;
+
 /**
  * Keep package class replacements separate from the application's Composer map.
  *

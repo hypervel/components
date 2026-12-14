@@ -13,6 +13,11 @@ use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Date;
 
+use function array_merge;
+use function array_values;
+use function is_null;
+use function is_subclass_of;
+
 trait HasTimestamps
 {
     /**
@@ -51,10 +56,12 @@ trait HasTimestamps
 
     /**
      * Update the model's update timestamp.
+     *
+     * @param null|array<int, string>|string $attribute
      */
     public function touch(array|string|null $attribute = null): bool
     {
-        if ($attribute) {
+        if ($attribute !== null && $attribute !== '' && $attribute !== []) {
             $time = $this->freshTimestamp();
 
             foreach (Arr::wrap($attribute) as $column) {
@@ -75,6 +82,8 @@ trait HasTimestamps
 
     /**
      * Update the model's update timestamp without raising any events.
+     *
+     * @param null|array<int, string>|string $attribute
      */
     public function touchQuietly(array|string|null $attribute = null): bool
     {
@@ -178,7 +187,7 @@ trait HasTimestamps
     {
         $column = $this->getCreatedAtColumn();
 
-        return $column ? $this->qualifyColumn($column) : null;
+        return $column !== null && $column !== '' ? $this->qualifyColumn($column) : null;
     }
 
     /**
@@ -188,7 +197,7 @@ trait HasTimestamps
     {
         $column = $this->getUpdatedAtColumn();
 
-        return $column ? $this->qualifyColumn($column) : null;
+        return $column !== null && $column !== '' ? $this->qualifyColumn($column) : null;
     }
 
     /**

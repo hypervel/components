@@ -32,6 +32,19 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function base64_encode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function strtolower;
+
 /**
  * The Agent User Interaction (AG-UI) protocol's input side.
  *

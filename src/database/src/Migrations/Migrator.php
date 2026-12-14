@@ -32,16 +32,42 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
+use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
 use Throwable;
 use WeakReference;
 
+use function array_keys;
+use function array_merge;
+use function array_reverse;
+use function array_slice;
+use function array_unique;
+use function basename;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function explode;
 use function Hypervel\Filesystem\glob_quote;
+use function implode;
+use function in_array;
+use function is_callable;
+use function is_dir;
+use function is_null;
+use function is_object;
+use function method_exists;
+use function microtime;
+use function realpath;
+use function round;
+use function spl_object_id;
+use function str_ends_with;
+use function str_replace;
 
 class Migrator
 {
+    use InteractsWithTime;
+
     protected const string STATE_CONTEXT_KEY_PREFIX = '__database.migrator.';
 
     /**
@@ -258,7 +284,7 @@ class Migrator
 
             $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
         } else {
-            $this->write(Task::class, $name, fn () => $this->runMigration($migration, 'up', $name));
+            $this->writeMigrationTask($name, fn () => $this->runMigration($migration, 'up', $name));
 
             // Once we have run a migrations class, we will log that it was run in this
             // repository so that we don't try to run it next time we do a migration
@@ -321,7 +347,7 @@ class Migrator
      * @param object{migration: string}[] $migrations
      * @param string|string[] $paths
      * @param array<string, mixed> $options
-     * @return string[]
+     * @return list<string>
      */
     protected function rollbackMigrations(array $migrations, array|string $paths, array $options): array
     {
@@ -367,6 +393,7 @@ class Migrator
      * Rolls all of the currently applied migrations back.
      *
      * @param string|string[] $paths
+     * @return list<string>
      */
     public function reset(array|string $paths = [], bool $pretend = false): array
     {
@@ -391,6 +418,7 @@ class Migrator
      *
      * @param string[] $migrations
      * @param string[] $paths
+     * @return list<string>
      */
     protected function resetMigrations(array $migrations, array $paths, bool $pretend = false): array
     {
@@ -424,7 +452,7 @@ class Migrator
             return;
         }
 
-        $this->write(Task::class, $name, fn () => $this->runMigration($instance, 'down', $name));
+        $this->writeMigrationTask($name, fn () => $this->runMigration($instance, 'down', $name));
 
         // Once we have successfully run the migration "down" we will remove it from
         // the migration repository so it will be considered to have not been run
@@ -483,7 +511,7 @@ class Migrator
      */
     protected function pretendToRun(object $migration, string $method): void
     {
-        $name = get_class($migration);
+        $name = $migration::class;
 
         $reflectionClass = new ReflectionClass($migration);
 
@@ -501,6 +529,8 @@ class Migrator
 
     /**
      * Get all of the queries that would be run for a migration.
+     *
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected function getQueries(object $migration, string $method): array
     {
@@ -589,6 +619,7 @@ class Migrator
     /**
      * Get the distinct connections declared by the migrations at the given paths.
      *
+     * @param array<array-key, string>|string $paths
      * @return list<string>
      */
     public function getMigrationConnections(
@@ -630,6 +661,7 @@ class Migrator
     /**
      * Get all of the migration files in a given path.
      *
+     * @param array<array-key, string>|string $paths
      * @return array<string, string>
      */
     public function getMigrationFiles(array|string $paths): array
@@ -1002,6 +1034,36 @@ class Migrator
                     $argument();
                 }
             }
+        }
+    }
+
+    /**
+     * Write a migration task to the console's output, splitting it over two lines when verbose.
+     *
+     * @throws Throwable
+     */
+    protected function writeMigrationTask(string $name, Closure $task): void
+    {
+        if (! $this->output?->isVerbose()) {
+            $this->write(Task::class, $name, $task);
+
+            return;
+        }
+
+        $this->write(TwoColumnDetail::class, $name, '<fg=yellow;options=bold>RUNNING</>');
+
+        $startTime = microtime(true);
+
+        $result = '<fg=red;options=bold>FAIL</>';
+
+        try {
+            $task();
+
+            $result = '<fg=green;options=bold>DONE</>';
+        } finally {
+            $runTime = $this->runTimeForHumans($startTime);
+
+            $this->write(TwoColumnDetail::class, $name, "<fg=gray>{$runTime}</> {$result}");
         }
     }
 

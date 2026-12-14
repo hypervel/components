@@ -7,7 +7,7 @@ namespace Hypervel\Mail;
 use Aws\Middleware;
 use Aws\SesV2\SesV2Client;
 use Closure;
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Mail\Factory as FactoryContract;
@@ -48,7 +48,22 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_merge;
+use function array_search;
+use function array_slice;
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function trim;
+use function ucfirst;
 
 /**
  * @mixin Mailer
@@ -71,16 +86,22 @@ class MailManager implements FactoryContract
 
     /**
      * The array of resolved mailers.
+     *
+     * @var array<array-key, Mailer>
      */
     protected array $mailers = [];
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
     /**
      * The array of drivers which will be wrapped as pool proxies.
+     *
+     * @var list<string>
      */
     // These transports retain persistent connections, mutable clients, interactive
     // processes, or composite state that must not be shared by concurrent sends.
@@ -124,7 +145,7 @@ class MailManager implements FactoryContract
     /**
      * Attempt to get the mailer from the local cache.
      */
-    protected function get(string $name): MailerContract
+    protected function get(string $name): Mailer
     {
         return $this->mailers[$name] ?? $this->resolve($name);
     }
@@ -134,7 +155,7 @@ class MailManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    protected function resolve(string $name): MailerContract
+    protected function resolve(string $name): Mailer
     {
         $config = $this->getConfig($name);
 
@@ -172,6 +193,8 @@ class MailManager implements FactoryContract
 
     /**
      * Build a new mailer instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function build(array $config): Mailer
     {
@@ -199,6 +222,8 @@ class MailManager implements FactoryContract
     /**
      * Create a new transport instance.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     public function createSymfonyTransport(array $config): TransportInterface
@@ -211,6 +236,7 @@ class MailManager implements FactoryContract
     /**
      * Create a pooled or direct transport for a mailer.
      *
+     * @param array<string, mixed> $config
      * @param list<string> $mailerStack
      */
     protected function createMailerTransport(
@@ -236,6 +262,9 @@ class MailManager implements FactoryContract
 
     /**
      * Resolve whether and how a mail transport should be pooled.
+     *
+     * @param array<string, mixed> $config
+     * @return null|array<string, mixed>
      */
     protected function transportPoolConfig(string $transport, array $config, bool $poolByDefault): ?array
     {
@@ -266,6 +295,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create a transport from its fully resolved construction config.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSymfonyTransportFromConstructionConfig(array $config): TransportInterface
     {
@@ -283,6 +314,7 @@ class MailManager implements FactoryContract
     /**
      * Resolve the exact configuration consumed to construct a transport.
      *
+     * @param array<string, mixed> $config
      * @param list<string> $mailerStack
      * @return array{transport: string, ...}
      */
@@ -353,6 +385,7 @@ class MailManager implements FactoryContract
     /**
      * Resolve Mailgun's credential and HTTP-client construction config.
      *
+     * @param array<string, mixed> $config
      * @return array{transport: string, scheme: mixed, endpoint: mixed, secret: mixed, domain: mixed, ...}
      */
     protected function mailgunTransportConstructionConfig(array $config): array
@@ -374,6 +407,7 @@ class MailManager implements FactoryContract
     /**
      * Resolve a composite transport's ordered child construction configs.
      *
+     * @param array<string, mixed> $config
      * @param list<string> $mailerStack
      * @return array{transport: string, mailers: list<array{transport: string, ...}>, retry_after: mixed}
      */
@@ -418,6 +452,9 @@ class MailManager implements FactoryContract
 
     /**
      * Extract HTTP-client options that affect transport construction.
+     *
+     * @param array<string, mixed> $config
+     * @return array{client?: mixed}
      */
     protected function httpClientConstructionConfig(array $config): array
     {
@@ -426,6 +463,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony SMTP Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSmtpTransport(array $config): EsmtpTransport
     {
@@ -452,6 +491,8 @@ class MailManager implements FactoryContract
 
     /**
      * Configure the additional SMTP driver options.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureSmtpTransport(EsmtpTransport $transport, array $config): EsmtpTransport
     {
@@ -472,6 +513,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Sendmail Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSendmailTransport(array $config): SendmailTransport
     {
@@ -482,6 +525,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Amazon SES V2 Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSesV2Transport(array $config): SesV2Transport
     {
@@ -502,6 +547,9 @@ class MailManager implements FactoryContract
 
     /**
      * Add the SES credentials to the configuration array.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function addSesCredentials(array $config): array
     {
@@ -518,6 +566,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Resend Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createResendTransport(array $config): ResendTransport
     {
@@ -526,6 +576,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Cloudflare Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createCloudflareTransport(array $config): CloudflareTransport
     {
@@ -546,6 +598,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Mailgun Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createMailgunTransport(array $config): TransportInterface
     {
@@ -561,6 +615,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Postmark Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createPostmarkTransport(array $config): PostmarkApiTransport
     {
@@ -582,6 +638,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Failover Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createFailoverTransport(array $config): FailoverTransport
     {
@@ -590,6 +648,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Symfony Roundrobin Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRoundrobinTransport(array $config): RoundRobinTransport
     {
@@ -601,6 +661,7 @@ class MailManager implements FactoryContract
      *
      * @template TClass of RoundRobinTransport
      *
+     * @param array<string, mixed> $config
      * @param class-string<TClass> $class
      * @return TClass
      *
@@ -619,6 +680,8 @@ class MailManager implements FactoryContract
 
     /**
      * Create an instance of the Log Transport driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createLogTransport(array $config): LogTransport
     {
@@ -641,6 +704,8 @@ class MailManager implements FactoryContract
 
     /**
      * Get a configured Symfony HTTP client instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getHttpClient(array $config): ?HttpClientInterface
     {
@@ -659,6 +724,8 @@ class MailManager implements FactoryContract
 
     /**
      * Set a global address on the mailer by type.
+     *
+     * @param array<string, mixed> $config
      */
     protected function setGlobalAddress(Mailer $mailer, array $config, string $type): void
     {
@@ -671,6 +738,8 @@ class MailManager implements FactoryContract
 
     /**
      * Get the mail connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -829,6 +898,8 @@ class MailManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

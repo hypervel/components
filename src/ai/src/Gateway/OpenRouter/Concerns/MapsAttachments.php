@@ -24,6 +24,13 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_filter;
+use function base64_encode;
+use function in_array;
+use function str_starts_with;
+use function strtolower;
+use function trim;
+
 trait MapsAttachments
 {
     use ResolvesDocumentFilenames;
@@ -89,20 +96,7 @@ trait MapsAttachments
                         ),
                     ],
                 ],
-                $attachment instanceof Base64Audio => [
-                    'type' => 'input_audio',
-                    'input_audio' => [
-                        'format' => $this->audioFormat($attachment->mime ?? 'audio/mp3'),
-                        'data' => $attachment->base64,
-                    ],
-                ],
-                $attachment instanceof Audio && $attachment instanceof StorableFile => [
-                    'type' => 'input_audio',
-                    'input_audio' => [
-                        'format' => $this->audioFormat($attachment->mimeType() ?? 'audio/mp3'),
-                        'data' => base64_encode($attachment->content()),
-                    ],
-                ],
+                $attachment instanceof Audio && $attachment instanceof StorableFile => $this->mapAudioAttachment($attachment),
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
                     'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
@@ -131,6 +125,34 @@ trait MapsAttachments
     }
 
     /**
+     * Map a typed audio attachment to an OpenRouter input_audio content part.
+     *
+     * @return array{type: 'input_audio', input_audio: array{format: string, data: string}}
+     */
+    protected function mapAudioAttachment(Audio&StorableFile $attachment): array
+    {
+        $mimeType = $attachment->mimeType();
+        $content = null;
+
+        if ($this->shouldSniffAudioMimeType($mimeType)) {
+            $content = $attachment->content();
+            $mimeType = $this->sniffAudioMimeType($content);
+        }
+
+        $format = $this->audioFormat($mimeType);
+
+        return [
+            'type' => 'input_audio',
+            'input_audio' => [
+                'format' => $format,
+                'data' => $attachment instanceof Base64Audio
+                    ? $attachment->base64
+                    : base64_encode($content ?? $attachment->content()),
+            ],
+        ];
+    }
+
+    /**
      * Determine if the given uploaded file is an image.
      */
     protected function isImage(UploadedFile $attachment): bool
@@ -152,6 +174,6 @@ trait MapsAttachments
      */
     protected function isAudio(UploadedFile $attachment): bool
     {
-        return str_starts_with($attachment->getClientMimeType(), 'audio/');
+        return str_starts_with(strtolower(trim($attachment->getClientMimeType())), 'audio/');
     }
 }

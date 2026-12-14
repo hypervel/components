@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use PHPUnit\Framework\Attributes\After;
 use Swoole\Table;
 
+use function spl_object_id;
+
 trait InteractsWithSwooleTables
 {
     /**

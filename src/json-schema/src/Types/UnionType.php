@@ -6,6 +6,11 @@ namespace Hypervel\JsonSchema\Types;
 
 use InvalidArgumentException;
 
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_string;
+
 class UnionType extends Type
 {
     /**

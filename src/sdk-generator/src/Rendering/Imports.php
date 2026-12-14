@@ -6,6 +6,8 @@ namespace Hypervel\SdkGenerator\Rendering;
 
 use Nette\PhpGenerator\PhpNamespace;
 
+use function str_contains;
+
 class Imports
 {
     /**

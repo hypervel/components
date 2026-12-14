@@ -62,6 +62,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use UnitEnum;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function is_a;
+
 class DataPropertyTypeTest extends TestCase
 {
     // Spatie's property type drops null, Optional and Lazy from its type and copies the remaining type's kind, data

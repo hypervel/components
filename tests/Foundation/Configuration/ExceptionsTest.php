@@ -16,6 +16,8 @@ use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function array_merge;
+
 class ExceptionsTest extends TestCase
 {
     public function testStopIgnoring(): void

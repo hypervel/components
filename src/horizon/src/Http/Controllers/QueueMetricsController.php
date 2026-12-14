@@ -6,6 +6,9 @@ namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
+use stdClass;
+
+use function round;
 
 class QueueMetricsController extends Controller
 {
@@ -20,6 +23,8 @@ class QueueMetricsController extends Controller
 
     /**
      * Get all of the measured queues.
+     *
+     * @return list<string>
      */
     public function index(): array
     {
@@ -28,6 +33,8 @@ class QueueMetricsController extends Controller
 
     /**
      * Get metrics for a given queue.
+     *
+     * @return Collection<int, stdClass>
      */
     public function show(string $id): Collection
     {

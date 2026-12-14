@@ -4,12 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt;
 
-use Hypervel\Config\Repository;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\UserProvider;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Jwt\Contracts\JwtSubject;
 use Hypervel\Jwt\Exceptions\JwtException;
 use Hypervel\Support\Facades\Date;
+
+use function array_diff_key;
+use function array_flip;
+use function array_intersect;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function hash;
+use function hash_equals;
+use function implode;
+use function is_object;
+use function method_exists;
+use function sort;
 
 class ClaimFactory
 {
@@ -23,6 +37,9 @@ class ClaimFactory
      */
     protected const array RESERVED_CUSTOM_CLAIMS = ['sub', 'prv'];
 
+    /**
+     * @var array<string, string>
+     */
     protected static array $subjectModelHashes = [];
 
     protected ?string $issuer;
@@ -42,6 +59,9 @@ class ClaimFactory
 
     /**
      * Build claims for a newly issued token.
+     *
+     * @param array<string, mixed> $customClaims
+     * @return array<string, mixed>
      */
     public function make(
         Authenticatable $user,
@@ -71,6 +91,11 @@ class ClaimFactory
 
     /**
      * Build claims for a refreshed token.
+     *
+     * @param array<string, mixed> $payload
+     * @param array<int, string> $persistentClaims
+     * @param array<string, mixed> $customClaims
+     * @return array<string, mixed>
      */
     public function refresh(
         array $payload,
@@ -112,6 +137,8 @@ class ClaimFactory
 
     /**
      * Check whether a decoded token belongs to the configured provider model.
+     *
+     * @param array<string, mixed> $payload
      */
     public function subjectMatchesProvider(array $payload, UserProvider $provider): bool
     {
@@ -127,6 +154,8 @@ class ClaimFactory
 
     /**
      * Reject custom claims owned by the package.
+     *
+     * @param array<string, mixed> $claims
      */
     protected function rejectReservedCustomClaims(array $claims): void
     {
@@ -141,6 +170,9 @@ class ClaimFactory
 
     /**
      * Stamp standard claims, then apply caller claims on top.
+     *
+     * @param array<string, mixed> $claims
+     * @return array<string, mixed>
      */
     protected function withDefaults(array $claims, ?int $ttl): array
     {

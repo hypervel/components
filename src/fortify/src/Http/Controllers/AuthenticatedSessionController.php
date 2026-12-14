@@ -21,6 +21,9 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\Pipeline;
 
+use function array_filter;
+use function is_array;
+
 class AuthenticatedSessionController extends Controller
 {
     /**

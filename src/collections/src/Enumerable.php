@@ -9,9 +9,11 @@ use Closure;
 use Countable;
 use Exception;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
+use Iterator;
 use IteratorAggregate;
 use JsonException;
 use JsonSerializable;
@@ -32,7 +34,7 @@ use UnitEnum;
  * @extends Arrayable<array<TKey, TValue>>
  * @extends IteratorAggregate<TKey, TValue>
  */
-interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, JsonSerializable
+interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable, IteratorAggregate, Jsonable, JsonSerializable
 {
     /**
      * Create a new collection instance if the value isn't one already.
@@ -84,6 +86,16 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public static function empty(): static;
 
     /**
+     * Create a new collection by decoding a JSON string.
+     *
+     * Differs from Laravel's `@return static<TKey, TValue>`, which references
+     * class templates that do not exist on a static factory method.
+     *
+     * @return static<array-key, mixed>
+     */
+    public static function fromJson(string $json, int $depth = 513, int $flags = 0): static;
+
+    /**
      * Get all items in the enumerable.
      *
      * @return array<TKey, TValue>
@@ -93,36 +105,43 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Alias for the "avg" method.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
-    public function average(callable|string|null $callback = null): float|int|null;
+    public function average(callable|int|string|null $callback = null): float|int|null;
 
     /**
      * Get the median of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      */
-    public function median(string|array|null $key = null): float|int|null;
+    public function median(string|int|array|null $key = null): float|int|null;
 
     /**
      * Get the mode of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      * @return null|array<int, float|int>
      */
-    public function mode(string|array|null $key = null): ?array;
+    public function mode(string|int|array|null $key = null): ?array;
 
     /**
      * Collapse the items into a single enumerable.
      *
-     * @return static<int, mixed>
+     * @return Collection<int, mixed>|static<int, mixed>
      */
     public function collapse(): Collection|static;
 
     /**
+     * Collapse the collection of items into a single array while preserving its keys.
+     *
+     * @return static<array-key, mixed>
+     */
+    public function collapseWithKeys(): static;
+
+    /**
      * Alias for the "contains" method.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function some(mixed $key, mixed $operator = null, mixed $value = null): bool;
 
@@ -137,14 +156,14 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the average value of a given key.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
     public function avg(callable|int|string|null $callback = null): float|int|null;
 
     /**
      * Determine if an item exists in the enumerable.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool;
 
@@ -152,6 +171,11 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * Determine if an item is not contained in the collection.
      */
     public function doesntContain(mixed $key, mixed $operator = null, mixed $value = null): bool;
+
+    /**
+     * Determine if an item is not contained in the enumerable, using strict comparison.
+     */
+    public function doesntContainStrict(mixed $key, mixed $operator = null, mixed $value = null): bool;
 
     /**
      * Cross join with the given lists, returning all possible permutations.
@@ -200,8 +224,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items whose keys and values are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, TValue>>|iterable<TKey, TValue> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffAssocUsing(Arrayable|iterable $items, callable $callback): static;
 
@@ -215,8 +241,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items whose keys are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, mixed>>|iterable<TKey, mixed> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, mixed>>|iterable<TComparedKey, mixed> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffKeysUsing(Arrayable|iterable $items, callable $callback): static;
 
@@ -225,20 +253,20 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return Collection<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>|static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): Collection|static;
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): Collection|static;
 
     /**
      * Retrieve duplicate items using strict comparison.
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return Collection<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>|static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicatesStrict(callable|string|null $callback = null): Collection|static;
+    public function duplicatesStrict(callable|int|string|null $callback = null): Collection|static;
 
     /**
      * Execute a callback over each item.
@@ -256,9 +284,35 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Determine if all items pass the given truth test.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function every(mixed $key, mixed $operator = null, mixed $value = null): bool;
+
+    /**
+     * Ensure that every item in the collection is of the expected type.
+     *
+     * Differs from Laravel's unbounded `@template TEnsureOfType` with `class-string<TEnsureOfType>`,
+     * which lets PHPStan collapse the built-in type-name literals into `class-string` and treat
+     * `'int'` as an object class name. Bounding `TEnsureOfType of object` preserves the literals,
+     * checking `class-string` first resolves generic `class-string<T>` callers cleanly, and the
+     * `array{}` branch keeps empty lists from matching the first conditional branch as `never`.
+     *
+     * @template TEnsureOfType of object
+     * @template TEnsureTypeName of 'array'|'bool'|'float'|'int'|'null'|'string'|class-string<TEnsureOfType>
+     *
+     * @param array<array-key, TEnsureTypeName>|TEnsureTypeName $type
+     * @return ($type is array{} ? static<TKey, never> : static<TKey, (
+     *     TEnsureTypeName is class-string ? TEnsureOfType : (
+     *     TEnsureTypeName is 'array' ? array<array-key, mixed> : (
+     *     TEnsureTypeName is 'bool' ? bool : (
+     *     TEnsureTypeName is 'float' ? float : (
+     *     TEnsureTypeName is 'int' ? int : (
+     *     TEnsureTypeName is 'null' ? null : string
+     * ))))))>)
+     *
+     * @throws UnexpectedValueException
+     */
+    public function ensure(string|array $type): static;
 
     /**
      * Get all items except for those with the specified keys.
@@ -347,52 +401,64 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Filter items by the given key value pair.
      */
-    public function where(callable|string|null $key, mixed $operator = null, mixed $value = null): static;
+    public function where(callable|int|string|null $key, mixed $operator = null, mixed $value = null): static;
 
     /**
      * Filter items where the value for the given key is null.
      */
-    public function whereNull(?string $key = null): static;
+    public function whereNull(int|string|null $key = null): static;
 
     /**
      * Filter items where the value for the given key is not null.
      */
-    public function whereNotNull(?string $key = null): static;
+    public function whereNotNull(int|string|null $key = null): static;
 
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereStrict(callable|string|null $key, mixed $value): static;
+    public function whereStrict(callable|int|string|null $key, mixed $value): static;
 
     /**
      * Filter items by the given key value pair.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereIn(string $key, Arrayable|iterable $values, bool $strict = false): static;
+    public function whereIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static;
 
     /**
      * Filter items by the given key value pair using strict comparison.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereInStrict(string $key, Arrayable|iterable $values): static;
+    public function whereInStrict(int|string $key, Arrayable|iterable $values): static;
 
     /**
      * Filter items such that the value of the given key is between the given values.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereBetween(string $key, Arrayable|iterable $values): static;
+    public function whereBetween(int|string $key, Arrayable|iterable $values): static;
 
     /**
      * Filter items such that the value of the given key is not between the given values.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereNotBetween(string $key, Arrayable|iterable $values): static;
+    public function whereNotBetween(int|string $key, Arrayable|iterable $values): static;
 
     /**
      * Filter items by the given key value pair.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereNotIn(string $key, Arrayable|iterable $values, bool $strict = false): static;
+    public function whereNotIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static;
 
     /**
      * Filter items by the given key value pair using strict comparison.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $values
      */
-    public function whereNotInStrict(string $key, Arrayable|iterable $values): static;
+    public function whereNotInStrict(int|string $key, Arrayable|iterable $values): static;
 
     /**
      * Filter the items, removing any items that don't match the given type(s).
@@ -420,19 +486,27 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @return null|TValue
      */
-    public function firstWhere(callable|string $key, mixed $operator = null, mixed $value = null): mixed;
+    public function firstWhere(callable|int|string $key, mixed $operator = null, mixed $value = null): mixed;
+
+    /**
+     * Get a single key's value from the first matching item in the collection.
+     *
+     * Differs from Laravel's `@return TValue|TValueDefault`: `data_get()` returns the
+     * nested key value rather than the collection item itself, so the type is mixed.
+     */
+    public function value(int|string $key, mixed $default = null): mixed;
 
     /**
      * Get a flattened array of the items in the collection.
      *
-     * @return static<int, mixed>
+     * @return Collection<int, mixed>|static<int, mixed>
      */
     public function flatten(int|float $depth = INF): Collection|static;
 
     /**
      * Flip the values with their keys.
      *
-     * @return static<array-key, TKey>
+     * @return Collection<array-key, TKey>|static<array-key, TKey>
      */
     public function flip(): Collection|static;
 
@@ -452,27 +526,27 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string $groupBy
      * @return ($groupBy is array
      *  ? Collection<array-key, Collection<array-key, mixed>>|static<array-key, Collection<array-key, mixed>>
      *  : static<
-     *      ($groupBy is string
+     *      ($groupBy is (int|string)
      *          ? array-key
      *          : (TGroupKey is array-key ? TGroupKey : (TGroupKey is bool ? int : (TGroupKey is (BaseStringable|null) ? string : array-key)))),
      *      Collection<($preserveKeys is true ? TKey : int), TValue>
      *  >)
      */
-    public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): Collection|static;
+    public function groupBy(callable|array|int|string $groupBy, bool $preserveKeys = false): Collection|static;
 
     /**
      * Key an associative array by a field or using a callback.
      *
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return static<($keyBy is (array|int|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
-    public function keyBy(callable|array|string $keyBy): static;
+    public function keyBy(callable|array|int|string $keyBy): static;
 
     /**
      * Determine if an item exists in the collection by key.
@@ -489,9 +563,9 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Concatenate values of a given key as a string.
      *
-     * @param (callable(TValue, TKey): mixed)|string $value
+     * @param null|(callable(TValue, TKey): mixed)|int|string $value
      */
-    public function implode(callable|string|null $value, ?string $glue = null): string;
+    public function implode(callable|int|string|null $value, ?string $glue = null): string;
 
     /**
      * Intersect the collection with the given items.
@@ -518,8 +592,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Intersect the collection with the given items with additional index check, using the callback.
      *
-     * @param Arrayable<array<array-key, TValue>>|iterable<array-key, TValue> $items
-     * @param callable(TValue, TValue): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function intersectAssocUsing(mixed $items, callable $callback): static;
 
@@ -545,16 +621,16 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Determine if the collection contains a single item, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasSole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool;
+    public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool;
 
     /**
      * Determine if the collection contains multiple items, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasMany(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool;
+    public function hasMany(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool;
 
     /**
      * Join all items from the collection using a string. The final items can use a separate glue string.
@@ -564,7 +640,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the keys of the collection items.
      *
-     * @return static<int, TKey>
+     * @return Collection<int, TKey>|static<int, TKey>
      */
     public function keys(): Collection|static;
 
@@ -585,7 +661,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TMapValue
      *
      * @param callable(TValue, TKey): TMapValue $callback
-     * @return static<TKey, TMapValue>
+     * @return Collection<TKey, TMapValue>|static<TKey, TMapValue>
      */
     public function map(callable $callback): Collection|static;
 
@@ -631,7 +707,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TMapWithKeysValue
      *
      * @param callable(TValue, TKey): array<TMapWithKeysKey, TMapWithKeysValue> $callback
-     * @return static<TMapWithKeysKey, TMapWithKeysValue>
+     * @return Collection<TMapWithKeysKey, TMapWithKeysValue>|static<TMapWithKeysKey, TMapWithKeysValue>
      */
     public function mapWithKeys(callable $callback): Collection|static;
 
@@ -642,7 +718,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TFlatMapValue
      *
      * @param callable(TValue, TKey): (array<TFlatMapKey, TFlatMapValue>|Enumerable<TFlatMapKey, TFlatMapValue>) $callback
-     * @return static<int|TFlatMapKey, TFlatMapValue>
+     * @return Collection<int|TFlatMapKey, TFlatMapValue>|static<int|TFlatMapKey, TFlatMapValue>
      */
     public function flatMap(callable $callback): Collection|static;
 
@@ -652,7 +728,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TMapIntoValue
      *
      * @param class-string<TMapIntoValue> $class
-     * @return static<TKey, TMapIntoValue>
+     * @return Collection<TKey, TMapIntoValue>|static<TKey, TMapIntoValue>
      */
     public function mapInto(string $class): Collection|static;
 
@@ -677,6 +753,13 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public function mergeRecursive(mixed $items): static;
 
     /**
+     * Multiply the items in the collection by the multiplier.
+     *
+     * @return static<int, TValue>
+     */
+    public function multiply(int $multiplier): static;
+
+    /**
      * Create a collection by using this collection for keys and another for its values.
      *
      * @template TCombineValue
@@ -698,7 +781,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TMinResult = mixed
      *
-     * @param null|(callable(TValue): TMinResult)|string $callback
+     * @param null|(callable(TValue): TMinResult)|int|string $callback
      * @return ($callback is callable ? ?TMinResult : ($callback is null ? ?TValue : mixed))
      */
     public function min(callable|int|string|null $callback = null): mixed;
@@ -708,7 +791,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TMaxResult = mixed
      *
-     * @param null|(callable(TValue): TMaxResult)|string $callback
+     * @param null|(callable(TValue): TMaxResult)|int|string $callback
      * @return ($callback is callable ? ?TMaxResult : ($callback is null ? ?TValue : mixed))
      */
     public function max(callable|int|string|null $callback = null): mixed;
@@ -721,9 +804,17 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static;
+
+    /**
+     * Select specific values from the items within the collection.
+     *
+     * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
+     * @return ($keys is null ? static<TKey, TValue> : static<TKey, array<array-key, mixed>>)
+     */
+    public function select(mixed $keys): static;
 
     /**
      * "Paginate" the collection by slicing it into a smaller collection.
@@ -733,10 +824,17 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Partition the collection into two arrays using the given callback or key.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
-     * @return static<int<0, 1>, static<TKey, TValue>>
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
+     * @return Collection<int<0, 1>, static<TKey, TValue>>|static<int<0, 1>, static<TKey, TValue>>
      */
     public function partition(mixed $key, mixed $operator = null, mixed $value = null): Collection|static;
+
+    /**
+     * Calculate the percentage of items that pass a given truth test.
+     *
+     * @param (callable(TValue, TKey): bool) $callback
+     */
+    public function percentage(callable $callback, int $precision = 2): ?float;
 
     /**
      * Push all of the given items onto the collection.
@@ -781,7 +879,21 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public function reduceInto(mixed $initial, callable $callback): mixed;
 
     /**
+     * Reduce an associative collection to a single value.
+     *
+     * @template TReduceWithKeysInitial
+     * @template TReduceWithKeysReturnType
+     *
+     * @param callable(TReduceWithKeysInitial|TReduceWithKeysReturnType, TValue, TKey): TReduceWithKeysReturnType $callback
+     * @param TReduceWithKeysInitial $initial
+     * @return TReduceWithKeysInitial|TReduceWithKeysReturnType
+     */
+    public function reduceWithKeys(callable $callback, mixed $initial = null): mixed;
+
+    /**
      * Reduce the collection to multiple aggregate values.
+     *
+     * @return array<array-key, mixed>
      *
      * @throws UnexpectedValueException
      */
@@ -878,23 +990,23 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the first item in the collection, but only if exactly one item exists. Otherwise, throw an exception.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
      */
-    public function sole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed;
+    public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed;
 
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      */
-    public function firstOrFail(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed;
+    public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed;
 
     /**
      * Chunk the collection into chunks of the given size.
@@ -914,10 +1026,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Chunk the collection into chunks by comparing adjacent values using the given key or callback.
      *
-     * @param (callable(TValue, TKey): mixed)|string $key
+     * @param (callable(TValue, TKey): mixed)|int|string $key
      * @return static<int, static<TKey, TValue>>
      */
-    public function chunkBy(callable|string $key): static;
+    public function chunkBy(callable|int|string $key): static;
 
     /**
      * Split a collection into a certain number of groups, and fill the first groups completely.
@@ -982,8 +1094,8 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TReturnType
      *
-     * @param null|(callable(TValue, TKey): TReturnType)|string $callback
-     * @return ($callback is string ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
+     * @param null|(callable(TValue, TKey): TReturnType)|int|string $callback
+     * @return ($callback is (int|string) ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
      */
     public function sum(callable|int|string|null $callback = null): mixed;
 
@@ -1047,9 +1159,9 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TPluckValue
      * @template TPluckKey of array-key|BaseStringable
      *
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckKey)|int|string $key
-     * @return static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckKey)|int|string $key
+     * @return Collection<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>|static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     public function pluck(Closure|string|int|array|null $value, Closure|string|int|array|null $key = null): Collection|static;
 
@@ -1073,16 +1185,16 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static;
 
     /**
      * Return only unique items from the collection array using strict comparison.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
-    public function uniqueStrict(callable|string|null $key = null): static;
+    public function uniqueStrict(callable|int|string|null $key = null): static;
 
     /**
      * Reset the keys on the underlying array.
@@ -1097,7 +1209,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TPadValue
      *
      * @param TPadValue $value
-     * @return static<int|TKey, TPadValue|TValue>
+     * @return Collection<int|TKey, TPadValue|TValue>|static<int|TKey, TPadValue|TValue>
      */
     public function pad(int $size, mixed $value): Collection|static;
 
@@ -1116,10 +1228,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Count the number of items in the collection by a field or using a callback.
      *
-     * @param null|(callable(TValue, TKey): (array-key|bool|UnitEnum))|string $countBy
+     * @param null|(callable(TValue, TKey): (array-key|bool|UnitEnum))|int|string $countBy
      * @return Collection<array-key, int>|static<array-key, int>
      */
-    public function countBy(callable|string|null $countBy = null): Collection|static;
+    public function countBy(callable|int|string|null $countBy = null): Collection|static;
 
     /**
      * Zip the collection together with one or more arrays.
@@ -1130,7 +1242,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @template TZipValue
      *
      * @param Arrayable<array<array-key, TZipValue>>|iterable<array-key, TZipValue> ...$items
-     * @return static<int, static<int, TValue|TZipValue>>
+     * @return Collection<int, static<int, TValue|TZipValue>>|static<int, static<int, TValue|TZipValue>>
      */
     public function zip(Arrayable|iterable ...$items): Collection|static;
 
@@ -1169,6 +1281,8 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
 
     /**
      * Get a CachingIterator instance.
+     *
+     * @return CachingIterator<TKey, TValue, covariant Iterator<TKey, TValue>>
      */
     public function getCachingIterator(int $flags = CachingIterator::CALL_TOSTRING): CachingIterator;
 

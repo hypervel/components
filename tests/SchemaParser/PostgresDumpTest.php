@@ -11,6 +11,9 @@ use Hypervel\SchemaParser\Schema;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function preg_match_all;
+
 /**
  * Fixtures/Postgres/all-types-schema.sql is the pg_dump output of all-types-source.sql,
  * a table declaring every PostgreSQL data type, dumped from PostgreSQL 18 as the

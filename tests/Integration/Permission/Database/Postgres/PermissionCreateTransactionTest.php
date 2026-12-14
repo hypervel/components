@@ -15,6 +15,8 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Permission\TestCase as PermissionTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function getenv;
+
 #[RequiresDatabase('pgsql')]
 class PermissionCreateTransactionTest extends PermissionTestCase
 {

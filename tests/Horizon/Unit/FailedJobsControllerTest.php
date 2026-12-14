@@ -12,6 +12,8 @@ use Hypervel\Tests\Horizon\UnitTestCase;
 use JMac\Testing\Double;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+
 class FailedJobsControllerTest extends UnitTestCase
 {
     public function testLiteralZeroTagFiltersFailedJobs(): void

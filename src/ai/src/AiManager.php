@@ -37,6 +37,7 @@ use Hypervel\Ai\Providers\ElevenLabsProvider;
 use Hypervel\Ai\Providers\GeminiProvider;
 use Hypervel\Ai\Providers\GroqProvider;
 use Hypervel\Ai\Providers\JinaProvider;
+use Hypervel\Ai\Providers\LaravelCloudProvider;
 use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
@@ -53,6 +54,13 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\MultipleInstanceManager;
 use InvalidArgumentException;
 use LogicException;
+
+use function hash;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function preg_match;
+use function str_starts_with;
 
 class AiManager extends MultipleInstanceManager
 {
@@ -527,6 +535,17 @@ class AiManager extends MultipleInstanceManager
     public function createMistralDriver(array $config): MistralProvider
     {
         return new MistralProvider(
+            $config,
+            $this->app->make(Dispatcher::class)
+        );
+    }
+
+    /**
+     * Create a Laravel Cloud AI gateway powered instance.
+     */
+    public function createLaravelCloudDriver(array $config): LaravelCloudProvider
+    {
+        return new LaravelCloudProvider(
             $config,
             $this->app->make(Dispatcher::class)
         );

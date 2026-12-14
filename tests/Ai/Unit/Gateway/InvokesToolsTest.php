@@ -24,6 +24,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Stringable;
 
+use function call_user_func;
+use function usleep;
+
 function toolInvokingGateway(): object
 {
     return new class {

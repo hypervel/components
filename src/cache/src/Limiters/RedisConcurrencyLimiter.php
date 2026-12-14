@@ -10,6 +10,11 @@ use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Redis\LuaScripts;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function array_merge;
+use function count;
+use function is_string;
+
 /**
  * Redis-optimized concurrency limiter.
  */

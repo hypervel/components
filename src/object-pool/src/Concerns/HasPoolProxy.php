@@ -14,6 +14,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_search;
+use function array_values;
+use function in_array;
+use function is_a;
+use function is_string;
+use function trim;
+
 /**
  * Hosts must declare a protected array $poolableDrivers containing their default poolable drivers.
  */
@@ -45,6 +53,9 @@ trait HasPoolProxy
 
     /**
      * Build a namespaced pool definition for a pooled resource.
+     *
+     * @param array<string, mixed> $poolConfig
+     * @param array<array-key, mixed> $fingerprintSource
      */
     protected function poolDefinition(string $resource, array $poolConfig, array $fingerprintSource): PoolDefinition
     {
@@ -129,6 +140,8 @@ trait HasPoolProxy
 
     /**
      * Get the poolable-driver list.
+     *
+     * @return array<int, string>
      */
     public function getPoolableDrivers(): array
     {
@@ -141,6 +154,8 @@ trait HasPoolProxy
      * The list persists on the manager for the worker lifetime and is
      * consulted on subsequent driver creation. Per-request use races across
      * coroutines and does not affect already-cached drivers.
+     *
+     * @param array<array-key, string> $poolableDrivers
      */
     #[BootOnly(whenShared: true)]
     public function setPoolableDrivers(array $poolableDrivers): static
@@ -152,6 +167,8 @@ trait HasPoolProxy
 
     /**
      * Read and validate an optional string pool-control field.
+     *
+     * @param array<string, mixed> $poolConfig
      */
     private function poolControlString(array $poolConfig, string $name): ?string
     {

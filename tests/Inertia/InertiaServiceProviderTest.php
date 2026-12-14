@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Request;
+use Hypervel\Inertia\ComponentNotFoundException;
+use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\InertiaServiceProvider;
 use Hypervel\Inertia\Middleware\EnsureDeferredCallbacksRun;
 use Hypervel\Inertia\Middleware\EnsureGetOnRedirect;
@@ -18,12 +20,19 @@ use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\RateLimiter;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\Inertia\Fixtures\ExampleMiddleware;
 use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\ViewFinderInterface;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+
+use function base64_encode;
+use function random_bytes;
+use function range;
+use function sys_get_temp_dir;
 
 class InertiaServiceProviderTest extends TestCase
 {
@@ -200,6 +209,37 @@ class InertiaServiceProviderTest extends TestCase
             ->assertRedirect('/bar')
             ->assertStatus(303);
     }
+
+    public function testRegistersEnabledModulePagesOnInertiaViewFinder(): void
+    {
+        config()->set('inertia.pages.ensure_pages_exist', true);
+        config()->set('inertia.pages.extensions', ['tsx']);
+
+        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports']));
+        $this->app->forgetInstance('inertia.view-finder');
+        (new InspectableInertiaServiceProvider($this->app))->registerModulePagesForTest();
+
+        Inertia::render('blog::posts/index');
+
+        $this->assertSame(
+            ModuleFixtures::path('blog', 'resources/js/pages/posts/index.tsx'),
+            $this->app->make('inertia.view-finder')->find('blog::posts/index'),
+        );
+    }
+
+    public function testDoesNotRegisterDisabledModulePagesOnInertiaViewFinder(): void
+    {
+        config()->set('inertia.pages.ensure_pages_exist', true);
+        config()->set('inertia.pages.extensions', ['tsx']);
+
+        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog'], disabled: ['blog']));
+        $this->app->forgetInstance('inertia.view-finder');
+        (new InspectableInertiaServiceProvider($this->app))->registerModulePagesForTest();
+
+        $this->expectException(ComponentNotFoundException::class);
+
+        Inertia::render('blog::posts/index');
+    }
 }
 
 class InspectableInertiaServiceProvider extends InertiaServiceProvider
@@ -210,5 +250,13 @@ class InspectableInertiaServiceProvider extends InertiaServiceProvider
     public function registerRedirectMiddlewareForTest(): void
     {
         $this->registerRedirectMiddleware();
+    }
+
+    /**
+     * Register module page namespaces for inspection.
+     */
+    public function registerModulePagesForTest(): void
+    {
+        $this->registerModulePages();
     }
 }

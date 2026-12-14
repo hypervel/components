@@ -6,6 +6,9 @@ namespace Hypervel\Mcp\Server;
 
 use Hypervel\Mcp\Server\Prompts\Argument;
 
+use function array_map;
+use function array_values;
+
 abstract class Prompt extends Primitive
 {
     /**

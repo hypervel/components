@@ -18,6 +18,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use InvalidArgumentException;
 
+use function get_class;
+
 class RoleOrPermissionMiddlewareTest extends TestCase
 {
     protected RoleOrPermissionMiddleware $roleOrPermissionMiddleware;

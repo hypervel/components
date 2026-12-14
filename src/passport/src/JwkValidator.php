@@ -10,6 +10,24 @@ use Hypervel\Passport\Exceptions\UnsupportedKeyException;
 use OpenSSLAsymmetricKey;
 use UnexpectedValueException;
 
+use function array_intersect;
+use function array_is_list;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function count;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_public;
+use function preg_match;
+use function strlen;
+
 class JwkValidator
 {
     public const array ALGORITHMS = ['RS256', 'ES256'];

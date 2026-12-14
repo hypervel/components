@@ -20,7 +20,12 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function count;
 use function Hypervel\Ai\agent;
+use function is_array;
+use function json_decode;
+use function str_contains;
 
 class RequestMappingTest extends TestCase
 {

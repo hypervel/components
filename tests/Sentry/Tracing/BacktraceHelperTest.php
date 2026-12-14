@@ -15,6 +15,9 @@ use Sentry\Frame;
 use Sentry\Options;
 use Sentry\Serializer\RepresentationSerializer;
 
+use function stream_socket_server;
+use function symlink;
+
 class BacktraceHelperTest extends TestCase
 {
     public function testUnreadableCompiledViewReturnsNoOriginalPath(): void

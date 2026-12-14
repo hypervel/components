@@ -44,6 +44,20 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_intersect;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function sort;
+
 class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationStore, PaginatesConversations, ResolvesPendingApprovals, StoresConversationTurns, VerifiesConversationOwnership
 {
     protected const string TURN_CONTEXT_KEY = '__ai.conversation_turn';

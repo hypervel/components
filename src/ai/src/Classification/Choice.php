@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Classification;
 use Hypervel\Ai\Contracts\Question;
 use InvalidArgumentException;
 
+use function count;
+
 final readonly class Choice implements Question
 {
     /**

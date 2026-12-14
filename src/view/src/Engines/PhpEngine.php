@@ -8,6 +8,12 @@ use Hypervel\Contracts\View\Engine;
 use Hypervel\Filesystem\Filesystem;
 use Throwable;
 
+use function ltrim;
+use function ob_end_clean;
+use function ob_get_clean;
+use function ob_get_level;
+use function ob_start;
+
 class PhpEngine implements Engine
 {
     /**
@@ -28,6 +34,8 @@ class PhpEngine implements Engine
 
     /**
      * Get the evaluated contents of the view at the given path.
+     *
+     * @param array<string, mixed> $data
      */
     protected function evaluatePath(string $path, array $data): string
     {

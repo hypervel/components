@@ -9,7 +9,7 @@ use Hypervel\Support\Facades\Facade;
 /**
  * @method static \Hypervel\Inertia\AlwaysProp always(mixed $value)
  * @method static \Hypervel\Http\RedirectResponse back(int $status = 302, array<string, string> $headers = [], string|bool $fallback = false)
- * @method static array broadcastProps(array<array-key, mixed> $props)
+ * @method static array{__inertia: array{props: array<array-key, mixed>}} broadcastProps(array<array-key, mixed> $props)
  * @method static void clearHistory()
  * @method static void configureSsrRequestUsing(\Closure|null $callback = null)
  * @method static \Hypervel\Inertia\MergeProp deepMerge(mixed $value)
@@ -37,7 +37,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static array<string, mixed> pullFlashed(\Hypervel\Http\Request|null $request = null)
  * @method static \Hypervel\Inertia\Response render(\BackedEnum|string|\UnitEnum $component, array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable<array<array-key, mixed>>|\Hypervel\Inertia\ProvidesInertiaProperties $props = [])
  * @method static void resolveUrlUsing(\Closure|null $urlResolver = null)
- * @method static \Hypervel\Inertia\ScrollProp<mixed> scroll(mixed $value, string $wrapper = 'data', \Hypervel\Inertia\ProvidesScrollMetadata|callable|null $metadata = null)
+ * @method static \Hypervel\Inertia\ScrollProp<T> scroll<T>(T $value, string $wrapper = 'data', \Hypervel\Inertia\ProvidesScrollMetadata|callable|null $metadata = null)
  * @method static void setRootView(string $name)
  * @method static void share(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable<array<array-key, mixed>>|\Hypervel\Inertia\ProvidesInertiaProperties|string $key, mixed $value = null)
  * @method static \Hypervel\Inertia\OnceProp shareOnce(string $key, callable $callback)

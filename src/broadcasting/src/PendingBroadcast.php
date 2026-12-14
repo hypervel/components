@@ -8,6 +8,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function method_exists;
 
 class PendingBroadcast
 {

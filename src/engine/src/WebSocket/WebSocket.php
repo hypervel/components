@@ -12,6 +12,10 @@ use Swoole\Http\Response;
 use Swoole\WebSocket\CloseFrame;
 use Swoole\WebSocket\Frame as SwFrame;
 
+use function sprintf;
+use function swoole_last_error;
+use function swoole_strerror;
+
 class WebSocket implements WebSocketInterface
 {
     protected ?Response $connection;

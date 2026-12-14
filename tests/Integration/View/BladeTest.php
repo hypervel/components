@@ -26,6 +26,12 @@ use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
 use function Hypervel\Filesystem\join_paths;
+use function ob_get_clean;
+use function ob_start;
+use function realpath;
+use function str_contains;
+use function str_repeat;
+use function trim;
 
 class BladeTest extends TestCase
 {

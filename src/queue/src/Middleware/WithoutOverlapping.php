@@ -11,7 +11,10 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
+use function hash;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function method_exists;
 
 class WithoutOverlapping
 {
@@ -68,7 +71,7 @@ class WithoutOverlapping
         $lock = Container::getInstance()
             ->make(CacheFactory::class)
             ->store($this->storeName)
-            ->lock($this->getLockKey($job), $this->expiresAfter); // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
+            ->lock($this->getLockKey($job), $this->expiresAfter);
 
         if ($lock->get()) {
             try {
@@ -166,7 +169,7 @@ class WithoutOverlapping
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
-            : get_class($job);
+            : $job::class;
 
         return $this->prefix . $jobName . ':' . $this->key;
     }

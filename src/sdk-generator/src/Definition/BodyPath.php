@@ -6,6 +6,11 @@ namespace Hypervel\SdkGenerator\Definition;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 
+use function array_is_list;
+use function explode;
+use function is_int;
+use function is_string;
+
 class BodyPath
 {
     /**

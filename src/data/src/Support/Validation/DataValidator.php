@@ -24,6 +24,17 @@ use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\Validator as ValidationValidator;
 use TypeError;
 
+use function array_key_exists;
+use function array_keys;
+use function get_debug_type;
+use function is_array;
+use function is_bool;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function sprintf;
+use function str_replace;
+
 class DataValidator
 {
     /**

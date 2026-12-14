@@ -6,6 +6,15 @@ namespace Hypervel\Support;
 
 use InvalidArgumentException;
 
+use function array_map;
+use function array_reduce;
+use function array_reverse;
+use function implode;
+use function str_split;
+use function strlen;
+use function strpos;
+use function strspn;
+
 class Base62
 {
     public const string CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';

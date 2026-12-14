@@ -10,6 +10,8 @@ use Hypervel\Ai\Messages\MessageRole;
 use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 
+use function array_merge;
+
 trait MapsMessages
 {
     /**

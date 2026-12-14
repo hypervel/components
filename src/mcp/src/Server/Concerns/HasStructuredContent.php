@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Server\Concerns;
 
+use function array_merge;
+
 trait HasStructuredContent
 {
     /**

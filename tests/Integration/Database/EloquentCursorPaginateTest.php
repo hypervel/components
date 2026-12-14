@@ -22,6 +22,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_first;
+use function array_map;
+use function array_push;
+use function array_slice;
+use function ceil;
+use function count;
+use function current;
+use function hex2bin;
+use function in_array;
+use function range;
+use function str_contains;
+use function str_ends_with;
+use function str_pad;
+use function str_starts_with;
+
 class EloquentCursorPaginateTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void
@@ -908,6 +923,22 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         $this->assertSame(['Title 1', 'Title 2', 'Title 3'], $query()->oldest()->pluck('title')->all());
     }
 
+    public function testEncodedCursorsPreserveNumericColumnNamesInBothDirections(): void
+    {
+        TestPost::fillAndInsert([['user_id' => 2], ['user_id' => 1], ['user_id' => 1]]);
+
+        foreach ([TestPost::query(), DB::table('test_posts')] as $query) {
+            $query->select('user_id as 0', 'id as 7')->orderBy('0')->orderBy('7');
+
+            $first = (clone $query)->cursorPaginate(1);
+            $second = (clone $query)->cursorPaginate(1, cursor: $first->nextCursor()->encode());
+            $back = (clone $query)->cursorPaginate(1, cursor: $second->previousCursor()->encode());
+
+            $this->assertSame(3, $second->items()[0]->{'7'});
+            $this->assertSame(2, $back->items()[0]->{'7'});
+        }
+    }
+
     public function testCursorPaginationPreservesFloatOrderValues(): void
     {
         TestPost::fillAndInsert([
@@ -929,6 +960,7 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
     {
         Schema::table('test_post_user', function (Blueprint $table): void {
             $table->binary('position', length: 16, fixed: true)->nullable();
+            $table->integer('7')->nullable();
         });
         $user = TestUser::create();
 
@@ -938,6 +970,7 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
                 'user_id' => $user->id,
                 'post_id' => $post->id,
                 'position' => new BinaryParameter(hex2bin(str_pad((string) $position, 32, '0', STR_PAD_LEFT))),
+                '7' => $position,
             ]);
         }
 
@@ -945,12 +978,13 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         $relation = function () use ($user, &$scopeCalls): BelongsToMany {
             return $user->favoritePosts()
                 ->using(CursorBinaryPivot::class)
-                ->withPivot('position')
+                ->withPivot('position', '7')
                 ->withGlobalScope('visible', function (Builder $builder) use (&$scopeCalls): void {
                     ++$scopeCalls;
                     $builder->whereNotNull('test_posts.id');
                 })
-                ->orderBy('test_post_user.position');
+                ->orderBy('test_post_user.position')
+                ->orderByPivot('7');
         };
         $first = $relation()->cursorPaginate(2);
         $next = $relation()->cursorPaginate(2, cursor: $first->nextCursor()->encode());
@@ -1013,7 +1047,7 @@ class TestUser extends Model
 
 class CursorBinaryPivot extends Pivot
 {
-    protected array $casts = ['position' => AsBinary::class . ':uuid'];
+    protected array $casts = ['position' => AsBinary::class . ':uuid', '7' => 'int'];
 }
 
 class TestOwner extends Model

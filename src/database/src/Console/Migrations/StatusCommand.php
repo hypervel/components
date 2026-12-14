@@ -10,6 +10,9 @@ use Hypervel\Support\Stringable;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function count;
+use function in_array;
+
 #[AsCommand(name: 'migrate:status')]
 class StatusCommand extends BaseCommand
 {
@@ -97,6 +100,10 @@ class StatusCommand extends BaseCommand
 
     /**
      * Get the status for the given run migrations.
+     *
+     * @param array<int, string> $ran
+     * @param array<string, int|numeric-string> $batches
+     * @return Collection<string, array{string, string}>
      */
     protected function getStatusFor(array $ran, array $batches): Collection
     {
@@ -122,6 +129,8 @@ class StatusCommand extends BaseCommand
 
     /**
      * Get an array of all of the migration files.
+     *
+     * @return array<string, string>
      */
     protected function getAllMigrationFiles(): array
     {

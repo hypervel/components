@@ -23,6 +23,9 @@ use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Response;
 
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function reset;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

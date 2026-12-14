@@ -16,6 +16,10 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function count;
+use function is_string;
+use function trim;
+
 /**
  * @phpstan-require-extends Command
  */

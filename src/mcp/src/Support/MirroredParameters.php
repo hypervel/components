@@ -9,6 +9,13 @@ use Hypervel\Mcp\Exceptions\MirroredParameterException;
 use Hypervel\Mcp\Transport\HeaderValue;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function count;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function strtolower;
+
 class MirroredParameters implements Countable
 {
     public const string ANNOTATION = 'x-mcp-header';

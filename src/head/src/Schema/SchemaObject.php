@@ -12,6 +12,12 @@ use Hypervel\Head\SchemaType;
 use JsonSerializable;
 use ReflectionClass;
 
+use function array_key_first;
+use function array_map;
+use function count;
+use function is_array;
+use function sprintf;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

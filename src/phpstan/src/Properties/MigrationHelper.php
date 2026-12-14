@@ -34,10 +34,13 @@ use SplFileInfo;
 use function array_fill_keys;
 use function array_keys;
 use function array_map;
+use function array_push;
 use function array_values;
 use function database_path;
+use function is_a;
 use function is_dir;
 use function iterator_to_array;
+use function sprintf;
 use function str_ends_with;
 use function uasort;
 
@@ -177,7 +180,7 @@ class MigrationHelper
 
         foreach ($this->getMigrationFiles() as $file) {
             try {
-                $schemaAggregator->addStatements($this->parser->parseFile($file->getPathname()));
+                $schemaAggregator->addStatements($this->parser->parseFile($file->getPathname()), $file->getPathname());
             } catch (ParserErrorsException) {
                 // Unlike upstream, which skipped the file, its changes are unknown.
                 $schemaAggregator->invalidate();

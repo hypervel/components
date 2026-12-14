@@ -25,8 +25,9 @@
     },
     "require": {
         "php": "^8.4",
+        "ext-fileinfo": "*",
         "ext-filter": "*",
-        "ext-swoole": "^6.3.0RC2",
+        "ext-swoole": "^6.3.1-stable",
         "guzzlehttp/psr7": "^3.1",
         "hypervel/attributes": "^0.4",
         "hypervel/broadcasting": "^0.4",
@@ -44,8 +45,8 @@
         "hypervel/events": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/foundation": "^0.4",
-        "hypervel/guzzle": "^8.6.2.1",
-        "hypervel/guzzle-promises": "^3.2",
+        "hypervel/guzzle": "^8.7.0.2",
+        "hypervel/guzzle-promises": "^3.2.0.2",
         "hypervel/http": "^0.4",
         "hypervel/json-schema": "^0.4",
         "hypervel/log": "^0.4",
@@ -57,13 +58,13 @@
         "hypervel/reflection": "^0.4",
         "hypervel/support": "^0.4",
         "hypervel/validation": "^0.4",
+        "hypervel/yaml": "^0.4",
         "laravel/serializable-closure": "^2.0.11",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "psr/http-message": "^2.0",
         "symfony/console": "^8.1.10",
         "symfony/finder": "^8.1",
-        "symfony/http-foundation": "^8.1.11",
-        "symfony/yaml": "^8.1.11"
+        "symfony/http-foundation": "^8.1.11"
     },
     "conflict": {
         "aws/aws-sdk-php": "<3.369.1"

@@ -10,6 +10,13 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 
+use function array_column;
+use function array_key_last;
+use function array_keys;
+use function array_pop;
+use function count;
+use function spl_object_id;
+
 /**
  * Caller frames belong to the execution that will restore them.
  *

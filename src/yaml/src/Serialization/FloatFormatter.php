@@ -6,6 +6,21 @@ namespace Hypervel\Yaml\Serialization;
 
 use Hypervel\Yaml\Schema\IntegerParser;
 
+use function explode;
+use function is_finite;
+use function is_nan;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_pad;
+use function str_repeat;
+use function str_replace;
+use function strlen;
+use function strpos;
+use function strspn;
+use function strtolower;
+use function substr;
+
 class FloatFormatter
 {
     /**

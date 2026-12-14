@@ -14,6 +14,13 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 
+use function fread;
+use function fwrite;
+use function parse_url;
+use function str_repeat;
+use function strlen;
+use function usleep;
+
 class ConnectionTest extends TestCase
 {
     public function testSendWritesTheCompletePayload(): void

@@ -32,6 +32,12 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 
+use function array_map;
+use function array_shift;
+use function base64_encode;
+use function count;
+use function end;
+
 // Hypervel HTTP is Saloon's only transport. Connectors choose a named HTTP connection instead of a sender.
 class SenderTest extends TestCase
 {

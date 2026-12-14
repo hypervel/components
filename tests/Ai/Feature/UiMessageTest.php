@@ -31,6 +31,12 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_slice;
+use function base64_encode;
+use function json_encode;
+use function ob_end_clean;
+use function ob_start;
+
 class UiMessageTest extends TestCase
 {
     public function testAUserUiMessageBecomesAUserMessage(): void

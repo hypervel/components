@@ -14,6 +14,8 @@ abstract class DatabaseInspectionCommand extends Command
 
     /**
      * Get the connection configuration details for the given connection.
+     *
+     * @return array<string, mixed>
      */
     protected function getConfigFromDatabase(?string $database): array
     {

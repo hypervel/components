@@ -35,6 +35,12 @@ use LogicException;
 use PHPUnit\Framework\Attributes\After;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_merge;
+use function get_object_vars;
+use function hash;
+use function is_null;
+use function json_encode;
+
 class MiddlewareTest extends TestCase
 {
     #[After]
@@ -269,6 +275,22 @@ class MiddlewareTest extends TestCase
             $this->assertIsObject($errors);
             $this->assertSame('The name field is required.', $errors->name);
             $this->assertSame('Not a valid email address.', $errors->email);
+        });
+
+        $this->withoutExceptionHandling()->get('/');
+    }
+
+    public function testValidationErrorsWithKeyedMessagesAreMappedToFirstMessage(): void
+    {
+        Session::put('errors', (new ViewErrorBag)->put('default', new MessageBag([
+            'email' => ['taken' => 'Email taken.', 'invalid' => 'Not a valid email address.'],
+        ])));
+
+        Route::middleware([StartSession::class, ExampleMiddleware::class])->get('/', function () {
+            $errors = Inertia::getShared('errors')();
+
+            $this->assertIsObject($errors);
+            $this->assertSame('Email taken.', $errors->email);
         });
 
         $this->withoutExceptionHandling()->get('/');

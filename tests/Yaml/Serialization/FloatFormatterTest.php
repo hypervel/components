@@ -8,6 +8,10 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Yaml\Serialization\FloatFormatter;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function ini_get;
+use function ini_set;
+use function pack;
+
 class FloatFormatterTest extends TestCase
 {
     #[DataProvider('floatSpellings')]

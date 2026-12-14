@@ -24,6 +24,21 @@ use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_chunk;
+use function array_column;
+use function array_filter;
+use function array_map;
+use function count;
+use function end;
+use function implode;
+use function json_decode;
+use function preg_match;
+use function range;
+use function sprintf;
+use function str_contains;
+use function strtolower;
+use function substr_count;
+
 #[ResetRefreshDatabaseState]
 abstract class NodeTestBase extends TestCase
 {

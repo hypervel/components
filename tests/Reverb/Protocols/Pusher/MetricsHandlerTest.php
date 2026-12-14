@@ -21,6 +21,13 @@ use RuntimeException;
 use Swoole\Coroutine\Channel as CoroutineChannel;
 use Swoole\Server;
 
+use function count;
+use function get_debug_type;
+use function is_array;
+use function is_scalar;
+use function sprintf;
+use function usleep;
+
 class MetricsHandlerTest extends ReverbTestCase
 {
     protected MetricsHandler $metrics;

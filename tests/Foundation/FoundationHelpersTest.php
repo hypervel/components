@@ -30,6 +30,8 @@ use stdClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function sprintf;
+
 enum StringEnum: string
 {
     case Utc = 'UTC';
@@ -237,6 +239,14 @@ class FoundationHelpersTest extends TestCase
         $this->assertSame('integer-backed', session(IntEnum::One));
         $this->assertSame('unit', session(UnitEnum::UTC));
         $this->assertSame('default', session(UnitEnum::EST, 'default'));
+    }
+
+    public function testCookieAcceptsEnumName(): void
+    {
+        $cookie = cookie(UnitEnum::UTC, 'value');
+
+        $this->assertSame('UTC', $cookie->getName());
+        $this->assertSame('value', $cookie->getValue());
     }
 
     public function testOldReturnsNonStringInput(): void

@@ -35,6 +35,23 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
+use function array_combine;
+use function array_diff_key;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function count;
+use function get_debug_type;
+use function hash;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function ksort;
+
 class PendingEmbeddingsGeneration
 {
     use Conditionable;

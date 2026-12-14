@@ -21,6 +21,7 @@ use Swoole\Coroutine\Channel;
 use Throwable;
 
 use function Hypervel\Coroutine\go;
+use function sprintf;
 
 class OtlpExporterIntegrationTest extends TestCase
 {

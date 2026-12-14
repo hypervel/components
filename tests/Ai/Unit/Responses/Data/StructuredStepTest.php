@@ -10,6 +10,9 @@ use Hypervel\Ai\Responses\Data\StructuredStep;
 use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+use function json_encode;
+
 class StructuredStepTest extends TestCase
 {
     public function testStructuredStepStoresStructuredData(): void

@@ -12,6 +12,11 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Head\TestCase;
 use InvalidArgumentException;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+use function substr_count;
+
 class GenericLinksTest extends TestCase
 {
     public function testRendersGenericLinkTags(): void

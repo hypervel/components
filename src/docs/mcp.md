@@ -747,6 +747,35 @@ You may also pass a registered resource class or instance, which will automatica
 return Response::resourceLink(new WeatherForecastResource);
 ```
 
+Resource templates have no single URI to link, so pass the resolved URI string when linking to one of their resources.
+
+<a name="embedded-resource-responses"></a>
+#### Embedded Resource Responses
+
+Tools and prompts may embed a resource's contents directly in their response using the `embeddedResource` method. `Response::embeddedResource` resolves the resource's URI, calls the resource's `handle` method to read its contents (using the resource's MIME type unless the response specifies one), and merges the resource's annotations with any you provide:
+
+```php
+return Response::embeddedResource(WeatherGuidelinesResource::class);
+```
+
+When embedding a [resource template](#resource-templates), pass the template's variables as the second argument. You may also override the resource's annotations using the `annotations` argument:
+
+```php
+return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md']);
+
+return Response::embeddedResource(WeatherGuidelinesResource::class, annotations: ['priority' => 0.9]);
+```
+
+For resource templates, arguments are percent-encoded into the URI, and the handler receives the variables matched from that URI along with the calling request's metadata. The handler must return exactly one content item; if it returns an error, that error is returned to the caller.
+
+To embed text or blob content that does not belong to a resource class, chain the `asResource` method onto a `text` or `blob` response, providing the URI and an optional MIME type:
+
+```php
+return Response::text($report)->asResource('file:///reports/weather.md', 'text/markdown');
+
+return Response::blob($radar)->asResource('file:///images/radar.png', 'image/png');
+```
+
 <a name="multiple-content-responses"></a>
 #### Multiple Content Responses
 
@@ -1244,6 +1273,8 @@ new UriTemplate('file://users/{userId}');
 new UriTemplate('file://users/{userId}/files/{fileId}');
 new UriTemplate('https://api.example.com/{version}/{resource}/{id}');
 ```
+
+When several placeholders share a URI segment, choose a separator that cannot occur in their URL-encoded values so the handler can distinguish them.
 
 <a name="accessing-template-variables"></a>
 #### Accessing Template Variables
@@ -1795,19 +1826,35 @@ class OperationsServer extends Server
 
 Invalid or duplicate skills are reported and skipped so they do not affect other skills or resources on the server.
 
-To serve instructions from a database or another source, register a skill built with `Skill::make` in your server's `boot` method. Use relative paths for its supporting files:
+If your skills are not stored on disk, such as skills stored in your database, you may define them from their contents using the `Skill::make` method. The `SKILL.md` frontmatter is generated from the given name and description, and the keys of the `files` array are the paths of supporting files within the skill. Since the `$skills` property is read after your server's `boot` method runs, HTTP servers rebuild the list for each request, while local stdio servers build it once at startup:
 
 ```php
-protected function boot(): void
+use App\Models\SkillRecord;
+use Hypervel\Mcp\Server;
+use Hypervel\Mcp\Server\Skill;
+
+class ProjectServer extends Server
 {
-    $this->skills = [Skill::make(
-        name: 'deploy',
-        description: 'Deploy the application to staging.',
-        instructions: 'Follow the deployment checklist.',
-        files: ['references/checklist.md' => $this->deploymentChecklist()],
-    )];
+    /**
+     * Bootstrap the server.
+     */
+    protected function boot(): void
+    {
+        $this->skills = SkillRecord::all()
+            ->map(fn (SkillRecord $record) => Skill::make(
+                name: $record->name,
+                description: $record->description,
+                instructions: $record->instructions,
+                files: [
+                    'references/checklist.md' => $record->checklist,
+                ],
+            ))
+            ->all();
+    }
 }
 ```
+
+Skills defined using `Skill::make` are served at `skill://{name}/SKILL.md` and follow the same naming rules and limits as skill directories.
 
 <a name="custom-skill-uris"></a>
 ### Custom Skill URIs
@@ -1981,7 +2028,19 @@ public function handle(Request $request): Response
 
 Capability objects declared as arrays (including empty objects such as `['sampling' => ['tools' => []]]`) evaluate to `true`. Boolean capability flags are returned as declared, so `['roots' => ['listChanged' => true]]` returns `true` for `roots.listChanged` while `['sampling' => ['enabled' => false]]` returns `false` for `sampling.enabled`. If a legacy client declares a capability only during initialization, `clientSupports` returns `false` for that capability on later requests.
 
-For an extension ID, use `$request->clientSupportsExtension(Extension::Ui)` with a case from `Hypervel\Mcp\Enums\Extension`, or pass the full ID as a string. Periods in an extension ID are part of its name.
+Since extension identifiers such as `io.modelcontextprotocol/ui` contain dots, you should use the `clientSupportsExtension` method to determine if the client declared an extension. This method accepts a `Hypervel\Mcp\Enums\Extension` case or an extension identifier string:
+
+```php
+use Hypervel\Mcp\Enums\Extension;
+
+if ($request->clientSupportsExtension(Extension::Ui)) {
+    // ...
+}
+
+if ($request->clientSupportsExtension('io.modelcontextprotocol/tasks')) {
+    // ...
+}
+```
 
 <a name="authentication"></a>
 ## Authentication
@@ -2056,7 +2115,9 @@ Clients may register up to 10 redirect URIs, each at most 1,024 characters long.
 
 Dynamically registered clients are marked as third-party clients, so Passport's `firstParty()` method returns `false` even though they have no owner. This keeps them subject to consent when your application skips consent for its own clients.
 
-MCP registration creates public clients and grants them `mcp:use` plus the anonymous scopes allowed by `passport.registration.scopes`. Custom client scope defaults are preserved, with wildcard and provisioning scopes excluded. Use Hypervel's Passport migrations and schema when importing client data, including its nullable JSONB `scopes` column and boolean `third_party` column. The registration response reports the saved client name and scope allowance.
+MCP registration creates public clients and grants them `mcp:use` plus the anonymous scopes allowed by `passport.registration.scopes`. Custom client scope defaults are preserved, with wildcard and provisioning scopes excluded. Use Hypervel's Passport migrations and schema when importing client data, including its nullable JSONB `scopes` column and boolean `third_party` column. The registration response reports the client name and scope allowance.
+
+By default, `mcp.stateless_clients` is enabled so dynamically registered clients receive an encrypted [stateless client](/docs/{{version}}/passport#stateless-clients) ID and are stored in your database only after a user approves them. Registration falls back to storing clients immediately when you disable `mcp.stateless_clients`, customize `ClientRepository` or `OAuthRegisterController` persistence, define custom client scope defaults, or attach creation listeners to your client model.
 
 The `redirect_domains` option in `config/mcp.php` controls permitted callbacks. Its default wildcard allows HTTPS and HTTP loopback callbacks. A non-loopback HTTP callback requires an explicit administrator allowance; use this only when you accept sending authorization responses over an unencrypted connection. Configure desktop callback schemes such as `cursor` through `custom_schemes`.
 
@@ -2119,7 +2180,7 @@ If your application is already using [Sanctum](/docs/{{version}}/sanctum) then a
 <a name="rate-limiting-oauth-routes"></a>
 #### Rate Limiting OAuth Routes
 
-As expected by the MCP specification and RFC 7591, the dynamic client registration route registered by `Mcp::oauthRoutes` is publicly accessible, allowing any MCP client to register itself without authentication. Each registration creates a new OAuth client in your database. Hypervel automatically applies `passport.middleware` and Passport's named `passport` rate limiter. Customize that limiter to fit your application's traffic using Passport's [rate limiting configuration](/docs/{{version}}/passport#rate-limiting).
+As expected by the MCP specification and RFC 7591, the dynamic client registration route registered by `Mcp::oauthRoutes` is publicly accessible, allowing any MCP client to register itself without authentication. When `mcp.stateless_clients` is disabled, each registration stores a new OAuth client in your database immediately. Hypervel automatically applies `passport.middleware` and Passport's named `passport` rate limiter. Customize that limiter to fit your application's traffic using Passport's [rate limiting configuration](/docs/{{version}}/passport#rate-limiting).
 
 If your MCP clients do not need to register themselves dynamically, you may disable the client registration route entirely by passing `false` to the `registration` argument:
 

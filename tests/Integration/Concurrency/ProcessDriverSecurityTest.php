@@ -13,6 +13,15 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_unique;
+use function base64_encode;
+use function gzencode;
+use function hash_hmac;
+use function json_encode;
+use function serialize;
+use function str_repeat;
+
 #[WithEnv('APP_KEY', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]
 class ProcessDriverSecurityTest extends TestCase
 {

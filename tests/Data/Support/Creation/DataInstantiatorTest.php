@@ -26,6 +26,8 @@ use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
 
+use function strtoupper;
+
 class DataInstantiatorTest extends TestCase
 {
     /**

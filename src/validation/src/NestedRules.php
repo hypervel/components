@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Contracts\Validation\CompilableRules;
 use stdClass;
 
+use function call_user_func;
+
 class NestedRules implements CompilableRules
 {
     /**

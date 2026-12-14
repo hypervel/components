@@ -22,8 +22,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hash;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function serialize;
+use function touch;
 
 /**
  * Test shared PDO ownership for pooled in-memory SQLite connections.

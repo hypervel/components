@@ -9,6 +9,17 @@ use Hypervel\SdkGenerator\Rendering\Imports;
 use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\PhpNamespace;
 
+use function array_keys;
+use function array_map;
+use function count;
+use function explode;
+use function implode;
+use function ltrim;
+use function preg_replace_callback;
+use function strcmp;
+use function strtolower;
+use function usort;
+
 readonly class PhpType
 {
     public string $native;

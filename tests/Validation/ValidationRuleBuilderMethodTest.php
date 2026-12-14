@@ -12,6 +12,11 @@ use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_replace;
+use function is_bool;
+use function str_ends_with;
+use function str_starts_with;
+
 class ValidationRuleBuilderMethodTest extends TestCase
 {
     /**

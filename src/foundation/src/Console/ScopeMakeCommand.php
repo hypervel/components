@@ -7,6 +7,10 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function is_dir;
+use function trim;
+
 #[AsCommand(name: 'make:scope')]
 class ScopeMakeCommand extends GeneratorCommand
 {
@@ -50,6 +54,6 @@ class ScopeMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        return is_dir(app_path('Models')) ? $rootNamespace . '\Models\Scopes' : $rootNamespace . '\Scopes';
+        return is_dir($this->sourcePath('Models')) ? $rootNamespace . '\Models\Scopes' : $rootNamespace . '\Scopes';
     }
 }

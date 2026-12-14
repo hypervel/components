@@ -27,6 +27,11 @@ use Hypervel\Support\Collection as BaseCollection;
 use LogicException;
 use Throwable;
 
+use function call_user_func;
+use function get_class;
+use function in_array;
+use function sprintf;
+
 /**
  * Provides full-text search capabilities to Eloquent models.
  *
@@ -369,6 +374,7 @@ trait Searchable
     /**
      * Get the requested models from an array of object IDs.
      *
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return Collection<int, static>
      */
@@ -380,6 +386,7 @@ trait Searchable
     /**
      * Get a query builder for retrieving the requested models from an array of object IDs.
      *
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return EloquentBuilder<static>
      */
@@ -492,6 +499,8 @@ trait Searchable
 
     /**
      * Get the indexable data array for the model.
+     *
+     * @return array<string, mixed>
      */
     public function toSearchableArray(): array
     {
@@ -534,6 +543,8 @@ trait Searchable
 
     /**
      * Get all Scout related metadata.
+     *
+     * @return array<string, mixed>
      */
     public function scoutMetadata(): array
     {

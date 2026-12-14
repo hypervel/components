@@ -28,6 +28,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 
+use function array_keys;
+
 class DatabaseManagerTest extends TestCase
 {
     use VerifiesDoubles;

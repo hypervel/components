@@ -26,6 +26,16 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use RuntimeException;
 use Throwable;
 
+use function array_diff;
+use function array_keys;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function json_decode;
+use function ltrim;
+use function str_starts_with;
+
 class ClientRegistrationController
 {
     use HandlesOAuthErrors;

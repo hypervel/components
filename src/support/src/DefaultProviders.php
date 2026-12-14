@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function array_merge;
+use function is_int;
+
 /**
  * Core framework service providers loaded for every Hypervel application.
  *
@@ -49,6 +52,7 @@ class DefaultProviders
             \Hypervel\Filesystem\FilesystemServiceProvider::class,
             \Hypervel\Foundation\Providers\FormRequestServiceProvider::class,
             \Hypervel\Foundation\Providers\FoundationServiceProvider::class,
+            \Hypervel\Foundation\Providers\ModulesServiceProvider::class,
             \Hypervel\Hashing\HashingServiceProvider::class,
             \Hypervel\Http\HttpServiceProvider::class,
             \Hypervel\Mail\MailServiceProvider::class,

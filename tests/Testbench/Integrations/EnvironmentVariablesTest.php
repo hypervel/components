@@ -12,6 +12,7 @@ use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function file_exists;
 use function Hypervel\Testbench\testbench_path;
 
 class EnvironmentVariablesTest extends TestCase

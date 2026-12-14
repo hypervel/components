@@ -15,6 +15,10 @@ use Hypervel\SdkGenerator\OpenApi\SourceRepository;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_exists;
+use function dirname;
+
 class OperationDiscoveryTest extends TestCase
 {
     public function testSplitOperationsLoadMetadataWithoutLoadingRequestOrResponseReferences(): void

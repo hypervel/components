@@ -21,8 +21,14 @@ use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use Symfony\Component\Process\Process;
 
+use function array_filter;
+use function array_key_exists;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
+use function json_decode;
+use function json_encode;
+use function sprintf;
+use function var_export;
 
 class WithWorkbenchTest extends TestCase
 {

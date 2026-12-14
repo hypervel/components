@@ -12,6 +12,8 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function json_encode;
+
 #[AsCommand(name: 'queue:outbox-monitor')]
 class MonitorOutboxCommand extends Command
 {

@@ -49,6 +49,8 @@ class QueuedClosure
 
     /**
      * All of the "catch" callbacks for the queued closure.
+     *
+     * @var list<Closure>
      */
     public array $catchCallbacks = [];
 

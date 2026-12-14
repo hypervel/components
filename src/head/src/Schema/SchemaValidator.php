@@ -8,6 +8,9 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Head\Exceptions\InvalidSchema;
 use Psr\Log\LoggerInterface;
 
+use function is_array;
+use function is_null;
+
 class SchemaValidator
 {
     /**

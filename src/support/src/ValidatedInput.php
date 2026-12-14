@@ -11,6 +11,14 @@ use Hypervel\Support\Traits\Dumpable;
 use Hypervel\Support\Traits\InteractsWithData;
 use Traversable;
 
+use function array_keys;
+use function array_merge;
+use function func_get_args;
+use function is_array;
+use function is_int;
+use function is_null;
+use function reset;
+
 class ValidatedInput implements ValidatedData
 {
     use Dumpable;
@@ -19,7 +27,7 @@ class ValidatedInput implements ValidatedData
     /**
      * Create a new validated input container.
      *
-     * @param array $input the underlying input
+     * @param array<array-key, mixed> $input the underlying input
      */
     public function __construct(
         protected array $input
@@ -28,6 +36,8 @@ class ValidatedInput implements ValidatedData
 
     /**
      * Merge the validated input with the given array of additional data.
+     *
+     * @param array<array-key, mixed> $items
      */
     public function merge(array $items): static
     {
@@ -62,6 +72,8 @@ class ValidatedInput implements ValidatedData
 
     /**
      * Get the keys for all of the input.
+     *
+     * @return list<array-key>
      */
     public function keys(): array
     {
@@ -151,7 +163,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetExists(mixed $offset): bool
     {
-        return $this->exists($offset);
+        return $this->exists(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**
@@ -159,7 +171,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->input($offset);
+        return $this->input(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**

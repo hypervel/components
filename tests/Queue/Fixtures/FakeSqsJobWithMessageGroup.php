@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Queue\Queueable;
 
+use function call_user_func;
+
 class FakeSqsJobWithMessageGroup implements ShouldQueue
 {
     use Queueable;

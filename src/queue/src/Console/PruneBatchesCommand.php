@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Console;
 
 use Hypervel\Bus\BatchRepository;
-use Hypervel\Bus\DatabaseBatchRepository;
 use Hypervel\Bus\PrunableBatchRepository;
 use Hypervel\Console\Command;
 use Hypervel\Support\CarbonImmutable;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function filter_var;
 
 #[AsCommand(name: 'queue:prune-batches')]
 class PruneBatchesCommand extends Command
@@ -61,7 +62,7 @@ class PruneBatchesCommand extends Command
         if (isset($ages['unfinished'])) {
             $count = 0;
 
-            if ($repository instanceof DatabaseBatchRepository) {
+            if ($repository instanceof PrunableBatchRepository) {
                 $count = $repository->pruneUnfinished(CarbonImmutable::now()->subHours($ages['unfinished']));
             }
 
@@ -71,7 +72,7 @@ class PruneBatchesCommand extends Command
         if (isset($ages['cancelled'])) {
             $count = 0;
 
-            if ($repository instanceof DatabaseBatchRepository) {
+            if ($repository instanceof PrunableBatchRepository) {
                 $count = $repository->pruneCancelled(CarbonImmutable::now()->subHours($ages['cancelled']));
             }
 

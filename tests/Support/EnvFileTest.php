@@ -10,6 +10,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
+use function implode;
+
 class EnvFileTest extends TestCase
 {
     protected string $tempDirectory;

@@ -46,6 +46,83 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use ValueError;
 
+use function abs;
+use function array_any;
+use function array_combine;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_first;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_pad;
+use function array_reduce;
+use function array_replace;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function checkdate;
+use function class_exists;
+use function constant;
+use function count;
+use function date_parse;
+use function dns_get_record;
+use function end;
+use function explode;
+use function filter_var;
+use function get_debug_type;
+use function get_resource_id;
+use function getimagesize;
+use function gettype;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_countable;
+use function is_finite;
+use function is_float;
+use function is_infinite;
+use function is_int;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function max;
+use function mb_check_encoding;
+use function mb_chr;
+use function mb_convert_case;
+use function mb_list_encodings;
+use function mb_strlen;
+use function method_exists;
+use function pack;
+use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function range;
+use function reset;
+use function rtrim;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function sscanf;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strtolower;
+use function strtotime;
+use function strtr;
+use function timezone_identifiers_list;
+use function trim;
 use function with;
 
 trait ValidatesAttributes
@@ -138,6 +215,8 @@ trait ValidatesAttributes
 
     /**
      * Get the DNS records for the given hostname.
+     *
+     * @return false|list<array<string, mixed>>
      */
     protected function getDnsRecords(string $hostname, int $type): array|false
     {
@@ -867,7 +946,7 @@ trait ValidatesAttributes
     /**
      * Test if the given width and height fail any conditions.
      *
-     * @param array<string,string> $parameters
+     * @param array<string, ?string> $parameters
      */
     protected function failsBasicDimensionChecks(array $parameters, int $width, int $height): bool
     {
@@ -881,6 +960,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     protected function failsRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -900,6 +981,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension minimum ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     private function failsMinRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -919,6 +1002,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension maximum ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     private function failsMaxRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -1077,6 +1162,9 @@ trait ValidatesAttributes
 
     /**
      * Skip values a custom grouping hook excludes from every comparison.
+     *
+     * @param array<array-key, mixed> $values
+     * @return Generator<array-key, mixed>
      */
     private function admittedDistinctValues(array $values, string $mode): Generator
     {
@@ -1092,6 +1180,7 @@ trait ValidatesAttributes
     /**
      * Group the given distinct values by the groups they belong to.
      *
+     * @param array<array-key, mixed> $values
      * @return array<string, array<array-key, mixed>>
      */
     protected function groupDistinctValues(array $values, string $mode): array
@@ -1299,6 +1388,8 @@ trait ValidatesAttributes
 
     /**
      * Get the values to distinct between.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getDistinctValues(string $attribute): array
     {
@@ -1318,6 +1409,8 @@ trait ValidatesAttributes
 
     /**
      * Extract the distinct values from the data.
+     *
+     * @return array<array-key, mixed>
      */
     protected function extractDistinctValues(string $attribute): array
     {
@@ -1409,7 +1502,7 @@ trait ValidatesAttributes
 
         static::$encodingNames ??= array_fill_keys(array_map(mb_strtolower(...), mb_list_encodings()), true);
 
-        if (! isset(static::$encodingNames[mb_strtolower($parameters[0])])) {
+        if (! isset(static::$encodingNames[\mb_strtolower($parameters[0])])) {
             throw new InvalidArgumentException("Validation rule encoding parameter [{$parameters[0]}] is not a valid encoding.");
         }
 
@@ -1579,6 +1672,7 @@ trait ValidatesAttributes
      * Get the excluded ID column and value for the unique rule.
      *
      * @param array<int, mixed> $parameters
+     * @return array{string, null|int|string}
      */
     protected function getUniqueIds(?string $idColumn, array $parameters): array
     {
@@ -1665,6 +1759,8 @@ trait ValidatesAttributes
 
     /**
      * Get the column name for an exists / unique query.
+     *
+     * @param array<int, mixed> $parameters
      */
     public function getQueryColumn(array $parameters, string $attribute): bool|string
     {
@@ -1689,6 +1785,8 @@ trait ValidatesAttributes
 
     /**
      * Get the extra conditions for a unique / exists rule.
+     *
+     * @param list<mixed> $segments
      */
     protected function getExtraConditions(array $segments): DatabaseConditions
     {
@@ -2030,15 +2128,48 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'in_array');
 
-        $explicitPath = ValidationData::getLeadingExplicitAttributePath($parameters[0]);
+        $pattern = (string) $parameters[0];
 
+        // @phpstan-ignore function.alreadyNarrowedType (standalone trait consumers may omit the cache)
+        if (! property_exists($this, 'inArrayValues')) {
+            $lookup = $this->extractInArrayLookup($pattern);
+        } else {
+            $lookup = $this->inArrayValues[$pattern] ??= $this->extractInArrayLookup($pattern);
+        }
+
+        if (($key = $this->getDistinctValueKey($value)) !== null) {
+            return isset($lookup['keys'][$key]);
+        }
+
+        return in_array($value, $lookup['unkeyed'], true);
+    }
+
+    /**
+     * Build a strict lookup table for the "in_array" rule.
+     *
+     * @return array{keys: array<string, true>, unkeyed: list<mixed>}
+     */
+    private function extractInArrayLookup(string $pattern): array
+    {
+        $explicitPath = ValidationData::getLeadingExplicitAttributePath($pattern);
         $attributeData = ValidationData::extractDataFromPath($explicitPath, $this->data);
 
-        $otherValues = Arr::where(Arr::dot($attributeData), function ($value, $key) use ($parameters) {
-            return Str::is($parameters[0], $key);
-        });
+        $keys = [];
+        $unkeyed = [];
 
-        return in_array($value, $otherValues, true);
+        foreach (Arr::dot($attributeData) as $key => $candidate) {
+            if (! Str::is($pattern, (string) $key)) {
+                continue;
+            }
+
+            if (($valueKey = $this->getDistinctValueKey($candidate)) !== null) {
+                $keys[$valueKey] = true;
+            } else {
+                $unkeyed[] = $candidate;
+            }
+        }
+
+        return ['keys' => $keys, 'unkeyed' => $unkeyed];
     }
 
     /**
@@ -2446,6 +2577,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given value equals any parameter as a string or as a number.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function valueMatchesAnyParameter(mixed $value, array $parameters): bool
     {
@@ -2830,6 +2963,7 @@ trait ValidatesAttributes
      * Prepare the values and the other value for validation.
      *
      * @param array<int, int|string> $parameters
+     * @return array{array<int, mixed>, mixed}
      */
     public function parseDependentRuleParameters(array $parameters): array
     {
@@ -2861,6 +2995,9 @@ trait ValidatesAttributes
 
     /**
      * Convert the given values to boolean if they are string "true" / "false".
+     *
+     * @param array<int, mixed> $values
+     * @return array<int, mixed>
      */
     protected function convertValuesToBoolean(array $values): array
     {
@@ -2873,6 +3010,9 @@ trait ValidatesAttributes
 
     /**
      * Convert the given values to null if they are string "null".
+     *
+     * @param array<int, mixed> $values
+     * @return array<int, mixed>
      */
     protected function convertValuesToNull(array $values): array
     {
@@ -2931,6 +3071,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if any of the given attributes fail the required test.
+     *
+     * @param array<int, string> $attributes
      */
     protected function anyFailingRequired(array $attributes): bool
     {
@@ -2946,6 +3088,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if all of the given attributes fail the required test.
+     *
+     * @param array<int, string> $attributes
      */
     protected function allFailingRequired(array $attributes): bool
     {
@@ -3208,6 +3352,7 @@ trait ValidatesAttributes
      * Parse named parameters to $key => $value items.
      *
      * @param array<int, int|string> $parameters
+     * @return null|array<string, ?string>
      */
     public function parseNamedParameters(array $parameters): ?array
     {
@@ -3222,6 +3367,8 @@ trait ValidatesAttributes
 
     /**
      * Require a certain number of parameters to be present.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws InvalidArgumentException
      */

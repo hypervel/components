@@ -14,6 +14,9 @@ use Hypervel\Tests\Ai\Fixtures\BedrockHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use LogicException;
 
+use function base64_encode;
+use function json_decode;
+
 class ImageGenerationTest extends TestCase
 {
     use BedrockHelpers;

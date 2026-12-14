@@ -11,6 +11,18 @@ use Hypervel\Tests\SchemaParser\Fixtures\LexesStatements;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_any;
+use function array_column;
+use function array_fill;
+use function array_filter;
+use function explode;
+use function implode;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+
 class PostgresLexerTest extends TestCase
 {
     use LexesStatements;

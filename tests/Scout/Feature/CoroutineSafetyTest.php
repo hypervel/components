@@ -19,6 +19,7 @@ use Hypervel\Tests\Scout\ScoutTestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 /**
  * Tests that Scout's coroutine-sensitive state is isolated.

@@ -26,6 +26,8 @@ use ReflectionProperty;
 use RuntimeException;
 use stdClass;
 
+use function array_flip;
+
 class InteractsWithTestCaseLifecycleTest extends TestCase
 {
     use VerifiesDoubles;

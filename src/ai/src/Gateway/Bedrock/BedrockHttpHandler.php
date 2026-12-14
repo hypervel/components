@@ -13,6 +13,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\RejectedPromise;
 use GuzzleHttp\TransferStats;
 use Hypervel\Ai\AiManager;
+use Hypervel\Ai\Gateway\Concerns\BuffersErrorResponses;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\ConnectionException;
@@ -29,6 +30,8 @@ use Throwable;
  */
 class BedrockHttpHandler
 {
+    use BuffersErrorResponses;
+
     /**
      * Create an AWS HTTP handler.
      */
@@ -73,15 +76,11 @@ class BedrockHttpHandler
                     'version' => $request->getProtocolVersion(),
                 ])->toPsrResponse();
 
-            if ($response->getStatusCode() >= 400) {
-                return new RejectedPromise([
-                    'exception' => RequestException::create($request, $response),
-                    'response' => $response,
-                    'connection_error' => false,
-                ]);
+            if ($response->getStatusCode() < 400) {
+                return new FulfilledPromise($response);
             }
 
-            return new FulfilledPromise($response);
+            $exception = RequestException::create($request, $response);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -94,13 +93,17 @@ class BedrockHttpHandler
             }
 
             $response = $exception instanceof ResponseException ? $exception->getResponse() : $response;
-
-            return new RejectedPromise([
-                'exception' => $exception,
-                'response' => $response,
-                'connection_error' => $exception instanceof NetworkException
-                    || $exception instanceof ResponseTransferException,
-            ]);
         }
+
+        if ($response !== null && $response->getStatusCode() >= 400) {
+            $response = $this->bufferErrorResponse($response);
+        }
+
+        return new RejectedPromise([
+            'exception' => $exception,
+            'response' => $response,
+            'connection_error' => $exception instanceof NetworkException
+                || $exception instanceof ResponseTransferException,
+        ]);
     }
 }

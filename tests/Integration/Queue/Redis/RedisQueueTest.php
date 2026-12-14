@@ -42,7 +42,16 @@ use Redis as PhpRedis;
 use RedisCluster;
 use ReflectionMethod;
 
+use function array_fill;
+use function array_key_first;
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function reset;
+use function sort;
+use function ucfirst;
+use function unserialize;
+use function usleep;
 
 #[RequiresPhpExtension('redis')]
 class RedisQueueTest extends TestCase

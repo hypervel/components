@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Connectors;
 
 use Closure;
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Queue\DeferredQueue;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 
 class DeferredConnector implements ConnectorInterface

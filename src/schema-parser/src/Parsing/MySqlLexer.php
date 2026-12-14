@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\SchemaParser\Parsing;
 
+use function count;
+use function preg_match;
+use function strcspn;
+use function strlen;
+use function strpbrk;
+use function strpos;
+use function strspn;
+use function substr;
+use function substr_compare;
+
 /**
  * Lex mysqldump and mariadb-dump output as the mysql client splits it.
  *

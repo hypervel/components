@@ -40,6 +40,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use SimpleXMLElement;
 
+use function array_push;
+use function dirname;
+use function hash;
+use function iterator_to_array;
+use function str_repeat;
+use function substr_count;
+
 class ResponseRendererTest extends TestCase
 {
     public function testStatusSelectionKeepsExcludedDeclarationsAndBodylessGuards(): void

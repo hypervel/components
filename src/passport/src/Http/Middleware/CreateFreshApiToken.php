@@ -12,6 +12,8 @@ use Hypervel\Passport\ApiTokenCookieFactory;
 use Hypervel\Passport\Passport;
 use Symfony\Component\HttpFoundation\Response as BaseResponse;
 
+use function is_null;
+
 class CreateFreshApiToken
 {
     /**

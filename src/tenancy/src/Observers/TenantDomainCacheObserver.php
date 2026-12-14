@@ -7,6 +7,8 @@ namespace Hypervel\Tenancy\Observers;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenantRepository;
 
+use function is_string;
+
 class TenantDomainCacheObserver
 {
     /**

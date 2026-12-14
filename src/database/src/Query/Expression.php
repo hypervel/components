@@ -8,7 +8,7 @@ use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Grammar;
 
 /**
- * @template TValue of string|int|float
+ * @template-covariant TValue of string|int|float
  */
 class Expression implements ExpressionContract
 {

@@ -17,6 +17,8 @@ use Hypervel\Ai\Responses\FileResponse;
 use Hypervel\Ai\Responses\StoredFileResponse;
 use Hypervel\Http\Client\PendingRequest;
 
+use function array_filter;
+
 class AnthropicFileGateway implements FileGateway
 {
     use CreatesAnthropicClient;

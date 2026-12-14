@@ -11,6 +11,8 @@ class HandlerFactory
 {
     /**
      * Create a Guzzle transport handler for clients shared by concurrent coroutines.
+     *
+     * @param array<string, mixed> $options
      */
     public static function create(array $options = []): callable
     {

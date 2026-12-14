@@ -8,7 +8,6 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Migrations\Migrator;
-use Hypervel\Foundation\Console\Kernel as FoundationConsoleKernel;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
@@ -18,8 +17,14 @@ use Hypervel\Testbench\Database\MigrateProcessor;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_unshift;
+use function count;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\load_migration_paths;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function property_exists;
 
 /**
  * @internal
@@ -266,10 +271,6 @@ trait InteractsWithMigrations
      */
     protected function resetApplicationArtisanCommands(ApplicationContract $app): void
     {
-        $kernel = $app->make(ConsoleKernelContract::class);
-
-        if ($kernel instanceof FoundationConsoleKernel) {
-            $kernel->setArtisan(null);
-        }
+        $app->make(ConsoleKernelContract::class)->setArtisan(null);
     }
 }

@@ -33,6 +33,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function base64_encode;
+
 class OperationEventsTest extends TestCase
 {
     #[DataProvider('operations')]

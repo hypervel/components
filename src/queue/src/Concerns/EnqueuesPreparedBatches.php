@@ -9,10 +9,15 @@ use Hypervel\Queue\Queue;
 use ReflectionMethod;
 use Throwable;
 
+use function array_keys;
+use function array_values;
+
 trait EnqueuesPreparedBatches
 {
     /**
      * Keep immediate and deferred sends grouped while capturing their payloads at dispatch.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {

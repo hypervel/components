@@ -15,6 +15,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Tests\Integration\Routing\RoutingTestCase;
 
+use function str_repeat;
+
 #[WithConfig('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]
 #[WithConfig('database.default', 'testing')]
 class ImplicitModelRouteBindingTest extends RoutingTestCase

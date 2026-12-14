@@ -14,7 +14,17 @@ use Hypervel\Support\Number;
 use RuntimeException;
 use UnitEnum;
 
+use function array_filter;
+use function array_first;
+use function array_map;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_float;
+use function is_null;
+use function method_exists;
+use function sprintf;
+use function ucfirst;
 
 abstract class Grammar extends BaseGrammar
 {
@@ -127,6 +137,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a vector index key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileVectorIndex(Blueprint $blueprint, Fluent $command): string
     {
@@ -135,6 +147,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a drop vector index command.
+     *
+     * @param Fluent<string, *> $command
      *
      * @throws RuntimeException
      */
@@ -164,6 +178,8 @@ abstract class Grammar extends BaseGrammar
     /**
      * Compile the query to determine the parents of the given tables and of their ancestors.
      *
+     * @param list<string> $tables
+     *
      * @throws RuntimeException
      */
     public function compilePartitionAncestors(array $tables): string
@@ -173,6 +189,9 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a create range partition command.
+     *
+     * @param list<Expression|float|int|string> $from
+     * @param list<Expression|float|int|string> $to
      *
      * @throws RuntimeException
      */
@@ -200,6 +219,7 @@ abstract class Grammar extends BaseGrammar
     /**
      * Compile a rename column command.
      *
+     * @param Fluent<string, *> $command
      * @return list<string>|string
      */
     public function compileRenameColumn(Blueprint $blueprint, Fluent $command): array|string
@@ -215,6 +235,7 @@ abstract class Grammar extends BaseGrammar
     /**
      * Compile a change column command into a series of SQL statements.
      *
+     * @param Fluent<string, *> $command
      * @return list<string>|string
      */
     public function compileChange(Blueprint $blueprint, Fluent $command): array|string
@@ -224,6 +245,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a fulltext index key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileFulltext(Blueprint $blueprint, Fluent $command): string
     {
@@ -232,6 +255,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a drop fulltext index command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropFullText(Blueprint $blueprint, Fluent $command): string
     {
@@ -240,6 +265,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a foreign key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileForeign(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -278,6 +305,9 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile a drop foreign key command.
+     *
+     * @param Fluent<string, *> $command
+     * @return null|list<string>|string
      *
      * @throws RuntimeException
      */
@@ -319,6 +349,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Get the SQL for the column data type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function getType(Fluent $column): string
     {
@@ -329,6 +361,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Create the column definition for a vector type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeVector(Fluent $column): string
     {
@@ -337,6 +371,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Create the column definition for a tsvector type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTsvector(Fluent $column): string
     {
@@ -345,6 +381,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Create the column definition for a raw column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeRaw(Fluent $column): string
     {
@@ -353,6 +391,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Add the column modifiers to the definition.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function addModifiers(string $sql, Blueprint $blueprint, Fluent $column): string
     {
@@ -367,6 +407,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Compile the not-null predicate for a sparse index.
+     *
+     * @param Fluent<string, *> $command
      */
     protected function compileWhereNotNull(Fluent $command): string
     {
@@ -378,6 +420,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Get the command with a given name if it exists on the blueprint.
+     *
+     * @return null|Fluent<string, mixed>
      */
     protected function getCommandByName(Blueprint $blueprint, string $name): ?Fluent
     {
@@ -393,7 +437,7 @@ abstract class Grammar extends BaseGrammar
     /**
      * Get all of the commands with a given name.
      *
-     * @return Fluent[]
+     * @return array<int, Fluent<string, mixed>>
      */
     protected function getCommandsByName(Blueprint $blueprint, string $name): array
     {
@@ -442,6 +486,8 @@ abstract class Grammar extends BaseGrammar
 
     /**
      * Wrap a value in keyword identifiers.
+     *
+     * @param Expression|Fluent<string, *>|string $value
      */
     public function wrap(Fluent|Expression|string $value): string
     {

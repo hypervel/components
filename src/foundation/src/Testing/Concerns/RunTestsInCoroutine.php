@@ -22,7 +22,20 @@ use Swoole\Coroutine\Channel;
 use Swoole\Timer;
 use Throwable;
 
+use function array_filter;
+use function call_user_func;
+use function class_exists;
+use function hrtime;
 use function Hypervel\Coroutine\run;
+use function is_callable;
+use function iterator_to_array;
+use function max;
+use function method_exists;
+use function min;
+use function pcntl_alarm;
+use function pcntl_signal;
+use function pcntl_signal_dispatch;
+use function pcntl_signal_get_handler;
 
 trait RunTestsInCoroutine
 {
@@ -142,6 +155,10 @@ trait RunTestsInCoroutine
             run(static fn () => $test(null));
             return;
         }
+
+        // Preload before arming the alarm: a native SIGALRM landing while the coroutine
+        // watchdog autoloads TimeoutException cannot construct its own TimeoutException.
+        class_exists(TimeoutException::class);
 
         $deadline = hrtime(true) / 1e9 + $remaining;
         // Swoole owns signal registration while the runtime is active. A late native

@@ -10,6 +10,17 @@ use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Exceptions\RpcException;
 use Hypervel\Grpc\StatusCode;
 
+use function inflate_add;
+use function inflate_get_read_len;
+use function inflate_get_status;
+use function inflate_init;
+use function intdiv;
+use function max;
+use function min;
+use function strlen;
+use function substr;
+use function unpack;
+
 /**
  * @internal
  */

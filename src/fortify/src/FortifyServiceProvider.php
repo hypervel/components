@@ -59,6 +59,10 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
 
+use function is_int;
+use function is_string;
+use function parse_url;
+
 class FortifyServiceProvider extends ServiceProvider
 {
     /**
@@ -168,6 +172,19 @@ class FortifyServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($key);
         });
+
+        $perAuthenticatedUser = static function (Request $request): Limit {
+            $guard = Fortify::guardName();
+            $user = $request->user();
+            $key = $user !== null
+                ? $guard . '|user:' . $user->getAuthIdentifier()
+                : $guard . '|ip:' . $request->ip();
+
+            return Limit::perMinute(6)->by($key);
+        };
+
+        RateLimiter::for('fortify.verification', $perAuthenticatedUser);
+        RateLimiter::for('fortify.confirm-password', $perAuthenticatedUser);
     }
 
     /**

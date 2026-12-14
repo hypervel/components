@@ -6,6 +6,15 @@ namespace Hypervel\Translation;
 
 use Hypervel\Support\Collection;
 
+use function abs;
+use function array_map;
+use function count;
+use function explode;
+use function is_null;
+use function preg_match;
+use function preg_replace;
+use function str_contains;
+
 class MessageSelector
 {
     private const string NUMERIC = '-?(?:\d+(?:\.\d*)?|\.\d+)';
@@ -24,7 +33,7 @@ class MessageSelector
         $segments = explode('|', $line);
 
         if (($value = $this->extract($segments, $number)) !== null) {
-            return trim($value);
+            return \trim($value);
         }
 
         $segments = $this->stripConditions($segments);
@@ -40,6 +49,8 @@ class MessageSelector
 
     /**
      * Extract a translation string using inline conditions.
+     *
+     * @param list<string> $segments
      */
     private function extract(array $segments, float|int $number): ?string
     {
@@ -86,6 +97,9 @@ class MessageSelector
 
     /**
      * Strip the inline conditions from each segment, just leaving the text.
+     *
+     * @param list<string> $segments
+     * @return list<string>
      */
     private function stripConditions(array $segments): array
     {

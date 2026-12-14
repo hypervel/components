@@ -9,6 +9,9 @@ use Hypervel\Ssh\Exceptions\ConnectionException;
 use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\PendingConnection;
 
+use function is_resource;
+use function ssh2_connect;
+
 class DirectConnector implements Connector
 {
     /**

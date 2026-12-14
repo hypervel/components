@@ -9,6 +9,9 @@ use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Skill;
 use Symfony\Component\Mime\MimeTypes;
 
+use function mb_check_encoding;
+use function pathinfo;
+
 class SkillResource extends Resource
 {
     /**

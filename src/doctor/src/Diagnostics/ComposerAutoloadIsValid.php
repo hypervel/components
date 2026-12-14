@@ -16,6 +16,8 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Composer as ComposerSupport;
 use Hypervel\Support\Facades\Process;
 
+use function is_file;
+
 class ComposerAutoloadIsValid extends Diagnostic implements Fixable
 {
     public string $name = 'Composer autoload works';

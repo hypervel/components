@@ -11,6 +11,17 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 
+use function array_slice;
+use function hash;
+use function implode;
+use function is_null;
+use function serialize;
+use function sprintf;
+use function str_split;
+use function substr;
+use function trim;
+use function unserialize;
+
 class StorageStore implements Store
 {
     use InteractsWithTime;
@@ -38,6 +49,8 @@ class StorageStore implements Store
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -48,6 +61,8 @@ class StorageStore implements Store
 
     /**
      * Create a new storage cache store instance.
+     *
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         Filesystem $disk,

@@ -19,7 +19,40 @@ use RuntimeException;
 use SplFileInfo;
 use Symfony\Component\Process\Process;
 
+use function base_convert;
+use function copy;
+use function dirname;
+use function escapeshellarg;
+use function exec;
+use function file_exists;
+use function file_put_contents;
+use function filemtime;
+use function ftruncate;
+use function function_exists;
+use function getmypid;
+use function glob;
 use function Hypervel\Coroutine\go;
+use function is_link;
+use function is_writable;
+use function json_encode;
+use function mb_strlen;
+use function min;
+use function posix_geteuid;
+use function readlink;
+use function realpath;
+use function sort;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_repeat;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+use function substr_replace;
+use function symlink;
+use function sys_get_temp_dir;
+use function umask;
+use function var_export;
 
 class FilesystemTest extends TestCase
 {

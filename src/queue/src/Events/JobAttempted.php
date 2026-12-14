@@ -7,6 +7,8 @@ namespace Hypervel\Queue\Events;
 use Hypervel\Contracts\Queue\Job;
 use Throwable;
 
+use function is_null;
+
 class JobAttempted
 {
     /**

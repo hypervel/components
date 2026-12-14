@@ -9,6 +9,11 @@ use PHPUnit\Framework\Constraint\Constraint;
 use SebastianBergmann\Comparator\ComparisonFailure;
 use SebastianBergmann\Exporter\Exporter;
 
+use function array_replace_recursive;
+use function is_array;
+use function iterator_to_array;
+use function var_export;
+
 class ArraySubset extends Constraint
 {
     protected iterable $subset;

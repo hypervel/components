@@ -22,6 +22,19 @@ use ReflectionType;
 use ReflectionUnionType;
 use stdClass;
 
+use function array_diff;
+use function array_intersect;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_a;
+
 class ScalarRenderer
 {
     /** @var array<string, true> */

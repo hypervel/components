@@ -9,6 +9,12 @@ use Hypervel\Data\Normalizers\Normalized\Normalized;
 use Hypervel\Data\Normalizers\Normalized\UnknownProperty;
 use Hypervel\Data\Support\DataProperty;
 
+use function array_key_exists;
+use function count;
+use function get_object_vars;
+use function is_array;
+use function is_object;
+
 class SourceReader
 {
     /**

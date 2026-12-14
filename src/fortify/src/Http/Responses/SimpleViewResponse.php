@@ -15,6 +15,9 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
 
+use function is_callable;
+use function is_string;
+
 class SimpleViewResponse implements LoginViewResponse, ResetPasswordViewResponse, RegisterViewResponse, RequestPasswordResetLinkViewResponse, TwoFactorChallengeViewResponse, VerifyEmailViewResponse, ConfirmPasswordViewResponse
 {
     /**

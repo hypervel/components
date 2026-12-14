@@ -29,8 +29,16 @@ use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function array_key_exists;
+use function basename;
+use function class_exists;
+use function dirname;
+use function getenv;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\workbench_relative_path;
+use function is_file;
+use function is_link;
+use function putenv;
 
 class ServeCommandTest extends TestCase
 {

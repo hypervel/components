@@ -8,6 +8,8 @@ use Closure;
 use ReflectionException;
 use ReflectionFunction;
 
+use function sprintf;
+
 trait FormatsClosure
 {
     /**

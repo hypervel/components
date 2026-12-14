@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Support;
 
 use Closure;
-use Hypervel\Auth\SessionGuard;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Session\Session;
 
@@ -20,12 +19,7 @@ class TenantSession
     public static function terminate(Session $session, Closure $resolveGuard): void
     {
         try {
-            $guard = $resolveGuard();
-            if ($guard instanceof SessionGuard) {
-                $guard->logoutCurrentDevice();
-            } else {
-                $guard?->logout();
-            }
+            $resolveGuard()?->logoutCurrentDevice();
         } finally {
             try {
                 $session->invalidate();

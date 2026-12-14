@@ -12,6 +12,8 @@ use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use RuntimeException;
 
+use function dirname;
+
 class PasskeysTest extends TestCase
 {
     public function testItReturnsTheDefaultPasskeyModel(): void

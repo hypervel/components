@@ -17,6 +17,9 @@ use Hypervel\Support\Str;
 use Hypervel\Validation\ValidationException;
 use Throwable;
 
+use function hrtime;
+use function implode;
+
 trait InvokesTools
 {
     use MeasuresDuration;

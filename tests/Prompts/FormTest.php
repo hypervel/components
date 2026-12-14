@@ -12,10 +12,15 @@ use Hypervel\Prompts\TextPrompt;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function array_fill;
+use function count;
+use function filter_var;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\form;
 use function Hypervel\Prompts\outro;
 use function Hypervel\Prompts\text;
+use function str_split;
+use function strtotime;
 
 class FormTest extends TestCase
 {

@@ -11,6 +11,10 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Stringable;
 
+use function array_merge;
+use function implode;
+use function str_replace;
+
 class Date implements Stringable, Transient
 {
     use Conditionable;
@@ -23,6 +27,8 @@ class Date implements Stringable, Transient
 
     /**
      * The constraints for the date rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -158,6 +164,8 @@ class Date implements Stringable, Transient
 
     /**
      * Add custom rules to the validation rules array.
+     *
+     * @param array<int, string>|string $rules
      */
     protected function addRule(array|string $rules): static
     {

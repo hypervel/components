@@ -28,6 +28,23 @@ use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function class_exists;
+use function count;
+use function explode;
+use function is_null;
+use function is_object;
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function preg_match;
+use function range;
+use function str_starts_with;
+use function unserialize;
+
 #[AsCommand(name: 'queue:retry')]
 class RetryCommand extends Command
 {
@@ -103,6 +120,8 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs to be retried.
+     *
+     * @return list<int|string>
      */
     protected function getJobIds(): array
     {
@@ -132,6 +151,8 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs by queue, if applicable.
+     *
+     * @return list<int|string>
      */
     protected function getJobIdsByQueue(string $queue): array
     {
@@ -149,6 +170,9 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs ranges, if applicable.
+     *
+     * @param array<int, string> $ranges
+     * @return list<int|string>
      */
     protected function getJobIdsByRanges(array $ranges): array
     {
@@ -216,18 +240,24 @@ class RetryCommand extends Command
             return json_encode($payload, JSON_THROW_ON_ERROR);
         }
 
+        $data = [];
+
+        if ($instance instanceof CallQueuedListener) {
+            if (! class_exists($instance->class)) {
+                return json_encode($payload, JSON_THROW_ON_ERROR);
+            }
+
+            $data = array_values($instance->data);
+            $instance = (new ReflectionClass($instance->class))
+                ->newInstanceWithoutConstructor();
+        } elseif (isset($instance->retryUntil)) {
+            // Unlike Laravel, a job's retryUntil property keeps its absolute deadline, as it does at dispatch.
+            return json_encode($payload, JSON_THROW_ON_ERROR);
+        }
+
         if (method_exists($instance, 'retryUntil')) {
-            $retryUntil = $instance->retryUntil();
-        } elseif ($instance instanceof CallQueuedListener && method_exists($instance->class, 'retryUntil')) {
-            // Unlike Laravel, a queued listener's deadline is recalculated too, from its method as dispatch does.
-            $retryUntil = (new ReflectionClass($instance->class))
-                ->newInstanceWithoutConstructor()
-                ->retryUntil(...array_values($instance->data));
-        } elseif ($instance instanceof CallQueuedListener && ! is_null($instance->retryFor)) {
-            // Dispatch keeps the listener's RetryFor window on the job so it can be refreshed here.
-            $retryUntil = $this->availableAt($instance->retryFor);
-        } elseif (! isset($instance->retryUntil) && ! is_null($retryFor = $this->getAttributeValue($instance, RetryFor::class))) {
-            // Unlike Laravel, a retryUntil property keeps its absolute deadline, as it does at dispatch.
+            $retryUntil = $instance->retryUntil(...$data);
+        } elseif (! is_null($retryFor = $this->getAttributeValue($instance, RetryFor::class))) {
             $retryUntil = $this->availableAt($retryFor);
         } else {
             return json_encode($payload, JSON_THROW_ON_ERROR);
@@ -242,6 +272,8 @@ class RetryCommand extends Command
 
     /**
      * Get the queueable options from the job.
+     *
+     * @return array<string, mixed>
      */
     protected function getQueueableOptions(Queue $queue, stdClass $job): array
     {
@@ -280,6 +312,7 @@ class RetryCommand extends Command
     /**
      * Get the job instance from the given payload.
      *
+     * @param array<string, mixed> $payload
      * @throws RuntimeException
      */
     protected function getInstanceFromPayload(array $payload): mixed

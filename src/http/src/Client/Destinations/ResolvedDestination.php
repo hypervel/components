@@ -7,6 +7,17 @@ namespace Hypervel\Http\Client\Destinations;
 use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 
+use function array_map;
+use function count;
+use function filter_var;
+use function hash;
+use function implode;
+use function in_array;
+use function inet_pton;
+use function str_contains;
+use function substr;
+use function trim;
+
 final readonly class ResolvedDestination
 {
     private const int DEFAULT_HTTP_PORT = 80;

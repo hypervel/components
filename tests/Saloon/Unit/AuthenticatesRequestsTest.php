@@ -27,6 +27,10 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function count;
+use function ltrim;
+
 // Upstream's deprecated withTokenAuth(), withQueryAuth(), withHeaderAuth() and withCertificateAuth() helpers are not
 // included, so those cases authenticate with the authenticator classes.
 class AuthenticatesRequestsTest extends TestCase

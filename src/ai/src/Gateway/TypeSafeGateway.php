@@ -19,6 +19,19 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_combine;
+use function array_filter;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function base64_encode;
+use function implode;
+use function rtrim;
+
 class TypeSafeGateway implements ClassificationGateway
 {
     use AnswersQuestions {
@@ -71,10 +84,10 @@ class TypeSafeGateway implements ClassificationGateway
      */
     protected function stateWithImages(string|array $state, array $references): array
     {
-        if (is_string($state) || array_is_list($state)) {
-            $labeled = array_map(fn (int|string $name, string $reference): string => is_string($name) ? "{$name}: {$reference}" : $reference, array_keys($references), $references);
+        if (\is_string($state) || array_is_list($state)) {
+            $labeled = array_map(fn (int|string $name, string $reference): string => \is_string($name) ? "{$name}: {$reference}" : $reference, array_keys($references), $references);
 
-            return [...(is_string($state) ? [$state] : $state), ...$labeled];
+            return [...(\is_string($state) ? [$state] : $state), ...$labeled];
         }
 
         $images = array_filter($references, is_string(...), ARRAY_FILTER_USE_KEY);

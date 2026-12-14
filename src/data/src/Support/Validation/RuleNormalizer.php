@@ -43,6 +43,12 @@ use Stringable;
 use TypeError;
 use ValueError;
 
+use function array_map;
+use function array_push;
+use function explode;
+use function is_array;
+use function is_string;
+
 class RuleNormalizer
 {
     /**

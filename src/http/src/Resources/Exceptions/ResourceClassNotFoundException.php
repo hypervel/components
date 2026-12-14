@@ -6,6 +6,8 @@ namespace Hypervel\Http\Resources\Exceptions;
 
 use LogicException;
 
+use function sprintf;
+
 class ResourceClassNotFoundException extends LogicException
 {
     protected object $model;

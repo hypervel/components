@@ -37,6 +37,10 @@ use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\Interfaces\ImageManagerInterface;
 
+use function class_exists;
+use function in_array;
+use function substr;
+
 abstract class InterventionDriver implements Driver
 {
     /**
@@ -120,7 +124,7 @@ abstract class InterventionDriver implements Driver
                 $transformation instanceof Sharpen => $image->sharpen($transformation->amount),
                 $transformation instanceof FlipVertically => $image->flip(Direction::VERTICAL),
                 $transformation instanceof FlipHorizontally => $image->flip(Direction::HORIZONTAL),
-                default => throw new ImageException('The image transformation [' . get_class($transformation) . '] is not supported.'),
+                default => throw new ImageException('The image transformation [' . $transformation::class . '] is not supported.'),
             };
         }
 

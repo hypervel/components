@@ -11,6 +11,11 @@ use Hypervel\Http\Client\Response as HttpClientResponse;
 use JsonException;
 use Psr\Http\Message\StreamInterface;
 
+use function is_array;
+use function strlen;
+use function strspn;
+use function substr_compare;
+
 /**
  * @implements Arrayable<array<array-key, mixed>>
  */

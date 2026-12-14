@@ -36,7 +36,12 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
 
 class PassportCacheTest extends TestCase
 {

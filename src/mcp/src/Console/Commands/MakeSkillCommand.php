@@ -9,6 +9,11 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function dirname;
+use function file_exists;
+use function str_replace;
+use function strlen;
+
 #[AsCommand(
     name: 'make:mcp-skill',
     description: 'Create a new MCP skill class and SKILL.md file'
@@ -49,7 +54,9 @@ class MakeSkillCommand extends GeneratorCommand
     protected function createSkillFile(): void
     {
         $name = $this->skillName();
-        $path = resource_path("skills/{$name}/SKILL.md");
+        $path = ($module = $this->localModule())
+            ? $module->path("resources/skills/{$name}/SKILL.md")
+            : resource_path("skills/{$name}/SKILL.md");
 
         if ($this->files->exists($path) && ! $this->option('force')) {
             $this->components->warn("Skill file [{$path}] already exists.");

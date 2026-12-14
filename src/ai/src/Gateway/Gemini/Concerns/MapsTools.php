@@ -21,6 +21,13 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Support\Arr;
 use RuntimeException;
 
+use function array_diff;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+
 trait MapsTools
 {
     /**

@@ -24,6 +24,16 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function hash;
+use function json_decode;
+use function openssl_verify;
+use function rtrim;
+use function strtr;
+use function substr;
+
 class IdTokenFactoryTest extends TestCase
 {
     use VerifiesDoubles;

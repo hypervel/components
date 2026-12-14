@@ -11,6 +11,8 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_diff_key;
+
 class BaseUrlTest extends TestCase
 {
     /**

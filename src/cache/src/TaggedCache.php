@@ -15,6 +15,7 @@ use Throwable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function method_exists;
 
 abstract class TaggedCache extends Repository
 {

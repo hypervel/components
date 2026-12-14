@@ -8,6 +8,13 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\LazyCollection;
 use stdClass;
 
+use function array_last;
+use function array_merge;
+use function array_pop;
+use function count;
+use function end;
+use function is_countable;
+
 trait ManagesLoops
 {
     /**
@@ -30,7 +37,7 @@ trait ManagesLoops
         $loopsStack[] = [
             'iteration' => 0,
             'index' => 0,
-            'remaining' => $length ?? null,
+            'remaining' => $length,
             'count' => $length,
             'first' => true,
             'last' => isset($length) ? $length === 1 : null,
@@ -88,6 +95,8 @@ trait ManagesLoops
 
     /**
      * Get the entire loop stack.
+     *
+     * @return list<array{iteration: int, index: int, remaining: ?int, count: ?int, first: bool, last: ?bool, odd: bool, even: bool, depth: int, parent: ?stdClass}>
      */
     public function getLoopStack(): array
     {

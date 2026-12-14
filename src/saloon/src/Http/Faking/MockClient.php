@@ -21,6 +21,18 @@ use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
 
+use function array_all;
+use function array_any;
+use function array_filter;
+use function array_key_exists;
+use function array_last;
+use function array_shift;
+use function count;
+use function in_array;
+use function is_a;
+use function is_callable;
+use function is_string;
+
 class MockClient
 {
     /**

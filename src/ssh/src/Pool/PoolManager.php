@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Pool;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Algorithms\SshAlgorithms;
@@ -14,6 +14,12 @@ use Hypervel\Ssh\PendingConnection;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use LogicException;
 use Throwable;
+
+use function array_map;
+use function array_replace;
+use function hash;
+use function json_encode;
+use function spl_object_id;
 
 class PoolManager
 {

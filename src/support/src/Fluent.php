@@ -18,12 +18,20 @@ use JsonException;
 use JsonSerializable;
 use Traversable;
 
+use function array_first;
+use function array_key_exists;
+use function count;
+use function func_get_args;
+use function is_array;
+use function json_encode;
+
 /**
  * @template TKey of array-key
  * @template TValue
  *
  * @implements Arrayable<array<TKey, TValue>>
  * @implements ArrayAccess<TKey, TValue>
+ * @implements IteratorAggregate<TKey, TValue>
  */
 class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, JsonSerializable, Transient
 {
@@ -304,6 +312,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
 
     /**
      * Dynamically set the value of an attribute.
+     *
+     * @param TValue $value
      */
     public function __set(string $key, mixed $value): void
     {

@@ -33,7 +33,12 @@ use Stringable;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function hrtime;
 use function Hypervel\Coroutine\run;
+use function microtime;
+use function touch;
+use function usleep;
 
 class DatabasePoolHeartbeatTest extends TestCase
 {

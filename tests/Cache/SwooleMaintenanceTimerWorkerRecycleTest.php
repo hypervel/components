@@ -11,6 +11,19 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\Http\Client;
 
+use function dirname;
+use function is_file;
+use function is_string;
+use function microtime;
+use function str_contains;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function substr_count;
+use function usleep;
+
 class SwooleMaintenanceTimerWorkerRecycleTest extends TestCase
 {
     protected string $tempDir;

@@ -41,3 +41,9 @@ assertType('Hypervel\Ai\Responses\StructuredAgentResponse', PromptableTypeStruct
 
 assertType('Hypervel\Ai\Responses\AgentResponse', agent('You are helpful.')->prompt('Hello'));
 assertType('Hypervel\Ai\Responses\StructuredAgentResponse', agent(schema: fn ($schema) => [])->prompt('Hello'));
+
+function assertAgentContractPromptTypes(Agent $agent, Agent&HasStructuredOutput $structured): void
+{
+    assertType('Hypervel\Ai\Responses\AgentResponse', $agent->prompt('Hello'));
+    assertType('Hypervel\Ai\Responses\StructuredAgentResponse', $structured->prompt('Hello'));
+}

@@ -12,6 +12,10 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function count;
+use function get_debug_type;
+
 trait ResolvesInlineImages
 {
     /**

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
+use function array_map;
+use function implode;
+
 /**
  * Base for tag sets whose tags namespace the item keyspace.
  *
@@ -23,7 +26,7 @@ abstract class NamespacedTagSet extends TagSet
     /**
      * Get an array of tag identifiers for all of the tags in the set.
      *
-     * @return array<string>
+     * @return array<int, string>
      */
     public function tagIds(): array
     {

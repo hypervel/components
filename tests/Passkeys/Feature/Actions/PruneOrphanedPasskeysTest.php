@@ -14,6 +14,8 @@ use Hypervel\Tests\Passkeys\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function hash;
+
 class PruneOrphanedPasskeysTest extends TestCase
 {
     public function testItRemovesOrphansCreatedByMassDeletingAnOwner(): void

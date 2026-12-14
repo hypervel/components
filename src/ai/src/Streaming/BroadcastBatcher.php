@@ -20,6 +20,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+use function json_encode;
+use function strlen;
+
 /**
  * Own the sender while generation and its database transactions stay in the caller.
  */

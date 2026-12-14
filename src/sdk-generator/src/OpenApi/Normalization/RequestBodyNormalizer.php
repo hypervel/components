@@ -13,6 +13,9 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceKind;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 
+use function array_any;
+use function in_array;
+
 class RequestBodyNormalizer
 {
     /**

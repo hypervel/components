@@ -18,6 +18,8 @@ interface DeletesByFilter
      * filters and complete the remote deletion before returning. An explicit
      * Builder index wins; otherwise deletion targets the model's writable index.
      * A missing target index is a successful no-op.
+     *
+     * @param Builder<*> $builder
      */
     public function deleteByFilter(Builder $builder): void;
 }

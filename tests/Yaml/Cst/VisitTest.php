@@ -14,6 +14,11 @@ use Hypervel\Yaml\Enums\VisitAction;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_last;
+use function array_splice;
+use function count;
+use function iterator_to_array;
+
 class VisitTest extends TestCase
 {
     public function testVisitsPathsInOrderAndFindsTheirItems(): void

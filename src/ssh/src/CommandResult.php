@@ -6,6 +6,8 @@ namespace Hypervel\Ssh;
 
 use Hypervel\Ssh\Exceptions\CommandException;
 
+use function str_contains;
+
 class CommandResult
 {
     public function __construct(

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Session;
 
-use Hypervel\Auth\AuthManager;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Container\Container;
 use InvalidArgumentException;
 
@@ -68,7 +68,7 @@ final readonly class UserSessionIdentity
             return new self(null, null, false);
         }
 
-        /** @var AuthManager $auth */
+        /** @var AuthFactory $auth */
         $auth = $container->make('auth');
         $guard = $auth->getDefaultDriver();
         $userId = $auth->guard($guard)->id();

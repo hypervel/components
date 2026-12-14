@@ -11,6 +11,13 @@ use Hypervel\Contracts\Config\Repository;
 use LogicException;
 use UnexpectedValueException;
 
+use function array_is_list;
+use function array_key_exists;
+use function hash;
+use function is_array;
+use function is_string;
+use function json_encode;
+
 class ClientKeyRepository
 {
     protected const int REFRESH_LOCK_SECONDS = 30;
@@ -54,7 +61,7 @@ class ClientKeyRepository
 
         $store = $cache->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw new LogicException('Passport remote client keys require a cache store with atomic locks.');
         }
 
@@ -84,6 +91,8 @@ class ClientKeyRepository
 
     /**
      * Validate a public key set before registering or caching it.
+     *
+     * @param array<array-key, mixed> $document
      */
     public function validate(array $document, string $algorithm): void
     {
@@ -122,6 +131,7 @@ class ClientKeyRepository
     /**
      * Select exactly one matching key without trying signatures against every key.
      *
+     * @param array<array-key, mixed> $document
      * @return null|array<string, mixed>
      */
     protected function select(array $document, ?string $identifier, string $algorithm): ?array
@@ -147,6 +157,7 @@ class ClientKeyRepository
     /**
      * Read the keys from a JSON Web Key Set.
      *
+     * @param array<array-key, mixed> $document
      * @return list<array<string, mixed>>
      */
     protected function keySet(array $document): array

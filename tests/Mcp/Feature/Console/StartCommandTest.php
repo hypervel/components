@@ -26,6 +26,9 @@ use function Hypervel\Tests\Mcp\Fixtures\mcpHeaders;
 use function Hypervel\Tests\Mcp\Fixtures\parseJsonRpcMessagesFromSseStream;
 use function Hypervel\Tests\Mcp\Fixtures\parseJsonRpcMessagesFromStdout;
 use function Hypervel\Tests\Mcp\Fixtures\readResourceMessage;
+use function json_decode;
+use function json_encode;
+use function strtolower;
 
 class StartCommandTest extends TestCase
 {

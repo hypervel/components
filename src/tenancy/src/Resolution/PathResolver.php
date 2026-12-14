@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Resolution;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantResolver;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
+
+use function is_string;
+use function strtolower;
 
 class PathResolver implements TenantResolver
 {

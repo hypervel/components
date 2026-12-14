@@ -9,13 +9,13 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\Route;
-use Hypervel\Routing\Router;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
@@ -41,6 +41,12 @@ use SensitiveParameter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function bin2hex;
+use function hash;
+use function is_array;
+use function is_string;
+use function random_bytes;
+
 class TenantImpersonation
 {
     use ValidatesAuthenticatableIdentifiers;
@@ -61,7 +67,7 @@ class TenantImpersonation
         protected StatefulGuardResolver $guards,
         protected RelativePathValidator $paths,
         protected TenantOriginGenerator $origins,
-        protected Router $router,
+        protected Registrar $router,
         protected UrlGenerator $urls,
         protected Redirector $redirector,
         protected Repository $config,

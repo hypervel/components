@@ -18,6 +18,13 @@ use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Support\Str;
 use JsonException;
 
+use function array_filter;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class EventHandler
 {
     /**
@@ -29,6 +36,8 @@ class EventHandler
 
     /**
      * Handle an incoming Pusher event.
+     *
+     * @param array<string, mixed> $payload
      */
     public function handle(Connection $connection, string $event, array $payload = []): void
     {
@@ -218,6 +227,8 @@ class EventHandler
 
     /**
      * Send a response to the given connection.
+     *
+     * @param array<string, mixed> $data
      */
     public function send(Connection $connection, string $event, array $data = [], ?string $channel = null): void
     {
@@ -228,6 +239,8 @@ class EventHandler
 
     /**
      * Send an internal response to the given connection.
+     *
+     * @param array<string, mixed> $data
      */
     public function sendInternally(Connection $connection, string $event, array $data = [], ?string $channel = null): void
     {
@@ -238,6 +251,8 @@ class EventHandler
 
     /**
      * Format the payload for the given event.
+     *
+     * @param array<string, mixed> $data
      */
     public function formatPayload(string $event, array $data = [], ?string $channel = null, string $prefix = 'pusher:'): string
     {
@@ -253,6 +268,8 @@ class EventHandler
 
     /**
      * Format the internal payload for the given event.
+     *
+     * @param array<string, mixed> $data
      */
     public function formatInternalPayload(string $event, array $data = [], ?string $channel = null): string
     {

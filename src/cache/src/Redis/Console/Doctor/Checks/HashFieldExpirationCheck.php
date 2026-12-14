@@ -9,6 +9,9 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
 
+use function bin2hex;
+use function random_bytes;
+
 /**
  * Checks that hash-field expiration commands are available.
  *

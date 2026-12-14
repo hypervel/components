@@ -10,18 +10,24 @@ use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Fluent;
 
+use function is_array;
+use function is_object;
+use function json_last_error_msg;
+
 class AsFluent implements Castable
 {
     /**
      * Get the caster class to use when casting from / to this cast target.
      *
-     * @return CastsAttributes<Fluent, array|object>
+     * @return CastsAttributes<Fluent<array-key, mixed>, array<array-key, mixed>|object>
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class implements CastsAttributes {
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|Fluent<array-key, mixed>
              */
             public function get(Model $model, string $key, mixed $value, array $attributes): ?Fluent
             {
@@ -37,6 +43,8 @@ class AsFluent implements Castable
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return null|array<string, string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): ?array
             {

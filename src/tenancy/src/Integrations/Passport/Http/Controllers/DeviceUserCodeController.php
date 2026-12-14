@@ -14,6 +14,8 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 
+use function is_string;
+
 class DeviceUserCodeController
 {
     /**

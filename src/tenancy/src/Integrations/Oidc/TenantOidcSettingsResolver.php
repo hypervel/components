@@ -11,6 +11,10 @@ use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_is_list;
+use function is_array;
+use function is_int;
+
 class TenantOidcSettingsResolver extends ConfigOidcSettingsResolver
 {
     /**

@@ -10,6 +10,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Permission\Fixtures\Models\HasPermissionsOnlyUser;
 use Hypervel\Tests\Permission\Fixtures\Models\Team;
 
+use function array_filter;
+use function array_values;
+use function str_contains;
+use function str_starts_with;
+
 class TeamDeletionTest extends TestCase
 {
     /**

@@ -17,6 +17,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use LogicException;
 
+use function range;
+
 class EloquentMassPrunableTest extends DatabaseTestCase
 {
     /**

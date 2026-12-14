@@ -22,6 +22,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function array_keys;
+use function in_array;
+use function str_repeat;
+
 class UserSessionsTest extends TestCase
 {
     use VerifiesDoubles;

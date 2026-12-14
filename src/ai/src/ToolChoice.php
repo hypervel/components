@@ -7,6 +7,9 @@ namespace Hypervel\Ai;
 use Attribute;
 use InvalidArgumentException;
 
+use function in_array;
+use function is_string;
+
 /**
  * Controls whether and which tool a model must call, mapped to each provider's native tool_choice field.
  */

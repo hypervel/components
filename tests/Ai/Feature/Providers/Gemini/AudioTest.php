@@ -13,7 +13,12 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use RuntimeException;
 
+use function array_filter;
+use function array_merge;
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function substr;
+use function unpack;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
@@ -40,7 +45,7 @@ class AudioTest extends TestCase
                 'content' => [array_merge([
                     'type' => 'audio',
                     'data' => base64_encode($pcm),
-                    'mime_type' => 'audio/pcm',
+                    'mime_type' => 'audio/l16',
                 ], $extra)],
             ]],
             'usage' => $usage ?: null,
@@ -108,6 +113,20 @@ class AudioTest extends TestCase
         $this->assertSame('WAVE', substr($response->content(), 8, 4));
         $this->assertSame('gemini', $response->meta->provider);
         $this->assertSame('gemini-3.1-flash-tts-preview', $response->meta->model);
+    }
+
+    public function testAudioResponseThatIsAlreadyWavIsReturnedUnchanged(): void
+    {
+        $wav = 'RIFF' . "\x00\x00\x00\x00" . 'WAVEdata';
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => $this->fakeGeminiAudioResponse($wav, extra: ['mime_type' => 'audio/wav']),
+        ]);
+
+        $response = Audio::of('Hello world')->generate(provider: 'gemini', model: 'gemini-3.8-flash-lite-tts');
+
+        $this->assertSame('audio/wav', $response->mimeType());
+        $this->assertSame($wav, $response->content());
     }
 
     public function testAudioResponseHonorsTheSampleRateAndChannelsGeminiReports(): void

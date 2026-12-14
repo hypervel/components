@@ -8,6 +8,8 @@ use Hypervel\Mcp\Transport\HeaderValue;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function chr;
+
 class HeaderValueTest extends TestCase
 {
     public function testLeavesAHeaderSafeValueUntouched(): void

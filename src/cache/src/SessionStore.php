@@ -9,6 +9,9 @@ use Hypervel\Contracts\Session\Session;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
 
+use function array_key_exists;
+use function is_null;
+
 class SessionStore implements Store
 {
     use InteractsWithTime;

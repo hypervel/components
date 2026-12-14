@@ -15,6 +15,12 @@ use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function str_contains;
+
 class OidcConfigurationTest extends OidcTestCase
 {
     /**

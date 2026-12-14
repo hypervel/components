@@ -6,9 +6,9 @@ namespace Hypervel\Foundation\Providers;
 
 use Carbon\FactoryImmutable;
 use Hypervel\Concurrency\Console\InvokeSerializedClosureCommand;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container as BaseContainer;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -55,6 +55,10 @@ use Hypervel\Foundation\Console\LangPublishCommand;
 use Hypervel\Foundation\Console\ListenerMakeCommand;
 use Hypervel\Foundation\Console\MailMakeCommand;
 use Hypervel\Foundation\Console\ModelMakeCommand;
+use Hypervel\Foundation\Console\ModuleListCommand;
+use Hypervel\Foundation\Console\ModuleMakeCommand;
+use Hypervel\Foundation\Console\ModuleRemoveCommand;
+use Hypervel\Foundation\Console\ModuleSyncCommand;
 use Hypervel\Foundation\Console\NotificationMakeCommand;
 use Hypervel\Foundation\Console\ObserverMakeCommand;
 use Hypervel\Foundation\Console\OptimizeClearCommand;
@@ -106,6 +110,14 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Symfony\Component\VarDumper\Caster\StubCaster;
 use Symfony\Component\VarDumper\Cloner\AbstractCloner;
+
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
+use function date_default_timezone_set;
+use function in_array;
+use function mb_internal_encoding;
+use function parse_url;
 
 class FoundationServiceProvider extends ServiceProvider
 {
@@ -204,6 +216,10 @@ class FoundationServiceProvider extends ServiceProvider
             ListenerMakeCommand::class,
             MailMakeCommand::class,
             ModelMakeCommand::class,
+            ModuleListCommand::class,
+            ModuleMakeCommand::class,
+            ModuleRemoveCommand::class,
+            ModuleSyncCommand::class,
             NotificationMakeCommand::class,
             ObserverMakeCommand::class,
             OptimizeCommand::class,

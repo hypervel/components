@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Support;
 
+use function is_bool;
+
 final readonly class InstrumentationOptions
 {
     /**

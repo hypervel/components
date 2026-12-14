@@ -7,6 +7,10 @@ namespace Hypervel\Routing;
 use Hypervel\Contracts\Routing\ResponseFactory;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_merge;
+use function in_array;
+
 class ViewController extends Controller
 {
     /**
@@ -38,6 +42,8 @@ class ViewController extends Controller
 
     /**
      * Execute an action on the controller.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function callAction(string $method, array $parameters): Response
     {

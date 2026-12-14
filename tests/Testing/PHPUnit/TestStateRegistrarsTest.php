@@ -15,6 +15,10 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function is_string;
+use function json_encode;
+use function realpath;
+
 class TestStateRegistrarsTest extends TestCase
 {
     private Filesystem $filesystem;

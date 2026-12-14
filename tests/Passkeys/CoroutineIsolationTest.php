@@ -13,6 +13,8 @@ use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
 use function Hypervel\Coroutine\parallel;
+use function random_bytes;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

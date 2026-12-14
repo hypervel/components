@@ -21,6 +21,13 @@ use Sentry\Tracing\SpanStatus;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_merge;
+use function array_pop;
+use function end;
+use function method_exists;
+use function microtime;
+use function spl_object_id;
+
 class EventHandler
 {
     use ResolvesEventOrigin;

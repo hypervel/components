@@ -17,6 +17,8 @@ use Hypervel\Mcp\Server\Ui\Permissions;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function hash;
+
 class AppResourceTest extends TestCase
 {
     public function testDefaultsToMcpAppMimeType(): void

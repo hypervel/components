@@ -6,6 +6,8 @@ namespace Hypervel\Testbench\Exceptions;
 
 use RuntimeException;
 
+use function sprintf;
+
 /**
  * @internal
  */

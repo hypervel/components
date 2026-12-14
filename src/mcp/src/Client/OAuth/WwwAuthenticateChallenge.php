@@ -7,6 +7,9 @@ namespace Hypervel\Mcp\Client\OAuth;
 use Hypervel\Support\Arr;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
+use function preg_match_all;
+use function strtolower;
+
 class WwwAuthenticateChallenge
 {
     /**

@@ -19,6 +19,16 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Throwable;
 
+use function call_user_func;
+use function count;
+use function explode;
+use function floor;
+use function getmypid;
+use function max;
+use function memory_get_usage;
+use function posix_getppid;
+use function sleep;
+
 class Supervisor implements Pausable, Restartable, Terminable
 {
     use ListensForSignals;
@@ -74,6 +84,8 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Create the supervisor's process pools.
+     *
+     * @return Collection<int, ProcessPool>
      */
     public function createProcessPools(): Collection
     {
@@ -84,6 +96,8 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Create a process pool for each queue.
+     *
+     * @return Collection<int, ProcessPool>
      */
     protected function createProcessPoolPerQueue(): Collection
     {
@@ -94,6 +108,8 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Create a single process pool.
+     *
+     * @return Collection<int, ProcessPool>
      */
     protected function createSingleProcessPool(): Collection
     {
@@ -128,15 +144,21 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Balance the process pool at the given scales.
+     *
+     * @param array<array-key, int> $balance
      */
     public function balance(array $balance): void
     {
         foreach ($balance as $queue => $scale) {
+            $queue = (string) $queue;
+
             $this->processPools->first(function ($pool) use ($queue) {
                 return $pool->queue() === $queue;
             }, new class {
                 /**
                  * Ignore calls when no process pool matches the queue.
+                 *
+                 * @param array<array-key, mixed> $arguments
                  */
                 public function __call(string $method, array $arguments): void
                 {
@@ -353,6 +375,8 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Get all of the current processes as a collection.
+     *
+     * @return Collection<int, WorkerProcess>
      */
     public function processes(): Collection
     {
@@ -361,6 +385,8 @@ class Supervisor implements Pausable, Restartable, Terminable
 
     /**
      * Get the processes that are still terminating.
+     *
+     * @return Collection<int, array{process: WorkerProcess, terminatedAt: CarbonImmutable}>
      */
     public function terminatingProcesses(): Collection
     {

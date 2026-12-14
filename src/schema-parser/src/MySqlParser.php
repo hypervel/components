@@ -11,6 +11,17 @@ use Hypervel\SchemaParser\Parsing\TableDefinition;
 use Hypervel\SchemaParser\Parsing\TokenStream;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function array_any;
+use function array_find;
+use function array_find_key;
+use function array_splice;
+use function explode;
+use function in_array;
+use function mb_convert_case;
+use function preg_match;
+use function strtolower;
+use function strtoupper;
+
 /**
  * @extends Parser<MySqlLexer>
  */

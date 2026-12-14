@@ -12,6 +12,7 @@ use Hypervel\Translation\Translator;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\wait;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

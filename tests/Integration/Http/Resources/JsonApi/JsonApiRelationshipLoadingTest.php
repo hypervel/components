@@ -16,6 +16,10 @@ use Hypervel\Tests\Integration\Http\Resources\JsonApi\Fixtures\User;
 use Hypervel\Tests\Integration\Http\Resources\JsonApi\Fixtures\UserResource;
 use Override;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+
 class JsonApiRelationshipLoadingTest extends TestCase
 {
     public function testNestedLoaderRetainsParentWhenResourceNeedsConstructorArguments(): void

@@ -10,6 +10,8 @@ use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Support\Wrapping\WrapExecutionType;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+
 class TransformationContextTest extends TestCase
 {
     /**

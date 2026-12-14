@@ -18,6 +18,15 @@ use Sentry\State\Scope;
 use Throwable;
 use TypeError;
 
+use function array_filter;
+use function array_reduce;
+use function array_values;
+use function is_array;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+
 class SentryHandler extends AbstractProcessingHandler
 {
     /**
@@ -154,7 +163,7 @@ class SentryHandler extends AbstractProcessingHandler
 
                 if ($record->extra !== []) {
                     foreach ($record->extra as $key => $extra) {
-                        $scope->setExtra($key, $extra);
+                        $scope->setExtra((string) $key, $extra);
                     }
                 }
 
@@ -266,7 +275,7 @@ class SentryHandler extends AbstractProcessingHandler
     {
         if (! empty($context['extra']) && is_array($context['extra'])) {
             foreach ($context['extra'] as $key => $value) {
-                $scope->setExtra($key, $value);
+                $scope->setExtra((string) $key, $value);
             }
 
             unset($context['extra']);
@@ -279,7 +288,7 @@ class SentryHandler extends AbstractProcessingHandler
                     continue;
                 }
 
-                $scope->setTag($tag, (string) $value);
+                $scope->setTag((string) $tag, (string) $value);
             }
 
             unset($context['tags']);

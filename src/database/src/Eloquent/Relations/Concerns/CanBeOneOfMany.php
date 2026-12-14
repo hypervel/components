@@ -12,6 +12,17 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_key_last;
+use function array_merge;
+use function debug_backtrace;
+use function explode;
+use function in_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+use function strtolower;
+
 trait CanBeOneOfMany
 {
     /**
@@ -44,7 +55,9 @@ trait CanBeOneOfMany
     abstract public function addOneOfManySubQueryConstraints(Builder $query, ?string $column = null, ?string $aggregate = null): void;
 
     /**
-     * Get the columns the determine the relationship groups.
+     * Get the columns that determine the relationship groups.
+     *
+     * @return array<int, string>|string
      */
     abstract public function getOneOfManySubQuerySelectColumns(): array|string;
 
@@ -70,13 +83,15 @@ trait CanBeOneOfMany
 
         $keyName = $this->query->getModel()->getKeyName();
 
-        $columns = is_string($columns = $column) ? [
-            $column => $aggregate,
-            $keyName => $aggregate,
-        ] : $column;
+        $function = is_string($aggregate) ? $aggregate : 'MAX';
+
+        $columns = is_string($column) ? [
+            $column => $function,
+            $keyName => $function,
+        ] : ($column ?? []);
 
         if (! array_key_exists($keyName, $columns)) {
-            $columns[$keyName] = 'MAX';
+            $columns[$keyName] = $columns === [] ? $function : 'MAX';
         }
 
         if ($aggregate instanceof Closure) {
@@ -138,6 +153,7 @@ trait CanBeOneOfMany
     /**
      * Indicate that the relation is the latest single result of a larger one-to-many relationship.
      *
+     * @param null|array<int, string>|string $column
      * @return $this
      */
     public function latestOfMany(string|array|null $column = 'id', ?string $relation = null): static
@@ -150,6 +166,7 @@ trait CanBeOneOfMany
     /**
      * Indicate that the relation is the oldest single result of a larger one-to-many relationship.
      *
+     * @param null|array<int, string>|string $column
      * @return $this
      */
     public function oldestOfMany(string|array|null $column = 'id', ?string $relation = null): static
@@ -176,6 +193,7 @@ trait CanBeOneOfMany
     /**
      * Get a new query for the related model, grouping the query by the given column, often the foreign key of the relationship.
      *
+     * @param array<int, string>|string $groupBy
      * @param null|array<string> $columns
      * @return Builder<*>
      */
@@ -260,8 +278,6 @@ trait CanBeOneOfMany
 
     /**
      * Get the one of many inner join subselect builder instance.
-     *
-     * @return Builder<*>|null
      */
     public function getOneOfManySubQuery(): ?Builder
     {

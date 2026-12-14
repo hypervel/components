@@ -9,6 +9,9 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Queue\Attributes\UniqueFor;
 
+use function method_exists;
+use function property_exists;
+
 class UniqueBroadcastEvent extends BroadcastEvent implements ShouldBeUnique
 {
     /**

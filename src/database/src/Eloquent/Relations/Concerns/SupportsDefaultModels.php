@@ -7,12 +7,18 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 use Closure;
 use Hypervel\Database\Eloquent\Model;
 
+use function call_user_func;
+use function is_array;
+use function is_callable;
+
 trait SupportsDefaultModels
 {
     /**
      * Indicates if a default model instance should be used.
      *
      * Alternatively, may be a Closure or array.
+     *
+     * @var array<string, mixed>|bool|Closure
      */
     protected Closure|array|bool $withDefault = false;
 
@@ -24,6 +30,7 @@ trait SupportsDefaultModels
     /**
      * Return a new model instance in case the relationship does not exist.
      *
+     * @param array<string, mixed>|bool|Closure $callback
      * @return $this
      */
     public function withDefault(Closure|array|bool $callback = true): static

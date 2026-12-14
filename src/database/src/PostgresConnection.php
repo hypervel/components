@@ -16,6 +16,16 @@ use Override;
 use PDO;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function bin2hex;
+use function explode;
+use function is_bool;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function version_compare;
+
 class PostgresConnection extends PdoConnection
 {
     /**
@@ -54,31 +64,17 @@ class PostgresConnection extends PdoConnection
 
     /**
      * Prepare the query bindings for execution.
-     *
-     * The base connection converts booleans to integers (1/0). With native
-     * prepares that's fine — the driver handles type coercion. But with
-     * emulated prepares (PDO::ATTR_EMULATE_PREPARES), PDO inlines the
-     * integer literal into the SQL string, and PostgreSQL rejects integers
-     * for boolean columns. This override converts booleans to 'true'/'false'
-     * string literals instead, which PostgreSQL accepts.
-     *
-     * @param array<mixed> $bindings
-     * @return array<mixed>
      */
     public function prepareBindings(array $bindings): array
     {
-        if (! $this->isUsingEmulatedPrepares()) {
-            return parent::prepareBindings($bindings);
-        }
-
-        $grammar = $this->getQueryGrammar();
-
+        // Unlike Laravel, the grammar and the prepare mode are read once each, and only when a binding needs them.
         foreach ($bindings as $key => $value) {
             if ($value instanceof DateTimeInterface) {
-                $bindings[$key] = $value->format($grammar->getDateFormat());
+                $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());
             } elseif (is_bool($value)) {
-                // Use PostgreSQL boolean literals instead of integers.
-                $bindings[$key] = $value ? 'true' : 'false';
+                $bindings[$key] = ($emulated ??= $this->usesEmulatedPrepares())
+                    ? ($value ? 'true' : 'false')
+                    : (int) $value;
             }
         }
 
@@ -86,9 +82,9 @@ class PostgresConnection extends PdoConnection
     }
 
     /**
-     * Determine if emulated prepares are enabled for the connection.
+     * Determine if the active PDO configuration uses emulated prepares.
      */
-    protected function isUsingEmulatedPrepares(): bool
+    protected function usesEmulatedPrepares(): bool
     {
         $config = $this->latestReadWriteTypeUsed() === 'read'
             && $this->readConnectionConfig !== []
@@ -97,7 +93,7 @@ class PostgresConnection extends PdoConnection
 
         // The PDO option, then the named setting, then the framework's default. A connector that changes
         // the mode only through its own default options cannot be seen from here.
-        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? $config['emulate_prepares'] ?? true);
+        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? $config['emulate_prepares'] ?? false);
     }
 
     /**
@@ -239,6 +235,9 @@ class PostgresConnection extends PdoConnection
      */
     protected function getDefaultPostProcessor(): PostgresProcessor
     {
-        return new PostgresProcessor;
+        // Shared by every connection, as in Connection::getDefaultPostProcessor().
+        static $processor = new PostgresProcessor;
+
+        return $processor;
     }
 }

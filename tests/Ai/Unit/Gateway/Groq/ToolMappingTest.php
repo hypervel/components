@@ -10,6 +10,8 @@ use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_map;
+
 class ToolMappingTest extends TestCase
 {
     public function testToolParametersAreNotWrappedInSchemaDefinition(): void

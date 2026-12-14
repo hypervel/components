@@ -12,6 +12,8 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 
+use function preg_quote;
+
 class TrustHostsTest extends TestCase
 {
     protected function setUp(): void

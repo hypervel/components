@@ -10,6 +10,12 @@ use Hypervel\Translation\PotentiallyTranslatedString;
 use stdClass;
 
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_float;
+use function is_nan;
+use function is_scalar;
+use function pack;
+use function serialize;
 
 class MatchesEnum implements ValidationRule
 {

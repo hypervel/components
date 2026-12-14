@@ -8,6 +8,8 @@ use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Route;
 use RuntimeException;
 
+use function method_exists;
+
 class PrecognitionControllerDispatcher extends ControllerDispatcher
 {
     /**

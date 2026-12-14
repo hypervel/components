@@ -18,6 +18,8 @@ use Hypervel\Inertia\InertiaServiceProvider;
 use Hypervel\Inertia\Ssr\Gateway;
 use Hypervel\Tests\Head\TestCase;
 
+use function class_exists;
+
 class HeadServiceProviderTest extends TestCase
 {
     /**

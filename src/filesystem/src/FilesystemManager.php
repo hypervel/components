@@ -17,6 +17,7 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
 use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\Support\Arr;
@@ -46,7 +47,29 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_column;
+use function array_diff;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_replace;
+use function array_reverse;
+use function array_search;
+use function array_slice;
+use function count;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function rtrim;
+use function spl_object_id;
+use function str_contains;
+use function str_replace;
+use function trim;
 
 /**
  * @method Filesystem|mixed when(null|Closure|mixed $value = null, null|callable $callback = null, null|callable $default = null)
@@ -54,7 +77,6 @@ use function Hypervel\Support\enum_value;
  *
  * @mixin Filesystem
  * @mixin FilesystemAdapter
- * @mixin ClientPooledFilesystem
  */
 class FilesystemManager implements FactoryContract
 {
@@ -100,16 +122,22 @@ class FilesystemManager implements FactoryContract
 
     /**
      * The array of resolved filesystem drivers.
+     *
+     * @var array<array-key, Filesystem>
      */
     protected array $disks = [];
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
     /**
      * The array of drivers which will be wrapped as pool proxies.
+     *
+     * @var list<string>
      */
     protected array $poolableDrivers = ['s3', 'gcs', 'ftp', 'sftp'];
 
@@ -177,6 +205,8 @@ class FilesystemManager implements FactoryContract
     /**
      * Resolve the given disk.
      *
+     * @param null|array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     protected function resolve(string $name, ?array $config = null): Filesystem
@@ -189,6 +219,8 @@ class FilesystemManager implements FactoryContract
      *
      * Anonymous builds carry a null logical name through custom creators
      * and pool identity, independently of their internal construction name.
+     *
+     * @param null|array<string, mixed> $config
      */
     private function resolveWithLogicalName(string $name, ?array $config, ?string $logicalName): Filesystem
     {
@@ -213,7 +245,7 @@ class FilesystemManager implements FactoryContract
      * Resolve a prepared disk construction descriptor.
      *
      * @param array{
-     *     config: array,
+     *     config: array<string, mixed>,
      *     shouldServeSignedUrls: bool,
      *     servingRouteDisk: ?string,
      *     servingRoutePrefix: string
@@ -280,6 +312,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(array $config, ?string $name = null): Filesystem
     {
@@ -296,6 +330,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Create a whole-driver pooled disk for a resource the framework cannot split.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDriverPooledDisk(
         string $driver,
@@ -316,6 +352,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Create a client-pooled disk for a built-in cloud driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createClientPooledDisk(string $driver, array $config): ClientPooledFilesystem
     {
@@ -352,6 +390,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Derive the immutable pool definition for a disk configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function diskPoolDefinition(
         string $driver,
@@ -375,6 +415,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the local driver.
      *
+     * @param array<string, mixed> $config
      * @return LocalFilesystemAdapter
      */
     public function createLocalDriver(array $config, string $name = 'local'): Filesystem
@@ -411,13 +452,12 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the ftp driver.
      *
+     * @param array<string, mixed> $config
      * @return FilesystemAdapter
      */
     public function createFtpDriver(array $config): Filesystem
     {
-        if (! isset($config['root'])) {
-            $config['root'] = '';
-        }
+        $config['root'] ??= '';
 
         $adapter = new FtpAdapter(
             FtpConnectionOptions::fromArray($config),
@@ -430,6 +470,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the sftp driver.
      *
+     * @param array<string, mixed> $config
      * @return FilesystemAdapter
      */
     public function createSftpDriver(array $config): Filesystem
@@ -455,6 +496,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the Amazon S3 driver.
      *
+     * @param array<string, mixed> $config
      * @return AwsS3V3Adapter
      */
     public function createS3Driver(array $config): Cloud
@@ -468,6 +510,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the read-through driver.
      *
+     * @param array<string, mixed> $config
      * @return ReadThroughFilesystem
      */
     public function createReadThroughDriver(array $config, string $name = 'read-through'): Filesystem
@@ -515,9 +558,15 @@ class FilesystemManager implements FactoryContract
                 throw new InvalidArgumentException('Read-through disks must implement the cloud filesystem contract.');
             }
 
+            if (! $primary instanceof FlysystemFilesystem || ! $primary->supportsFlysystem()
+                || ! $fallback instanceof FlysystemFilesystem || ! $fallback->supportsFlysystem()
+            ) {
+                throw new InvalidArgumentException('Read-through disks must be Flysystem-backed.');
+            }
+
             $adapter = new ReadThroughFilesystemAdapter(
-                $this->readThroughOperator($primary),
-                $this->readThroughOperator($fallback),
+                $primary->getOperator(),
+                $fallback->getOperator(),
                 $config['throw_on_promotion_failure'] ?? false,
                 $config['copy'] ?? true,
             );
@@ -525,7 +574,7 @@ class FilesystemManager implements FactoryContract
             return new ReadThroughFilesystem(
                 $this->createFlysystem($adapter, $config),
                 $primary instanceof FilesystemAdapter ? $primary->getAdapter() : $adapter,
-                array_replace($primary->getConfig(), $config), // @phpstan-ignore method.notFound (Pooled decorators forward adapter accessors.)
+                array_replace($primary->getConfig(), $config),
                 $primary,
                 $fallback,
                 $config['prefix'] ?? '',
@@ -541,23 +590,10 @@ class FilesystemManager implements FactoryContract
     }
 
     /**
-     * Get a side operator without exposing borrowed clients or losing native cloud reads.
-     */
-    protected function readThroughOperator(Cloud $disk): FilesystemOperator
-    {
-        if ($disk instanceof AwsS3V3Adapter || $disk instanceof GoogleCloudStorageAdapter) {
-            return new FilesystemOperatorAdapter(
-                static fn (Closure $operation): mixed => $operation($disk->getDriver()),
-                $disk->readStreamRangeOrFail(...),
-                $disk->readStreamRangeOrFail(...),
-            );
-        }
-
-        return $disk instanceof FilesystemAdapter ? $disk->getDriver() : $disk->getOperator(); // @phpstan-ignore method.notFound (Pooled decorators forward the borrow-safe accessor.)
-    }
-
-    /**
      * Derive the S3 client construction config from a disk config.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function s3ClientConfig(array $config): array
     {
@@ -584,6 +620,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Create an S3 client from normalized client config.
+     *
+     * @param array<string, mixed> $clientConfig
      *
      * @throws InvalidArgumentException
      */
@@ -621,6 +659,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Build an S3 disk adapter stack around a client.
+     *
+     * @param array<string, mixed> $config
      */
     protected function buildS3Disk(S3Client $client, array $config): AwsS3V3Adapter
     {
@@ -646,6 +686,9 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Format the given S3 configuration with the default options.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function formatS3Config(array $config): array
     {
@@ -683,6 +726,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Create an instance of the Google Cloud Storage driver.
      *
+     * @param array<string, mixed> $config
      * @return GoogleCloudStorageAdapter
      */
     public function createGcsDriver(array $config): Cloud
@@ -695,6 +739,9 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Derive the Google Cloud Storage client construction config from a disk config.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function gcsClientConfig(array $config): array
     {
@@ -708,6 +755,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Create a Google Cloud Storage client from normalized client config.
+     *
+     * @param array<string, mixed> $clientConfig
      */
     protected function createGcsClient(array $clientConfig): GcsClient
     {
@@ -716,6 +765,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Build a Google Cloud Storage disk adapter stack around a client.
+     *
+     * @param array<string, mixed> $config
      */
     protected function buildGcsDisk(GcsClient $client, array $config): GoogleCloudStorageAdapter
     {
@@ -750,6 +801,9 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Format the given GCS configuration with the default options.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function formatGcsConfig(array $config): array
     {
@@ -769,6 +823,10 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Validate and return an explicit SDK client-option block.
+     *
+     * @param array<string, mixed> $config
+     * @param array<int, string> $supportedKeys
+     * @return array<string, mixed>
      */
     protected function clientConfigBlock(array $config, array $supportedKeys): array
     {
@@ -793,6 +851,8 @@ class FilesystemManager implements FactoryContract
     /**
      * Create a scoped driver.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     public function createScopedDriver(array $config, ?string $name = null): Filesystem
@@ -810,8 +870,9 @@ class FilesystemManager implements FactoryContract
     /**
      * Prepare effective construction and serving-route configuration.
      *
+     * @param array<string, mixed> $config
      * @return array{
-     *     config: array,
+     *     config: array<string, mixed>,
      *     shouldServeSignedUrls: bool,
      *     servingRouteDisk: ?string,
      *     servingRoutePrefix: string
@@ -961,6 +1022,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Create a Flysystem instance with the given adapter.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createFlysystem(FlysystemAdapter $adapter, array $config): FilesystemOperator
     {
@@ -989,7 +1052,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Get the disks that have already been resolved.
      *
-     * @return array<string, Filesystem>
+     * @return array<array-key, Filesystem>
      */
     public function getDisks(): array
     {
@@ -1016,6 +1079,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Get the filesystem connection configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function getConfig(string $name): array
     {
@@ -1149,6 +1214,8 @@ class FilesystemManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

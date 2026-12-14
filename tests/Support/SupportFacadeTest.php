@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class SupportFacadeTest extends TestCase
 {

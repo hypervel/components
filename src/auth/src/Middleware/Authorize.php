@@ -13,7 +13,12 @@ use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use UnitEnum;
 
+use function array_map;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function preg_match;
+use function str_contains;
+use function trim;
 
 class Authorize
 {
@@ -48,6 +53,9 @@ class Authorize
 
     /**
      * Get the arguments parameter for the gate.
+     *
+     * @param array<int, Model|string> $models
+     * @return array<int, mixed>
      */
     protected function getGateArguments(Request $request, array $models): array
     {

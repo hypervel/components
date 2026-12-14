@@ -11,6 +11,17 @@ use Swoole\Coroutine;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
 
+use function gc_collect_cycles;
+use function gc_status;
+use function getmypid;
+use function interface_exists;
+use function json_encode;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
+use function opcache_get_status;
+use function preg_match;
+
 /**
  * Report worker state on a separate port without entering the HTTP kernel, so Sentry never sees it.
  */

@@ -8,6 +8,8 @@ use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
 
+use function serialize;
+
 /**
  * Tests for the PutMany operation.
  */

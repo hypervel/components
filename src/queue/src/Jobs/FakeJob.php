@@ -9,6 +9,8 @@ use DateTimeInterface;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function json_encode;
+
 class FakeJob extends Job
 {
     /**
@@ -26,6 +28,11 @@ class FakeJob extends Job
      */
     public ?Throwable $failedWith = null;
 
+    /**
+     * Create a new fake job instance.
+     *
+     * @param array<string, mixed> $payload
+     */
     public function __construct(
         public array $payload = [],
         protected string $connectionName = 'sync',

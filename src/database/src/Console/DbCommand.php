@@ -14,6 +14,14 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function array_values;
+use function is_array;
+use function method_exists;
+use function ucfirst;
+
 #[AsCommand(name: 'db')]
 class DbCommand extends Command
 {
@@ -90,6 +98,8 @@ class DbCommand extends Command
     /**
      * Get the database connection configuration.
      *
+     * @return array<string, mixed>
+     *
      * @throws UnexpectedValueException
      */
     public function getConnection(): array
@@ -121,6 +131,9 @@ class DbCommand extends Command
 
     /**
      * Merge a read / write connection configuration for the CLI client.
+     *
+     * @param array<string, mixed> $connection
+     * @return array<string, mixed>
      */
     protected function mergeConnectionConfiguration(array $connection, string $type): array
     {
@@ -153,6 +166,9 @@ class DbCommand extends Command
 
     /**
      * Get the arguments for the database client command.
+     *
+     * @param array<string, mixed> $connection
+     * @return list<string>
      */
     public function commandArguments(array $connection): array
     {
@@ -163,6 +179,9 @@ class DbCommand extends Command
 
     /**
      * Get the environment variables for the database client command.
+     *
+     * @param array<string, mixed> $connection
+     * @return null|array<string, scalar>
      */
     public function commandEnvironment(array $connection): ?array
     {
@@ -177,6 +196,8 @@ class DbCommand extends Command
 
     /**
      * Get the database client command to run.
+     *
+     * @param array<string, mixed> $connection
      */
     public function getCommand(array $connection): string
     {
@@ -193,6 +214,9 @@ class DbCommand extends Command
 
     /**
      * Get the arguments for the MySQL CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return list<string>
      */
     protected function getMysqlArguments(array $connection): array
     {
@@ -213,6 +237,9 @@ class DbCommand extends Command
 
     /**
      * Get the arguments for the MariaDB CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return list<string>
      */
     protected function getMariaDbArguments(array $connection): array
     {
@@ -221,6 +248,9 @@ class DbCommand extends Command
 
     /**
      * Get the arguments for the Postgres CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return list<string>
      */
     protected function getPgsqlArguments(array $connection): array
     {
@@ -229,6 +259,9 @@ class DbCommand extends Command
 
     /**
      * Get the arguments for the SQLite CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return list<string>
      */
     protected function getSqliteArguments(array $connection): array
     {
@@ -237,6 +270,9 @@ class DbCommand extends Command
 
     /**
      * Get the environment variables for the MySQL CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return null|array<string, scalar>
      */
     protected function getMysqlEnvironment(array $connection): ?array
     {
@@ -247,6 +283,9 @@ class DbCommand extends Command
 
     /**
      * Get the environment variables for the MariaDB CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return null|array<string, scalar>
      */
     protected function getMariaDbEnvironment(array $connection): ?array
     {
@@ -255,6 +294,9 @@ class DbCommand extends Command
 
     /**
      * Get the environment variables for the Postgres CLI.
+     *
+     * @param array<string, mixed> $connection
+     * @return null|array<string, scalar>
      */
     protected function getPgsqlEnvironment(array $connection): ?array
     {
@@ -268,6 +310,12 @@ class DbCommand extends Command
 
     /**
      * Get the optional arguments based on the connection configuration.
+     *
+     * @template TValue
+     *
+     * @param array<string, TValue> $args
+     * @param array<string, mixed> $connection
+     * @return list<TValue>
      */
     protected function getOptionalArguments(array $args, array $connection): array
     {

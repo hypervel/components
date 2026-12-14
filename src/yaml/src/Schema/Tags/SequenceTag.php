@@ -7,6 +7,9 @@ namespace Hypervel\Yaml\Schema\Tags;
 use Hypervel\Yaml\Nodes\Sequence;
 use Traversable;
 
+use function array_is_list;
+use function is_array;
+
 class SequenceTag extends CollectionTag
 {
     /**

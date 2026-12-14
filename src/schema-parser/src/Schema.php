@@ -6,6 +6,12 @@ namespace Hypervel\SchemaParser;
 
 use InvalidArgumentException;
 
+use function array_all;
+use function array_key_first;
+use function array_map;
+use function count;
+use function implode;
+
 readonly class Schema
 {
     /** @var array<array-key, array<string, Table>> */

@@ -10,6 +10,11 @@ use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function array_merge;
+use function base64_encode;
+use function microtime;
+use function random_bytes;
+
 class HttpEndpointsTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

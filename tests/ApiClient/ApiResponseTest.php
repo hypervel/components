@@ -17,6 +17,9 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function json_decode;
+use function strtoupper;
+
 class ApiResponseTest extends TestCase
 {
     public function testCreateFromPreservesHttpResponseState(): void

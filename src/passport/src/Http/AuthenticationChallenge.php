@@ -17,6 +17,9 @@ use Hypervel\Passport\ServerFactory;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function addcslashes;
+use function implode;
+
 class AuthenticationChallenge
 {
     /**

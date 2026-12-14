@@ -9,6 +9,15 @@ use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function abs;
+use function is_string;
+use function preg_last_error_msg;
+use function preg_match;
+use function rtrim;
+use function sprintf;
+use function str_pad;
+use function strlen;
+
 /**
  * Preserve exact timestamp fractions while using native calendar and zone conversion.
  *

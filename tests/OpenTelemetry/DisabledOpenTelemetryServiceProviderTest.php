@@ -20,6 +20,10 @@ use OpenTelemetry\SDK\Logs\NoopLoggerProvider;
 use OpenTelemetry\SDK\Metrics\NoopMeterProvider;
 use OpenTelemetry\SDK\Trace\NoopTracerProvider;
 
+use function array_key_exists;
+use function getenv;
+use function putenv;
+
 class DisabledOpenTelemetryServiceProviderTest extends TestCase
 {
     protected string|false $originalDisabled;

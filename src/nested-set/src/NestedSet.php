@@ -8,6 +8,11 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 
+use function in_array;
+use function is_object;
+use function sprintf;
+use function strlen;
+
 class NestedSet
 {
     /**
@@ -39,6 +44,8 @@ class NestedSet
 
     /**
      * Add bigint nested set columns and indexes to the table.
+     *
+     * @param array<int, string> $scopes
      */
     public static function columns(Blueprint $table, array $scopes = []): void
     {
@@ -49,6 +56,8 @@ class NestedSet
 
     /**
      * Add integer nested set columns and indexes to the table.
+     *
+     * @param array<int, string> $scopes
      */
     public static function integerColumns(Blueprint $table, array $scopes = []): void
     {
@@ -59,6 +68,8 @@ class NestedSet
 
     /**
      * Add UUID nested set columns and indexes to the table.
+     *
+     * @param array<int, string> $scopes
      */
     public static function uuidColumns(Blueprint $table, array $scopes = []): void
     {
@@ -69,6 +80,8 @@ class NestedSet
 
     /**
      * Add ULID nested set columns and indexes to the table.
+     *
+     * @param array<int, string> $scopes
      */
     public static function ulidColumns(Blueprint $table, array $scopes = []): void
     {
@@ -79,6 +92,8 @@ class NestedSet
 
     /**
      * Drop nested set columns and indexes.
+     *
+     * @param array<int, string> $scopes
      */
     public static function dropColumns(Blueprint $table, array $scopes = []): void
     {
@@ -159,6 +174,8 @@ class NestedSet
 
     /**
      * Add nested set indexes to the table.
+     *
+     * @param array<int, string> $scopes
      */
     protected static function addIndexes(Blueprint $table, array $scopes): void
     {

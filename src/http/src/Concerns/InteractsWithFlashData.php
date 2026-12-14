@@ -6,6 +6,9 @@ namespace Hypervel\Http\Concerns;
 
 use Hypervel\Database\Eloquent\Model;
 
+use function func_get_args;
+use function is_array;
+
 trait InteractsWithFlashData
 {
     /**

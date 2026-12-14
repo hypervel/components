@@ -37,6 +37,8 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\Context\Propagation\ResponsePropagatorInterface;
 use OpenTelemetry\Context\Propagation\TextMapPropagatorInterface;
 
+use function dirname;
+
 class OpenTelemetryServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

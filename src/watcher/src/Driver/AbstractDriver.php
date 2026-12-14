@@ -10,8 +10,15 @@ use Hypervel\Watcher\WatchPath;
 use RuntimeException;
 use Swoole\Coroutine\System;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function implode;
+use function rtrim;
+
 abstract class AbstractDriver implements DriverInterface
 {
+    /** @var null|Channel<never> */
     protected ?Channel $stopSignal = null;
 
     protected bool $stopping = false;

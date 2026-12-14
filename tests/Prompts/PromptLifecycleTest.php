@@ -19,6 +19,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Prompts\text;
+use function strtoupper;
+use function substr_count;
 
 class PromptLifecycleTest extends TestCase
 {
@@ -67,7 +69,7 @@ class PromptLifecycleTest extends TestCase
             transform: function (string $value) use (&$transformCalls): string {
                 ++$transformCalls;
 
-                return trim($value);
+                return \trim($value);
             },
         ))->prompt();
 

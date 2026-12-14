@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Integration\Horizon\Feature\Fixtures;
 
 use Hypervel\Horizon\ProcessPool;
 
+use function max;
+
 class FakePool extends ProcessPool
 {
     public string $queue;

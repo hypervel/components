@@ -11,6 +11,8 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Prompts\password;
+use function md5;
+use function strlen;
 
 class PasswordPromptTest extends TestCase
 {
@@ -45,6 +47,16 @@ class PasswordPromptTest extends TestCase
 
         $this->assertSame('pass', $result);
         Prompt::assertOutputContains('Password must be at least 4 characters.');
+    }
+
+    public function testTruncatesLongLabelsAfterSubmitting(): void
+    {
+        Prompt::fake(['p', 'a', 's', 's', Key::ENTER]);
+
+        password(label: 'What is the password for the production database server that you want to connect to?');
+
+        Prompt::assertStrippedOutputContains('┌ What is the password for the production database server that you want to … ┐');
+        Prompt::assertStrippedOutputDoesntContain('want to connect to?');
     }
 
     public function testCancels(): void

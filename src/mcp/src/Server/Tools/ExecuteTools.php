@@ -11,6 +11,9 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Hypervel\Validation\ValidationException;
 
+use function array_is_list;
+use function is_array;
+
 #[IsOpenWorld]
 class ExecuteTools extends Tool
 {

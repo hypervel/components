@@ -8,6 +8,8 @@ use Hypervel\Engine\Barrier;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Tests\TestCase;
 
+use function usleep;
+
 class BarrierTest extends TestCase
 {
     public function testBarrier(): void

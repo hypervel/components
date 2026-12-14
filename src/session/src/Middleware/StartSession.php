@@ -8,8 +8,6 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Database\ConnectionResolver;
@@ -23,12 +21,18 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function is_null;
+use function random_int;
+
+/**
+ * @phpstan-type SessionCookieConfig array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+ */
 class StartSession
 {
     /**
      * The callbacks used to configure the session cookie attributes.
      *
-     * @var array<int, Closure>
+     * @var array<int, Closure(Request, SessionCookieConfig): SessionCookieConfig>
      */
     protected static array $sessionCookieCallbacks = [];
 
@@ -73,7 +77,6 @@ class StartSession
         $lockFor = $request->route()->locksFor()
             ?: $this->manager->defaultRouteBlockLockSeconds();
 
-        /** @var LockProvider&Repository $store */
         $store = $this->cache->store($this->manager->blockDriver());
         $lock = $store
             ->lock('session:' . $session->getId(), (int) $lockFor)
@@ -189,6 +192,8 @@ class StartSession
 
     /**
      * Determine if the configuration odds hit the lottery.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configHitsLottery(array $config): bool
     {
@@ -207,10 +212,7 @@ class StartSession
             && ! $request->isPrecognitive()
             && ! $session->isReadOnly()) {
             $session->setPreviousUrl($request->fullUrl());
-
-            if (method_exists($session, 'setPreviousRoute')) {
-                $session->setPreviousRoute($request->route()->getName());
-            }
+            $session->setPreviousRoute($request->route()->getName());
         }
     }
 
@@ -241,7 +243,8 @@ class StartSession
     /**
      * Get the session cookie configuration.
      *
-     * @return array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+     * @param array<string, mixed> $config
+     * @return SessionCookieConfig
      */
     public static function resolveCookieConfig(Request $request, array $config): array
     {
@@ -269,7 +272,7 @@ class StartSession
      * in registration order; later callbacks receive the values returned by
      * earlier callbacks and may overwrite them.
      *
-     * @param Closure(Request, array): array $callback
+     * @param Closure(Request, SessionCookieConfig): SessionCookieConfig $callback
      */
     #[BootOnly]
     public static function configureSessionCookieUsing(Closure $callback): void
@@ -283,7 +286,8 @@ class StartSession
     protected function saveSession(Request $request): void
     {
         if (! $request->isPrecognitive()) {
-            $this->manager->driver()->save();
+            // Unlike Laravel, the session the request holds is saved without asking the manager for it again.
+            ($request->hasSession() ? $request->session() : $this->manager->driver())->save();
         }
     }
 
@@ -315,6 +319,8 @@ class StartSession
 
     /**
      * Determine if the configured session driver is persistent.
+     *
+     * @param null|array<string, mixed> $config
      */
     protected function sessionIsPersistent(?array $config = null): bool
     {

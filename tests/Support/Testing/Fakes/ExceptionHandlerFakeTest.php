@@ -242,11 +242,13 @@ class ExceptionHandlerFakeTest extends TestCase
         $exception = new RuntimeException('Test exception');
         $handler = $this->createMock(ExceptionHandler::class);
         $handler->expects($this->once())->method('isReporting')->with($exception)->willReturn(true);
+        $handler->expects($this->once())->method('contextForException')->with($exception)->willReturn(['key' => 'value', 'exception' => $exception]);
         $handler->expects($this->once())->method('buildContextForException')->with($exception)->willReturn(['key' => 'value']);
 
         $fake = Exceptions::fake()->setHandler($handler);
 
         $this->assertTrue($fake->isReporting($exception));
+        $this->assertSame(['key' => 'value', 'exception' => $exception], $fake->contextForException($exception));
         $this->assertSame(['key' => 'value'], $fake->buildContextForException($exception));
     }
 }

@@ -7,6 +7,12 @@ namespace Hypervel\Tenancy\Database\Archive;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\PdoConnection;
 
+use function array_chunk;
+use function array_fill;
+use function array_values;
+use function count;
+use function implode;
+
 class TenantArchiveSQLiteNumbers
 {
     /**

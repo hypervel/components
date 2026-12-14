@@ -14,6 +14,9 @@ use Hypervel\Ai\Responses\Data\ChoiceAnswer;
 use Hypervel\Ai\Responses\Data\ScoreAnswer;
 use Hypervel\Sentry\Features\Ai\AiDataSanitizer;
 
+use function array_map;
+use function is_string;
+
 /**
  * @internal
  */

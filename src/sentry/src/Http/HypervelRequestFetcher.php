@@ -17,6 +17,13 @@ use Sentry\Integration\RequestFetcherInterface;
 use Sentry\SentrySdk;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function explode;
+use function is_array;
+use function is_numeric;
+use function json_decode;
+use function strtolower;
+use function trim;
+
 class HypervelRequestFetcher implements RequestFetcherInterface
 {
     /**

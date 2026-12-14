@@ -29,6 +29,15 @@ use JMac\Testing\Matching\Argument;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_encode;
+use function explode;
+use function implode;
+use function json_decode;
+use function random_bytes;
+use function str_repeat;
+use function time;
+use function urlencode;
+
 class ClientAuthenticatorTest extends TestCase
 {
     use VerifiesDoubles;

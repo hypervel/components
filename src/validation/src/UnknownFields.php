@@ -6,12 +6,22 @@ namespace Hypervel\Validation;
 
 use Hypervel\Contracts\Validation\Validator;
 
+use function array_keys;
+use function array_replace;
+use function count;
+use function in_array;
+use function is_array;
+use function str_replace;
+use function strlen;
+use function substr;
+
 class UnknownFields
 {
     /**
      * Validate that input contains only known fields.
      *
-     * @param null|array<string, array<int, array|object|string>> $unfilteredRules
+     * @param array<array-key, mixed> $input
+     * @param null|array<array-key, array<int, array<array-key, mixed>|object|string>> $unfilteredRules
      * @param list<string> $additionalFields
      * @param list<string> $allowedSubtrees
      */
@@ -46,6 +56,7 @@ class UnknownFields
     /**
      * Validate input leaves against the known field paths.
      *
+     * @param array<array-key, mixed> $input
      * @param array<string, true> $knownFields
      * @param array<string, true> $knownSubtrees
      * @param list<list<null|string>> $wildcardFields
@@ -112,7 +123,7 @@ class UnknownFields
     /**
      * Resolve exact fields and opaque array subtrees from effective rules.
      *
-     * @param array<string, array<int, array|object|string>> $rules
+     * @param array<array-key, array<int, array<array-key, mixed>|object|string>> $rules
      * @param list<string> $additionalFields
      * @param list<string> $allowedSubtrees
      * @return array{

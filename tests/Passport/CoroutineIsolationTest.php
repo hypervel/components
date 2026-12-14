@@ -31,7 +31,10 @@ use Hypervel\Tests\Passport\Fixtures\User;
 use Nyholm\Psr7\Response as PsrResponse;
 use Nyholm\Psr7\ServerRequest;
 
+use function array_slice;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

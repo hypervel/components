@@ -16,6 +16,8 @@ use Hypervel\Tests\Foundation\Fixtures\AspectRegistrationTarget;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_reverse;
+
 class AspectRegistrationTest extends TestCase
 {
     protected array $providers = [InnerRegistrationProvider::class, OuterRegistrationProvider::class];

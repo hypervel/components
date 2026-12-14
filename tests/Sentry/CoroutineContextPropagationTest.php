@@ -21,6 +21,8 @@ use Sentry\State\Layer;
 use Sentry\State\Scope;
 use Swoole\Coroutine\Channel;
 
+use function count;
+use function end;
 use function Sentry\captureMessage;
 use function Sentry\logger;
 use function Sentry\traceMetrics;

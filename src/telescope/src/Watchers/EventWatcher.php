@@ -6,9 +6,9 @@ namespace Hypervel\Telescope\Watchers;
 
 use Closure;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\ShouldQueue;
-use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\ExtractProperties;
@@ -17,6 +17,16 @@ use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use ReflectionFunction;
+
+use function class_exists;
+use function class_implements;
+use function get_class;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function str_starts_with;
 
 class EventWatcher extends Watcher
 {

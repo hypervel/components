@@ -24,6 +24,8 @@ use LogicException;
 use RuntimeException;
 use stdClass;
 
+use function hash;
+
 class AuthAccessGateScopeSelectTest extends TestCase
 {
     protected function getGate(bool $isAdmin = false): Gate

@@ -28,6 +28,22 @@ use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_merge;
+use function array_push;
+use function array_replace;
+use function base64_encode;
+use function is_array;
+use function is_null;
+use function json_encode;
+use function mb_strlen;
+use function method_exists;
+use function spl_object_id;
+use function str_starts_with;
+use function strtoupper;
+use function strtr;
+use function substr;
+use function trim;
+
 trait MakesHttpRequests
 {
     /**
@@ -817,9 +833,13 @@ trait MakesHttpRequests
 
     /**
      * Create the test response instance from the given response.
-     * @param mixed $response
+     *
+     * @template TResponse of SymfonyResponse
+     *
+     * @param TResponse $response
+     * @return TestResponse<TResponse>
      */
-    protected function createTestResponse($response, ?Request $request = null): TestResponse
+    protected function createTestResponse(SymfonyResponse $response, ?Request $request = null): TestResponse
     {
         return tap(TestResponse::fromBaseResponse($response, $request), function ($response) {
             $response->withExceptions(

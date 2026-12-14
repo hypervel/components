@@ -22,6 +22,16 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_column;
+use function array_map;
+use function array_replace;
+use function dirname;
+use function mb_strlen;
+use function range;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
+
 class DatabaseOutboxRepositoryTest extends TestCase
 {
     use RefreshDatabase;

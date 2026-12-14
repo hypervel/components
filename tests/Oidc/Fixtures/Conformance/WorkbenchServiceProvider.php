@@ -15,6 +15,10 @@ use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\ServiceProvider;
 use ReflectionClass;
 
+use function dirname;
+use function getenv;
+use function sys_get_temp_dir;
+
 class WorkbenchServiceProvider extends ServiceProvider
 {
     /**

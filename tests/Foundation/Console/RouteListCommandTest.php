@@ -5,20 +5,39 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Console;
 
 use Hypervel\Console\Application;
+use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application as FoundationApplication;
 use Hypervel\Foundation\Console\RouteListCommand;
 use Hypervel\Foundation\Http\Kernel;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Facade;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Http\Controllers\PostController;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+use function explode;
+use function json_decode;
+use function mb_strwidth;
+use function str_contains;
+use function str_repeat;
+use function trim;
+
 class RouteListCommandTest extends TestCase
 {
+    use VerifiesDoubles;
+
     protected Application $consoleApp;
 
     protected Router $router;
@@ -269,6 +288,19 @@ class RouteListCommandTest extends TestCase
         $this->assertStringContainsString('RouteListCommandTest.php:', $routes[0]['path']);
     }
 
+    public function testScopedResourceRoutesOnlyShowCustomBindingFields(): void
+    {
+        $this->router->resource('users.posts', RouteListCommandTestController::class)
+            ->only(['show'])
+            ->scoped(['post' => 'slug']);
+        $this->router->get('users/by-slug/{post:slug?}', fn () => '');
+
+        $this->consoleApp->call('route:list', ['--json' => true, '--path' => 'users']);
+        $routes = json_decode($this->consoleApp->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertEqualsCanonicalizing(['users/{user}/posts/{post:slug}', 'users/by-slug/{post:slug?}'], array_column($routes, 'uri'));
+    }
+
     public function testJsonOutputIsEmptyArrayWhenNoRoutesMatch(): void
     {
         $this->consoleApp->call('route:list', ['--json' => true, '--path' => 'missing']);
@@ -390,6 +422,101 @@ class RouteListCommandTest extends TestCase
 
         $this->assertCount(1, $routes);
         $this->assertNull($routes[0]['path']);
+    }
+
+    public function testFiltersControllerAndClosureRoutesByModule(): void
+    {
+        $hypervel = new FoundationApplication(__DIR__);
+        $router = new Router(new Dispatcher($hypervel), $hypervel);
+        $kernel = new class($hypervel, $router) extends Kernel {
+            protected array $middlewareGroups = [];
+        };
+
+        $hypervel->instance(Kernel::class, $kernel);
+        $hypervel->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports']));
+
+        // App routes (closure and controller outside any module)
+        $router->get('/app-closure', fn (): string => 'app');
+        $router->get('/app-controller', [RouteListCommandTestController::class, 'index']);
+
+        // Blog controller route
+        $router->get('/blog/posts', [PostController::class, 'index']);
+
+        // Load real module closure routes from blog and reports fixtures
+        $previousFacadeApp = Facade::getFacadeApplication();
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($hypervel);
+        $hypervel->instance('router', $router);
+
+        try {
+            require ModuleFixtures::path('blog', 'routes/web.php');
+            require ModuleFixtures::path('reports', 'routes/web.php');
+        } finally {
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($previousFacadeApp);
+        }
+
+        $command = new RouteListCommand($router);
+        $command->setHypervel($hypervel);
+
+        $app = new Application($hypervel, new Dispatcher($hypervel), 'testing');
+        $app->addCommands([$command]);
+
+        $app->call('route:list', ['--json' => true, '--module' => 'blog']);
+        $routes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['blog', 'blog/posts', 'blog/posts/{post_id}'], array_column($routes, 'uri'));
+
+        $app->call('route:list', ['--json' => true, '-M' => 'reports']);
+        $reportRoutes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['reports'], array_column($reportRoutes, 'uri'));
+    }
+
+    public function testFiltersModuleViewRedirectCachedClosureAndCrossModuleControllerRoutes(): void
+    {
+        $hypervel = new FoundationApplication(__DIR__);
+        $router = new Router(new Dispatcher($hypervel), $hypervel);
+        $kernel = new class($hypervel, $router) extends Kernel {
+            protected array $middlewareGroups = [];
+        };
+
+        $hypervel->instance(Kernel::class, $kernel);
+        $hypervel->instance(ResponseFactory::class, Double::for(ResponseFactory::class)->strict()->instance());
+        $hypervel->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports']));
+
+        $router->group(['_module' => 'blog'], static function (Router $router): void {
+            $router->view('/blog/about', 'blog::posts.index');
+            $router->redirect('/blog/old', '/blog');
+            $router->get('/blog/cached', static fn (): string => 'cached');
+        });
+
+        // A route declared by reports that points to a blog controller belongs to reports.
+        $router->group(['_module' => 'reports'], static function (Router $router): void {
+            $router->get('/reports/blog-posts', [PostController::class, 'index']);
+        });
+
+        foreach ($router->getRoutes() as $route) {
+            $route->prepareForSerialization();
+        }
+
+        $router->setCompiledRoutes($router->getRoutes()->compile());
+
+        $command = new RouteListCommand($router);
+        $command->setHypervel($hypervel);
+
+        $app = new Application($hypervel, new Dispatcher($hypervel), 'testing');
+        $app->addCommands([$command]);
+
+        $app->call('route:list', ['--json' => true, '--module' => 'blog']);
+        $blogRoutes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['blog/about', 'blog/cached', 'blog/old'], array_column($blogRoutes, 'uri'));
+
+        $app->call('route:list', ['--json' => true, '--module' => 'reports']);
+        $reportRoutes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['reports/blog-posts'], array_column($reportRoutes, 'uri'));
     }
 }
 

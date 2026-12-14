@@ -33,6 +33,16 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
 use Throwable;
 
+use function array_merge;
+use function base64_encode;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function file_put_contents;
+use function json_decode;
+use function json_encode;
+use function time;
+use function trim;
+
 class MaintenanceModeTest extends TestCase
 {
     use VerifiesDoubles;
@@ -310,6 +320,24 @@ class MaintenanceModeTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertSame('Hello World', $response->original);
+    }
+
+    public function testExcludedUrlsAreServedWithoutReadingTheMaintenanceDriver(): void
+    {
+        $this->app->instance(PreventRequestsDuringMaintenance::class, new class($this->app) extends PreventRequestsDuringMaintenance {
+            protected array $except = ['/up'];
+        });
+
+        // A health check must keep answering while the maintenance store is unreachable.
+        $maintenance = Double::for(MaintenanceModeContract::class)->strict();
+        $maintenance->expects('active')->never();
+        $this->app->instance(MaintenanceModeContract::class, $maintenance);
+
+        Route::get('/up', fn (): string => 'Hello World')->middleware(PreventRequestsDuringMaintenance::class);
+
+        $this->get('/up')
+            ->assertOk()
+            ->assertSeeText('Hello World');
     }
 
     public function testMaintenanceModeCantBeBypassedWithInvalidCookie(): void

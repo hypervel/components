@@ -13,6 +13,7 @@ use ReflectionProperty;
 use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 class LockerTest extends TestCase
 {

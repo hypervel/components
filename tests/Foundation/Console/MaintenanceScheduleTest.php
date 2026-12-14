@@ -14,6 +14,10 @@ use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 
+use function array_keys;
+use function explode;
+use function ksort;
+
 class MaintenanceScheduleTest extends TestCase
 {
     /**

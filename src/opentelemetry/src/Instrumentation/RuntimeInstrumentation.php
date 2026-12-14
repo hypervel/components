@@ -15,6 +15,20 @@ use OpenTelemetry\API\Metrics\ObserverInterface;
 use Swoole\Coroutine;
 use Swoole\Server;
 
+use function array_filter;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function function_exists;
+use function gc_status;
+use function getrusage;
+use function in_array;
+use function ini_get;
+use function ini_parse_quantity;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function opcache_get_status;
+
 class RuntimeInstrumentation extends AbstractInstrumentation
 {
     protected const array MEMORY_METRICS = [

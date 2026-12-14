@@ -55,7 +55,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function explode;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class GrpcInstrumentationTest extends TestCase
 {

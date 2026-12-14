@@ -14,7 +14,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
+use function array_fill;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function memory_get_usage;
+use function str_contains;
+use function str_repeat;
+use function substr;
+use function usleep;
 
 class TransformsRequestTest extends TestCase
 {

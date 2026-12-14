@@ -10,6 +10,9 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table as SymfonyTable;
 use Symfony\Component\Console\Helper\TableStyle;
 
+use function explode;
+use function trim;
+
 class TableRenderer extends Renderer
 {
     /**
