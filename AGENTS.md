@@ -817,7 +817,7 @@ When porting Laravel packages, whether first-party or third-party, keep them as 
 
 Preserve Laravel public APIs, including behavior, signatures and named arguments. Propose a departure only for a demonstrated mismatch with persistent workers, a correctness issue, a meaningful performance or scalability benefit, or disproportionate complexity. Compare the best compatible alternative and weigh the benefit against the cost to applications and packages. Measure performance claims. Resolve uncertainty through focused tests or prototypes; an assumed architectural conflict or peer agreement is not sufficient evidence.
 
-Preserve useful protected extension points. Consider retiring an obscure hook when supporting it imposes disproportionate costs, such as duplicate implementations or slower fallback paths. Check real consumers, document a supported alternative, and mark retired hooks `final` so existing overrides fail at class load. Never silently skip an override.
+Preserve useful protected extension points. Consider retiring an obscure hook when supporting it imposes disproportionate costs, such as duplicate implementations or slower fallback paths. Check real consumers, document a supported alternative, and mark retired hooks `final` so existing overrides fail at class load. Briefly explain why the method is `final` in its docblock. Never silently skip an override.
 
 Before changing a public contract or removing a supported extension point, reach peer consensus and obtain owner approval. Present the recommendation, evidence, tradeoffs and affected callers.
 
