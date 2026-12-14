@@ -52,7 +52,6 @@ use function array_pop;
 use function array_unshift;
 use function call_user_func;
 use function class_exists;
-use function explode;
 use function func_get_args;
 use function in_array;
 use function is_a;
@@ -583,6 +582,10 @@ class Router implements BindingRegistrar, RegistrarContract
             return $class;
         }
 
+        if (method_exists($group['controller'], $class)) {
+            return $group['controller'] . '@' . $class;
+        }
+
         if (class_exists($class)) {
             return $class;
         }
@@ -895,17 +898,15 @@ class Router implements BindingRegistrar, RegistrarContract
                         return in_array($name, $excluded, true);
                     }
 
-                    $class = explode(':', $name, 2)[0];
-
-                    if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
+                    if (in_array($name, $excluded, true)) {
                         return true;
                     }
 
-                    if (! class_exists($class)) {
+                    if (! class_exists($name)) {
                         return false;
                     }
 
-                    $reflection = new ReflectionClass($class);
+                    $reflection = new ReflectionClass($name);
 
                     return (new Collection($excluded))->contains(
                         fn (string|Closure $exclude): bool => is_string($exclude) && class_exists($exclude) && $reflection->isSubclassOf($exclude)
