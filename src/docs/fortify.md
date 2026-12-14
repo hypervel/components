@@ -312,7 +312,7 @@ Fortify's `two-factor` limiter allows five attempts per minute for each challeng
 
 You may set `fortify.limiters.two-factor` to a different throttle string or named limiter. Registering another limiter named `two-factor` from your application provider replaces Fortify's default.
 
-Email verification, resend, and password confirmation routes are always rate limited. They allow six requests per minute by default; omitting `fortify.limiters.verification` or `fortify.limiters.confirm-password` keeps this limit, while another throttle string or named limiter customizes it.
+Email verification, resend, and password confirmation routes are always rate limited. By default, they use Fortify's `fortify.verification` and `fortify.confirm-password` named limiters, each allowing six requests per minute per authenticated user and guard so the two flows and different guards do not share a counter. Omitting `fortify.limiters.verification` or `fortify.limiters.confirm-password` keeps these defaults, while another throttle string or named limiter customizes them.
 
 Fortify's `LoginRateLimiter::throttleKeyFor()` resolves the user from the active guard's provider and scopes the bucket to the guard, resolved user identifier, and request IP (`guard|user:id|ip`). When no user can be resolved or the guard has no provider, it falls back to a separate username-prefixed key using the normalized username (`guard|username:value|ip`):
 

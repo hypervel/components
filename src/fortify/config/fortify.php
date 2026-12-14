@@ -34,8 +34,8 @@ return [
         'login' => null,
         'two-factor' => 'two-factor',
         'passkeys' => null,
-        'verification' => '6,1',
-        'confirm-password' => '6,1',
+        'verification' => 'fortify.verification',
+        'confirm-password' => 'fortify.confirm-password',
     ],
     'paths' => [
         'login' => null,

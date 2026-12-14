@@ -47,8 +47,8 @@ Route::group(['middleware' => $middleware], function () {
     $limiter = config()->nullableString('fortify.limiters.login', null);
     $twoFactorLimiter = config()->nullableString('fortify.limiters.two-factor', null);
     $passkeyLimiter = config()->nullableString('fortify.limiters.passkeys', null);
-    $verificationLimiter = config()->string('fortify.limiters.verification', '6,1');
-    $confirmPasswordLimiter = config()->string('fortify.limiters.confirm-password', '6,1');
+    $verificationLimiter = config()->string('fortify.limiters.verification', 'fortify.verification');
+    $confirmPasswordLimiter = config()->string('fortify.limiters.confirm-password', 'fortify.confirm-password');
 
     Route::post(RoutePath::for('login', '/login'), [AuthenticatedSessionController::class, 'store'])
         ->middleware(array_filter([
