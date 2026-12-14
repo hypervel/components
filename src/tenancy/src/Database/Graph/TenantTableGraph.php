@@ -66,17 +66,37 @@ class TenantTableGraph
     }
 
     /**
-     * Return tenant-owned tables in parent-first order.
+     * Return tenant-owned tables in parent-first order for ownership operations.
      *
      * @return list<TenantTableNode>
      */
     public function tables(): array
     {
+        return $this->build(forArchive: false);
+    }
+
+    /**
+     * Return tenant-owned tables in parent-first order with archive portability validated.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function archiveTables(): array
+    {
+        return $this->build(forArchive: true);
+    }
+
+    /**
+     * Build and validate the tenant table graph in one schema inspection.
+     *
+     * @return list<TenantTableNode>
+     */
+    protected function build(bool $forArchive): array
+    {
         $tenant = $this->tenantModel();
         $connection = $this->database->connection(
             $tenant->getConnectionName(),
         );
-        $inspection = $this->inspect($tenant, $connection);
+        $inspection = $this->inspect($tenant, $connection, $forArchive);
 
         if ($inspection['unclassified'] !== []) {
             throw UnclassifiedTablesException::forTables(
@@ -88,6 +108,7 @@ class TenantTableGraph
             $inspection['nodes'],
             $inspection['schemas'],
             $connection,
+            $forArchive,
         );
         $this->validateReferences(
             $inspection['nodes'],
@@ -95,6 +116,7 @@ class TenantTableGraph
             $inspection['global'],
             $tenant->getTable(),
             $tenant->getKeyName(),
+            $forArchive,
         );
 
         return $this->sortNodes(
@@ -143,6 +165,7 @@ class TenantTableGraph
     protected function inspect(
         Tenant $tenant,
         ConnectionInterface $connection,
+        bool $forArchive = false,
     ): array {
         $schema = $connection->getSchemaBuilder();
         $driver = $connection->getDriverName();
@@ -238,27 +261,33 @@ class TenantTableGraph
             $rootKey,
         );
 
-        $globalReferences = $this->globalReferences(
-            $schemas,
-            $ownedTables,
-            $global,
-            $connection,
-        );
-        $globalMorphs = $this->globalMorphs(
-            $schemas,
-            $ownedTables,
-            $global,
-            $connection,
-        );
+        $globalReferences = $forArchive
+            ? $this->globalReferences(
+                $schemas,
+                $ownedTables,
+                $global,
+                $connection,
+            )
+            : [];
+        $globalMorphs = $forArchive
+            ? $this->globalMorphs(
+                $schemas,
+                $ownedTables,
+                $global,
+                $connection,
+            )
+            : [];
         $nodes = [];
 
         foreach (array_keys($ownedTables) as $table) {
             $policy = $policies[$table] ?? new TenantTablePolicy($table);
             $deferredReferences = [];
-            $transformerVersion = $this->transformerVersion(
-                $table,
-                $policy->transformer,
-            );
+            $transformerVersion = $forArchive
+                ? $this->transformerVersion(
+                    $table,
+                    $policy->transformer,
+                )
+                : null;
 
             foreach ($schemas[$table]['foreign_keys'] as $foreignKey) {
                 if ($foreignKey['foreign_table'] === $table) {
@@ -270,7 +299,7 @@ class TenantTableGraph
             }
 
             $portableKey = $policy->portableKey;
-            if ($portableKey === null && ! $policy->exportExcluded && ! isset($schemas[$table]['columns']['id'])) {
+            if ($forArchive && $portableKey === null && ! $policy->exportExcluded && ! isset($schemas[$table]['columns']['id'])) {
                 $primary = array_find($schemas[$table]['indexes'], static fn (array $index): bool => $index['primary']);
                 $portableKey = $primary['columns'] ?? throw MisconfigurationException::because(
                     "tenant-owned table [{$table}] has no id column or primary key. Register a portable key for this table.",
@@ -541,6 +570,7 @@ class TenantTableGraph
         array $nodes,
         array $schemas,
         ConnectionInterface $connection,
+        bool $forArchive,
     ): void {
         $defaultConnection = $this->config->string('database.default');
         $graphConnection = $connection->getName()
@@ -584,8 +614,16 @@ class TenantTableGraph
                 }
             }
 
-            if ($node->exportExcluded) {
+            if (! $forArchive || $node->exportExcluded) {
                 continue;
+            }
+
+            foreach ($schemas[$node->table]['columns'] as $columnName => $definition) {
+                if ($definition['auto_increment']) {
+                    throw MisconfigurationException::because(
+                        "exported tenant-owned table [{$node->table}] has auto-increment column [{$node->table}.{$columnName}]. Replace it with a non-incrementing portable identity and update its references, or exclude [{$node->table}] from export and address its dependencies.",
+                    );
+                }
             }
 
             $portableKey = $node->effectivePortableKey();
@@ -617,7 +655,6 @@ class TenantTableGraph
 
                 if (
                     $definition['nullable']
-                    || $definition['auto_increment']
                     || (
                         $node->portableKey === null
                             ? ! $this->isUuidColumn(
@@ -669,6 +706,7 @@ class TenantTableGraph
         array $global,
         string $root,
         string $rootKey,
+        bool $forArchive,
     ): void {
         foreach ($schemas as $table => $schema) {
             foreach ($schema['foreign_keys'] as $foreignKey) {
@@ -685,6 +723,16 @@ class TenantTableGraph
                 }
 
                 if (! isset($nodes[$target])) {
+                    if (! $forArchive) {
+                        if (isset($global[$target])) {
+                            continue;
+                        }
+
+                        throw MisconfigurationException::because(
+                            "tenant-owned table [{$table}] references unknown table [{$target}]. Declare [{$target}] as a global table or add direct tenant ownership.",
+                        );
+                    }
+
                     if (
                         isset($global[$target])
                         && $this->hasGlobalReference(
@@ -701,7 +749,8 @@ class TenantTableGraph
                 }
 
                 if (
-                    ! $nodes[$table]->exportExcluded
+                    $forArchive
+                    && ! $nodes[$table]->exportExcluded
                     && $nodes[$target]->exportExcluded
                 ) {
                     throw MisconfigurationException::because(

@@ -51,7 +51,7 @@ class DataOperationPreflight
     }
 
     /**
-     * Validate schema and queue requirements for a data operation.
+     * Validate ownership schema, live domains, and queue requirements.
      *
      * @return list<TenantTableNode>
      */
@@ -60,11 +60,36 @@ class DataOperationPreflight
         $this->validatePathBindingColumns();
         $this->validateTenantDomainRows();
 
-        return $this->validateGraphAndQueue();
+        return $this->validateGraphAndQueue(forArchive: false);
     }
 
     /**
-     * Validate schema and queue requirements without interpreting live domains.
+     * Validate archive schema, live domains, and queue requirements for tenant export.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateForExport(): array
+    {
+        $this->validatePathBindingColumns();
+        $this->validateTenantDomainRows();
+
+        return $this->validateGraphAndQueue(forArchive: true);
+    }
+
+    /**
+     * Validate archive schema and queue requirements for tenant import.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateForImport(): array
+    {
+        $this->validatePathBindingColumns();
+
+        return $this->validateGraphAndQueue(forArchive: true);
+    }
+
+    /**
+     * Validate ownership schema and queue requirements without interpreting live domains.
      *
      * @return list<TenantTableNode>
      */
@@ -72,7 +97,7 @@ class DataOperationPreflight
     {
         $this->validatePathBindingColumns();
 
-        return $this->validateGraphAndQueue();
+        return $this->validateGraphAndQueue(forArchive: false);
     }
 
     /**
@@ -347,9 +372,9 @@ class DataOperationPreflight
      *
      * @return list<TenantTableNode>
      */
-    protected function validateGraphAndQueue(): array
+    protected function validateGraphAndQueue(bool $forArchive): array
     {
-        $tables = $this->graph->tables();
+        $tables = $forArchive ? $this->graph->archiveTables() : $this->graph->tables();
         $this->validateQueue();
 
         return $tables;

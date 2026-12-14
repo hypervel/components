@@ -58,6 +58,7 @@ class TenancyDatabaseTest extends TestCase
         Schema::create('tenancy_database_children', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->tenantUuid();
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign(
                 'tenancy_database_parents',
                 'parent_id',
@@ -245,6 +246,48 @@ class TenancyDatabaseTest extends TestCase
     }
 
     /**
+     * Assert same-tenant foreign keys attach to explicit integer columns on create and alter.
+     */
+    public function testSameTenantForeignConstrainsExplicitIntegerColumns(): void
+    {
+        Schema::create('tenancy_database_int_parents', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->unique(['tenant_id', 'id']);
+        });
+        Schema::create('tenancy_database_int_children', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->foreignId('parent_id');
+            $table->sameTenantForeign('tenancy_database_int_parents', 'parent_id');
+        });
+
+        try {
+            [$firstTenant, $secondTenant] = $this->tenantKeys();
+            $parentId = DB::table('tenancy_database_int_parents')->insertGetId([
+                'tenant_id' => $firstTenant,
+            ]);
+
+            DB::table('tenancy_database_int_children')->insert([
+                'tenant_id' => $firstTenant,
+                'parent_id' => $parentId,
+            ]);
+
+            $this->assertSame(1, DB::table('tenancy_database_int_children')->count());
+
+            $this->expectException(QueryException::class);
+
+            DB::table('tenancy_database_int_children')->insert([
+                'tenant_id' => $secondTenant,
+                'parent_id' => $parentId,
+            ]);
+        } finally {
+            Schema::dropIfExists('tenancy_database_int_children');
+            Schema::dropIfExists('tenancy_database_int_parents');
+        }
+    }
+
+    /**
      * Assert tenant ownership prevents raw root deletion.
      */
     public function testTenantUuidRestrictsRootDeletion(): void
@@ -270,6 +313,7 @@ class TenancyDatabaseTest extends TestCase
         Schema::create('tenancy_database_anchored_children', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign(
                 'tenancy_database_parents',
                 'parent_id',

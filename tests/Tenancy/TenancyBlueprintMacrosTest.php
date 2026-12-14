@@ -15,24 +15,21 @@ class TenancyBlueprintMacrosTest extends TestCase
 {
     use VerifiesDoubles;
 
-    #[TestWith([true, 'trigger_id', false, true], 'missing column')]
-    #[TestWith([true, 'trigger_id', true, false], 'existing column')]
-    #[TestWith([true, 'trigger_id', null, false], 'unknown column presence')]
-    #[TestWith([true, null, null, true], 'dynamic column name')]
-    #[TestWith([false, 'trigger_id', false, false], 'alter table')]
-    public function testSameTenantForeignColumnChanges(bool $creating, ?string $localKey, ?bool $hasColumn, bool $addsColumn): void
+    public function testTenantUuidAddsTenantIdUuidColumn(): void
     {
         $call = Double::for(BlueprintMacroCall::class)->strict();
-        $call->allows('creating')->returns($creating);
-        $call->allows('name')->with(1, 'localKey')->returns($localKey);
-        $call->allows('hasColumn')->with($localKey)->returns($hasColumn);
+        $call->expects('addColumn')->with('uuid', 'tenant_id');
 
-        if ($addsColumn) {
-            $call->expects('addColumn')->with('uuid', $localKey);
-        } else {
-            $call->expects('addColumn')->never();
-        }
+        (new TenancyBlueprintMacros)->apply('tenantUuid', $call);
+    }
 
-        (new TenancyBlueprintMacros)->apply('sameTenantForeign', $call);
+    #[TestWith(['sameTenantForeign'])]
+    #[TestWith(['tenantUnique'])]
+    public function testConstraintOnlyMacrosDoNotAddColumns(string $macro): void
+    {
+        $call = Double::for(BlueprintMacroCall::class)->strict();
+        $call->expects('addColumn')->never();
+
+        (new TenancyBlueprintMacros)->apply($macro, $call);
     }
 }
