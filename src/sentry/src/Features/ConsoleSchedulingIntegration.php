@@ -288,8 +288,12 @@ class ConsoleSchedulingIntegration extends Feature
     /**
      * Get the span status of a scheduled task that finished running.
      */
-    private function finishedStatus(SchedulingEvent $task): SpanStatus
+    private function finishedStatus(SchedulingEvent $task): ?SpanStatus
     {
+        if ($task->wasSkippedDueToOverlapping()) {
+            return null;
+        }
+
         $exitCode = $task->exitCode();
 
         return $exitCode === null || $exitCode === 0
