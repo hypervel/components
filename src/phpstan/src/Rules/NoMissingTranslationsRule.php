@@ -187,9 +187,10 @@ class NoMissingTranslationsRule implements Rule
     {
         $locale = $locale ?: $translator->getLocale();
 
-        // choice() reads the fallback locale's line when the requested locale has none.
+        // choice() resolves its locale once and reads strictly from that locale.
         if ($choice) {
             $locale = (fn (): string => $this->localeForChoice($key, $locale))->call($translator);
+            $fallback = false;
         }
 
         if ($translator->has($key, $locale, $fallback)) {

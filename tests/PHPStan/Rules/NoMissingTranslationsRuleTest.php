@@ -446,16 +446,19 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
 
     public function testLocalesFromTheTranslatorsResolver(): void
     {
-        $translator = new Translator(new FileLoader(new Filesystem, []), 'en');
+        $translator = new Translator(new FileLoader(new Filesystem, []), 'fr_CA');
         $translator->setFallback('en');
         $translator->addNamespace('package', __DIR__ . '/../Fixtures/Rules/lang');
-        $translator->determineLocalesUsing(static fn (array $locales): array => [...$locales, 'es']);
+        $translator->determineLocalesUsing(
+            static fn (array $locales): array => $locales[0] === 'fr_CA' ? [...$locales, 'es'] : ['fr']
+        );
 
         $this->translator = $translator;
 
-        // The Spanish line equals its key, so only the resolver's extra locale shows that it exists.
+        // The Spanish line equals its key, and choice() must not re-run the resolver on the winning locale.
         $this->analyse([__DIR__ . '/../Fixtures/Rules/ResolvedLocaleTranslations.php'], [
             ['Translation "package::lookups.missing" has not been found.', 15],
+            ['Translation "package::lookups.french" has not been found.', 17],
         ]);
     }
 

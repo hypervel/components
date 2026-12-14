@@ -184,7 +184,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
         array $lineReplacements,
         array $missingKeyReplacements,
         string $locale,
-        bool $fallback
+        bool $fallback,
+        ?bool $missingKeyFallback = null
     ): array|string {
         // For JSON translations, there is only one file per locale, so we will simply load
         // that file and then we will be ready to check the array for the key. These are
@@ -220,7 +221,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
                 $key,
                 $missingKeyReplacements,
                 $locale,
-                $fallback
+                $missingKeyFallback ?? $fallback
             );
         }
 
@@ -284,9 +285,11 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $locale = $this->localeForChoice($key, $locale);
 
+        // Read strictly from the chosen locale so line lookup and plural rules stay aligned
+        // without re-running determineLocalesUsing() on a fallback locale.
         $line = $this->ensureStringTranslation(
             $key,
-            $this->getTranslation($key, [], $replace, $locale, true)
+            $this->getTranslation($key, [], $replace, $locale, fallback: false, missingKeyFallback: true)
         );
 
         // If the given "number" is actually an array or countable we will simply count the
@@ -311,7 +314,21 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $locale = $locale ?: $this->getLocale();
 
-        return $this->hasForLocale($key, $locale) ? $locale : ($this->fallback ?: $locale);
+        // Check requested-locale JSON first to match get()'s lookup priority before walking
+        // determineLocalesUsing() candidates in their actual order.
+        $this->load('*', '*', $locale);
+
+        if (isset($this->loaded['*']['*'][$locale][$key])) {
+            return $locale;
+        }
+
+        foreach ($this->localeArray($locale) as $candidate) {
+            if ($this->hasForLocale($key, $candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $this->fallback ?: $locale;
     }
 
     /**
