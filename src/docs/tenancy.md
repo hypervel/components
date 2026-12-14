@@ -1000,7 +1000,9 @@ class User extends Authenticatable implements HasTenantAccess
 Each grant records a tenant, authenticatable model, and grant type. The stock
 `tenant_access_grants` table uses your application's configured morph key type
 (integer by default, or UUID / ULID via `Schema::morphUsingUuids()` /
-`Schema::morphUsingUlids()`). Reads are cached, and the package clears the
+`Schema::morphUsingUlids()`). A subject's primary key must be a nonnegative
+integer, lowercase UUID, or lowercase ULID; models with other key formats should
+implement `HasTenantAccess` directly. Reads are cached, and the package clears the
 affected entries when grants are created, revoked, restored by an import, or
 when the model is deleted. The package grants access only through direct
 ownership or an active access grant.

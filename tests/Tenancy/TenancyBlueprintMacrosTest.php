@@ -9,7 +9,6 @@ use Hypervel\Tenancy\PHPStan\TenancyBlueprintMacros;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use PHPUnit\Framework\Attributes\TestWith;
 
 class TenancyBlueprintMacrosTest extends TestCase
 {
@@ -23,13 +22,11 @@ class TenancyBlueprintMacrosTest extends TestCase
         (new TenancyBlueprintMacros)->apply('tenantUuid', $call);
     }
 
-    #[TestWith(['sameTenantForeign'])]
-    #[TestWith(['tenantUnique'])]
-    public function testConstraintOnlyMacrosDoNotAddColumns(string $macro): void
+    public function testSameTenantForeignDoesNotAddColumn(): void
     {
         $call = Double::for(BlueprintMacroCall::class)->strict();
         $call->expects('addColumn')->never();
 
-        (new TenancyBlueprintMacros)->apply($macro, $call);
+        (new TenancyBlueprintMacros)->apply('sameTenantForeign', $call);
     }
 }

@@ -89,9 +89,12 @@ class TenancyMigrationTest extends TestCase
     {
         $files = array_map(basename(...), glob(dirname(__DIR__, 2) . '/src/tenancy/database/migrations/*.php') ?: []);
         sort($files);
+        $skeletonFiles = array_map(basename(...), glob(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations/*.php') ?: []);
+        sort($skeletonFiles);
 
+        $this->assertNotEmpty($skeletonFiles);
         $this->assertSame('0000_00_00_000000_create_tenants_table.php', $files[0] ?? null);
-        $this->assertLessThan(0, strcmp($files[0], '0001_01_01_000000_create_users_table.php'));
+        $this->assertLessThan(0, strcmp($files[0], $skeletonFiles[0]));
         $this->assertTrue(DB::table('tenants')->where('id', Tenant::LANDLORD_KEY)->exists());
     }
 

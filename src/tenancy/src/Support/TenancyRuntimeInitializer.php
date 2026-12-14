@@ -17,7 +17,7 @@ use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
 class TenancyRuntimeInitializer
 {
     /**
-     * Create the tenancy runtime initializer for unmigrated optional integrations.
+     * Create the optional integration initializer.
      */
     public function __construct(
         protected GrpcIntegration $grpc,
@@ -33,7 +33,7 @@ class TenancyRuntimeInitializer
     }
 
     /**
-     * Initialize config-dependent optional integrations that have not moved to their owning packages.
+     * Initialize config-dependent optional integrations.
      */
     public function initialize(): void
     {
