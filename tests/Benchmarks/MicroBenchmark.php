@@ -47,8 +47,8 @@ final class MicroBenchmark
     {
         $options = getopt('', ['scenarios:', 'samples:', 'sample-ms:', 'operations:', 'json'], $restIndex) ?: [];
 
-        if ($restIndex < count($_SERVER['argv'])) {
-            throw new InvalidArgumentException('Unknown argument: ' . $_SERVER['argv'][$restIndex]);
+        if ($restIndex < count($GLOBALS['argv'])) {
+            throw new InvalidArgumentException('Unknown argument: ' . $GLOBALS['argv'][$restIndex]);
         }
 
         $names = isset($options['scenarios']) ? explode(',', $options['scenarios']) : array_keys($scenarios);
