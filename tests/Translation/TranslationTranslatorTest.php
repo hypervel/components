@@ -156,6 +156,20 @@ class TranslationTranslatorTest extends TestCase
         $this->assertSame('foo::missing', $translator->get('foo::missing'));
     }
 
+    public function testLiteralDottedKeysTakePrecedenceOverNestedTranslationsEvenWhenNull(): void
+    {
+        $loader = (new ArrayLoader)->addMessages('en', 'labels', [
+            'user.name' => 'Name',
+            'user.email' => null,
+            'user' => ['name' => 'Nested name', 'email' => 'Nested email', 'id' => 'ID'],
+        ], 'admin');
+        $translator = new Translator($loader, 'en');
+
+        $this->assertSame('Name', $translator->get('admin::labels.user.name'));
+        $this->assertSame('admin::labels.user.email', $translator->get('admin::labels.user.email'));
+        $this->assertSame('ID', $translator->get('admin::labels.user.id'));
+    }
+
     public function testArrayMethodThrowsExceptionForStringItem(): void
     {
         $translator = new Translator($this->getLoader(), 'en');
@@ -848,6 +862,26 @@ class TranslationTranslatorTest extends TestCase
                 ]
             )
         );
+    }
+
+    public function testFilteredLocaleKeepsTheFallbackAndItsOriginalCallbackIndex(): void
+    {
+        $loader = (new ArrayLoader)
+            ->addMessages('0', 'labels', ['name' => 'Zero'])
+            ->addMessages('en', 'labels', ['name' => 'Name']);
+        $translator = new Translator($loader, '0');
+        $translator->setFallback('en');
+
+        $this->assertSame('Name', $translator->get('labels.name'));
+        $this->assertSame('Zero', $translator->get('labels.name', fallback: false));
+
+        $translator->determineLocalesUsing(function (array $locales): array {
+            $this->assertSame([1 => 'en'], $locales);
+
+            return ['0'];
+        });
+
+        $this->assertSame('Zero', $translator->get('labels.name'));
     }
 
     public function testDetermineLocalesUsingMethod(): void

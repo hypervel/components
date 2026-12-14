@@ -33,6 +33,7 @@ use function is_object;
 use function is_string;
 use function preg_replace_callback;
 use function sprintf;
+use function str_contains;
 use function strtr;
 
 class Translator extends NamespacedItemResolver implements TranslatorContract
@@ -324,10 +325,17 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $this->load($namespace, $group, $locale);
 
-        $line = Arr::get($this->loaded[$namespace][$group][$locale] ?? [], $item);
+        $lines = $this->loaded[$namespace][$group][$locale] ?? null;
 
-        // The empty default represents a group missing from this execution, so only
-        // a requested item may use an empty array as its translation value.
+        if ($lines === null) {
+            return null;
+        }
+
+        $line = $item === null
+            ? $lines
+            : ($lines[$item] ?? (str_contains($item, '.') ? Arr::get($lines, $item) : null));
+
+        // An empty group is missing, but an individual translation may be an empty array.
         if (is_string($line) || (is_array($line) && ($line !== [] || $item !== null))) {
             return $this->makeReplacements($line, $replace);
         }
@@ -612,11 +620,21 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     protected function localeArray(?string $locale): array
     {
-        $locales = array_filter([$locale ?: $this->getLocale(), $this->fallback]);
+        $locale = $locale ?: $this->getLocale();
 
-        $determined = call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+        if ($this->determineLocalesUsing !== null) {
+            $locales = array_filter([$locale, $this->fallback]);
 
-        return array_values(array_unique($determined));
+            return array_values(array_unique(call_user_func($this->determineLocalesUsing, $locales)));
+        }
+
+        $locales = $locale ? [$locale] : [];
+
+        if ($this->fallback && $this->fallback !== $locale) {
+            $locales[] = $this->fallback;
+        }
+
+        return $locales;
     }
 
     /**
