@@ -96,8 +96,7 @@ class QueryBuilderTest extends DatabaseTestCase
         $this->assertSame(
             match ($this->driver) {
                 'sqlite' => [2, 4, 5, 6, 7, 8, 11, 12],
-                'mariadb' => [2, 3, 4, 5, 6, 7, 8],
-                'pgsql' => [2, 3, 4, 5, 6, 7, 8, 11, 12],
+                'mariadb', 'pgsql' => [2, 3, 4, 5, 6, 7, 8, 11, 12],
                 default => [2, 3, 4, 5, 6, 7, 8, 10, 11, 12],
             },
             (clone $query)->whereNotIn('payload->flag', [true, 'x'])->pluck('id')->all(),

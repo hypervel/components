@@ -1713,7 +1713,7 @@ DB::table('users')->insertOrIgnore([
 ]);
 ```
 
-When using PostgreSQL or SQLite, the `insertOrIgnoreReturning` method inserts non-conflicting records and returns the inserted rows. You may select the returned columns and specify the column or columns that identify a conflict:
+When using PostgreSQL, SQLite, or MariaDB, the `insertOrIgnoreReturning` method inserts non-conflicting records and returns the inserted rows. You may select the returned columns and, on PostgreSQL and SQLite, specify the column or columns that identify a conflict:
 
 ```php
 $users = DB::table('users')->insertOrIgnoreReturning(

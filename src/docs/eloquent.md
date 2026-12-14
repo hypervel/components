@@ -936,7 +936,7 @@ If you would like to save the model within a database transaction, you may use t
 $flight->saveOrFail();
 ```
 
-When using PostgreSQL or SQLite, the `saveOrIgnore` method may be used to insert a new model while ignoring a matching conflict. The method returns `false` when the model was not inserted:
+When using PostgreSQL, SQLite, or MariaDB, the `saveOrIgnore` method may be used to insert a new model while ignoring a matching conflict. The method returns `false` when the model was not inserted. On PostgreSQL and SQLite, you may also pass `uniqueBy` to limit which conflict columns are ignored:
 
 ```php
 $flight = new Flight;

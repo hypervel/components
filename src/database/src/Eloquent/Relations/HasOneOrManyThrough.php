@@ -28,6 +28,7 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function count;
+use function func_num_args;
 use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -371,11 +372,15 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? Builder<TRelatedModel> : QueryBuilder)): mixed)|string $column
+     * @param array<array-key, mixed>|(Closure(__benevolent<Builder<TRelatedModel>|QueryBuilder>): mixed)|string $column
      * @return null|TRelatedModel
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->where($column, $operator, $value, $boolean)->first();
     }
 

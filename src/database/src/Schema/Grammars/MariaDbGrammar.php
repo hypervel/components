@@ -23,7 +23,7 @@ class MariaDbGrammar extends MySqlGrammar
     public function compileColumns(?string $schema, string $table): string
     {
         $isJson = "c.data_type = 'longtext' and exists (select 1 from information_schema.check_constraints k "
-            . 'where k.constraint_schema = c.table_schema and k.table_name = c.table_name '
+            . 'where k.constraint_schema = %1$s and k.table_name = %2$s '
             . "and k.check_clause in (concat('json_valid(`', replace(c.column_name, '`', '``'), '`)'), "
             . "concat('json_valid(\"', replace(c.column_name, '\"', '\"\"'), '\")')))";
 
@@ -33,7 +33,7 @@ class MariaDbGrammar extends MySqlGrammar
             . 'c.collation_name as `collation`, c.is_nullable as `nullable`, '
             . 'c.column_default as `default`, c.column_comment as `comment`, '
             . 'c.generation_expression as `expression`, c.extra as `extra` '
-            . 'from information_schema.columns c where c.table_schema = %s and c.table_name = %s '
+            . 'from information_schema.columns c where c.table_schema = %1$s and c.table_name = %2$s '
             . 'order by c.ordinal_position asc',
             $schema !== null ? $this->quoteString($schema) : 'schema()',
             $this->quoteString($table)
@@ -105,6 +105,7 @@ class MariaDbGrammar extends MySqlGrammar
     {
         [$field, $path] = $this->wrapJsonFieldAndPath($value);
 
-        return 'json_value(' . $field . $path . ')';
+        // Match Query\Grammars\MariaDbGrammar so generated columns return objects/arrays and match query indexes.
+        return 'coalesce(json_value(' . $field . $path . '), json_query(' . $field . $path . '))';
     }
 }
