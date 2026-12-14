@@ -2741,9 +2741,14 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     private function hidesRelation(int|string $name): bool
     {
-        // PHP keeps a numeric relation name as an integer key.
-        return in_array((string) $name, $this->hidden, true)
-            || ($this->visible !== [] && ! in_array((string) $name, $this->visible, true));
+        // Like array_flip() in getArrayableItems(), match 0 with '0' but not '00'.
+        if (in_array((string) $name, $this->hidden, true) || (is_int($name) && in_array($name, $this->hidden, true))) {
+            return true;
+        }
+
+        return $this->visible !== []
+            && ! in_array((string) $name, $this->visible, true)
+            && (! is_int($name) || ! in_array($name, $this->visible, true));
     }
 
     /**

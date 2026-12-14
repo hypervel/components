@@ -62,6 +62,12 @@ class CollectionSerializationTest extends TestCase
         return [
             'no relations' => [static fn () => [$post(1), $post(2), $post(3)]],
             'numeric column names' => [static fn () => [(new Post)->setRawAttributes([42 => 'answer']), (new Post)->setRawAttributes([42 => 'answer'])]],
+            'a visible numeric relation leading back to a later model' => [static function () {
+                $post = (new Post)->setVisible([0]);
+                $author = (new Author)->setVisible([0])->setRelation('0', $post);
+
+                return [new Post, $post->setRelation('0', $author)];
+            }],
             'accessors and appends' => [static fn () => [$post(1, TitledPost::class), $post(2, TitledPost::class)]],
             'a shared related model' => [static function () use ($post, $author) {
                 $shared = $author(1);
@@ -297,6 +303,7 @@ class CollectionSerializationTest extends TestCase
             'hidden' => [$post()->makeHidden('author'), $post()->makeHidden('author')],
             // PHP keeps a numeric relation name as an integer key.
             'hidden under a numeric name' => [$post(relation: '0')->makeHidden('0'), $post(relation: '0')->makeHidden('0')],
+            'hidden by an integer key' => [$post(relation: '0')->setHidden([0]), $post(relation: '0')->setHidden([0])],
             'not visible' => [$post()->setVisible(['id']), $post()->setVisible(['id'])],
             'hidden by the class' => [$post(HidesAuthorPost::class), $post(HidesAuthorPost::class)],
             'not visible by the class' => [$post(ShowsIdPost::class), $post(ShowsIdPost::class)],

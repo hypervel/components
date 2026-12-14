@@ -19,6 +19,7 @@ use SplFileObject;
 
 use function array_column;
 use function array_filter;
+use function array_flip;
 use function array_map;
 use function array_replace;
 use function class_exists;
@@ -28,6 +29,7 @@ use function get_class_methods;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_dir;
+use function is_numeric;
 use function is_string;
 use function is_subclass_of;
 use function ltrim;
@@ -382,6 +384,12 @@ class ModelInspector
     protected function attributeIsHidden(string $attribute, Model $model): bool
     {
         $visible = $model->getVisible();
+
+        // Match the array keys used by getArrayableItems() for numeric column names.
+        if (is_numeric($attribute)) {
+            return isset(array_flip($model->getHidden())[$attribute])
+                || ($visible !== [] && ! isset(array_flip($visible)[$attribute]));
+        }
 
         return in_array($attribute, $model->getHidden(), true)
             || ($visible !== [] && ! in_array($attribute, $visible, true));

@@ -76,6 +76,7 @@ class ModelInspectorTest extends DatabaseTestCase
         $this->assertTrue($attributes['0']['hidden']);
         $this->assertFalse($attributes['00']['hidden']);
         $this->assertTrue($attributes['07']['hidden']);
+        $this->assertFalse($attributes['8']['hidden']);
         $this->assertSame('7', $attributes['7']['name']);
         $this->assertTrue($attributes['7']['appended']);
     }
@@ -286,9 +287,9 @@ class InspectedMetric extends Model
 
     protected array $casts = ['8' => 'int'];
 
-    protected array $visible = ['0', '00', '7'];
+    protected array $visible = ['0', '00', '7', 8];
 
-    protected array $hidden = ['0'];
+    protected array $hidden = [0];
 
     protected array $appends = ['7'];
 
