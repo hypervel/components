@@ -18,6 +18,8 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use InvalidArgumentException;
 
+use function implode;
+use function is_array;
 use function is_iterable;
 use function is_string;
 
@@ -45,11 +47,39 @@ class GetPrompt implements Method
             throw new JsonRpcException($invalidArgumentException->getMessage(), -32602, $request->id);
         }
 
+        $this->validateRequiredArguments($prompt, $request);
+
         $response = $this->callHandler(fn (): mixed => Container::getInstance()->call([$prompt, 'handle']), $request);
 
         return is_iterable($response)
             ? $this->toJsonRpcStreamedResponse($request, $response, $this->serializable($prompt))
             : $this->toJsonRpcResponse($request, $response, $this->serializable($prompt));
+    }
+
+    /**
+     * Validate that all required prompt arguments are present.
+     *
+     * @throws JsonRpcException
+     */
+    protected function validateRequiredArguments(Prompt $prompt, JsonRpcRequest $request): void
+    {
+        $arguments = $request->get('arguments');
+        $arguments = is_array($arguments) ? $arguments : [];
+        $missing = [];
+
+        foreach ($prompt->arguments() as $argument) {
+            if ($argument->required && ! isset($arguments[$argument->name])) {
+                $missing[] = $argument->name;
+            }
+        }
+
+        if ($missing !== []) {
+            throw new JsonRpcException(
+                'Missing required arguments [' . implode(', ', $missing) . "] for prompt [{$prompt->name()}].",
+                -32602,
+                $request->id,
+            );
+        }
     }
 
     /**

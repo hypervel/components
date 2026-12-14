@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Mcp\Feature\Testing\Prompts\AssertErrorsTest;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Prompt;
+use Hypervel\Tests\Mcp\Fixtures\GreetUserPrompt;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
 
@@ -14,6 +15,7 @@ class ShopP extends Server
 {
     protected array $prompts = [
         BuyPrompt::class,
+        GreetUserPrompt::class,
     ];
 }
 
@@ -81,5 +83,12 @@ class AssertErrorsTest extends TestCase
         $response->assertHasErrors([
             'The quantity field is required.',
         ]);
+    }
+
+    public function testRejectsAPromptCalledWithoutItsRequiredArguments(): void
+    {
+        ShopP::prompt(GreetUserPrompt::class)
+            ->assertHasErrors(['Missing required arguments [name] for prompt [greet-user-prompt].'])
+            ->assertErrorCode(-32602);
     }
 }
