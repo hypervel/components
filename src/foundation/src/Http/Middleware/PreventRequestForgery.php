@@ -88,12 +88,14 @@ class PreventRequestForgery
             || $this->hasValidOrigin($request)
             || $this->tokensMatch($request)
         ) {
-            return tap($next($request), function ($response) use ($request) {
-                // A read-only session's token is never saved, so the browser keeps its current cookie.
-                if ($this->shouldAddXsrfTokenCookie() && ! $request->session()->isReadOnly()) {
-                    $this->addCookieToResponse($request, $response);
-                }
-            });
+            $response = $next($request);
+
+            // A read-only session's token is never saved, so the browser keeps its current cookie.
+            if ($this->shouldAddXsrfTokenCookie() && ! $request->session()->isReadOnly()) {
+                $this->addCookieToResponse($request, $response);
+            }
+
+            return $response;
         }
 
         throw new TokenMismatchException('CSRF token mismatch.');
@@ -189,7 +191,7 @@ class PreventRequestForgery
      */
     protected function addCookieToResponse(Request $request, Response $response): Response
     {
-        $config = config()->array('session');
+        $config = $this->app->make('config')->array('session');
 
         if ($response instanceof Responsable) {
             $response = $response->toResponse($request);

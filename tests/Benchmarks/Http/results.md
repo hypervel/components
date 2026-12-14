@@ -199,3 +199,56 @@ The [HTTP harness](README.md) used the same web cases as the session store measu
 | Session middleware, Web GET with writes, 100 fields | 266.82 | 260.70 | 268.37 | 263.19 |
 
 All request ranges overlapped for the array lookup. For the middleware and prefetch changes, the web GET with 100 fields took about 2.5% less time with separate ranges in both comparisons. The other request ranges overlapped in at least one comparison.
+
+## Session cookies and integer deadlines
+
+The session ID already used the current request’s cookie settings. Applying them to related cookies adds work, especially when the cookie jar would otherwise use its defaults. The first two columns compare `259481410` with `14d38ff01` on settings that produce identical cookies. The last two isolate the clock change against `22bef2a28`. Each comparison used the same temporary `MicroBenchmark` cases, PHP 8.5.13, Swoole 6.3.1, CLI OPcache on, JIT off and one CPU. Times are medians of seven alternating process pairs with three 40 ms samples per process.
+
+| Operation (µs) | Before cookie fix | After cookie fix | Before clock change | After clock change |
+| --- | ---: | ---: | ---: | ---: |
+| Create XSRF cookie | 3.54 | 3.79 | 3.80 | 1.86 |
+| Write cookie session data | 6.66 | 8.48 | 9.06 | 4.54 |
+| Expire cookie session data | 3.50 | 5.25 | 5.36 | 3.65 |
+| Create remember-me cookie | 3.45 | 5.46 | 5.46 | 3.33 |
+| Write cookie session data with a domain callback | 6.51 | 9.29 | 9.58 | 5.17 |
+
+The callback returned the configured domain. Before the fix, these cookies skipped it. A separate shortcut for the built-in jar cut a payload write from 4.76 to 2.78 µs in five pairs, but duplicated cookie construction and changed how often custom clocks ran.
+
+### Reading the clock
+
+`InteractsWithTime` reads the system clock directly for integer delays when the application uses the default date factory and no test clock. The live timestamp and integer deadline cases each saved 960 bytes of peak heap. The cache case computes a file entry’s expiration. The queue case builds a delayed job record without inserting it.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Current timestamp | 1,423.5 | 395.5 | 1,325.3–1,592.7 / 366.6–418.8 |
+| Immediate deadline | 1,463.4 | 414.5 | 1,386.3–1,545.3 / 403.1–457.4 |
+| Two-hour delay | 1,855.3 | 436.1 | 1,819.4–1,887.5 / 427.4–482.8 |
+| Negative delay | 1,457.0 | 423.7 | 1,402.6–1,554.1 / 405.8–444.2 |
+| Absolute deadline | 19,703.8 | 20,334.9 | 19,114.5–21,272.2 / 19,334.2–22,671.4 |
+| Cache expiration | 1,934.7 | 474.6 | 1,827.0–2,202.3 / 471.5–524.7 |
+| Queue record | 3,578.5 | 955.9 | 3,388.2–3,865.3 / 938.0–1,049.8 |
+| Current timestamp with a date callback | 1,593.9 | 1,545.3 | 1,493.7–1,768.6 / 1,499.0–1,599.1 |
+| Current timestamp with a frozen clock | 7,883.3 | 8,493.1 | 7,576.9–9,020.9 / 7,809.2–8,880.7 |
+
+Frozen clock reads were slower in both orders, by 0.61 and 0.51 µs, with overlapping ranges. The positive delay with a frozen clock took 8.79 → 8.71 µs.
+
+### Request forgery middleware
+
+With the clock change on both sides, handling the response directly and reading config from the injected application cut the middleware from 3,319 to 2,919 ns and saved 824 bytes. On a read-only session it took 514 → 296 ns and saved 736 bytes. The response callback removal alone took 3,426 → 2,946 ns. In seven processes alternating the order of the two lookups, reading session config took 199 → 154 ns.
+
+### Whole requests
+
+The web GETs used the array session driver and a valid encrypted ID. A regular GET used the clock helper twice in the session handler and once for XSRF. A read-only GET used it once. The plain and chirps requests never called it. The middleware comparison includes the clock change on both sides.
+
+| Change and request | Before (µs) | After (µs) | Swapped before (µs) | Swapped after (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Clock, web GET, 3 fields | 231.25 | 216.29 | 231.99 | 215.89 |
+| Clock, web GET, 100 fields | 251.82 | 239.73 | 250.73 | 233.52 |
+| Clock, read-only GET, 3 fields | 138.34 | 132.34 | 136.00 | 129.84 |
+| Clock, plain GET | 60.36 | 60.10 | 60.43 | 60.41 |
+| Clock, chirps page | 706.76 | 741.53 | 726.05 | 702.04 |
+| Middleware, web GET, 3 fields | 209.60 | 213.90 | 210.16 | 210.42 |
+| Middleware, read-only GET, 3 fields | 127.57 | 128.30 | 127.27 | 128.80 |
+| Middleware, plain GET | 59.02 | 60.31 | 59.75 | 59.96 |
+
+The clock change reduced the median time of the small web GET by 6–7% in both orders. The ranges separated only in the swapped comparison. The middleware’s whole-request ranges overlapped in both orders.
