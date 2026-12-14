@@ -12,6 +12,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Session\Store as SessionStore;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\Macroable;
+use Hypervel\Support\Uri;
 
 class Redirector
 {
@@ -60,7 +61,7 @@ class Redirector
      *
      * @param array<string, mixed> $headers
      */
-    public function guest(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function guest(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
         $request = $this->generator->getRequest();
 
@@ -93,9 +94,9 @@ class Redirector
      *
      * @param array<string, mixed> $headers
      */
-    public function to(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function to(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
-        return $this->createRedirect($this->generator->to($path, [], $secure), $status, $headers);
+        return $this->createRedirect($this->generator->to((string) $path, [], $secure), $status, $headers);
     }
 
     /**
@@ -103,9 +104,9 @@ class Redirector
      *
      * @param array<string, mixed> $headers
      */
-    public function away(string $path, int $status = 302, array $headers = []): RedirectResponse
+    public function away(Uri|string $path, int $status = 302, array $headers = []): RedirectResponse
     {
-        return $this->createRedirect($path, $status, $headers);
+        return $this->createRedirect((string) $path, $status, $headers);
     }
 
     /**
@@ -113,7 +114,7 @@ class Redirector
      *
      * @param array<string, mixed> $headers
      */
-    public function secure(string $path, int $status = 302, array $headers = []): RedirectResponse
+    public function secure(Uri|string $path, int $status = 302, array $headers = []): RedirectResponse
     {
         return $this->to($path, $status, $headers, true);
     }

@@ -20,6 +20,7 @@ use Hypervel\Mail\SentMessage;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -36,6 +37,7 @@ use function sprintf;
 
 class MailFake implements Factory, Fake, Mailer, MailQueue
 {
+    use Conditionable;
     use ForwardsCalls;
     use ReflectsClosures;
 

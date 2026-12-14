@@ -18,6 +18,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\ExpectationFailedException;
+use ReflectionProperty;
 use UnitEnum;
 
 use function preg_quote;
@@ -739,6 +740,23 @@ class SupportTestingMailFakeTest extends TestCase
 
         $this->assertTrue($mailable->usesMailer('smtp'));
         $fake->assertQueued(QueueableMailableStub::class);
+    }
+
+    public function testConditionableTraitMethods(): void
+    {
+        $this->fake->when(true, fn (MailFake $mail) => $mail->mailer('ses'));
+
+        $currentMailer = (new ReflectionProperty(MailFake::class, 'currentMailer'))
+            ->getValue($this->fake);
+
+        $this->assertSame('ses', $currentMailer);
+
+        $this->fake->unless(false, fn (MailFake $mail) => $mail->mailer('postmark'));
+
+        $currentMailer = (new ReflectionProperty(MailFake::class, 'currentMailer'))
+            ->getValue($this->fake);
+
+        $this->assertSame('postmark', $currentMailer);
     }
 }
 

@@ -310,7 +310,7 @@ If you are redirecting to a URL that may be influenced by user input, you may us
 return redirect()->away($url)->enforceSameOrigin('/dashboard');
 ```
 
-Targets that cannot be parsed or contain raw backslashes, spaces, or control characters also redirect to the fallback URL.
+Targets that cannot be parsed or contain raw backslashes, spaces, or control characters redirect to the fallback URL, and accepted targets are rebuilt without user information using the current request's host.
 
 By default, `enforceSameOrigin` checks the host, scheme, and port. You may disable the scheme or port checks individually:
 

@@ -1558,12 +1558,13 @@ SQL],
 
         $blueprint = new Blueprint($conn, 'users');
         $blueprint->create();
-        $blueprint->string('my_json_column')->virtualAsJson('my_json_column->foo[0][1]');
+        $blueprint->string('my_json_column');
+        $blueprint->string('my_other_column')->virtualAsJson('my_json_column->foo[0][1]');
 
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) as (json_unquote(json_extract(`my_json_column`, '$.\"foo\"[0][1]'))))", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (json_unquote(json_extract(`my_json_column`, '$.\"foo\"[0][1]'))))", $statements[0]);
     }
 
     public function testCreateTableWithStoredAsColumn(): void

@@ -411,7 +411,7 @@ See [Coroutine Cancellation](src/docs/coroutines.md#coroutine-cancellation) for 
 
 ## When to Stop and Report
 
-For bug fixes, follow step 4 under Framework bug fixes. Ask the owner only for unapproved public API departures or capability removals; changes to migrations or schemas that applications run, or to how existing data is stored; meaningful performance regressions or weakened guarantees; consequential tradeoffs the requirements do not settle; unresolved peer disagreements; or actions requiring owner authorization.
+For bug fixes, follow step 4 under Framework bug fixes. Ask the owner only for unapproved public API departures or capability removals; changes to existing migration files that applications run; meaningful performance regressions or weakened guarantees; consequential tradeoffs the requirements do not settle; unresolved peer disagreements; or actions requiring owner authorization.
 
 - **Investigate anything unusual** — missing dependencies, logic needing special consideration, things that don't make sense for Hypervel, etc. Investigate the cause and impact before acting. Do not dismiss concerns as theoretical without investigation. If no supported, realistic path or meaningful harm is found, do not present it as a defect or add machinery to address it.
 - **Do not defer work without owner authorization** — do not remove functionality or substitute stubs or TODOs for implementation unless the owner authorizes it. Adding an item to `docs/todo.md` should be rare and requires explicit owner approval for that item. Preserve existing TODO comments unless their underlying work is verified complete or the owner directs otherwise. If blocked, reach consensus on a complete solution through a second-opinion loop with your peer agent.

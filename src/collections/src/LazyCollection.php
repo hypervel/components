@@ -51,7 +51,6 @@ use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
-use function is_callable;
 use function is_float;
 use function is_infinite;
 use function is_int;
@@ -1339,7 +1338,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function random(callable|int|string|null $number = null, bool $preserveKeys = false): mixed
     {
-        if (is_null($number) || (! $preserveKeys && ! is_callable($number))) {
+        if (is_null($number) || (! $preserveKeys && ! $this->useAsCallable($number))) {
             $result = (new Collection($this->bufferValues()))->random($number);
 
             return is_null($number) ? $result : $this->newInstance($result);
@@ -1351,7 +1350,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             return $this->newInstance((new Collection($items))->random($number, $preserveKeys));
         }
 
-        if (is_callable($number)) {
+        if ($this->useAsCallable($number)) {
             // The callback receives the keyed collection, as with eager collections.
             $number = $number(new Collection(array_combine($keys, $items)));
         }

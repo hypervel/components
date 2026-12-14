@@ -1055,25 +1055,37 @@ class Builder implements BuilderContract
         // If the column is actually a Closure instance, we will assume the developer
         // wants to begin a nested where statement which is wrapped in parentheses.
         // We will add that Closure to the query and return back out immediately.
-        if ($column instanceof Closure && is_null($operator)) {
+        if ($column instanceof Closure && is_null($operator) && is_null($value)) {
             return $this->whereNested($column, $boolean);
-        }
-
-        // If the column is a Closure instance and there is an operator value, we will
-        // assume the developer wants to run a subquery and then compare the result
-        // of that subquery with the given value that was provided to the method.
-        if ($this->isQueryable($column) && ! is_null($operator)) {
-            [$sub, $bindings] = $this->createSub($column);
-
-            return $this->addBinding($bindings, 'where')
-                ->where(new Expression('(' . $sub . ')'), $operator, $value, $boolean);
         }
 
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
+        }
+
+        $isSubqueryColumn = $this->isQueryable($column);
+
+        // If the column is a queryable instance or a Closure with an operator or value, we will
+        // assume the developer wants to run a subquery and then compare the result
+        // of that subquery with the given value that was provided to the method.
+        if ($isSubqueryColumn) {
+            [$sub, $bindings] = $this->createSub($column);
+
+            // Emit subquery null checks directly so literal arrows in subquery SQL are not parsed as JSON selectors.
+            if (is_null($value)) {
+                $not = ! in_array($operator, ['=', '<=>'], true);
+
+                return $this->whereRaw('(' . $sub . ')' . ($not ? ' is not null' : ' is null'), $bindings, $boolean);
+            }
+
+            $this->addBinding($bindings, 'where');
+
+            $column = new Expression('(' . $sub . ')');
         }
 
         // If the value is a Closure, it means the developer is performing an entire
@@ -1095,7 +1107,7 @@ class Builder implements BuilderContract
         // If the column is making a JSON reference we'll check to see if the value
         // is a boolean. If it is, we'll add the raw boolean string as an actual
         // value to the query to ensure this is properly handled by the query.
-        if (is_bool($value) && str_contains(
+        if (! $isSubqueryColumn && is_bool($value) && str_contains(
             $column instanceof ExpressionContract ? (string) $this->grammar->getValue($column) : $column,
             '->'
         )) {
@@ -1229,6 +1241,12 @@ class Builder implements BuilderContract
      */
     public function whereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         if (is_array($column)) {
             return $this->whereNested(function ($query) use ($column, $operator, $value, $boolean) {
                 $query->where($column, $operator, $value, $boolean);
@@ -1246,6 +1264,12 @@ class Builder implements BuilderContract
      */
     public function orWhereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         return $this->whereNot($column, $operator, $value, 'or');
     }
 
@@ -1267,7 +1291,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$second, $operator] = [$operator, '='];
         }
 
@@ -1946,7 +1972,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -1991,7 +2019,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -2036,7 +2066,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -2086,7 +2118,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -2136,7 +2170,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -2541,7 +2577,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 
@@ -2693,6 +2731,12 @@ class Builder implements BuilderContract
      */
     public function orWhereAll(array $columns, mixed $operator = null, mixed $value = null): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         return $this->whereAll($columns, $operator, $value, 'or');
     }
 
@@ -2727,6 +2771,12 @@ class Builder implements BuilderContract
      */
     public function orWhereAny(array $columns, mixed $operator = null, mixed $value = null): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         return $this->whereAny($columns, $operator, $value, 'or');
     }
 
@@ -2738,6 +2788,12 @@ class Builder implements BuilderContract
      */
     public function whereNone(array $columns, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         return $this->whereAny($columns, $operator, $value, $boolean . ' not');
     }
 
@@ -2749,6 +2805,12 @@ class Builder implements BuilderContract
      */
     public function orWhereNone(array $columns, mixed $operator = null, mixed $value = null): static
     {
+        [$value, $operator] = $this->prepareValueAndOperator(
+            $value,
+            $operator,
+            func_num_args() === 2
+        );
+
         return $this->whereNone($columns, $operator, $value, 'or');
     }
 
@@ -2822,7 +2884,9 @@ class Builder implements BuilderContract
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
-        if ($this->invalidOperator($operator)) {
+        if (is_null($operator)) {
+            $operator = '=';
+        } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
         }
 

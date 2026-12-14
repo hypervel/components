@@ -1480,7 +1480,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (json_value(`my_json_column`, '$.\"some_attribute\"')))", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (coalesce(json_value(`my_json_column`, '$.\"some_attribute\"'), json_query(`my_json_column`, '$.\"some_attribute\"'))))", $statements[0]);
 
         $conn = $this->getConnection();
         $conn->allows('getConfig')->returns(null);
@@ -1493,7 +1493,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (json_value(`my_json_column`, '$.\"some_attribute\".\"nested\"')))", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (coalesce(json_value(`my_json_column`, '$.\"some_attribute\".\"nested\"'), json_query(`my_json_column`, '$.\"some_attribute\".\"nested\"'))))", $statements[0]);
     }
 
     public function testCreateTableWithVirtualAsColumnWhenJsonColumnHasArrayKey(): void
@@ -1503,12 +1503,13 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
 
         $blueprint = new Blueprint($conn, 'users');
         $blueprint->create();
-        $blueprint->string('my_json_column')->virtualAsJson('my_json_column->foo[0][1]');
+        $blueprint->string('my_json_column');
+        $blueprint->string('my_other_column')->virtualAsJson('my_json_column->foo[0][1]');
 
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) as (json_value(`my_json_column`, '$.\"foo\"[0][1]')))", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (coalesce(json_value(`my_json_column`, '$.\"foo\"[0][1]'), json_query(`my_json_column`, '$.\"foo\"[0][1]'))))", $statements[0]);
     }
 
     public function testCreateTableWithStoredAsColumn(): void
@@ -1539,7 +1540,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (json_value(`my_json_column`, '$.\"some_attribute\"')) stored)", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (coalesce(json_value(`my_json_column`, '$.\"some_attribute\"'), json_query(`my_json_column`, '$.\"some_attribute\"'))) stored)", $statements[0]);
 
         $conn = $this->getConnection();
         $conn->allows('getConfig')->returns(null);
@@ -1552,7 +1553,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (json_value(`my_json_column`, '$.\"some_attribute\".\"nested\"')) stored)", $statements[0]);
+        $this->assertSame("create table `users` (`my_json_column` varchar(255) not null, `my_other_column` varchar(255) as (coalesce(json_value(`my_json_column`, '$.\"some_attribute\".\"nested\"'), json_query(`my_json_column`, '$.\"some_attribute\".\"nested\"'))) stored)", $statements[0]);
     }
 
     public function testDropDatabaseIfExists(): void
@@ -1632,6 +1633,19 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $sql = $grammar->compileForeignKeys('my_schema', 'users');
         $this->assertStringContainsString("where kc.table_schema = 'my_schema' and kc.table_name = 'users' and kc.referenced_table_name is not null", $sql);
         $this->assertStringContainsString("and rc.constraint_schema = 'my_schema' and rc.table_name = 'users' ", $sql);
+    }
+
+    public function testCompileColumnsConstrainsCheckConstraints(): void
+    {
+        $grammar = $this->getGrammar();
+
+        $sql = $grammar->compileColumns(null, 'users');
+        $this->assertStringContainsString("where k.constraint_schema = schema() and k.table_name = 'users' ", $sql);
+        $this->assertStringContainsString("where c.table_schema = schema() and c.table_name = 'users' ", $sql);
+
+        $sql = $grammar->compileColumns('my_schema', 'users');
+        $this->assertStringContainsString("where k.constraint_schema = 'my_schema' and k.table_name = 'users' ", $sql);
+        $this->assertStringContainsString("where c.table_schema = 'my_schema' and c.table_name = 'users' ", $sql);
     }
 
     /**

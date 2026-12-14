@@ -424,12 +424,12 @@ class Builder implements BuilderContract
     /**
      * Add a basic where clause to the query.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? static : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? static : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function where(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
-        if ($column instanceof Closure && is_null($operator)) {
+        if ($column instanceof Closure && is_null($operator) && is_null($value)) {
             // @phpstan-ignore argument.type (closure receives Builder instance, static type not required)
             $column($query = $this->model->newQueryWithoutRelationships());
 
@@ -449,7 +449,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? static : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? static : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return null|TModel
      */
     public function firstWhere(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
@@ -461,9 +461,9 @@ class Builder implements BuilderContract
      * Add an "or where" clause to the query.
      *
      * A null operator passed as the second of two arguments becomes a comparison with null, which
-     * makes a callback a subquery, so the callback type cannot follow the operator here.
+     * makes a callback a subquery, so the signature leaves both builders open when both are null.
      *
-     * @param array<array-key, mixed>|(Closure(__benevolent<static|QueryBuilder>): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhere(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static
@@ -480,11 +480,15 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where not" clause to the query.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? static : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function whereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         if (is_array($column)) {
             $this->query->whereNot($column, $operator, $value, $boolean);
 
@@ -497,11 +501,15 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not" clause to the query.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? static : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereNot($column, $operator, $value, 'or');
     }
 

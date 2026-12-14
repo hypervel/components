@@ -245,7 +245,7 @@ class RoutingRouteTest extends TestCase
         $this->assertSame([RoutingTestMiddlewareGroupTwo::class], $router->gatherRouteMiddleware($route));
     }
 
-    public function testMiddlewareWithParametersCanBeSkipped(): void
+    public function testWithoutMiddlewareDoesNotExcludeParameterizedMiddleware(): void
     {
         $router = $this->getRouter();
         $router->aliasMiddleware('two', RoutingTestMiddlewareGroupTwo::class);
@@ -258,8 +258,13 @@ class RoutingRouteTest extends TestCase
             return 'hello';
         }])->withoutMiddleware('two');
 
-        $this->assertSame('hello', $router->dispatch(Request::create('foo/bar', 'GET'))->getContent());
-        $this->assertSame('hello', $router->dispatch(Request::create('foo/baz', 'GET'))->getContent());
+        $router->get('foo/qux', ['middleware' => 'two:taylor', function (): string {
+            return 'hello';
+        }])->withoutMiddleware('two:taylor');
+
+        $this->assertSame('caught taylor', $router->dispatch(Request::create('foo/bar', 'GET'))->getContent());
+        $this->assertSame('caught taylor', $router->dispatch(Request::create('foo/baz', 'GET'))->getContent());
+        $this->assertSame('hello', $router->dispatch(Request::create('foo/qux', 'GET'))->getContent());
     }
 
     public function testMiddlewareCanBeSkippedFromResources(): void
@@ -1363,7 +1368,7 @@ class RoutingRouteTest extends TestCase
         $this->assertTrue($router->uses(['*BarController*', '*FooController*'], '*RouteTestControllerStub*'));
         $this->assertFalse($router->uses(['*BarController*', '*FooController*']));
 
-        $this->assertEquals($router->currentRouteAction(), RouteTestControllerStub::class . '@index');
+        $this->assertEquals(RouteTestControllerStub::class . '@index', $router->currentRouteAction());
         $this->assertTrue($router->currentRouteUses(RouteTestControllerStub::class . '@index'));
     }
 

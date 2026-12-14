@@ -29,6 +29,7 @@ use function is_array;
 use function is_int;
 use function is_iterable;
 use function is_string;
+use function method_exists;
 
 class PendingProcess
 {
@@ -86,6 +87,11 @@ class PendingProcess
      * Indicates if TTY mode should be enabled.
      */
     public bool $tty = false;
+
+    /**
+     * Indicates if the process should inherit the standard streams of the current process.
+     */
+    public bool $inheritStdio = false;
 
     /**
      * The options that will be passed to "proc_open".
@@ -221,6 +227,18 @@ class PendingProcess
     }
 
     /**
+     * Make the process inherit the standard input, output, and error streams of the current process.
+     *
+     * @return $this
+     */
+    public function inheritStdio(bool $inheritStdio = true): static
+    {
+        $this->inheritStdio = $inheritStdio;
+
+        return $this;
+    }
+
+    /**
      * Set the "proc_open" options that should be used when invoking the process.
      *
      * @param array<string, mixed> $options
@@ -255,6 +273,8 @@ class PendingProcess
             } elseif ($this->factory->isRecording() && $this->factory->preventingStrayProcesses()) {
                 throw new RuntimeException('Attempted process [' . $command . '] without a matching fake.');
             }
+
+            $process = $this->withInheritedStdio($process);
 
             ConnectionResolver::releaseIdleConnections();
 
@@ -292,7 +312,7 @@ class PendingProcess
         }
 
         try {
-            $process->start($this->guardProcessOutput($process, $output));
+            $this->withInheritedStdio($process)->start($this->guardProcessOutput($process, $output));
 
             if (Coroutine::inCoroutine() && ! ($this->options['create_new_console'] ?? false)) {
                 ProcessState::current()->processes[$process] = true;
@@ -355,6 +375,25 @@ class PendingProcess
         }
 
         return $process;
+    }
+
+    /**
+     * Make the given Symfony process inherit the standard streams, if requested.
+     *
+     * @throws LogicException
+     */
+    protected function withInheritedStdio(Process $process): Process
+    {
+        if (! $this->inheritStdio) {
+            return $process;
+        }
+
+        // @phpstan-ignore function.alreadyNarrowedType (symfony/process ^8.1 allows 8.1 installs where inheritStdio() does not exist)
+        if (! method_exists($process, 'inheritStdio')) {
+            throw new LogicException('Inheriting the standard streams requires symfony/process 8.2 or later.');
+        }
+
+        return $process->inheritStdio();
     }
 
     /**

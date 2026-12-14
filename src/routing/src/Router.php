@@ -38,6 +38,7 @@ use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 use ReflectionClass;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -54,7 +55,6 @@ use function array_push;
 use function array_unshift;
 use function call_user_func;
 use function class_exists;
-use function explode;
 use function func_get_args;
 use function in_array;
 use function is_a;
@@ -581,15 +581,17 @@ class Router implements BindingRegistrar, RegistrarContract
     {
         $group = array_last($this->groupStack);
 
-        if (! isset($group['controller'])) {
+        if (! isset($group['controller']) || str_contains($class, '@')) {
             return $class;
         }
 
         if (class_exists($class)) {
-            return $class;
-        }
+            $controller = $this->prependGroupNamespace($group['controller']);
 
-        if (str_contains($class, '@')) {
+            if (method_exists($controller, $class) && (new ReflectionMethod($controller, $class))->isPublic()) {
+                return $group['controller'] . '@' . $class;
+            }
+
             return $class;
         }
 
@@ -899,22 +901,16 @@ class Router implements BindingRegistrar, RegistrarContract
 
         if ($excluded !== []) {
             $middleware = $middleware->reject(function (Closure|string $name) use ($excluded): bool {
-                if ($name instanceof Closure) {
-                    // Aliases resolve to the same closure instance on both sides.
-                    return in_array($name, $excluded, true);
-                }
-
-                $class = explode(':', $name, 2)[0];
-
-                if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
+                // Aliases resolve to the same closure instance on both sides.
+                if (in_array($name, $excluded, true)) {
                     return true;
                 }
 
-                if (! class_exists($class)) {
+                if ($name instanceof Closure || ! class_exists($name)) {
                     return false;
                 }
 
-                $reflection = new ReflectionClass($class);
+                $reflection = new ReflectionClass($name);
 
                 return array_any($excluded, static fn (string|Closure $exclude): bool => is_string($exclude)
                     && class_exists($exclude) && $reflection->isSubclassOf($exclude));

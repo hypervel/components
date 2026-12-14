@@ -59,6 +59,8 @@ class ReplicationTest extends TestCase
                 $secondary->statement('SYSTEM STOP MERGES ' . $identifier);
                 $primary->table($table)->timeout(10)->updateMutation(['score' => new Expression('score + 1')], MutationSync::Async);
                 $primary->table($table)->timeout(10)->updateMutation(['score' => new Expression('score + 1')], MutationSync::Async);
+                // Pull Keeper mutation metadata without waiting for execution while merges are stopped.
+                $primary->statement('SYSTEM SYNC REPLICA ' . $identifier . ' PULL');
                 $mutations = $schema->mutations($table);
                 $this->assertCount(2, $mutations);
                 [$canceled, $retained] = $mutations;
@@ -70,21 +72,10 @@ class ReplicationTest extends TestCase
                 $this->assertCount(1, $statuses);
                 $this->assertSame($canceled->id, $statuses->first()->mutation_id);
                 $this->assertSame('waiting', $statuses->first()->kill_status);
+                $secondary->statement('SYSTEM SYNC REPLICA ' . $identifier . ' PULL');
 
                 foreach ([$primary, $secondary] as $replica) {
-                    $replicaSchema = $replica->getSchemaBuilder()->timeout(10);
-                    $deadline = hrtime(true) + 10_000_000_000;
-
-                    do {
-                        $remaining = $replicaSchema->mutations($table);
-
-                        if (array_column($remaining, 'id') === [$retained->id]) {
-                            break;
-                        }
-
-                        usleep(50_000);
-                    } while (hrtime(true) < $deadline);
-
+                    $remaining = $replica->getSchemaBuilder()->timeout(10)->mutations($table);
                     $this->assertSame([$retained->id], array_column($remaining, 'id'));
                     $this->assertFalse($remaining[0]->isDone);
                 }

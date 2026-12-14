@@ -29,6 +29,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\Question;
 
+use function explode;
+use function mb_strwidth;
+
 class ComponentsTest extends TestCase
 {
     use CreatesAnsweredOutputStyles;
@@ -168,6 +171,18 @@ class ComponentsTest extends TestCase
         $result = $output->fetch();
         $this->assertStringContainsString('My task', $result);
         $this->assertStringContainsString('SKIPPED', $result);
+    }
+
+    public function testTaskAlignsMultibyteDescriptions(): void
+    {
+        $output = new BufferedOutput;
+
+        (new Task($output))->render('Synchronizing users');
+        (new Task($output))->render('ユーザーを同期');
+
+        [$ascii, $multibyte] = explode(PHP_EOL, $output->fetch());
+
+        $this->assertSame(mb_strwidth($ascii), mb_strwidth($multibyte));
     }
 
     public function testTwoColumnDetail(): void

@@ -13,7 +13,6 @@ use function call_user_func;
 use function count;
 use function implode;
 use function in_array;
-use function is_null;
 use function min;
 use function rtrim;
 
@@ -113,9 +112,7 @@ class FakeInvokedProcess implements InvokedProcessContract
 
         $this->invokeOutputHandlerWithNextLineOfOutput();
 
-        $this->remainingRunIterations = is_null($this->remainingRunIterations)
-            ? $this->process->runIterations
-            : $this->remainingRunIterations;
+        $this->remainingRunIterations ??= $this->process->runIterations;
 
         if ($this->remainingRunIterations === 0) {
             while ($this->invokeOutputHandlerWithNextLineOfOutput());

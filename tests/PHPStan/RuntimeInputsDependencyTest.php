@@ -81,6 +81,29 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
     public function testBootInputEditsReanalyzeTheirConsumers(): void
     {
         $applicationPath = $this->copyApplication();
+        file_put_contents($applicationPath . '/app/MorphQueryUsage.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace RuntimeInputs;
+
+            use Closure;
+            use Hypervel\Database\Eloquent\Builder;
+            use RuntimeInputs\Models\Comment;
+            use RuntimeInputs\Models\Post;
+
+            class MorphQueryUsage
+            {
+                /**
+                 * @param Closure(Builder<Post>): void $callback
+                 */
+                public function query(Closure $callback): void
+                {
+                    Comment::query()->whereHasMorph('commentable', 'post', $callback);
+                }
+            }
+            PHP);
         $base = self::BOOT_DIAGNOSTICS;
 
         $this->assertDiagnostics($base, $this->analyse($applicationPath, parameters: self::PARAMETERS));
@@ -125,18 +148,24 @@ class RuntimeInputsDependencyTest extends ResultCacheTestCase
         $this->edit($applicationPath . '/app/Exports/CsvDriver.php', "export(): string\n    {\n        return '';", "export(): int\n    {\n        return 0;");
         $this->assertDiagnostics(['Usage.php:23 return.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
 
-        // The morph map, which a collection's loadMorph() reads.
+        // The morph map, which loadMorph() and morph relationship queries read.
         $this->edit($applicationPath . '/app/Providers/FixtureServiceProvider.php', "'post' => Post::class", "'post' => \\RuntimeInputs\\Models\\Video::class");
-        $this->assertDiagnostics(['Usage.php:23 return.type', 'Usage.php:46 argument.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
+        $this->assertDiagnostics(
+            ['MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS),
+        );
 
         // A route file and a provider binding, which decide the worker's lifetimes.
         $this->edit($applicationPath . '/routes/web.php', "'ok');", "'ok');\nRoute::get('/counter', [\\RuntimeInputs\\CounterController::class, 'index']);");
         $this->assertDiagnostics(
-            ['CounterController.php:13 hypervel.workerSharedState', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            ['CounterController.php:13 hypervel.workerSharedState', 'MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
             $this->analyse($applicationPath, parameters: self::PARAMETERS),
         );
         $this->edit($applicationPath . '/app/Providers/FixtureServiceProvider.php', 'Registrar::register($this->app);', "Registrar::register(\$this->app);\n        \$this->app->scoped(\\RuntimeInputs\\CounterController::class);");
-        $this->assertDiagnostics(['Usage.php:23 return.type', 'Usage.php:46 argument.type'], $this->analyse($applicationPath, parameters: self::PARAMETERS));
+        $this->assertDiagnostics(
+            ['MorphQueryUsage.php:19 argument.type', 'Usage.php:23 return.type', 'Usage.php:46 argument.type'],
+            $this->analyse($applicationPath, parameters: self::PARAMETERS),
+        );
     }
 
     public function testMacroBodyDependenciesReanalyzeTheirConsumers(): void

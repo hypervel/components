@@ -25,6 +25,25 @@ class MariaDbGrammar extends MySqlGrammar
     }
 
     /**
+     * Compile an insert or ignore statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     * @param null|array<array-key, Expression|string> $uniqueBy
+     *
+     * @throws RuntimeException
+     */
+    #[Override]
+    public function compileInsertOrIgnoreReturning(Builder $query, array $values, array $returning, ?array $uniqueBy): string
+    {
+        if ($uniqueBy !== null) {
+            throw new RuntimeException('This database engine does not support unique columns for insert or ignore with returning.');
+        }
+
+        return $this->compileInsertOrIgnore($query, $values) . ' returning ' . $this->columnize($returning);
+    }
+
+    /**
      * Compile a "lateral join" clause.
      */
     #[Unsupported]
@@ -78,7 +97,7 @@ class MariaDbGrammar extends MySqlGrammar
      */
     protected function compileJsonBooleanInValue(string $column, bool $value): string
     {
-        // JSON_VALUE exposes booleans as 1/0. Retain its index while checking the original JSON type.
+        // JSON_VALUE exposes booleans as 1/0. Retain the selector's generated-column index while checking the original JSON type.
         // JSON_TYPE needs the raw JSON value, without this grammar's binary cast.
         return '(' . $this->wrap($column) . ' = ' . $this->quoteString($value ? '1' : '0')
             . ' and json_type(' . parent::wrapJsonBooleanSelector($column) . ") = 'BOOLEAN')";
@@ -101,7 +120,8 @@ class MariaDbGrammar extends MySqlGrammar
     {
         [$field, $path] = $this->wrapJsonFieldAndPath($value);
 
-        return 'json_value(' . $field . $path . ')';
+        // json_value() returns null for objects and arrays, so fall back to json_query()...
+        return 'coalesce(json_value(' . $field . $path . '), json_query(' . $field . $path . '))';
     }
 
     /**

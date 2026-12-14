@@ -3566,7 +3566,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         return [
             'boolean value' => [['active' => true], ['active' => true, 'updated_at']],
             'column name as a value' => [['last_changed_column' => 'updated_at'], ['last_changed_column' => 'updated_at', 'updated_at']],
+            'loosely matching keyed values' => [['active' => true, 'name' => 'updated_at'], ['active' => true, 'name' => 'updated_at', 'updated_at']],
             'explicit timestamp value' => [['updated_at' => '2020-01-01 00:00:00'], ['updated_at' => '2020-01-01 00:00:00']],
+            'mixed list and explicit timestamp value' => [['name', 'updated_at' => '2020-01-01 00:00:00'], ['name', 'updated_at' => '2020-01-01 00:00:00']],
             'listed timestamp column' => [['email', 'updated_at'], ['email', 'updated_at']],
         ];
     }

@@ -4468,6 +4468,153 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals([0 => 'foo', 1 => 'bar'], $builder->getBindings());
     }
 
+    public function testWhereWithNamedValueAndNoOperator(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', value: 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', null, 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhere('email', value: 'foo');
+        $this->assertSame('select * from "users" where "id" = ? or "email" = ?', $builder->toSql());
+        $this->assertEquals([1, 'foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', value: 'foo');
+        $this->assertSame('select * from "users" where not "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', value: null);
+        $this->assertSame('select * from "users" where "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', null, null);
+        $this->assertSame('select * from "users" where "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where(
+            fn (Builder $query) => $query->select('email')->from('other'),
+            value: 'foo',
+        );
+        $this->assertSame('select * from "users" where (select "email" from "other") = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $subquery = $this->getBuilder()->select('email')->from('other');
+        $builder->select('*')->from('users')->where($subquery, value: 'foo');
+        $this->assertSame('select * from "users" where (select "email" from "other") = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $subquery = $this->getBuilder()->select('email')->from('other')->where('active', true);
+        $builder->select('*')->from('users')->where($subquery, value: null);
+        $this->assertSame('select * from "users" where (select "email" from "other" where "active" = ?) is null', $builder->toSql());
+        $this->assertEquals([true], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $subquery = $this->getBuilder()->select('email')->from('other')->where('active', true);
+        $builder->select('*')->from('users')->where('id', 1)->orWhere($subquery, value: null);
+        $this->assertSame('select * from "users" where "id" = ? or (select "email" from "other" where "active" = ?) is null', $builder->toSql());
+        $this->assertEquals([1, true], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $subquery = $this->getBuilder()->select('email')->from('other')->where('active', true);
+        $builder->select('*')->from('users')->whereNot($subquery, value: null);
+        $this->assertSame('select * from "users" where not (select "email" from "other" where "active" = ?) is null', $builder->toSql());
+        $this->assertEquals([true], $builder->getBindings());
+
+        foreach ([$this->getMySqlBuilder(...), $this->getMariaDbBuilder(...)] as $factory) {
+            $subquery = $factory()->selectRaw("'a->b'")->from('other')->where('id', 1);
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, value: null);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) is null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, '!=', null);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) is not null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->whereNot($subquery, value: null);
+            $this->assertSame("select * from `users` where not (select 'a->b' from `other` where `id` = ?) is null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, '=', true);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) = ?", $builder->toSql());
+            $this->assertSame([1, true], $builder->getBindings());
+        }
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where(
+            fn (Builder $query) => $query->where('active', true),
+            value: null,
+        );
+        $this->assertSame('select * from "users" where ("active" = ?)', $builder->toSql());
+        $this->assertEquals([true], $builder->getBindings());
+
+        $builder = new EloquentBuilder($this->getBuilder());
+        $builder->select('*')->from('users')->where('email', value: 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = new EloquentBuilder($this->getBuilder());
+        $builder->select('*')->from('users')->where(
+            fn (Builder $query) => $query->select('email')->from('other'),
+            value: 'foo',
+        );
+        $this->assertSame('select * from "users" where (select "email" from "other") = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+    }
+
+    public function testHavingWithNamedValueAndNoOperator(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->groupBy('email')->having('email', value: 'foo');
+        $this->assertSame('select * from "users" group by "email" having "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->groupBy('email')->having('email', null, 'foo');
+        $this->assertSame('select * from "users" group by "email" having "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+    }
+
+    public function testWhereColumnWithNamedSecondAndNoOperator(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereColumn('first_name', second: 'last_name');
+        $this->assertSame('select * from "users" where "first_name" = "last_name"', $builder->toSql());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereColumn('first_name', null, 'last_name');
+        $this->assertSame('select * from "users" where "first_name" = "last_name"', $builder->toSql());
+    }
+
+    public function testDateAndJsonLengthWhereWithNullOperatorKeepValue(): void
+    {
+        $builder = $this->getMySqlBuilder();
+        $builder->select('*')->from('users')
+            ->whereDate('created_at', null, '2026-01-01')
+            ->whereTime('created_at', null, '12:00:00')
+            ->whereDay('created_at', null, 5)
+            ->whereMonth('created_at', null, 4)
+            ->whereYear('created_at', null, 2026)
+            ->whereJsonLength('meta', null, 3);
+        $this->assertSame(
+            'select * from `users` where date(`created_at`) = ? and time(`created_at`) = ? and day(`created_at`) = ? and month(`created_at`) = ? and year(`created_at`) = ? and json_length(`meta`) = ?',
+            $builder->toSql(),
+        );
+        $this->assertEquals(['2026-01-01', '12:00:00', '05', '04', 2026, 3], $builder->getBindings());
+    }
+
     public function testWhereNot(): void
     {
         $builder = $this->getBuilder();
@@ -4490,6 +4637,63 @@ class DatabaseQueryBuilderTest extends TestCase
         });
         $this->assertSame('select * from "users" where "name" = ? or not ("email" = ?)', $builder->toSql());
         $this->assertEquals([0 => 'bar', 1 => 'foo'], $builder->getBindings());
+    }
+
+    #[DataProvider('operatorLikeValuesProvider')]
+    public function testShortFormWhereHelpersTreatSecondArgumentAsValue(string $value): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', $value);
+        $this->assertSame('select * from "users" where not "email" = ?', $builder->toSql());
+        $this->assertEquals([$value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereNot('email', $value);
+        $this->assertSame('select * from "users" where "id" = ? or not "email" = ?', $builder->toSql());
+        $this->assertEquals([1, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereAll(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or ("name" = ? and "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereAny(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNone(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where not ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([$value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereNone(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or not ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+    }
+
+    /**
+     * Provide operator-like string values for short-form where helpers.
+     */
+    public static function operatorLikeValuesProvider(): array
+    {
+        return [
+            '<>' => ['<>'],
+            '!=' => ['!='],
+            '=' => ['='],
+            '<=>' => ['<=>'],
+            '>' => ['>'],
+            'like' => ['like'],
+        ];
+    }
+
+    public function testShortFormWhereNotTreatsNullAsValue(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', null);
+        $this->assertSame('select * from "users" where not "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
     }
 
     public function testIncrementManyArgumentValidation1(): void
@@ -5752,6 +5956,41 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->expectExceptionObject(new RuntimeException('does not support insert or ignore with returning'));
         $builder = $this->getMySqlBuilder();
         $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo']);
+    }
+
+    public function testMariaDbInsertOrIgnoreReturningMethod(): void
+    {
+        $builder = $this->getMariaDbBuilder();
+        $builder->getConnection()->expects('recordsHaveBeenModified')->with(true);
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert ignore into `users` (`email`) values (?) returning `id`',
+            ['foo']
+        )->returns([['id' => 1]]);
+        $result = $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo'], ['id']);
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertSame([['id' => 1]], $result->all());
+    }
+
+    public function testMariaDbInsertOrIgnoreReturningMethodWithMultipleRecords(): void
+    {
+        $builder = $this->getMariaDbBuilder();
+        $builder->getConnection()->expects('recordsHaveBeenModified')->with(true);
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert ignore into `users` (`email`, `name`) values (?, ?), (?, ?) returning *',
+            ['foo', 'Foo', 'bar', 'Bar']
+        )->returns([['id' => 1, 'email' => 'foo', 'name' => 'Foo']]);
+        $result = $builder->from('users')->insertOrIgnoreReturning([
+            ['name' => 'Foo', 'email' => 'foo'],
+            ['email' => 'bar', 'name' => 'Bar'],
+        ]);
+        $this->assertSame([['id' => 1, 'email' => 'foo', 'name' => 'Foo']], $result->all());
+    }
+
+    public function testMariaDbInsertOrIgnoreReturningMethodWithUniqueByColumn(): void
+    {
+        $this->expectExceptionObject(new RuntimeException('does not support unique columns'));
+        $builder = $this->getMariaDbBuilder();
+        $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo'], ['id'], 'email');
     }
 
     public function testPostgresInsertOrIgnoreReturningMethod(): void
@@ -7219,9 +7458,9 @@ class DatabaseQueryBuilderTest extends TestCase
         ];
         yield 'mariadb' => [
             'getMariaDbBuilder', '`users`',
-            'json_value(`items`, \'$."available"\')',
-            '(json_value(`items`, \'$."available"\') = \'1\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
-            '(json_value(`items`, \'$."available"\') = \'0\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
+            'coalesce(json_value(`items`, \'$."available"\'), json_query(`items`, \'$."available"\'))',
+            '(coalesce(json_value(`items`, \'$."available"\'), json_query(`items`, \'$."available"\')) = \'1\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
+            '(coalesce(json_value(`items`, \'$."available"\'), json_query(`items`, \'$."available"\')) = \'0\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
         ];
         yield 'postgres' => [
             'getPostgresBuilder', '"users"', '"items"->>\'available\'',
@@ -7304,6 +7543,17 @@ update "users" set "options" = jsonb_set("options"::jsonb, '{"a\\\"b",0}', ?)
 SQL, ['"John"'])->returns(1);
 
         $builder->from('users')->update(['options->a\"b[0]' => 'John']);
+    }
+
+    public function testMariaDbWrappingJson(): void
+    {
+        $builder = $this->getMariaDbBuilder();
+        $builder->select('items->price')->from('users')->where('users.items->price', '=', 1)->orderBy('items->price');
+        $this->assertSame('select coalesce(json_value(`items`, \'$."price"\'), json_query(`items`, \'$."price"\')) from `users` where coalesce(json_value(`users`.`items`, \'$."price"\'), json_query(`users`.`items`, \'$."price"\')) = ? order by coalesce(json_value(`items`, \'$."price"\'), json_query(`items`, \'$."price"\')) asc', $builder->toSql());
+
+        $builder = $this->getMariaDbBuilder();
+        $builder->select('*')->from('users')->where('items->price->in_usd', '=', 1);
+        $this->assertSame('select * from `users` where coalesce(json_value(`items`, \'$."price"."in_usd"\'), json_query(`items`, \'$."price"."in_usd"\')) = ?', $builder->toSql());
     }
 
     public function testMySqlWrappingJson(): void
