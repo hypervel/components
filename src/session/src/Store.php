@@ -430,8 +430,20 @@ class Store implements Session
      */
     public function pull(UnitEnum|string $key, mixed $default = null): mixed
     {
+        return $this->pullAttribute($key, $default);
+    }
+
+    /**
+     * Read an attribute and remove it from the current session data.
+     */
+    private function pullAttribute(UnitEnum|string $key, mixed $default = null): mixed
+    {
+        $key = enum_value($key);
+        $result = Arr::get($this->getAttributes(), $key, $default);
+
+        // The default callback may have changed other session attributes.
         $attributes = $this->getAttributes();
-        $result = Arr::pull($attributes, enum_value($key), $default);
+        Arr::forget($attributes, $key);
 
         $this->setAttributes($attributes);
 
@@ -616,12 +628,7 @@ class Store implements Session
      */
     public function remove(UnitEnum|string $key): mixed
     {
-        $attributes = $this->getAttributes();
-        $result = Arr::pull($attributes, enum_value($key));
-
-        $this->setAttributes($attributes);
-
-        return $result;
+        return $this->pullAttribute($key);
     }
 
     /**

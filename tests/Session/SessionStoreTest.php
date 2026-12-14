@@ -787,6 +787,22 @@ class SessionStoreTest extends TestCase
         $this->assertNull($session->pull('name'));
     }
 
+    public function testPullPreservesOtherSessionChangesMadeByTheDefaultCallback(): void
+    {
+        $session = $this->getSession();
+        $session->put('status', 'old');
+
+        $redirect = $session->pull('checkout.redirect', function () use ($session) {
+            $session->forget('status');
+            $session->put('checkout', ['redirect' => '/later', 'source' => 'fallback']);
+
+            return '/home';
+        });
+
+        $this->assertSame('/home', $redirect);
+        $this->assertSame(['checkout' => ['source' => 'fallback']], $session->all());
+    }
+
     public function testKeyHas(): void
     {
         $session = $this->getSession();
