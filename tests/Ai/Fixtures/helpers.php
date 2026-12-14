@@ -197,6 +197,21 @@ function fakeAzureResponse(string $text = 'Hello'): PromiseInterface
     ]);
 }
 
+function fakeOpenAiCompatibleResponse(string $content): PromiseInterface
+{
+    return Http::response([
+        'id' => 'chatcmpl-123',
+        'object' => 'chat.completion',
+        'model' => 'local-model',
+        'choices' => [[
+            'index' => 0,
+            'message' => ['role' => 'assistant', 'content' => $content],
+            'finish_reason' => 'stop',
+        ]],
+        'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
+    ]);
+}
+
 function fakeOpenAiResponse(string $text = 'Hello'): PromiseInterface
 {
     return Http::response([

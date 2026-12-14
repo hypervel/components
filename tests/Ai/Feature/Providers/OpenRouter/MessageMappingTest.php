@@ -18,6 +18,7 @@ use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function base64_encode;
 use function Hypervel\Ai\agent;
@@ -180,17 +181,24 @@ class MessageMappingTest extends TestCase
         $this->assertSame(['format' => 'wav', 'data' => base64_encode('wav-bytes')], $this->openRouterAudioPart()['input_audio']);
     }
 
-    public function testUploadedAudioFileMapsToInputAudio(): void
+    #[TestWith(['note.mp3', 'mp3-bytes', null, 'mp3'])]
+    #[TestWith(['note.wav', 'wav-bytes', 'Audio/WAV', 'wav'])]
+    public function testUploadedAudioFileMapsToInputAudio(string $filename, string $content, ?string $mimeType, string $format): void
     {
         Http::fake(['*' => fakeOpenRouterResponse('Heard it')]);
 
+        $backingFile = UploadedFile::fake()->createWithContent($filename, $content);
+        $file = $mimeType !== null
+            ? new UploadedFile($backingFile->getPathname(), $filename, $mimeType, test: true)
+            : $backingFile;
+
         agent()->prompt(
             'Transcribe this.',
-            attachments: [UploadedFile::fake()->createWithContent('note.mp3', 'mp3-bytes')],
+            attachments: [$file],
             provider: 'openrouter',
         );
 
-        $this->assertSame(['format' => 'mp3', 'data' => base64_encode('mp3-bytes')], $this->openRouterAudioPart()['input_audio']);
+        $this->assertSame(['format' => $format, 'data' => base64_encode($content)], $this->openRouterAudioPart()['input_audio']);
     }
 
     #[DataProvider('providerAttachments')]

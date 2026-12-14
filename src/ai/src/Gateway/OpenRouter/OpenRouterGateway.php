@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\OpenRouter;
 
+use finfo;
 use Hypervel\Ai\Contracts\Files\TranscribableAudio;
 use Hypervel\Ai\Contracts\Gateway\Gateway;
 use Hypervel\Ai\Contracts\Gateway\RerankingGateway;
@@ -46,6 +47,7 @@ use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
@@ -55,6 +57,8 @@ use function array_merge;
 use function base64_encode;
 use function count;
 use function str_contains;
+use function strtolower;
+use function trim;
 
 class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 {
@@ -286,10 +290,16 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
         $mimeType = $audio->mimeType();
         $content = $audio->content();
 
-        if ($mimeType === 'audio/pcm') {
+        if ($mimeType === null || trim($mimeType) === '') {
+            $mimeType = (string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
+        }
+
+        if (strtolower(trim($mimeType)) === 'audio/pcm') {
             $content = $this->pcmToWav($content);
             $mimeType = 'audio/wav';
         }
+
+        $format = $this->audioFormat($mimeType);
 
         $response = $this->withErrorHandling(
             $provider->name(),
@@ -297,7 +307,7 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
                 'model' => $model,
                 'input_audio' => [
                     'data' => base64_encode($content),
-                    'format' => $this->audioFormat($mimeType),
+                    'format' => $format,
                 ],
                 'language' => $language,
             ]))),
@@ -322,9 +332,9 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
      */
     protected function audioFormat(string $mimeType): string
     {
-        return match ($mimeType) {
+        return match (strtolower(trim(Str::before($mimeType, ';')))) {
             'audio/webm' => 'webm',
-            'audio/ogg', 'audio/ogg; codecs=opus' => 'ogg',
+            'audio/ogg' => 'ogg',
             'audio/wav', 'audio/x-wav' => 'wav',
             'audio/mp4', 'audio/m4a', 'audio/x-m4a' => 'm4a',
             'audio/flac', 'audio/x-flac' => 'flac',

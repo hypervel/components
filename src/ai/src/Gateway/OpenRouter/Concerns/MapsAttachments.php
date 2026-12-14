@@ -28,6 +28,8 @@ use function array_filter;
 use function base64_encode;
 use function in_array;
 use function str_starts_with;
+use function strtolower;
+use function trim;
 
 trait MapsAttachments
 {
@@ -157,6 +159,6 @@ trait MapsAttachments
      */
     protected function isAudio(UploadedFile $attachment): bool
     {
-        return str_starts_with($attachment->getClientMimeType(), 'audio/');
+        return str_starts_with(strtolower(trim($attachment->getClientMimeType())), 'audio/');
     }
 }
