@@ -17,6 +17,7 @@ use Hypervel\Mcp\Server\ServerContext;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use InvalidArgumentException;
+use stdClass;
 
 use function implode;
 use function is_array;
@@ -64,7 +65,11 @@ class GetPrompt implements Method
     protected function validateRequiredArguments(Prompt $prompt, JsonRpcRequest $request): void
     {
         $arguments = $request->get('arguments');
-        $arguments = is_array($arguments) ? $arguments : [];
+        $arguments = match (true) {
+            is_array($arguments) => $arguments,
+            $arguments instanceof stdClass => (array) $arguments,
+            default => [],
+        };
         $missing = [];
 
         foreach ($prompt->arguments() as $argument) {

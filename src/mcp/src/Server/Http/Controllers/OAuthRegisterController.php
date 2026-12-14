@@ -10,6 +10,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Events\NullDispatcher;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Mcp\Server\Registrar;
@@ -268,13 +269,18 @@ class OAuthRegisterController
     {
         $dispatcher = $client::getEventDispatcher();
 
-        if (! $dispatcher instanceof Dispatcher) {
+        if ($dispatcher === null || $dispatcher instanceof NullDispatcher) {
             return false;
         }
 
-        $listeners = $dispatcher->getRawListeners();
+        $mapped = $client->dispatchesEvents();
+        $listeners = $dispatcher instanceof Dispatcher ? $dispatcher->getRawListeners() : [];
 
         foreach (['creating', 'created', 'saving', 'saved'] as $event) {
+            if (isset($mapped[$event])) {
+                return true;
+            }
+
             foreach ($listeners["eloquent.{$event}: " . $client::class] ?? [] as $listener) {
                 // Client::boot() registers a created listener only to clear request-local cache memos.
                 if ($event === 'created'

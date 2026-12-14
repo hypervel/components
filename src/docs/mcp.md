@@ -1826,7 +1826,7 @@ class OperationsServer extends Server
 
 Invalid or duplicate skills are reported and skipped so they do not affect other skills or resources on the server.
 
-If your skills are not stored on disk, such as skills stored in your database, you may define them from their contents using the `Skill::make` method. The `SKILL.md` frontmatter is generated from the given name and description, and the keys of the `files` array are the paths of supporting files within the skill. Since the `$skills` property is read after your server's `boot` method runs, you may build the list for each request:
+If your skills are not stored on disk, such as skills stored in your database, you may define them from their contents using the `Skill::make` method. The `SKILL.md` frontmatter is generated from the given name and description, and the keys of the `files` array are the paths of supporting files within the skill. Since the `$skills` property is read after your server's `boot` method runs, HTTP servers rebuild the list for each request, while local stdio servers build it once at startup:
 
 ```php
 use App\Models\SkillRecord;

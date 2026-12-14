@@ -91,4 +91,11 @@ class AssertErrorsTest extends TestCase
             ->assertHasErrors(['Missing required arguments [name] for prompt [greet-user-prompt].'])
             ->assertErrorCode(-32602);
     }
+
+    public function testAcceptsAPromptCalledWithItsRequiredArguments(): void
+    {
+        ShopP::prompt(GreetUserPrompt::class, ['name' => 'Taylor'])
+            ->assertOk()
+            ->assertSee('Say hello to the user.');
+    }
 }

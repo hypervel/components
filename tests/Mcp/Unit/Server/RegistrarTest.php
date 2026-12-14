@@ -1769,6 +1769,23 @@ class RegistrarTest extends TestCase
         $this->assertDatabaseCount('oauth_clients', 1);
     }
 
+    public function testFallsBackToStoredClientsWhenTheClientModelMapsCreationEvents(): void
+    {
+        $repository = $this->prepareStatelessRegistration(clientModel: MappedCreatingPassportClient::class);
+        $this->app->make('events')->listen(MappedCreatingPassportClientEvent::class, function (MappedCreatingPassportClientEvent $event): void {
+            $event->client->forceFill(['scopes' => ['read']]);
+        });
+
+        $response = $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+        ])->assertCreated();
+
+        $this->assertTrue(Str::isUuid($response->json('client_id')));
+        $this->assertSame('read mcp:use', $response->json('scope'));
+        $this->assertSame([], $repository->calls);
+        $this->assertDatabaseCount('oauth_clients', 1);
+    }
+
     public function testUsesStatelessClientsWhenOnlyWildcardModelListenersAreRegistered(): void
     {
         $repository = $this->prepareStatelessRegistration();
@@ -1854,4 +1871,22 @@ class RegistrationContextMiddleware
 
         return $response;
     }
+}
+
+class MappedCreatingPassportClientEvent
+{
+    /**
+     * Create a new mapped client creation event.
+     */
+    public function __construct(public PassportClient $client)
+    {
+    }
+}
+
+class MappedCreatingPassportClient extends PassportClient
+{
+    /** @var array<string, class-string> */
+    protected array $dispatchesEvents = [
+        'creating' => MappedCreatingPassportClientEvent::class,
+    ];
 }
