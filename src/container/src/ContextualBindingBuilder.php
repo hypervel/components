@@ -61,7 +61,7 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveTagged(string $tag): static
     {
-        return $this->give(static function ($container) use ($tag) {
+        return $this->give(static function (Container $container) use ($tag): array {
             $taggedServices = $container->tagged($tag);
 
             return is_array($taggedServices) ? $taggedServices : iterator_to_array($taggedServices);
@@ -75,6 +75,7 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveConfig(string $key, mixed $default = null): static
     {
-        return $this->give(static fn ($container) => $container->make('config')->get($key, $default));
+        // @phpstan-ignore hypervel.untypedConfigRead (The injected configuration value can have any type.)
+        return $this->give(static fn (Container $container): mixed => $container->make('config')->get($key, $default));
     }
 }

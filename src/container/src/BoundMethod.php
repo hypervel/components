@@ -74,7 +74,7 @@ class BoundMethod
 
         // Only subclasses need the lazy default passed to callBoundMethod().
         if (static::class !== self::class) {
-            return static::callBoundMethod($container, $callback, static fn () => self::invoke($container, $callback, $parameters, $reflection));
+            return static::callBoundMethod($container, $callback, static fn (): mixed => self::invoke($container, $callback, $parameters, $reflection));
         }
 
         if (is_array($callback) && $container->hasMethodBinding($method = self::normalizeMethod($callback))) {

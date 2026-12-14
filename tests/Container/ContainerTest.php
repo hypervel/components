@@ -553,6 +553,16 @@ class ContainerTest extends TestCase
         $this->assertInstanceOf(ContainerConcreteStub::class, $resolved->dependencies[0]);
     }
 
+    public function testVariadicResolutionPreservesWrappedCancellation(): void
+    {
+        $container = new Container;
+        $failure = new BindingResolutionException('Cleanup failed', previous: new CanceledException);
+        $container->bind(ContainerConcreteStub::class, static fn () => throw $failure);
+
+        $this->expectExceptionObject($failure);
+        $container->make(ContainerVariadicDependencyConsumer::class);
+    }
+
     public function testContextualVariadicDependenciesRemainAnArray(): void
     {
         $container = new Container;

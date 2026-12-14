@@ -467,6 +467,27 @@ class CoroutineSafetyTest extends TestCase
         $this->assertSame($first, $container->make($abstract));
     }
 
+    public function testAnInstanceRegisteredDuringBindingDiscoverySurvivesParameterizedBuilds(): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static function (): bool {
+            usleep(5000);
+
+            return true;
+        });
+
+        $instance = new CoroutineAlternateService;
+        [$resolved] = parallel([
+            static fn () => $container->make(CoroutineBoundService::class),
+            static fn () => $container->instance(CoroutineBoundService::class, $instance),
+        ]);
+
+        $this->assertSame($instance, $resolved);
+        $built = $container->makeWith(CoroutineBoundService::class, ['name' => 'custom']);
+        $this->assertSame('custom', $built->name);
+        $this->assertSame($instance, $container->make(CoroutineBoundService::class));
+    }
+
     public function testConcurrentAutoSingletonConstructionConverges(): void
     {
         $container = new CoroutineInspectingContainer;
@@ -1154,6 +1175,9 @@ class CoroutineDefaultService
 
 class CoroutineAlternateService extends CoroutineDefaultService implements CoroutineBoundService
 {
+    public function __construct(public string $name = 'default')
+    {
+    }
 }
 
 class CoroutineCoordinatedDependency

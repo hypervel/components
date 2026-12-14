@@ -248,6 +248,8 @@ class Container implements ContainerContract
     /**
      * The contextual binding map.
      *
+     * Register bindings through when() or addContextualBinding() so cached lookups are invalidated.
+     *
      * @var array<string, array<string, mixed>>
      */
     public array $contextual = [];
@@ -1448,11 +1450,15 @@ class Container implements ContainerContract
                     $concrete = $this->getConcrete($abstract);
 
                     // A binding attribute can establish an explicit lifetime on this very call.
-                    if (! $needsContextualBuild && $this->resolutionRevision !== $revision
-                        && $this->isExplicitlyShared($abstract)
-                    ) {
-                        $applyImplicitLifetime = true;
-                        $transientResolution = false;
+                    if (! $needsContextualBuild && $this->resolutionRevision !== $revision) {
+                        if (! isset($this->sharedResolutions[$abstract]) && array_key_exists($abstract, $this->instances)) {
+                            return $this->instances[$abstract];
+                        }
+
+                        if ($this->isExplicitlyShared($abstract)) {
+                            $applyImplicitLifetime = true;
+                            $transientResolution = false;
+                        }
                     }
                 }
 
@@ -1763,6 +1769,12 @@ class Container implements ContainerContract
         // A competing lookup may have registered the binding while the condition ran.
         if (isset($this->bindings[$abstract])) {
             return $this->bindings[$abstract]['concrete'];
+        }
+
+        // An explicit instance can also be present before a parameterized build. Forward
+        // the parameters through the usual factory without registering over the instance.
+        if (array_key_exists($abstract, $this->instances)) {
+            return $concrete === null ? $abstract : $this->getClosure($abstract, $concrete);
         }
 
         if ($concrete === null) {
@@ -2391,7 +2403,11 @@ class Container implements ContainerContract
         // dependency similarly to how we handle scalar values in this situation.
         try {
             return $this->resolveVariadicClass($param);
-        } catch (BindingResolutionException) {
+        } catch (BindingResolutionException $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return [];
         }
     }
