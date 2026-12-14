@@ -8,6 +8,7 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Connectors\Connector;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\PHPStan\Concerns\HasContainer;
@@ -16,6 +17,7 @@ use InvalidArgumentException;
 use PDO;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use ReflectionClass;
 
 use function array_combine;
 use function array_intersect_key;
@@ -27,6 +29,7 @@ use function array_unique;
 use function array_values;
 use function count;
 use function in_array;
+use function is_a;
 use function is_array;
 use function is_bool;
 use function is_string;
@@ -64,6 +67,9 @@ class ConnectionConfigResolver
 
     /** @var array<string, array{bool, ?bool}> each guard config key, with its presence and boolean value */
     private array $configuredBooleans = [];
+
+    /** @var array<string, array{bool, ?class-string<Model>, ?string}> each guard config key holding a model class, with its presence, class and table */
+    private array $configuredModelTables = [];
 
     /** @var array<string, array{service: class-string, result: array{bool, ?string}}> each mapped migration class used, with the service and result of its callback */
     private array $resolvedConnections = [];
@@ -162,6 +168,41 @@ class ConnectionConfigResolver
     public function getConfiguredBooleans(): array
     {
         return $this->configuredBooleans;
+    }
+
+    /**
+     * Read a migration guard's configured model class and resolve its table name.
+     *
+     * @return array{bool, ?class-string<Model>, ?string}
+     */
+    public function getConfiguredModelTable(string $key): array
+    {
+        $value = $this->config($key);
+        $present = $this->getContainer()->make('config')->has($key);
+        $class = null;
+        $table = null;
+
+        if (is_string($value) && is_a($value, Model::class, true)) {
+            $reflection = new ReflectionClass($value);
+            $constructor = $reflection->getConstructor();
+
+            if ($reflection->isInstantiable() && ($constructor === null || $constructor->getNumberOfRequiredParameters() === 0)) {
+                $class = $value;
+                $table = (new $value)->getTable();
+            }
+        }
+
+        return $this->configuredModelTables[$key] = [$present, $class, $table];
+    }
+
+    /**
+     * Get the configured model tables read by migration guards.
+     *
+     * @return array<string, array{bool, ?class-string<Model>, ?string}>
+     */
+    public function getConfiguredModelTables(): array
+    {
+        return $this->configuredModelTables;
     }
 
     /**

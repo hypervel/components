@@ -18,8 +18,10 @@ use Hypervel\PHPStan\Schema\BlueprintMacroCall;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtensionWithInputs;
 use Hypervel\Scout\SearchableSchema;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
+use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\Author;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingConfiguration;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingMigration;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\ReboundBillingConfiguration;
@@ -321,6 +323,34 @@ class MigrationCacheTest extends PHPStanTestCase
         $remember($replacement);
         $this->assertSame(4, $aggregations);
         $this->assertSame(1, $replacement->calls);
+    }
+
+    public function testChangingAConfiguredModelTableInvalidatesTheEntry(): void
+    {
+        $this->config->set('tenancy.access_grants.model', TenantAccessGrant::class);
+        $aggregations = 0;
+
+        $remember = function () use (&$aggregations): void {
+            $container = new Container;
+            $container->instance('config', $this->config);
+            $resolver = new ConnectionConfigResolver([]);
+            $resolver->setContainer($container);
+            (new MigrationCache($resolver, $this->cacheDirectory, true))->remember([], [], [], function () use ($resolver, &$aggregations): array {
+                ++$aggregations;
+                $resolver->getConfiguredModelTable('tenancy.access_grants.model');
+
+                return self::schema([]);
+            });
+        };
+
+        $remember();
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        $this->config->set('tenancy.access_grants.model', Author::class);
+        $remember();
+        $remember();
+        $this->assertSame(2, $aggregations);
     }
 
     public function testChangingAMacroDescriptionInputInvalidatesTheEntry(): void

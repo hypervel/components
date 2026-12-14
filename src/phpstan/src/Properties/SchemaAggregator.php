@@ -350,7 +350,37 @@ class SchemaAggregator
             return true;
         }
 
-        $expression = $guard === false ? null : $this->returnedExpression($guard[0]);
+        if ($guard === false) {
+            return null;
+        }
+
+        $decision = $this->evaluateShouldRunMethod($guard[0]);
+
+        // The migrator honors a false guard only on Migration subclasses, and the parent may be unknown.
+        return ! $knownParent && $decision === false ? null : $decision;
+    }
+
+    /**
+     * Evaluate a migration's shouldRun() method body, or return null when either outcome is possible.
+     */
+    private function evaluateShouldRunMethod(PhpParser\Node\Stmt\ClassMethod $method): ?bool
+    {
+        $statements = $method->stmts ?? [];
+
+        if (count($statements) === 2
+            && $statements[0] instanceof PhpParser\Node\Stmt\Expression
+            && $statements[0]->expr instanceof PhpParser\Node\Expr\Assign
+            && $statements[0]->expr->var instanceof PhpParser\Node\Expr\Variable
+            && is_string($statements[0]->expr->var->name)
+            && $statements[1] instanceof PhpParser\Node\Stmt\Return_
+            && $statements[1]->expr !== null) {
+            return $this->evaluateConfiguredModelTableGuard(
+                $statements[1]->expr,
+                [$statements[0]->expr->var->name => $statements[0]->expr->expr],
+            );
+        }
+
+        $expression = $this->returnedExpression($method);
 
         if ($expression === null) {
             return null;
@@ -358,19 +388,80 @@ class SchemaAggregator
 
         $decision = $this->resolveBoolean($expression);
 
-        if ($decision === null) {
-            $read = $this->getConfigRead($expression);
-
-            if ($read === null || ! in_array($read[0], ['get', 'boolean'], true)) {
-                return null;
-            }
-
-            [$present, $value] = $this->connectionConfigResolver->getConfiguredBoolean($read[1]);
-            $decision = $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
+        if ($decision !== null) {
+            return $decision;
         }
 
-        // The migrator honors a false guard only on Migration subclasses, and the parent may be unknown.
-        return ! $knownParent && $decision === false ? null : $decision;
+        $read = $this->getConfigRead($expression);
+
+        if ($read !== null && in_array($read[0], ['get', 'boolean'], true)) {
+            [$present, $value] = $this->connectionConfigResolver->getConfiguredBoolean($read[1]);
+
+            return $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
+        }
+
+        return $this->evaluateConfiguredModelTableGuard($expression);
+    }
+
+    /**
+     * Evaluate a guard comparing a configured model's table name to a string literal.
+     *
+     * @param array<string, PhpParser\Node\Expr> $locals
+     */
+    private function evaluateConfiguredModelTableGuard(PhpParser\Node\Expr $expression, array $locals = []): ?bool
+    {
+        if (! $expression instanceof PhpParser\Node\Expr\BinaryOp\Identical
+            && ! $expression instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
+            return null;
+        }
+
+        if ($expression->right instanceof PhpParser\Node\Scalar\String_) {
+            $call = $expression->left;
+            $expected = $expression->right->value;
+        } elseif ($expression->left instanceof PhpParser\Node\Scalar\String_) {
+            $call = $expression->right;
+            $expected = $expression->left->value;
+        } else {
+            return null;
+        }
+
+        if (! $call instanceof PhpParser\Node\Expr\MethodCall
+            || ! $call->name instanceof PhpParser\Node\Identifier
+            || $call->name->toLowerString() !== 'gettable'
+            || $call->isFirstClassCallable()
+            || $call->getArgs() !== []
+            || ! $call->var instanceof PhpParser\Node\Expr\New_
+            || $call->var->isFirstClassCallable()
+            || $call->var->getArgs() !== []
+            || ! $call->var->class instanceof PhpParser\Node\Expr) {
+            return null;
+        }
+
+        $modelExpr = $call->var->class;
+
+        if ($modelExpr instanceof PhpParser\Node\Expr\Variable && is_string($modelExpr->name) && isset($locals[$modelExpr->name])) {
+            $modelExpr = $locals[$modelExpr->name];
+        }
+
+        $read = $this->getConfigRead($modelExpr);
+
+        if ($read === null || ! in_array($read[0], ['get', 'string'], true)) {
+            return null;
+        }
+
+        [$present, $modelClass, $table] = $this->connectionConfigResolver->getConfiguredModelTable($read[1]);
+
+        if (! $present || $table === null) {
+            return null;
+        }
+
+        if ($modelClass !== null && $this->reflectionProvider->hasClass($modelClass)) {
+            $this->addSources(SourceFiles::forClass($this->reflectionProvider->getClass($modelClass), Model::class), null);
+        }
+
+        return $expression instanceof PhpParser\Node\Expr\BinaryOp\Identical
+            ? $table === $expected
+            : $table !== $expected;
     }
 
     /**
@@ -2249,6 +2340,30 @@ class SchemaAggregator
                     $name,
                     $this->getTypeModifier($modifiers, $type, $table),
                     $this->getModifier($modifiers, 'unsigned', $type === 'biginteger'),
+                    $this->getModifier($modifiers, 'nullable', false) ?? true,
+                );
+
+                return true;
+            case 'morphkey':
+                $name = $this->getNameArgument($call, 0, 'column', table: $table);
+
+                if ($name === null) {
+                    return $this->addUnnamedColumn($table, isset($modifiers['change']));
+                }
+
+                $type = match ($this->morphKeyType) {
+                    null => null,
+                    'uuid' => 'uuid',
+                    'ulid' => 'char',
+                    default => 'biginteger',
+                };
+
+                $this->setColumn(
+                    $connection,
+                    $table,
+                    $name,
+                    $this->getTypeModifier($modifiers, $type, $table),
+                    $this->getModifier($modifiers, 'unsigned', $type === null ? null : $type === 'biginteger'),
                     $this->getModifier($modifiers, 'nullable', false) ?? true,
                 );
 

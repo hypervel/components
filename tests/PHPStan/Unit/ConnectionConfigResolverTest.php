@@ -8,8 +8,10 @@ use Hypervel\Container\Container;
 use Hypervel\PHPStan\Properties\ConnectionConfig;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\Tests\PHPStan\Fixtures\OverridesConfig;
+use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\Author;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingConfiguration;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingMigration;
+use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\Person;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\SentinelMigration;
 use InvalidArgumentException;
 use PDO;
@@ -98,6 +100,30 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
                 'billing.missing' => [false, null],
             ], $resolver->getConfiguredBooleans());
             $this->assertSame(array_keys($resolver->getConfiguredBooleans()), $resolver->getConsumedKeys());
+        });
+    }
+
+    #[Test]
+    public function itRecordsTheModelTableInputsOfMigrationGuards(): void
+    {
+        $this->withConfig([
+            'billing.model' => Author::class,
+            'billing.abstract' => Person::class,
+            'billing.invalid' => 'NotAModel',
+        ], function (): void {
+            $resolver = new ConnectionConfigResolver([]);
+
+            foreach (['billing.model', 'billing.abstract', 'billing.invalid', 'billing.missing'] as $key) {
+                $resolver->getConfiguredModelTable($key);
+            }
+
+            $this->assertSame([
+                'billing.model' => [true, Author::class, 'users'],
+                'billing.abstract' => [true, null, null],
+                'billing.invalid' => [true, null, null],
+                'billing.missing' => [false, null, null],
+            ], $resolver->getConfiguredModelTables());
+            $this->assertSame(array_keys($resolver->getConfiguredModelTables()), $resolver->getConsumedKeys());
         });
     }
 

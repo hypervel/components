@@ -720,6 +720,7 @@ The schema builder blueprint offers a variety of methods that correspond to the 
 [foreignUlidFor](#column-method-foreignUlidFor)
 [foreignUuid](#column-method-foreignUuid)
 [foreignUuidFor](#column-method-foreignUuidFor)
+[morphKey](#column-method-morphKey)
 [morphs](#column-method-morphs)
 [nullableMorphs](#column-method-nullableMorphs)
 
@@ -1070,6 +1071,15 @@ $table->mediumText('description');
 ```
 
 To store binary data, use the [mediumBinary](#column-method-mediumBinary) method instead.
+
+<a name="column-method-morphKey"></a>
+#### `morphKey()` {.collection-method}
+
+The `morphKey` method adds a single key column using the same type as the `{column}_id` column created by `morphs`: `UNSIGNED BIGINT`, `CHAR(36)`, or `CHAR(26)`. No foreign key constraint is added:
+
+```php
+$table->morphKey('user_id')->nullable()->index();
+```
 
 <a name="column-method-morphs"></a>
 #### `morphs()` {.collection-method}
