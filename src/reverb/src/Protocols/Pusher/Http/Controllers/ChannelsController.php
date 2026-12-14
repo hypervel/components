@@ -24,6 +24,6 @@ class ChannelsController extends Controller
             'info' => $context->query['info'] ?? null,
         ]);
 
-        return new JsonResponse(['channels' => array_map(fn ($item) => (object) $item, $channels)]);
+        return new JsonResponse(['channels' => (object) array_map(fn ($item) => (object) $item, $channels)]);
     }
 }

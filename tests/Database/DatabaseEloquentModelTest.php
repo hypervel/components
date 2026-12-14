@@ -3925,6 +3925,70 @@ class DatabaseEloquentModelTest extends TestCase
         }
     }
 
+    public function testToArraySkipsClassAndEnumChecksForPrimitiveCasts(): void
+    {
+        Crypt::swap($encrypter = new ConcreteEncrypter(str_repeat('a', 32), 'AES-256-CBC'));
+
+        $model = new class extends Model {
+            /** @var list<string> */
+            public array $checked = [];
+
+            protected array $casts = [
+                'price' => 'decimal:2',
+                'published_at' => 'datetime:Y-m-d',
+                'items' => 'encrypted:collection',
+                'flag' => 'BOOLEAN',
+            ];
+
+            /**
+             * Determine if the given key is cast using a custom class.
+             */
+            protected function isClassCastable(string $key): bool
+            {
+                $this->checked[] = "class:{$key}";
+
+                return parent::isClassCastable($key);
+            }
+
+            /**
+             * Determine if the key is serializable using a custom class.
+             */
+            protected function isClassSerializable(string $key): bool
+            {
+                $this->checked[] = "serializable:{$key}";
+
+                return parent::isClassSerializable($key);
+            }
+
+            /**
+             * Determine if the given key is cast using an enum.
+             */
+            protected function isEnumCastable(string $key): bool
+            {
+                $this->checked[] = "enum:{$key}";
+
+                return parent::isEnumCastable($key);
+            }
+        };
+
+        $model->setRawAttributes([
+            'price' => '12.345',
+            'published_at' => '2026-12-14 10:20:30',
+            'items' => $encrypter->encryptString('["a","b"]'),
+            'flag' => 1,
+        ]);
+
+        $array = $model->toArray();
+
+        $this->assertSame([
+            'price' => '12.35',
+            'published_at' => '2026-12-14',
+            'items' => ['a', 'b'],
+            'flag' => true,
+        ], $array);
+        $this->assertSame([], $model->checked);
+    }
+
     public function testMergeCastsMergesCastsUsingArrays(): void
     {
         $model = new CastingStub;

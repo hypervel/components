@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ai\Feature\Providers\Cohere;
 
+use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Files\Base64Image;
 use Hypervel\Ai\Files\Document;
 use Hypervel\Ai\Files\RemoteImage;
@@ -161,6 +162,24 @@ class MessageMappingTest extends TestCase
                 provider: 'cohere',
             );
             $this->fail('Expected unsupported document attachments to throw.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('Cohere does not support document attachments. Only image attachments are supported.', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function testAudioAttachmentsThrow(): void
+    {
+        Http::fake(['*' => $this->fakeTextResponse()]);
+
+        try {
+            agent('You are helpful.')->prompt(
+                'What is in this recording?',
+                attachments: [Audio::fromBase64(base64_encode('fake-audio'), 'audio/mpeg')],
+                provider: 'cohere',
+            );
+            $this->fail('Expected unsupported audio attachments to throw.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame('Cohere does not support document attachments. Only image attachments are supported.', $exception->getMessage());
         }

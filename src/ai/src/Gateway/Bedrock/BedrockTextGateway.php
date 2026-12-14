@@ -9,6 +9,7 @@ use Aws\Exception\EventStreamDataException;
 use Aws\Result;
 use Generator;
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 use Hypervel\Ai\Concerns\JoinsReasoning;
 use Hypervel\Ai\Contracts\Gateway\EmbeddingGateway;
@@ -64,6 +65,7 @@ use Throwable;
 
 use function array_filter;
 use function array_is_list;
+use function array_key_last;
 use function array_map;
 use function array_merge;
 use function array_values;
@@ -851,9 +853,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['system'][] = ['text' => $this->jsonInstruction($jsonSchema)];
         }
 
-        if (isset($parameters['system'], $parameters['toolConfig']['tools'])) {
-            $this->ensureValidPromptCacheOrder($options);
-        }
+        $this->ensureValidPromptCacheOrder($parameters, $options);
 
         if (isset($parameters['system']) && $options?->cacheInstructions instanceof CacheInstructions) {
             $parameters['system'][] = $this->cachePoint($options->cacheInstructions->ttl);
@@ -863,19 +863,87 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['toolConfig']['tools'][] = $this->cachePoint($options->cacheToolDefinitions->ttl);
         }
 
+        if (($cacheMessages = $this->messagesCache($parameters, $options)) instanceof CacheMessages) {
+            $parameters['messages'] = $this->withMessagesCachePoint($parameters['messages'], $cacheMessages->ttl);
+        }
+
         return $parameters;
     }
 
     /**
      * Ensure longer-lived cache points precede shorter-lived cache points.
+     *
+     * @param array<string, mixed> $parameters
      */
-    protected function ensureValidPromptCacheOrder(?TextGenerationOptions $options): void
+    protected function ensureValidPromptCacheOrder(array $parameters, ?TextGenerationOptions $options): void
     {
-        if ($options?->cacheInstructions?->ttl === '1h'
-            && $options->cacheToolDefinitions instanceof CacheToolDefinitions
+        $cachesInstructions = isset($parameters['system']) && $options?->cacheInstructions instanceof CacheInstructions;
+        $cachesTools = isset($parameters['toolConfig']['tools']) && $options?->cacheToolDefinitions instanceof CacheToolDefinitions;
+
+        if ($cachesInstructions && $cachesTools
+            && $options->cacheInstructions->ttl === '1h'
             && $options->cacheToolDefinitions->ttl !== '1h') {
             throw new InvalidArgumentException('A one-hour instructions cache requires the tool definitions cache to also use a one-hour TTL.');
         }
+
+        if (! ($cachesInstructions && $options->cacheInstructions->ttl !== '1h')
+            && ! ($cachesTools && $options->cacheToolDefinitions->ttl !== '1h')) {
+            return;
+        }
+
+        if ($this->messagesCache($parameters, $options)?->ttl === '1h'
+            && $this->lastCacheableMessageIndex($parameters['messages'] ?? []) !== null) {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+        }
+
+        if (($parameters['additionalModelRequestFields']['cache_control']['ttl'] ?? null) === '1h') {
+            throw new InvalidArgumentException('A one-hour automatic cache requires all explicit cache breakpoints to also use a one-hour TTL.');
+        }
+    }
+
+    /**
+     * Get the messages cache, unless automatic caching through provider options replaces it.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    protected function messagesCache(array $parameters, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($parameters['additionalModelRequestFields']['cache_control'])
+            ? null
+            : $options?->cacheMessages;
+    }
+
+    /**
+     * Add a cache point after the last message so the next step reads the history from cache.
+     *
+     * @param array<int, array<string, mixed>> $messages
+     * @return array<int, array<string, mixed>>
+     */
+    protected function withMessagesCachePoint(array $messages, ?string $ttl): array
+    {
+        $last = $this->lastCacheableMessageIndex($messages);
+
+        if ($last === null) {
+            return $messages;
+        }
+
+        $messages[$last]['content'][] = $this->cachePoint($ttl);
+
+        return $messages;
+    }
+
+    /**
+     * Get the index of the last message that can carry a cache point.
+     *
+     * @param array<int, array<string, mixed>> $messages
+     */
+    protected function lastCacheableMessageIndex(array $messages): ?int
+    {
+        $last = array_key_last($messages);
+
+        return $last !== null && ! blank($messages[$last]['content'] ?? null)
+            ? $last
+            : null;
     }
 
     /**

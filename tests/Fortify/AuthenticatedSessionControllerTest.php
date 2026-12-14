@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Fortify;
 
+use App\Providers\FortifyServiceProvider as PublishedFortifyServiceProvider;
 use Carbon\CarbonInterval;
+use Exception;
+use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Events\Logout;
+use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Database\QueryException;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Fortify\LoginRateLimiter;
 use Hypervel\Foundation\Http\FormRequest;
@@ -18,14 +24,20 @@ use Hypervel\Support\Facades\Hash;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithMigration;
+use Hypervel\Tests\Fortify\Fixtures\Admin;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
+use SensitiveParameter;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
 use function array_filter;
+use function array_key_exists;
+use function dirname;
 use function range;
+use function str_repeat;
+use function str_replace;
 
 #[WithMigration]
 class AuthenticatedSessionControllerTest extends TestCase
@@ -154,6 +166,134 @@ class AuthenticatedSessionControllerTest extends TestCase
         $response->assertJsonValidationErrors(['email']);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLoginAttemptsAreThrottledPerUser(bool $twoFactor): void
+    {
+        $this->assertLoginAttemptsAreThrottledPerUser($twoFactor);
+    }
+
+    #[DefineEnvironment('withLoginLimiter')]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testPublishedLoginLimiterThrottlesAttemptsPerUser(bool $twoFactor): void
+    {
+        require_once dirname(__DIR__, 2) . '/src/fortify/stubs/FortifyServiceProvider.stub';
+
+        (new PublishedFortifyServiceProvider($this->app))->boot();
+
+        $this->assertLoginAttemptsAreThrottledPerUser($twoFactor);
+    }
+
+    /**
+     * Assert login attempts are throttled per resolved user across normalizing variations.
+     */
+    protected function assertLoginAttemptsAreThrottledPerUser(bool $twoFactor): void
+    {
+        Sleep::fake();
+
+        if (! $twoFactor) {
+            $this->withoutTwoFactorAuthentication($this->app);
+        }
+
+        Auth::provider('normalizing', fn ($app, array $config) => new class($app->make('hash'), $config['model']) extends EloquentUserProvider {
+            /**
+             * Retrieve a user by the given credentials.
+             */
+            public function retrieveByCredentials(#[SensitiveParameter] array $credentials): ?Authenticatable
+            {
+                return parent::retrieveByCredentials(str_replace("\u{200B}", '', $credentials));
+            }
+        });
+
+        config(['auth.providers.users.driver' => 'normalizing']);
+
+        User::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/login', [
+                'email' => 'tay' . str_repeat("\u{200B}", $attempt) . 'lor@laravel.com',
+                'password' => 'wrong',
+            ])->assertStatus(422);
+        }
+
+        foreach (['wrong', 'secret'] as $password) {
+            $this->postJson('/login', [
+                'email' => "taylor@\u{200B}laravel.com",
+                'password' => $password,
+            ])->assertStatus(429);
+        }
+
+        $this->assertGuest();
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLoginAttemptsAreThrottledWhenAuthenticatingWithACustomCallback(bool $twoFactor): void
+    {
+        Sleep::fake();
+
+        if (! $twoFactor) {
+            $this->withoutTwoFactorAuthentication($this->app);
+        }
+
+        config(['fortify.username' => 'login']);
+
+        Auth::provider('without-login-column', fn ($app, array $config) => new class($app->make('hash'), $config['model']) extends EloquentUserProvider {
+            /**
+             * Retrieve a user by the given credentials.
+             */
+            public function retrieveByCredentials(#[SensitiveParameter] array $credentials): ?Authenticatable
+            {
+                if (array_key_exists('login', $credentials)) {
+                    throw new QueryException('testing', 'select', [], new Exception('Unknown column [login].'));
+                }
+
+                return parent::retrieveByCredentials($credentials);
+            }
+        });
+
+        config(['auth.providers.users.driver' => 'without-login-column']);
+
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $user = User::where('email', $request->input('login'))
+                ->orWhere('name', $request->input('login'))
+                ->first();
+
+            return $user && Hash::check((string) $request->input('password'), $user->password) ? $user : null;
+        });
+
+        User::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        $this->postJson('/login', ['login' => 'taylor@laravel.com', 'password' => 'secret'])->assertSuccessful();
+
+        Auth::guard()->logout();
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/login', ['login' => 'taylor', 'password' => 'wrong'])->assertStatus(422);
+        }
+
+        $this->postJson('/login', ['login' => 'taylor', 'password' => 'secret'])->assertStatus(429);
+
+        $this->assertGuest();
+    }
+
+    /**
+     * Enable the named login rate limiter in the test environment.
+     */
+    protected function withLoginLimiter(ApplicationContract $app): void
+    {
+        $app->make('config')->set('fortify.limiters.login', 'login');
+    }
+
     #[DataProvider('usernameProvider')]
     public function testCantBypassThrottleWithSpecialCharacters(string $username, string $expectedResult): void
     {
@@ -166,7 +306,7 @@ class AuthenticatedSessionControllerTest extends TestCase
 
         $request = Request::create('/login', 'POST', ['email' => $username], server: ['REMOTE_ADDR' => '192.168.0.1']);
 
-        self::assertSame('web|' . $expectedResult . '|192.168.0.1', $method->invoke($loginRateLimiter, $request));
+        self::assertSame('web|username:' . $expectedResult . '|192.168.0.1', $method->invoke($loginRateLimiter, $request));
     }
 
     public static function usernameProvider(): array
@@ -181,6 +321,19 @@ class AuthenticatedSessionControllerTest extends TestCase
 
     public function testLockoutIsScopedToGuard(): void
     {
+        $this->createAdminsTable();
+
+        $user = User::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+        $admin = Admin::forceCreate([
+            'name' => 'Admin Taylor',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
         $loginRateLimiter = new LoginRateLimiter(
             $this->app->make(RateLimiter::class)
         );
@@ -189,8 +342,21 @@ class AuthenticatedSessionControllerTest extends TestCase
             'email' => 'taylor@laravel.com',
         ]);
         $request->server->set('REMOTE_ADDR', '192.168.0.1');
+        $literalRequest = Request::create('/login', 'POST', [
+            'email' => 'user:' . $user->getAuthIdentifier(),
+        ], server: ['REMOTE_ADDR' => '192.168.0.1']);
 
         Auth::shouldUse('web');
+
+        $this->assertSame('web|username:user:' . $user->getAuthIdentifier() . '|192.168.0.1', $loginRateLimiter->throttleKeyFor($literalRequest));
+        $this->assertSame('web|user:' . $user->getAuthIdentifier() . '|192.168.0.1', $loginRateLimiter->throttleKeyFor($request));
+
+        for ($attempt = 0; $attempt < 5; ++$attempt) {
+            $loginRateLimiter->increment($literalRequest);
+        }
+
+        $this->assertTrue($loginRateLimiter->tooManyAttempts($literalRequest));
+        $this->assertFalse($loginRateLimiter->tooManyAttempts($request));
 
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             $loginRateLimiter->increment($request);
@@ -200,6 +366,7 @@ class AuthenticatedSessionControllerTest extends TestCase
 
         Auth::shouldUse('admin');
 
+        $this->assertSame('admin|user:' . $admin->getAuthIdentifier() . '|192.168.0.1', $loginRateLimiter->throttleKeyFor($request));
         $this->assertFalse($loginRateLimiter->tooManyAttempts($request));
     }
 

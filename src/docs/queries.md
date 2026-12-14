@@ -816,6 +816,14 @@ $products = DB::table('products')
     ->get();
 ```
 
+The `whereNot` and `orWhereNot` methods also accept a column, operator, and value:
+
+```php
+$users = DB::table('users')
+    ->whereNot('email', '=', $email)
+    ->get();
+```
+
 <a name="where-any-all-none-clauses"></a>
 ### Where Any / All / None Clauses
 

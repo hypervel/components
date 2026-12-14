@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\Anthropic\Concerns;
 
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 use Hypervel\Ai\Gateway\Anthropic\AnthropicSchemaSanitizer;
 use Hypervel\Ai\Gateway\StepContext;
@@ -159,6 +160,10 @@ trait BuildsTextRequests
     {
         $this->ensureValidPromptCacheOrder($body, $options);
 
+        if (($cacheMessages = $this->messagesCache($body, $options)) instanceof CacheMessages) {
+            $body['cache_control'] = $this->cacheControl($cacheMessages->ttl);
+        }
+
         if (isset($body['system']) && $options?->cacheInstructions instanceof CacheInstructions) {
             $system = is_string($body['system'])
                 ? [['type' => 'text', 'text' => $body['system']]]
@@ -197,11 +202,28 @@ trait BuildsTextRequests
             throw new InvalidArgumentException('A one-hour instructions cache requires the tool definitions cache to also use a one-hour TTL.');
         }
 
-        if (($body['cache_control']['ttl'] ?? null) === '1h'
-            && (($cachesInstructions && $options->cacheInstructions->ttl !== '1h')
-                || ($cachesTools && $options->cacheToolDefinitions->ttl !== '1h'))) {
+        if (! ($cachesInstructions && $options->cacheInstructions->ttl !== '1h')
+            && ! ($cachesTools && $options->cacheToolDefinitions->ttl !== '1h')) {
+            return;
+        }
+
+        if ($this->messagesCache($body, $options)?->ttl === '1h') {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+        }
+
+        if (($body['cache_control']['ttl'] ?? null) === '1h') {
             throw new InvalidArgumentException('A one-hour automatic cache requires all explicit cache breakpoints to also use a one-hour TTL.');
         }
+    }
+
+    /**
+     * Get the messages cache, unless a top-level cache control from provider options replaces it.
+     *
+     * @param array<string, mixed> $body
+     */
+    protected function messagesCache(array $body, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($body['cache_control']) ? null : $options?->cacheMessages;
     }
 
     /**

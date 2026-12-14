@@ -31,7 +31,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_is_list;
-use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_pop;
@@ -430,8 +429,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $this->watching = false;
         }
 
-        if ($name === 'select' && $result === true && array_key_exists(0, $arguments)) {
-            $this->database = (int) $arguments[0];
+        if ($name === 'select' && $result === true) {
+            $this->database = (int) ($arguments[0] ?? $arguments['db']);
         }
 
         return $result;
@@ -706,8 +705,27 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function close(): bool
     {
         try {
+            if ($this->connection !== null) {
+                $this->closeClient($this->connection);
+            }
+        } finally {
+            $this->connection = null;
+            $this->watching = false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Close the given native Redis client.
+     *
+     * @throws CanceledException
+     */
+    protected function closeClient(Redis|RedisCluster $client): void
+    {
+        try {
             swoole_clear_error();
-            $this->connection?->close();
+            $client->close();
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
@@ -718,13 +736,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             // Swallow errors from the underlying client (already-disconnected
             // socket, broken connection, RedisCluster variants without close, etc.).
-            // PHP frees the client either way - we just want to null our reference.
-        } finally {
-            $this->connection = null;
-            $this->watching = false;
+            // PHP frees the client either way - we just want to release the socket.
         }
-
-        return true;
     }
 
     /**

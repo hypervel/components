@@ -12,6 +12,7 @@ use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Container\Container;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\SchedulerInstrumentation;
@@ -254,6 +255,74 @@ class SchedulerInstrumentationTest extends TestCase
         $this->assertSame('failure', $this->sumPoint(self::EXECUTIONS_METRIC)->attributes->get('result'));
     }
 
+    #[TestWith([false], 'ordinary skip')]
+    #[TestWith([true], 'finished listener throws')]
+    public function testOverlapSkippedTaskClosesTelemetryWithoutRecordingExecutionMetrics(bool $finishedListenerThrows): void
+    {
+        $this->exceptionContexts->enable();
+        $exception = new RuntimeException('Finished listener failed on skip.');
+
+        if ($finishedListenerThrows) {
+            $this->events->listen(ScheduledTaskFinished::class, static function () use ($exception): void {
+                throw $exception;
+            });
+        }
+
+        $this->instrumentation()->register($this->options());
+        $mutex = new SchedulerInstrumentationEventMutex;
+        $mutex->allowCreate = false;
+        $task = new SchedulerInstrumentationTask('reports:daily', mutex: $mutex);
+        $task->setTestExitCode(1);
+        $task->withoutOverlapping();
+
+        $ambient = $this->tracerProvider->getTracer('test')->spanBuilder('ambient')->startSpan();
+        $ambientScope = $ambient->activate();
+
+        try {
+            $this->clock->timestamp = 1_000_000_000;
+            $this->events->dispatch(new ScheduledTaskStarting($task));
+            $task->run(new Container);
+            $this->clock->timestamp = 2_000_000_000;
+
+            if ($finishedListenerThrows) {
+                try {
+                    $this->events->dispatch(new ScheduledTaskFinished($task, 1.0));
+                    $this->fail('The Finished listener exception was not thrown.');
+                } catch (RuntimeException $caught) {
+                    $this->assertSame($exception, $caught);
+                }
+
+                $this->events->dispatch(new ScheduledTaskFailed($task, $exception, 1.0));
+            } else {
+                $this->events->dispatch(new ScheduledTaskFinished($task, 1.0));
+            }
+
+            $this->assertSame($ambient->getContext()->getSpanId(), Span::getCurrent()->getContext()->getSpanId());
+        } finally {
+            $ambientScope->detach();
+            $ambient->end();
+        }
+
+        $span = $this->exportedSpan('schedule reports:daily');
+
+        if ($finishedListenerThrows) {
+            $this->assertSame(StatusCode::STATUS_ERROR, $span->getStatus()->getCode());
+            $this->assertSame(RuntimeException::class, $span->getAttributes()->get(ErrorAttributes::ERROR_TYPE));
+            $this->assertCount(1, $span->getEvents());
+            $handoff = $this->exceptionContexts->take($exception);
+            $this->assertNotNull($handoff);
+            $this->assertSame($span->getSpanId(), Span::fromContext($handoff->context)->getContext()->getSpanId());
+        } else {
+            $this->assertSame(StatusCode::STATUS_UNSET, $span->getStatus()->getCode());
+            $this->assertNull($span->getAttributes()->get('result'));
+            $this->assertNull($span->getAttributes()->get('hypervel.scheduler.exit_code'));
+            $this->assertCount(0, $span->getEvents());
+        }
+
+        $this->metricReader->collect();
+        $this->assertSame([], $this->metricExporter->collect());
+    }
+
     #[TestWith(['direct', StatusCode::STATUS_UNSET, null])]
     #[TestWith(['wrapped', StatusCode::STATUS_ERROR, 'failure'])]
     #[TestWith(['failure', StatusCode::STATUS_ERROR, 'failure'])]
@@ -472,12 +541,14 @@ class SchedulerInstrumentationTestClock implements ClockInterface
 
 class SchedulerInstrumentationEventMutex implements EventMutex
 {
+    public bool $allowCreate = true;
+
     /**
      * Acquire the test mutex.
      */
     public function create(Event $event): bool
     {
-        return true;
+        return $this->allowCreate;
     }
 
     /**
@@ -501,9 +572,9 @@ class SchedulerInstrumentationTask extends Event
     /**
      * Create a test scheduled task.
      */
-    public function __construct(?string $command = null, bool $isSystem = false)
+    public function __construct(?string $command = null, bool $isSystem = false, ?EventMutex $mutex = null)
     {
-        parent::__construct(new SchedulerInstrumentationEventMutex, $command, isSystem: $isSystem);
+        parent::__construct($mutex ?? new SchedulerInstrumentationEventMutex, $command, isSystem: $isSystem);
     }
 
     /**
