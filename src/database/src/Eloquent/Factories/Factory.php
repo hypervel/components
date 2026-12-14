@@ -28,12 +28,12 @@ use UnitEnum;
 
 use function array_all;
 use function array_fill;
-use function array_filter;
 use function array_intersect;
 use function array_is_list;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_values;
 use function class_exists;
 use function count;
@@ -517,8 +517,10 @@ abstract class Factory
         if ($model->usesTimestamps()) {
             $timestamp = $model->freshTimestampString();
 
-            foreach (array_filter([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()]) as $column) {
-                $timestamps[$column] = $timestamp;
+            foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
+                if ($column !== null && $column !== '') {
+                    $timestamps[$column] = $timestamp;
+                }
             }
         }
 
@@ -527,7 +529,7 @@ abstract class Factory
         $values = $madeCollection->map(static function (Model $model) use ($timestamps): array {
             $model->setUniqueIds();
 
-            return array_merge($timestamps, $model->prepareBinaryAttributesForDatabase($model->getAttributes()));
+            return array_replace($timestamps, $model->prepareBinaryAttributesForDatabase($model->getAttributes()));
         })->all();
 
         $query->insert($values);
@@ -575,7 +577,7 @@ abstract class Factory
                 $state = $state->bindTo($this);
             }
 
-            return array_merge($carry, $state($carry, $parent));
+            return array_replace($carry, $state($carry, $parent));
         }, $this->definition());
     }
 

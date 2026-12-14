@@ -9,15 +9,16 @@ use DateTimeImmutable;
 use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClassConstant;
-use ReflectionProperty;
 
 use function array_keys;
 use function date_default_timezone_get;
@@ -86,6 +87,81 @@ class ModelAttributesTest extends TestCase
         ];
     }
 
+    public function testNumericColumnsKeepTheirNamesThroughCreationAndSaving(): void
+    {
+        Model::resolveConnection()->statement('create table metrics (id integer primary key, "2024" integer, "0" text)');
+        $metric = Metric::query()->withAttributes(['2024' => 12])->create(['0' => ['draft']]);
+        $metric = $metric->fresh();
+
+        $this->assertSame(['draft'], $metric->getOriginal('0'));
+        $this->assertSame(12, $metric->getOriginal()['2024']);
+        $this->assertFalse($metric->isDirty());
+
+        $metric[0] = ['published'];
+        $metric->fill(['2024' => 15]);
+        $this->assertTrue($metric->isDirty());
+        $this->assertSame(['2024' => 15, '0' => '["published"]'], $metric->getDirty());
+        $this->assertTrue($metric->save());
+        $this->assertTrue($metric->wasChanged('2024'));
+        $this->assertSame(['2024' => 15, '0' => ['published']], $metric->fresh()->except('id'));
+    }
+
+    public function testNumericCastAndAccessorNamesStayDistinct(): void
+    {
+        $metric = (new Metric)->mergeCasts(['1' => AsStringable::class])
+            ->setRawAttributes(['1' => 'one', '01' => 'other', '0' => '["item"]']);
+
+        $one = $metric->except(['01', '0'])['1'];
+        $this->assertInstanceOf(Stringable::class, $one);
+        $this->assertSame(['item'], $metric->only([0])[0]);
+        $this->assertSame(['1' => $one, '01' => 'read other', '0' => ['item']], $metric->attributesToArray());
+        $metric->mergeCasts(['1' => 'string']);
+        $this->assertSame('one', $metric->getAttribute('1'));
+        $this->assertFalse($metric->append('01')->hasAppended('1'));
+    }
+
+    public function testAColumnWithLeadingZerosIsNotTheTimestampColumn(): void
+    {
+        Model::resolveConnection()->statement('create table measurements ("1" datetime, "01" text)');
+        $model = new class extends Model {
+            public const ?string UPDATED_AT = '1';
+
+            protected ?string $table = 'measurements';
+        };
+        $model->newQuery()->insert(['01' => 'plain']);
+        $model->setRawAttributes(['01' => 'plain']);
+        $this->assertSame('plain', $model->getAttributeValue('01'));
+
+        Model::setEventDispatcher(new Dispatcher);
+        $model::retrieved(static fn (Model $row) => $row->setAttribute('01', 'hydrated'));
+        $this->assertSame(['plain'], $model->newQuery()->pluck('01')->all());
+    }
+
+    public function testZeroTimestampColumnIsUpdatedAndExcludedFromReplicas(): void
+    {
+        Model::resolveConnection()->statement('create table readings (id integer primary key, value integer, "0" datetime)');
+        $reading = new class extends Model {
+            public const ?string CREATED_AT = null;
+
+            public const ?string UPDATED_AT = '0';
+
+            protected ?string $table = 'readings';
+        };
+
+        $reading->newQuery()->insert(['id' => 1, 'value' => 1]);
+        $reading->newQuery()->upsert([['id' => 1, 'value' => 2]], 'id', ['value']);
+        $stored = $reading->newQuery()->findOrFail(1);
+
+        $this->assertNotNull($stored->getRawOriginal('0'));
+        $this->assertSame('readings.0', $stored->getQualifiedUpdatedAtColumn());
+        $this->assertSame(['value' => 2], $stored->replicate()->getAttributes());
+
+        [$statement] = $reading->getConnection()->pretend(
+            fn () => $reading->newQuery()->upsert([['id' => 1]], 'id', [0])
+        );
+        $this->assertStringEndsWith('do update set "0" = "excluded"."0"', $statement['query']);
+    }
+
     public function testAttributeWritesFollowCastsAddedLater(): void
     {
         $post = new Post;
@@ -100,6 +176,20 @@ class ModelAttributesTest extends TestCase
         $post->mergeCasts(['flag' => AsStringable::class]);
         $post->setAttribute('flag', 15);
         $this->assertSame('15', $post->getAttributes()['flag']);
+    }
+
+    public function testJsonWritesUseTheModelsOwnCastType(): void
+    {
+        $post = new class extends Post {
+            protected function getCastType(string $key): string
+            {
+                return $key === 'options' ? 'json:unicode' : parent::getCastType($key);
+            }
+        };
+
+        $post->options = ['name' => 'é'];
+
+        $this->assertSame('{"name":"é"}', $post->getAttributes()['options']);
     }
 
     public function testATimestampColumnItsClassStoresAsNullStaysNullWhateverItsCast(): void
@@ -225,15 +315,12 @@ class ModelAttributesTest extends TestCase
     public function testAClassThatCustomizesACheckOfAWriteHasItCalled(): void
     {
         $posts = $this->customizedCastChecks() + $this->customizedWriteChecks();
-        $castTypes = new ReflectionProperty(Model::class, 'castTypeCache');
 
         foreach ($posts as $method => $post) {
             // The class remembers its choices here, so a class written to directly would call nothing below.
             $post->setAttribute('title', 'first');
             $post->setAttribute('featured', '1');
 
-            // A cast is only worked out for a spelling no model has used yet.
-            $castTypes->setValue(null, []);
             $post::$calls = 0;
 
             $next = new ($post::class);
@@ -249,13 +336,10 @@ class ModelAttributesTest extends TestCase
     public function testAClassThatCustomizesACheckOfAComparisonHasItCalled(): void
     {
         $posts = $this->customizedCastChecks() + $this->customizedComparisonChecks();
-        $castTypes = new ReflectionProperty(Model::class, 'castTypeCache');
 
         foreach ($posts as $method => $post) {
             $post->setRawAttributes(['title' => 'first', 'views' => '15'], true)->setRawAttributes(['title' => 'second', 'views' => '16']);
 
-            // A cast is only worked out for a spelling no model has used yet.
-            $castTypes->setValue(null, []);
             $post::$calls = 0;
 
             $this->assertFalse($post->originalIsEquivalent('title'), $method);
@@ -320,36 +404,6 @@ class ModelAttributesTest extends TestCase
                     ++self::$calls;
 
                     return parent::getCastType($key);
-                }
-            },
-            'isCustomDateTimeCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isCustomDateTimeCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isCustomDateTimeCast($cast);
-                }
-            },
-            'isImmutableCustomDateTimeCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isImmutableCustomDateTimeCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isImmutableCustomDateTimeCast($cast);
-                }
-            },
-            'isDecimalCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isDecimalCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isDecimalCast($cast);
                 }
             },
             'isEnumCastable' => new class extends Post {
@@ -511,6 +565,23 @@ class ModelAttributesTest extends TestCase
                 }
             },
         ];
+    }
+}
+
+class Metric extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $fillable = ['2024', '0'];
+
+    protected array $casts = ['2024' => 'int', '0' => 'array'];
+
+    /**
+     * Read the leading-zero column through its own accessor.
+     */
+    public function get01Attribute(string $value): string
+    {
+        return "read {$value}";
     }
 }
 

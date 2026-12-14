@@ -292,14 +292,13 @@ class CallbackEventTest extends TestCase
 
     public function testExecuteWithParameters(): void
     {
-        $receivedValue = null;
-        $event = new CallbackEvent($this->mutex, function ($value) use (&$receivedValue) {
-            $receivedValue = $value;
-        }, ['value' => 'test-param']);
+        $event = new CallbackEvent(
+            $this->mutex,
+            static fn (EventMutex $mutex, string $first, string $last): array => [$mutex, $first, $last],
+            ['last' => 'Doe', 'first' => 'Jane'],
+        );
 
-        $event->run($this->app);
-
-        $this->assertSame('test-param', $receivedValue);
+        $this->assertSame([$this->mutex, 'Jane', 'Doe'], $event->run($this->app));
     }
 
     public function testExecuteReturnsFalseAsFailure(): void

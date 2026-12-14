@@ -1,8 +1,61 @@
 # ClickHouse measurements
 
-Historical package-maintainer measurements accompanying [benchmark.php](benchmark.php). See [README.md](README.md) for the harness, workload design, and reproduction commands. These observations are not CI thresholds or production sizing recommendations.
+See [README.md](README.md) for the workloads and reproduction commands. These observations are not CI thresholds or production sizing recommendations.
+
+## Model dates and cursor bindings
+
+ClickHouse uses Eloquent’s existing check for standard casts when preparing writes and cursor values. Resolving every scalar cast through `getCastType()` added 536 bytes and 0.37 µs to a fresh model with four scalar casts. Reusing the write check avoids filling that model’s cast cache. A class with casts that first reaches storage through a cursor can pay the check earlier. Forcing a fresh check on one key took 2.16 µs versus 0.22 µs before, once per class per worker.
+
+Temporary probes compared identical rows against `914789ee8`. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off. Seven pairs of fresh processes alternated order on one CPU. Each process took five 50 ms samples for storage and five 45 ms samples for paging. The storage cases use eight fields. Cursor queries use a connection that immediately returns two rows for a page of one.
+
+| Operation | Before (µs) | After (µs) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| No casts or timestamps | 0.75 | 0.08 | 0.75–0.78 / 0.08–0.08 | -216 |
+| Four scalar casts | 0.81 | 0.57 | 0.80–0.83 / 0.56–0.58 | -216 |
+| New model with those casts | 1.08 | 0.81 | 1.06–1.11 / 0.80–0.82 | -216 |
+| Formatted date and datetime | 11.02 | 11.24 | 10.91–11.36 / 10.46–11.55 | 0 |
+| Float, date and datetime | 10.83 | 10.84 | 10.64–11.33 / 10.02–11.06 | 0 |
+| Fill and prepare one insert | 6.34 | 6.06 | 6.30–7.09 / 5.99–6.14 | -216 |
+| Prepare 50 rows | 283.39 | 267.86 | 281.36–287.57 / 262.02–283.51 | 0 |
+| Cursor query | 50.35 | 50.63 | 49.80–52.06 / 50.16–52.73 | 0 |
+| Cursor query and page array | 81.69 | 70.82 | 79.87–85.37 / 69.75–74.14 | 0 |
+| Custom key getter, query | 50.08 | 51.77 | 49.79–51.99 / 50.38–55.89 | +752 |
+| Custom key getter, query and page array | 95.33 | 84.61 | 93.27–97.66 / 81.65–88.80 | +752 |
+
+With a custom key getter, preparing a single ID on a fresh model took 0.44 → 0.67 µs. This includes resolving its cast. The ranges for filling and preparing complete inserts overlapped. Both models benefit from [collecting cursor parameters in one pass](../QueryBuilder/results.md#cursor-parameters) when returning the page.
+
+## Buffered reads and SQL compilation
+
+[query.php](query.php) measures PHP work without network or server time. The connection returns one buffered row immediately. Compiler cases run separately. `compile-list` binds a tenant and 100 IDs individually. `compile-array` and `compile-typed` send the IDs as one inferred or explicitly typed array.
+
+Compared `2ff41ae59` with the buffered read and compiler changes, using the same script in independent worktrees. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off. Seven fresh process pairs alternated order on one CPU. Times are the median and range of process medians, each from five 65 ms samples. Heap is the peak added by one warm operation in bytes.
+
+| Scenario | Before (µs) | After (µs) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| `options` | 0.224 (0.222–0.233) | 0.023 (0.023–0.024) | 192 | 0 |
+| `result` | 9.796 (9.514–9.877) | 8.530 (8.113–8.657) | 3,832 | 3,424 |
+| `result-callbacks` | 11.691 (11.423–12.303) | 10.638 (10.293–11.084) | 4,936 | 4,600 |
+| `result-page` | 19.250 (18.992–20.116) | 16.787 (16.533–17.557) | 5,336 | 5,144 |
+| `result-fill` | 51.302 (50.397–51.879) | 48.903 (48.094–50.387) | 13,328 | 12,944 |
+| `eloquent-result` | 9.964 (9.653–10.161) | 8.647 (8.342–8.789) | 2,432 | 1,560 |
+| `compile-count` | 2.326 (2.293–2.447) | 0.653 (0.644–0.673) | 1,432 | 696 |
+| `compile-tenant` | 5.232 (5.158–5.340) | 3.076 (3.016–3.147) | 2,376 | 1,512 |
+| `compile-page` | 9.078 (8.932–9.171) | 4.519 (4.400–4.622) | 3,352 | 2,376 |
+| `compile-list` | 204.243 (200.666–206.965) | 128.537 (125.316–131.684) | 115,048 | 95,112 |
+| `compile-array` | 85.557 (84.357–86.913) | 51.432 (49.862–52.833) | 10,048 | 9,936 |
+| `compile-typed` | 57.656 (57.079–58.366) | 58.747 (56.606–59.530) | 10,144 | 10,144 |
+| `compile-comment` | 5.469 (5.432–5.587) | 5.320 (5.119–5.489) | 2,376 | 2,008 |
+| `compile-mixed` | 15.981 (15.897–16.767) | 15.793 (15.188–16.327) | 6,664 | 6,552 |
+
+Typed arrays, comments and mixed bindings had overlapping time ranges. The lexer keeps its full token stream for these statements. The positional scan skips ordinary SQL text and uses the same quote handling. Neither path retains SQL or bindings between calls.
+
+A separate check building a tenant query and compiling its bindings took 17.50 → 13.79 µs. Calling `Result::mapRows()` directly to reverse one row took 0.542 → 0.563 µs, or 0.536 → 0.566 µs with the trees swapped. It now delegates to the same metadata copy method as both builders. That adds one call per collection. Neither builder passes a closure to `mapRows()` anymore.
+
+In a separate 10,000-row check, a custom processor and a callback each replaced every row. Holding the original buffer through the callback raised peak heap from 9.44 to 13.87 MB. Releasing it before the callback kept the peak at 9.44 MB. With an Eloquent callback mapping models to arrays, peak heap fell from 16.67 to 16.00 MB.
 
 ## Initial measurements
+
+Historical package-maintainer measurements accompanying [benchmark.php](benchmark.php).
 
 Measured with PHP 8.4.23, Swoole 6.2.2, libcurl 8.5, and ClickHouse 26.8.2.7 on a six-vCPU development VM. The dedicated server had a two-CPU/2 GiB limit, without the lean development profile. Server CPU includes its background work.
 

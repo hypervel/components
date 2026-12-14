@@ -18,7 +18,7 @@ use function array_push;
 use function count;
 use function explode;
 use function implode;
-use function is_numeric;
+use function is_int;
 use function preg_match;
 use function reset;
 use function str_replace;
@@ -341,7 +341,7 @@ class SQLiteGrammar extends Grammar
         $columns = [];
 
         foreach ($groups as $column => $group) {
-            $columns[] = $this->isJsonSelector(array_key_first($group))
+            $columns[] = $this->isJsonSelector((string) array_key_first($group))
                 ? $this->compileJsonUpdateColumn((string) $column, $group)
                 : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
         }
@@ -366,13 +366,13 @@ class SQLiteGrammar extends Grammar
         $excluded = null;
 
         foreach ($update as $key => $value) {
-            if (! is_numeric($key)) {
+            if (! is_int($key)) {
                 $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
 
                 continue;
             }
 
-            $column = $this->wrap($value);
+            $column = $this->wrap(is_int($value) ? (string) $value : $value);
 
             $columns[] = $column . ' = ' . ($excluded ??= $this->wrapValue('excluded')) . '.' . $column;
         }

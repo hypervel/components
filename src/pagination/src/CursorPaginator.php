@@ -141,15 +141,7 @@ class CursorPaginator extends AbstractCursorPaginator implements Arrayable, Arra
      */
     public function toArray(): array
     {
-        return [
-            'data' => $this->items->toArray(),
-            'path' => $this->path(),
-            'per_page' => $this->perPage(),
-            'next_cursor' => $this->nextCursor()?->encode(),
-            'next_page_url' => $this->nextPageUrl(),
-            'prev_cursor' => $this->previousCursor()?->encode(),
-            'prev_page_url' => $this->previousPageUrl(),
-        ];
+        return $this->cursorMetadata(['data' => $this->items->toArray()]);
     }
 
     /**

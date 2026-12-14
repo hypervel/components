@@ -49,6 +49,7 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_slice;
 use function array_unique;
 use function array_unshift;
@@ -858,7 +859,7 @@ class Builder implements BuilderContract
             return $instance;
         }
 
-        return $this->newModelInstance(array_merge($attributes, value($values)));
+        return $this->newModelInstance(array_replace($attributes, value($values)));
     }
 
     /**
@@ -893,7 +894,7 @@ class Builder implements BuilderContract
         $this->ensureCanCreateOrFirst();
 
         try {
-            return $this->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
             return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
@@ -933,7 +934,7 @@ class Builder implements BuilderContract
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -1256,8 +1257,9 @@ class Builder implements BuilderContract
         // Scopes can replace the model when adding query-time casts.
         $instance = $builder->newModelInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
+        $direct = null;
 
-        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading) {
+        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading, &$direct) {
             $model = $instance->newFromBuilder($record);
 
             // Preserve a model's own lazy-loading opt-in when the global default is off.
@@ -1265,7 +1267,16 @@ class Builder implements BuilderContract
                 $model->preventsLazyLoading = true;
             }
 
-            return $this->applyAfterQueryCallbacks($instance->newCollection([$model]))->first();
+            // Both callbacks and automatic eager loading can change between rows.
+            if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
+                return $model;
+            }
+
+            $collection = $instance->newCollection([$model]);
+            $direct ??= static::class === self::class && $collection::class === Collection::class
+                && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
+
+            return $this->applyAfterQueryCallbacks($collection)->first();
         })->reject(fn ($model) => is_null($model));
     }
 
@@ -1308,7 +1319,7 @@ class Builder implements BuilderContract
         // columns are returned as you would expect from these Eloquent models.
         if (is_null($column) || (! $model->hasAnyGetMutator($column)
             && ! $model->hasCast($column)
-            && ! in_array($column, $model->getDates()))) {
+            && ! in_array($column, $model->getDates(), true))) {
             return $this->applyAfterQueryCallbacks($results);
         }
 
@@ -1402,32 +1413,7 @@ class Builder implements BuilderContract
     {
         $this->enforceOrderBy();
 
-        $this->query->prepareCursorOrdering();
-
-        $reverseDirection = function ($order) {
-            if (! isset($order['direction'])) {
-                return $order;
-            }
-
-            $order['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-
-            return $order;
-        };
-
-        if ($shouldReverse) {
-            if (! empty($this->query->unionOrders)) {
-                // Reversing the page must not change a bounded first SELECT's rows.
-                $this->query->unionOrders = (new BaseCollection($this->query->unionOrders))->map($reverseDirection)->toArray();
-            } else {
-                $this->query->orders = (new BaseCollection($this->query->orders))->map($reverseDirection)->toArray();
-            }
-        }
-
-        $orders = $this->query->unions ? $this->query->unionOrders : $this->query->orders;
-
-        return (new BaseCollection($orders))
-            ->filter(fn ($order) => Arr::has($order, 'direction'))
-            ->values();
+        return $this->cursorOrders($this->query, $shouldReverse);
     }
 
     /**
@@ -1544,7 +1530,7 @@ class Builder implements BuilderContract
         }
 
         if (is_null($update)) {
-            $update = array_keys(array_first($values));
+            $update = array_map(strval(...), array_keys(array_first($values)));
         }
 
         return $this->toBase()->upsert(
@@ -1563,7 +1549,7 @@ class Builder implements BuilderContract
     {
         $time = $this->model->freshTimestamp();
 
-        if ($column) {
+        if ($column !== null && $column !== '' && $column !== []) {
             $columns = (new BaseCollection(Arr::wrap($column)))
                 ->mapWithKeys(fn ($column) => [$column => $time])
                 ->all();
@@ -1720,7 +1706,7 @@ class Builder implements BuilderContract
         foreach ($this->model->uniqueIds() as $uniqueIdAttribute) {
             foreach ($values as &$row) {
                 if (! array_key_exists($uniqueIdAttribute, $row)) {
-                    $row = array_merge([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
+                    $row = array_replace([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
                 }
             }
         }
@@ -1742,14 +1728,20 @@ class Builder implements BuilderContract
 
         $timestamp = $this->model->freshTimestampString();
 
-        $columns = array_filter([
-            $this->model->getCreatedAtColumn(),
-            $this->model->getUpdatedAtColumn(),
-        ]);
+        $createdAt = $this->model->getCreatedAtColumn();
+        $updatedAt = $this->model->getUpdatedAtColumn();
+        $defaults = [];
 
-        foreach ($columns as $column) {
-            foreach ($values as &$row) {
-                $row = array_merge([$column => $timestamp], $row);
+        // Keep the updated column first and let each row supply its own timestamps.
+        foreach ([$updatedAt, $createdAt] as $column) {
+            if ($column !== null && $column !== '') {
+                $defaults[$column] = $timestamp;
+            }
+        }
+
+        if ($defaults !== []) {
+            foreach ($values as $index => $row) {
+                $values[$index] = array_replace($defaults, $row);
             }
         }
 
@@ -1770,13 +1762,15 @@ class Builder implements BuilderContract
 
         $column = $this->model->getUpdatedAtColumn();
 
-        if (is_null($column) || array_key_exists($column, $update)) {
+        if (is_null($column)) {
             return $update;
         }
 
         // Keyed entries assign literal values; only list entries name columns.
         foreach ($update as $key => $value) {
-            if (is_int($key) && $value === $column) {
+            $name = is_int($key) ? $value : $key;
+
+            if ((is_int($name) ? (string) $name : $name) === $column) {
                 return $update;
             }
         }
@@ -1957,15 +1951,8 @@ class Builder implements BuilderContract
 
         $query->wheres = [];
 
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, 0, $originalWhereCount)
-        );
-
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, $originalWhereCount)
-        );
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? [] : array_slice($allWheres, 0, $originalWhereCount));
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? $allWheres : array_slice($allWheres, $originalWhereCount));
     }
 
     /**
@@ -2057,7 +2044,9 @@ class Builder implements BuilderContract
      */
     public function newModelInstance(array $attributes = []): Model
     {
-        $attributes = array_merge($this->pendingAttributes, $attributes);
+        if ($this->pendingAttributes !== []) {
+            $attributes = array_replace($this->pendingAttributes, $attributes);
+        }
 
         return $this->model->newInstance($attributes)->setConnection(
             $this->query->getConnection()->getWritableName()
@@ -2233,11 +2222,11 @@ class Builder implements BuilderContract
 
         if ($asConditions) {
             foreach ($attributes as $column => $value) {
-                $this->where($this->qualifyColumn($column), $value);
+                $this->where($this->qualifyColumn((string) $column), $value);
             }
         }
 
-        $this->pendingAttributes = array_merge($this->pendingAttributes, $attributes);
+        $this->pendingAttributes = array_replace($this->pendingAttributes, $attributes);
 
         return $this;
     }

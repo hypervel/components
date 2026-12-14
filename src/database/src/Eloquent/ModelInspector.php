@@ -17,8 +17,10 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use SplFileObject;
 
+use function array_column;
 use function array_filter;
 use function array_map;
+use function array_replace;
 use function class_exists;
 use function count;
 use function get_class;
@@ -152,19 +154,23 @@ class ModelInspector
                 }
                 return [];
             })
-            ->reject(fn ($cast, $name) => (new BaseCollection($columns))->contains('name', $name))
-            ->map(fn ($cast, $name) => [
-                'name' => $name,
-                'type' => null,
-                'increments' => false,
-                'nullable' => null,
-                'default' => null,
-                'unique' => null,
-                'fillable' => $model->isFillable($name),
-                'hidden' => $this->attributeIsHidden($name, $model),
-                'appended' => $model->hasAppended($name),
-                'cast' => $cast,
-            ])
+            ->diffKeys(array_column($columns, 'name', 'name'))
+            ->map(function (string $cast, int|string $name) use ($model): array {
+                $name = (string) $name;
+
+                return [
+                    'name' => $name,
+                    'type' => null,
+                    'increments' => false,
+                    'nullable' => null,
+                    'default' => null,
+                    'unique' => null,
+                    'fillable' => $model->isFillable($name),
+                    'hidden' => $this->attributeIsHidden($name, $model),
+                    'appended' => $model->hasAppended($name),
+                    'cast' => $cast,
+                ];
+            })
             ->values();
     }
 
@@ -355,15 +361,19 @@ class ModelInspector
     /**
      * Get the model casts, including any date casts.
      *
-     * @return BaseCollection<string, string>
+     * @return BaseCollection<array-key, string>
      */
     protected function getCastsWithDates(Model $model): BaseCollection
     {
-        return (new BaseCollection($model->getDates()))
-            ->filter()
-            ->flip()
-            ->map(fn () => 'datetime')
-            ->merge($model->getCasts());
+        $dates = [];
+
+        foreach ($model->getDates() as $column) {
+            if ($column !== null && $column !== '') {
+                $dates[$column] = 'datetime';
+            }
+        }
+
+        return new BaseCollection(array_replace($dates, $model->getCasts()));
     }
 
     /**
@@ -371,15 +381,10 @@ class ModelInspector
      */
     protected function attributeIsHidden(string $attribute, Model $model): bool
     {
-        if (count($model->getHidden()) > 0) {
-            return in_array($attribute, $model->getHidden());
-        }
+        $visible = $model->getVisible();
 
-        if (count($model->getVisible()) > 0) {
-            return ! in_array($attribute, $model->getVisible());
-        }
-
-        return false;
+        return in_array($attribute, $model->getHidden(), true)
+            || ($visible !== [] && ! in_array($attribute, $visible, true));
     }
 
     /**

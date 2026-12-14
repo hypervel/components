@@ -20,6 +20,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | Scenarios | Purpose |
 |---|---|
 | `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
+| `cursor-100`, `cursor-callback-100` | Consume 100 models through a cursor, with and without an after-query callback. The SQLite hook is off |
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-listener-100` | The same for a model with a `retrieved` listener |
 | `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
@@ -47,6 +48,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |
+| `model-read-casts-first`, `model-read-casts-repeat` | Read an object, a collection and a timestamp on a fresh clone or repeatedly on one model |
 | `model-new` | One new model with no attributes |
 | `model-new-defaults` | The same for a class with its own `defaults()`, which runs every construction step for each instance |
 | `model-new-instance` | `newInstance()` on a model with casts, as a query calls it for the models it builds |
@@ -62,6 +64,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `save-update-zone` | The same save in a time zone other than UTC, where stored dates are parsed to compare them |
 | `save-unchanged` | Saving a stored model with nothing changed |
 | `model-delete` | Deleting a stored model |
+| `upsert-1`, `upsert-100` | Upsert one or 100 rows with automatic timestamps on the instant connection |
 | `builder-update` | An update through the model's query builder, which adds the timestamp |
 
 The scenarios that write run on a connection that answers every statement at once, so they time the model's own work around the statement and not the database. Each write starts from the row as a query read it.

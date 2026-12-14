@@ -31,6 +31,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
+use WeakReference;
 
 use function array_keys;
 use function get_object_vars;
@@ -53,7 +54,7 @@ class QueryBuilderReadTest extends TestCase
                 ->allowStreamLikeDirectSelect()->useWritePdo();
         });
         $native = new Result(
-            new Collection([(object) ['value' => 4]]),
+            new Collection,
             [new Column('value', Type::int64())],
             'read',
             totals: (object) ['value' => 12],
@@ -69,7 +70,12 @@ class QueryBuilderReadTest extends TestCase
                 QueryOptions::make()->settings(['max_threads' => 4])->timeout(3)->queryId('read')
                     ->onProgress($progress)->externalTable($table)->retryOnConnectionLoss(false)->allowStreamLikeDirectSelect(),
             )),
-        )->returns($native);
+        )->resolves(static function () use ($native, &$nativeRows): Result {
+            $rows = new Collection([(object) ['value' => 4]]);
+            $nativeRows = WeakReference::create($rows);
+
+            return $native->withRows($rows);
+        });
         $builder->processor = $processor = Double::for(Processor::class)->strict();
         $processor->expects('processSelect')->resolves(function (Builder $query, array $rows): array {
             $this->assertSame(['value'], $query->columns);
@@ -77,7 +83,8 @@ class QueryBuilderReadTest extends TestCase
 
             return [(object) ['value' => 5]];
         });
-        $builder->afterQuery(function (Collection $rows) use ($builder): Collection {
+        $builder->afterQuery(function (Collection $rows) use ($builder, &$nativeRows): Collection {
+            $this->assertNull($nativeRows->get());
             $this->assertNull($builder->columns);
             $this->assertSame(5, $rows->first()->value);
 

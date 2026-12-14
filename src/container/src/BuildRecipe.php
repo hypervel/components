@@ -18,13 +18,13 @@ readonly class BuildRecipe
      * @param ParameterRecipe[] $parameters
      */
     public function __construct(
-        public bool $classExists,
         public bool $isInstantiable,
         public bool $hasConstructor,
         public array $classAttributes,
         public array $parameters,
         public bool $executionScoped,
         public bool $selfBuilding,
+        public bool $onlyClassDependencies = false,
     ) {
     }
 }

@@ -36,7 +36,9 @@ readonly class QueryOptions
      */
     public static function make(): self
     {
-        return new self;
+        static $defaults = new self;
+
+        return $defaults;
     }
 
     /**

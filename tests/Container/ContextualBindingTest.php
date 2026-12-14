@@ -142,6 +142,28 @@ class ContextualBindingTest extends TestCase
         );
     }
 
+    public function testOptionalDependencyUsesTheNearestCurrentAliasBeforeItsDefault(): void
+    {
+        $container = new Container;
+        $consumer = ContainerTestContextWithOptionalInnerDependency::class;
+        $dependency = ContainerTestContextInjectOne::class;
+        $direct = new ContainerTestContextInjectOne(new ContainerContextImplementationStub);
+        $indirect = new ContainerTestContextInjectOne(new ContainerContextImplementationStubTwo);
+
+        $container->when($consumer)->needs('indirect')->give(static fn (): ContainerTestContextInjectOne => $indirect);
+        $container->when($consumer)->needs('direct')->give(static fn (): ContainerTestContextInjectOne => $direct);
+        $container->alias('bridge', 'indirect');
+        $container->alias($dependency, 'bridge');
+        $container->alias($dependency, 'direct');
+        $this->assertSame($direct, $container->build($consumer)->inner);
+
+        $container->alias('other', 'direct');
+        $this->assertSame($indirect, $container->build($consumer)->inner);
+
+        $container->instance('bridge', $direct);
+        $this->assertNull($container->build($consumer)->inner);
+    }
+
     public function testContextualBindingWorksForMultipleClasses(): void
     {
         $container = new Container;

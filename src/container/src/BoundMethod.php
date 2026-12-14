@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Support\ClassMetadataCache;
 use InvalidArgumentException;
+use ReflectionAttribute;
 use ReflectionException;
 use ReflectionFunction;
 use ReflectionParameter;
@@ -24,6 +25,7 @@ use function is_object;
 use function is_string;
 use function method_exists;
 use function str_contains;
+use function strcasecmp;
 
 class BoundMethod
 {
@@ -62,21 +64,38 @@ class BoundMethod
      */
     public static function call(Container $container, callable|string $callback, array $parameters = [], ?string $defaultMethod = null, ?ReflectionFunction $reflection = null): mixed
     {
-        if (is_string($callback) && ! $defaultMethod && method_exists($callback, '__invoke')) {
-            $defaultMethod = '__invoke';
-        }
-
         if (static::isCallableWithAtSign($callback) || $defaultMethod) {
             return static::callClass($container, $callback, $parameters, $defaultMethod);
         }
 
-        return static::callBoundMethod($container, $callback, function () use ($container, $callback, $parameters, $reflection) {
-            // A function name is resolved before its dependencies, so a missing one fails as a direct call would.
-            return NativeInvoker::call(
-                is_string($callback) ? $callback(...) : $callback,
-                array_values(static::getMethodDependencies($container, $callback, $parameters, $reflection)),
-            );
-        });
+        if (is_string($callback) && method_exists($callback, '__invoke')) {
+            return static::callClass($container, $callback, $parameters, '__invoke');
+        }
+
+        // Only subclasses need the lazy default passed to callBoundMethod().
+        if (static::class !== self::class) {
+            return static::callBoundMethod($container, $callback, static fn (): mixed => self::invoke($container, $callback, $parameters, $reflection));
+        }
+
+        if (is_array($callback) && $container->hasMethodBinding($method = self::normalizeMethod($callback))) {
+            return $container->callMethodBinding($method, $callback[0]);
+        }
+
+        return self::invoke($container, $callback, $parameters, $reflection);
+    }
+
+    /**
+     * Invoke the callback with its resolved dependencies.
+     *
+     * @param array<array-key, mixed> $parameters
+     */
+    private static function invoke(Container $container, callable|string $callback, array $parameters, ?ReflectionFunction $reflection): mixed
+    {
+        // A function name is resolved before its dependencies, so a missing one fails as a direct call would.
+        return NativeInvoker::call(
+            is_string($callback) ? $callback(...) : $callback,
+            array_values(static::getMethodDependencies($container, $callback, $parameters, $reflection)),
+        );
     }
 
     /**
@@ -101,11 +120,12 @@ class BoundMethod
             throw new InvalidArgumentException('Method not provided.');
         }
 
-        return static::call(
-            $container,
-            [$container->make($segments[0]), $method],
-            $parameters
-        );
+        $callback = [$container->make($segments[0]), $method];
+
+        // Unlike Laravel, use the resolved class for contextual bindings, just as for array callables.
+        return static::class === self::class
+            ? $container->call($callback, $parameters)
+            : static::call($container, $callback, $parameters);
     }
 
     /**
@@ -164,11 +184,7 @@ class BoundMethod
         $recipes = [];
 
         foreach ($reflector->getParameters() as $index => $parameter) {
-            $recipes[$index] = ParameterRecipe::fromParameter(
-                $parameter,
-                $className,
-                includeReflectionString: true,
-            );
+            $recipes[$index] = ParameterRecipe::fromParameter($parameter, $className, forCall: true);
         }
 
         return $recipes;
@@ -195,11 +211,7 @@ class BoundMethod
         $recipes = [];
 
         foreach ($reflector->getParameters() as $index => $parameter) {
-            $recipes[$index] = ParameterRecipe::fromParameter(
-                $parameter,
-                $functionName,
-                includeReflectionString: true,
-            );
+            $recipes[$index] = ParameterRecipe::fromParameter($parameter, $reflector->name, forCall: true);
         }
 
         return $recipes;
@@ -228,56 +240,52 @@ class BoundMethod
         $dependencies = [];
 
         foreach ($recipes as $recipe) {
-            $pendingDependencies = [];
-
             if (array_key_exists($recipe->name, $parameters)) {
-                $pendingDependencies[] = $parameters[$recipe->name];
+                $dependency = $parameters[$recipe->name];
                 unset($parameters[$recipe->name]);
             } elseif ($recipe->contextualAttribute !== null) {
-                $pendingDependencies[] = $container->resolveFromAttribute(
+                $dependency = $container->resolveFromAttribute(
                     $recipe->contextualAttribute,
                     $recipe->getReflectionParameter(),
                 );
             } elseif ($recipe->className !== null) {
                 if (array_key_exists($recipe->className, $parameters)) {
-                    $pendingDependencies[] = $parameters[$recipe->className];
+                    $dependency = $parameters[$recipe->className];
                     unset($parameters[$recipe->className]);
-                } elseif ($recipe->isVariadic) {
-                    $variadicDependencies = $container->make($recipe->className);
-                    $pendingDependencies = array_merge($pendingDependencies, is_array($variadicDependencies)
-                        ? $variadicDependencies
-                        : [$variadicDependencies]);
-                } elseif ($recipe->hasDefault && ! $container->bound($recipe->className)) {
-                    $pendingDependencies[] = $recipe->getDefaultValue();
+                } elseif ($recipe->hasDefault && ! $container->hasBindingFor($recipe->className)) {
+                    $dependency = $recipe->getDefaultValue();
                 } else {
-                    $pendingDependencies[] = $container->make($recipe->className);
+                    $dependency = $container->make($recipe->className);
+
+                    if ($recipe->isVariadic && is_array($dependency)) {
+                        self::addVariadicDependencies($container, $dependency, $recipe->attributes, $dependencies);
+
+                        continue;
+                    }
                 }
             } elseif ($recipe->hasDefault) {
-                $pendingDependencies[] = $recipe->getDefaultValue();
-            } elseif (! $recipe->isOptional && ! array_key_exists($recipe->name, $parameters)) {
-                $message = "Unable to resolve dependency [{$recipe->reflectionString}] in class {$recipe->declaringClassName}";
-                throw new BindingResolutionException($message);
+                $dependency = $recipe->getDefaultValue();
+            } elseif ($recipe->unresolvableMessage !== null) {
+                throw new BindingResolutionException($recipe->unresolvableMessage);
+            } else {
+                continue;
             }
 
             if ($recipe->attributes !== []) {
-                foreach ($pendingDependencies as $dependency) {
-                    $container->fireAfterResolvingAttributeCallbacks($recipe->attributes, $dependency);
-                }
+                $container->fireAfterResolvingAttributeCallbacks($recipe->attributes, $dependency);
             }
 
-            $dependencies = array_merge($dependencies, $pendingDependencies);
+            $dependencies[] = $dependency;
         }
 
-        return array_merge($dependencies, array_values($parameters));
+        return $parameters === [] ? $dependencies : array_merge($dependencies, array_values($parameters));
     }
 
     /**
      * Get all dependencies for a given method.
      *
-     * Deterministic callables (array callables, Class::method strings, invocable
-     * objects, global function strings) use cached ParameterRecipe metadata.
-     * Closures use per-call reflection via addDependencyForCallParameter, with
-     * an optional pre-built ReflectionFunction to avoid redundant allocation.
+     * Methods and named functions use cached parameter recipes. A closure's
+     * signature belongs to the instance, even when called as [$closure, '__invoke'].
      *
      * @param array<array-key, mixed> $parameters
      * @return array<array-key, mixed>
@@ -286,39 +294,30 @@ class BoundMethod
      */
     protected static function getMethodDependencies(Container $container, callable|string $callback, array $parameters = [], ?ReflectionFunction $reflection = null): array
     {
-        // Array callables — use cached parameter recipes
         if (is_array($callback)) {
-            $className = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
-            $recipes = static::getMethodRecipe($className, $callback[1]);
+            if (! $callback[0] instanceof Closure || strcasecmp($callback[1], '__invoke') !== 0) {
+                $className = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
+                $recipes = static::getMethodRecipe($className, $callback[1]);
 
-            return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
+                return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
+            }
 
-        // Invocable objects (not closures) — use cached recipes
-        if (is_object($callback) && ! $callback instanceof Closure) {
+            $callback = $callback[0];
+        } elseif (is_object($callback) && ! $callback instanceof Closure) {
             $recipes = static::getMethodRecipe($callback::class, '__invoke');
 
             return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
-
-        // String callbacks with :: — use cached recipes
-        if (is_string($callback) && str_contains($callback, '::')) {
-            [$className, $methodName] = explode('::', $callback);
-            $recipes = static::getMethodRecipe($className, $methodName);
-
-            return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
-
-        // Global function strings — use cached recipes
-        if (is_string($callback)) {
-            $recipes = static::getFunctionRecipe($callback);
+        } elseif (is_string($callback)) {
+            if (str_contains($callback, '::')) {
+                [$className, $methodName] = explode('::', $callback);
+                $recipes = static::getMethodRecipe($className, $methodName);
+            } else {
+                $recipes = static::getFunctionRecipe($callback);
+            }
 
             return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
         }
 
-        // Closures — use provided reflection from Container::call() or create
-        // new one as fallback. This avoids redundant ReflectionFunction allocation
-        // when Container::call() has already reflected the closure.
         $reflection ??= new ReflectionFunction($callback);
         $dependencies = [];
 
@@ -326,7 +325,7 @@ class BoundMethod
             static::addDependencyForCallParameter($container, $parameter, $parameters, $dependencies);
         }
 
-        return array_merge($dependencies, array_values($parameters));
+        return $parameters === [] ? $dependencies : array_merge($dependencies, array_values($parameters));
     }
 
     /**
@@ -343,33 +342,33 @@ class BoundMethod
         array &$parameters,
         array &$dependencies,
     ): void {
-        $pendingDependencies = [];
+        $attributes = $parameter->getAttributes();
 
         if (array_key_exists($paramName = $parameter->getName(), $parameters)) {
-            $pendingDependencies[] = $parameters[$paramName];
-
+            $dependency = $parameters[$paramName];
             unset($parameters[$paramName]);
-        } elseif ($attribute = Util::getContextualAttributeFromDependency($parameter)) {
-            $pendingDependencies[] = $container->resolveFromAttribute($attribute, $parameter);
+        } elseif ($attributes !== [] && $attribute = Util::getContextualAttributeFromDependency($parameter)) {
+            $dependency = $container->resolveFromAttribute($attribute, $parameter);
         } elseif (! is_null($className = Util::getParameterClassName($parameter))) {
             if (array_key_exists($className, $parameters)) {
-                $pendingDependencies[] = $parameters[$className];
-
+                $dependency = $parameters[$className];
                 unset($parameters[$className]);
-            } elseif ($parameter->isVariadic()) {
-                $variadicDependencies = $container->make($className);
-
-                $pendingDependencies = array_merge($pendingDependencies, is_array($variadicDependencies)
-                    ? $variadicDependencies
-                    : [$variadicDependencies]);
-            } elseif ($parameter->isDefaultValueAvailable() && ! $container->bound($className)) {
-                $pendingDependencies[] = $parameter->getDefaultValue();
+            } elseif ($parameter->isDefaultValueAvailable() && ! $container->hasBindingFor($className)) {
+                $dependency = $parameter->getDefaultValue();
             } else {
-                $pendingDependencies[] = $container->make($className);
+                $dependency = $container->make($className);
+
+                if (is_array($dependency) && $parameter->isVariadic()) {
+                    self::addVariadicDependencies($container, $dependency, $attributes, $dependencies);
+
+                    return;
+                }
             }
         } elseif ($parameter->isDefaultValueAvailable()) {
-            $pendingDependencies[] = $parameter->getDefaultValue();
-        } elseif (! $parameter->isOptional() && ! array_key_exists($paramName, $parameters)) {
+            $dependency = $parameter->getDefaultValue();
+        } elseif ($parameter->isOptional()) {
+            return;
+        } else {
             $declaringClass = $parameter->getDeclaringClass();
             $declaringName = $declaringClass?->getName() ?? $parameter->getDeclaringFunction()->getName();
             $declaringType = $declaringClass === null ? 'function' : 'class';
@@ -378,17 +377,29 @@ class BoundMethod
             throw new BindingResolutionException($message);
         }
 
-        if ($pendingDependencies !== []) {
-            $attributes = $parameter->getAttributes();
+        if ($attributes !== []) {
+            $container->fireAfterResolvingAttributeCallbacks($attributes, $dependency);
+        }
 
-            if ($attributes !== []) {
-                foreach ($pendingDependencies as $dependency) {
-                    $container->fireAfterResolvingAttributeCallbacks($attributes, $dependency);
-                }
+        $dependencies[] = $dependency;
+    }
+
+    /**
+     * Append the services resolved for a variadic class parameter.
+     *
+     * @param array<array-key, mixed> $services
+     * @param list<ReflectionAttribute<object>> $attributes
+     * @param array<array-key, mixed> $dependencies
+     */
+    private static function addVariadicDependencies(Container $container, array $services, array $attributes, array &$dependencies): void
+    {
+        if ($attributes !== []) {
+            foreach ($services as $service) {
+                $container->fireAfterResolvingAttributeCallbacks($attributes, $service);
             }
         }
 
-        $dependencies = array_merge($dependencies, $pendingDependencies);
+        $dependencies = array_merge($dependencies, $services);
     }
 
     /**

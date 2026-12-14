@@ -61,7 +61,7 @@ trait HasTimestamps
      */
     public function touch(array|string|null $attribute = null): bool
     {
-        if ($attribute) {
+        if ($attribute !== null && $attribute !== '' && $attribute !== []) {
             $time = $this->freshTimestamp();
 
             foreach (Arr::wrap($attribute) as $column) {
@@ -187,7 +187,7 @@ trait HasTimestamps
     {
         $column = $this->getCreatedAtColumn();
 
-        return $column ? $this->qualifyColumn($column) : null;
+        return $column !== null && $column !== '' ? $this->qualifyColumn($column) : null;
     }
 
     /**
@@ -197,7 +197,7 @@ trait HasTimestamps
     {
         $column = $this->getUpdatedAtColumn();
 
-        return $column ? $this->qualifyColumn($column) : null;
+        return $column !== null && $column !== '' ? $this->qualifyColumn($column) : null;
     }
 
     /**

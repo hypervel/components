@@ -35,6 +35,7 @@ use Hypervel\Database\Query\Processors\PostgresProcessor;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\RecordNotFoundException;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Pagination\AbstractPaginator as Paginator;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
@@ -55,6 +56,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
@@ -6658,6 +6660,16 @@ class DatabaseQueryBuilderTest extends TestCase
 
     public function testUpdateMethodWithNumericColumnNames(): void
     {
+        foreach ([$this->getBuilder(), $this->getSQLiteBuilder(), $this->getPostgresBuilder()] as $builder) {
+            $builder->getConnection()->expects('update')->with('update "users" set "2024" = ?, "0" = ?', ['foo', true])->returns(1);
+            $this->assertSame(1, $builder->from('users')->update(['2024' => 'foo', '0' => true]));
+        }
+
+        foreach ([$this->getMySqlBuilder(), $this->getMariaDbBuilder()] as $builder) {
+            $builder->getConnection()->expects('update')->with('update `users` set `2024` = ?, `0` = ?', ['foo', true])->returns(1);
+            $this->assertSame(1, $builder->from('users')->update(['2024' => 'foo', '0' => true]));
+        }
+
         // PHP keys the values grouped under a numeric column name with an integer.
         $builder = $this->getSQLiteBuilder();
         $builder->getConnection()->expects('update')->with('update "users" set "2024" = ?, "name" = ? where "id" = ?', ['foo', 'bar', 1])->returns(1);
@@ -6670,6 +6682,28 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder = $this->getMySqlBuilder();
         $builder->getConnection()->expects('update')->with('update `users` inner join `orders` on `users`.`id` = `orders`.`user_id` set `2024` = json_set(`2024`, \'$."a"\', ?), `name` = ? where `users`.`id` = ?', ['foo', 'bar', 1])->returns(1);
         $this->assertSame(1, $builder->from('users')->join('orders', 'users.id', '=', 'orders.user_id')->where('users.id', '=', 1)->update(['2024->a' => 'foo', 'name' => 'bar']));
+    }
+
+    public function testNumericColumnNamesSurviveWritesAndConditions(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->statement('create table metrics (id integer primary key, "0" integer, "01" text, "2024" integer, options text)');
+        $query = $connection->table('metrics');
+        $query->updateOrInsert(['2024' => 12], ['id' => 1, '0' => 5]);
+
+        $query = $connection->table('metrics')->where(['2024' => 12]);
+        $query->increment('2024', 2, ['0' => 8]);
+        $query = $connection->table('metrics');
+        $query->decrement('0');
+        $this->assertSame(7, $query->where('2024', 14)->value('0'));
+
+        $query = $connection->table('metrics');
+        $query->upsert([['id' => 1, '2024' => 21]], 'id');
+        $query->upsert([['id' => 1]], 'id', ['01' => 'changed']);
+        $query->update(['0' => 3, 'options->visible' => true]);
+
+        $this->assertSame('select * from "metrics" order by "0" asc', $query->reorder('0')->toSql());
+        $this->assertSame(['id' => 1, '0' => 3, '01' => 'changed', '2024' => 21, 'options' => '{"visible":true}'], (array) $query->first());
     }
 
     public function testUpdateMethodLeavesValuesHeldByReferenceInPlace(): void
@@ -7078,6 +7112,19 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->getProcessor()->expects('processInsertGetId')->with(Argument::same($builder), 'insert into "users" ("email") values (?) returning "id"', ['foo'], 'id')->returns(1);
         $result = $builder->from('users')->insertGetId(['email' => 'foo'], 'id');
         $this->assertEquals(1, $result);
+    }
+
+    #[TestWith(['0', '0'])]
+    #[TestWith(['', 'id'])]
+    public function testPostgresInsertGetIdDistinguishesZeroFromAnEmptyName(string $sequence, string $column): void
+    {
+        $builder = $this->getPostgresBuilderWithProcessor();
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')
+            ->with('insert into "users" ("email") values (?) returning "' . $column . '"', ['foo'])
+            ->returns([(object) [$column => 7]]);
+
+        $this->assertSame(7, $builder->from('users')->insertGetId(['email' => 'foo'], $sequence));
     }
 
     public function testMySqlWrapping(): void
