@@ -1118,6 +1118,10 @@ trait HasAttributes
             $value = $value->format(explode(':', $cast, 2)[1]);
         }
 
+        if (in_array($this->getCastType($key), static::$primitiveCastTypes, true)) {
+            return $value instanceof Arrayable ? $value->toArray() : $value;
+        }
+
         if ($value instanceof DateTimeInterface && $this->isClassCastable($key)) {
             $value = $this->serializeDate($value);
         }
