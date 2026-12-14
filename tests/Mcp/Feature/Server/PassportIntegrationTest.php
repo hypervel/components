@@ -10,6 +10,7 @@ use Hypervel\Mcp\Facades\Mcp;
 use Hypervel\Mcp\Server\McpServiceProvider;
 use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Http\Middleware\CheckToken;
 use Hypervel\Passport\Http\Middleware\CheckTokenAudience;
@@ -91,7 +92,12 @@ class PassportIntegrationTest extends PassportTestCase
         $client = $this->postJson('/oauth/register', [
             'client_name' => 'Weather App', 'redirect_uris' => ['https://client.example/callback'],
         ])->assertCreated()->assertJsonPath('scope', 'mcp:use')->json('client_id');
-        $this->assertFalse(Client::findOrFail($client)->firstParty());
+        $this->assertDatabaseCount('oauth_clients', 0);
+        $resolved = $this->app->make(ClientRepository::class)->findActive($client);
+        $this->assertInstanceOf(Client::class, $resolved);
+        $this->assertTrue($resolved->stateless());
+        $this->assertFalse($resolved->firstParty());
+        $this->assertSame(['mcp:use'], $resolved->scopes);
         $this->actingAs(UserFactory::new()->create(), 'web');
         $verifier = Str::random(64);
         $consent = $this->get('/oauth/authorize?' . http_build_query([
@@ -103,6 +109,9 @@ class PassportIntegrationTest extends PassportTestCase
         $location = $this->post(route('passport.authorizations.approve'), [
             'auth_token' => $authorization, ...($scopes === null ? [] : ['scopes' => $scopes]),
         ])->assertRedirect()->headers->get('Location');
+        $stored = Client::query()->sole();
+        $this->assertFalse($stored->firstParty());
+        $this->assertSame(['mcp:use'], $stored->scopes);
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $token = $this->post('/oauth/token', [
             'client_id' => $client, 'grant_type' => 'authorization_code',
@@ -136,6 +145,7 @@ class PassportIntegrationTest extends PassportTestCase
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $this->assertSame('access_denied', $parameters['error']);
         $this->assertSame('original', $parameters['state']);
+        $this->assertDatabaseCount('oauth_clients', 0);
         $this->assertDatabaseCount('oauth_auth_codes', 0);
     }
 
