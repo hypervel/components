@@ -894,6 +894,27 @@ The timestamp column pair adds 216 bytes once per configured relation. Skipping 
 
 Only the 50-row query with a `newPivot()` override had separate ranges. Swapping worktrees and repeating seven pairs gave 1,675 → 1,683 µs (1,628–1,695 / 1,673–1,773). Its hydration alone cost about 2% more in both comparisons. Plain and `using()` queries of 50 rows took 401 → 401 and 604 → 599 µs on the repeat.
 
+### Compound pivot keys
+
+Compared with `a5a0ac6d6` using the same PHP and OPcache settings and alternating runs as above. The sync cases keep 50 existing links. The save changes one attribute. The queue round trip builds the ID and fetches the row from SQLite. The HTTP case loads 50 bookmarked chirps and returns them with their pivot timestamps. All comparisons use ordinary keys so both versions target the same rows.
+
+| Operation | Before (µs) | After (µs) | Before / after ranges (µs) | Peak change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| One plain pivot | 8.02 | 8.17 | 7.92–8.25 / 8.10–8.37 | 0 |
+| One timestamped pivot | 20.50 | 21.46 | 20.27–20.90 / 21.32–22.06 | 0 |
+| One timestamped pivot with UUID keys | 20.63 | 21.69 | 20.21–21.01 / 20.99–22.16 | 0 |
+| `get()` of 50, plain | 400.12 | 400.21 | 391.48–432.21 / 392.43–410.72 | 0 |
+| `get()` of 50, with timestamps | 1652.14 | 1685.40 | 1635.87–1672.33 / 1629.90–1693.61 | 0 |
+| Sync, plain | 56.86 | 55.90 | 55.75–58.85 / 54.76–58.10 | +32 |
+| Sync, `using()` | 398.29 | 317.16 | 390.93–418.16 / 311.59–326.82 | +32 |
+| Save | 51.56 | 43.91 | 51.25–52.14 / 43.10–44.48 | 0 |
+| Build a compound queue ID | 4.55 | 0.49 | 4.47–4.71 / 0.47–0.50 | −496 |
+| Build the restoration query | 2.51 | 2.90 | 2.41–2.59 / 2.85–3.05 | +440 |
+| Queue ID and lookup | 52.33 | 46.40 | 51.35–53.52 / 45.82–46.58 | +24 |
+| HTTP, 50 bookmarks | 1864.16 | 1895.81 | 1843.44–1911.29 / 1889.67–1914.31 | 0 |
+
+Checking whether a key is a timestamp adds about 1 µs to a dated pivot. The ranges overlap for the full query and HTTP request. Reading the stored keys avoids constructing a model per key on saves and when building the queue ID. Restoring it now decodes the values and prepares binary bindings. Skipping that preparation for models without casts saved 0.24 µs on query setup in a separate comparison, but required a second cast lookup for models with casts.
+
 ## Instance-dependent casts
 
 A custom `getCasts()` can require data that only exists on a loaded model. The class plan starts from declared defaults and checks the live casts before reuse. An empty starting set made alternating between the defaults and one override rebuild the plan on each row (1.31 → 3.51 µs per pair). Assuming every UUID was a primary key had the same cost for a secondary UUID (1.37 → 3.66 µs). Asking the live model whether its key increments avoids both misses.

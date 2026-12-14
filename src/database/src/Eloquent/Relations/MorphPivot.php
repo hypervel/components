@@ -7,12 +7,6 @@ namespace Hypervel\Database\Eloquent\Relations;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 
-use function array_values;
-use function explode;
-use function is_array;
-use function sprintf;
-use function str_contains;
-
 class MorphPivot extends Pivot
 {
     /**
@@ -32,20 +26,9 @@ class MorphPivot extends Pivot
     protected string $morphClass;
 
     /**
-     * Set the keys for a save update query.
-     *
-     * @param Builder<static> $query
-     * @return Builder<static>
-     */
-    protected function setKeysForSaveQuery(Builder $query): Builder
-    {
-        $query->where($this->morphType, $this->morphClass);
-
-        return parent::setKeysForSaveQuery($query);
-    }
-
-    /**
      * Set the keys for a select query.
+     *
+     * AsPivot also calls this method for saves, so the morph constraint belongs here only.
      *
      * @param Builder<static> $query
      * @return Builder<static>
@@ -127,66 +110,19 @@ class MorphPivot extends Pivot
             return $this->getKey();
         }
 
-        return sprintf(
-            '%s:%s:%s:%s:%s:%s',
-            $this->foreignKey,
-            $this->getPivotKeyForQuery($this->foreignKey),
-            $this->relatedKey,
-            $this->getPivotKeyForQuery($this->relatedKey),
-            $this->morphType,
-            $this->morphClass
-        );
+        return parent::getQueueableId() . ':' . $this->morphType . ':' . $this->morphClass;
     }
 
     /**
-     * Get a new query to restore one or more models by their queueable IDs.
+     * Include the morph type in the compound key.
      *
+     * @param Builder<static> $query
+     * @param list<string> $segments
      * @return Builder<static>
      */
-    public function newQueryForRestoration(array|int|string $ids): Builder
+    protected function applyPivotRestorationConstraints(Builder $query, array $segments): Builder
     {
-        if (is_array($ids)) {
-            return $this->newQueryForCollectionRestoration($ids);
-        }
-
-        if (! str_contains((string) $ids, ':')) {
-            return parent::newQueryForRestoration($ids);
-        }
-
-        $segments = explode(':', $ids);
-
-        return $this->newQueryWithoutScopes()
-            ->where($segments[0], $segments[1])
-            ->where($segments[2], $segments[3])
+        return parent::applyPivotRestorationConstraints($query, $segments)
             ->where($segments[4], $segments[5]);
-    }
-
-    /**
-     * Get a new query to restore multiple models by their queueable IDs.
-     *
-     * @param int[]|string[] $ids
-     * @return Builder<static>
-     */
-    protected function newQueryForCollectionRestoration(array $ids): Builder
-    {
-        $ids = array_values($ids);
-
-        if (! str_contains((string) $ids[0], ':')) {
-            return parent::newQueryForCollectionRestoration($ids);
-        }
-
-        $query = $this->newQueryWithoutScopes();
-
-        foreach ($ids as $id) {
-            $segments = explode(':', $id);
-
-            $query->orWhere(function ($query) use ($segments) {
-                return $query->where($segments[0], $segments[1])
-                    ->where($segments[2], $segments[3])
-                    ->where($segments[4], $segments[5]);
-            });
-        }
-
-        return $query;
     }
 }

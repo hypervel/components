@@ -182,6 +182,31 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['2025-01-01 00:00:00']));
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSyncKeepsDistinctTimestampKeysWithinASecond(bool $custom): void
+    {
+        $this->connection()->statement('create table user_snapshots (user_id integer, created_at text, updated_at text, note text)');
+        $relation = (new User(['id' => 1]))->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
+        if ($custom) {
+            $relation->using(VisibleArticlePivot::class);
+        }
+
+        $second = '2025-01-01 00:00:00';
+        $fraction = $second . '.123456';
+        $zero = $second . '.000000';
+        $relation->attach([$fraction, $zero]);
+
+        $changes = $relation->sync([$second => ['note' => 'updated'], $fraction]);
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => [$zero]], $changes);
+        $this->assertSame('updated', $relation->newPivotQuery()->where('created_at', $zero)->value('note'));
+
+        $relation->attach($second);
+        $this->assertEqualsCanonicalizing([$zero, $fraction], $relation->sync([$second])['detached']);
+        $this->assertSame([$second], $relation->newPivotQuery()->pluck('created_at')->all());
+    }
+
     public function testSyncWithPivotDefaultsReturnValueType(): void
     {
         $this->seedData();

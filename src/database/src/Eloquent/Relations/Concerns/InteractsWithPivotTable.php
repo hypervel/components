@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
+use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection as BaseCollection;
 use ReflectionMethod;
+use Stringable;
 use Throwable;
 
 use function array_diff;
@@ -139,7 +141,7 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        $current = $this->getCurrentlyAttachedPivotKeys();
+        $current = $this->getCurrentlyAttachedPivotKeys($records);
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -579,19 +581,61 @@ trait InteractsWithPivotTable
     /**
      * Get the attached keys for syncing, preserving custom pivot hydration and key accessors.
      *
+     * @param array<int|string, array<string, mixed>> $records
      * @return array<int, mixed>
      */
-    private function getCurrentlyAttachedPivotKeys(): array
+    private function getCurrentlyAttachedPivotKeys(array &$records): array
     {
         // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
-        if ($this->createsDefaultPivots()
-            && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
-                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
-            ], true)) {
+        if ($this->createsDefaultPivots() && ! in_array($this->relatedPivotKey, $this->pivotTimestampColumns(), true)) {
             return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
         }
 
-        return $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
+        $current = $aliases = [];
+
+        foreach ($this->getCurrentlyAttachedPivots() as $pivot) {
+            $value = $pivot->getAttribute($this->relatedPivotKey);
+
+            if ($value instanceof DateTimeInterface && is_string($raw = $pivot->getRawOriginal($this->relatedPivotKey))) {
+                // Keep whole-second matches for dates stored with a zero fraction, but use the
+                // stored key for writes. A nonzero fraction identifies a different row.
+                if (! isset($records[$raw]) && $value instanceof Stringable && $value->format('u') === '000000'
+                    && isset($records[$formatted = (string) $value])) {
+                    $aliases[$formatted] = $raw;
+                }
+
+                $value = $raw;
+            }
+
+            $current[] = $value;
+        }
+
+        if ($aliases !== []) {
+            foreach ($current as $key) {
+                if (is_string($key)) {
+                    unset($aliases[$key]);
+                }
+            }
+
+            $matched = [];
+            foreach ($records as $key => $attributes) {
+                $matched[$aliases[$key] ?? $key] = $attributes;
+            }
+
+            $records = $matched;
+        }
+
+        return $current;
+    }
+
+    /**
+     * Get the timestamp columns used by the default pivot factory.
+     *
+     * @return array{?string, ?string}
+     */
+    private function pivotTimestampColumns(): array
+    {
+        return $this->pivotTimestamps ?? [$this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn()];
     }
 
     /**
@@ -700,7 +744,28 @@ trait InteractsWithPivotTable
      */
     public function newExistingPivot(array $attributes = []): Model
     {
-        return $this->newPivot($attributes, true);
+        $pivot = $this->newPivot($attributes, true);
+
+        // Filling a timestamp normalizes it to the model's date format. A key must
+        // retain the database's precision, including after the next syncOriginal().
+        if ($pivot->timestamps && $this->using === null) {
+            foreach ($this->pivotTimestampColumns() as $key) {
+                if (($key !== $this->foreignPivotKey && $key !== $this->relatedPivotKey) || ! is_string($attributes[$key] ?? null)) {
+                    continue;
+                }
+
+                if ($this->buildsPivotsWithDefaultFactories() && ($this instanceof MorphToMany || $this->relatedUsesDefaultPivotFactory())) {
+                    $original ??= $pivot->getRawOriginal();
+                    $original[$key] = $attributes[$key];
+                }
+            }
+
+            if (isset($original)) {
+                $pivot->setRawAttributes($original, sync: true);
+            }
+        }
+
+        return $pivot;
     }
 
     /**

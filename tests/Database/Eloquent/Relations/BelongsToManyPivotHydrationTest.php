@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\Eloquent\Relations\BelongsToManyPivotHydrationTest;
 
 use DateTimeInterface;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
@@ -16,6 +18,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
+
+use function fwrite;
+use function hex2bin;
 
 class BelongsToManyPivotHydrationTest extends TestCase
 {
@@ -105,6 +110,57 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertTrue($second->pivot->usesTimestamps());
     }
 
+    #[TestWith(['default'])]
+    #[TestWith(['custom'])]
+    #[TestWith(['morph'])]
+    public function testStoredTimestampIdentifiesTheSamePivotForWritesAndRestoration(string $factory): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->statement('create table snapshots (post_id integer, post_type text, created_at text, updated_at text, note text)');
+        $post = Post::find(1);
+        $relation = $factory === 'morph'
+            ? $post->morphToMany(Tag::class, 'post', 'snapshots', 'post_id', 'created_at', relation: 'snapshots')
+            : $post->belongsToMany(Tag::class, 'snapshots', 'post_id', 'created_at', relation: 'snapshots');
+        if ($factory === 'custom') {
+            $relation->using(CountedPivot::class);
+        }
+
+        $second = '2026-01-02 03:04:05';
+        $fraction = $second . '.123456';
+        $relation->attach([$second, $fraction]);
+        $attributes = $relation->newPivotQuery()->where('created_at', $fraction)->first();
+        $pivot = $relation->newExistingPivot((array) $attributes);
+        $this->assertSame('123456', $pivot->created_at->format('u'));
+
+        $pivot->note = 'changed';
+        $pivot->save();
+        $id = $pivot->getQueueableId();
+        $this->assertSame('changed', $pivot->newQueryForRestoration($id)->value('note'));
+        $this->assertSame([$fraction], $pivot->newQueryForRestoration([$id])->toBase()->pluck('created_at')->all());
+
+        $pivot->delete();
+        $this->assertSame([$second => null], $relation->newPivotQuery()->pluck('note', 'created_at')->all());
+    }
+
+    public function testBinaryPivotKeysKeepTheirBindingWhenRestoredAndDeleted(): void
+    {
+        $bytes = hex2bin('019027fe7e3a7000ace33a251e7d32db');
+        $row = ['post_id' => 1, 'tag_id' => new BinaryParameter($bytes)];
+        Model::resolveConnection()->table('post_tag')->insert($row);
+        $stream = fopen('php://memory', 'w+b');
+        try {
+            fwrite($stream, $bytes);
+            $pivot = Pivot::fromRawAttributes(new Post, ['post_id' => 1, 'tag_id' => $stream], 'post_tag', true)
+                ->setPivotKeys('post_id', 'tag_id')
+                ->mergeCasts(['tag_id' => AsBinary::uuid()]);
+
+            $this->assertSame($bytes, $pivot->newQueryForRestoration($pivot->getQueueableId())->toBase()->value('tag_id'));
+            $this->assertSame(1, $pivot->delete());
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public function testRenamedTimestampsApplyBeforeFillingThePivot(): void
     {
         $connection = Model::resolveConnection();
@@ -184,6 +240,21 @@ class BelongsToManyPivotHydrationTest extends TestCase
         CarbonImmutable::setTestNow('2026-01-06 10:00:00');
         $tags->updateExistingPivot(1, ['note' => 'changed']);
         $this->assertSame('2026-01-06 10:00:00', $tags->find(1)->pivot->getRawOriginal('updated_at'));
+    }
+
+    public function testSelectingOnlyUpdatedAtMaintainsItWithoutInsertingCreatedAt(): void
+    {
+        $tags = Post::find(2)->tags()->using(CountedPivot::class)->withPivot('updated_at');
+        CarbonImmutable::setTestNow('2026-01-04 10:00:00');
+        $tags->attach(2);
+        $this->assertNull($tags->newPivotStatementForId(2)->value('created_at'));
+        $pivot = $tags->find(2)->pivot;
+
+        CarbonImmutable::setTestNow('2026-01-05 10:00:00');
+        $pivot->note = 'updated';
+        $pivot->save();
+
+        $this->assertSame('2026-01-05 10:00:00', $tags->find(2)->pivot->getRawOriginal('updated_at'));
     }
 
     public function testOnlyNamedPivotColumnsProvideDefaults(): void
