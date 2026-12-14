@@ -312,15 +312,20 @@ Fortify's `two-factor` limiter allows five attempts per minute for each challeng
 
 You may set `fortify.limiters.two-factor` to a different throttle string or named limiter. Registering another limiter named `two-factor` from your application provider replaces Fortify's default.
 
-Email verification and resend routes are always rate limited. They allow six requests per minute by default; omitting `fortify.limiters.verification` keeps this limit, while another throttle string or named limiter customizes it.
+Email verification, resend, and password confirmation routes are always rate limited. They allow six requests per minute by default; omitting `fortify.limiters.verification` or `fortify.limiters.confirm-password` keeps this limit, while another throttle string or named limiter customizes it.
+
+Fortify's `LoginRateLimiter::throttleKeyFor()` resolves the user from the active guard's provider and scopes the bucket to the guard, resolved user identifier, and request IP (`guard|user:id|ip`). When no user can be resolved or the guard has no provider, it falls back to a separate username-prefixed key using the normalized username (`guard|username:value|ip`):
 
 ```php
+use Hypervel\Fortify\LoginRateLimiter;
 use Hypervel\Http\Request;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Support\Facades\RateLimiter;
 
-RateLimiter::for('login', function (Request $request): Limit {
-    return Limit::perMinute(5)->by($request->input('email') . '|' . $request->ip());
+$loginRateLimiter = $this->app->make(LoginRateLimiter::class);
+
+RateLimiter::for('login', function (Request $request) use ($loginRateLimiter): Limit {
+    return Limit::perMinute(5)->by($loginRateLimiter->throttleKeyFor($request));
 });
 ```
 
@@ -457,7 +462,7 @@ public function boot(): void
 }
 ```
 
-The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
+The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Use a shared cache store with atomic `add` support across all workers; independent failover stores do not share replay history, and if the cache throws, verification fails. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
 
 During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. The challenge form should submit either a `code` field containing a TOTP code or a `recovery_code` field containing one of the user's recovery codes to `POST /two-factor-challenge`.
 

@@ -78,6 +78,11 @@ class FortifyRouteTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertContains('throttle:6,1', $route->gatherMiddleware());
+
+        $confirmRoute = Route::getRoutes()->getByName('password.confirm.store');
+
+        $this->assertNotNull($confirmRoute);
+        $this->assertContains('throttle:6,1', $confirmRoute->gatherMiddleware());
     }
 
     #[WithConfig('fortify.limiters.login', null)]

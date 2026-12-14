@@ -24,8 +24,9 @@ return [
     | Rate Limiters
     |--------------------------------------------------------------------------
     |
-    | Email verification is always rate limited. Two-factor challenges use
-    | Fortify's account-scoped limiter by default. Other limiters may be null.
+    | Email verification and password confirmation are always rate limited.
+    | Two-factor challenges use Fortify's account-scoped limiter by default.
+    | Other limiters may be null.
     |
     */
 
@@ -34,6 +35,7 @@ return [
         'two-factor' => 'two-factor',
         'passkeys' => null,
         'verification' => '6,1',
+        'confirm-password' => '6,1',
     ],
     'paths' => [
         'login' => null,

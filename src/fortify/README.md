@@ -10,9 +10,9 @@ Documentation: https://hypervel.org/docs/fortify
 - Fortify integrates with the standalone `hypervel/passkeys` package and keeps passkeys polymorphic across authenticatable model classes.
 - Fortify uses the shared signed-in destination in place of `fortify.home`. Individual actions may override it with a configured path or a request-aware `Fortify::redirectUsing()` callback.
 - Fortify throttles two-factor challenge submissions by default.
-- Fortify scopes login throttling per guard (`guard|username|ip`), so a lockout in one actor silo never blocks logins in another.
+- Fortify scopes login throttling per guard (`guard|user:id|ip` for resolved users, `guard|username:value|ip` otherwise), so a lockout in one actor silo never blocks logins in another.
 - Fortify password confirmation follows the current guard: guard-scoped session key, optional per-guard `password_timeout`, and the confirmed-password status endpoint uses the same resolution. This also unifies Laravel's mismatched 900/10800 fallback defaults.
-- Fortify's two-factor provider uses OTPHP instead of Google2FA and generates 32-character secrets by default.
+- Fortify's two-factor provider uses OTPHP instead of Google2FA, generates 32-character secrets by default, and propagates replay-cache exceptions instead of accepting a matching code when the check fails.
 - Two-factor user models implement the `TwoFactorAuthenticationUser` contract as well as using the `TwoFactorAuthenticatable` trait. Recovery codes are consumed atomically through the user's `consumeRecoveryCode()` method; `TwoFactorLoginRequest::validRecoveryCode()` only checks a code and leaves the login challenge in the session.
 - Fortify omits Laravel's deprecated `Rules\Password`.
 - Fortify keeps Laravel's directly writable static configuration properties private so worker-lifetime state remains typed and resettable. Use `authenticateThrough()`, `authenticateUsing()`, `confirmPasswordsUsing()`, `generateRecoveryCodesUsing()`, `encryptUsing()`, and `ignoreRoutes()` instead.

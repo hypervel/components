@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify;
 
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Auth\StatefulGuard;
+use Hypervel\Database\QueryException;
 use Hypervel\Http\Request;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Str;
+
+use function is_string;
 
 class LoginRateLimiter
 {
@@ -63,6 +69,14 @@ class LoginRateLimiter
     }
 
     /**
+     * Get the throttle key for the given request, for use by the application's login rate limiter.
+     */
+    public function throttleKeyFor(Request $request): string
+    {
+        return $this->throttleKey($request);
+    }
+
+    /**
      * Build the fixed login rate limit.
      */
     private function limit(Request $request): Limit
@@ -74,10 +88,57 @@ class LoginRateLimiter
      * Get the throttle key for the given request.
      *
      * Scoped to the current guard so lockouts in one actor silo never
-     * block logins in another for the same username and IP.
+     * block logins in another for the same user or username and IP.
      */
     protected function throttleKey(Request $request): string
     {
-        return Str::transliterate(Fortify::guardName() . '|' . Str::lower((string) $request->input(Fortify::username())) . '|' . $request->ip());
+        $guard = Fortify::guardName();
+        $usernameField = Fortify::username();
+        $username = $request->input($usernameField);
+        $effectiveUsername = is_string($username) && config()->boolean('fortify.lowercase_usernames')
+            ? Str::lower($username)
+            : $username;
+        $ip = $request->ip();
+
+        $cacheKey = [$guard, $usernameField, $effectiveUsername, $ip];
+
+        /** @var null|array{0: array{0: string, 1: string, 2: mixed, 3: ?string}, 1: string} $cached */
+        $cached = $request->attributes->get('fortify.login_throttle_key');
+
+        if ($cached === null || $cached[0] !== $cacheKey) {
+            $user = $this->resolveUser($request);
+
+            $key = $user !== null
+                ? $guard . '|user:' . $user->getAuthIdentifier() . '|' . $ip
+                : $guard . '|username:' . (is_string($username) && $username !== '' ? Str::transliterate(Str::lower($username)) : '') . '|' . $ip;
+
+            $request->attributes->set('fortify.login_throttle_key', [$cacheKey, $key]);
+
+            return $key;
+        }
+
+        return $cached[1];
+    }
+
+    /**
+     * Resolve the user the given login request refers to.
+     */
+    protected function resolveUser(Request $request): ?Authenticatable
+    {
+        $username = $request->input(Fortify::username());
+
+        if (! is_string($username) || $username === '') {
+            return null;
+        }
+
+        $guard = Container::getInstance()->make(StatefulGuard::class);
+
+        try {
+            return $guard->getProvider()?->retrieveByCredentials([
+                Fortify::username() => config()->boolean('fortify.lowercase_usernames') ? Str::lower($username) : $username,
+            ]);
+        } catch (QueryException) {
+            return null;
+        }
     }
 }

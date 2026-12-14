@@ -193,6 +193,33 @@ class ConfirmablePasswordControllerTest extends TestCase
         ];
     }
 
+    public function testPasswordConfirmationIsRateLimited(): void
+    {
+        for ($i = 0; $i < 6; ++$i) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'secret'])
+            ->assertStatus(429);
+    }
+
+    #[WithConfig('fortify.limiters.confirm-password', '2,1')]
+    public function testPasswordConfirmationRateLimiterCanBeConfigured(): void
+    {
+        for ($i = 0; $i < 2; ++$i) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'invalid'])
+            ->assertStatus(429);
+    }
+
     #[WithConfig('auth.password_timeout', 120)]
     public function testPasswordConfirmationStatusHasBeenConfirmed(): void
     {
