@@ -1785,9 +1785,15 @@ class Grammar extends BaseGrammar
         $sql = '';
 
         foreach ($segments as $segment) {
-            if ((string) $segment !== '') {
-                $sql .= $sql === '' ? $segment : ' ' . $segment;
+            if ($segment === null || $segment === '') {
+                continue;
             }
+
+            if ($sql !== '') {
+                $sql .= ' ';
+            }
+
+            $sql .= $segment;
         }
 
         return $sql;

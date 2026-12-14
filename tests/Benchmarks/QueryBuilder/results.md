@@ -490,3 +490,34 @@ Collecting cursor values in one pass preserves a column named `0`. Replacing the
 | Fetch one row from SQLite and build the next URL | 87.76 | 83.67 | 87.08–94.11 / 81.63–85.67 | 0 |
 
 Comparing appended keys as strings keeps a numeric page name out of the extra query. Appending three keys including the page name took 184 → 193 ns. The ranges for ordinary URLs and both chirps requests overlapped.
+
+## SELECT clause assembly
+
+Appending the separator and clause separately avoids a temporary string for each clause after the first. Joining the compiled fragments used 32–48 fewer peak bytes. The timing ranges overlapped for complete queries and HTTP requests.
+
+Compared with `1aa099647` on PHP 8.5.13, CLI OPcache on, JIT off. Median nanoseconds over seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process. The first six rows time only `concatenate()` on fragments from the MySQL grammar.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| Assemble a plain SELECT | 137.3 | 134.6 | 136.0–141.2 / 132.6–135.2 | -32 |
+| Assemble an ID lookup | 180.1 | 174.9 | 177.6–183.2 / 173.4–183.6 | -40 |
+| Assemble a count | 152.0 | 139.7 | 150.0–153.8 / 137.4–141.6 | -40 |
+| Assemble three conditions, order and limit | 281.8 | 268.1 | 278.0–293.8 / 265.6–297.7 | -48 |
+| Assemble a page | 290.9 | 278.3 | 287.3–294.3 / 272.5–287.7 | -40 |
+| Assemble a grouped SELECT with HAVING | 246.3 | 235.8 | 244.3–248.5 / 230.9–240.6 | -48 |
+| Compile a count | 1,539.6 | 1,530.1 | 1,503.6–1,756.7 / 1,517.3–1,561.7 | -40 |
+| Compile a page | 2,141.7 | 2,117.0 | 2,101.7–2,325.2 / 2,053.8–2,213.6 | 0 |
+| `select-where-id` | 3,492.3 | 3,558.3 | 3,400.8–3,676.3 / 3,477.0–3,608.1 | 0 |
+| `select-three-wheres` | 7,033.2 | 6,916.1 | 6,809.1–7,157.7 / 6,836.5–7,636.1 | 0 |
+| `select-group-having` | 5,541.2 | 5,647.0 | 5,350.7–6,521.6 / 5,429.9–5,770.2 | 0 |
+| `select-union` | 10,203.1 | 10,229.5 | 9,867.8–11,014.4 / 9,899.9–10,437.4 | 0 |
+| `read-get` | 4,416.8 | 4,441.8 | 4,337.7–4,705.6 / 4,321.3–4,585.9 | 0 |
+| `read-paginate` | 17,972.1 | 17,765.5 | 17,779.3–18,167.0 / 17,347.1–18,923.8 | 0 |
+| `request-chirp` | 370,970.6 | 372,079.8 | 359,499.7–381,780.6 / 363,817.1–382,446.8 | 0 |
+| `request-chirps-page` | 714,632.2 | 712,752.2 | 704,480.1–789,242.1 / 690,963.7–769,022.6 | 0 |
+
+### Alternatives measured separately
+
+- A 256-entry cache of compiled SQL took 883 ns for a repeated ID lookup versus 2,321 ns without it. Rotating through 512 offsets or table names cost 45–51% more than compiling each time. Detecting a raw condition after three ordinary conditions cost 26% more. The cache also needed its own rules about which clauses and values affect SQL. Both HTTP ranges overlapped.
+- Looking up prepared compiler method names instead of using `match` took 8–26% longer to compile the components.
+- Returning a single wrapped column directly saved 30–38 ns on common names but added a branch for every column in longer lists. Appending columns to a string instead of using `implode()` took 12–17% longer on 100 names or long expressions.
