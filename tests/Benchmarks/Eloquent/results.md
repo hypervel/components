@@ -1076,3 +1076,25 @@ Same setup as the prototype comparison above, with the hydration change on both 
 | `request-chirps-page` | 739.95 | 719.27 | 718.07–769.34 / 708.53–753.15 |
 
 Peak heap for a fresh alias fell from 832 to 456 bytes. It was unchanged on repeated names and the regular suite. The request ranges overlapped.
+
+## References in serialization settings
+
+The worker records declared casts by value and detaches references when building a serialization plan. Otherwise changing an earlier model's inputs could change which casts or visibility settings match a plan without updating the conversions or field lists. A probe with 100 different runtime date formats added 100 entries to the worker's cast type cache before and none after.
+
+Compared with `f8788e205` on PHP 8.5.13, CLI OPcache on and JIT off. Medians in µs across seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process. The timing cases give the same results on both revisions. The temporary cases alternate two sets of query casts either between collections or on every model, forcing the plan to change each time.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| First conversion after clearing the class plan | 7.25 | 7.68 | 7.06–7.63 / 7.37–7.89 |
+| Repeated query casts | 0.87 | 0.86 | 0.86–0.93 / 0.85–0.91 |
+| Alternating casts, 50 extra integers | 5.99 | 5.06 | 5.89–6.25 / 5.03–5.44 |
+| Alternating casts, eight dates | 4.33 | 4.40 | 4.20–5.21 / 4.37–4.52 |
+| Accessor, changing casts between groups of 15 | 25.37 | 25.34 | 25.17–26.33 / 25.05–27.12 |
+| Accessor, changing casts on each of 100 models | 235.09 | 243.91 | 229.35–238.52 / 238.11–265.02 |
+| `collection-to-array-merged-casts-100` | 170.17 | 173.24 | 165.46–179.64 / 166.37–174.89 |
+| `collection-to-array-made-hidden-100` | 142.68 | 145.52 | 140.98–152.66 / 142.71–155.13 |
+| `model-to-array` | 8.29 | 8.31 | 8.16–8.40 / 8.11–8.82 |
+| `request-chirp` | 377.84 | 369.85 | 368.19–387.25 / 366.91–376.77 |
+| `request-chirps-page` | 716.59 | 714.66 | 710.95–725.06 / 703.78–727.75 |
+
+The temporary accessor lookup added 376 bytes at peak in the 100-model alternating case. Peak heap was unchanged elsewhere in the table. Copying all cast arrays unconditionally slowed repeated conversions with 50 extra casts by 32% because comparing the new array required checking each entry.

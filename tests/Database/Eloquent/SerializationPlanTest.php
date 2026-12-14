@@ -503,6 +503,47 @@ class SerializationPlanTest extends TestCase
         $this->assertSame($make(GeneralComment::class)->toArray(), $comments);
     }
 
+    public function testChangingAnEarlierCastReferenceCannotChangeAnotherModelsPlan(): void
+    {
+        $cast = 'string';
+        $first = (new Comment)->mergeCasts(['votes' => &$cast])->setRawAttributes(['votes' => '12']);
+        $this->assertSame(['votes' => '12'], $first->toArray());
+
+        $cast = 'bool';
+        $second = (new Comment)->mergeCasts(['votes' => 'bool'])->setRawAttributes(['votes' => '12']);
+        $this->assertSame(['votes' => true], $second->toArray());
+    }
+
+    public function testTheClassPlanKeepsItsOriginalCastsAndVisibilityWhenReferencesChange(): void
+    {
+        $model = new class extends Model {
+            public static string $cast = 'int';
+
+            public static string $excluded = 'email';
+
+            public static string $included = 'title';
+
+            public function __construct(array $attributes = [])
+            {
+                parent::__construct($attributes);
+                $this->mergeCasts(['votes' => &self::$cast]);
+                $this->setHidden([&self::$excluded]);
+                $this->setVisible(['votes', 'email', 'phone', &self::$included]);
+            }
+        };
+        $row = ['votes' => '12', 'title' => 'Post', 'email' => 'a@example.com', 'phone' => '123', 'name' => 'Alex'];
+        $this->assertSame(['votes' => 12, 'title' => 'Post', 'phone' => '123'], $model->setRawAttributes($row)->toArray());
+
+        $model::$cast = 'bool';
+        $model::$excluded = 'phone';
+        $model::$included = 'name';
+
+        $this->assertSame(
+            ['votes' => true, 'email' => 'a@example.com', 'name' => 'Alex'],
+            (new $model)->setRawAttributes($row)->toArray(),
+        );
+    }
+
     public function testAPlanForChangedCastsIsReleasedWhenAnotherReplacesIt(): void
     {
         $convert = fn (string $cast) => (new Comment)->mergeCasts(['votes' => $cast])->setRawAttributes(['votes' => '12'])->toArray();

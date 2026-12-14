@@ -124,6 +124,27 @@ class HasAttributesTest extends TestCase
         $this->assertSame($before, $types->getValue());
     }
 
+    public function testChangingAReferenceCannotMakeARuntimeCastLookDeclared(): void
+    {
+        $first = new class extends Model {
+            public string $type = 'int';
+
+            /**
+             * Declare the same cast on every new model.
+             */
+            protected function casts(): array
+            {
+                return ['price' => &$this->type];
+            }
+        };
+
+        $first->type = 'decimal:3';
+        $second = (new $first)->mergeCasts(['price' => 'decimal:3']);
+
+        $this->assertTrue($second->hasCast('price', 'decimal'));
+        $this->assertArrayNotHasKey('decimal:3', (new ReflectionProperty(Model::class, 'castTypeCache'))->getValue());
+    }
+
     public function testOnlyDeclaredCastsAreSharedWhenTheConstructorChangesACast(): void
     {
         $cast = new class implements Stringable {

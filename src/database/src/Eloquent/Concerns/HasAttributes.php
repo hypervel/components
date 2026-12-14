@@ -559,17 +559,16 @@ trait HasAttributes
         $defaults = (new ReflectionProperty(static::class, 'casts'))->getDefaultValue() ?? [];
         $declared = self::mergeAttributeMaps($defaults, $methodCasts);
 
-        if ($casts === $declared) {
-            return $normalized;
-        }
+        // A reference in a declaration must not let later changes admit runtime casts to worker caches.
+        $types = [];
 
         foreach ($casts as $key => $cast) {
-            if (($declared[$key] ?? null) !== $cast) {
-                unset($normalized[$key]);
+            if (($declared[$key] ?? null) === $cast) {
+                $types[$key] = $normalized[$key];
             }
         }
 
-        return $normalized;
+        return $types;
     }
 
     /**
