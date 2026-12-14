@@ -460,9 +460,9 @@ class Builder implements BuilderContract
      * Add an "or where" clause to the query.
      *
      * A null operator passed as the second of two arguments becomes a comparison with null, which
-     * makes a callback a subquery, so the callback type cannot follow the operator here.
+     * makes a callback a subquery, so the signature leaves both builders open when both are null.
      *
-     * @param array<array-key, mixed>|(Closure(__benevolent<static|QueryBuilder>): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhere(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static
@@ -479,7 +479,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where not" clause to the query.
      *
-     * @param array<array-key, mixed>|(Closure(__benevolent<static|QueryBuilder>): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function whereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
@@ -500,7 +500,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not" clause to the query.
      *
-     * @param array<array-key, mixed>|(Closure(__benevolent<static|QueryBuilder>): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<static|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Builder<*>|QueryBuilder|Relation<*, *, *>|Expression|string $column
      * @return $this
      */
     public function orWhereNot(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null): static

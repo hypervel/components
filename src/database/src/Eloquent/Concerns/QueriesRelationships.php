@@ -565,7 +565,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -586,7 +586,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -607,7 +607,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -628,7 +628,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static

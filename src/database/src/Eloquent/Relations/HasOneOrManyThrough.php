@@ -372,7 +372,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array<array-key, mixed>|(Closure(__benevolent<Builder<TRelatedModel>|QueryBuilder>): mixed)|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|string $column
      * @return null|TRelatedModel
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model

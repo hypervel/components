@@ -18,7 +18,7 @@ function callbacks(User $user, string|null $operator, mixed $unknown): void
     }));
 
     User::query()->where(function ($query) {
-        assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, null, 2);
 
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', User::query()->where(function ($query) {
@@ -43,7 +43,19 @@ function callbacks(User $user, string|null $operator, mixed $unknown): void
 
     User::query()->whereNot(function ($query) {
         assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
+    });
+
+    User::query()->whereNot(function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
+    }, null);
+
+    User::query()->whereNot(function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
     }, null, null, 'or');
+
+    User::query()->whereNot(function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder', $query);
+    }, $operator, null);
 
     User::query()->whereNot(function ($query) {
         assertType('Hypervel\Database\Query\Builder', $query);
@@ -51,6 +63,10 @@ function callbacks(User $user, string|null $operator, mixed $unknown): void
 
     User::query()->orWhereNot(function ($query) {
         assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
+    });
+
+    User::query()->orWhereNot(function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, null);
 
     User::query()->orWhereNot(function ($query) {
@@ -74,7 +90,7 @@ function callbacks(User $user, string|null $operator, mixed $unknown): void
     }, '=', 2);
 
     User::query()->where(value: 2, column: function ($query) {
-        assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     });
 
     User::query()->where(operator: '=', value: 2, column: function ($query) {
@@ -82,27 +98,35 @@ function callbacks(User $user, string|null $operator, mixed $unknown): void
     });
 
     User::query()->where(function ($query) {
-        assertType('Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, $operator, 2);
 
     User::query()->where(function ($query) {
-        assertType('Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, $unknown, 2);
 
+    User::query()->where(function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder', $query);
+    }, $operator);
+
+    User::query()->where(function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder', $query);
+    }, $unknown);
+
     User::query()->orWhere(function ($query) {
-        assertType('(Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder)', $query);
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
     });
 
     User::query()->orWhere(function ($query) {
-        assertType('(Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder)', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, null);
 
     User::query()->orWhere(function ($query) {
-        assertType('(Hypervel\Database\Eloquent\Builder<App\User>|Hypervel\Database\Query\Builder)', $query);
+        assertType('Hypervel\Database\Eloquent\Builder<App\User>', $query);
     }, null, null);
 
     Post::orWhere(function ($query) {
-        assertType('(App\PostBuilder<App\Post>|Hypervel\Database\Query\Builder)', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, '=', 2);
 }
 
