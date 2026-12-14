@@ -203,6 +203,28 @@ trait AsPivot
     }
 
     /**
+     * Read original values using the timestamp columns configured by the relationship.
+     *
+     * @return ($key is null ? array<string, mixed> : mixed)
+     */
+    public function getOriginal(?string $key = null, mixed $default = null): mixed
+    {
+        $pivot = new static;
+        $pivot->pivotParent = $this->pivotParent;
+        $pivot->pivotRelated = $this->pivotRelated;
+        $pivot->pivotTimestamps = $this->pivotTimestamps;
+        $pivot->timestamps = $this->timestamps;
+        $pivot->setConnection($this->getConnectionName());
+
+        if ($this->table !== null) {
+            $pivot->setTable($this->table);
+        }
+
+        return $pivot->setRawAttributes($this->original, sync: true)
+            ->getOriginalWithoutRewindingModel($key, $default);
+    }
+
+    /**
      * Get a pivot key for a query.
      *
      * @throws MissingAttributeException

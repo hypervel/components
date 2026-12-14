@@ -626,6 +626,37 @@ class SerializationPlanTest extends TestCase
         ], $comments->toArray());
     }
 
+    public function testCustomDateCastsRunAfterAccessorsEvenForDynamicTimestamps(): void
+    {
+        $model = new class extends Model {
+            public array $steps = [];
+
+            public function getDates(): array
+            {
+                return ['published_at'];
+            }
+
+            public function getTitleAttribute(string $value): string
+            {
+                $this->steps[] = 'title';
+
+                return $value;
+            }
+
+            protected function serializeDate(DateTimeInterface $date): string
+            {
+                $this->steps[] = 'date';
+
+                return $date->format('Y-m-d H:i:s');
+            }
+        };
+        $model->mergeCasts(['published_at' => 'datetime', 'archived_at' => 'immutable_datetime']);
+        $model->setRawAttributes(['title' => 'Post', 'published_at' => self::STORED_DATE, 'archived_at' => self::STORED_DATE]);
+        $model->toArray();
+
+        $this->assertSame(['date', 'title', 'date', 'date'], $model->steps);
+    }
+
     public function testAClassThatDecidesHowItsDatesSerializeIsAskedForEveryModel(): void
     {
         $comments = new Collection(array_map(

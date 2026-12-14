@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use function array_flip;
-use function array_key_exists;
 use function in_array;
 
 /**
@@ -164,12 +163,10 @@ class SerializationPlan
 
             if (! $this->defaultCastSerialization) {
                 $remainingCasts[$key] = $cast;
-            } elseif (($cast === 'datetime' || $cast === 'immutable_datetime')
-                // The date step and then the cast step convert a timestamp column that has a date cast.
-                // Converting it once gives the same string only with the framework's own date methods.
-                // Known difference: a Date::use() handler then runs once for the column and not twice,
-                // which shows only for a handler that moves the time on every call.
-                && ($this->defaultDateSerialization || ! array_key_exists($key, $dates))) {
+            } elseif ($this->defaultDateSerialization && ($cast === 'datetime' || $cast === 'immutable_datetime')) {
+                // Custom date methods must run after accessors for casts, even on columns
+                // already serialized as timestamps. The default methods combine both steps,
+                // so a Date::use() handler runs once instead of twice on those columns.
                 $dates[$key] = $cast;
             } elseif ($cast === 'int' || $cast === 'integer') {
                 $scalars[$key] = self::INTEGER;

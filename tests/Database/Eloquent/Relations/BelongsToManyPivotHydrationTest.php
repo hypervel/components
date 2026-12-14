@@ -116,6 +116,7 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $pivot = Post::find(2)->tags()->withPivot('created_at')->withTimestamps('joined_at', 'changed_at')->first()->pivot;
 
         $this->assertSame('label', $pivot->created_at);
+        $this->assertEquals($pivot->joined_at, $pivot->getOriginal('joined_at'));
         $this->assertSame('2015-09-12 00:00:00', $pivot->getRawOriginal('joined_at'));
         $this->assertSame('2015-09-12T00:00:00.000000Z', $pivot->withoutRelations()->toArray()['joined_at']);
 
@@ -150,6 +151,7 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertFalse($pivot->usesTimestamps());
         $this->assertNull($pivot->created_at);
         $this->assertSame('manual', $pivot->updated_at);
+        $this->assertSame('manual', $pivot->getOriginal()['updated_at']);
 
         $tags->updateExistingPivot(2, ['note' => 'new']);
         $pivot->position = 20;
