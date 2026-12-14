@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify;
 
+use Hypervel\Auth\CredentialLookup;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
@@ -131,10 +132,14 @@ class LoginRateLimiter
             return null;
         }
 
-        $guard = Container::getInstance()->make(StatefulGuard::class);
+        $provider = Container::getInstance()->make(StatefulGuard::class)->getProvider();
+
+        if ($provider === null) {
+            return null;
+        }
 
         try {
-            return $guard->getProvider()?->retrieveByCredentials([
+            return CredentialLookup::isolated($provider, [
                 Fortify::username() => config()->boolean('fortify.lowercase_usernames') ? Str::lower($username) : $username,
             ]);
         } catch (QueryException) {
