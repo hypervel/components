@@ -29,6 +29,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use OutOfBoundsException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -46,6 +47,7 @@ use function array_shift;
 use function count;
 use function gc_collect_cycles;
 use function implode;
+use function method_exists;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
@@ -1536,6 +1538,54 @@ class ProcessTest extends TestCase
         $result = $factory->input('foobar')->run('cat');
 
         $this->assertSame('foobar', $result->output());
+    }
+
+    public function testRealProcessesCanInheritStandardStreams(): void
+    {
+        if (! method_exists(SymfonyProcess::class, 'inheritStdio')) {
+            $this->markTestSkipped('Requires symfony/process 8.2 or later.');
+        }
+
+        $factory = new Factory;
+        $result = $factory->inheritStdio()->run('exit 3');
+
+        $this->assertSame(3, $result->exitCode());
+        $this->assertSame('', $result->output());
+        $this->assertSame('', $result->errorOutput());
+    }
+
+    public function testRealProcessesCannotInheritStandardStreamsBeforeSymfony82(): void
+    {
+        if (method_exists(SymfonyProcess::class, 'inheritStdio')) {
+            $this->markTestSkipped('Requires symfony/process older than 8.2.');
+        }
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Inheriting the standard streams requires symfony/process 8.2 or later.');
+
+        (new Factory)->inheritStdio()->run('ls');
+    }
+
+    public function testProcessesInheritingStandardStreamsCanBeFaked(): void
+    {
+        $factory = new Factory;
+        $factory->fake(['ls *' => 'ls command']);
+
+        $result = $factory->inheritStdio()->run('ls -la');
+
+        $this->assertSame("ls command\n", $result->output());
+        $factory->assertRan(fn (PendingProcess $process) => $process->inheritStdio);
+    }
+
+    public function testAsynchronousProcessesInheritingStandardStreamsCanBeFaked(): void
+    {
+        $factory = new Factory;
+        $factory->fake(['ls *' => 'ls command']);
+
+        $result = $factory->inheritStdio()->start('ls -la')->wait();
+
+        $this->assertSame("ls command\n", $result->output());
+        $factory->assertRan(fn (PendingProcess $process) => $process->inheritStdio);
     }
 
     public function testRealProcessesPreserveZeroStandardInput(): void
