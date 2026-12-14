@@ -70,7 +70,13 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
         $redis = $this->createRedisCluster();
 
-        $this->setOptions($redis);
+        try {
+            $this->setOptions($redis);
+        } catch (Throwable $exception) {
+            $this->closeClient($redis);
+
+            throw $exception;
+        }
 
         // RedisCluster handles auth in its constructor, no separate auth call needed.
         // RedisCluster doesn't support select(), no database selection.

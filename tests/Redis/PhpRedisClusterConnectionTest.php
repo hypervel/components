@@ -837,23 +837,29 @@ class PhpRedisClusterConnectionTest extends TestCase
     #[DataProvider('enabledClusterTcpKeepaliveConfigurations')]
     public function testClusterRejectsEnabledTcpKeepalive(array $config): void
     {
-        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig($config)) extends PhpRedisClusterConnectionStub {
-            /**
-             * Apply the configured options to the given client.
-             */
-            public function setOptionsForTest(RedisCluster $redis): void
-            {
-                $this->setOptions($redis);
-            }
-        };
         $redis = Double::for(RedisCluster::class)->strict();
         $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('close')->returns(true);
 
         $this->expectExceptionObject(new InvalidRedisOptionException(
             'The redis option `tcp_keepalive` is not supported for Redis Cluster connections.'
         ));
 
-        $connection->setOptionsForTest($redis);
+        new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig($config), $redis) extends PhpRedisClusterConnection {
+            public function __construct(
+                ContainerContract $container,
+                ConnectionPool $pool,
+                array $config,
+                private RedisCluster $fakeClient,
+            ) {
+                parent::__construct($container, $pool, $config);
+            }
+
+            protected function createRedisCluster(): RedisCluster
+            {
+                return $this->fakeClient;
+            }
+        };
     }
 
     /**

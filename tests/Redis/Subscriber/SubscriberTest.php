@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Redis\Subscriber;
 use Hypervel\Engine\Channel;
 use Hypervel\Redis\Subscriber\CommandBuilder;
 use Hypervel\Redis\Subscriber\CommandInvoker;
+use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
 use Hypervel\Redis\Subscriber\Subscriber;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
@@ -300,6 +301,33 @@ class SubscriberTest extends TestCase
             'null' => [null],
             'empty string' => [''],
         ];
+    }
+
+    public function testConnectRedactsServerAuthErrors(): void
+    {
+        $command = CommandBuilder::build(['auth', 'super-secret']);
+        $closedByClient = false;
+        $server = new RespServer;
+        $server->start(function ($client) use ($command, &$closedByClient): void {
+            RespServer::readExact($client, strlen($command));
+            fwrite($client, "-ERR unknown command 'AUTH', with args beginning with: 'super-secret'\r\n");
+            $closedByClient = fread($client, 1) === '';
+        });
+
+        try {
+            new Subscriber(
+                host: $server->endpoint(),
+                password: 'super-secret',
+            );
+            $this->fail('Expected ServerException when subscriber authentication fails.');
+        } catch (ServerException $exception) {
+            $this->assertSame('Failed to authenticate the Redis subscriber connection.', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        } finally {
+            $server->wait();
+        }
+
+        $this->assertTrue($closedByClient);
     }
 
     /**

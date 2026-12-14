@@ -93,16 +93,19 @@ class RedisConnectionTest extends TestCase
         $this->assertFalse($connection->getShouldTransform());
     }
 
-    public function testSuccessfulAtomicSelectTracksTheAppliedDatabase(): void
+    #[TestWith(['SELECT', [2], 2], 'positional')]
+    #[TestWith(['select', ['db' => 2], 2], 'named db')]
+    #[TestWith(['select', ['db' => 0], 0], 'named zero')]
+    public function testSuccessfulAtomicSelectTracksTheAppliedDatabase(string $command, array $arguments, int $expected): void
     {
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('select')->with(2)->returns(true);
+        $redis->expects('select')->with($expected)->returns(true);
         $connection = $this->mockRedisConnection();
         $connection->setActiveConnection($redis);
 
-        $this->assertTrue($connection->__call('SELECT', [2]));
+        $this->assertTrue($connection->__call($command, $arguments));
         $this->assertSame(
-            2,
+            $expected,
             (new ReflectionProperty(RedisConnection::class, 'database'))->getValue($connection),
         );
     }
@@ -122,21 +125,23 @@ class RedisConnectionTest extends TestCase
         $this->assertNull($database->getValue($connection));
     }
 
-    public function testReleaseResetsDatabaseToConfiguredDefault(): void
+    #[TestWith([1, 2], 'non-zero selection')]
+    #[TestWith([2, 0], 'zero selection with non-zero default')]
+    public function testReleaseResetsDatabaseToConfiguredDefault(int $defaultDatabase, int $selectedDatabase): void
     {
         $pool = $this->getMockedPool();
         $pool->expects('release');
 
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('select')->times(2)->with(1)->returns(true);
-        $redis->expects('select')->with(2)->returns(true);
+        $redis->expects('select')->times(2)->with($defaultDatabase)->returns(true);
+        $redis->expects('select')->with($selectedDatabase)->returns(true);
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
-        $redis->expects('getDBNum')->returns(2);
+        $redis->expects('getDBNum')->returns($selectedDatabase);
 
         $redis->allows('setOption')->returns(true);
 
-        $connection = new class($this->getContainer(), $pool, $this->standaloneConfig(['database' => 1]), $redis) extends PhpRedisConnection {
+        $connection = new class($this->getContainer(), $pool, $this->standaloneConfig(['database' => $defaultDatabase]), $redis) extends PhpRedisConnection {
             public function __construct(
                 ContainerContract $container,
                 ConnectionPool $pool,
@@ -152,8 +157,15 @@ class RedisConnectionTest extends TestCase
             }
         };
 
-        $connection->__call('select', [2]);
+        $connection->__call('select', [$selectedDatabase]);
+        $this->assertSame(
+            $selectedDatabase,
+            (new ReflectionProperty(RedisConnection::class, 'database'))->getValue($connection),
+        );
         $connection->release();
+        $this->assertNull(
+            (new ReflectionProperty(RedisConnection::class, 'database'))->getValue($connection),
+        );
     }
 
     public function testReleaseRestoresTheNativeDatabaseWithoutTrackedSelection(): void
@@ -412,6 +424,7 @@ class RedisConnectionTest extends TestCase
         $brokenRedis = Double::for(Redis::class)->strict();
         $brokenRedis->allows('setOption')->returns(true);
         $brokenRedis->expects('select')->with(1)->throws(new RedisException('read error on connection'));
+        $brokenRedis->expects('close')->returns(true);
         $healthyRedis = Double::for(Redis::class)->strict();
         $healthyRedis->allows('setOption')->returns(true);
         $healthyRedis->expects('select')->with(1)->returns(true);
@@ -462,6 +475,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->allows('setOption')->returns(true);
         $redis->expects('client')->with('SETNAME', 'bad name')->returns(false);
+        $redis->expects('close')->returns(true);
         $attempts = 0;
 
         try {
@@ -953,11 +967,14 @@ class RedisConnectionTest extends TestCase
         $newRedis = Double::for(Redis::class)->strict();
         $this->expectDefaultConnectionOptions($oldRedis);
         $this->expectDefaultConnectionOptions($newRedis);
+        $oldRedis->expects('auth')->with('secret')->returns(true);
         $oldRedis->expects('select')->with(2)->returns(true);
         $oldRedis->expects('isConnected')->never();
         $oldRedis->expects('getDBNum')->never();
+        $newRedis->expects('auth')->with('secret')->returns(true);
         $newRedis->expects('select')->with(2)->returns(false);
-        $connection = new class($this->getContainer(), $pool, $this->standaloneConfig(['database' => 2]), [$oldRedis, $newRedis]) extends PhpRedisConnection {
+        $newRedis->expects('close')->returns(true);
+        $connection = new class($this->getContainer(), $pool, $this->standaloneConfig(['password' => 'secret', 'database' => 2]), [$oldRedis, $newRedis]) extends PhpRedisConnection {
             /**
              * @param Redis[] $clients
              */
@@ -992,6 +1009,26 @@ class RedisConnectionTest extends TestCase
         $this->assertSame('Failed to select Redis database [2] on connection [default].', $exception->getMessage());
         $this->assertSame($oldRedis, $connection->client());
         $this->assertTrue($connection->isInvalidForTest());
+    }
+
+    public function testConnectRejectsNegativeDatabase(): void
+    {
+        $pool = $this->getMockedPool();
+        $pool->expects('getName')->returns('default');
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('select')->with(-1)->returns(false);
+        $redis->expects('close')->returns(true);
+
+        $this->expectExceptionObject(new ConnectionException(
+            'Failed to select Redis database [-1] on connection [default].'
+        ));
+
+        $this->createPhpRedisConnectionWithFactory(
+            $this->standaloneConfig(['database' => -1]),
+            static fn (): Redis => $redis,
+            pool: $pool,
+        );
     }
 
     public function testReconnectToDatabaseZeroDoesNotIssueSelect(): void
@@ -3348,7 +3385,8 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP);
+            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP)
+            ->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3374,7 +3412,8 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_PREFIX, 'myapp:');
+            ->with(Redis::OPT_PREFIX, 'myapp:')
+            ->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3435,6 +3474,7 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->allows('setOption')->returns(true);
+        $redis->expects('close')->returns(true);
 
         $this->expectException(InvalidRedisOptionException::class);
         $this->expectExceptionMessageIs('The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.');
@@ -3461,15 +3501,20 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_READ_TIMEOUT, 5.0);
+            ->with(Redis::OPT_READ_TIMEOUT, 5.0)
+            ->returns(true);
         $redis->expects('setOption')
-            ->with(Redis::OPT_MAX_RETRIES, 4);
+            ->with(Redis::OPT_MAX_RETRIES, 4)
+            ->returns(true);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT);
+            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT)
+            ->returns(true);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_BASE, 200);
+            ->with(Redis::OPT_BACKOFF_BASE, 200)
+            ->returns(true);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_CAP, 2000);
+            ->with(Redis::OPT_BACKOFF_CAP, 2000)
+            ->returns(true);
 
         new class($this->getContainer(), $pool, $this->standaloneConfig(['read_timeout' => 5.0, 'max_retries' => 4, 'backoff_algorithm' => 'constant', 'backoff_base' => 200, 'backoff_cap' => 2000]), $redis) extends PhpRedisConnection {
             public function __construct(
@@ -3516,7 +3561,8 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_DEFAULT);
+            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_DEFAULT)
+            ->returns(true);
 
         $redis->allows('setOption')->with(Argument::not(Redis::OPT_BACKOFF_ALGORITHM), Argument::any())->returns(true);
 
@@ -3563,6 +3609,7 @@ class RedisConnectionTest extends TestCase
         $this->expectExceptionObject(new InvalidRedisOptionException('Algorithm [bogus] is not a valid PhpRedis backoff algorithm.'));
 
         $redis->allows('setOption')->returns(true);
+        $redis->expects('close')->returns(true);
 
         new class($this->getContainer(), $pool, $this->standaloneConfig(['backoff_algorithm' => 'bogus']), $redis) extends PhpRedisConnection {
             /**
@@ -3672,6 +3719,7 @@ class RedisConnectionTest extends TestCase
         $this->expectExceptionMessageIs('The redis option key `bogus` is invalid.');
 
         $redis->allows('setOption')->returns(true);
+        $redis->expects('close')->returns(true);
 
         new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['bogus' => 'value']]), $redis) extends PhpRedisConnection {
             public function __construct(
@@ -3690,6 +3738,35 @@ class RedisConnectionTest extends TestCase
         };
     }
 
+    #[TestWith([['options' => ['serializer' => 9999]], Redis::OPT_SERIALIZER, 9999, 'serializer'], 'named option')]
+    #[TestWith([['options' => [Redis::OPT_SERIALIZER => 9999]], Redis::OPT_SERIALIZER, 9999, Redis::OPT_SERIALIZER], 'native option')]
+    public function testReconnectRejectsAndClosesWhenSetOptionReturnsFalse(
+        array $config,
+        int $option,
+        mixed $value,
+        int|string $expectedOptionName,
+    ): void {
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('setOption')->with($option, $value)->returns(false);
+        $redis->expects('auth')->never();
+        $redis->expects('select')->never();
+        $redis->expects('close')->returns(true);
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig($config + ['password' => 'secret', 'database' => 2]),
+                static fn (): Redis => $redis,
+            );
+            $this->fail('Expected InvalidRedisOptionException when setOption returns false.');
+        } catch (InvalidRedisOptionException $exception) {
+            $this->assertSame(
+                "The redis option `{$expectedOptionName}` could not be applied.",
+                $exception->getMessage(),
+            );
+        }
+    }
+
     public function testReconnectSetsNumericOptions(): void
     {
         $pool = $this->getMockedPool();
@@ -3697,7 +3774,8 @@ class RedisConnectionTest extends TestCase
 
         // Numeric keys bypass the match statement and pass directly
         $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_JSON);
+            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_JSON)
+            ->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3723,7 +3801,8 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('auth')
-            ->with('secret');
+            ->with('secret')
+            ->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3742,6 +3821,75 @@ class RedisConnectionTest extends TestCase
                 return $this->fakeRedis;
             }
         };
+    }
+
+    public function testReconnectThrowsAndClosesWhenAuthFails(): void
+    {
+        $pool = $this->getMockedPool();
+        $pool->expects('getName')->returns('default');
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('auth')->with('secret')->returns(false);
+        $redis->expects('getLastError')->never();
+        $redis->expects('select')->never();
+        $redis->expects('close')->returns(true);
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(['password' => 'secret', 'database' => 2]),
+                static fn (): Redis => $redis,
+                pool: $pool,
+            );
+            $this->fail('Expected ConnectionException when Redis auth fails.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame('Failed to authenticate Redis connection [default].', $exception->getMessage());
+        }
+    }
+
+    #[TestWith([false], 'clean close')]
+    #[TestWith([true], 'close throws non-cancellation error')]
+    public function testReconnectClosesFailedClientWhenAuthThrows(bool $closeThrows): void
+    {
+        $authFailure = new RuntimeException('socket closed');
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('auth')->with('secret')->throws($authFailure);
+
+        if ($closeThrows) {
+            $redis->expects('close')->throws(new RedisException('already closed'));
+        } else {
+            $redis->expects('close')->returns(true);
+        }
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(['password' => 'secret', 'database' => 2]),
+                static fn (): Redis => $redis,
+            );
+            $this->fail('Expected auth failure to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($authFailure, $exception);
+        }
+    }
+
+    public function testReconnectPropagatesCancellationFromSetupCleanupCloseWithoutRetrying(): void
+    {
+        $closeFailure = new RedisException('close canceled', previous: new CanceledException('canceled'));
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('select')->with(1)->throws(new RedisException('read error on connection'));
+        $redis->expects('close')->throws($closeFailure);
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(['database' => 1]),
+                static fn (): Redis => $redis,
+            );
+            $this->fail('Expected close cancellation to escape without retrying.');
+        } catch (CanceledException $exception) {
+            $this->assertSame('Closing the Redis connection was canceled.', $exception->getMessage());
+            $this->assertSame($closeFailure, $exception->getPrevious());
+        }
     }
 
     public function testReconnectDoesNotAuthenticateWhenAuthEmpty(): void

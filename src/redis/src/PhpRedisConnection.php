@@ -136,6 +136,7 @@ class PhpRedisConnection extends RedisConnection
      */
     protected function connectClient(int $database): Redis
     {
+        $wasCanceled = EngineCoroutine::isCanceled();
         swoole_clear_error();
 
         $sentinel = $this->config['sentinel']['enabled'] ?? false;
@@ -144,32 +145,49 @@ class PhpRedisConnection extends RedisConnection
             ? $this->createRedisSentinel()
             : $this->createRedis($this->config);
 
-        $this->setOptions($redis);
+        try {
+            $this->setOptions($redis);
 
-        $auth = $this->config['password'];
-        if ($auth !== null && $auth !== '') {
-            $username = $this->config['username'];
-            $redis->auth(
-                $username !== null && $username !== '' && is_string($auth)
+            $auth = $this->config['password'];
+            if ($auth !== null && $auth !== '') {
+                $username = $this->config['username'];
+                $credentials = $username !== null && $username !== '' && is_string($auth)
                     ? [$username, $auth]
-                    : $auth
-            );
-        }
+                    : $auth;
 
-        if ($database > 0 && $redis->select($database) !== true) {
-            throw new ConnectionException(
-                "Failed to select Redis database [{$database}] on connection [{$this->getName()}]."
-            );
-        }
+                if ($redis->auth($credentials) !== true) {
+                    throw new ConnectionException(
+                        "Failed to authenticate Redis connection [{$this->getName()}]."
+                    );
+                }
+            }
 
-        $name = $this->config['name'];
-        if ($name !== null && $name !== '' && $redis->client('SETNAME', $name) !== true) {
-            throw new ConnectionException(
-                "Failed to set Redis client name [{$name}] on connection [{$this->getName()}]."
-            );
-        }
+            if ($database !== 0 && $redis->select($database) !== true) {
+                throw new ConnectionException(
+                    "Failed to select Redis database [{$database}] on connection [{$this->getName()}]."
+                );
+            }
 
-        return $redis;
+            $name = $this->config['name'];
+            if ($name !== null && $name !== '' && $redis->client('SETNAME', $name) !== true) {
+                throw new ConnectionException(
+                    "Failed to set Redis client name [{$name}] on connection [{$this->getName()}]."
+                );
+            }
+
+            return $redis;
+        } catch (Throwable $exception) {
+            // Native close must not start while cancellation is unwinding, and must not clear
+            // the socket error before reconnect() classifies a native phpredis cancellation.
+            if (! Coroutine::causedByCancellation($exception)
+                && RedisCancellation::cancellationFrom($exception, 'Connecting to Redis was canceled.') === null
+                && ($wasCanceled || ! EngineCoroutine::isCanceled())
+            ) {
+                $this->closeClient($redis);
+            }
+
+            throw $exception;
+        }
     }
 
     /**

@@ -31,7 +31,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_is_list;
-use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_pop;
@@ -430,8 +429,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $this->watching = false;
         }
 
-        if ($name === 'select' && $result === true && array_key_exists(0, $arguments)) {
-            $this->database = (int) $arguments[0];
+        if ($name === 'select' && $result === true) {
+            $this->database = (int) ($arguments[0] ?? $arguments['db']);
         }
 
         return $result;
@@ -590,21 +589,23 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         $options = $this->configuredPhpRedisOptions();
 
         foreach ($options as $name => $value) {
-            if (is_string($name)) {
-                $name = strtolower($name);
+            $optionName = $name;
 
-                if ($name === 'pack_ignore_numbers'
+            if (is_string($name)) {
+                $optionName = strtolower($name);
+
+                if ($optionName === 'pack_ignore_numbers'
                     && ! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
                     throw new InvalidRedisOptionException(
                         'The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.'
                     );
                 }
 
-                if ($name === 'backoff_algorithm') {
+                if ($optionName === 'backoff_algorithm') {
                     $value = $this->parseBackoffAlgorithm($value);
                 }
 
-                $name = $this->phpRedisOption($name);
+                $name = $this->phpRedisOption($optionName);
             }
 
             // PhpRedis does not apply TCP keepalive to Cluster node connections, so only a
@@ -619,7 +620,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 );
             }
 
-            $redis->setOption($name, $value);
+            if (! $redis->setOption($name, $value)) {
+                throw new InvalidRedisOptionException(
+                    sprintf('The redis option `%s` could not be applied.', (string) $optionName)
+                );
+            }
         }
     }
 
@@ -706,8 +711,27 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function close(): bool
     {
         try {
+            if ($this->connection !== null) {
+                $this->closeClient($this->connection);
+            }
+        } finally {
+            $this->connection = null;
+            $this->watching = false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Close the given native Redis client.
+     *
+     * @throws CanceledException
+     */
+    protected function closeClient(Redis|RedisCluster $client): void
+    {
+        try {
             swoole_clear_error();
-            $this->connection?->close();
+            $client->close();
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
@@ -718,13 +742,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             // Swallow errors from the underlying client (already-disconnected
             // socket, broken connection, RedisCluster variants without close, etc.).
-            // PHP frees the client either way - we just want to null our reference.
-        } finally {
-            $this->connection = null;
-            $this->watching = false;
+            // PHP frees the client either way - we just want to release the socket.
         }
-
-        return true;
     }
 
     /**
