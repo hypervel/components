@@ -1488,10 +1488,12 @@ class Route
     {
         try {
             $current = new ReflectionClass($class);
-            $attributes = $current->getMethod($method)->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF);
         } catch (ReflectionException) {
             return [];
         }
+
+        $action = RouteSignatureParameters::resolveActionMethod($current, $method);
+        $attributes = $action?->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF) ?? [];
 
         do {
             $classAttributes = $current->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF);

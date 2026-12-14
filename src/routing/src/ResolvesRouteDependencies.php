@@ -8,14 +8,13 @@ use Hypervel\Container\Util;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Reflector;
 use ReflectionClass;
-use ReflectionMethod;
 use ReflectionParameter;
 use stdClass;
 
+use function array_key_exists;
 use function array_splice;
 use function array_values;
 use function is_null;
-use function method_exists;
 
 trait ResolvesRouteDependencies
 {
@@ -48,14 +47,9 @@ trait ResolvesRouteDependencies
      */
     protected function resolveClassMethodDependencies(array $parameters, object $instance, string $method): array
     {
-        if (! method_exists($instance, $method)) {
-            return $parameters;
-        }
+        $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($instance), $method);
 
-        return $this->resolveMethodDependencies(
-            $parameters,
-            (new ReflectionMethod($instance, $method))->getParameters()
-        );
+        return $action === null ? $parameters : $this->resolveMethodDependencies($parameters, $action->getParameters());
     }
 
     /**
@@ -84,12 +78,18 @@ trait ResolvesRouteDependencies
                 ++$instanceCount;
 
                 $this->spliceIntoParameters($parameters, $key, $instance);
-            } elseif (! isset($values[$key - $instanceCount])
-                      && $parameter->isDefaultValueAvailable()) {
-                $this->spliceIntoParameters($parameters, $key, $parameter->getDefaultValue());
+            } elseif (! isset($values[$key - $instanceCount]) && $parameter->isDefaultValueAvailable()) {
+                $instance = $parameter->getDefaultValue();
+                $this->spliceIntoParameters($parameters, $key, $instance);
+            } elseif (array_key_exists($key - $instanceCount, $values)) {
+                $instance = $values[$key - $instanceCount];
+            } else {
+                continue;
             }
 
-            $this->container->fireAfterResolvingAttributeCallbacks($parameter->getAttributes(), $instance);
+            if (($attributes = $parameter->getAttributes()) !== []) {
+                $this->container->fireAfterResolvingAttributeCallbacks($attributes, $instance);
+            }
         }
 
         return $parameters;

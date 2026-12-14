@@ -9,11 +9,10 @@ use Hypervel\Container\NativeInvoker;
 use Hypervel\Context\RequestContext;
 use Hypervel\Foundation\Routing\PrecognitionControllerDispatcher;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
-use ReflectionMethod;
+use ReflectionClass;
 use ReflectionParameter;
 
 use function array_values;
-use function get_class;
 use function method_exists;
 
 class ControllerDispatcher implements ControllerDispatcherContract
@@ -100,11 +99,12 @@ class ControllerDispatcher implements ControllerDispatcherContract
             return $parameters;
         }
 
-        $key = get_class($instance) . '::' . $method;
-        $reflectedParameters = static::$reflectionCache[$key]
-            ??= (new ReflectionMethod($instance, $method))->getParameters();
+        $key = $instance::class . '::' . $method;
+        $reflectedParameters = static::$reflectionCache[$key] ?? self::cacheActionParameters($instance::class, $method);
 
-        return $this->resolveMethodDependencies($parameters, $reflectedParameters);
+        return $reflectedParameters === null
+            ? $parameters
+            : $this->resolveMethodDependencies($parameters, $reflectedParameters);
     }
 
     /**
@@ -115,8 +115,25 @@ class ControllerDispatcher implements ControllerDispatcherContract
      */
     public static function warmReflection(string $class, string $method): void
     {
-        $key = $class . '::' . $method;
-        static::$reflectionCache[$key] ??= (new ReflectionMethod($class, $method))->getParameters();
+        if (! isset(static::$reflectionCache[$class . '::' . $method])) {
+            self::cacheActionParameters($class, $method);
+        }
+    }
+
+    /**
+     * Cache declared actions without retaining dynamic method names.
+     *
+     * @return null|array<int, ReflectionParameter>
+     */
+    private static function cacheActionParameters(string $class, string $method): ?array
+    {
+        $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($class), $method);
+
+        if ($action === null) {
+            return null;
+        }
+
+        return static::$reflectionCache[$class . '::' . $method] = $action->getParameters();
     }
 
     /**

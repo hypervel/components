@@ -16,7 +16,6 @@ use ReflectionParameter;
 use WeakMap;
 
 use function array_values;
-use function is_array;
 use function is_object;
 
 class CallableDispatcher implements CallableDispatcherContract
@@ -91,10 +90,8 @@ class CallableDispatcher implements CallableDispatcherContract
             }
 
             $reflectedParameters = $reflectionCache[$callable];
-        } elseif (is_array($callable)) {
-            $reflectedParameters = (new ReflectionMethod($callable[0], $callable[1]))->getParameters();
         } else {
-            $reflectedParameters = (new ReflectionFunction($callable))->getParameters();
+            $reflectedParameters = (new ReflectionFunction($callable(...)))->getParameters();
         }
 
         return $this->resolveMethodDependencies($route->parametersWithoutNulls(), $reflectedParameters);

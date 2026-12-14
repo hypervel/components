@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Routing;
 
+use Attribute;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
@@ -11,6 +12,7 @@ use Hypervel\Routing\CallableDispatcher;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Route;
+use ReflectionFunction;
 use TypeError;
 
 class RouteDependencyResolverTest extends RoutingTestCase
@@ -33,6 +35,51 @@ class RouteDependencyResolverTest extends RoutingTestCase
         $this->assertSame([false, 2], $dispatcher->dispatch($route, $action));
     }
 
+    public function testNativeCallablesReflectTheMethodPhpWillInvoke(): void
+    {
+        $dispatcher = new CallableDispatcher(new Container);
+        $route = (new Route('GET', '/posts/{id}', [NativeRouteHandler::class, 'show']))->bind(Request::create('/posts/123'));
+
+        $this->assertSame(123, $dispatcher->dispatch($route, NativeRouteHandler::class . '::show'));
+        $this->assertSame(['123'], $dispatcher->dispatch($route, [new NativeRouteHandler, 'missing']));
+        $this->assertSame(['123'], $dispatcher->dispatch($route, [new NativeRouteHandler, 'hidden']));
+    }
+
+    public function testAttributeCallbacksReceiveBoundValuesAndDefaultsAfterInjection(): void
+    {
+        $container = new Container;
+        $values = [];
+        $container->afterResolvingAttribute(RouteValue::class, static function (RouteValue $attribute, InjectedRouteModel|string $value) use (&$values): void {
+            $values[] = $value;
+        });
+
+        $controller = new TypedRouteController;
+        $action = $controller->filter(...);
+        $route = (new Route('GET', '/posts/{post}/{slug}', $action))->bind(Request::create('/posts/123/title'));
+        $route->setParameter('post', $post = new InjectedRouteModel);
+
+        (new ControllerDispatcher($container))->dispatch($route, $controller, 'filter');
+        $this->assertSame([$post, 'title', 'all'], $values);
+
+        $values = [];
+        (new CallableDispatcher($container))->dispatch($route, $action);
+        $this->assertSame([$post, 'title', 'all'], $values);
+    }
+
+    public function testAttributeCallbacksDistinguishSuppliedNullFromAnAbsentArgument(): void
+    {
+        $container = new Container;
+        $values = [];
+        $container->afterResolvingAttribute(RouteValue::class, static function (RouteValue $attribute, ?string $value) use (&$values): void {
+            $values[] = $value;
+        });
+
+        $action = static fn (#[RouteValue] ?string $slug, #[RouteValue] string ...$tags) => $slug;
+        (new CallableDispatcher($container))->resolveMethodDependencies(['slug' => null], (new ReflectionFunction($action))->getParameters());
+
+        $this->assertSame([null], $values);
+    }
+
     public function testTypedRouteParametersConvertWithPhpWeakTyping(): void
     {
         $container = new Container;
@@ -53,8 +100,53 @@ class RouteDependencyResolverTest extends RoutingTestCase
     }
 }
 
+#[Attribute(Attribute::TARGET_PARAMETER)]
+class RouteValue
+{
+}
+
+class NativeRouteHandler
+{
+    /**
+     * Require a service before the route parameter.
+     */
+    public static function show(InjectedRouteService $service, int $id): int
+    {
+        return $id;
+    }
+
+    /**
+     * Declare a dependency invisible to the dispatcher.
+     */
+    private function hidden(InjectedRouteService $service): void
+    {
+    }
+
+    /**
+     * Return the supplied route parameters.
+     */
+    public function __call(string $method, array $arguments): array
+    {
+        return $arguments;
+    }
+}
+
 class TypedRouteController
 {
+    /**
+     * Mix an injected service, a bound model, a route value and a default.
+     */
+    public function filter(
+        InjectedRouteService $service,
+        #[RouteValue]
+        InjectedRouteModel $post,
+        #[RouteValue]
+        string $slug,
+        #[RouteValue]
+        string $filter = 'all',
+    ): void {
+    }
+
     /**
      * Return the route identifier.
      */
