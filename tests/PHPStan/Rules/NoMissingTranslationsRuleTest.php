@@ -449,16 +449,29 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
         $translator = new Translator(new FileLoader(new Filesystem, []), 'fr_CA');
         $translator->setFallback('en');
         $translator->addNamespace('package', __DIR__ . '/../Fixtures/Rules/lang');
+        $translator->setLoaded(['*' => ['*' => ['en' => ['package::lookups.json_only' => 'One|Many']]]]);
         $translator->determineLocalesUsing(
             static fn (array $locales): array => $locales[0] === 'fr_CA' ? [...$locales, 'es'] : ['fr']
         );
 
         $this->translator = $translator;
 
-        // The Spanish line equals its key, and choice() must not re-run the resolver on the winning locale.
+        // The Spanish line equals its key, candidate JSON matches choice() only, and choice() must not re-run the resolver on the winning locale.
         $this->analyse([__DIR__ . '/../Fixtures/Rules/ResolvedLocaleTranslations.php'], [
             ['Translation "package::lookups.missing" has not been found.', 15],
             ['Translation "package::lookups.french" has not been found.', 17],
+            ['Translation "package::lookups.json_only" has not been found.', 19],
+        ]);
+
+        // Excluding the fallback locale must also exclude its PHP and JSON lines from choice().
+        $translator->determineLocalesUsing(static fn (): array => ['fr_CA', 'es']);
+
+        $this->analyse([__DIR__ . '/../Fixtures/Rules/ResolvedLocaleTranslations.php'], [
+            ['Translation "package::lookups.missing" has not been found.', 15],
+            ['Translation "package::lookups.present" has not been found.', 16],
+            ['Translation "package::lookups.french" has not been found.', 17],
+            ['Translation "package::lookups.json_only" has not been found.', 18],
+            ['Translation "package::lookups.json_only" has not been found.', 19],
         ]);
     }
 

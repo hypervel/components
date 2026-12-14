@@ -394,8 +394,12 @@ class TranslationTranslatorTest extends TestCase
 
     public function testChoicePassesCallerReplacementsToMissingKeyCallback(): void
     {
-        $translator = new Translator(new ArrayLoader, 'cs');
+        $loader = (new ArrayLoader)->addMessages('en', 'messages', [
+            'greeting' => 'one|many',
+        ]);
+        $translator = new Translator($loader, 'cs');
         $translator->setFallback('en');
+        $translator->determineLocalesUsing(static fn (): array => ['cs']);
         $selector = Double::for(MessageSelector::class)->passthru();
         $translator->setSelector($selector);
         $received = null;
@@ -507,6 +511,22 @@ class TranslationTranslatorTest extends TestCase
         $translator->setSelector($selector);
 
         $this->assertSame('2 éléments', $translator->choice('messages.items', 2));
+
+        $overrideLoader = (new ArrayLoader)
+            ->addMessages('en', 'messages', ['items' => 'one|many'])
+            ->addMessages('fr', 'messages', ['items' => 'un|plusieurs']);
+        $overrideTranslator = new class($overrideLoader, 'en') extends Translator {
+            /**
+             * Return the caller's locale or default to French when omitted.
+             */
+            protected function localeForChoice(string $key, ?string $locale): ?string
+            {
+                return $locale ?? 'fr';
+            }
+        };
+
+        $this->assertSame('un', $overrideTranslator->choice('messages.items', 0));
+        $this->assertSame('many', $overrideTranslator->choice('messages.items', 0, [], 'en'));
     }
 
     public function testChoiceMethodUsesLocalesFromDetermineLocalesUsing(): void
@@ -532,12 +552,20 @@ class TranslationTranslatorTest extends TestCase
         $this->assertSame('un', $reordered->choice('messages.items', 0));
 
         $jsonLoader = (new ArrayLoader)
-            ->addMessages('en', '*', ['messages.items' => 'one|many'])
+            ->addMessages('en', '*', [
+                'messages.items' => 'one|many',
+                'messages.apples' => 'one apple|many apples',
+            ])
             ->addMessages('fr', 'messages', ['items' => 'un|plusieurs']);
-        $jsonPriority = new Translator($jsonLoader, 'en');
-        $jsonPriority->determineLocalesUsing(static fn (): array => ['fr', 'en']);
+        $jsonTranslator = new Translator($jsonLoader, 'en');
+        $jsonTranslator->determineLocalesUsing(static fn (): array => ['fr', 'en']);
 
-        $this->assertSame('many', $jsonPriority->choice('messages.items', 0));
+        $this->assertSame('many', $jsonTranslator->choice('messages.items', 0));
+
+        $jsonTranslator->setFallback('en');
+        $jsonTranslator->determineLocalesUsing(static fn (array $locales): array => $locales);
+
+        $this->assertSame('many apples', $jsonTranslator->choice('messages.apples', 0, locale: 'fr_CA'));
 
         $fallbackLoader = (new ArrayLoader)
             ->addMessages('fr', 'messages', ['items' => 'un|plusieurs'])
@@ -549,6 +577,22 @@ class TranslationTranslatorTest extends TestCase
         );
 
         $this->assertSame('un', $fallbackTranslator->choice('messages.items', 0));
+
+        $keyEqualLoader = (new ArrayLoader)
+            ->addMessages('es', 'messages', ['items' => 'messages.items'])
+            ->addMessages('en', 'messages', ['items' => 'one|many']);
+        $keyEqualTranslator = new Translator($keyEqualLoader, 'fr_CA');
+        $keyEqualTranslator->setFallback('en');
+        $keyEqualTranslator->determineLocalesUsing(static fn (): array => ['fr_CA', 'es', 'en']);
+        $keyEqualTranslator->handleMissingKeysUsing(static fn (): string => 'fallback');
+
+        $this->assertSame('messages.items', $keyEqualTranslator->choice('messages.items', 2));
+
+        $emptyResolverTranslator = new Translator($reorderedLoader, 'fr');
+        $emptyResolverTranslator->setFallback('en');
+        $emptyResolverTranslator->determineLocalesUsing(static fn (): array => []);
+
+        $this->assertSame('messages.items', $emptyResolverTranslator->choice('messages.items', 2));
     }
 
     public function testChoiceMethodProperlyUsesCustomCountReplacement(): void

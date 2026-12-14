@@ -15,5 +15,7 @@ class ResolvedLocaleTranslations
         __('package::lookups.missing');
         trans_choice('package::lookups.present', 1);
         trans_choice('package::lookups.french', 1);
+        trans_choice('package::lookups.json_only', 1);
+        __('package::lookups.json_only');
     }
 }

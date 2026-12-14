@@ -184,8 +184,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
         array $lineReplacements,
         array $missingKeyReplacements,
         string $locale,
-        bool $fallback,
-        ?bool $missingKeyFallback = null
+        bool $fallback
     ): array|string {
         // For JSON translations, there is only one file per locale, so we will simply load
         // that file and then we will be ready to check the array for the key. These are
@@ -221,7 +220,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
                 $key,
                 $missingKeyReplacements,
                 $locale,
-                $missingKeyFallback ?? $fallback
+                $fallback
             );
         }
 
@@ -283,14 +282,20 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     public function choice(string $key, array|Countable|float|int $number, array $replace = [], ?string $locale = null): string
     {
-        $locale = $this->localeForChoice($key, $locale);
+        $matchedLocale = $this->localeForChoice($key, $locale);
 
-        // Read strictly from the chosen locale so line lookup and plural rules stay aligned
-        // without re-running determineLocalesUsing() on a fallback locale.
-        $line = $this->ensureStringTranslation(
-            $key,
-            $this->getTranslation($key, [], $replace, $locale, fallback: false, missingKeyFallback: true)
-        );
+        if ($matchedLocale !== null) {
+            $locale = $matchedLocale;
+            // Read strictly from the chosen locale so line lookup and plural rules stay aligned
+            // without re-running determineLocalesUsing() on a fallback locale.
+            $line = $this->ensureStringTranslation(
+                $key,
+                $this->getTranslation($key, [], $replace, $locale, false)
+            );
+        } else {
+            $locale = $this->fallback ?: ($locale ?: $this->getLocale());
+            $line = $this->handleMissingTranslationKey($key, $replace, $locale, true);
+        }
 
         // If the given "number" is actually an array or countable we will simply count the
         // number of elements in an instance. This allows developers to pass an array of
@@ -308,9 +313,9 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     }
 
     /**
-     * Get the proper locale for a choice operation.
+     * Get the proper locale for a choice operation, or null when no allowed locale has the key.
      */
-    protected function localeForChoice(string $key, ?string $locale): string
+    protected function localeForChoice(string $key, ?string $locale): ?string
     {
         $locale = $locale ?: $this->getLocale();
 
@@ -322,13 +327,23 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
             return $locale;
         }
 
+        [$namespace, $group, $item] = $this->parseKey($key);
+
         foreach ($this->localeArray($locale) as $candidate) {
-            if ($this->hasForLocale($key, $candidate)) {
+            if ($candidate !== $locale) {
+                $this->load('*', '*', $candidate);
+
+                if (isset($this->loaded['*']['*'][$candidate][$key])) {
+                    return $candidate;
+                }
+            }
+
+            if (! is_null($this->getLine($namespace, $group, $candidate, $item, []))) {
                 return $candidate;
             }
         }
 
-        return $this->fallback ?: $locale;
+        return null;
     }
 
     /**

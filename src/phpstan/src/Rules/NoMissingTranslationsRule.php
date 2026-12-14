@@ -187,13 +187,13 @@ class NoMissingTranslationsRule implements Rule
     {
         $locale = $locale ?: $translator->getLocale();
 
-        // choice() resolves its locale once and reads strictly from that locale.
+        // choice() resolves its locale across requested JSON and determineLocalesUsing() candidates
+        // without reading an excluded fallback on a miss.
         if ($choice) {
-            $locale = (fn (): string => $this->localeForChoice($key, $locale))->call($translator);
-            $fallback = false;
-        }
-
-        if ($translator->has($key, $locale, $fallback)) {
+            if ((fn (): ?string => $this->localeForChoice($key, $locale))->call($translator) !== null) {
+                return false;
+            }
+        } elseif ($translator->has($key, $locale, $fallback)) {
             return false;
         }
 
@@ -215,7 +215,7 @@ class NoMissingTranslationsRule implements Rule
             $knownGroup = true;
 
             // has() compares the line with the key, so it misses a line equal to its key.
-            if ($item !== null && Arr::get($lines, $item) === $key) {
+            if (! $choice && $item !== null && Arr::get($lines, $item) === $key) {
                 return false;
             }
         }
