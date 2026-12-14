@@ -252,3 +252,36 @@ The web GETs used the array session driver and a valid encrypted ID. A regular G
 | Middleware, plain GET | 59.02 | 60.31 | 59.75 | 59.96 |
 
 The clock change reduced the median time of the small web GET by 6–7% in both orders. The ranges separated only in the swapped comparison. The middleware’s whole-request ranges overlapped in both orders.
+
+## Session authentication
+
+`SessionGuard` reads the current context once for the logout flag, user and failed lookup. The remember-cookie key is built once per guard. The existing keys keep failed lookups local to the coroutine and let HTTP tests carry only the user and logout flag back to the parent.
+
+Compared with `28f32902d` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Temporary `MicroBenchmark` cases used seven alternating pairs of fresh processes, three 40 ms samples per process and one CPU. Fresh reads include resetting the context and seeding the session. An in-memory user provider isolates guard work from database I/O.
+
+| Guard operation | Before (ns) | After (ns) | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Cached user | 156.8 | 108.3 | 153.6–174.7 / 104.5–113.7 |
+| Cached user ID | 293.4 | 223.8 | 287.2–326.2 / 221.3–227.9 |
+| Cached miss | 436.5 | 329.7 | 431.1–476.2 / 326.9–335.5 |
+| User after logout | 83.6 | 73.2 | 82.5–94.1 / 72.1–74.0 |
+| Read remember-cookie flag | 152.3 | 84.8 | 150.4–153.2 / 82.8–94.2 |
+| Fresh user | 2,096.4 | 2,017.6 | 2,069.6–2,127.2 / 1,960.0–2,188.1 |
+| Fresh guest | 1,758.0 | 1,676.0 | 1,726.8–1,945.1 / 1,657.5–1,811.1 |
+| Copy context | 371.1 | 366.0 | 362.9–395.1 / 361.1–405.2 |
+| Replace user in a child coroutine | 2,867.6 | 2,812.6 | 2,662.9–2,895.5 / 2,650.6–2,956.6 |
+
+A separate guard state object brought the cached user read to 100 ns but raised the cost of copying context from 365 to 512 ns. Storing `false` instead of a user after logout took 92 ns but required special handling in the getters and `forgetUser()`. Outside a coroutine, releasing the local array before session initialization avoided copying the context. With 500 other entries, extra peak heap fell from 20,712 to 664 bytes.
+
+### Password hash checks
+
+With the guard change on both sides, `AuthenticateSession` avoids consecutive user lookups and a second session read for an existing hash. It still checks the active user after the request. The initial case removes the stored hash before each call.
+
+| Middleware case | Before (µs) | After (µs) | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: |
+| Existing hash | 13.99 | 10.43 | −1,048 |
+| Initial hash | 21.24 | 15.73 | −1,144 |
+| Passwordless user | 2.04 | 1.10 | 0 |
+| Guest | 1.32 | 1.33 | 0 |
+
+Whole-request ranges overlapped throughout. In the [HTTP harness](README.md), a web GET making 25 guard checks took 227.70 → 221.80 µs for an authenticated user and 235.74 → 230.02 µs for a guest. The separate middleware change took a protected GET from 248.26 to 242.52 µs for an authenticated user and 228.75 to 226.08 µs for a guest.
