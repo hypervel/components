@@ -1095,9 +1095,7 @@ class Dispatcher implements DispatcherContract
                 ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
-            if (is_null($queue)) {
-                $queue = $this->resolveQueueFromQueueRoute($listener);
-            }
+            $queue ??= $this->resolveQueueFromQueueRoute($listener);
 
             if ($queue instanceof UnitEnum) {
                 $queue = (string) enum_value($queue);

@@ -637,9 +637,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $segments = parent::parseKey($key);
 
-        if (is_null($segments[0])) {
-            $segments[0] = '*';
-        }
+        $segments[0] ??= '*';
 
         return $segments;
     }
@@ -685,9 +683,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     public function getSelector(): MessageSelector
     {
-        if (! isset($this->selector)) {
-            $this->selector = new MessageSelector;
-        }
+        $this->selector ??= new MessageSelector;
 
         return $this->selector;
     }

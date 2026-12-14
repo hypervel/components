@@ -6,7 +6,6 @@ namespace Hypervel\Queue\Events;
 
 use stdClass;
 
-use function is_null;
 use function json_decode;
 
 class JobRetryRequested
@@ -33,9 +32,7 @@ class JobRetryRequested
      */
     public function payload(): array
     {
-        if (is_null($this->payload)) {
-            $this->payload = json_decode($this->job->payload, true);
-        }
+        $this->payload ??= json_decode($this->job->payload, true);
 
         return $this->payload;
     }
