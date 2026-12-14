@@ -24,6 +24,7 @@ use function array_values;
 use function implode;
 use function is_array;
 use function json_encode;
+use function pack;
 
 function requiresApiKey(string ...$keys): void
 {
@@ -420,6 +421,11 @@ function fakeDeepSeekToolCallResponse(): PromiseInterface
             'completion_tokens' => 5,
         ],
     ]);
+}
+
+function wavBytes(): string
+{
+    return 'RIFF' . pack('V', 36) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8) . 'data' . pack('V', 0);
 }
 
 function toolInputEvents(iterable $events): array

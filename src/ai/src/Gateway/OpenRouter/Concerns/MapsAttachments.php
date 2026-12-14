@@ -96,20 +96,7 @@ trait MapsAttachments
                         ),
                     ],
                 ],
-                $attachment instanceof Base64Audio => [
-                    'type' => 'input_audio',
-                    'input_audio' => [
-                        'format' => $this->audioFormat($attachment->mime ?? 'audio/mp3'),
-                        'data' => $attachment->base64,
-                    ],
-                ],
-                $attachment instanceof Audio && $attachment instanceof StorableFile => [
-                    'type' => 'input_audio',
-                    'input_audio' => [
-                        'format' => $this->audioFormat($attachment->mimeType() ?? 'audio/mp3'),
-                        'data' => base64_encode($attachment->content()),
-                    ],
-                ],
+                $attachment instanceof Audio && $attachment instanceof StorableFile => $this->mapAudioAttachment($attachment),
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
                     'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
@@ -135,6 +122,34 @@ trait MapsAttachments
                 default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . ']'),
             };
         })->all();
+    }
+
+    /**
+     * Map a typed audio attachment to an OpenRouter input_audio content part.
+     *
+     * @return array{type: 'input_audio', input_audio: array{format: string, data: string}}
+     */
+    protected function mapAudioAttachment(Audio&StorableFile $attachment): array
+    {
+        $mimeType = $attachment->mimeType();
+        $content = null;
+
+        if ($this->shouldSniffAudioMimeType($mimeType)) {
+            $content = $attachment->content();
+            $mimeType = $this->sniffAudioMimeType($content);
+        }
+
+        $format = $this->audioFormat($mimeType);
+
+        return [
+            'type' => 'input_audio',
+            'input_audio' => [
+                'format' => $format,
+                'data' => $attachment instanceof Base64Audio
+                    ? $attachment->base64
+                    : base64_encode($content ?? $attachment->content()),
+            ],
+        ];
     }
 
     /**

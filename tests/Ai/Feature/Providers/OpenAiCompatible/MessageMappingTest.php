@@ -19,8 +19,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use function base64_encode;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiCompatibleResponse;
+use function Hypervel\Tests\Ai\Fixtures\wavBytes;
 use function json_decode;
-use function pack;
 use function str_starts_with;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
@@ -52,14 +52,6 @@ class MessageMappingTest extends TestCase
         $userMessage = collect($body['messages'])->firstWhere('role', 'user');
 
         return collect($userMessage['content'])->firstWhere('type', 'input_audio');
-    }
-
-    /**
-     * Build minimal valid WAV audio bytes.
-     */
-    private function wavBytes(): string
-    {
-        return 'RIFF' . pack('V', 36) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8) . 'data' . pack('V', 0);
     }
 
     public function testBase64AudioAttachmentMapsToInputAudioWithFormatFromMimeType(): void
@@ -164,17 +156,17 @@ class MessageMappingTest extends TestCase
 
         agent()->prompt(
             'Transcribe this.',
-            attachments: [Audio::fromBase64(base64_encode($this->wavBytes()))],
+            attachments: [Audio::fromBase64(base64_encode(wavBytes()))],
             provider: 'openai-compatible',
         );
 
-        $this->assertSame(['data' => base64_encode($this->wavBytes()), 'format' => 'wav'], $this->openAiCompatibleAudioPart()['input_audio']);
+        $this->assertSame(['data' => base64_encode(wavBytes()), 'format' => 'wav'], $this->openAiCompatibleAudioPart()['input_audio']);
     }
 
     public function testAudioFormatIsDetectedFromTheContentWhenTheRemoteMimeTypeIsNotAudio(): void
     {
         Http::fake([
-            'https://example.com/note' => Http::response($this->wavBytes(), 200, ['Content-Type' => 'application/octet-stream']),
+            'https://example.com/note' => Http::response(wavBytes(), 200, ['Content-Type' => 'application/octet-stream']),
             'http://localhost:1234/*' => fakeOpenAiCompatibleResponse('Heard it'),
         ]);
 

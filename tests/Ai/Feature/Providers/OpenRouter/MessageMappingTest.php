@@ -24,6 +24,7 @@ use function base64_encode;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenRouterResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenRouterToolCallResponse;
+use function Hypervel\Tests\Ai\Fixtures\wavBytes;
 use function json_decode;
 use function str_contains;
 use function str_starts_with;
@@ -179,6 +180,52 @@ class MessageMappingTest extends TestCase
         );
 
         $this->assertSame(['format' => 'wav', 'data' => base64_encode('wav-bytes')], $this->openRouterAudioPart()['input_audio']);
+    }
+
+    #[TestWith(['base64'])]
+    #[TestWith(['upload'])]
+    #[TestWith(['remote'])]
+    public function testTypedAudioAttachmentsDetectWavFormatWhenMimeTypeIsAbsentOrGeneric(string $source): void
+    {
+        $wav = wavBytes();
+
+        Http::fake([
+            'https://example.com/note.bin' => Http::response($wav, 200, ['Content-Type' => 'application/octet-stream']),
+            'https://openrouter.ai/*' => fakeOpenRouterResponse('Heard it'),
+        ]);
+
+        $attachment = match ($source) {
+            'base64' => Audio::fromBase64(base64_encode($wav)),
+            'upload' => Audio::fromUpload(UploadedFile::fake()->createWithContent('note.bin', $wav)),
+            'remote' => Audio::fromUrl('https://example.com/note.bin'),
+        };
+
+        agent()->prompt(
+            'Transcribe this.',
+            attachments: [$attachment],
+            provider: 'openrouter',
+        );
+
+        $this->assertSame(['format' => 'wav', 'data' => base64_encode($wav)], $this->openRouterAudioPart()['input_audio']);
+        Http::assertSentCount($source === 'remote' ? 2 : 1);
+    }
+
+    public function testTypedAudioAttachmentRejectsUnrecognizedContentWhenMimeTypeIsAbsent(): void
+    {
+        Http::fake();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported audio MIME type [text/plain] for OpenRouter.');
+
+        try {
+            agent()->prompt(
+                'Transcribe this.',
+                attachments: [Audio::fromBase64(base64_encode('not-audio'))],
+                provider: 'openrouter',
+            );
+        } finally {
+            Http::assertNothingSent();
+        }
     }
 
     #[TestWith(['note.mp3', 'mp3-bytes', null, 'mp3'])]

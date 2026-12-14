@@ -7,10 +7,12 @@ namespace Hypervel\Tests\Ai\Feature\Providers\OpenRouter;
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
+use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Transcription;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
@@ -21,13 +23,15 @@ use PHPUnit\Framework\Attributes\TestWith;
 use function array_key_exists;
 use function base64_decode;
 use function base64_encode;
+use function Hypervel\Tests\Ai\Fixtures\wavBytes;
 use function json_decode;
-use function pack;
 use function str_contains;
 use function str_ends_with;
 use function str_repeat;
 use function str_starts_with;
 use function substr;
+
+require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
 /**
  * Create an OpenRouter transcription response.
@@ -151,13 +155,20 @@ class TranscriptionTest extends TestCase
         });
     }
 
-    public function testTranscriptionDetectsMissingMimeTypeFromAudioBytesAndRejectsUnrecognizedContent(): void
+    #[TestWith(['base64'])]
+    #[TestWith(['upload'])]
+    public function testTranscriptionDetectsMissingOrGenericMimeTypeFromAudioBytes(string $source): void
     {
+        $wav = wavBytes();
+
         Http::fake(['*' => fakeOpenRouterTranscriptionResponse()]);
 
-        $wav = 'RIFF' . pack('V', 36) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8) . 'data' . pack('V', 0);
+        $pending = match ($source) {
+            'base64' => Transcription::fromBase64(base64_encode($wav)),
+            'upload' => Transcription::fromUpload(UploadedFile::fake()->createWithContent('note.bin', $wav)),
+        };
 
-        Transcription::fromBase64(base64_encode($wav))->generate(provider: 'openrouter');
+        $pending->generate(provider: 'openrouter');
 
         Http::assertSent(function (Request $request) use ($wav): bool {
             $body = json_decode($request->body(), true);
@@ -165,7 +176,63 @@ class TranscriptionTest extends TestCase
             return $body['input_audio']['format'] === 'wav'
                 && $body['input_audio']['data'] === base64_encode($wav);
         });
+    }
 
+    public function testTranscriptionRejectsInvalidBase64AudioBeforeSendingRequest(): void
+    {
+        Http::fake();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid base64 file content.');
+
+        try {
+            Transcription::fromBase64('invalid!', 'audio/wav')->generate(provider: 'openrouter');
+        } finally {
+            Http::assertNothingSent();
+        }
+    }
+
+    public function testTranscriptionRejectsRemoteParameterizedPcmAndRespectsExplicitOverride(): void
+    {
+        $pcm = str_repeat("\x01\x00", 100);
+
+        Http::fake([
+            'https://example.com/clip.pcm' => Http::response($pcm, 200, ['Content-Type' => 'audio/pcm; rate=16000']),
+            'https://openrouter.ai/*' => fakeOpenRouterTranscriptionResponse(),
+        ]);
+
+        $remote = Audio::fromUrl('https://example.com/clip.pcm');
+        $this->assertSame('audio/pcm', $remote->mimeType());
+
+        try {
+            Transcription::of($remote)->generate(provider: 'openrouter');
+            $this->fail('Expected parameterized remote PCM to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Unsupported audio MIME type [audio/pcm; rate=16000]', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+
+        Transcription::of(Audio::fromUrl('https://example.com/clip.pcm', 'audio/pcm'))
+            ->generate(provider: 'openrouter');
+
+        Http::assertSent(function (Request $request) use ($pcm): bool {
+            if (! str_starts_with($request->url(), 'https://openrouter.ai/')) {
+                return false;
+            }
+
+            $body = json_decode($request->body(), true);
+            $sent = base64_decode((string) $body['input_audio']['data']);
+
+            return $body['input_audio']['format'] === 'wav'
+                && str_starts_with($sent, 'RIFF')
+                && substr($sent, 8, 4) === 'WAVE'
+                && str_ends_with($sent, $pcm);
+        });
+    }
+
+    public function testTranscriptionRejectsUnrecognizedContentWhenMimeTypeIsAbsent(): void
+    {
         Http::fake();
 
         $this->expectException(InvalidArgumentException::class);
