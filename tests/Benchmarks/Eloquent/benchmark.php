@@ -279,6 +279,7 @@ try {
         'hydrate-15' => $hydrate(Chirp::class, 15),
         'hydrate-100' => $hydrate(Chirp::class, 100),
         'hydrate-1000' => $hydrate(Chirp::class, 1000),
+        'hydrate-defaults-15' => $hydrate(DefaultedChirp::class, 15),
         'hydrate-listener-100' => $hydrate(ObservedChirp::class, 100),
         'relation-keys-15' => $relationKeys('id', 15),
         'relation-keys-100' => $relationKeys('id', 100),

@@ -1027,3 +1027,52 @@ Median and range in µs across seven alternating pairs of fresh processes, five 
 An override can tell Eloquent to decrypt a field before converting it. The old shortcut skipped that check. The timing case delegates to the parent and returns the same values on both revisions. It measures the cost of honoring the override even when no decryption is needed.
 
 In five separate pairs, cloning and converting 100 fresh two-field models with that override took 72 → 391 µs and 120,368 → 383,568 bytes at peak. Without the override it took 74 → 74 µs and 120,368 bytes on both revisions. Forcing the general path on the revised code took 582 µs. A simplified loop checking only encryption took 164 µs and 270,768 bytes but omitted the other model behavior. Specializing for that override would require extra checks in the common loops or another implementation of scalar and date conversion.
+
+## Checking the hydration prototype
+
+Each multi-row result still builds its own model to copy. After a full check of one built from recorded state, the worker remembers whether the class uses the standard setup. For those classes only the casts can introduce references on the next query. Other models still get a full check, including private properties.
+
+PHP 8.5.13, CLI OPcache on, JIT off. Both trees used the same collection changes on top of `39bf7472a`. Only the prototype check changed between them. Medians in µs from seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `hydrate-1` | 2.49 | 2.53 | 2.42–2.70 / 2.46–2.62 |
+| `hydrate-2` | 4.89 | 2.68 | 4.84–5.24 / 2.60–2.91 |
+| `hydrate-15` | 8.04 | 5.75 | 7.86–8.31 / 5.62–6.65 |
+| `hydrate-100` | 28.23 | 25.89 | 27.68–29.15 / 25.30–26.86 |
+| `hydrate-listener-100` | 161.93 | 156.61 | 159.42–170.05 / 154.38–158.88 |
+| `hydrate-defaults-15` | 11.42 | 11.28 | 11.19–11.88 / 11.20–11.95 |
+| `query-15` | 70.81 | 67.30 | 68.25–73.33 / 65.79–70.97 |
+| `query-100` | 146.94 | 143.88 | 143.51–149.83 / 140.27–182.23 |
+| `eager-load-belongs-to-50` | 129.75 | 126.72 | 127.30–132.85 / 122.95–129.13 |
+| `request-chirp` | 371.44 | 380.16 | 368.84–392.67 / 364.66–428.94 |
+| `request-chirps-page` | 734.70 | 747.47 | 721.89–743.70 / 717.15–883.28 |
+
+Peak heap for two rows fell from 3,384 to 2,520 bytes. It was unchanged for the other rows in the table. Both HTTP ranges overlapped.
+
+In a separate two-row call to `newManyFromBuilder()`, a runtime cast took 3.62 → 1.47 µs. Detecting a cast held by reference and declining to copy took 1.91 → 0.81 µs. With an overridden `setTable()` the full check took 3.43 → 3.44 µs. Booting a model through the first check of a recorded instance took 203 → 205 µs with overlapping ranges.
+
+## Bounded relation names
+
+Lowercase relation names pass through unchanged. For other string names the worker shares up to 1,024 snake-case spellings across models, dropping the older half when it needs space. Previously every new name stayed in the global string cache.
+
+Alternating 16,384 distinct `annualReportN` names between two model classes grew the heap by 8.45 MB before and 0.21 MB after. The new table held 1,024 names and heap usage was the same at 4,096, 8,192 and 16,384 names. Keeping the spelling alongside each model's attribute methods took 1.32 MB and built unused method names on each miss.
+
+Same setup as the prototype comparison above, with the hydration change on both sides. The fresh-name case used three samples of 6,000 new aliases per process. The repeated-name cases converted 50 models sharing ten related models. Times in µs.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Set and serialize one fresh alias | 1.27 | 1.10 | 1.26–1.36 / 1.09–1.12 |
+| Repeated `author` | 63.65 | 60.17 | 62.32–68.71 / 59.11–73.66 |
+| Repeated `postAuthor` | 65.00 | 61.46 | 62.64–66.89 / 59.98–62.46 |
+| Repeated alias `customName` | 63.83 | 62.69 | 61.95–68.53 / 61.36–65.42 |
+| `collection-to-array-100` | 177.57 | 169.44 | 174.40–180.47 / 167.09–175.00 |
+| `collection-to-array-plain-100` | 103.23 | 104.10 | 100.36–104.36 / 101.30–108.11 |
+| `collection-to-array-unshared-100` | 298.10 | 291.15 | 293.46–301.77 / 285.52–309.97 |
+| `collection-to-array-pivot-100` | 218.46 | 209.40 | 213.26–219.64 / 207.13–211.26 |
+| `collection-json-100` | 228.97 | 216.89 | 223.76–237.17 / 215.81–224.09 |
+| `model-to-array` | 8.57 | 8.37 | 8.37–8.77 / 8.10–8.86 |
+| `request-chirp` | 370.00 | 366.57 | 366.42–378.65 / 362.67–391.64 |
+| `request-chirps-page` | 739.95 | 719.27 | 718.07–769.34 / 708.53–753.15 |
+
+Peak heap for a fresh alias fell from 832 to 456 bytes. It was unchanged on repeated names and the regular suite. The request ranges overlapped.

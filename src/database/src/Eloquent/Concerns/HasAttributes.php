@@ -83,6 +83,7 @@ use function checkdate;
 use function class_exists;
 use function constant;
 use function count;
+use function ctype_lower;
 use function date_default_timezone_get;
 use function enum_exists;
 use function explode;
@@ -287,7 +288,7 @@ trait HasAttributes
     protected static array $setAttributeMutatorCache = [];
 
     /**
-     * The maximum number of attribute names whose lookups are retained for each class.
+     * The limit for each class's attribute lookups and the shared relation name table.
      */
     protected const int MAX_ATTRIBUTE_LOOKUPS = 1024;
 
@@ -360,6 +361,13 @@ trait HasAttributes
      * @var array<class-string, array<string, array{studly: string, camel: string}>>
      */
     protected static array $attributeMethodNames = [];
+
+    /**
+     * The snake-case spellings of relation names, shared across model classes.
+     *
+     * @var array<string, string>
+     */
+    private static array $snakeRelationNames = [];
 
     /**
      * The normalized casts declared by each model class.
@@ -1212,14 +1220,30 @@ trait HasAttributes
             // If the relationships snake-casing is enabled, we will snake case this
             // key so that the relation attribute is snake cased in this returned
             // array to the developers, making this consistent with attributes.
-            if (static::$snakeAttributes && is_string($key)) {
-                $key = StrCache::snake($key);
+            if (static::$snakeAttributes && is_string($key) && ! ctype_lower($key)) {
+                $key = self::$snakeRelationNames[$key] ?? self::snakeRelationName($key);
             }
 
             $attributes[$key] = $relation;
         }
 
         return $attributes;
+    }
+
+    /**
+     * Remember the snake-case name without retaining every alias passed to setRelation().
+     */
+    private static function snakeRelationName(string $key): string
+    {
+        if (count(self::$snakeRelationNames) >= self::MAX_ATTRIBUTE_LOOKUPS) {
+            self::$snakeRelationNames = array_slice(
+                self::$snakeRelationNames,
+                intdiv(self::MAX_ATTRIBUTE_LOOKUPS, 2),
+                preserve_keys: true
+            );
+        }
+
+        return self::$snakeRelationNames[$key] = Str::snake($key);
     }
 
     /**

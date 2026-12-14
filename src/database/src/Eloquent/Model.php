@@ -407,6 +407,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $clonesNewInstances = [];
 
     /**
+     * Whether only runtime casts need checking before copying a prototype built from recorded state.
+     *
+     * @var array<class-string, bool>
+     */
+    private static array $verifiedPrototypes = [];
+
+    /**
      * Whether each class sets a stored row and its connection with the framework's own methods.
      *
      * @var array<class-string, bool>
@@ -826,6 +833,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$bootedCallbacks = [];
         static::$initialStates = [];
         static::$clonesNewInstances = [];
+        self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
@@ -2956,18 +2964,31 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         // Custom constructors and initializers run on each instance. For models we can copy,
         // construction-time calls such as setTable() and fill() run once per result.
-        if (! (static::$clonesNewInstances[static::class] ??= static::canCloneNewInstances())) {
+        $class = static::class;
+        if (! (static::$clonesNewInstances[$class] ??= static::canCloneNewInstances())) {
             return null;
         }
 
+        // The constructor can record state for the next instance while building this one.
+        $fromSnapshot = is_array(static::$initialStates[$class] ?? null);
         $prototype = $this->newInstance([], true);
 
-        // Copies would share any object, resource or PHP reference the new instance holds, so such models are built one by one.
-        if (! static::holdsOnlyValues((array) $prototype)) {
+        // Copies must not share mutable objects, resources or references. With the default setup,
+        // only casts supplied by the query can introduce these after the first full check.
+        if ($fromSnapshot && (self::$verifiedPrototypes[$class] ?? false)) {
+            if ($prototype->casts !== [] && ! static::holdsOnlyValues($prototype->casts)) {
+                return null;
+            }
+        } elseif (! static::holdsOnlyValues((array) $prototype)) {
             return null;
+        } elseif ($fromSnapshot) {
+            self::$verifiedPrototypes[$class] ??= (static::$defaultInstanceSetup[$class] ?? false)
+                && static::inheritsModelMethods([
+                    '__construct', 'canRecordInitialState', 'newInstance', 'setConnection', 'setTable', 'holdsOnlyValues',
+                ]);
         }
 
-        $assignsRows = static::$defaultRowHydration[static::class] ??= static::inheritsModelMethods([
+        $assignsRows = static::$defaultRowHydration[$class] ??= static::inheritsModelMethods([
             'setRawAttributes', 'syncOriginal', 'getAttributes', 'mergeAttributesFromCachedCasts',
             'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts', 'setConnection',
         ]);
@@ -3650,6 +3671,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$resolvesDefaultConnections = [];
         static::$initialStates = [];
         static::$clonesNewInstances = [];
+        self::$verifiedPrototypes = [];
         static::$defaultRowHydration = [];
         static::$defaultEventFiring = [];
         static::$defaultInstanceSetup = [];
@@ -3687,6 +3709,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$getAttributeMutatorCache = [];
         static::$setAttributeMutatorCache = [];
         static::$attributeMethodNames = [];
+        self::$snakeRelationNames = [];
         static::$defaultAttributeReads = [];
         static::$directAttributes = [];
         static::$defaultRelationReads = [];

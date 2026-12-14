@@ -23,6 +23,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use stdClass;
 use UnitEnum;
 
@@ -221,9 +222,32 @@ class ModelHydrationTest extends TestCase
 
     public function testModelsHoldingPrivateObjectsAreConstructedPerRow(): void
     {
+        $source = (new PrivateObjectPost)->setTable('plain_posts');
+        $source->newManyFromBuilder($this->rows(2));
+        $this->assertNotNull($source->newManyFromBuilder($this->rows(2)));
+
         [$first, $second] = PrivateObjectPost::hydrate($this->rows(2))->all();
 
         $this->assertNotSame($first->state(), $second->state());
+    }
+
+    public function testVerifiedPrototypesStillCheckRuntimeCastsForReferences(): void
+    {
+        $rows = $this->rows(2);
+        $source = new Post;
+        $source->newManyFromBuilder($rows);
+        $source->newManyFromBuilder($rows);
+
+        $verified = new ReflectionProperty(Model::class, 'verifiedPrototypes');
+        $this->assertTrue($verified->getValue()[Post::class]);
+
+        $type = 'string';
+        $source->mergeCasts(['title' => &$type]);
+        $this->assertNull($source->newManyFromBuilder($rows));
+        $this->assertNotNull((new Post)->newManyFromBuilder($rows));
+
+        Model::clearBootedModels();
+        $this->assertSame([], $verified->getValue());
     }
 
     public function testModelsHoldingReferencesAreConstructedPerRow(): void
@@ -594,11 +618,13 @@ class PrivateObjectPost extends Model
     private stdClass $state;
 
     /**
-     * Give each constructed model its own state object.
+     * Add private state only on tables that need it.
      */
     public function setTable(string $table): static
     {
-        $this->state = new stdClass;
+        if ($table !== 'plain_posts') {
+            $this->state = new stdClass;
+        }
 
         return parent::setTable($table);
     }

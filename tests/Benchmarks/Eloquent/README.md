@@ -22,7 +22,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
 | `cursor-100`, `cursor-callback-100` | Consume 100 models through a cursor, with and without an after-query callback. The SQLite hook is off |
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
-| `hydrate-listener-100` | The same for a model with a `retrieved` listener |
+| `hydrate-defaults-15` | Hydrate 15 rows when the model's own `defaults()` requires checking all properties on every query |
+| `hydrate-listener-100` | Hydrate 100 rows for a model with a `retrieved` listener |
 | `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
 | `relation-keys-string-15` to `relation-keys-string-10000` | The same with string keys |
 | `belongs-to-keys-15` to `belongs-to-keys-1000` | The foreign keys a `belongsTo` eager load gathers from that many children of ten parents, as a page of chirps gives |
