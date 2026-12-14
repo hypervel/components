@@ -47,7 +47,7 @@ class CookieSessionHandlerTest extends TestCase
     #[WithConfig('session.secure', true)]
     public function testCookieSessionRespectsExplicitSecureOverrideOverHttp(): void
     {
-        Route::get('/', fn () => '')->middleware('web');
+        Route::get('/', fn (): string => '')->middleware('web');
 
         $response = $this->get('/');
         $sessionIdCookie = $response->getCookie('hypervel_session');
@@ -60,7 +60,7 @@ class CookieSessionHandlerTest extends TestCase
     #[WithConfig('session.secure', false)]
     public function testCookieSessionRespectsExplicitInsecureOverrideOverHttps(): void
     {
-        Route::get('/', fn () => '')->middleware('web');
+        Route::get('/', fn (): string => '')->middleware('web');
 
         $response = $this->get('https://localhost/');
         $sessionIdCookie = $response->getCookie('hypervel_session');
