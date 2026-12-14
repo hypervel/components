@@ -170,7 +170,16 @@ class BoundMethod
     {
         $key = $className . '::' . $methodName;
 
-        return static::$methodRecipes[$key] ??= static::computeMethodRecipe($className, $methodName);
+        if (isset(static::$methodRecipes[$key])) {
+            return static::$methodRecipes[$key];
+        }
+
+        // Magic calls take the supplied arguments. Their names can vary with every request.
+        if (! method_exists($className, $methodName)) {
+            return [];
+        }
+
+        return static::$methodRecipes[$key] = static::computeMethodRecipe($className, $methodName);
     }
 
     /**
@@ -181,6 +190,11 @@ class BoundMethod
     protected static function computeMethodRecipe(string $className, string $methodName): array
     {
         $reflector = ClassMetadataCache::reflectMethod($className, $methodName);
+
+        if (! $reflector->isPublic()) {
+            return [];
+        }
+
         $recipes = [];
 
         foreach ($reflector->getParameters() as $index => $parameter) {

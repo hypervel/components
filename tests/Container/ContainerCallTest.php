@@ -80,6 +80,18 @@ class ContainerCallTest extends TestCase
         $this->assertSame('taylor', $result[1]);
     }
 
+    public function testMagicCallsOnlyReceiveSuppliedArgumentsAndDoNotCacheDynamicNames(): void
+    {
+        $container = new Container;
+        $target = new ContainerMagicCallStub;
+
+        $this->assertSame(['first', 1], $container->call([$target, 'first'], ['id' => 1]));
+        $this->assertSame(['second', 2], $container->call(ContainerMagicCallStub::class . '::second', ['id' => 2]));
+        $this->assertSame([], (new ReflectionProperty(BoundMethod::class, 'methodRecipes'))->getValue());
+
+        $this->assertSame(['hidden', 3], $container->call(ContainerMagicCallStub::class . '@hidden', ['id' => 3]));
+    }
+
     public function testCallWithGlobalMethodName(): void
     {
         $container = new Container;
@@ -824,6 +836,32 @@ class ContainerCallObjectDefaultStub
     public function handle(stdClass $default = new stdClass): stdClass
     {
         return $default;
+    }
+}
+
+class ContainerMagicCallStub
+{
+    /**
+     * Declare a dependency invisible to external callers.
+     */
+    private function hidden(ContainerCallConcreteStub $service): void
+    {
+    }
+
+    /**
+     * Return the arguments received by the magic method.
+     */
+    public function __call(string $method, array $arguments): array
+    {
+        return [$method, ...$arguments];
+    }
+
+    /**
+     * Return the arguments received by the magic static method.
+     */
+    public static function __callStatic(string $method, array $arguments): array
+    {
+        return [$method, ...$arguments];
     }
 }
 
