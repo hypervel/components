@@ -113,12 +113,20 @@ composer require hypervel/tenancy
 ```
 
 The service provider is discovered automatically and loads the migrations for
-tenants, domains, handoffs, impersonations, and purges. Run the install command
-to publish the configuration and the access-grant migration:
+tenants, domains, access grants, handoffs, impersonations, and purges. Run the
+install command to publish the configuration:
 
 ```shell
 php artisan tenancy:install
 ```
+
+Tenancy generates UUIDs for its own records, while your users and application
+records keep their native keys. Integer user keys need no ID setup; UUID and
+ULID applications should call `Schema::morphUsingUuids()` or
+`Schema::morphUsingUlids()` during application boot before migrating. If you
+configure a custom access-grants model with a different table name, Tenancy
+skips its stock `tenant_access_grants` migration so your application migration
+owns that table.
 
 If your application uses Sanctum, publish the replacement personal access
 token migration separately:
@@ -238,7 +246,8 @@ The landlord is stored as a tenant with the nil UUID
 ownership rules as every other tenant, but does not appear in customer tenant
 lists and cannot be resolved publicly or purged.
 
-Create it idempotently with the supplied seeder:
+The root migration inserts the landlord automatically. If you ever need to
+recreate it idempotently, run the supplied seeder:
 
 ```php
 $this->call(\Hypervel\Tenancy\Database\Seeders\LandlordSeeder::class);
@@ -285,7 +294,14 @@ $result = Tenancy::forTenant($tenant, function () {
 
 When the callback finishes, Hypervel restores the previous tenant, role,
 resolution information, and bypass state, even if the callback throws. You may
-pass a tenant model or UUID.
+pass a tenant model or UUID. Use `forLandlord` to run a callback under the
+landlord tenant with the same restoration guarantees:
+
+```php
+Tenancy::forLandlord(function () use ($user, $notice) {
+    $user->notify($notice);
+});
+```
 
 To run the same operation for several tenants, use the `runForEach` method:
 
@@ -426,6 +442,7 @@ Schema::create('projects', function (Blueprint $table) {
 Schema::create('tasks', function (Blueprint $table) {
     $table->uuid('id')->primary();
     $table->uuid('tenant_id');
+    $table->foreignUuid('project_id');
     $table->sameTenantForeign(
         'projects',
         'project_id',
@@ -438,12 +455,14 @@ The `tenantUnique` method makes a value unique within each tenant.
 The parent table must use `tenantUnique('id')` before another table references
 its `id` through `sameTenantForeign`.
 
-When creating a table, `sameTenantForeign` creates the related UUID column when
-needed and combines it with `tenant_id` in the foreign key. When adding the
-constraint to an existing table, create the related column first. These
-composite keys prevent a row from referencing data owned by another tenant. Add
-an index beginning with `tenant_id` and the related key, in that order, unless a
-wider tenant-prefixed unique or query index already covers them.
+Declare the local key column explicitly with `foreignId`, `foreignUuid`,
+`foreignUlid`, or `foreignIdFor` before calling `sameTenantForeign`. The macro
+attaches only the composite `(tenant_id, local_key)` foreign key constraint on
+both table creations and alterations. These composite keys prevent a row from
+referencing data owned by another tenant. Add an index beginning with
+`tenant_id` and the related key, in that order, unless a wider tenant-prefixed
+unique or query index already covers them. For scalar user-reference columns
+that follow your application's morph key type, use `Blueprint::morphKey`.
 
 <a name="tenant-ownership"></a>
 ### Tenant Ownership
@@ -485,19 +504,32 @@ its tenant.
 <a name="relationships"></a>
 ### Relationships
 
-The concern provides a normal `tenant()` relationship. For many-to-many
-relations, use `tenantBelongsToMany()` so the pivot carries the current tenant
-through Eloquent's native pivot-value support:
+The concern provides a normal `tenant()` relationship and includes
+`HasTenantPivotRelations` for tenant-owned pivot tables. Use
+`tenantBelongsToMany()`, `tenantMorphToMany()`, and `tenantMorphedByMany()` so
+pivots carry and enforce the current tenant through Eloquent's native
+pivot-value support:
 
 ```php
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\MorphToMany;
 
 public function tags(): BelongsToMany
 {
     return $this->tenantBelongsToMany(Tag::class)
         ->withTimestamps();
 }
+
+public function labels(): MorphToMany
+{
+    return $this->tenantMorphToMany(Label::class, 'labelable');
+}
 ```
+
+Global models, such as a shared `User` joining a tenant-owned pivot table, may
+use `HasTenantPivotRelations` directly without adding `TenantScoped`. Ordinary
+`belongsToMany()` and `morphToMany()` keep their standard Laravel semantics for
+global pivots and mixed-tenant eager loads inside `withoutTenantScope()`.
 
 Pivot writes use the tenant captured by the relationship. If you switch tenants,
 obtain a new relationship before writing. The normal tenant lifecycle checks
@@ -683,11 +715,11 @@ security events.
 <a name="token-resolution"></a>
 ### Token Resolution
 
-A token role authenticates the request before obtaining its tenant key from
-the configured `TokenTenantSource`. The default source supports Sanctum's
-current Eloquent access token and Passport's validated bearer token, including
-machine credentials. It uses the selected role's guard; it does not try other
-guards. An application-provided source binding takes precedence.
+A token role authenticates the request before obtaining its tenant key from a
+`TokenTenantSource`. Package integrations tag their sources with
+`TokenTenantSource::TAG`, and each source inspects only its own active guard
+(such as Sanctum's guard or Passport's token guard). An explicit
+`TokenTenantSource` container binding takes precedence over tagged sources.
 
 Use token resolution for a global user or machine client whose credential
 belongs to one tenant. Browser cookies cannot select a tenant this way.
@@ -965,15 +997,28 @@ class User extends Authenticatable implements HasTenantAccess
 }
 ```
 
-Each grant records a tenant, authenticatable model, and grant type. Reads are
-cached, and the package clears the affected entries when grants are created or
-revoked or when the model is deleted. The package grants access only through
-direct ownership or an active access grant.
+Each grant records a tenant, authenticatable model, and grant type. The stock
+`tenant_access_grants` table uses your application's configured morph key type
+(integer by default, or UUID / ULID via `Schema::morphUsingUuids()` /
+`Schema::morphUsingUlids()`). Reads are cached, and the package clears the
+affected entries when grants are created, revoked, restored by an import, or
+when the model is deleted. The package grants access only through direct
+ownership or an active access grant.
 
-Use `TenantAccessGrantManager` to change grants instead of inserting rows
-directly. An account switcher should list tenants through the tenant repository
-and access-grant APIs, then generate links with `tenant_url()` or issue a
-session handoff. Do not maintain a second tenant membership store.
+Use the trait helpers or `TenantAccessGrantManager` to change grants and build
+an account switcher instead of querying or inserting grant rows directly:
+
+```php
+$user->grantTenantAccess($tenant, 'member');
+$user->revokeTenantAccess($tenant);
+
+$tenants = $user->accessibleTenants(perPage: 20);
+```
+
+`accessibleTenants()` returns a cursor-paginated list of active customer tenants
+for the subject, ordered by name and ID. Generate destination links with
+`tenant_url()` or issue a session handoff. Do not maintain a second tenant
+membership store.
 
 <a name="sessions"></a>
 ### Sessions
@@ -1063,8 +1108,8 @@ return $impersonation->end();
 ```
 
 Issuance is application code. The default authorization hook allows an eligible
-landlord actor to impersonate an eligible customer user. To limit issuance to
-staff with permission, evaluate your application policy in the hook:
+landlord actor to impersonate an eligible customer user. To restrict issuance,
+register a callback in the `boot` method of your application's service provider:
 
 ```php
 use Hypervel\Contracts\Auth\Authenticatable;
@@ -1073,20 +1118,15 @@ use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenantImpersonation;
 
-class StaffImpersonation extends TenantImpersonation
-{
-    protected function authorize(Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
-    {
-        return Gate::forUser($actor)->allows('impersonate', [$target, $tenant]);
-    }
-}
+TenantImpersonation::authorizeUsing(
+    static fn (Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
+        => Gate::forUser($actor)->allows('impersonate', [$target, $tenant]),
+);
 ```
 
-Bind the implementation in your application service provider's `register` method:
-
-```php
-$this->app->singleton(TenantImpersonation::class, StaffImpersonation::class);
-```
+The callback runs after Tenancy's built-in host, guard, session, and membership
+checks; returning `false` denies issuance. Applications that need custom service
+behavior may still subclass `TenantImpersonation` and override `authorize()`.
 
 A handoff or impersonation token is consumed on first presentation, including
 a rejected attempt. Consume the token outside an application database transaction
@@ -1508,10 +1548,17 @@ determines its ownership. Any model used by a policy must use the
 application's default connection so it participates in the same transaction
 and PostgreSQL RLS session.
 
-By default, exports identify rows by their UUID `id`. A table without an `id`
+Ordinary queries, purges, and PostgreSQL row-level security accept tenant-owned
+tables with auto-incrementing primary keys. Archive exports are stricter: by
+default, exports identify rows by their UUID `id`. A table without an `id`
 column uses its primary key, including composite keys on assignment tables.
-Every column in that key must be stable and non-null. You may specify a
-different unique key in the table policy.
+Every column in that key must be stable and non-null, and you may specify a
+different unique key in the table policy. Exported tables may not contain any
+auto-incrementing column—even when a policy declares an alternate `portableKey`—
+because import writes the original column values directly and could collide at
+the destination or leave sequences behind. Replace the column with a
+non-incrementing portable identity (updating referencing keys) or exclude the
+table from export with its dependencies addressed.
 
 Framework tables such as caches, jobs, migrations, rate limits, sessions, and
 password reset tokens are global by default. If you add a direct `tenant_id` to
@@ -1574,10 +1621,12 @@ php artisan tenancy:schema:check
 ```
 
 The command checks table ownership, composite tenant foreign keys, dependency
-cycles, configured models and connections, Permission and Scout settings, the
-operation queue and lock store, and the export disk when configured. Basic
-configuration is checked when the application boots. Before the server starts,
-Tenancy also checks that no tenant domain overlaps the configured landlord domain.
+cycles, configured models and connections, Permission and Scout settings, and
+the operation queue and lock store. When `tenancy.export.disk` is configured, it
+also checks archive portability (portable row identities, transformers, global
+references, and auto-increment restrictions). Basic configuration is checked
+when the application boots. Before the server starts, Tenancy also checks that
+no tenant domain overlaps the configured landlord domain.
 
 <a name="purge"></a>
 ### Purge
@@ -1701,7 +1750,8 @@ tenant-scoped model because it would erase the shared index.
 ### PostgreSQL Row-Level Security
 
 On PostgreSQL 16 or later, row-level security can enforce tenant isolation
-alongside the required Eloquent scope. Configure a non-owner runtime role
+alongside the required Eloquent scope. RLS automatically applies to the
+configured `database.default` connection. Configure a non-owner runtime role
 and a separate management connection:
 
 ```env
@@ -2827,19 +2877,27 @@ public function up(): void
 ```
 
 The tenant-prefixed unique index covers tenant lookups. Apply the same
-ownership to your queries. For example, a tenant-aware document store can use
-the current owner's key for both reads and inserts:
+ownership to your queries and guard raw writes with
+`ensureTenantWriteAllowed()`, passing the table or model name to include in a
+denied-write error:
 
 ```php
 $owner = $this->tenancy->tenantOrFail()->getTenantKey();
 
 $documents = $this->database->table('documents')->where('tenant_id', $owner)->get();
+
+$this->tenancy->ensureTenantWriteAllowed('documents');
 $this->database->table('documents')->insert(['id' => $id, 'slug' => $slug, 'tenant_id' => $owner]);
 ```
 
 Use the tenant-aware store whenever Tenancy is registered, including in jobs.
 A missing current tenant then fails before a query can access another tenant's
 documents. For model-based integrations, see [tenant-owned models](#tenant-owned-models).
+
+When an adapter needs to verify that a package-configured database connection
+targets the same physical database as `database.default`, use
+`Hypervel\Tenancy\Database\TenantConnectionCompatibility`. Use `forLandlord()`
+for deliberate platform-owned writes.
 
 If a whole table exists only for tenant installations, use the migration's
 `shouldRun` method:
@@ -2998,7 +3056,15 @@ $this->app->instance(
 
 The package includes factories for tenants, domains, access grants, handoff
 tokens, and impersonation tokens. Prefer their factory states to manually
-changing protected lifecycle columns.
+changing protected lifecycle columns. Use `Tenant::factory()->withDomain()` to
+provision a serving domain and make HTTP requests against its generated URL:
+
+```php
+$tenant = Tenant::factory()->withDomain('acme.example.test')->create();
+
+$this->get(tenant_url($tenant, 'app', '/dashboard'))
+    ->assertOk();
+```
 
 Tests run in fresh coroutines. Tests using an external service should include
 the matching Hypervel testing trait, such as `InteractsWithRedis`,
