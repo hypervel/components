@@ -56,6 +56,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
@@ -6874,15 +6875,17 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
-    public function testPostgresInsertGetIdWithZeroColumnName(): void
+    #[TestWith(['0', '0'])]
+    #[TestWith(['', 'id'])]
+    public function testPostgresInsertGetIdDistinguishesZeroFromAnEmptyName(string $sequence, string $column): void
     {
         $builder = $this->getPostgresBuilderWithProcessor();
         $builder->getConnection()->expects('recordsHaveBeenModified');
         $builder->getConnection()->expects('selectFromWriteConnection')
-            ->with('insert into "users" ("email") values (?) returning "0"', ['foo'])
-            ->returns([(object) ['0' => 7]]);
+            ->with('insert into "users" ("email") values (?) returning "' . $column . '"', ['foo'])
+            ->returns([(object) [$column => 7]]);
 
-        $this->assertSame(7, $builder->from('users')->insertGetId(['email' => 'foo'], '0'));
+        $this->assertSame(7, $builder->from('users')->insertGetId(['email' => 'foo'], $sequence));
     }
 
     public function testMySqlWrapping(): void

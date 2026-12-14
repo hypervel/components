@@ -1760,7 +1760,9 @@ class Builder implements BuilderContract
 
         // Keyed entries assign literal values; only list entries name columns.
         foreach ($update as $key => $value) {
-            if ((is_int($key) ? $value : $key) === $column) {
+            $name = is_int($key) ? $value : $key;
+
+            if ((is_int($name) ? (string) $name : $name) === $column) {
                 return $update;
             }
         }

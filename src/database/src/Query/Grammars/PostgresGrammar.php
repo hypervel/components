@@ -460,7 +460,7 @@ class PostgresGrammar extends Grammar
      */
     public function compileInsertGetId(Builder $query, array $values, ?string $sequence): string
     {
-        return $this->compileInsert($query, $values) . ' returning ' . $this->wrap($sequence ?? 'id');
+        return $this->compileInsert($query, $values) . ' returning ' . $this->wrap($sequence !== null && $sequence !== '' ? $sequence : 'id');
     }
 
     /**

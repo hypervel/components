@@ -155,6 +155,11 @@ class ModelAttributesTest extends TestCase
         $this->assertNotNull($stored->getRawOriginal('0'));
         $this->assertSame('readings.0', $stored->getQualifiedUpdatedAtColumn());
         $this->assertSame(['value' => 2], $stored->replicate()->getAttributes());
+
+        [$statement] = $reading->getConnection()->pretend(
+            fn () => $reading->newQuery()->upsert([['id' => 1]], 'id', [0])
+        );
+        $this->assertStringEndsWith('do update set "0" = "excluded"."0"', $statement['query']);
     }
 
     public function testAttributeWritesFollowCastsAddedLater(): void
