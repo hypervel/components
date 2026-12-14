@@ -415,12 +415,9 @@ class MakesHttpRequestsTest extends TestCase
         $session = CoroutineContext::get(Store::CONTEXT_KEY);
         $this->assertInstanceOf(Store::class, $session);
 
-        $suffix = (string) spl_object_id($session);
         $sessionKeys = [
             Store::CONTEXT_KEY,
-            Store::STARTED_CONTEXT_KEY_PREFIX . $suffix,
-            Store::ID_CONTEXT_KEY_PREFIX . $suffix,
-            Store::ATTRIBUTES_CONTEXT_KEY_PREFIX . $suffix,
+            Store::STATE_CONTEXT_KEY_PREFIX . spl_object_id($session),
         ];
 
         foreach ($sessionKeys as $sessionKey) {

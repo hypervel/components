@@ -81,3 +81,61 @@ The temporary `MicroBenchmark` cases run both middleware in order on a prepared 
 Registration timings include the reset. Peak heap for those rows was measured separately from an empty exclusion list. Ten exact names retained 696 extra bytes per worker and 100 retained 8,248 extra bytes. After 1,000 warmup requests, 4,000 more distinct field names added no retained heap. The index holds only the registered exclusions.
 
 Cloning each middleware added 96 peak bytes even for empty requests. Separate recursive implementations for the two middleware saved a few more microseconds on 100 strings but duplicated the size limit and traversal.
+
+## Session reads, writes and copied contexts
+
+The built-in stores update attributes in place in one session state per store and coroutine. Key checks stop at the first decisive value. A custom store still gets its attribute hooks. Saving still prepares a separate copy so a failed write can be retried with the original flash data.
+
+The first six rows isolate the change to `Arr::set()` and `Arr::forget()` against `d96684d9b`. Both release temporary references before calling an object’s offset methods. The cases use three path segments and an array or `ArrayObject`. Removal includes restoring the key unless it is a miss. The session comparison includes the array fix on both sides and starts with the fix for `pull()` losing changes made by a default callback.
+
+PHP 8.5.13 and Swoole 6.3.1, CLI OPcache on, JIT off. Medians over seven alternating pairs of fresh processes for individual operations and five for [whole requests](README.md), with three 40 ms samples per process on one CPU. Peak heap changes compare one invocation. Temporary `MicroBenchmark` cases used a no-op session handler. The subclass forwards both attribute hooks. The fresh session cycle clears context and sets the ID before starting in the same coroutine.
+
+The web cases used the array session driver and a valid encrypted session cookie. Field counts exclude the token, marker and framework bookkeeping. The write case adds two values and flashes a message. Each child reads the marker from a copy of the request context. Response checks ran before timing.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| Set a nested array key | 463.4 | 457.6 | 453.7–478.2 / 451.6–470.7 | 0 |
+| Set an object offset | 631.5 | 639.4 | 609.7–848.0 / 620.7–688.9 | 0 |
+| Remove a nested array key | 571.9 | 532.9 | 561.3–598.7 / 527.3–542.3 | 0 |
+| Remove an object offset | 570.3 | 550.0 | 559.9–653.8 / 527.8–596.4 | 0 |
+| Remove a missing nested key | 506.6 | 470.8 | 498.9–513.0 / 466.3–475.7 | +8 |
+| Remove a key inside an object’s array | 705.5 | 659.1 | 683.5–759.6 / 649.7–665.0 | -24 |
+| Read the session ID | 77.8 | 85.2 | 77.0–81.3 / 83.2–87.8 | 0 |
+| Read one key | 229.4 | 116.5 | 223.5–237.7 / 114.5–118.5 | 0 |
+| Read a missing key | 259.6 | 151.7 | 256.6–268.1 / 149.0–154.0 | 0 |
+| Read a nested key | 427.7 | 414.6 | 421.0–454.0 / 408.4–425.4 | 0 |
+| `has` on one key | 703.0 | 135.0 | 687.6–710.2 / 132.2–145.3 | -928 |
+| `has` on two keys | 1,259.7 | 614.0 | 1,231.1–1,309.6 / 606.4–643.5 | -496 |
+| `hasAny` on two keys | 987.4 | 353.8 | 969.4–1,019.6 / 349.2–360.9 | -496 |
+| `exists` on a null value | 807.3 | 179.1 | 769.8–888.3 / 177.4–187.8 | -1,304 |
+| Set a valid ID | 209.1 | 245.7 | 207.1–210.6 / 238.9–248.9 | 0 |
+| Update one key | 503.5 | 178.7 | 496.9–544.6 / 176.5–187.1 | -1,032 |
+| Write two keys together | 654.9 | 510.6 | 640.9–667.9 / 505.4–537.6 | -408 |
+| Update one key with 100 extra fields | 896.2 | 177.8 | 881.2–946.2 / 176.2–183.8 | -8,904 |
+| Update one key through a subclass | 543.6 | 415.3 | 539.6–550.3 / 409.7–418.5 | -624 |
+| Set previous URL and route with 100 extra fields | 2,398.6 | 1,070.6 | 2,361.9–2,505.9 / 1,062.9–1,115.7 | -8,832 |
+| Flash and age twice | 7,013.3 | 4,987.1 | 6,904.0–7,470.1 / 4,858.2–5,339.2 | -880 |
+| Write and pull with 100 extra fields | 2,148.0 | 361.9 | 2,107.6–2,230.1 / 356.2–364.2 | -8,904 |
+| Pull a missing key | 791.0 | 150.0 | 774.1–819.7 / 146.7–161.3 | -840 |
+| Write and pull a nested key | 2,088.7 | 1,616.3 | 2,047.9–2,189.9 / 1,556.8–1,679.1 | -928 |
+| Pull with a default that writes a sibling | 1,423.0 | 971.4 | 1,389.9–1,592.4 / 959.2–1,029.1 | -656 |
+| Write and forget one key | 1,173.9 | 506.2 | 1,161.0–1,216.4 / 499.5–532.5 | -1,136 |
+| Start, record previous page and save | 6,030.6 | 4,274.8 | 5,952.8–6,274.9 / 4,212.8–4,492.7 | 0 |
+| Same cycle with a cleared context and new token | 8,321.7 | 6,710.8 | 8,187.4–8,731.3 / 6,582.0–7,116.1 | -216 |
+| Capture a context with one session | 171.8 | 317.0 | 169.8–173.7 / 316.0–323.2 | +472 |
+| Set a key and update it in a child | 2,656.4 | 2,343.9 | 2,569.2–3,040.9 / 2,282.4–2,531.7 | -528 |
+| Fork one child that reads | 2,351.3 | 2,121.1 | 2,211.8–2,534.7 / 2,076.5–2,311.6 | +96 |
+| Capture a context with three stores | 270.6 | 723.7 | 268.5–279.3 / 712.8–748.3 | +664 |
+| Three stores, set a nested key and update it in a child | 3,272.2 | 3,554.5 | 3,215.6–3,517.1 / 3,504.5–3,922.3 | -88 |
+| GET without session middleware | 60,631.0 | 59,907.2 | 58,751.9–63,566.5 / 58,997.8–59,981.3 | 0 |
+| Web GET, 3 fields | 249,590.9 | 240,552.6 | 246,011.3–267,464.3 / 232,462.2–259,027.2 | +96 |
+| Web GET, 100 fields | 272,750.1 | 258,352.8 | 266,371.0–276,171.5 / 251,657.1–263,330.3 | +96 |
+| Web GET with writes, 100 fields | 284,651.1 | 268,421.1 | 280,787.0–292,449.9 / 263,997.0–272,715.0 | +160 |
+| Read-only GET, 3 fields | 144,738.1 | 142,478.8 | 142,331.9–147,652.6 / 138,068.8–153,724.1 | +96 |
+| Web GET with 10 child reads, 3 fields | 295,970.6 | 289,165.4 | 291,283.5–311,827.9 / 288,135.0–292,647.7 | +192 |
+
+With 100 extra fields the two previous-page writes added 520 peak bytes, down from 9,352. The web requests with that payload took 5–6% less time. The other request ranges overlapped.
+
+Capturing a context now makes a separate state object for each session store. With one store this added 145 ns. With three, the median for a parent and child write rose 282 ns, though the ranges overlapped. Reading and setting the ID added 7 and 37 ns respectively.
+
+A separate comparison kept the simpler reads, key checks and flash handling but left attributes in their own context slot. With 100 extra fields that version still copied 8,248 bytes per update and took 670 ns against 178 ns in place. It was faster on a subclass write (331 vs 421 ns) and the fresh session cycle (6.34 vs 6.66 µs, overlapping ranges). Both remained faster than the original implementation.

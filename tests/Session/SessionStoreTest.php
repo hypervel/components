@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Session;
 
+use ArrayObject;
 use Hypervel\Auth\Events\PasswordConfirmed;
 use Hypervel\Auth\PasswordConfirmation;
 use Hypervel\Container\Container;
@@ -15,6 +16,7 @@ use Hypervel\Http\Request;
 use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\CookieSessionHandler;
 use Hypervel\Session\SessionId;
+use Hypervel\Session\SessionState;
 use Hypervel\Session\Store;
 use Hypervel\Session\UserSessionIdentity;
 use Hypervel\Support\Facades\Date;
@@ -133,9 +135,10 @@ class SessionStoreTest extends TestCase
                 // Model stale slots from a released Store whose object ID PHP reused.
                 $suffix = (string) spl_object_id($this);
 
-                CoroutineContext::set(self::STARTED_CONTEXT_KEY_PREFIX . $suffix, true);
-                CoroutineContext::set(self::ATTRIBUTES_CONTEXT_KEY_PREFIX . $suffix, ['name' => 'stale']);
-                CoroutineContext::set(self::ID_CONTEXT_KEY_PREFIX . $suffix, str_repeat('a', 40));
+                CoroutineContext::set(
+                    self::STATE_CONTEXT_KEY_PREFIX . $suffix,
+                    new SessionState(true, str_repeat('a', 40), ['name' => 'stale']),
+                );
                 CoroutineContext::set(self::READ_ONLY_CONTEXT_KEY_PREFIX . $suffix, true);
 
                 parent::__construct($name, $handler, $id);
@@ -146,6 +149,75 @@ class SessionStoreTest extends TestCase
         $this->assertSame([], $session->all());
         $this->assertFalse($session->isStarted());
         $this->assertFalse($session->isReadOnly());
+    }
+
+    public function testCopiedSessionStateIsIndependentOfTheParent(): void
+    {
+        $session = $this->getSession();
+        $session->getHandler()->expects('read')->returns(serialize([]));
+        $session->start();
+        $session->put('profile.name', 'Taylor');
+
+        [$inherited] = parallel([
+            static function () use ($session): array {
+                $inherited = [$session->isStarted(), $session->getId(), $session->get('profile.name')];
+                $session->setId(str_repeat('b', 40));
+                $session->put('profile.name', 'Abigail');
+
+                return $inherited;
+            },
+        ], copyContext: true);
+
+        $this->assertSame([true, $this->getSessionId(), 'Taylor'], $inherited);
+        $this->assertSame($this->getSessionId(), $session->getId());
+        $this->assertSame('Taylor', $session->get('profile.name'));
+    }
+
+    public function testPullThroughAnObjectKeepsCallbackWritesInTheirOwnCoroutine(): void
+    {
+        $session = $this->getSession();
+        $item = new class(['price' => 10]) extends ArrayObject {
+            public Store $session;
+
+            public function offsetUnset(mixed $key): void
+            {
+                parallel([
+                    fn () => $this->session->put('cart.item', null),
+                ], copyContext: true);
+
+                $this->session->put('cart.updated', true);
+                parent::offsetUnset($key);
+            }
+        };
+        $item->session = $session;
+        $session->put('cart.item', $item);
+
+        $this->assertSame(10, $session->pull('cart.item.price'));
+        $this->assertSame($item, $session->get('cart.item'));
+        $this->assertTrue($session->get('cart.updated'));
+    }
+
+    public function testSessionWritesHonorCustomAttributeStorage(): void
+    {
+        $session = new class('name', Double::for(SessionHandlerInterface::class)->strict()) extends Store {
+            public array $data = ['name' => 'Taylor'];
+
+            protected function getAttributes(): array
+            {
+                return $this->data;
+            }
+
+            protected function setAttributes(array $attributes): void
+            {
+                $this->data = $attributes;
+            }
+        };
+
+        $session->put(['profile.locale' => 'en', 'theme' => 'dark']);
+        $session->forget('theme');
+
+        $this->assertSame('Taylor', $session->pull('name'));
+        $this->assertSame(['profile' => ['locale' => 'en']], $session->data);
     }
 
     public function testStoreLazilyCreatesAnIdInAFreshCoroutine(): void

@@ -16,7 +16,6 @@ use Hypervel\Contracts\Session\Session;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
@@ -39,16 +38,19 @@ use function array_replace;
 use function array_unique;
 use function count;
 use function func_get_args;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_null;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function serialize;
 use function spl_object_id;
 use function sprintf;
+use function str_contains;
 use function unserialize;
 
 class Store implements Session
@@ -61,19 +63,9 @@ class Store implements Session
     public const string CONTEXT_KEY = '__session.store';
 
     /**
-     * Context key for whether the session has been started.
+     * Context key for a store's session data.
      */
-    public const string STARTED_CONTEXT_KEY_PREFIX = '__session.store.started.';
-
-    /**
-     * Context key for the session attributes.
-     */
-    public const string ATTRIBUTES_CONTEXT_KEY_PREFIX = '__session.store.attributes.';
-
-    /**
-     * Context key for the session ID.
-     */
-    public const string ID_CONTEXT_KEY_PREFIX = '__session.store.id.';
+    public const string STATE_CONTEXT_KEY_PREFIX = '__session.store.state.';
 
     /**
      * Context key for whether the session is read-only.
@@ -91,19 +83,9 @@ class Store implements Session
     protected const int CSRF_TOKEN_LENGTH = 40;
 
     /**
-     * The context key for whether this session has been started.
+     * The context key for this store's session data.
      */
-    protected readonly string $startedContextKey;
-
-    /**
-     * The context key for this session's attributes.
-     */
-    protected readonly string $attributesContextKey;
-
-    /**
-     * The context key for this session's ID.
-     */
-    protected readonly string $idContextKey;
+    protected readonly string $stateContextKey;
 
     /**
      * The context key for whether this session is read-only.
@@ -133,16 +115,22 @@ class Store implements Session
 
         $suffix = (string) spl_object_id($this);
 
-        $this->startedContextKey = self::STARTED_CONTEXT_KEY_PREFIX . $suffix;
-        $this->attributesContextKey = self::ATTRIBUTES_CONTEXT_KEY_PREFIX . $suffix;
-        $this->idContextKey = self::ID_CONTEXT_KEY_PREFIX . $suffix;
+        $this->stateContextKey = self::STATE_CONTEXT_KEY_PREFIX . $suffix;
         $this->readOnlyContextKey = self::READ_ONLY_CONTEXT_KEY_PREFIX . $suffix;
 
-        CoroutineContext::set($this->startedContextKey, false);
-        CoroutineContext::set($this->attributesContextKey, []);
-        CoroutineContext::set($this->readOnlyContextKey, false);
+        CoroutineContext::forget($this->stateContextKey);
+        CoroutineContext::forget($this->readOnlyContextKey);
 
         $this->setId($id);
+    }
+
+    /**
+     * Get or create the current coroutine's session state for writing.
+     */
+    private function state(): SessionState
+    {
+        return CoroutineContext::get($this->stateContextKey)
+            ?? CoroutineContext::set($this->stateContextKey, new SessionState);
     }
 
     /**
@@ -152,7 +140,7 @@ class Store implements Session
     {
         // Read-only applies to the request that marks it, so a later request handled in the
         // same coroutine starts with a writable session.
-        CoroutineContext::set($this->readOnlyContextKey, false);
+        CoroutineContext::forget($this->readOnlyContextKey);
 
         $this->loadSession();
 
@@ -160,7 +148,7 @@ class Store implements Session
             $this->regenerateToken();
         }
 
-        return CoroutineContext::set($this->startedContextKey, true);
+        return $this->state()->started = true;
     }
 
     /**
@@ -170,7 +158,7 @@ class Store implements Session
      */
     protected function getAttributes(): array
     {
-        return CoroutineContext::get($this->attributesContextKey, []);
+        return CoroutineContext::get($this->stateContextKey)->attributes ?? [];
     }
 
     /**
@@ -180,7 +168,7 @@ class Store implements Session
      */
     protected function setAttributes(array $attributes): void
     {
-        CoroutineContext::set($this->attributesContextKey, $attributes);
+        $this->state()->attributes = $attributes;
     }
 
     /**
@@ -190,10 +178,8 @@ class Store implements Session
      */
     protected function replaceAttributes(array $attributes): void
     {
-        CoroutineContext::set(
-            $this->attributesContextKey,
-            array_replace(CoroutineContext::get($this->attributesContextKey, []), $attributes)
-        );
+        $state = $this->state();
+        $state->attributes = $state->attributes === [] ? $attributes : array_replace($state->attributes, $attributes);
     }
 
     /**
@@ -293,7 +279,7 @@ class Store implements Session
         }
 
         $this->setAttributes($attributes);
-        CoroutineContext::set($this->startedContextKey, false);
+        $this->state()->started = false;
     }
 
     /**
@@ -347,8 +333,15 @@ class Store implements Session
     protected function ageFlashDataIn(array $attributes): array
     {
         Arr::forget($attributes, Arr::get($attributes, '_flash.old', []));
-        Arr::set($attributes, '_flash.old', Arr::get($attributes, '_flash.new', []));
-        Arr::set($attributes, '_flash.new', []);
+        $new = Arr::get($attributes, '_flash.new', []);
+
+        if (is_array($attributes['_flash'] ?? [])) {
+            $attributes['_flash']['old'] = $new;
+            $attributes['_flash']['new'] = [];
+        } else {
+            Arr::set($attributes, '_flash.old', $new);
+            Arr::set($attributes, '_flash.new', []);
+        }
 
         return $attributes;
     }
@@ -384,9 +377,17 @@ class Store implements Session
     {
         $placeholder = new stdClass;
 
-        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key) use ($placeholder) {
-            return $this->get($key, $placeholder) === $placeholder;
-        });
+        if (! is_array($key) && func_num_args() === 1) {
+            return $this->get($key, $placeholder) !== $placeholder;
+        }
+
+        foreach (is_array($key) ? $key : func_get_args() as $name) {
+            if ($this->get($name, $placeholder) === $placeholder) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -402,9 +403,17 @@ class Store implements Session
      */
     public function has(array|UnitEnum|string $key): bool
     {
-        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key) {
-            return is_null($this->get($key));
-        });
+        if (! is_array($key) && func_num_args() === 1) {
+            return $this->get($key) !== null;
+        }
+
+        foreach (is_array($key) ? $key : func_get_args() as $name) {
+            if ($this->get($name) === null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -412,9 +421,17 @@ class Store implements Session
      */
     public function hasAny(array|UnitEnum|string $key): bool
     {
-        return (new Collection(is_array($key) ? $key : func_get_args()))->contains(function ($key) {
-            return ! is_null($this->get($key));
-        });
+        if (! is_array($key) && func_num_args() === 1) {
+            return $this->get($key) !== null;
+        }
+
+        foreach (is_array($key) ? $key : func_get_args() as $name) {
+            if ($this->get($name) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -422,7 +439,19 @@ class Store implements Session
      */
     public function get(UnitEnum|string $key, mixed $default = null): mixed
     {
-        return Arr::get($this->getAttributes(), enum_value($key), $default);
+        $attributes = $this->getAttributes();
+
+        if (! is_string($key)) {
+            $key = enum_value($key);
+        }
+
+        if (array_key_exists($key, $attributes)) {
+            return $attributes[$key];
+        }
+
+        return is_string($key) && str_contains($key, '.')
+            ? Arr::get($attributes, $key, $default)
+            : value($default);
     }
 
     /**
@@ -438,14 +467,31 @@ class Store implements Session
      */
     private function pullAttribute(UnitEnum|string $key, mixed $default = null): mixed
     {
-        $key = enum_value($key);
-        $result = Arr::get($this->getAttributes(), $key, $default);
+        if (! is_string($key)) {
+            $key = enum_value($key);
+        }
+
+        if (static::class === self::class || static::class === EncryptedStore::class) {
+            $state = CoroutineContext::get($this->stateContextKey);
+
+            if ($state !== null && array_key_exists($key, $state->attributes)) {
+                $result = $state->attributes[$key];
+                unset($state->attributes[$key]);
+
+                return $result;
+            }
+
+            if (! $default instanceof Closure && (! is_string($key) || ! str_contains($key, '.'))) {
+                return $default;
+            }
+
+            $result = Arr::get($state->attributes ?? [], $key, $default);
+        } else {
+            $result = Arr::get($this->getAttributes(), $key, $default);
+        }
 
         // The default callback may have changed other session attributes.
-        $attributes = $this->getAttributes();
-        Arr::forget($attributes, $key);
-
-        $this->setAttributes($attributes);
+        $this->forgetAttributes($key);
 
         return $result;
     }
@@ -481,16 +527,42 @@ class Store implements Session
      */
     public function put(array|UnitEnum|string $key, mixed $value = null): void
     {
-        if (! is_array($key)) {
-            $key = [enum_value($key) => $value];
+        if (static::class === self::class || static::class === EncryptedStore::class) {
+            $this->putAttributes($this->state()->attributes, $key, $value);
+
+            return;
         }
 
         $attributes = $this->getAttributes();
-        foreach ($key as $arrayKey => $arrayValue) {
-            Arr::set($attributes, enum_value($arrayKey), $arrayValue);
+        $this->putAttributes($attributes, $key, $value);
+        $this->setAttributes($attributes);
+    }
+
+    /**
+     * Apply one or more updates to the session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|string|UnitEnum $key
+     */
+    private function putAttributes(array &$attributes, array|UnitEnum|string $key, mixed $value): void
+    {
+        if (is_array($key)) {
+            foreach ($key as $arrayKey => $arrayValue) {
+                Arr::set($attributes, $arrayKey, $arrayValue);
+            }
+
+            return;
         }
 
-        $this->setAttributes($attributes);
+        if (! is_string($key)) {
+            $key = enum_value($key);
+        }
+
+        if (is_string($key) && str_contains($key, '.')) {
+            Arr::set($attributes, $key, $value);
+        } else {
+            $attributes[$key] = $value;
+        }
     }
 
     /**
@@ -636,11 +708,28 @@ class Store implements Session
      */
     public function forget(array|UnitEnum|string $keys): void
     {
+        $this->forgetAttributes(is_array($keys) ? array_map(enum_value(...), $keys) : enum_value($keys));
+    }
+
+    /**
+     * Remove normalized keys from the live session attributes.
+     *
+     * @param array<array-key, int|string>|int|string $keys
+     */
+    private function forgetAttributes(array|string|int $keys): void
+    {
+        if (static::class === self::class || static::class === EncryptedStore::class) {
+            $state = CoroutineContext::get($this->stateContextKey);
+
+            if ($state !== null) {
+                Arr::forget($state->attributes, $keys);
+            }
+
+            return;
+        }
+
         $attributes = $this->getAttributes();
-
-        // Casting an enum to an array would make its name and value separate keys to remove.
-        Arr::forget($attributes, array_map(enum_value(...), Arr::wrap($keys)));
-
+        Arr::forget($attributes, $keys);
         $this->setAttributes($attributes);
     }
 
@@ -701,7 +790,7 @@ class Store implements Session
      */
     public function isStarted(): bool
     {
-        return CoroutineContext::get($this->startedContextKey, false);
+        return CoroutineContext::get($this->stateContextKey)->started ?? false;
     }
 
     /**
@@ -757,12 +846,11 @@ class Store implements Session
      */
     public function getId(): string
     {
-        /** @var null|string $id */
-        $id = CoroutineContext::get($this->idContextKey);
+        $id = CoroutineContext::get($this->stateContextKey)->id ?? null;
 
         if ($id === null) {
             $id = $this->generateSessionId();
-            CoroutineContext::set($this->idContextKey, $id);
+            $this->state()->id = $id;
         }
 
         return $id;
@@ -773,10 +861,7 @@ class Store implements Session
      */
     public function setId(?string $id): void
     {
-        CoroutineContext::set(
-            $this->idContextKey,
-            $this->isValidId($id) ? $id : $this->generateSessionId()
-        );
+        $this->state()->id = $this->isValidId($id) ? $id : $this->generateSessionId();
     }
 
     /**
