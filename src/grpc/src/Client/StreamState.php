@@ -46,6 +46,8 @@ final class StreamState
 
     private bool $trailersOnly = false;
 
+    private bool $refusedBeforeHeaders = false;
+
     private bool $committed = false;
 
     private bool $abandoned = false;
@@ -80,6 +82,8 @@ final class StreamState
     /** @var null|Closure(self): void */
     private ?Closure $onAbandon = null;
 
+    private ?AttemptReplay $replay = null;
+
     public function __construct(
         private readonly Deadline $deadline,
         private readonly int $maxReceiveMessageSize,
@@ -88,6 +92,20 @@ final class StreamState
         private readonly int $maxBufferedBytes,
     ) {
         $this->messages = new SplQueue;
+    }
+
+    /**
+     * Create a fresh attempt state sharing this call's deadline and limits.
+     */
+    public function nextAttempt(): self
+    {
+        return new self(
+            $this->deadline,
+            $this->maxReceiveMessageSize,
+            $this->maxMetadataSize,
+            $this->maxBufferedMessages,
+            $this->maxBufferedBytes,
+        );
     }
 
     /**
@@ -113,11 +131,19 @@ final class StreamState
     /**
      * Register the connection abandonment callback.
      *
-     * @param Closure(self): void $callback
+     * @param null|Closure(self): void $callback
      */
-    public function onAbandon(Closure $callback): void
+    public function onAbandon(?Closure $callback): void
     {
         $this->onAbandon = $callback;
+    }
+
+    /**
+     * Attach the replay controller to release retained request state eagerly.
+     */
+    public function bindReplay(AttemptReplay $replay): void
+    {
+        $this->replay = $replay;
     }
 
     /**
@@ -132,15 +158,17 @@ final class StreamState
         if (($resetCode = $response->getResetCode()) !== null) {
             if ($this->initialEvent) {
                 // A reset can carry earlier headers even when Swoole has not delivered any data.
-                $headers = $response->getHeaders();
-                if ($headers === []) {
+                if (! $response->hasHeaders()) {
                     $this->trailersOnly = true;
+                    $this->refusedBeforeHeaders = $resetCode === SWOOLE_HTTP2_ERROR_REFUSED_STREAM;
                 } else {
+                    $headers = $response->getHeaders();
                     $this->ensureMetadataFits($headers, initial: true);
                     $this->initializeResponse($headers, endStream: false);
                 }
             }
 
+            $this->initialEvent = false;
             $this->decoder = null;
             $this->metadata ??= Metadata::make();
             $this->trailers = Metadata::make();
@@ -148,6 +176,7 @@ final class StreamState
                 ? new Status(StatusCode::DeadlineExceeded, 'The gRPC deadline was exceeded.')
                 : StatusCodec::fromResetCode($resetCode);
             $this->onAbandon = null;
+            $this->releaseReplayIfNotReplayable();
             $this->signalWaiters();
 
             return;
@@ -183,6 +212,7 @@ final class StreamState
             }
 
             $this->initialEvent = false;
+            $this->releaseReplayIfNotReplayable();
             $this->signalWaiters();
 
             return;
@@ -196,10 +226,10 @@ final class StreamState
         }
 
         if ($body !== '') {
-            $this->decodeFrames($body);
+            $this->decodeFrames($body, $endStream);
         }
 
-        if ($this->abandoned) {
+        if ($this->isComplete()) {
             return;
         }
 
@@ -220,6 +250,7 @@ final class StreamState
         }
 
         $this->initialEvent = false;
+        $this->releaseReplayIfNotReplayable();
         $this->signalWaiters();
     }
 
@@ -241,6 +272,7 @@ final class StreamState
             $this->onAbandon = null;
         }
 
+        $this->releaseReplayIfNotReplayable();
         $this->signalWaiters();
     }
 
@@ -258,6 +290,7 @@ final class StreamState
         $this->httpStatus = null;
         $this->grpcResponse = false;
         $this->trailersOnly = false;
+        $this->refusedBeforeHeaders = false;
         $this->committed = false;
         $this->abandoned = true;
         $this->nonGrpcBodyBytes = 0;
@@ -269,6 +302,7 @@ final class StreamState
         $this->retryPushback = null;
         $this->onAbandon = null;
         $this->releaseBuffers();
+        $this->releaseReplayIfNotReplayable();
         $this->signalWaiters();
     }
 
@@ -290,9 +324,9 @@ final class StreamState
     }
 
     /**
-     * Mark a local protocol status and abandon the native stream.
+     * Mark a local protocol status and optionally abandon the native stream.
      */
-    public function failWithStatus(Status $status): void
+    public function failWithStatus(Status $status, bool $abandon = true): void
     {
         if ($status->isOk()) {
             throw new LogicException('A locally failed gRPC stream requires a non-OK status.');
@@ -306,7 +340,14 @@ final class StreamState
         $this->trailers = Metadata::make();
         $this->status = $status;
         $this->releaseBuffers();
-        $this->abandon();
+
+        if ($abandon) {
+            $this->abandon();
+        } else {
+            $this->onAbandon = null;
+        }
+
+        $this->releaseReplayIfNotReplayable();
         $this->signalWaiters();
     }
 
@@ -390,9 +431,19 @@ final class StreamState
     }
 
     /**
-     * Determine whether the call has locally abandoned its native stream.
+     * Determine whether the peer refused the stream before sending initial headers.
      */
-    public function isAbandoned(): bool
+    public function refusedBeforeHeaders(): bool
+    {
+        return $this->refusedBeforeHeaders;
+    }
+
+    /**
+     * Determine whether the call has locally abandoned its native stream.
+     *
+     * @phpstan-impure Another coroutine may abandon this state while this one is suspended.
+     */
+    public function isAbandoned(): bool // @phpstan-ignore impureMethod.pure (Another coroutine can abandon this state across a Swoole yield.)
     {
         return $this->abandoned;
     }
@@ -416,6 +467,7 @@ final class StreamState
 
         $this->releaseBuffers();
         $this->abandon();
+        $this->releaseReplayIfNotReplayable();
     }
 
     /**
@@ -455,7 +507,7 @@ final class StreamState
     /**
      * Enforce the metadata limit for one header block.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     private function ensureMetadataFits(array $headers, bool $initial = false): void
     {
@@ -470,7 +522,7 @@ final class StreamState
     /**
      * Initialize response representation and metadata from the first event.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     private function initializeResponse(array $headers, bool $endStream): void
     {
@@ -534,7 +586,7 @@ final class StreamState
     /**
      * Decode and buffer every completed message in a response event.
      */
-    private function decodeFrames(string $body): void
+    private function decodeFrames(string $body, bool $endStream): void
     {
         $decoder = $this->decoder ?? throw new LogicException(
             'The gRPC response decoder has not been initialized.',
@@ -546,10 +598,13 @@ final class StreamState
                     $this->messages->count() >= $this->maxBufferedMessages
                     || strlen($message) > $this->maxBufferedBytes - $this->bufferedBytes
                 ) {
-                    $this->failWithStatus(new Status(
-                        StatusCode::ResourceExhausted,
-                        'The buffered gRPC response exceeds the configured limit.',
-                    ));
+                    $this->failWithStatus(
+                        new Status(
+                            StatusCode::ResourceExhausted,
+                            'The buffered gRPC response exceeds the configured limit.',
+                        ),
+                        abandon: ! $endStream,
+                    );
 
                     break;
                 }
@@ -559,7 +614,7 @@ final class StreamState
                 $this->committed = true;
             }
         } catch (RpcException $exception) {
-            $this->failWithStatus($exception->status());
+            $this->failWithStatus($exception->status(), abandon: ! $endStream);
         }
     }
 
@@ -631,6 +686,16 @@ final class StreamState
         foreach ($this->waiters as $waiter) {
             // Registered observers are already suspended on empty capacity-one channels.
             $waiter->push(true);
+        }
+    }
+
+    /**
+     * Release retained replay state once this stream can no longer be replayed.
+     */
+    private function releaseReplayIfNotReplayable(): void
+    {
+        if ($this->replay !== null && $this->replay->releaseIfNotReplayable($this)) {
+            $this->replay = null;
         }
     }
 

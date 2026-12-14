@@ -80,6 +80,43 @@ class StreamStateTest extends TestCase
         $this->assertSame([], $state->metadata()->all());
     }
 
+    public function testTracksRefusedStreamBeforeHeadersOnlyWhenNoHeadersArrived(): void
+    {
+        $beforeHeaders = $this->state();
+        $beforeHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::Unavailable, $beforeHeaders->status()->code());
+        $this->assertTrue($beforeHeaders->refusedBeforeHeaders());
+        $this->assertTrue($beforeHeaders->trailersOnly());
+        $this->assertFalse($beforeHeaders->committed());
+
+        $beforeHeaders->discardAndFail(new ConnectionException('example.test:443', 'stream mismatch'));
+        $this->assertFalse($beforeHeaders->refusedBeforeHeaders());
+
+        $statusOnlyHeaders = $this->state();
+        $statusOnlyHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: true));
+
+        $this->assertSame(StatusCode::Unavailable, $statusOnlyHeaders->status()->code());
+        $this->assertFalse($statusOnlyHeaders->refusedBeforeHeaders());
+        $this->assertFalse($statusOnlyHeaders->trailersOnly());
+        $this->assertTrue($statusOnlyHeaders->committed());
+
+        $afterHeaders = $this->state();
+        $afterHeaders->handle(new Response(1, 200, ['content-type' => 'application/grpc+proto'], '', true));
+        $afterHeaders->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::Unavailable, $afterHeaders->status()->code());
+        $this->assertFalse($afterHeaders->refusedBeforeHeaders());
+        $this->assertTrue($afterHeaders->committed());
+
+        $otherReset = $this->state();
+        $otherReset->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_ENHANCE_YOUR_CALM, hasHeaders: false));
+
+        $this->assertSame(StatusCode::ResourceExhausted, $otherReset->status()->code());
+        $this->assertFalse($otherReset->refusedBeforeHeaders());
+        $this->assertTrue($otherReset->trailersOnly());
+    }
+
     public function testResetDiscardsAnIncompleteFrame(): void
     {
         $state = $this->state();
@@ -378,6 +415,29 @@ class StreamStateTest extends TestCase
         $this->assertSame(1, $abandoned);
         $this->assertSame(0, $state->bufferedMessageCount());
         $this->assertSame(0, $state->bufferedBytes());
+    }
+
+    public function testFinalEventDecodeFailureCompletesWithoutAbandoningTheStream(): void
+    {
+        $invocations = 0;
+        $state = $this->state(maxBufferedMessages: 1, maxBufferedBytes: 16);
+        $callbackOwner = $this->trackAbandonmentCallback($state, $invocations);
+        $body = (new FrameEncoder(1024))->encode('first')
+            . (new FrameEncoder(1024))->encode('second');
+
+        $state->handle(new Response(
+            1,
+            200,
+            ['content-type' => 'application/grpc+proto'],
+            $body,
+            false,
+            trailers: ['grpc-status' => '0'],
+        ));
+
+        $this->assertSame(StatusCode::ResourceExhausted, $state->status()->code());
+        $this->assertFalse($state->isAbandoned());
+        $this->assertSame(0, $invocations);
+        $this->assertNull($callbackOwner->get());
     }
 
     public function testBufferExhaustionStopsBeforeDecodingLaterFrames(): void
