@@ -38,6 +38,7 @@ use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 use ReflectionClass;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -578,19 +579,17 @@ class Router implements BindingRegistrar, RegistrarContract
     {
         $group = array_last($this->groupStack);
 
-        if (! isset($group['controller'])) {
+        if (! isset($group['controller']) || str_contains($class, '@')) {
             return $class;
-        }
-
-        if (method_exists($group['controller'], $class)) {
-            return $group['controller'] . '@' . $class;
         }
 
         if (class_exists($class)) {
-            return $class;
-        }
+            $controller = $this->prependGroupNamespace($group['controller']);
 
-        if (str_contains($class, '@')) {
+            if (method_exists($controller, $class) && (new ReflectionMethod($controller, $class))->isPublic()) {
+                return $group['controller'] . '@' . $class;
+            }
+
             return $class;
         }
 

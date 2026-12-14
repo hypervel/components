@@ -32,6 +32,15 @@ class RouteGroupControllerTest extends RoutingTestCase
         });
 
         $this->get('report')->assertOk()->assertSee("controller {$method}");
+
+        Route::group([
+            'namespace' => __NAMESPACE__,
+            'controller' => 'RouteGroupControllerTestController',
+        ], function () use ($method) {
+            Route::get('namespaced-report', $method);
+        });
+
+        $this->get('namespaced-report')->assertOk()->assertSee("controller {$method}");
     }
 
     /**
@@ -65,6 +74,25 @@ class RouteGroupControllerTest extends RoutingTestCase
         });
 
         $this->get('report')->assertOk()->assertSee('invokable controller');
+    }
+
+    public function testNonPublicGroupControllerMethodDoesNotShadowGlobalInvokableController(): void
+    {
+        if (! class_exists('RouteGroupControllerTestPrivateGlobalInvokableController')) {
+            class_alias(RouteGroupControllerTestInvokableController::class, 'RouteGroupControllerTestPrivateGlobalInvokableController');
+        }
+
+        if (! class_exists('RouteGroupControllerTestProtectedGlobalInvokableController')) {
+            class_alias(RouteGroupControllerTestInvokableController::class, 'RouteGroupControllerTestProtectedGlobalInvokableController');
+        }
+
+        Route::controller(RouteGroupControllerTestController::class)->group(function () {
+            Route::get('private-collision', 'RouteGroupControllerTestPrivateGlobalInvokableController');
+            Route::get('protected-collision', 'RouteGroupControllerTestProtectedGlobalInvokableController');
+        });
+
+        $this->get('private-collision')->assertOk()->assertSee('invokable controller');
+        $this->get('protected-collision')->assertOk()->assertSee('invokable controller');
     }
 
     public function testControllerAndMethodStringOverridesGroupController(): void
@@ -101,6 +129,22 @@ class RouteGroupControllerTestController
     public function directory(): string
     {
         return 'controller directory';
+    }
+
+    /**
+     * Ensure private helpers cannot shadow global invokable controllers.
+     */
+    private function routeGroupControllerTestPrivateGlobalInvokableController(): string
+    {
+        return 'private helper';
+    }
+
+    /**
+     * Ensure protected helpers cannot shadow global invokable controllers.
+     */
+    protected function routeGroupControllerTestProtectedGlobalInvokableController(): string
+    {
+        return 'protected helper';
     }
 }
 
