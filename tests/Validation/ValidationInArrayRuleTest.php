@@ -74,5 +74,15 @@ class ValidationInArrayRuleTest extends TestCase
 
         $this->assertFalse($midPassExclusion->passes());
         $this->assertSame(['values.1'], $midPassExclusion->errors()->keys());
+
+        $conditional = new Validator($trans, ['allowed' => ['a'], 'target' => 'x'], []);
+        $conditional->setRules([
+            'target' => [Rule::when(fn (): bool => $conditional->validateInArray('target', 'a', ['allowed.*']), ['required', 'integer'])],
+        ]);
+        $this->assertSame(['required', 'integer'], $conditional->getRules()['target']);
+
+        $conditional->setData(['allowed' => ['b'], 'target' => 'x']);
+        $this->assertSame([], $conditional->getRules()['target'] ?? []);
+        $this->assertTrue($conditional->passes());
     }
 }

@@ -1823,9 +1823,9 @@ class Validator implements ValidatorContract
     public function setData(array $data): static
     {
         $this->data = $this->parseData($data);
+        $this->clearDataCaches();
 
         $this->setRules($this->initialRules);
-        $this->clearDataCaches();
 
         return $this;
     }
