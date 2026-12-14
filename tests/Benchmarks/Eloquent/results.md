@@ -1098,3 +1098,55 @@ Compared with `f8788e205` on PHP 8.5.13, CLI OPcache on and JIT off. Medians in 
 | `request-chirps-page` | 716.59 | 714.66 | 710.95–725.06 / 703.78–727.75 |
 
 The temporary accessor lookup added 376 bytes at peak in the 100-model alternating case. Peak heap was unchanged elsewhere in the table. Copying all cast arrays unconditionally slowed repeated conversions with 50 extra casts by 32% because comparing the new array required checking each entry.
+
+## Collection conversion under the recursion guard
+
+When a related model still needs converting, keep the parent's recursion guard and pass in the collection's conversion state and the class plan when available. Walking past the first duplicate to convert more authors in advance saved 41% on pairs without timestamps, but added 10% when ten authors repeated in rotation. Moving later conversions outside the guard also changed the output when an accessor loaded a relation back to its parent.
+
+Compared with `c7b1a6275` plus the numeric visibility fix on both sides. PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs across seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `collection-to-array-2` | 11.90 | 11.43 | 11.79–12.56 / 11.24–11.67 |
+| `collection-to-array-100` | 171.93 | 158.15 | 169.64–183.58 / 156.37–163.69 |
+| `collection-to-array-pairs-100` | 347.89 | 297.75 | 343.04–402.44 / 292.30–311.28 |
+| `collection-to-array-unshared-100` | 293.51 | 291.56 | 290.80–315.27 / 269.82–298.21 |
+| `collection-to-array-plain-100` | 105.55 | 101.20 | 103.75–107.29 / 98.46–105.74 |
+| `collection-to-array-casts-100` | 140.38 | 138.94 | 136.95–154.44 / 134.23–154.16 |
+| `collection-to-array-merged-casts-100` | 176.94 | 172.16 | 170.15–190.39 / 162.20–183.93 |
+| `collection-to-array-made-hidden-100` | 146.35 | 150.81 | 143.93–153.65 / 143.16–154.82 |
+| `collection-to-array-pivot-100` | 211.64 | 196.35 | 207.53–247.12 / 189.27–222.25 |
+| `collection-to-array-hidden-pivot-100` | 168.62 | 160.84 | 164.13–176.91 / 156.57–177.08 |
+| `collection-to-array-nested` | 266.50 | 261.23 | 262.89–279.09 / 257.13–276.78 |
+| `collection-to-array-empty-children-100` | 363.87 | 364.71 | 358.41–396.44 / 353.53–377.27 |
+| `collection-to-array-refused-100` | 403.93 | 413.20 | 398.85–433.29 / 404.07–432.48 |
+| `model-to-array` | 8.31 | 8.45 | 8.21–8.98 / 8.24–8.62 |
+| `model-to-array-plain` | 2.77 | 2.75 | 2.73–2.94 / 2.69–2.82 |
+| `collection-json-100` | 217.93 | 204.31 | 212.93–221.35 / 202.03–209.39 |
+| `resource-collection-100` | 471.06 | 465.06 | 458.58–502.03 / 461.33–473.28 |
+| `request-chirp` | 376.00 | 374.66 | 373.05–411.93 / 370.21–382.73 |
+| `request-chirps-page` | 728.03 | 723.80 | 713.35–781.55 / 717.44–746.21 |
+
+Releasing temporary arrays after each relation saved 16,496 bytes at peak with unshared authors or visible pivots. The two HTTP ranges overlapped.
+
+These temporary cases convert 100 models without timestamps. The last eight cases declare 20 casts in addition to an integer ID.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Five columns, native integer ID | 45.92 | 37.48 | 45.75–51.77 / 37.10–40.74 |
+| 31 columns, native integer ID | 56.71 | 38.65 | 56.12–59.57 / 38.25–41.02 |
+| Ten authors in rotation, no timestamps | 96.56 | 80.57 | 94.81–101.06 / 79.14–88.01 |
+| Authors shared in pairs, no timestamps | 225.76 | 166.40 | 220.18–232.97 / 164.19–175.88 |
+| Alternating visibility and relations | 108.62 | 102.65 | 106.99–116.67 / 100.51–110.94 |
+| Mixed model classes | 61.91 | 58.88 | 60.92–66.85 / 57.72–62.13 |
+| Custom relation filtering | 192.04 | 179.75 | 187.60–203.34 / 176.01–182.06 |
+| 20 native integers | 185.41 | 137.33 | 182.52–192.66 / 136.43–145.29 |
+| 20 numeric strings to integers | 215.15 | 217.43 | 212.90–218.44 / 215.21–224.74 |
+| 20 native strings | 204.86 | 156.09 | 204.12–211.34 / 155.39–159.67 |
+| 20 integers to strings | 243.25 | 245.38 | 241.16–257.35 / 243.51–261.66 |
+| 20 native booleans | 206.81 | 157.21 | 205.95–208.37 / 156.14–170.23 |
+| 20 integers to booleans | 206.12 | 207.58 | 202.10–214.86 / 204.85–219.61 |
+| 20 mixed conversions | 227.67 | 230.22 | 224.37–234.97 / 227.51–242.08 |
+| 20 missing fields | 102.37 | 96.33 | 101.03–107.15 / 94.97–96.84 |
+
+Skipping writes when a value already has the declared type lets PHP share the stored row. Peak heap fell from 136,856 to 3,256 bytes for 31 columns and for each set of 20 correctly typed values. When all 20 values needed conversion, peak heap stayed the same and the timing ranges overlapped.

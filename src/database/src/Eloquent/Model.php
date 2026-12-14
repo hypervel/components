@@ -2574,10 +2574,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param null|array<string, mixed> $attributes the model's attributes, when the caller has converted them
      * @return array<string, mixed>
      */
-    private function toArrayWithoutRecursion(?array $attributes = null): array
-    {
-        // A caller that hands in the attributes has checked the guard's methods with its own.
-        if ($attributes === null
+    private function toArrayWithoutRecursion(
+        ?array $attributes = null,
+        ?SerializationPass $pass = null,
+        ?SerializationPlan $plan = null,
+    ): array {
+        // Callers that supply attributes or a collection pass have already checked the guard methods.
+        if ($attributes === null && $pass === null
             && ! (static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods(self::RECURSION_GUARD_METHODS))) {
             return $this->withoutRecursion(
                 fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
@@ -2600,7 +2603,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $cache[$this] = $stack;
 
         try {
-            return array_merge($attributes ?? $this->attributesToArray(), $this->relationsToArray());
+            return array_merge(
+                $attributes ?? ($plan === null ? $this->attributesToArray() : $this->plannedAttributesToArray($plan, $pass)),
+                $pass === null ? $this->relationsToArray() : $this->relationsToArrayWithin($pass),
+            );
         } finally {
             // Another guard on this model may have stored its value meanwhile, so only this entry is removed.
             $stack = $cache[$this] ?? [];
@@ -2703,34 +2709,36 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             } finally {
                 $pass->convertsRelatedModels = false;
             }
+
+            unset($relatedModels, $arrays);
         }
 
         $plan = static::$serializationPlans[$class] ?? $first->compileSerializationPlan();
-        $planned = $plan !== false && $plan->inheritsAttributesToArray;
+        $plan = $plan !== false && $plan->inheritsAttributesToArray ? $plan : null;
         $converted = [];
 
         foreach ($models as $key => $model) {
             // A model whose loaded relations are all converted already, or left out of its array, has nothing
-            // left that leads back to it, so it needs no guard. Any other model converts itself.
+            // left that leads back to it, so it needs no guard. Other models keep the guard and share the pass.
             // Known difference: an accessor that converts, through something other than a loaded relation, a model
             // that holds this one gets this one with its relations, where the guard would cut them.
             foreach ($model->relations as $name => $related) {
                 if ($related !== null
                     && ! ($related instanceof self && $related->relations === [] && isset($pass->related[$related]))
-                    && ! $model->hidesRelation($name)) {
-                    $converted[$key] = $model->toArray();
+                    && (($model->hidden === [] && $model->visible === []) || ! $model->hidesRelation($name))) {
+                    $converted[$key] = $model->toArrayWithoutRecursion(null, $pass, $plan);
 
                     continue 2;
                 }
             }
 
             $relations = $model->relations;
-            $attributes = $planned ? $model->plannedAttributesToArray($plan, $pass) : $model->attributesToArray();
+            $attributes = $plan === null ? $model->attributesToArray() : $model->plannedAttributesToArray($plan, $pass);
 
             // A model that gained or lost a relation while its attributes were converted is guarded, as in toArray().
             $converted[$key] = $model->relations === $relations
                 ? array_merge($attributes, $relations === [] ? [] : $model->relationsToArrayWithin($pass))
-                : $model->toArrayWithoutRecursion($attributes);
+                : $model->toArrayWithoutRecursion($attributes, $pass);
         }
 
         return $converted;

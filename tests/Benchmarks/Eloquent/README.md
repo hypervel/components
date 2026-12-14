@@ -33,7 +33,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `eager-load-belongs-to-50` | A whole `belongsTo` eager load onto a page of 50 chirps: the constraints, the query for the ten authors and the match. The SQLite hook is off, as for the queries |
 | `eager-steps-has-many-100` | The steps of a `hasMany` eager load around its query, for 100 parents with two children each: building the relation, the constraints, `initRelation()` and `match()` |
 | `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
-| `collection-to-array-plain-100` | The same without relations |
+| `collection-to-array-pairs-100` | Each adjacent pair shares a distinct author instance, so most authors first appear after the first repeated instance |
+| `collection-to-array-plain-100` | 100 chirps without relations |
 | `collection-to-array-casts-100` | 100 accounts with a hidden attribute, a `bool` and a `datetime` cast, and an accessor for a value that is not stored |
 | `collection-to-array-general-100` | The same accounts with a column that has an `array` cast |
 | `collection-to-array-merged-casts-100` | The same accounts, each with one cast its class does not have, as `withCasts()` and `withExists()` give every model of a query |

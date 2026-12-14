@@ -329,6 +329,24 @@ try {
         'collection-to-array-2' => $toArray(2, true),
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),
+        'collection-to-array-pairs-100' => static function (int $operations) use (&$fixtures): void {
+            if (! isset($fixtures['pairs'])) {
+                $collection = Chirp::query()->orderBy('author_id')->limit(100)->get();
+
+                // Each pair shares one author instance. Later pairs get their own, even for the same author ID.
+                foreach ($collection->chunk(2) as $pair) {
+                    $pair->load('author');
+                }
+
+                $fixtures['pairs'] = $collection;
+            }
+
+            $collection = $fixtures['pairs'];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $collection->toArray();
+            }
+        },
         'collection-to-array-plain-100' => $toArray(100, false),
         'collection-to-array-casts-100' => $accounts('casts'),
         'collection-to-array-general-100' => $accounts('general', withSettings: true),

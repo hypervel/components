@@ -74,6 +74,18 @@ class CollectionSerializationTest extends TestCase
 
                 return [$post(1)->setRelation('author', $shared), $post(2)->setRelation('author', $shared), $post(3)->setRelation('author', $shared)];
             }],
+            'an author loading its posts after a shared author' => [static function () use ($post, $author) {
+                $shared = $author(1);
+                $last = $post(3);
+                $late = new LazyPostsAuthor;
+                $late->post = $last;
+
+                return [
+                    $post(1)->setRelation('author', $shared),
+                    $post(2)->setRelation('author', $shared),
+                    $last->setRelation('author', $late),
+                ];
+            }],
             'two related models shared in turn' => [static function () use ($post, $author) {
                 [$first, $second] = [$author(1), $author(2)];
 

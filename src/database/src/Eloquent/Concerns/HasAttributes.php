@@ -97,6 +97,7 @@ use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
+use function is_bool;
 use function is_callable;
 use function is_float;
 use function is_int;
@@ -728,16 +729,18 @@ trait HasAttributes
         // The model's own hidden and visible names apply, as in getArrayableItems().
         // Known difference: these and the casts above are read once, before any attribute code runs. An accessor
         // that changes them on its own model while it is converted is not followed, here or for the appends below.
-        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
-        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+        $visible = $this->visible;
+        $hidden = $this->hidden;
 
         $attributes = $this->attributes;
 
         if ($visible !== []) {
+            $visible = $visible === $plan->visible ? $plan->visibleKeys : array_flip($visible);
             $attributes = array_intersect_key($attributes, $visible);
         }
 
         if ($hidden !== []) {
+            $hidden = $hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($hidden);
             $attributes = array_diff_key($attributes, $hidden);
         }
 
@@ -790,6 +793,7 @@ trait HasAttributes
             }
         }
 
+        // Writing even an unchanged value can make PHP copy the entire row.
         foreach ($plan->scalars as $key => $cast) {
             if (! isset($attributes[$key])) {
                 continue;
@@ -798,10 +802,14 @@ trait HasAttributes
             $value = $attributes[$key];
 
             if ($cast === SerializationPlan::INTEGER) {
-                $attributes[$key] = (int) $value;
+                if (! is_int($value)) {
+                    $attributes[$key] = (int) $value;
+                }
             } elseif ($cast === SerializationPlan::BOOLEAN) {
-                $attributes[$key] = (bool) $value;
-            } else {
+                if (! is_bool($value)) {
+                    $attributes[$key] = (bool) $value;
+                }
+            } elseif (! is_string($value)) {
                 $attributes[$key] = (string) $value;
             }
         }
@@ -1188,7 +1196,12 @@ trait HasAttributes
     {
         $attributes = [];
 
-        foreach ($this->getArrayableRelations() as $key => $value) {
+        // Only serializeModels() supplies a pass, after checking for custom relation and visibility methods.
+        $relations = $pass !== null && $this->visible === [] && $this->hidden === []
+            ? $this->relations
+            : $this->getArrayableRelations();
+
+        foreach ($relations as $key => $value) {
             // Unlike Laravel, a related model that the parents of a collection share is converted once per
             // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
             // code that gives another array for an unchanged model, or changes a shared model during the
