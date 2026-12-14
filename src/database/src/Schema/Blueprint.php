@@ -886,7 +886,7 @@ class Blueprint
      */
     public function char(string $column, ?int $length = null): ColumnDefinition
     {
-        $length = ! is_null($length) ? $length : Builder::$defaultStringLength;
+        $length ??= Builder::$defaultStringLength;
 
         return $this->addColumn('char', $column, ['length' => $length]);
     }

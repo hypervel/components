@@ -21,7 +21,6 @@ use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
 use function func_get_args;
 use function is_array;
-use function is_null;
 use function preg_match;
 use function str_starts_with;
 use function substr;
@@ -68,7 +67,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     public function withInput(?array $input = null): static
     {
         $this->session->flashInput($this->removeFilesFromInput(
-            ! is_null($input) ? $input : $this->request->input()
+            $input ?? $this->request->input()
         ));
 
         return $this;
@@ -193,14 +192,18 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         }
 
         $current = Uri::of($this->request->getSchemeAndHttpHost());
+        $currentHost = $current->host();
 
-        if ($target->host() !== $current->host()
+        if ($currentHost === null
+            || $target->host() !== $currentHost
             || ($validateScheme && $target->scheme() !== $current->scheme())
             || ($validatePort && $target->port() !== $current->port())) {
-            $this->setTargetUrl($fallback);
+            return $this->setTargetUrl($fallback);
         }
 
-        return $this;
+        return $this->setTargetUrl(
+            (string) $target->withUser(null)->withHost($currentHost)
+        );
     }
 
     /**

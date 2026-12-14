@@ -25,6 +25,7 @@ use Hypervel\Session\Store;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
+use Hypervel\Support\Uri;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponse;
@@ -2121,6 +2122,30 @@ EOT,
         $testResponse->assertInvalid('foo');
     }
 
+    public function testAssertJsonValidationErrorsWithCharsetInContentType(): void
+    {
+        app()->instance('session.store', new Store('test-session', new ArraySessionHandler(1)));
+
+        $data = [
+            'message' => 'The given data was invalid.',
+            'errors' => ['foo' => ['oops']],
+        ];
+
+        $testResponse = TestResponse::fromBaseResponse(
+            (new Response('', 422, ['Content-Type' => 'application/json; charset=utf-8']))->setContent(json_encode($data))
+        );
+
+        try {
+            $testResponse->assertValid('foo');
+            $this->fail('Expected assertValid() to fail for JSON response with charset.');
+        } catch (ExpectationFailedException $e) {
+            $this->assertStringContainsString('foo', $e->getMessage());
+        }
+
+        $testResponse->assertInvalid('foo');
+        $testResponse->assertOnlyInvalid('foo');
+    }
+
     public function testAssertSessionValidationErrorsUsingAssertInvalid(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
@@ -2936,6 +2961,11 @@ EOT,
         );
 
         $response->assertRedirect();
+
+        app()->instance('url', new UrlGenerator(new RouteCollection, new Request));
+        $uri = Uri::of('https://url.com/bar');
+        $response = TestResponse::fromBaseResponse($uri->redirect());
+        $response->assertRedirect($uri);
     }
 
     public function testAssertRedirectBack(): void
@@ -3346,6 +3376,21 @@ EOT,
                 'last_name' => ['The last name field is required.'],
             ],
         ], 422));
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessageMatches('/Expected response status code \[200\] but received 422.*The first name field is required.*The last name field is required/s');
+
+        $response->assertStatus(200);
+    }
+
+    public function testJsonErrorsAreIncludedInAssertionFailureWithCharsetInContentType(): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse([
+            'errors' => [
+                'first_name' => ['The first name field is required.'],
+                'last_name' => ['The last name field is required.'],
+            ],
+        ], 422, ['Content-Type' => 'application/json; charset=utf-8']));
 
         $this->expectException(ExpectationFailedException::class);
         $this->expectExceptionMessageMatches('/Expected response status code \[200\] but received 422.*The first name field is required.*The last name field is required/s');

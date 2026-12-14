@@ -6,6 +6,7 @@ namespace Hypervel\Testing;
 
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Str;
 use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
 use Throwable;
@@ -14,6 +15,8 @@ use function implode;
 use function is_string;
 use function json_encode;
 use function str_contains;
+use function strtolower;
+use function trim;
 
 /**
  * @mixin Assert
@@ -78,7 +81,7 @@ class TestResponseAssert
             }
         }
 
-        if ($this->response->baseResponse->headers->get('Content-Type') === 'application/json') {
+        if (strtolower(trim(Str::before((string) $this->response->baseResponse->headers->get('Content-Type'), ';'))) === 'application/json') {
             $testJson = new AssertableJsonString($this->response->getContent());
 
             if (isset($testJson['errors'])) {
