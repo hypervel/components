@@ -7,8 +7,6 @@ namespace Hypervel\Database\Eloquent;
 use Hypervel\Http\Resources\Json\JsonResource;
 use RuntimeException;
 
-use function get_class;
-
 class JsonEncodingException extends RuntimeException
 {
     /**
@@ -16,7 +14,7 @@ class JsonEncodingException extends RuntimeException
      */
     public static function forModel(Model $model, string $message): static
     {
-        return new static('Error encoding model [' . get_class($model) . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
+        return new static('Error encoding model [' . $model::class . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
     }
 
     /**
@@ -28,7 +26,11 @@ class JsonEncodingException extends RuntimeException
     {
         $model = $resource->resource;
 
-        return new static('Error encoding resource [' . get_class($resource) . '] with model [' . get_class($model) . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
+        if ($model instanceof Model) {
+            return new static('Error encoding resource [' . $resource::class . '] with model [' . $model::class . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
+        }
+
+        return new static('Error encoding resource [' . $resource::class . '] to JSON: ' . $message);
     }
 
     /**
@@ -36,7 +38,7 @@ class JsonEncodingException extends RuntimeException
      */
     public static function forAttribute(Model $model, mixed $key, string $message): static
     {
-        $class = get_class($model);
+        $class = $model::class;
 
         return new static("Unable to encode attribute [{$key}] for model [{$class}] to JSON: {$message}.");
     }

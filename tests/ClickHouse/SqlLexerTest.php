@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\ClickHouse;
 
+use Generator;
 use Hypervel\ClickHouse\Query\SqlLexer;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -59,6 +60,29 @@ class SqlLexerTest extends TestCase
         yield 'numeric heredoc tag' => ['SELECT $42$ ?; $42$, '];
         yield 'Unicode string quotes' => ['SELECT ‘?; {hidden:UInt64}’, '];
         yield 'Unicode identifier quotes' => ['SELECT “?; {hidden:UInt64}”, '];
+    }
+
+    public function testPositionalScanMatchesTheTokenStreamAndHonorsOverrides(): void
+    {
+        $sql = "SELECT ? - 1, ? / 2, '2026-01-01', '/api/?', `a``?`, \"b?\" FROM events WHERE id = ?";
+        $lexer = new class extends SqlLexer {
+            public int $calls = 0;
+
+            /**
+             * Count passes through the full lexer.
+             */
+            protected function tokens(string $sql): Generator
+            {
+                ++$this->calls;
+
+                return parent::tokens($sql);
+            }
+        };
+
+        $placeholders = iterator_to_array((new SqlLexer)->placeholders($sql));
+        $this->assertSame([7, 14, strlen($sql) - 1], array_column($placeholders, 'offset'));
+        $this->assertSame($placeholders, iterator_to_array($lexer->placeholders($sql)));
+        $this->assertSame(1, $lexer->calls);
     }
 
     public function testMixedPlaceholdersPreserveOrderAndExactNativeSpans(): void

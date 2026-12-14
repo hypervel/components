@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Http;
 use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -195,6 +196,23 @@ class HttpRequestTrustedStateTest extends TestCase
     {
         $request = $this->trustedRequest(
             ['REMOTE_ADDR' => '20.0.0.1', 'HTTP_X_FORWARDED_PREFIX' => '/app'],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_PREFIX,
+            '/users'
+        );
+
+        $this->assertSame('', $request->getBaseUrl());
+    }
+
+    #[TestWith(['//evil.example'])]
+    #[TestWith(['@evil.example'])]
+    #[TestWith(['/prefix?evil'])]
+    #[TestWith(['/prefix#evil'])]
+    #[TestWith(['/\evil.example'])]
+    public function testGetBaseUrlIgnoresNonPathXForwardedPrefix(string $prefix): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_PREFIX' => $prefix],
             ['10.0.0.1'],
             Request::HEADER_X_FORWARDED_PREFIX,
             '/users'

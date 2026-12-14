@@ -26,7 +26,6 @@ use RuntimeException;
 use function array_key_exists;
 use function array_merge;
 use function call_user_func;
-use function get_class;
 use function is_object;
 use function json_encode;
 use function method_exists;
@@ -203,7 +202,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function hasCommandHandler(mixed $command): bool
     {
-        return array_key_exists(get_class($command), $this->handlers);
+        return array_key_exists($command::class, $this->handlers);
     }
 
     /**
@@ -212,7 +211,7 @@ class Dispatcher implements QueueingDispatcher
     public function getCommandHandler(mixed $command): mixed
     {
         if ($this->hasCommandHandler($command)) {
-            return $this->container->make($this->handlers[get_class($command)]);
+            return $this->container->make($this->handlers[$command::class]);
         }
 
         return false;

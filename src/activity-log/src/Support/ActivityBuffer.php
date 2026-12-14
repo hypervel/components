@@ -296,7 +296,7 @@ class ActivityBuffer implements NonCopyableContext
             }
         }
 
-        ksort($attributes);
+        ksort($attributes, SORT_STRING);
 
         return $attributes;
     }

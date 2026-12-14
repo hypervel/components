@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Benchmarks\Http\Fixtures;
 
+use Stringable;
 use Swoole\Http\Response;
 
 use function strtolower;
@@ -20,7 +21,7 @@ class NullResponse extends Response
     public string $content = '';
 
     /**
-     * @var null|array<string, array<int, string>|string>
+     * @var null|array<string, array<int, string>|string|Stringable>
      */
     public ?array $headers = null;
 
@@ -37,7 +38,7 @@ class NullResponse extends Response
     /**
      * Keep the header under its lowercase name when headers are being kept.
      */
-    public function header(string $key, array|string $value, bool $format = true): bool
+    public function header(string $key, array|string|Stringable $value, bool $format = true): bool
     {
         if ($this->headers !== null) {
             $this->headers[strtolower($key)] = $value;

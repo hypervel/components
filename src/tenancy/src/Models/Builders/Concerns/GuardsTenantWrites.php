@@ -15,11 +15,9 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Support\TenantColumn;
 
-use function array_diff;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_values;
 use function in_array;
 use function is_array;
 use function is_callable;
@@ -137,13 +135,23 @@ trait GuardsTenantWrites
         if ($update === null && $values !== []) {
             $first = reset($values);
             $first = is_array($first) ? $first : $values;
-            $update = array_values(array_diff(
-                array_keys($first),
-                [$tenantColumn],
-            ));
+            $update = [];
+
+            foreach ($first as $column => $value) {
+                if ($column !== $tenantColumn) {
+                    $update[] = (string) $column;
+                }
+            }
         }
 
         $this->rejectOwnershipColumnPayload($update ?? []);
+
+        // Only upsert accepts a list of column names alongside keyed assignments.
+        foreach ($update ?? [] as $key => $column) {
+            if (is_int($key) && is_string($column)) {
+                $this->rejectOwnershipColumnName($column);
+            }
+        }
 
         return parent::upsert(
             $this->ownedRows($values),
@@ -407,9 +415,8 @@ trait GuardsTenantWrites
     protected function rejectOwnershipColumnPayload(array $values): void
     {
         foreach ($values as $key => $value) {
-            $name = is_int($key) ? $value : $key;
-            if (is_string($name)) {
-                $this->rejectOwnershipColumnName($name);
+            if (is_string($key)) {
+                $this->rejectOwnershipColumnName($key);
             }
         }
     }

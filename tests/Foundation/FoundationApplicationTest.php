@@ -36,7 +36,6 @@ use Throwable;
 
 use function dirname;
 use function file_put_contents;
-use function get_class;
 use function json_encode;
 use function sprintf;
 
@@ -161,7 +160,7 @@ class FoundationApplicationTest extends TestCase
         $provider = new ApplicationBasicServiceProviderStub($app);
         $app->register($provider);
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
     }
 
     public function testClassesAreBoundWhenServiceProviderIsRegistered(): void
@@ -173,7 +172,7 @@ class FoundationApplicationTest extends TestCase
             ];
         });
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
 
         $instance = $app->make(AbstractClass::class);
 
@@ -191,7 +190,7 @@ class FoundationApplicationTest extends TestCase
             ];
         });
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
 
         $instance = $app->make(AbstractClass::class);
 
@@ -210,7 +209,7 @@ class FoundationApplicationTest extends TestCase
         $provider = new class($app) extends ServiceProvider {};
         $app->register($provider);
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
     }
 
     public function testServiceProvidersCouldBeLoaded(): void
@@ -219,7 +218,7 @@ class FoundationApplicationTest extends TestCase
         $provider = new class($app) extends ServiceProvider {};
         $app->register($provider);
 
-        $this->assertTrue($app->providerIsLoaded(get_class($provider)));
+        $this->assertTrue($app->providerIsLoaded($provider::class));
         $this->assertFalse($app->providerIsLoaded(ApplicationBasicServiceProviderStub::class));
     }
 
@@ -228,10 +227,10 @@ class FoundationApplicationTest extends TestCase
         $app = new Application;
         $app->register($provider = new ApplicationDisabledServiceProviderStub($app));
 
-        $this->assertArrayNotHasKey(get_class($provider), $app->getLoadedProviders());
-        $this->assertFalse($app->providerIsLoaded(get_class($provider)));
-        $this->assertNull($app->getProvider(get_class($provider)));
-        $this->assertSame([], $app->getProviders(get_class($provider)));
+        $this->assertArrayNotHasKey($provider::class, $app->getLoadedProviders());
+        $this->assertFalse($app->providerIsLoaded($provider::class));
+        $this->assertNull($app->getProvider($provider::class));
+        $this->assertSame([], $app->getProviders($provider::class));
     }
 
     public function testDisabledServiceProviderBindingsArrayIsSkipped(): void

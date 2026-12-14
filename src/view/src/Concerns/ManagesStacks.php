@@ -85,9 +85,7 @@ trait ManagesStacks
     {
         $pushes = CoroutineContext::get(static::PUSHES_CONTEXT_KEY, []);
 
-        if (! isset($pushes[$section])) {
-            $pushes[$section] = [];
-        }
+        $pushes[$section] ??= [];
 
         $renderCount = $this->getRenderCount();
 
@@ -139,9 +137,7 @@ trait ManagesStacks
     {
         $prepends = CoroutineContext::get(static::PREPENDS_CONTEXT_KEY, []);
 
-        if (! isset($prepends[$section])) {
-            $prepends[$section] = [];
-        }
+        $prepends[$section] ??= [];
 
         $renderCount = $this->getRenderCount();
 

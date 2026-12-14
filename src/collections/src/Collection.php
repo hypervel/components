@@ -969,9 +969,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
             $value = reset($pair);
 
-            if (! isset($dictionary[$key])) {
-                $dictionary[$key] = [];
-            }
+            $dictionary[$key] ??= [];
 
             $dictionary[$key][] = $value;
         }
@@ -1274,7 +1272,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return Arr::random($this->items);
         }
 
-        if (is_callable($number)) {
+        if ($this->useAsCallable($number)) {
             return $this->newInstance(Arr::random($this->items, $number($this), $preserveKeys));
         }
 

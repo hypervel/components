@@ -38,7 +38,6 @@ use function class_exists;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Support\swoole_hook_flags;
 use function is_int;
-use function is_null;
 use function is_numeric;
 use function is_string;
 use function method_exists;
@@ -456,9 +455,7 @@ class Command extends SymfonyCommand
      */
     public function fail(string|Throwable|null $exception = null): never
     {
-        if (is_null($exception)) {
-            $exception = 'Command failed manually.';
-        }
+        $exception ??= 'Command failed manually.';
 
         if (is_string($exception)) {
             $exception = new ManuallyFailedException($exception);

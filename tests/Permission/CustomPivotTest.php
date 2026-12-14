@@ -157,6 +157,24 @@ class CustomPivotTest extends TestCase
         $this->assertSame('2026-01-03 10:00:00', $pivot->updated_at);
         $this->assertTrue($user->hasDirectPermission('edit-articles'));
     }
+
+    public function testSyncLeavesAnExplicitlySelectedDisabledTimestampAlone(): void
+    {
+        Schema::table('model_has_permissions', function (Blueprint $table): void {
+            $table->timestamps();
+        });
+
+        $user = CreationOnlyPivotTestUser::create(['email' => 'creation-only@example.com']);
+        $user->givePermissionTo('edit-articles');
+        $user->syncPermissionEffects(denied: ['edit-articles']);
+
+        $this->assertDatabaseHas('model_has_permissions', [
+            'model_test_id' => $user->getKey(),
+            'permission_test_id' => $this->testUserPermission->getKey(),
+            'is_denied' => true,
+            'updated_at' => null,
+        ]);
+    }
 }
 
 class CustomPermissionPivotTestUser extends UserWithoutHasRoles
@@ -205,6 +223,17 @@ class TimestampedPivotTestUser extends UserWithoutHasRoles
     public function permissions(): BelongsToMany
     {
         return $this->traitPermissions()->withTimestamps();
+    }
+}
+
+class CreationOnlyPivotTestUser extends TimestampedPivotTestUser
+{
+    /**
+     * Select both timestamps but maintain only the creation time.
+     */
+    public function permissions(): BelongsToMany
+    {
+        return $this->traitPermissions()->withPivot('updated_at')->withTimestamps(updatedAt: false);
     }
 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Closure;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
@@ -46,6 +47,21 @@ class DatabaseEloquentDynamicRelationsTest extends TestCase
         $this->assertFalse($model2->isRelation('inheritedDynamicRel'));
         $this->assertEquals($model->inheritedDynamicRel(), $model4->inheritedDynamicRel());
         $this->assertEquals($model->inheritedDynamicRel, $model4->inheritedDynamicRel);
+    }
+
+    public function testCustomResolverCanSupplyAnInheritedRelationWithoutRegistrations(): void
+    {
+        $model = new class extends DynamicRelationModel {
+            public function relationResolver(string $class, string $key): ?Closure
+            {
+                return $class === DynamicRelationModel::class && $key === 'owner'
+                    ? fn () => new FakeHasManyRel
+                    : parent::relationResolver($class, $key);
+            }
+        };
+
+        $this->assertTrue($model->isRelation('owner'));
+        $this->assertSame(['many' => 'related'], $model->owner);
     }
 
     public function testInheritedDynamicRelationsOverride(): void

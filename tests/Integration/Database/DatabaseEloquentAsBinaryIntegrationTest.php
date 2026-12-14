@@ -120,7 +120,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         $this->assertSame($nilUuid, $hydratedNil->uuid);
         $this->assertSame($nilUlid, $hydratedNil->ulid);
 
-        if (in_array($model->getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)) {
+        if (in_array($model->getConnection()->getDriverName(), ['mariadb', 'pgsql', 'sqlite'], true)) {
             $saveOrIgnoreUuid = '550e8400-e29b-41d4-a716-446655440000';
             $saveOrIgnoreUlid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
             $saveOrIgnoreUuidBytes = Uuid::fromString($saveOrIgnoreUuid)->toBinary();

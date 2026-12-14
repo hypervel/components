@@ -88,7 +88,7 @@ if (! function_exists('class_basename')) {
      */
     function class_basename(object|string|int $class): string
     {
-        $class = is_object($class) ? get_class($class) : $class;
+        $class = is_object($class) ? $class::class : $class;
 
         return basename(str_replace('\\', '/', (string) $class));
     }
@@ -106,7 +106,7 @@ if (! function_exists('class_uses_recursive')) {
         static $resolved = [];
 
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
         }
 
         if (isset($resolved[$class])) {

@@ -16,7 +16,6 @@ use Hypervel\Database\Seeder;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
-use function get_class;
 use function microtime;
 use function number_format;
 use function str_contains;
@@ -85,7 +84,7 @@ class SeedCommand extends Command
 
             if ($shouldReportProgress) {
                 $this->components->twoColumnDetail(
-                    get_class($seeder),
+                    $seeder::class,
                     '<fg=yellow;options=bold>RUNNING</>'
                 );
             }
@@ -107,7 +106,7 @@ class SeedCommand extends Command
             $runTime = number_format((microtime(true) - $startTime) * 1000);
 
             $this->components->twoColumnDetail(
-                get_class($seeder),
+                $seeder::class,
                 "<fg=gray>{$runTime} ms</> <fg=green;options=bold>DONE</>"
             );
 

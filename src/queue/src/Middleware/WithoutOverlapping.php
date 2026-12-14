@@ -11,7 +11,6 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
-use function get_class;
 use function hash;
 use function Hypervel\Support\enum_value;
 use function is_null;
@@ -170,7 +169,7 @@ class WithoutOverlapping
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
-            : get_class($job);
+            : $job::class;
 
         return $this->prefix . $jobName . ':' . $this->key;
     }

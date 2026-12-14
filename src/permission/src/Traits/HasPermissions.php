@@ -1046,7 +1046,7 @@ trait HasPermissions
         $values = ['is_denied' => $isDenied];
 
         // Like updateExistingPivot(), keep a timestamped pivot's updated_at current.
-        if ($relation->hasPivotColumn($updatedAt = $relation->updatedAt())) {
+        if (($updatedAt = $relation->getPivotUpdatedAtColumn()) !== null) {
             $values[$updatedAt] = $this->freshTimestamp();
         }
 

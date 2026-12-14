@@ -12,7 +12,6 @@ use function array_is_list;
 use function array_keys;
 use function array_map;
 use function count;
-use function get_class;
 use function get_object_vars;
 use function in_array;
 use function is_array;
@@ -66,7 +65,7 @@ class Serializer
             $type instanceof Types\ObjectType => 'object',
             $type instanceof Types\StringType => 'string',
             $type instanceof Types\UnionType => $attributes['types'],
-            default => throw new RuntimeException('Unsupported [' . get_class($type) . '] type.'),
+            default => throw new RuntimeException('Unsupported [' . $type::class . '] type.'),
         };
 
         unset($attributes['types']);

@@ -41,7 +41,6 @@ use function array_last;
 use function array_pop;
 use function array_values;
 use function class_exists;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
@@ -190,7 +189,7 @@ class Schedule
     public function command(SymfonyCommand|string $command, array $parameters = []): Event
     {
         if ($command instanceof SymfonyCommand) {
-            $command = get_class($command);
+            $command = $command::class;
         }
 
         if (class_exists($command)) {

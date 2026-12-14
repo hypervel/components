@@ -99,7 +99,9 @@ readonly class Type implements Stringable
      */
     public static function int64(): self
     {
-        return new self('Int64');
+        static $type = new self('Int64');
+
+        return $type;
     }
 
     /**
@@ -179,7 +181,9 @@ readonly class Type implements Stringable
      */
     public static function float64(): self
     {
-        return new self('Float64');
+        static $type = new self('Float64');
+
+        return $type;
     }
 
     /**
@@ -246,7 +250,9 @@ readonly class Type implements Stringable
      */
     public static function bool(): self
     {
-        return new self('Bool');
+        static $type = new self('Bool');
+
+        return $type;
     }
 
     /**
@@ -254,7 +260,9 @@ readonly class Type implements Stringable
      */
     public static function string(): self
     {
-        return new self('String');
+        static $type = new self('String');
+
+        return $type;
     }
 
     /**
@@ -475,7 +483,9 @@ readonly class Type implements Stringable
      */
     public static function nothing(): self
     {
-        return new self('Nothing');
+        static $type = new self('Nothing');
+
+        return $type;
     }
 
     /**

@@ -17,7 +17,6 @@ use WeakMap;
 
 use function array_key_exists;
 use function assert;
-use function get_class;
 use function is_null;
 use function is_string;
 
@@ -126,10 +125,10 @@ class ImplicitRouteBinding
                     $parameterValue,
                     $route->bindingFieldFor($parameterName)
                 )) {
-                    throw (new ModelNotFoundException)->setModel(get_class($instance), $parameterValue === null ? [] : [$parameterValue]);
+                    throw (new ModelNotFoundException)->setModel($instance::class, $parameterValue === null ? [] : [$parameterValue]);
                 }
             } elseif (! $model = $instance->{$routeBindingMethod}($parameterValue, $route->bindingFieldFor($parameterName))) {
-                throw (new ModelNotFoundException)->setModel(get_class($instance), $parameterValue === null ? [] : [$parameterValue]);
+                throw (new ModelNotFoundException)->setModel($instance::class, $parameterValue === null ? [] : [$parameterValue]);
             }
 
             $route->setParameter($parameterName, $model);

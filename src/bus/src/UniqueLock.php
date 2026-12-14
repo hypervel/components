@@ -8,7 +8,6 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 
-use function get_class;
 use function hash;
 use function method_exists;
 
@@ -173,7 +172,7 @@ class UniqueLock
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
-            : get_class($job);
+            : $job::class;
 
         // Uses Laravel's prefix for cross-framework queue interoperability.
         return 'laravel_unique_job:' . $jobName . ':' . $uniqueId;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Redis;
 
 use BadMethodCallException;
+use Closure;
 use ErrorException;
 use Hypervel\ConnectionPool\Events\ConnectionReleasing;
 use Hypervel\ConnectionPool\Exceptions\ConnectionException;
@@ -382,6 +383,147 @@ class RedisConnectionTest extends TestCase
             $this->fail('Expected the cancellation to escape.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
+        }
+    }
+
+    public function testConnectRetriesWhenTheConnectionIsLost(): void
+    {
+        $redis = Double::for(Redis::class)->strict();
+        $redis->allows('setOption')->returns(true);
+        $attempts = 0;
+
+        $connection = $this->createPhpRedisConnectionWithFactory(
+            $this->standaloneConfig(),
+            static function () use (&$attempts, $redis): Redis {
+                if (++$attempts === 1) {
+                    throw new ErrorException('Redis::connect(): SSL: Connection reset by peer');
+                }
+
+                return $redis;
+            },
+        );
+
+        $this->assertSame(2, $attempts);
+        $this->assertSame($redis, $connection->client());
+    }
+
+    public function testConnectRetriesWhenSetupCommandLosesConnectionBeforePublication(): void
+    {
+        $brokenRedis = Double::for(Redis::class)->strict();
+        $brokenRedis->allows('setOption')->returns(true);
+        $brokenRedis->expects('select')->with(1)->throws(new RedisException('read error on connection'));
+        $healthyRedis = Double::for(Redis::class)->strict();
+        $healthyRedis->allows('setOption')->returns(true);
+        $healthyRedis->expects('select')->with(1)->returns(true);
+        $clients = [$brokenRedis, $healthyRedis];
+        $attempts = 0;
+
+        $connection = $this->createPhpRedisConnectionWithFactory(
+            $this->standaloneConfig(['database' => 1]),
+            static function () use (&$attempts, $clients): Redis {
+                return $clients[$attempts++];
+            },
+        );
+
+        $this->assertSame(2, $attempts);
+        $this->assertSame($healthyRedis, $connection->client());
+    }
+
+    public function testConnectDoesNotRetryWhenTheConnectionIsRefused(): void
+    {
+        foreach ([
+            new ErrorException('Redis::connect(): Connection refused'),
+            new RedisException('php_network_getaddresses: getaddrinfo for redis-socket.invalid failed: Name or service not known'),
+        ] as $failure) {
+            $attempts = 0;
+
+            try {
+                $this->createPhpRedisConnectionWithFactory(
+                    $this->standaloneConfig(),
+                    static function () use (&$attempts, $failure): Redis {
+                        ++$attempts;
+
+                        throw $failure;
+                    },
+                );
+
+                $this->fail('Expected connection failure was not thrown.');
+            } catch (ErrorException|RedisException $exception) {
+                $this->assertSame($failure, $exception);
+                $this->assertSame(1, $attempts);
+            }
+        }
+    }
+
+    public function testConnectFailsWithoutRetryingWhenSettingClientNameReturnsFalse(): void
+    {
+        $pool = $this->getMockedPool();
+        $pool->allows('getName')->returns('default');
+        $redis = Double::for(Redis::class)->strict();
+        $redis->allows('setOption')->returns(true);
+        $redis->expects('client')->with('SETNAME', 'bad name')->returns(false);
+        $attempts = 0;
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(['name' => 'bad name']),
+                static function () use (&$attempts, $redis): Redis {
+                    ++$attempts;
+
+                    return $redis;
+                },
+                pool: $pool,
+            );
+
+            $this->fail('Expected client name failure to throw.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame('Failed to set Redis client name [bad name] on connection [default].', $exception->getMessage());
+            $this->assertSame(1, $attempts);
+        }
+    }
+
+    public function testConnectPropagatesTheSecondFailureWhenRetryAlsoLosesConnection(): void
+    {
+        $firstFailure = new ErrorException('Redis::connect(): SSL: Connection reset by peer');
+        $secondFailure = new RedisException('Connection closed');
+        $failures = [$firstFailure, $secondFailure];
+        $attempts = 0;
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(),
+                static function () use (&$attempts, $failures): Redis {
+                    throw $failures[$attempts++];
+                },
+            );
+
+            $this->fail('Expected retry failure to propagate.');
+        } catch (RedisException $exception) {
+            $this->assertSame($secondFailure, $exception);
+            $this->assertSame(2, $attempts);
+        }
+    }
+
+    public function testConnectDoesNotRetryWhenSetupIsCanceled(): void
+    {
+        $failure = new RedisException('read error on connection', previous: new CanceledException('canceled'));
+        $attempts = 0;
+
+        try {
+            $this->createPhpRedisConnectionWithFactory(
+                $this->standaloneConfig(),
+                static function () use (&$attempts, $failure): Redis {
+                    ++$attempts;
+
+                    throw $failure;
+                },
+            );
+
+            $this->fail('Expected cancellation to escape without retrying.');
+        } catch (CanceledException $exception) {
+            $this->assertSame('Connecting to Redis was canceled.', $exception->getMessage());
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertSame(1, $attempts);
         }
     }
 
@@ -1035,6 +1177,37 @@ class RedisConnectionTest extends TestCase
             $this->assertSame('Connection reconnect failed: sentinel unavailable', $exception->getMessage());
             $this->assertSame($failure, $exception->getPrevious());
         }
+    }
+
+    public function testSentinelConnectRetriesOnceWhenMasterConnectionIsLost(): void
+    {
+        $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
+        $sentinelFactory->expects('resolveMaster')->times(2)->returns(['127.0.0.1', 6380]);
+        $container = Double::for(ContainerContract::class, override: true)->strict();
+        $container->expects('make')
+            ->times(2)
+            ->with(RedisSentinelFactory::class)
+            ->returns($sentinelFactory);
+        $container->allows('bound')->with('events')->returns(false);
+        $container->allows('has')->returns(false);
+        $redis = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($redis);
+        $attempts = 0;
+
+        $connection = $this->createPhpRedisConnectionWithFactory(
+            $this->sentinelConfig(),
+            static function () use (&$attempts, $redis): Redis {
+                if (++$attempts === 1) {
+                    throw new ErrorException('Redis::connect(): SSL: Connection reset by peer');
+                }
+
+                return $redis;
+            },
+            $container->instance(),
+        );
+
+        $this->assertSame(2, $attempts);
+        $this->assertSame($redis, $connection->client());
     }
 
     public function testConnectionConfigIsStoredWithoutAHiddenSchema(): void
@@ -3924,6 +4097,44 @@ class RedisConnectionTest extends TestCase
         }
 
         return $container;
+    }
+
+    /**
+     * Create a standalone connection backed by a custom native client factory.
+     *
+     * @param array<string, mixed> $config
+     * @param Closure(array<string, mixed>): Redis $createRedis
+     */
+    protected function createPhpRedisConnectionWithFactory(
+        array $config,
+        Closure $createRedis,
+        ?ContainerContract $container = null,
+        ?ConnectionPool $pool = null,
+    ): PhpRedisConnection {
+        return new class($container ?? $this->getContainer(), $pool ?? $this->getMockedPool(), $config, $createRedis) extends PhpRedisConnection {
+            /**
+             * Create the connection stub.
+             *
+             * @param array<string, mixed> $config
+             * @param Closure(array<string, mixed>): Redis $createRedis
+             */
+            public function __construct(
+                ContainerContract $container,
+                ConnectionPool $pool,
+                array $config,
+                private Closure $createRedis,
+            ) {
+                parent::__construct($container, $pool, $config);
+            }
+
+            /**
+             * Create a Redis client through the test factory.
+             */
+            protected function createRedis(array $config): Redis
+            {
+                return ($this->createRedis)($config);
+            }
+        };
     }
 
     /**

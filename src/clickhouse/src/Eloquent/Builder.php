@@ -49,16 +49,18 @@ class Builder extends BaseBuilder
     public function result(Expression|array|string $columns = ['*']): Result
     {
         $builder = $this->applyScopes();
+        $result = $builder->getQuery()->result($columns);
+        $models = $builder->hydrate($result->rows()->all())->all();
 
-        return $builder->getQuery()->result($columns)->mapRows(function (Collection $rows) use ($builder): Collection {
-            $models = $builder->hydrate($rows->all())->all();
+        if ($models !== []) {
+            $models = $builder->eagerLoadRelations($models);
+        }
 
-            if ($models !== []) {
-                $models = $builder->eagerLoadRelations($models);
-            }
+        $models = $builder->getModel()->newCollection($models);
+        $result = $result->withRows($models);
+        $processed = $this->applyAfterQueryCallbacks($models);
 
-            return $this->applyAfterQueryCallbacks($builder->getModel()->newCollection($models));
-        });
+        return $processed === $models ? $result : $result->withRows($processed);
     }
 
     /**

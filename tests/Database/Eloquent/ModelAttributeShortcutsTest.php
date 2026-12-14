@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\Eloquent\ModelAttributeShortcutsTest;
 
 use DateTimeInterface;
+use Hypervel\Contracts\Database\Eloquent\Castable;
+use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClassConstant;
 use ReflectionProperty;
+use stdClass;
 
 use function count;
 use function substr;
@@ -62,6 +68,12 @@ class ModelAttributeShortcutsTest extends TestCase
             'array' => ['options', '{"a":1,"b":[1,2]}'],
             'array, null' => ['options', null],
             'json' => ['meta', '[1,2,3]'],
+            'object' => ['settings', '{"a":1}'],
+            'object, null' => ['settings', null],
+            'collection' => ['tags', '["a","b"]'],
+            'collection, null' => ['tags', null],
+            'timestamp' => ['sent', '2026-03-04 05:06:07'],
+            'timestamp, null' => ['sent', null],
             'datetime' => ['published_at', '2026-03-04 05:06:07'],
             'datetime, null' => ['published_at', null],
             'date' => ['released_on', '2026-03-04'],
@@ -99,11 +111,17 @@ class ModelAttributeShortcutsTest extends TestCase
         $this->assertSame('cast options', $post->options);
     }
 
-    public function testAModelsOwnCastNormalizationDecidesTheConversion(): void
+    #[TestWith([FullPathPost::class, DateNormalizingPost::class])]
+    #[TestWith([DateNormalizingPost::class, FullPathPost::class])]
+    public function testAModelsOwnCastNormalizationDecidesTheConversion(string $first, string $second): void
     {
-        $post = (new DateNormalizingPost)->setRawAttributes(['released_on' => '2026-03-04 05:06:07']);
+        foreach ([$first, $second] as $class) {
+            $post = (new $class)->setRawAttributes(['released_on' => '2026-03-04 05:06:07']);
 
-        $this->assertSame('2026-03-04 05:06:07', $post->released_on->format('Y-m-d H:i:s'));
+            $expected = $class === DateNormalizingPost::class ? '2026-03-04 05:06:07' : '2026-03-04 00:00:00';
+            $this->assertSame($expected, $post->released_on->format('Y-m-d H:i:s'));
+            $this->assertSame($post->released_on->toJSON(), $post->toArray()['released_on']);
+        }
     }
 
     public function testAModelsOwnEnumCheckRunsForEveryRead(): void
@@ -115,6 +133,14 @@ class ModelAttributeShortcutsTest extends TestCase
 
         $this->assertSame(Status::Published, $post->status);
         $this->assertGreaterThan($afterOneRead, $post->enumChecks);
+    }
+
+    public function testAnEnumCanSupplyItsOwnCaster(): void
+    {
+        $post = (new Post)->mergeCasts(['status' => CastableStatus::class])->setRawAttributes(['status' => 'draft']);
+
+        $this->assertInstanceOf(Stringable::class, $post->status);
+        $this->assertSame('draft', (string) $post->status);
     }
 
     public function testALoadedRelationIsReadByItsName(): void
@@ -254,9 +280,12 @@ class ModelAttributeShortcutsTest extends TestCase
      */
     protected function comparable(mixed $value): mixed
     {
-        return $value instanceof DateTimeInterface
-            ? [$value::class, $value->format('Y-m-d H:i:s.u e')]
-            : $value;
+        return match (true) {
+            $value instanceof DateTimeInterface => [$value::class, $value->format('Y-m-d H:i:s.u e')],
+            $value instanceof Collection => [$value::class, $value->all()],
+            $value instanceof stdClass => [$value::class, (array) $value],
+            default => $value,
+        };
     }
 }
 
@@ -264,6 +293,19 @@ enum Status: string
 {
     case Draft = 'draft';
     case Published = 'published';
+}
+
+enum CastableStatus: string implements Castable
+{
+    case Draft = 'draft';
+
+    /**
+     * Read the stored status as a stringable value.
+     */
+    public static function castUsing(array $arguments): CastsAttributes
+    {
+        return AsStringable::castUsing($arguments);
+    }
 }
 
 class Author extends Model
@@ -281,6 +323,9 @@ class Post extends Model
         'rating' => 'float',
         'options' => 'array',
         'meta' => 'json',
+        'settings' => 'object',
+        'tags' => 'collection',
+        'sent' => 'timestamp',
         'published_at' => 'datetime',
         'released_on' => 'date',
         'reviewed_at' => 'immutable_datetime',
@@ -355,11 +400,11 @@ class CastingPost extends Post
 class DateNormalizingPost extends Post
 {
     /**
-     * Determine if the cast type is a custom date time cast.
+     * Keep the time of day when reading the release date.
      */
-    protected function isCustomDateTimeCast(string $cast): bool
+    protected function getCastType(string $key): string
     {
-        return $cast === 'date' || parent::isCustomDateTimeCast($cast);
+        return $key === 'released_on' ? 'datetime' : parent::getCastType($key);
     }
 }
 

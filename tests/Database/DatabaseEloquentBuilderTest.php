@@ -56,7 +56,6 @@ use function gc_collect_cycles;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
-use function get_class;
 use function hex2bin;
 use function preg_replace;
 use function str_replace;
@@ -109,7 +108,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder->getQuery()->expects('where')->with('foo_table.foo', '=', 1, 'and');
         $builder->expects('first')->with(['column'])->returns(null);
 
-        $this->expectExceptionObject((new ModelNotFoundException)->setModel(get_class($model), 1));
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel($model::class, 1));
 
         $builder->findOrFail((new Stub)->forceFill(['id' => 1, 'other_id' => 2]), ['column']);
     }
@@ -3527,11 +3526,16 @@ class DatabaseEloquentBuilderTest extends TestCase
             ->with([
                 ['updated_at' => $now, 'created_at' => $now, 'email' => 'foo', 'name' => 'bar'],
                 ['updated_at' => $now, 'created_at' => $now, 'name' => 'bar2', 'email' => 'foo2'],
-            ], ['email'], ['email', 'name', 'updated_at'])->returns(2);
+                ['updated_at' => null, 'created_at' => '2016-01-01 00:00:00', 'email' => 'foo3', 'name' => 'bar3'],
+            ], ['email'], ['email', 'name', 'updated_at'])->returns(3);
 
-        $result = $builder->upsert([['email' => 'foo', 'name' => 'bar'], ['name' => 'bar2', 'email' => 'foo2']], ['email']);
+        $result = $builder->upsert([
+            ['email' => 'foo', 'name' => 'bar'],
+            ['name' => 'bar2', 'email' => 'foo2'],
+            ['email' => 'foo3', 'name' => 'bar3', 'created_at' => '2016-01-01 00:00:00', 'updated_at' => null],
+        ], ['email']);
 
-        $this->assertEquals(2, $result);
+        $this->assertEquals(3, $result);
     }
 
     #[DataProvider('upsertUpdateColumnsProvider')]
@@ -3561,7 +3565,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         return [
             'boolean value' => [['active' => true], ['active' => true, 'updated_at']],
             'column name as a value' => [['last_changed_column' => 'updated_at'], ['last_changed_column' => 'updated_at', 'updated_at']],
+            'loosely matching keyed values' => [['active' => true, 'name' => 'updated_at'], ['active' => true, 'name' => 'updated_at', 'updated_at']],
             'explicit timestamp value' => [['updated_at' => '2020-01-01 00:00:00'], ['updated_at' => '2020-01-01 00:00:00']],
+            'mixed list and explicit timestamp value' => [['name', 'updated_at' => '2020-01-01 00:00:00'], ['name', 'updated_at' => '2020-01-01 00:00:00']],
             'listed timestamp column' => [['email', 'updated_at'], ['email', 'updated_at']],
         ];
     }
@@ -3925,7 +3931,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $connection->allows('getDatabaseName')->returns('database');
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $class = get_class($model);
+        $class = $model::class;
         $class::setConnectionResolver($resolver);
 
         return $connection;

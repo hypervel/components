@@ -15,28 +15,13 @@ use function in_array;
  * once. What a model can change on its own without changing them, such as its hidden attributes,
  * is still read from each model.
  *
- * A plan converts in place only the keys whose result it reproduces exactly: plain values, scalar
- * casts and dates. Every other key is a general key and still goes through the general methods.
+ * Accessors run before the remaining casts so custom conversions observe the same order as
+ * they do when the model converts each attribute through its own methods.
  *
  * @internal
  */
 class SerializationPlan
 {
-    /**
-     * The general step that serializes the timestamp columns.
-     */
-    public const int DATES = 1;
-
-    /**
-     * The general step that runs accessors.
-     */
-    public const int MUTATORS = 2;
-
-    /**
-     * The general step that applies casts.
-     */
-    public const int CASTS = 4;
-
     /**
      * A cast to an integer.
      */
@@ -76,11 +61,11 @@ class SerializationPlan
     public private(set) array $scalars;
 
     /**
-     * The general keys, with the general steps each needs.
+     * The casts to apply after accessors, in declaration order.
      *
-     * @var array<array-key, int>
+     * @var array<array-key, string>
      */
-    public private(set) array $general;
+    public private(set) array $remainingCasts;
 
     /**
      * The class's hidden attribute names, as keys.
@@ -104,13 +89,14 @@ class SerializationPlan
     /**
      * Create a new serialization plan from the settings of a newly constructed model of the class.
      *
-     * @param array<array-key, string> $casts the model's casts, as getCasts() gives them
+     * @param array<array-key, string> $casts the cast definitions this plan can serialize
      * @param bool $comparesCastProperties whether a model has the class's casts while the next five properties are the class's own
      * @param array<array-key, string> $declaredCasts the model's $casts property
      * @param array<int, string> $hidden
      * @param array<int, string> $visible
-     * @param array<array-key, true> $timestamps the timestamp column names, as keys
+     * @param null|array<array-key, null> $timestamps the date map before casts are applied, or null for instance-specific dates
      * @param list<string> $mutated the attributes that have an accessor
+     * @param bool $defaultCastSerialization whether the class inherits the methods that convert primitive casts
      * @param bool $defaultDateSerialization whether the class inherits the methods that parse and serialize a date
      * @param bool $sharesDateFormats whether the answers a pass holds decide if the class serializes stored dates directly
      * @param bool $inheritsConnectionName whether a connection name held as a string can be read without getConnectionName()
@@ -126,8 +112,9 @@ class SerializationPlan
         public readonly bool $usesUniqueIds,
         public readonly array $hidden,
         public readonly array $visible,
-        public readonly array $timestamps,
+        public readonly ?array $timestamps,
         public readonly array $mutated,
+        public readonly bool $defaultCastSerialization,
         public readonly bool $defaultDateSerialization,
         public readonly bool $sharesDateFormats,
         public readonly bool $inheritsConnectionName,
@@ -166,29 +153,21 @@ class SerializationPlan
      */
     private function classify(array $casts): void
     {
-        $dates = $scalars = $general = [];
+        $dates = $this->timestamps ?? [];
+        $scalars = $remainingCasts = [];
 
-        foreach ($this->timestamps + $casts + array_flip($this->mutated) as $key => $value) {
-            $cast = $casts[$key] ?? null;
-            // The cast step skips accessor keys with this same loose test.
-            $isMutated = in_array($key, $this->mutated);
-            $steps = (isset($this->timestamps[$key]) ? self::DATES : 0)
-                | ($isMutated ? self::MUTATORS : ($cast === null ? 0 : self::CASTS));
+        foreach ($casts as $key => $cast) {
+            if (in_array((string) $key, $this->mutated, true)) {
+                continue;
+            }
 
-            // Only these exact spellings are converted in place, as in addCastAttributesToArray().
-            if ($isMutated) {
-                $general[$key] = $steps;
-            } elseif ($cast === null) {
-                $dates[$key] = null;
-            } elseif (($cast === 'datetime' || $cast === 'immutable_datetime')
-                // The date step and then the cast step convert a timestamp column that has a date cast.
-                // Converting it once gives the same string only with the framework's own date methods.
-                // Known difference: a Date::use() handler then runs once for the column and not twice,
-                // which shows only for a handler that moves the time on every call.
-                && ($this->defaultDateSerialization || ! isset($this->timestamps[$key]))) {
+            if (! $this->defaultCastSerialization) {
+                $remainingCasts[$key] = $cast;
+            } elseif ($this->defaultDateSerialization && ($cast === 'datetime' || $cast === 'immutable_datetime')) {
+                // Custom date methods must run after accessors for casts, even on columns
+                // already serialized as timestamps. The default methods combine both steps,
+                // so a Date::use() handler runs once instead of twice on those columns.
                 $dates[$key] = $cast;
-            } elseif (isset($this->timestamps[$key])) {
-                $general[$key] = $steps;
             } elseif ($cast === 'int' || $cast === 'integer') {
                 $scalars[$key] = self::INTEGER;
             } elseif ($cast === 'bool' || $cast === 'boolean') {
@@ -196,13 +175,13 @@ class SerializationPlan
             } elseif ($cast === 'string') {
                 $scalars[$key] = self::STRING;
             } else {
-                $general[$key] = $steps;
+                $remainingCasts[$key] = $cast;
             }
         }
 
         $this->casts = $casts;
         $this->dates = $dates;
         $this->scalars = $scalars;
-        $this->general = $general;
+        $this->remainingCasts = $remainingCasts;
     }
 }

@@ -23,7 +23,6 @@ use function array_values;
 use function call_user_func;
 use function count;
 use function explode;
-use function get_class;
 use function gettype;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -33,6 +32,7 @@ use function is_object;
 use function is_string;
 use function preg_replace_callback;
 use function sprintf;
+use function str_contains;
 use function strtr;
 
 class Translator extends NamespacedItemResolver implements TranslatorContract
@@ -282,12 +282,20 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     public function choice(string $key, array|Countable|float|int $number, array $replace = [], ?string $locale = null): string
     {
-        $locale = $this->localeForChoice($key, $locale);
+        $matchedLocale = $this->localeForChoice($key, $locale);
 
-        $line = $this->ensureStringTranslation(
-            $key,
-            $this->getTranslation($key, [], $replace, $locale, true)
-        );
+        if ($matchedLocale !== null) {
+            $locale = $matchedLocale;
+            // Read strictly from the chosen locale so line lookup and plural rules stay aligned
+            // without re-running determineLocalesUsing() on a fallback locale.
+            $line = $this->ensureStringTranslation(
+                $key,
+                $this->getTranslation($key, [], $replace, $locale, false)
+            );
+        } else {
+            $locale = $this->fallback ?: ($locale ?: $this->getLocale());
+            $line = $this->handleMissingTranslationKey($key, $replace, $locale, true);
+        }
 
         // If the given "number" is actually an array or countable we will simply count the
         // number of elements in an instance. This allows developers to pass an array of
@@ -305,13 +313,37 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     }
 
     /**
-     * Get the proper locale for a choice operation.
+     * Get the proper locale for a choice operation, or null when no allowed locale has the key.
      */
-    protected function localeForChoice(string $key, ?string $locale): string
+    protected function localeForChoice(string $key, ?string $locale): ?string
     {
         $locale = $locale ?: $this->getLocale();
 
-        return $this->hasForLocale($key, $locale) ? $locale : ($this->fallback ?: $locale);
+        // Check requested-locale JSON first to match get()'s lookup priority before walking
+        // determineLocalesUsing() candidates in their actual order.
+        $this->load('*', '*', $locale);
+
+        if (isset($this->loaded['*']['*'][$locale][$key])) {
+            return $locale;
+        }
+
+        [$namespace, $group, $item] = $this->parseKey($key);
+
+        foreach ($this->localeArray($locale) as $candidate) {
+            if ($candidate !== $locale) {
+                $this->load('*', '*', $candidate);
+
+                if (isset($this->loaded['*']['*'][$candidate][$key])) {
+                    return $candidate;
+                }
+            }
+
+            if (! is_null($this->getLine($namespace, $group, $candidate, $item, []))) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -324,10 +356,17 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $this->load($namespace, $group, $locale);
 
-        $line = Arr::get($this->loaded[$namespace][$group][$locale] ?? [], $item);
+        $lines = $this->loaded[$namespace][$group][$locale] ?? null;
 
-        // The empty default represents a group missing from this execution, so only
-        // a requested item may use an empty array as its translation value.
+        if ($lines === null) {
+            return null;
+        }
+
+        $line = $item === null
+            ? $lines
+            : ($lines[$item] ?? (str_contains($item, '.') ? Arr::get($lines, $item) : null));
+
+        // An empty group is missing, but an individual translation may be an empty array.
         if (is_string($line) || (is_array($line) && ($line !== [] || $item !== null))) {
             return $this->makeReplacements($line, $replace);
         }
@@ -372,8 +411,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
             }
 
             if (is_object($value)) {
-                $value = isset($this->stringableHandlers[get_class($value)])
-                    ? call_user_func($this->stringableHandlers[get_class($value)], $value)
+                $value = isset($this->stringableHandlers[$value::class])
+                    ? call_user_func($this->stringableHandlers[$value::class], $value)
                     : enum_value($value);
             }
 
@@ -598,9 +637,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $segments = parent::parseKey($key);
 
-        if (is_null($segments[0])) {
-            $segments[0] = '*';
-        }
+        $segments[0] ??= '*';
 
         return $segments;
     }
@@ -612,11 +649,21 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     protected function localeArray(?string $locale): array
     {
-        $locales = array_filter([$locale ?: $this->getLocale(), $this->fallback]);
+        $locale = $locale ?: $this->getLocale();
 
-        $determined = call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+        if ($this->determineLocalesUsing !== null) {
+            $locales = array_filter([$locale, $this->fallback]);
 
-        return array_values(array_unique($determined));
+            return array_values(array_unique(call_user_func($this->determineLocalesUsing, $locales)));
+        }
+
+        $locales = $locale ? [$locale] : [];
+
+        if ($this->fallback && $this->fallback !== $locale) {
+            $locales[] = $this->fallback;
+        }
+
+        return $locales;
     }
 
     /**
@@ -636,9 +683,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     public function getSelector(): MessageSelector
     {
-        if (! isset($this->selector)) {
-            $this->selector = new MessageSelector;
-        }
+        $this->selector ??= new MessageSelector;
 
         return $this->selector;
     }

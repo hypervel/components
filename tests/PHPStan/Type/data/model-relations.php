@@ -390,15 +390,31 @@ function firstWhereCallbacks(User $user, string|null $operator): void
 
     $user->posts()->firstWhere(function ($query) {
         assertType('Hypervel\Database\Query\Builder', $query);
+    }, null);
+
+    $user->posts()->firstWhere(function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, '=', 2);
 
     $user->posts()->firstWhere(value: 2, column: function ($query) {
-        assertType('App\PostBuilder<App\Post>', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, operator: null);
 
     $user->posts()->firstWhere(function ($query) {
-        assertType('App\PostBuilder<App\Post>|Hypervel\Database\Query\Builder', $query);
+        assertType('Hypervel\Database\Query\Builder', $query);
     }, $operator, 2);
+
+    $user->posts()->firstWhere(function ($query) {
+        assertType('App\PostBuilder<App\Post>|Hypervel\Database\Query\Builder', $query);
+    }, $operator, null);
+
+    $user->transactions()->firstWhere(function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<App\Transaction>', $query);
+    });
+
+    $user->transactions()->firstWhere(function ($query) {
+        assertType('Hypervel\Database\Query\Builder', $query);
+    }, null);
 }
 
 function chunkCallbacks(User $user): void

@@ -358,7 +358,7 @@ class BusFake implements Fake, QueueingDispatcher
         } elseif (! is_string($command)) {
             $instance = $command;
 
-            $command = get_class($instance);
+            $command = $instance::class;
 
             $callback = function ($job) use ($instance) {
                 return Batch::matchesChainedJob($instance, serialize($this->resetChainPropertiesToDefaults($job)));
@@ -510,8 +510,9 @@ class BusFake implements Fake, QueueingDispatcher
     public function assertNothingBatched(): void
     {
         $jobNames = (new Collection($this->batches))
-            ->map(fn ($batch) => $batch->jobs->map(fn ($job) => get_class($job)))
+            ->map(fn ($batch) => $batch->jobs)
             ->flatten()
+            ->map(fn ($job) => $job::class)
             ->join("\n- ");
 
         PHPUnit::assertEmpty($this->batches, "The following batched jobs were dispatched unexpectedly:\n\n- {$jobNames}\n");
@@ -622,7 +623,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatch(mixed $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -638,7 +639,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchSync(mixed $command, mixed $handler = null): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commandsSync[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commandsSync[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -652,7 +653,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchNow(mixed $command, mixed $handler = null): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -666,7 +667,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchToQueue(mixed $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commands[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commands[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
 
             return null;
@@ -680,7 +681,7 @@ class BusFake implements Fake, QueueingDispatcher
     public function dispatchAfterResponse(mixed $command, mixed $handler = null): void
     {
         if ($this->shouldFakeJob($command)) {
-            $this->commandsAfterResponse[get_class($command)][] = $this->getCommandRepresentation($command);
+            $this->commandsAfterResponse[$command::class][] = $this->getCommandRepresentation($command);
             DispatchLockContext::accept($command);
             return;
         }
@@ -767,7 +768,7 @@ class BusFake implements Fake, QueueingDispatcher
             ->contains(function ($job) use ($command) {
                 return $job instanceof Closure
                     ? $job($command)
-                    : $job === get_class($command);
+                    : $job === $command::class;
             });
     }
 
@@ -780,7 +781,7 @@ class BusFake implements Fake, QueueingDispatcher
             ->contains(function ($job) use ($command) {
                 return $job instanceof Closure
                     ? $job($command)
-                    : $job === get_class($command);
+                    : $job === $command::class;
             });
     }
 

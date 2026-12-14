@@ -25,7 +25,6 @@ use function array_keys;
 use function array_merge;
 use function basename;
 use function call_user_func;
-use function get_class;
 use function hash;
 use function in_array;
 use function is_null;
@@ -268,7 +267,7 @@ abstract class Component
      */
     protected function extractPublicProperties(): array
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -295,7 +294,7 @@ abstract class Component
      */
     protected function extractPublicMethods(): array
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$methodCache[$class])) {
             $reflection = new ReflectionClass($this);

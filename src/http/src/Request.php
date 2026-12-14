@@ -791,6 +791,11 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if ($this->isFromTrustedProxy()
             && $trustedPrefixValues = $this->getTrustedValues(self::HEADER_X_FORWARDED_PREFIX)) {
             $trustedPrefix = rtrim($trustedPrefixValues[0], '/');
+
+            // Match Symfony's guard against non-path prefixes that could alter generated URL hosts.
+            if ($trustedPrefix !== '' && preg_match('#^/(?!/)[^\s\\\?\#]*+$#D', $trustedPrefix) !== 1) {
+                $trustedPrefix = '';
+            }
         }
 
         return $trustedPrefix . $this->getBaseUrlReal();

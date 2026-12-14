@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Str;
 
-use function get_class;
 use function in_array;
 
 trait HasUniqueStringIds
@@ -56,11 +55,9 @@ trait HasUniqueStringIds
     public function resolveRouteBindingQuery(Model|Builder|Relation $query, mixed $value, ?string $field = null): Builder|Relation
     {
         // Scoped bindings through HasManyThrough and BelongsToMany qualify the field with the related table.
-        if ($field && in_array(Str::afterLast($field, '.'), $this->uniqueIds()) && ! $this->isValidUniqueId($value)) {
-            $this->handleInvalidUniqueId($value, $field);
-        }
+        $column = $field === null || $field === '' ? $this->getRouteKeyName() : Str::afterLast($field, '.');
 
-        if (! $field && in_array($this->getRouteKeyName(), $this->uniqueIds()) && ! $this->isValidUniqueId($value)) {
+        if (in_array($column, $this->uniqueIds(), true) && ! $this->isValidUniqueId($value)) {
             $this->handleInvalidUniqueId($value, $field);
         }
 
@@ -72,7 +69,7 @@ trait HasUniqueStringIds
      */
     public function getKeyType(): string
     {
-        if (in_array($this->getKeyName(), $this->uniqueIds())) {
+        if (in_array($this->getKeyName(), $this->uniqueIds(), true)) {
             return 'string';
         }
 
@@ -84,7 +81,7 @@ trait HasUniqueStringIds
      */
     public function getIncrementing(): bool
     {
-        if (in_array($this->getKeyName(), $this->uniqueIds())) {
+        if (in_array($this->getKeyName(), $this->uniqueIds(), true)) {
             return false;
         }
 
@@ -98,6 +95,6 @@ trait HasUniqueStringIds
      */
     protected function handleInvalidUniqueId(mixed $value, ?string $field): never
     {
-        throw (new ModelNotFoundException)->setModel(get_class($this), $value);
+        throw (new ModelNotFoundException)->setModel($this::class, $value);
     }
 }

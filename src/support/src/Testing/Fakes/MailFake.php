@@ -20,13 +20,13 @@ use Hypervel\Mail\SentMessage;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 
 use function count;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_int;
@@ -36,6 +36,7 @@ use function sprintf;
 
 class MailFake implements Factory, Fake, Mailer, MailQueue
 {
+    use Conditionable;
     use ForwardsCalls;
     use ReflectsClosures;
 
@@ -181,7 +182,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     public function assertNothingSent(): void
     {
         $mailableNames = (new Collection($this->mailables))->map(
-            fn ($mailable) => get_class($mailable)
+            fn ($mailable) => $mailable::class
         )->join("\n- ");
 
         PHPUnit::assertEmpty($this->mailables, "The following mailables were sent unexpectedly:\n\n- {$mailableNames}\n");
@@ -282,7 +283,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     public function assertNothingQueued(): void
     {
         $mailableNames = (new Collection($this->queuedMailables))->map(
-            fn ($mailable) => get_class($mailable)
+            fn ($mailable) => $mailable::class
         )->join("\n- ");
 
         PHPUnit::assertEmpty($this->queuedMailables, "The following mailables were queued unexpectedly:\n\n- {$mailableNames}\n");

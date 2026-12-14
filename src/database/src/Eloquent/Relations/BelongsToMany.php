@@ -39,7 +39,7 @@ use function array_unique;
 use function class_exists;
 use function count;
 use function explode;
-use function get_class;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -113,7 +113,7 @@ class BelongsToMany extends Relation
     /**
      * The default values for the pivot columns.
      *
-     * @var list<array{column: Expression|string, value: mixed}>
+     * @var array<array-key, mixed>
      */
     protected array $pivotValues = [];
 
@@ -131,6 +131,13 @@ class BelongsToMany extends Relation
      * The custom pivot table column for the updated_at timestamp.
      */
     protected ?string $pivotUpdatedAt = null;
+
+    /**
+     * The columns selected by withTimestamps(), with null for a disabled column.
+     *
+     * @var null|array{?string, ?string}
+     */
+    protected ?array $pivotTimestamps = null;
 
     /**
      * The class name of the custom pivot model to use for the relationship.
@@ -401,6 +408,10 @@ class BelongsToMany extends Relation
             );
         }
 
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->addPivotConstraint('where', [$column, $operator, $value, $boolean]);
     }
 
@@ -515,15 +526,19 @@ class BelongsToMany extends Relation
      */
     public function orWherePivot(Closure|Expression|string $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->wherePivot($column, $operator, $value, 'or');
     }
 
     /**
      * Set a where clause for a pivot table column.
      *
-     * In addition, new pivot records will receive this value.
+     * New pivot records receive this value for named pivot columns. Expressions only filter rows.
      *
-     * @param array<string, mixed>|Expression|string $column
+     * @param array<array-key, mixed>|Expression|string $column
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -532,7 +547,7 @@ class BelongsToMany extends Relation
     {
         if (is_array($column)) {
             foreach ($column as $name => $value) {
-                $this->withPivotValue($name, $value);
+                $this->withPivotValue((string) $name, $value);
             }
 
             return $this;
@@ -542,7 +557,13 @@ class BelongsToMany extends Relation
             throw new InvalidArgumentException('The provided value may not be null.');
         }
 
-        $this->pivotValues[] = ['column' => $column, 'value' => $value];
+        if (is_string($column)) {
+            $name = str_starts_with($column, $this->table . '.') ? substr($column, strlen($this->table) + 1) : $column;
+
+            if (! str_contains($name, '.')) {
+                $this->pivotValues[$name] = $value;
+            }
+        }
 
         return $this->wherePivot($column, '=', $value);
     }
@@ -669,7 +690,7 @@ class BelongsToMany extends Relation
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->related->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_merge($attributes, value($values)));
+            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
         }
 
         return $instance;
@@ -719,7 +740,7 @@ class BelongsToMany extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values)), $joining, $touch));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values)), $joining, $touch));
         } catch (UniqueConstraintViolationException $exception) {
             // ...
         }
@@ -817,7 +838,7 @@ class BelongsToMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -915,7 +936,7 @@ class BelongsToMany extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related), $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
     }
 
     /**
@@ -962,11 +983,15 @@ class BelongsToMany extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? Builder<TRelatedModel> : QueryBuilder)): mixed)|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|string $column
      * @return null|(object{TAccessor: TPivotModel}&TRelatedModel)
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->where($column, $operator, $value, $boolean)->first();
     }
 
@@ -997,7 +1022,7 @@ class BelongsToMany extends Relation
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related));
+        throw (new ModelNotFoundException)->setModel($this->related::class);
     }
 
     /**
@@ -1152,7 +1177,7 @@ class BelongsToMany extends Relation
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
         foreach ($this->newPivot()->getCasts() as $key => $cast) {
-            $casts[$this->qualifyPivotColumn($key)] = $cast;
+            $casts[$this->qualifyPivotColumn((string) $key)] = $cast;
         }
 
         $this->query->withCasts($casts);
@@ -1358,7 +1383,7 @@ class BelongsToMany extends Relation
         // and create a new Pivot model, which is basically a dynamic model that we
         // will set the attributes, table, and connections on it so it will work.
         $prototype = $prototypeAttributes = $prototypeKeys = null;
-        $examinesFirstPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
+        $canCopyPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
 
         foreach ($models as $model) {
             $attributes = $this->migratePivotAttributes($model);
@@ -1371,43 +1396,16 @@ class BelongsToMany extends Relation
                 $pivot = $this->newExistingPivot($attributes);
             }
 
-            if ($examinesFirstPivot) {
-                $examinesFirstPivot = false;
-
-                if ($this->storesPivotAttributesUnchanged($pivot, $attributes)) {
-                    $prototype = clone $pivot;
-                    $prototypeAttributes = $pivot->getAttributes();
-                    $prototypeKeys = array_keys($attributes);
-                }
+            if ($canCopyPivot && $prototype === null) {
+                $prototype = clone $pivot;
+                $prototypeAttributes = $pivot->getAttributes();
+                $prototypeKeys = array_keys($attributes);
             }
 
             $this->applyChaperonesToPivot($pivot, $this->parent, $model);
 
             $model->setRelation($this->accessor, $pivot);
         }
-    }
-
-    /**
-     * Determine whether a pivot of the framework's own class stored the given attributes as they were given.
-     *
-     * Such a pivot differs from the pivot of another row with the same attribute names only in their values.
-     *
-     * @param array<array-key, mixed> $attributes
-     */
-    protected function storesPivotAttributesUnchanged(Model $pivot, array $attributes): bool
-    {
-        // A timestamp is parsed when it is stored.
-        if ($pivot->usesTimestamps()) {
-            return false;
-        }
-
-        foreach ($attributes as $key => $value) {
-            if (! is_string($key) || str_contains($key, '->') || $pivot->hasSetMutator($key) || $pivot->hasAttributeSetMutator($key)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**
@@ -1424,7 +1422,7 @@ class BelongsToMany extends Relation
             // To get the pivots attributes we will just take any of the attributes which
             // begin with "pivot_" and add those to this arrays, as well as unsetting
             // them from the parent's models since they exist in a different table.
-            if (str_starts_with($key, 'pivot_')) {
+            if (is_string($key) && str_starts_with($key, 'pivot_')) {
                 $values[substr($key, 6)] = $value;
 
                 unset($model->{$key});
@@ -1471,13 +1469,11 @@ class BelongsToMany extends Relation
      */
     public function touch(): void
     {
-        if ($this->related->isIgnoringTouch()) {
+        $columns = $this->getTouchAttributes($this->related);
+
+        if ($columns === []) {
             return;
         }
-
-        $columns = [
-            $this->related->getUpdatedAtColumn() => $this->related->freshTimestampString(),
-        ];
 
         // Pivot queries return raw keys; retain their binary binding intent without decoding them.
         $key = $this->relatedKey;
@@ -1580,7 +1576,7 @@ class BelongsToMany extends Relation
      */
     public function create(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance($attributes);
 
@@ -1647,7 +1643,7 @@ class BelongsToMany extends Relation
      */
     public function forceCreate(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance()->forceFill($attributes);
 
@@ -1753,10 +1749,12 @@ class BelongsToMany extends Relation
         $this->pivotCreatedAt = $createdAt !== false ? $createdAt : null;
         $this->pivotUpdatedAt = $updatedAt !== false ? $updatedAt : null;
 
-        $pivots = array_filter([
-            $createdAt !== false ? $this->createdAt() : null,
-            $updatedAt !== false ? $this->updatedAt() : null,
-        ]);
+        $created = $createdAt !== false ? $this->createdAt() : null;
+        $updated = $updatedAt !== false ? $this->updatedAt() : null;
+
+        // A disabled timestamp may still be selected as an ordinary column via withPivot().
+        $this->pivotTimestamps = [$created === '' ? null : $created, $updated === '' ? null : $updated];
+        $pivots = array_filter($this->pivotTimestamps, 'is_string');
 
         $this->withTimestamps = ! empty($pivots);
 
@@ -1777,6 +1775,32 @@ class BelongsToMany extends Relation
     public function updatedAt(): string
     {
         return $this->pivotUpdatedAt ?? $this->parent->getUpdatedAtColumn() ?? Model::UPDATED_AT;
+    }
+
+    /**
+     * Get the creation timestamp column to write on attachment.
+     */
+    protected function getPivotCreatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[0];
+        }
+
+        return $this->hasPivotColumn($column = $this->createdAt()) ? $column : null;
+    }
+
+    /**
+     * Get the update timestamp column to write on pivot changes.
+     *
+     * @internal
+     */
+    public function getPivotUpdatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[1];
+        }
+
+        return $this->hasPivotColumn($column = $this->updatedAt()) ? $column : null;
     }
 
     /**

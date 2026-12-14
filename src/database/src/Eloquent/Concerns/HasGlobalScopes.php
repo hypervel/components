@@ -18,7 +18,6 @@ use ReflectionAttribute;
 use ReflectionClass;
 
 use function class_exists;
-use function get_class;
 use function get_parent_class;
 use function is_null;
 use function is_object;
@@ -85,7 +84,7 @@ trait HasGlobalScopes
             return static::$globalScopes[static::class][spl_object_id($scope)] = $scope;
         }
         if ($scope instanceof Scope) {
-            return static::$globalScopes[static::class][get_class($scope)] = $scope;
+            return static::$globalScopes[static::class][$scope::class] = $scope;
         }
         if (class_exists($scope) && is_subclass_of($scope, Scope::class)) {
             return static::$globalScopes[static::class][$scope] = new $scope;
@@ -133,7 +132,7 @@ trait HasGlobalScopes
     public static function getGlobalScope(Scope|int|string $scope): Scope|Closure|null
     {
         if (is_object($scope)) {
-            $scope = get_class($scope);
+            $scope = $scope::class;
         }
 
         return Arr::get(static::$globalScopes, static::class . '.' . $scope);

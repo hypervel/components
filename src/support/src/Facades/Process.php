@@ -16,6 +16,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Process\PendingProcess forever()
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Process\PendingProcess idleTimeout(\Carbon\CarbonInterval|int $timeout)
+ * @method static \Hypervel\Process\PendingProcess inheritStdio(bool $inheritStdio = true)
  * @method static \Hypervel\Process\PendingProcess input(null|bool|float|int|resource|string|\Traversable<mixed, mixed> $input)
  * @method static void macro(string $name, callable|object $macro)
  * @method static void mixin(object $mixin, bool $replace = true)

@@ -418,3 +418,75 @@ The ranges of the last five overlap: a request runs three statements, and about 
 
 - The statement code and the small steps around it written into the frame: 0.12 to 0.26 µs more per statement, for the statement code twice and seven more methods whose override would turn the path off.
 - The steady state of the session synchronization written into the two handle getters: 22 ns more per `getPdo()`, for a second copy of the code that keeps a pooled session's settings matched to its caller.
+
+## Numeric column names
+
+PHP stores some numeric column names as integer array keys. Its default sort compares `1` and `01` as equal, so two rows with the same columns in a different order could bind values to the wrong columns. Sorting names as strings gives every row the same order.
+
+These comparisons use ordinary column names. Incorrect results for numeric columns are excluded. PHP 8.5.13, CLI OPcache on, JIT off, seven fresh processes per side in alternating order on one core. Times are medians and ranges of process medians in microseconds. Each process took five 55 ms samples, or 90 ms for `write-increment` and the two Eloquent upserts. Heap change is the difference in peak bytes per call.
+
+### String sorting against `1b7bc633e`
+
+| Operation | Before | After | Range before / after | Heap change |
+| --- | ---: | ---: | --- | ---: |
+| `write-insert` | 3.41 | 3.37 | 3.35–3.48 / 3.33–3.41 | 0 |
+| `write-insert-100` | 65.56 | 59.59 | 64.53–68.42 / 58.66–60.50 | 0 |
+| `write-insert-100-expression` | 99.56 | 92.10 | 96.35–103.1 / 91.29–94.48 | 0 |
+| `write-upsert-100` | 67.38 | 61.29 | 67.06–72.18 / 60.92–63.16 | 0 |
+
+### Preserving column keys with string sorting on both sides
+
+These changes keep column names intact when merging attributes and applying casts, guards, timestamps and SQL bindings. The Eloquent upserts build timestamp defaults once and replace each row by index, avoiding a PHP reference per row.
+
+| Operation | Before | After | Range before / after | Heap change |
+| --- | ---: | ---: | --- | ---: |
+| `select-where-array` | 6.91 | 6.95 | 6.78–7.34 / 6.88–7.21 | 0 |
+| `write-update` | 4.26 | 4.28 | 4.12–4.29 / 4.24–4.49 | 0 |
+| `write-update-pgsql` | 4.22 | 4.40 | 4.15–4.33 / 4.31–6.52 | 0 |
+| `write-update-sqlite` | 4.22 | 4.33 | 4.17–4.96 / 4.25–4.76 | 0 |
+| `write-update-json` | 5.34 | 5.43 | 5.22–5.56 / 5.21–5.56 | 0 |
+| `write-update-json-pgsql` | 6.85 | 6.95 | 6.73–6.92 / 6.84–7.40 | 0 |
+| `write-update-json-sqlite` | 6.26 | 6.30 | 6.13–6.45 / 6.11–7.23 | 0 |
+| `write-upsert-100` | 62.15 | 62.35 | 60.97–62.92 / 59.98–62.96 | 0 |
+| `write-increment` | 4.24 | 4.38 | 4.18–4.70 / 4.27–4.51 | 0 |
+| `upsert-1` | 18.06 | 17.48 | 17.26–18.44 / 16.99–17.75 | 0 |
+| `upsert-100` | 72.05 | 69.94 | 71.22–72.64 / 68.41–71.53 | -3,200 |
+| `model-new-filled` | 1.395 | 1.412 | 1.372–1.456 / 1.389–1.476 | 0 |
+| `model-new-filled-casts` | 4.93 | 5.09 | 4.88–5.04 / 4.86–5.50 | 0 |
+| `collection-to-array-general-100` | 317.0 | 325.5 | 311.7–341.9 / 315.3–332.1 | 0 |
+| `collection-to-array-pivot-100` | 246.2 | 246.9 | 241.8–260.8 / 239.8–250.1 | 0 |
+| `save-insert` | 28.65 | 28.56 | 27.92–28.77 / 28.26–29.40 | 0 |
+| `save-update` | 38.02 | 38.49 | 37.53–38.47 / 37.73–40.12 | 0 |
+| `save-unchanged` | 4.33 | 4.43 | 4.23–4.41 / 4.33–4.50 | 0 |
+| `create` | 39.33 | 40.13 | 38.72–39.64 / 38.55–42.04 | 0 |
+| `request-chirps-page` | 771.6 | 783.7 | 765.0–790.7 / 759.8–791.6 | 0 |
+| `request-chirp` | 395.1 | 398.2 | 391.1–429.1 / 388.6–421.2 | 0 |
+| First runtime cast | 0.324 | 0.320 | 0.319–0.326 / 0.313–0.347 | 0 |
+| Add a cast to a model with existing casts | 0.541 | 0.560 | 0.533–0.552 / 0.550–0.561 | 0 |
+| Merge an empty cast list | 0.488 | 0.458 | 0.487–0.494 / 0.448–0.465 | 0 |
+| Hydrate and read with declared and runtime casts | 2.18 | 2.21 | 2.13–2.26 / 2.16–2.47 | 0 |
+| First `getCasts()` with only an integer key | 0.321 | 0.320 | 0.316–0.327 / 0.317–0.338 | 0 |
+| First `getCasts()` with a key and a cast | 0.542 | 0.519 | 0.530–0.555 / 0.510–0.525 | -376 |
+| Custom constructor with casts and defaults | 2.48 | 2.52 | 2.45–2.55 / 2.47–2.55 | 0 |
+| Build a model with one supplied attribute | 1.649 | 1.705 | 1.621–1.658 / 1.675–1.734 | 0 |
+| Hydrate a pivot | 7.84 | 7.90 | 7.74–8.17 / 7.73–8.34 | 0 |
+| Hydrate a custom pivot | 2.91 | 2.84 | 2.85–2.98 / 2.81–2.92 | 0 |
+| Custom pivot with defaults | 3.30 | 3.30 | 3.21–3.70 / 3.24–3.43 | 0 |
+| SQLite `pluck()` of 100 cast values | 308.6 | 301.3 | 285.1–314.3 / 299.5–310.0 | 0 |
+
+Passing the column map directly to `incrementEach()` for ordinary names avoids copying it. The 100-row Eloquent upsert uses 3,200 fewer bytes. Building a model with one supplied attribute took 57 ns more. The ranges for `create()` and both HTTP requests overlap.
+
+The cast probes use fresh clones for the first lookup and merge. Keeping 1,000 models with the same runtime cast alive used 788,536 bytes before and after on PHP 8.4 and 8.5. Unconditionally calling `array_replace()` with an empty array raised that to 1,164,536 bytes. Reusing the nonempty input avoids the copy. In `getCasts()`, PHP can already reuse the temporary key array. Passing it through a helper instead raised peak heap from 376 to 752 bytes with one declared cast.
+
+## Cursor parameters
+
+Collecting cursor values in one pass preserves a column named `0`. Replacing the direction flag by key keeps the other numeric names intact. These temporary probes compared ordinary names with identical output against `914789ee8`. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off. Seven pairs of fresh processes alternated order on one CPU, with five 47 ms samples per process.
+
+| Operation | Before (µs) | After (µs) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Build and encode the next cursor, array with one key | 2.58 | 0.78 | 2.55–2.62 / 0.77–0.82 | -1,032 |
+| Build and encode the next cursor, model with two keys | 4.26 | 2.07 | 4.14–4.30 / 2.03–2.14 | -1,032 |
+| Convert a one-model page with both links to an array | 20.55 | 11.38 | 20.01–20.72 / 11.29–12.22 | -912 |
+| Fetch one row from SQLite and build the next URL | 87.76 | 83.67 | 87.08–94.11 / 81.63–85.67 | 0 |
+
+Comparing appended keys as strings keeps a numeric page name out of the extra query. Appending three keys including the page name took 184 → 193 ns. The ranges for ordinary URLs and both chirps requests overlapped.

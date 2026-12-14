@@ -6,8 +6,7 @@ namespace Hypervel\Http\Resources\JsonApi\Exceptions;
 
 use RuntimeException;
 
-use function gettype;
-use function is_object;
+use function get_debug_type;
 use function sprintf;
 
 class ResourceIdentificationException extends RuntimeException
@@ -17,7 +16,7 @@ class ResourceIdentificationException extends RuntimeException
      */
     public static function attemptingToDetermineIdFor(mixed $resource): self
     {
-        $resourceType = is_object($resource) ? $resource::class : gettype($resource);
+        $resourceType = get_debug_type($resource);
 
         return new self(sprintf(
             'Unable to resolve resource object ID for [%s].',
@@ -30,7 +29,7 @@ class ResourceIdentificationException extends RuntimeException
      */
     public static function attemptingToDetermineTypeFor(mixed $resource): self
     {
-        $resourceType = is_object($resource) ? $resource::class : gettype($resource);
+        $resourceType = get_debug_type($resource);
 
         return new self(sprintf(
             'Unable to resolve resource object type for [%s].',

@@ -10,7 +10,6 @@ use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
 
 use function array_diff;
-use function get_class;
 use function glob;
 use function reset;
 use function str_replace;
@@ -69,7 +68,7 @@ class InteractsWithViewsTest extends TestCase
             }
         };
 
-        $component = $this->component(get_class($exampleComponent));
+        $component = $this->component($exampleComponent::class);
 
         $this->assertSame('bar', $component->foo);
         $this->assertSame('hello', $component->speak());
@@ -87,7 +86,7 @@ class InteractsWithViewsTest extends TestCase
             }
         };
 
-        $component = $this->component(get_class($exampleComponent));
+        $component = $this->component($exampleComponent::class);
 
         $this->assertSame('bar', $component->foo());
     }

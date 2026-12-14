@@ -9,12 +9,15 @@ use Exception;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
+use Hypervel\Queue\ManuallyFailedException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\ExpectationFailedException;
+use RuntimeException;
 
 class InteractsWithQueueTest extends TestCase
 {
@@ -36,6 +39,22 @@ class InteractsWithQueueTest extends TestCase
 
         $this->assertInstanceOf(Exception::class, $exception);
         $this->assertSame('Whoops!', $exception->getMessage());
+    }
+
+    #[TestWith([RuntimeException::class, RuntimeException::class])]
+    #[TestWith(['Whoops!', ManuallyFailedException::class])]
+    public function testAssertFailedWithReportsNullFailureAsAssertionFailure(string $expected, string $expectedClass): void
+    {
+        $job = new class {
+            use InteractsWithQueue;
+        };
+
+        $job->withFakeQueueInteractions()->fail();
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessageIsOrContains("Expected job to be manually failed with [{$expectedClass}] but job failed with [null].");
+
+        $job->assertFailedWith($expected);
     }
 
     public function testReleasesUsingDateInterval(): void

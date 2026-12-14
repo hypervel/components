@@ -1111,7 +1111,7 @@ class Arr
             $number = (int) $number;
         }
 
-        $requested = is_null($number) ? 1 : $number;
+        $requested = $number ?? 1;
 
         $count = count($array);
 

@@ -14,7 +14,6 @@ use ReflectionClass;
 use Throwable;
 
 use function class_exists;
-use function get_class;
 use function is_object;
 use function method_exists;
 use function sprintf;
@@ -54,7 +53,7 @@ trait TransformsToResourceCollection
             throw new LogicException('Resource collection guesser expects the collection to contain objects.');
         }
 
-        $className = get_class($model);
+        $className = $model::class;
 
         if (! method_exists($className, 'guessResourceName')) {
             throw new LogicException(sprintf('Expected class %s to implement guessResourceName method. Make sure the model uses the TransformsToResource trait.', $className));

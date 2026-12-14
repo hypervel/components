@@ -16,7 +16,7 @@ use Throwable;
 use function class_exists;
 use function end;
 use function explode;
-use function get_class;
+use function get_debug_type;
 use function is_array;
 use function is_null;
 use function is_string;
@@ -172,7 +172,7 @@ trait InteractsWithQueue
             PHPUnit::assertInstanceOf(
                 $exception,
                 $this->job->failedWith, // @phpstan-ignore property.notFound (FakeJob test-double property)
-                'Expected job to be manually failed with [' . $exception . '] but job failed with [' . get_class($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
+                'Expected job to be manually failed with [' . $exception . '] but job failed with [' . get_debug_type($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
             );
 
             return $this;
@@ -183,9 +183,9 @@ trait InteractsWithQueue
         }
 
         PHPUnit::assertInstanceOf(
-            get_class($exception),
+            $exception::class,
             $this->job->failedWith, // @phpstan-ignore property.notFound (FakeJob test-double property)
-            'Expected job to be manually failed with [' . get_class($exception) . '] but job failed with [' . get_class($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
+            'Expected job to be manually failed with [' . $exception::class . '] but job failed with [' . get_debug_type($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
         );
 
         PHPUnit::assertEquals(

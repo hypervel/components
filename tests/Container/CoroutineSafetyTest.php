@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Container;
 
+use Hypervel\Container\Attributes\Bind;
+use Hypervel\Container\Attributes\Singleton;
 use Hypervel\Container\Container;
 use Hypervel\Container\ContainerResolutionState;
 use Hypervel\Container\SharedResolution;
@@ -442,6 +444,48 @@ class CoroutineSafetyTest extends TestCase
         [$fresh] = parallel([static fn () => $clone->make('service')]);
         $this->assertNotSame($original, $fresh);
         $this->assertSame($fresh, $clone->make('service'));
+    }
+
+    #[TestWith([CoroutineBoundService::class], 'binding matches')]
+    #[TestWith([CoroutineDefaultService::class], 'binding misses')]
+    public function testOverlappingBindingChecksShareTheWinningBuild(string $abstract): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static function (array $environments): bool {
+            usleep(5000);
+
+            return $environments === ['production'];
+        });
+        $container->resolving(CoroutineBoundService::class, static function (): void {
+            usleep(5000);
+        });
+
+        $resolve = static fn () => $container->make($abstract);
+        [$first, $second] = parallel([$resolve, $resolve]);
+
+        $this->assertSame($first, $second);
+        $this->assertSame($first, $container->make($abstract));
+    }
+
+    public function testAnInstanceRegisteredDuringBindingDiscoverySurvivesParameterizedBuilds(): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static function (): bool {
+            usleep(5000);
+
+            return true;
+        });
+
+        $instance = new CoroutineAlternateService;
+        [$resolved] = parallel([
+            static fn () => $container->make(CoroutineBoundService::class),
+            static fn () => $container->instance(CoroutineBoundService::class, $instance),
+        ]);
+
+        $this->assertSame($instance, $resolved);
+        $built = $container->makeWith(CoroutineBoundService::class, ['name' => 'custom']);
+        $this->assertSame('custom', $built->name);
+        $this->assertSame($instance, $container->make(CoroutineBoundService::class));
     }
 
     public function testConcurrentAutoSingletonConstructionConverges(): void
@@ -1115,6 +1159,24 @@ class CoroutineInspectingContainer extends Container
     public function waitCount(): int
     {
         return array_sum(array_map('count', (new ReflectionProperty(SharedResolution::class, 'waits'))->getValue()));
+    }
+}
+
+#[Bind(CoroutineAlternateService::class, environments: 'production')]
+#[Singleton]
+interface CoroutineBoundService
+{
+}
+
+#[Bind(CoroutineAlternateService::class, environments: 'testing')]
+class CoroutineDefaultService
+{
+}
+
+class CoroutineAlternateService extends CoroutineDefaultService implements CoroutineBoundService
+{
+    public function __construct(public string $name = 'default')
+    {
     }
 }
 

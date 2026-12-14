@@ -18,7 +18,7 @@ use Hypervel\Support\Arr;
 use function array_first;
 use function array_key_exists;
 use function array_last;
-use function array_merge;
+use function array_replace;
 use function explode;
 use function is_array;
 use function is_null;
@@ -250,7 +250,7 @@ abstract class HasOneOrMany extends Relation
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_merge($attributes, value($values)));
+            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
 
             $this->setForeignAttributesForCreate($instance);
         }
@@ -290,7 +290,7 @@ abstract class HasOneOrMany extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
             return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
@@ -355,7 +355,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -478,7 +478,7 @@ abstract class HasOneOrMany extends Relation
     {
         // Pending-attribute mutators may read the relationship key.
         $attributes = [$this->getForeignKeyName() => $this->getParentKey()]
-            + array_merge($this->getQuery()->pendingAttributes, $attributes);
+            + array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
     }

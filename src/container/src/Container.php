@@ -43,6 +43,7 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_values;
 use function call_user_func;
 use function class_exists;
 use function count;
@@ -61,6 +62,7 @@ use function is_subclass_of;
 use function method_exists;
 use function spl_object_id;
 use function str_contains;
+use function strcasecmp;
 use function trait_exists;
 
 class Container implements ContainerContract
@@ -246,9 +248,18 @@ class Container implements ContainerContract
     /**
      * The contextual binding map.
      *
+     * Register bindings through when() or addContextualBinding() so cached lookups are invalidated.
+     *
      * @var array<string, array<string, mixed>>
      */
     public array $contextual = [];
+
+    /**
+     * Canonical names with a contextual binding for at least one consumer.
+     *
+     * @var null|array<string, true>
+     */
+    protected ?array $contextualTargets = null;
 
     /**
      * The contextual attribute handlers.
@@ -383,7 +394,6 @@ class Container implements ContainerContract
     public function bound(string $abstract): bool
     {
         return isset($this->bindings[$abstract])
-               || isset($this->instances[$abstract])
                || array_key_exists($abstract, $this->instances)
                || $this->isAlias($abstract);
     }
@@ -391,6 +401,18 @@ class Container implements ContainerContract
     public function has(string $id): bool
     {
         return $this->bound($id);
+    }
+
+    /**
+     * Determine whether a binding takes precedence over a parameter's default value.
+     *
+     * @internal
+     */
+    public function hasBindingFor(string $abstract): bool
+    {
+        return $this->bound($abstract)
+            || (($this->contextual !== [] || $this->usesDefaultResolution !== true)
+                && $this->getContextualConcrete($abstract) !== null);
     }
 
     /**
@@ -403,7 +425,6 @@ class Container implements ContainerContract
         }
 
         return isset($this->resolved[$abstract])
-               || isset($this->instances[$abstract])
                || array_key_exists($abstract, $this->instances);
     }
 
@@ -416,11 +437,12 @@ class Container implements ContainerContract
             return true;
         }
 
-        if (isset($this->bindings[$abstract])) {
-            return false;
-        }
-
-        if (! $this->isDerivedExecutionScoped($abstract)) {
+        // The default explicit lifetime check already ruled out both class attributes.
+        if (isset($this->bindings[$abstract])
+            || ! class_exists($abstract)
+            || ($this->usesDefaultResolution !== true && $this->getScopedType($abstract) !== null)
+            || ! $this->getBuildRecipe($abstract)->executionScoped
+        ) {
             return false;
         }
 
@@ -434,7 +456,7 @@ class Container implements ContainerContract
      */
     protected function isExplicitlyShared(string $abstract): bool
     {
-        if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
+        if (array_key_exists($abstract, $this->instances)) {
             return true;
         }
 
@@ -476,7 +498,7 @@ class Container implements ContainerContract
         $scopedType = $this->getScopedType($abstract);
 
         if ($scopedType === 'scoped'
-            || ($scopedType === null && $this->isDerivedExecutionScoped($abstract))
+            || ($scopedType === null && $this->getBuildRecipe($abstract)->executionScoped)
         ) {
             $this->scopedInstances[$abstract] = true;
 
@@ -525,8 +547,7 @@ class Container implements ContainerContract
         $abstract = $this->getAlias($abstract);
 
         return CoroutineContext::has($this->contextKey('scoped.' . $abstract))
-            || ((isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances))
-                && $this->isScoped($abstract));
+            || (array_key_exists($abstract, $this->instances) && $this->isScoped($abstract));
     }
 
     /**
@@ -536,9 +557,39 @@ class Container implements ContainerContract
     {
         $abstract = $this->getAlias($abstract);
 
-        return isset($this->instances[$abstract])
-            || array_key_exists($abstract, $this->instances)
+        return array_key_exists($abstract, $this->instances)
             || isset($this->autoSingletons[$abstract]);
+    }
+
+    /**
+     * Determine whether the caller can reuse this result until the resolution revision changes.
+     *
+     * @internal
+     */
+    public function canReuseSharedInstance(string $abstract, object $instance): bool
+    {
+        // The first build publishes the instance before make() has remembered a shortcut.
+        if (! array_key_exists($abstract, $this->sharedInstances)) {
+            $name = $this->getAlias($abstract);
+
+            if (($this->instances[$name] ?? $this->autoSingletons[$name] ?? null) !== $instance) {
+                return false;
+            }
+
+            $this->rememberSharedInstance($abstract, $name, $instance);
+        }
+
+        return ($this->sharedInstances[$abstract] ?? null) === $instance;
+    }
+
+    /**
+     * Get the revision of the container's remembered resolutions.
+     *
+     * @internal
+     */
+    public function resolutionRevision(): int
+    {
+        return $this->resolutionRevision;
     }
 
     /**
@@ -562,7 +613,7 @@ class Container implements ContainerContract
                 ? $reflection
                 : ClassMetadataCache::reflectClass($reflection);
         } catch (ReflectionException) {
-            return $this->checkedForSingletonOrScopedAttributes[$className] = null;
+            return null;
         }
 
         $type = null;
@@ -574,20 +625,6 @@ class Container implements ContainerContract
         }
 
         return $this->checkedForSingletonOrScopedAttributes[$className] = $type;
-    }
-
-    /**
-     * Determine if an unbound class derives its lifetime from constructor attributes.
-     */
-    private function isDerivedExecutionScoped(string $abstract): bool
-    {
-        if (! class_exists($abstract)
-            || $this->getScopedType($abstract) !== null
-        ) {
-            return false;
-        }
-
-        return $this->getBuildRecipe($abstract)->executionScoped;
     }
 
     /**
@@ -639,9 +676,7 @@ class Container implements ContainerContract
         // If no concrete type was given, we will simply set the concrete type to the
         // abstract type. After that, the concrete type to be registered as shared
         // without being forced to state their classes in both of the parameters.
-        if (is_null($concrete)) {
-            $concrete = $abstract;
-        }
+        $concrete ??= $abstract;
 
         // If the factory is not a Closure, it means it is just a class name which is
         // bound into this container to the abstract type and we will just wrap it
@@ -665,7 +700,7 @@ class Container implements ContainerContract
      */
     protected function getClosure(string $abstract, string $concrete): Closure
     {
-        return function ($container, $parameters = []) use ($abstract, $concrete) {
+        return static function ($container, $parameters = []) use ($abstract, $concrete) {
             if ($abstract === $concrete) {
                 return $container->buildForResolution(
                     $concrete,
@@ -720,7 +755,7 @@ class Container implements ContainerContract
      */
     public function callMethodBinding(string $method, mixed $instance): mixed
     {
-        return call_user_func($this->methodBindings[$method], $instance, $this);
+        return $this->methodBindings[$method]($instance, $this);
     }
 
     /**
@@ -868,7 +903,7 @@ class Container implements ContainerContract
     {
         $abstract = $this->getAlias($abstract);
 
-        if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
+        if (array_key_exists($abstract, $this->instances)) {
             $this->instances[$abstract] = $closure($this->instances[$abstract], $this);
             // Forgotten once the extender has run: it may have looked the service up.
             $this->forgetRememberedResolutions();
@@ -941,11 +976,17 @@ class Container implements ContainerContract
             return;
         }
 
-        foreach ($this->abstractAliases as $abstract => $aliases) {
-            foreach ($aliases as $index => $alias) {
-                if ($alias === $searched) {
-                    unset($this->abstractAliases[$abstract][$index]);
+        $abstract = $this->aliases[$searched];
+
+        foreach ($this->abstractAliases[$abstract] as $index => $alias) {
+            if ($alias === $searched) {
+                unset($this->abstractAliases[$abstract][$index]);
+
+                if ($this->abstractAliases[$abstract] === []) {
+                    unset($this->abstractAliases[$abstract]);
                 }
+
+                return;
             }
         }
     }
@@ -962,9 +1003,7 @@ class Container implements ContainerContract
         $tags = is_array($tags) ? $tags : [$tags, ...$moreTags];
 
         foreach ($tags as $tag) {
-            if (! isset($this->tags[$tag])) {
-                $this->tags[$tag] = [];
-            }
+            $this->tags[$tag] ??= [];
 
             foreach ((array) $abstracts as $abstract) {
                 $this->tags[$tag][] = $abstract;
@@ -1048,7 +1087,7 @@ class Container implements ContainerContract
     #[BootOnly(whenShared: true)]
     public function refresh(string $abstract, mixed $target, string $method): mixed
     {
-        return $this->rebinding($abstract, function ($app, $instance) use ($target, $method) {
+        return $this->rebinding($abstract, static function ($app, $instance) use ($target, $method) {
             $target->{$method}($instance);
         });
     }
@@ -1096,81 +1135,67 @@ class Container implements ContainerContract
      */
     public function call(callable|string $callback, array $parameters = [], ?string $defaultMethod = null): mixed
     {
-        // Closure path: reflect once and reuse across fast-path check,
-        // build-stack determination, and dependency resolution.
+        $reflection = null;
+
         if ($callback instanceof Closure && $defaultMethod === null) {
             $reflection = new ReflectionFunction($callback);
 
-            // Fast path: zero declared parameters and no explicit parameters
-            // don't need DI resolution. Uses getNumberOfParameters() (not
-            // getNumberOfRequiredParameters()) because BoundMethod injects
-            // optional typed parameters when resolvable.
-            if ($reflection->isAnonymous()
-                && empty($parameters)
-                && $reflection->getNumberOfParameters() === 0
-            ) {
-                return $callback();
-            }
-
-            // Anonymous closures do not contribute their scope class to contextual bindings,
-            // even when declared in a method or rebound.
+            // Anonymous closures never contribute their scope class to contextual bindings.
             if ($reflection->isAnonymous()) {
-                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
-            }
-
-            $pushedToBuildStack = false;
-            $resolutionState = $this->getOrCreateResolutionState();
-
-            // Unlike Laravel's declaring scope, the called class honors a concrete subclass's
-            // contextual bindings for inherited methods, just like constructors and array callables.
-            if (($className = $reflection->getClosureCalledClass()?->name)
-                && end($resolutionState->buildStack) !== $className
-            ) {
-                $resolutionState->buildStack[] = $className;
-                $pushedToBuildStack = true;
-            }
-
-            try {
-                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
-            } finally {
-                if ($pushedToBuildStack) {
-                    array_pop($resolutionState->buildStack);
+                // Even optional typed parameters can receive a bound dependency.
+                if ($parameters === [] && $reflection->getNumberOfParameters() === 0) {
+                    return $callback();
                 }
+
+                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
             }
+
+            // Unlike Laravel, use the called class for inherited methods.
+            $className = $reflection->getClosureCalledClass()?->name;
+        } else {
+            $className = $this->getClassForCallable($callback);
         }
 
-        // Non-closure path: shape-based class extraction, no reflection.
-        $pushedToBuildStack = false;
-        $resolutionState = $this->getOrCreateResolutionState();
+        if (! $className) {
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
+        }
 
         // Compare the active frame, not Laravel's whole-stack membership: A -> B -> A
         // must restore A's contextual bindings while the inner call runs.
-        if (($className = $this->getClassForCallable($callback))
-            && end($resolutionState->buildStack) !== $className) {
-            $resolutionState->buildStack[] = $className;
-
-            $pushedToBuildStack = true;
+        $resolutionState = $this->getOrCreateResolutionState();
+        if (end($resolutionState->buildStack) === $className) {
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
         }
 
+        $resolutionState->buildStack[] = $className;
+
         try {
-            return BoundMethod::call($this, $callback, $parameters, $defaultMethod);
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
         } finally {
-            if ($pushedToBuildStack) {
-                array_pop($resolutionState->buildStack);
-            }
+            array_pop($resolutionState->buildStack);
         }
     }
 
     /**
      * Get the class name for the given callback, if one can be determined.
      *
-     * Closures are handled directly in call() before this method is reached,
-     * so this only needs to handle non-closure callable types.
+     * Direct closures are handled in call(), but scheduled callbacks can
+     * also pass a closure as an array callable.
      */
     protected function getClassForCallable(callable|string $callback): string|false
     {
         if (is_array($callback)) {
-            return is_string($callback[0]) ? $callback[0] : $callback[0]::class;
+            if (is_string($callback[0])) {
+                return $callback[0];
+            }
+
+            if ($callback[0] instanceof Closure && strcasecmp($callback[1], '__invoke') === 0) {
+                $reflection = new ReflectionFunction($callback[0]);
+
+                return $reflection->isAnonymous() ? false : ($reflection->getClosureCalledClass()->name ?? false);
+            }
+
+            return $callback[0]::class;
         }
 
         if (is_string($callback) && str_contains($callback, '::')) {
@@ -1293,7 +1318,9 @@ class Container implements ContainerContract
                 $this->fireBeforeResolvingCallbacks($abstract, $parameters);
             }
 
-            $concrete = $this->contextual !== [] ? $this->getContextualConcrete($abstract) : null;
+            $concrete = ($this->contextual !== [] || $this->usesDefaultResolution !== true)
+                ? $this->getContextualConcrete($abstract)
+                : null;
             $needsContextualBuild = $parameters !== [] || $concrete !== null;
 
             if ($needsContextualBuild) {
@@ -1305,7 +1332,6 @@ class Container implements ContainerContract
                 // explicit lifetimes may cross that boundary.
                 $applyImplicitLifetime = $raiseEvents
                     || isset($this->bindings[$abstract])
-                    || isset($this->instances[$abstract])
                     || array_key_exists($abstract, $this->instances)
                     || (class_exists($abstract) && $this->getScopedType($abstract) !== null);
 
@@ -1358,7 +1384,7 @@ class Container implements ContainerContract
                 // If an instance of the type is currently being managed as a singleton we'll
                 // just return an existing instance instead of instantiating new instances
                 // so the developer can keep using the same objects instance every time.
-                if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
+                if (array_key_exists($abstract, $this->instances)) {
                     if (! array_key_exists($requested, $this->sharedInstances)) {
                         $this->rememberSharedInstance($requested, $abstract, $this->instances[$abstract]);
                     }
@@ -1418,12 +1444,39 @@ class Container implements ContainerContract
             if ($fresh === null || $fresh === false) {
                 if (is_null($concrete)) {
                     $concrete = $this->getConcrete($abstract);
+
+                    // A binding attribute can establish an explicit lifetime on this very call.
+                    if (! $needsContextualBuild && $this->resolutionRevision !== $revision) {
+                        if (! isset($this->sharedResolutions[$abstract]) && array_key_exists($abstract, $this->instances)) {
+                            return $this->instances[$abstract];
+                        }
+
+                        if ($this->isExplicitlyShared($abstract)) {
+                            $applyImplicitLifetime = true;
+                            $transientResolution = false;
+                        }
+                    }
                 }
 
                 if (! $needsContextualBuild
                     && ! $transientResolution
                     && $this->shouldCoordinateSharedResolution($abstract, $concrete, $raiseEvents)
                 ) {
+                    // A binding condition can yield before this coroutine claims the first build.
+                    if (isset($this->sharedResolutions[$abstract])) {
+                        $waitingFor = $this->sharedResolutions[$abstract];
+
+                        return $this->awaitSharedResolution($abstract, $waitingFor);
+                    }
+
+                    if (array_key_exists($abstract, $this->instances)) {
+                        return $this->instances[$abstract];
+                    }
+
+                    if (! $transient && isset($this->autoSingletons[$abstract])) {
+                        return $this->autoSingletons[$abstract];
+                    }
+
                     $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
                     $this->sharedResolutions[$abstract] = $sharedResolution;
                 }
@@ -1563,7 +1616,7 @@ class Container implements ContainerContract
                 $sharedResolution->fail($e);
             }
 
-            if ($e instanceof CircularDependencyException) {
+            if ($e instanceof CircularDependencyException && ! isset($waitingFor)) {
                 // Enrich the exception with this level's abstract name as it bubbles up,
                 // building the full dependency chain (e.g., A -> B -> C -> A).
                 $e->addDefinitionName($abstract);
@@ -1646,6 +1699,7 @@ class Container implements ContainerContract
      */
     protected function forgetRememberedResolutions(): void
     {
+        $this->contextualTargets = null;
         $this->sharedInstances = [];
         $this->freshBuilds = [];
         $this->resolvingCallbackMatches = [];
@@ -1657,6 +1711,10 @@ class Container implements ContainerContract
      */
     private function inheritsResolutionMethods(): bool
     {
+        if (static::class === self::class) {
+            return true;
+        }
+
         return array_all(
             [
                 'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
@@ -1697,20 +1755,28 @@ class Container implements ContainerContract
      */
     protected function getConcreteBindingFromAttributes(string $abstract): mixed
     {
-        $this->checkedForAttributeBindings[$abstract] = true;
-
-        try {
-            $reflected = ClassMetadataCache::reflectClass($abstract);
-        } catch (ReflectionException) {
+        if (! self::isReflectable($abstract)) {
             return $abstract;
         }
 
+        $reflected = ClassMetadataCache::reflectClass($abstract);
         $concrete = $this->resolveConcreteFromAttributes($reflected);
 
+        // A competing lookup may have registered the binding while the condition ran.
+        if (isset($this->bindings[$abstract])) {
+            return $this->bindings[$abstract]['concrete'];
+        }
+
+        // An explicit instance can also be present before a parameterized build. Forward
+        // the parameters through the usual factory without registering over the instance.
+        if (array_key_exists($abstract, $this->instances)) {
+            return $concrete === null ? $abstract : $this->getClosure($abstract, $concrete);
+        }
+
         if ($concrete === null) {
-            if ($reflected->getAttributes(BindWhen::class) !== []
-                || ($this->environmentResolver === null && $reflected->getAttributes(Bind::class) !== [])) {
-                unset($this->checkedForAttributeBindings[$abstract]);
+            if ($reflected->getAttributes(BindWhen::class) === []
+                && ($this->environmentResolver !== null || $reflected->getAttributes(Bind::class) === [])) {
+                $this->checkedForAttributeBindings[$abstract] = true;
             }
 
             return $abstract;
@@ -1771,11 +1837,25 @@ class Container implements ContainerContract
      */
     protected function getContextualConcrete(string $abstract): mixed
     {
-        if ($this->contextual === []) {
-            return null;
+        if ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods()) {
+            if (! $this->isContextualTarget($abstract)) {
+                return null;
+            }
+
+            // All aliases use the same consumer. Read its coroutine-local stack just once.
+            $consumer = array_last($this->currentBuildStack());
+
+            if (! is_string($consumer) || ! isset($this->contextual[$consumer])) {
+                return null;
+            }
+
+            $bindings = $this->contextual[$consumer];
+            $binding = $bindings[$abstract] ?? null;
+        } else {
+            $binding = $this->findInContextualBindings($abstract);
         }
 
-        if (! is_null($binding = $this->findInContextualBindings($abstract))) {
+        if ($binding !== null) {
             return $binding;
         }
 
@@ -1786,8 +1866,10 @@ class Container implements ContainerContract
             return null;
         }
 
-        foreach ($this->abstractAliases[$abstract] as $alias) {
-            if (! is_null($binding = $this->findInContextualBindings($alias))) {
+        foreach ($this->getAbstractAliases($abstract) as $alias) {
+            $binding = isset($bindings) ? ($bindings[$alias] ?? null) : $this->findInContextualBindings($alias);
+
+            if ($binding !== null) {
                 return $binding;
             }
         }
@@ -1854,9 +1936,9 @@ class Container implements ContainerContract
             return null;
         }
 
-        $buildStack = $this->currentBuildStack();
+        $consumer = array_last($this->currentBuildStack());
 
-        return $this->contextual[end($buildStack)][$abstract] ?? null;
+        return is_string($consumer) ? ($this->contextual[$consumer][$abstract] ?? null) : null;
     }
 
     /**
@@ -1866,19 +1948,27 @@ class Container implements ContainerContract
      */
     protected function isContextualTarget(string $abstract): bool
     {
-        foreach ($this->contextual as $needs) {
-            if (isset($needs[$abstract])) {
-                return true;
-            }
-
-            foreach ($this->abstractAliases[$abstract] ?? [] as $alias) {
-                if (isset($needs[$alias])) {
-                    return true;
-                }
-            }
+        if ($this->contextual === []) {
+            return false;
         }
 
-        return false;
+        if ($this->contextualTargets === null) {
+            $targets = [];
+
+            // Aliases may have been registered or redirected since the binding was added.
+            foreach ($this->contextual as $needs) {
+                foreach ($needs as $name => $binding) {
+                    if ($binding !== null) {
+                        $target = isset($this->aliases[$name]) ? $this->getAlias((string) $name) : $name;
+                        $targets[$target] = true;
+                    }
+                }
+            }
+
+            $this->contextualTargets = $targets;
+        }
+
+        return isset($this->contextualTargets[$abstract]);
     }
 
     /**
@@ -1887,6 +1977,14 @@ class Container implements ContainerContract
     protected function isBuildable(mixed $concrete, string $abstract): bool
     {
         return $concrete === $abstract || $concrete instanceof Closure;
+    }
+
+    /**
+     * Determine whether the name can be reflected with one attempt at autoloading.
+     */
+    private static function isReflectable(string $name): bool
+    {
+        return class_exists($name) || interface_exists($name, false) || trait_exists($name, false);
     }
 
     /**
@@ -1906,21 +2004,8 @@ class Container implements ContainerContract
      */
     protected function computeBuildRecipe(string $concrete): BuildRecipe
     {
-        // Include trait_exists() — traits are valid for ReflectionClass but not
-        // instantiable. Without this, traits would incorrectly get "does not exist"
-        // error instead of "not instantiable" error.
-        $classExists = class_exists($concrete) || interface_exists($concrete) || trait_exists($concrete);
-
-        if (! $classExists) {
-            return new BuildRecipe(
-                classExists: false,
-                isInstantiable: false,
-                hasConstructor: false,
-                classAttributes: [],
-                parameters: [],
-                executionScoped: false,
-                selfBuilding: false,
-            );
+        if (! self::isReflectable($concrete)) {
+            throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
         }
 
         $reflector = ClassMetadataCache::reflectClass($concrete);
@@ -1930,7 +2015,6 @@ class Container implements ContainerContract
 
         if ($constructor === null) {
             return new BuildRecipe(
-                classExists: true,
                 isInstantiable: $reflector->isInstantiable(),
                 hasConstructor: false,
                 classAttributes: $classAttributes,
@@ -1942,12 +2026,18 @@ class Container implements ContainerContract
 
         $parameters = [];
         $executionScoped = false;
+        $onlyClassDependencies = true;
         $canDeriveExecutionScope = ! $selfBuilding && ! is_a($concrete, Transient::class, true);
 
         foreach ($constructor->getParameters() as $index => $parameter) {
-            $parameters[$index] = ParameterRecipe::fromParameter($parameter, $concrete);
+            $recipe = ParameterRecipe::fromParameter($parameter, $concrete);
+            $parameters[$index] = $recipe;
 
-            $contextualAttribute = $parameters[$index]->contextualAttribute;
+            if ($recipe->className === null || $recipe->attributes !== [] || $recipe->isVariadic) {
+                $onlyClassDependencies = false;
+            }
+
+            $contextualAttribute = $recipe->contextualAttribute;
 
             if ($canDeriveExecutionScope
                 && ! $executionScoped
@@ -1961,13 +2051,13 @@ class Container implements ContainerContract
         }
 
         return new BuildRecipe(
-            classExists: true,
             isInstantiable: $reflector->isInstantiable(),
             hasConstructor: true,
             classAttributes: $classAttributes,
             parameters: $parameters,
             executionScoped: $executionScoped,
             selfBuilding: $selfBuilding,
+            onlyClassDependencies: $onlyClassDependencies,
         );
     }
 
@@ -2069,17 +2159,13 @@ class Container implements ContainerContract
             $resolutionState->buildStack[] = spl_object_id($concrete);
 
             try {
-                return $concrete($this, array_last($resolutionState->parameterOverrides) ?: []);
+                return $concrete($this, array_last($resolutionState->parameterOverrides) ?? []);
             } finally {
                 array_pop($resolutionState->buildStack);
             }
         }
 
         $recipe ??= $this->getBuildRecipe($concrete);
-
-        if (! $recipe->classExists) {
-            throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
-        }
 
         // If the type is not instantiable, the developer is attempting to resolve
         // an abstract type such as an Interface or Abstract Class and there is
@@ -2140,9 +2226,11 @@ class Container implements ContainerContract
         Closure|string $concrete,
         ContainerResolutionState $resolutionState,
     ): mixed {
+        $useDefault = $this->usesDefaultResolution ??= $this->inheritsResolutionMethods();
         $recipe = null;
 
-        if (! $concrete instanceof Closure) {
+        // A custom build() can resolve names that do not refer to PHP classes.
+        if (! $concrete instanceof Closure && ($useDefault || class_exists($concrete))) {
             $recipe = $this->getBuildRecipe($concrete);
 
             if ($recipe->selfBuilding
@@ -2154,7 +2242,7 @@ class Container implements ContainerContract
         }
 
         // build() is public, so a container class with its own version of it is called for every build.
-        return ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+        return $useDefault
             ? $this->buildConcrete($concrete, $resolutionState, $recipe)
             : $this->build($concrete);
     }
@@ -2205,7 +2293,15 @@ class Container implements ContainerContract
         ContainerResolutionState $resolutionState,
     ): array {
         $results = [];
-        $parameterOverrides = array_last($resolutionState->parameterOverrides) ?: [];
+        $parameterOverrides = array_last($resolutionState->parameterOverrides) ?? [];
+
+        if ($recipe->onlyClassDependencies && $parameterOverrides === []) {
+            foreach ($recipe->parameters as $paramRecipe) {
+                $results[] = $this->resolveClass($paramRecipe);
+            }
+
+            return $results;
+        }
 
         foreach ($recipe->parameters as $paramRecipe) {
             // If the dependency has an override for this particular build we will use
@@ -2257,7 +2353,9 @@ class Container implements ContainerContract
      */
     protected function resolvePrimitive(ParameterRecipe $param): mixed
     {
-        if (! is_null($concrete = $this->getContextualConcrete('$' . $param->name))) {
+        if (($this->contextual !== [] || $this->usesDefaultResolution !== true)
+            && ! is_null($concrete = $this->getContextualConcrete('$' . $param->name))
+        ) {
             return Util::unwrapIfClosure($concrete, $this);
         }
 
@@ -2288,9 +2386,7 @@ class Container implements ContainerContract
         // First we will check if a default value has been defined for the parameter.
         // If it has, and no explicit binding exists, we should return it to avoid
         // overriding any of the developer specified defaults for the parameters.
-        if ($param->hasDefault
-            && ! $this->bound($className)
-            && $this->findInContextualBindings($className) === null) {
+        if ($param->hasDefault && ! $this->hasBindingFor($className)) {
             return $param->getDefaultValue();
         }
 
@@ -2303,7 +2399,11 @@ class Container implements ContainerContract
         // dependency similarly to how we handle scalar values in this situation.
         try {
             return $this->resolveVariadicClass($param);
-        } catch (BindingResolutionException) {
+        } catch (BindingResolutionException $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return [];
         }
     }
@@ -2337,15 +2437,15 @@ class Container implements ContainerContract
 
         $instance = $attribute->newInstance();
 
-        if (is_null($handler) && method_exists($instance, 'resolve')) {
-            $handler = $instance->resolve(...);
+        if ($handler !== null) {
+            return $handler($instance, $this, $parameter);
         }
 
-        if (is_null($handler)) {
+        if (! method_exists($instance, 'resolve')) {
             throw new BindingResolutionException("Contextual binding attribute [{$attribute->getName()}] has no registered handler.");
         }
 
-        return $handler($instance, $this, $parameter);
+        return $instance->resolve($instance, $this, $parameter);
     }
 
     /**
@@ -2579,12 +2679,9 @@ class Container implements ContainerContract
         foreach ($attributes as $attribute) {
             $attributeName = $attribute->getName();
 
-            if (is_a($attributeName, ContextualAttribute::class, true)) {
+            if (is_a($attributeName, ContextualAttribute::class, true) && method_exists($attributeName, 'after')) {
                 $instance = $attribute->newInstance();
-
-                if (method_exists($instance, 'after')) {
-                    $instance->after($instance, $object, $this);
-                }
+                $instance->after($instance, $object, $this);
             }
 
             foreach ($this->afterResolvingAttributeCallbacks as $type => $callbacks) {
@@ -2649,9 +2746,29 @@ class Container implements ContainerContract
     public function getAlias(string $abstract): string
     {
         // alias() rejects cycles before registering, so this chain always terminates.
-        return isset($this->aliases[$abstract])
-            ? $this->getAlias($this->aliases[$abstract])
-            : $abstract;
+        while (isset($this->aliases[$abstract])) {
+            $abstract = $this->aliases[$abstract];
+        }
+
+        return $abstract;
+    }
+
+    /**
+     * Get the aliases of an abstract, keeping direct aliases ahead of indirect ones.
+     *
+     * @return list<string>
+     */
+    protected function getAbstractAliases(string $abstract): array
+    {
+        $aliases = array_values($this->abstractAliases[$abstract] ?? []);
+
+        for ($index = 0; isset($aliases[$index]); ++$index) {
+            foreach ($this->abstractAliases[$aliases[$index]] ?? [] as $alias) {
+                $aliases[] = $alias;
+            }
+        }
+
+        return $aliases;
     }
 
     /**

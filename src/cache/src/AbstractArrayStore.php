@@ -20,35 +20,16 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     use RetrievesMultipleKeys;
 
     /**
-     * Indicates if values are serialized within the store.
-     */
-    protected bool $serializesValues;
-
-    /**
-     * The classes that should be allowed during unserialization.
-     *
-     * @var null|array<array-key, class-string>|bool
-     */
-    protected array|bool|null $serializableClasses;
-
-    /**
-     * The shared serializable class policy.
-     */
-    protected ?SerializableClassPolicy $serializableClassPolicy;
-
-    /**
      * Create a new array-family store.
      *
-     * @param null|array<array-key, class-string>|bool $serializableClasses
+     * @param bool $serializesValues indicates if values are serialized within the store
+     * @param null|array<array-key, class-string>|bool $serializableClasses the classes that should be allowed during unserialization
      */
     public function __construct(
-        bool $serializesValues = false,
-        array|bool|null $serializableClasses = null,
-        ?SerializableClassPolicy $serializableClassPolicy = null,
+        protected bool $serializesValues = false,
+        protected array|bool|null $serializableClasses = null,
+        protected ?SerializableClassPolicy $serializableClassPolicy = null,
     ) {
-        $this->serializesValues = $serializesValues;
-        $this->serializableClasses = $serializableClasses;
-        $this->serializableClassPolicy = $serializableClassPolicy;
     }
 
     /**
