@@ -37,7 +37,7 @@ decrementEach delete distinct doesntExist doesntExistOr dump dumpRawSql dynamicW
 each eachById ensureLimitedIterationOrdersById exists existsOr explain fetchUsing find findOr
 first firstOrFail flushMacros flushState forNestedWhere forPage forPageAfterId forPageBeforeId
 forceIndex from fromRaw fromSub get getBindings getColumns getConnection
-getCountForPagination getDefaultSelectColumn getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
+getCountForPagination getDefaultSelectColumn getForModels getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
 groupLimit hasMacro having havingBetween havingNested havingNotBetween havingNotNull havingNull
 havingRaw identifiedBy ignoreIndex implode inOrderOf inRandomOrder increment incrementEach insert
 insertGetId insertOrIgnore insertOrIgnoreReturning insertOrIgnoreUsing insertUsing join joinLateral joinSub

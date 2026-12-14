@@ -43,6 +43,7 @@ use InvalidArgumentException;
 use JsonException;
 use LogicException;
 use PDO;
+use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use SortDirection;
@@ -143,6 +144,9 @@ class Builder implements BuilderContract
      * The database query post processor instance.
      */
     public Processor $processor;
+
+    /** @var array<class-string<Processor>, bool> */
+    private static array $defaultSelectProcessors = [];
 
     /**
      * The current query value bindings.
@@ -3822,19 +3826,12 @@ class Builder implements BuilderContract
      */
     public function get(ExpressionContract|array|string $columns = ['*']): Collection
     {
-        // onceWithColumns(), runSelect() and toSql() are overridable. Between them they build a closure
-        // and repeat the two calls below twice, so only this class runs their steps itself.
+        // Only the base builder can skip the overridable onceWithColumns(), runSelect() and toSql().
         if (static::class === self::class) {
-            $original = $this->columns;
-            $this->columns ??= is_array($columns) ? $columns : [$columns];
+            $items = new Collection($this->selectRows($columns));
 
-            try {
-                $this->applyBeforeQueryCallbacks();
-                $query = $this->prepareForSelect();
-
-                $items = new Collection($this->processor->processSelect($query, $query->runPreparedSelect()));
-            } finally {
-                $this->columns = $original;
+            if ($this->afterQueryCallbacks === [] && ! isset($this->groupLimit)) {
+                return $items;
             }
         } else {
             $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function (): array {
@@ -3845,6 +3842,64 @@ class Builder implements BuilderContract
             }));
         }
 
+        return $this->finishSelect($items);
+    }
+
+    /**
+     * Get rows for model hydration, building a collection only when needed.
+     *
+     * @internal
+     *
+     * @param array<ExpressionContract|string>|string $columns
+     * @return array<TKey, array<string, mixed>|TValue>
+     */
+    public function getForModels(array|string $columns = ['*']): array
+    {
+        if (static::class !== self::class) {
+            return $this->get($columns)->all();
+        }
+
+        $rows = $this->selectRows($columns, forModels: true);
+
+        return $this->afterQueryCallbacks === [] && ! isset($this->groupLimit)
+            ? $rows
+            : $this->finishSelect(new Collection($rows))->all();
+    }
+
+    /**
+     * Execute a select with the requested columns and process its rows.
+     *
+     * @param array<ExpressionContract|string>|ExpressionContract|string $columns
+     * @return ($forModels is true ? array<TKey, array<string, mixed>|TValue> : array<TKey, TValue>)
+     */
+    private function selectRows(ExpressionContract|array|string $columns, bool $forModels = false): array
+    {
+        $original = $this->columns;
+        $this->columns ??= is_array($columns) ? $columns : [$columns];
+
+        try {
+            if ($this->beforeQueryCallbacks !== []) {
+                $this->applyBeforeQueryCallbacks();
+            }
+
+            $query = $this->prepareForSelect();
+
+            return $this->processor->processSelect($query, $query->runPreparedSelect($forModels));
+        } finally {
+            $this->columns = $original;
+        }
+    }
+
+    /**
+     * Remove group limit keys before passing the results to callbacks.
+     *
+     * @template TRow
+     *
+     * @param Collection<TKey, TRow> $items
+     * @return Collection<TKey, TRow>
+     */
+    private function finishSelect(Collection $items): Collection
+    {
         return $this->applyAfterQueryCallbacks(
             isset($this->groupLimit) ? $this->withoutGroupLimitKeys($items) : $items
         );
@@ -3871,23 +3926,39 @@ class Builder implements BuilderContract
     /**
      * Run the query as a "select" statement once its callbacks are applied and it is prepared.
      *
-     * @return array<TKey, TValue>
+     * @return ($forModels is true ? array<TKey, array<string, mixed>|TValue> : array<TKey, TValue>)
      */
-    private function runPreparedSelect(): array
+    private function runPreparedSelect(bool $forModels = false): array
     {
         return $this->connection->select(
             $this->grammar->compileSelect($this),
             $this->getBindings(),
             ! $this->useWritePdo,
-            $this->fetchUsingOverride ?? $this->fetchUsing
+            $this->fetchUsingOverride ?? ($forModels && $this->fetchUsing === [] && $this->canFetchArrayRows()
+                ? [PDO::FETCH_ASSOC]
+                : $this->fetchUsing)
         );
+    }
+
+    /**
+     * Determine whether the connection and query hooks allow associative rows.
+     */
+    private function canFetchArrayRows(): bool
+    {
+        return $this->afterQueryCallbacks === []
+            && $this->connection instanceof PdoConnection
+            && $this->connection->canFetchArrayRows()
+            && (self::$defaultSelectProcessors[$this->processor::class] ??=
+                (new ReflectionMethod($this->processor, 'processSelect'))->class === Processor::class);
     }
 
     /**
      * Remove the group limit keys from the results in the collection.
      *
-     * @param Collection<TKey, TValue> $items
-     * @return Collection<TKey, TValue>
+     * @template TRow
+     *
+     * @param Collection<TKey, TRow> $items
+     * @return Collection<TKey, TRow>
      */
     protected function withoutGroupLimitKeys(Collection $items): Collection
     {
@@ -6246,6 +6317,7 @@ class Builder implements BuilderContract
     public static function flushState(): void
     {
         static::flushMacros();
+        self::$defaultSelectProcessors = [];
     }
 
     /**

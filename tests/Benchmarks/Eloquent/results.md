@@ -1254,3 +1254,46 @@ Temporary key cases use 100 models with nonconsecutive array keys. Matching incl
 The authors request took 5.6% less time. The regular page ranges overlapped and a repeat showed little change.
 
 The worker keeps one snake-case name per model class. Key names and morph aliases stay live. Across 128 distinct model classes, the first foreign key lookup per class retained 14,392 bytes in total, down from 67,864. Another 500 passes added no memory in either version. First lookup times overlapped (1.09 and 1.00 µs per class). Warm lookups across the same classes fell from 363 to 204 ns.
+
+## Fetching rows for model hydration
+
+PDO can return the arrays Eloquent needs directly. A query with standard hydration can also skip building the base collection when there are no group limit keys to remove or callbacks to run. The fetch choice lasts for one select. Query and statement callbacks, explicit modes, custom processors and custom hydration retain control over the rows they see.
+
+Compared with `e22726318` on PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs over seven alternating pairs of fresh processes, five for HTTP. Each process ran five 100 ms samples, except the database-free QueryBuilder `read-*` cases, which used three 40 ms samples. The last column shows the change in peak bytes per operation.
+
+The temporary SQLite cases reuse a builder for 100 five-column rows unless noted. The builder subclass inherits the framework's hydration methods. The final three cases read one two-column row for each of 128 model classes. Timings include all 128 calls.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `query-1` | 55.07 | 53.65 | 52.70–55.33 / 52.74–56.79 | -40 |
+| `query-15` | 68.67 | 66.47 | 66.85–70.47 / 64.51–69.39 | -600 |
+| `query-100` | 145.16 | 132.34 | 142.80–147.26 / 130.93–141.76 | -4,000 |
+| `query-200` | 235.22 | 211.24 | 229.78–264.64 / 204.02–218.09 | -8,000 |
+| `eager-load-belongs-to-50` | 124.21 | 121.48 | 121.20–131.77 / 119.54–135.05 | -400 |
+| Reused builder, one row | 20.66 | 20.74 | 20.11–22.59 / 20.28–22.90 | -40 |
+| Reused builder, ten rows | 29.61 | 28.93 | 28.96–31.25 / 28.42–31.54 | -400 |
+| Reused builder, 100 rows | 106.70 | 92.74 | 103.05–112.05 / 91.26–97.58 | -4,000 |
+| Builder subclass inheriting hydration | 106.02 | 93.78 | 102.52–114.82 / 90.52–101.80 | -4,000 |
+| Custom select processor | 105.01 | 109.69 | 102.65–114.55 / 104.09–118.12 | 0 |
+| Base query callback | 106.82 | 110.43 | 103.13–117.52 / 105.74–117.22 | 0 |
+| Custom builder hydration | 105.21 | 108.51 | 102.61–114.49 / 103.78–116.92 | 0 |
+| Explicit associative mode | 91.68 | 92.22 | 89.23–100.59 / 91.87–99.48 | 0 |
+| Statement listener choosing numeric rows | 93.73 | 94.73 | 92.86–96.10 / 94.09–96.19 | 0 |
+| Base query, 100 rows | 72.03 | 75.33 | 71.54–78.63 / 72.67–75.67 | 0 |
+| `read-get` | 4.47 | 4.32 | 4.36–4.92 / 4.28–4.49 | 0 |
+| `read-get-own-builder` | 5.08 | 5.09 | 5.02–5.27 / 4.94–5.26 | 0 |
+| `read-first` | 4.92 | 4.75 | 4.78–4.94 / 4.70–5.74 | 0 |
+| `read-value` | 5.12 | 5.08 | 5.06–5.37 / 5.03–5.26 | 0 |
+| `read-pluck` | 4.97 | 5.06 | 4.88–5.10 / 4.88–5.46 | 0 |
+| `read-paginate` | 17.68 | 17.66 | 17.33–21.02 / 17.26–17.83 | 0 |
+| HTTP, 10 authors with 200 chirps | 1027.05 | 986.82 | 985.61–1076.36 / 982.19–1008.00 | 0 |
+| HTTP, 50 bookmarks | 807.70 | 802.91 | 802.75–859.39 / 791.28–815.56 | 0 |
+| `request-chirp` | 379.35 | 375.32 | 373.12–396.16 / 372.55–381.23 | 0 |
+| `request-chirps-page` | 728.78 | 722.93 | 713.45–764.91 / 711.61–753.11 | 0 |
+| 128 single-row `getModels()` calls | 2467.18 | 2468.20 | 2294.45–2600.15 / 2369.75–2544.22 | -40 |
+| 128 single-row `get()` calls | 2646.10 | 2658.64 | 2501.36–2839.75 / 2541.76–2736.91 | -40 |
+| 128 `find()` calls | 5963.35 | 5766.76 | 5658.34–6213.30 / 5735.79–6295.77 | +80 |
+
+Queries for 100 and 200 rows took 8.8% and 10.2% less time and saved 40 bytes per row. Single-row and HTTP ranges overlapped. After swapping worktrees, the base query, processor, callback and custom hydration medians were within 2% of baseline.
+
+The first read after clearing builder and connection metadata took 21.08 µs before and 21.71 µs after per class. For 128 model classes sharing one builder class, processor and connection, retained heap rose from 8,624 to 18,000 bytes. Ten more passes added no memory. Only the inheritance checks are shared. Each query checks its own callbacks and fetch settings.
