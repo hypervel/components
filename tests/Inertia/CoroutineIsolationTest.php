@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Inertia;
 
+use ArrayObject;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
@@ -14,6 +15,7 @@ use Hypervel\Inertia\PropsResolver;
 use Hypervel\Inertia\ResponseFactory;
 use Hypervel\Inertia\ScrollMetadata;
 use Hypervel\Inertia\ScrollProp;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Coroutine\parallel;
 use function usleep;
@@ -233,6 +235,35 @@ class CoroutineIsolationTest extends TestCase
 
         $this->assertSame(['boot' => 'shared', 'parent' => true], $parent);
         $this->assertSame(['boot' => 'shared', 'parent' => true, 'child' => true], $child);
+    }
+
+    #[TestWith(['user'])]
+    #[TestWith(['auth.user'])]
+    public function testSharingThroughAnObjectKeepsChildWritesIsolated(string $key): void
+    {
+        $factory = new ResponseFactory;
+        $user = new class extends ArrayObject {
+            public ResponseFactory $factory;
+
+            public function offsetSet(mixed $key, mixed $value): void
+            {
+                parallel([
+                    fn () => $this->factory->share('auth.scope', 'child'),
+                ], copyContext: true);
+
+                $this->factory->share('auth.updated', true);
+                parent::offsetSet($key, $value);
+            }
+        };
+        $user->factory = $factory;
+        $factory->share('auth.scope', 'parent');
+        $factory->share($key, $user);
+
+        $factory->share($key . '.name', 'Taylor');
+
+        $this->assertSame('Taylor', $user['name']);
+        $this->assertSame('parent', $factory->getShared('auth.scope'));
+        $this->assertTrue($factory->getShared('auth.updated'));
     }
 
     public function testInertiaStateIsDestroyedWhenCoroutineEnds(): void

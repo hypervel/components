@@ -535,14 +535,16 @@ class Arr
      */
     protected static function forgetPath(ArrayAccess|array &$array, array $parts): void
     {
-        while (count($parts) > 1) {
-            $part = array_shift($parts);
+        $last = count($parts) - 1;
+
+        for ($index = 0; $index < $last; ++$index) {
+            $part = $parts[$index];
 
             if ($array instanceof ArrayAccess) {
                 $nested = $array[$part] ?? null;
 
                 if (static::accessible($nested)) {
-                    static::forgetPath($nested, $parts);
+                    static::forgetPath($nested, array_slice($parts, $index + 1));
 
                     // ArrayAccess reads may return arrays by value; object children mutate in place.
                     if (is_array($nested)) {
@@ -554,14 +556,22 @@ class Arr
                 return;
             }
 
-            if (isset($array[$part]) && static::accessible($array[$part])) {
-                $array = &$array[$part];
-            } else {
+            if (! isset($array[$part]) || ! static::accessible($array[$part])) {
                 return;
             }
+
+            if (is_array($array[$part])) {
+                $array = &$array[$part];
+
+                continue;
+            }
+
+            // Bind to the object locally so offset callbacks can safely copy the parent array.
+            $child = $array[$part];
+            $array = &$child;
         }
 
-        unset($array[array_shift($parts)]);
+        unset($array[$parts[$last]]);
     }
 
     /**
@@ -1197,8 +1207,11 @@ class Arr
             }
 
             if ($array[$key] instanceof ArrayAccess) {
-                // Preserve the child object's identity and other entries when updating its offsets.
-                return static::set($array[$key], implode('.', $keys), $value);
+                // As in forgetPath(), callbacks must not inherit a reference into the parent array.
+                $child = $array[$key];
+                unset($array);
+
+                return static::set($child, implode('.', $keys), $value);
             }
 
             $array = &$array[$key];
