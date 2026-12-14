@@ -259,7 +259,7 @@ class RedisControllerTest extends ReverbRedisIntegrationTestCase
 
     public function testGathersAnEmptyObjectWhenNoChannelsAreOccupied(): void
     {
-        $result = $this->signedServerRequest('channels');
+        $result = $this->signedServerRequest('channels?filter_by_prefix=test-gather-empty-');
 
         $this->assertSame(200, $result['status']);
         $this->assertSame('{"channels":{}}', $result['body']);
