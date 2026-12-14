@@ -1216,10 +1216,16 @@ php artisan permission:create-role writer web "create articles|edit articles"
 php artisan permission:create-role writer web --team-id=1
 ```
 
-The `permission:assign-role` command assigns a role to a user, given the role name, the user's ID, and optionally the guard name and user model class:
+The `permission:assign-role` command assigns a role to a user by passing the role name and the user's ID, creating the role if it does not exist yet. Pass a third argument to select a guard (which must match one of the user's guards; when omitted, the role model's default guard is used), and a fourth argument if your user model is not `App\Models\User` (in which case the guard argument is also required). When teams are enabled, pass `--team-id` to assign the role within a team; if teams are disabled, passing `--team-id` prints a warning and assigns no role:
 
 ```shell
-php artisan permission:assign-role writer 1 web "App\Models\User"
+php artisan permission:assign-role writer 1
+
+php artisan permission:assign-role writer 1 api
+
+php artisan permission:assign-role writer 1 web "App\Models\Admin"
+
+php artisan permission:assign-role writer 1 --team-id=1
 ```
 
 The `permission:cache-reset` command [clears the permission cache](#caching), and `permission:setup-teams` creates a migration that adds the [team](#teams) columns to existing tables.
@@ -1558,6 +1564,25 @@ Reading the `roles` or `permissions` relationship directly returns what was load
 ```php
 $roles = $user->unsetRelation('roles')->roles;
 ```
+
+<a name="running-a-callback-on-another-team"></a>
+#### Running a Callback on Another Team
+
+Use `runOnAnotherTeam($team, $user, $callback)` to temporarily switch teams for a permission check or assignment. Pass a team ID or an instance of your configured team model, and a user model that uses `HasRoles`.
+
+This helper requires teams to be enabled and `permission.models.team` to be configured. The team must exist; an invalid model or unknown ID throws an `InvalidArgumentException` before the callback runs:
+
+```php
+$canEdit = runOnAnotherTeam($team, $user, function () use ($user) {
+    return $user->can('edit-articles');
+});
+```
+
+The helper returns the callback's result. It restores the original team ID, including `null`, even if the callback throws. Exceptions still propagate to the caller, and nested calls restore their enclosing team's context.
+
+Before and after the callback, the helper clears the supplied user's loaded `roles` and `permissions` relations and wildcard permission index. It does not flush the shared permission cache or roll back database changes made by the callback.
+
+The active team ID is scoped to the current coroutine. Only the supplied user's cached relations and wildcard index are cleared; if your callback uses other loaded user instances, clear their team-specific state as well. The helper does not check whether the user belongs to the requested team; authorize that separately when needed.
 
 <a name="wildcard-permissions"></a>
 ## Wildcard Permissions
