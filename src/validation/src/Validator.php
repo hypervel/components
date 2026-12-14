@@ -211,6 +211,13 @@ class Validator implements ValidatorContract
     protected array $distinctValueGroups = [];
 
     /**
+     * Cached strict lookups for the "in_array" rule during this validation pass.
+     *
+     * @var array<string, array{keys: array<string, true>, unkeyed: list<mixed>}>
+     */
+    protected array $inArrayValues = [];
+
+    /**
      * The compiled execution plans for the current passes() invocation.
      *
      * @var array<string, AttributePlan>
@@ -572,7 +579,7 @@ class Validator implements ValidatorContract
         $this->messages = new MessageBag;
         $this->failedRules = [];
         $this->excludeAttributes = [];
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
         $this->originalPresenceVerifier = null;
         $this->parsedTables = [];
 
@@ -1106,6 +1113,7 @@ class Validator implements ValidatorContract
     {
         Arr::forget($this->data, $attribute);
         Arr::forget($this->rules, $attribute);
+        $this->clearDataCaches();
     }
 
     /**
@@ -1817,7 +1825,7 @@ class Validator implements ValidatorContract
         $this->data = $this->parseData($data);
 
         $this->setRules($this->initialRules);
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
 
         return $this;
     }
@@ -1836,17 +1844,18 @@ class Validator implements ValidatorContract
     public function setValue(string $attribute, mixed $value): void
     {
         Arr::set($this->data, $attribute, $value);
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
     }
 
     /**
-     * Discard distinct lookups derived from the previous data.
+     * Discard cached lookups derived from the previous data.
      */
-    private function clearDistinctValues(): void
+    private function clearDataCaches(): void
     {
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];
+        $this->inArrayValues = [];
     }
 
     /**
