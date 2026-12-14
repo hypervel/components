@@ -1009,7 +1009,7 @@ class Builder implements BuilderContract
         // A column name compared with an integer, a float or a string by a plain operator passes
         // every check below unchanged, so it is added directly. The checks are overridable, so
         // only this class and JoinClause, which inherit them all, do this.
-        // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+        // @phpstan-ignore identical.alwaysFalse (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
         if ((static::class === self::class || static::class === JoinClause::class) && is_string($column)) {
             $shorthand = func_num_args() === 2;
             $plainOperator = $shorthand ? '=' : $operator;
@@ -5871,7 +5871,7 @@ class Builder implements BuilderContract
             // Unlike Laravel, only the new values are cast: setBindings() casts what it stores.
             $bindings = &$this->bindings[$type];
 
-            // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+            // @phpstan-ignore identical.alwaysFalse (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
             if (static::class === self::class || static::class === JoinClause::class) {
                 // castBinding() is overridable, so only this class and JoinClause, which inherit it, cast in place.
                 foreach ($value as $binding) {
@@ -5924,7 +5924,7 @@ class Builder implements BuilderContract
     {
         $cleaned = [];
 
-        // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+        // @phpstan-ignore identical.alwaysFalse (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
         if (static::class === self::class || static::class === JoinClause::class) {
             // castBinding() is overridable, so only this class and JoinClause, which inherit it, cast in place.
             foreach ($bindings as $binding) {
