@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Session;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Request;
+use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
@@ -41,6 +42,48 @@ class CookieSessionHandlerTest extends TestCase
 
         $this->assertTrue($secureSessionIdCookie->isSecure());
         $this->assertTrue($secureSessionValueCookie->isSecure());
+    }
+
+    public function testSessionRotationScopesBothPayloadCookiesToTheCurrentRequest(): void
+    {
+        config(['session.domain' => '.example.test']);
+        StartSession::configureSessionCookieUsing(static function (Request $request, array $cookie): array {
+            $cookie['domain'] = $request->getHost() === 'private.example.test' ? '' : '.example.test';
+            $cookie['path'] = '/app';
+
+            return $cookie;
+        });
+
+        Route::get('/app', function (Request $request): string {
+            $old = $request->session()->getId();
+            $request->session()->regenerate(true);
+
+            return $old;
+        })->middleware('web');
+
+        foreach (['private.example.test' => '', 'shared.example.test' => '.example.test'] as $host => $domain) {
+            $response = $this->get("https://{$host}/app")->assertOk();
+            $old = $response->getContent();
+            $current = $response->getCookie('hypervel_session')->getValue();
+            $response->assertCookieExpired($old)->assertCookieNotExpired($current);
+
+            foreach ([$old, $current, 'XSRF-TOKEN'] as $name) {
+                $cookie = $response->getCookie($name, false);
+                $this->assertSame($domain, $cookie->getDomain());
+                $this->assertSame('/app', $cookie->getPath());
+            }
+        }
+    }
+
+    public function testPartitionedSessionIncludesItsPayloadCookie(): void
+    {
+        config(['session.partitioned' => true, 'session.secure' => true, 'session.same_site' => 'none']);
+        Route::get('/', fn () => '')->middleware('web');
+
+        $response = $this->get('https://localhost/');
+        $id = $response->getCookie('hypervel_session')->getValue();
+
+        $this->assertTrue($response->getCookie($id, false)->isPartitioned());
     }
 
     public function testReadOnlySessionRouteSendsNoSessionCookies(): void

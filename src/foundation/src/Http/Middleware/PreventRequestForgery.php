@@ -14,6 +14,7 @@ use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Foundation\Http\Middleware\Concerns\ExcludesPaths;
 use Hypervel\Http\Exceptions\OriginMismatchException;
 use Hypervel\Http\Request;
+use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Session\TokenMismatchException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -206,17 +207,19 @@ class PreventRequestForgery
      */
     protected function newCookie(Request $request, array $config): Cookie
     {
+        $cookie = StartSession::resolveCookieConfig($request, $config);
+
         return new Cookie(
             'XSRF-TOKEN',
             $request->session()->token(),
             $this->availableAt(60 * $config['lifetime']),
-            $config['path'],
-            $config['domain'],
-            $config['secure'],
+            $cookie['path'],
+            $cookie['domain'],
+            $cookie['secure'],
             false,
             false,
-            $config['same_site'],
-            $config['partitioned']
+            $cookie['same_site'],
+            $cookie['partitioned']
         );
     }
 

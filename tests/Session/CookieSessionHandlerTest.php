@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Session;
 
 use Hypervel\Contracts\Cookie\QueueingFactory;
+use Hypervel\Cookie\CookieJar;
 use Hypervel\Http\Request;
 use Hypervel\Session\CookieSessionHandler;
+use Hypervel\Support\Facades\Date;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 use stdClass;
 
 use function serialize;
@@ -22,15 +23,16 @@ class CookieSessionHandlerTest extends TestCase
 
     public function testBinarySessionPayloadRoundTripsThroughCookieEnvelope(): void
     {
-        $cookie = Double::for(QueueingFactory::class)->strict();
-        $handler = new CookieSessionHandler($cookie, 120);
-        $payload = serialize(['binary' => "\x00\xff\x10"]);
-        $cookieValue = null;
+        Date::setTestNow('2026-01-01 12:00:00');
 
-        $cookie->expects('queue')
-            ->with('session-id', Argument::capture($cookieValue), 120);
+        $jar = new CookieJar;
+        $handler = new CookieSessionHandler($jar, 120);
+        $payload = serialize(['binary' => "\x00\xff\x10"]);
 
         $this->assertTrue($handler->write('session-id', $payload));
+        $cookie = $jar->queued('session-id');
+        $this->assertSame(Date::now()->addHours(2)->unix(), $cookie->getExpiresTime());
+        $cookieValue = $cookie->getValue();
         $this->assertIsString($cookieValue);
 
         $handler->setRequest(Request::create('/', cookies: ['session-id' => $cookieValue]));

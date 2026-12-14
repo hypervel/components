@@ -14,6 +14,7 @@ use Hypervel\Auth\Events\Logout;
 use Hypervel\Auth\Events\OtherDeviceLogout;
 use Hypervel\Auth\Events\Validated;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\SupportsBasicAuth;
@@ -22,6 +23,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Session\SessionCookie;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -594,7 +596,23 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function createRecaller(string $value): Cookie
     {
-        return $this->getCookieJar()->make($this->getRecallerName(), $value, $this->getRememberDuration());
+        return $this->scopeRecallerCookie(
+            $this->getCookieJar()->make($this->getRecallerName(), $value, $this->getRememberDuration())
+        );
+    }
+
+    /**
+     * Apply the current request's session settings to the remember cookie.
+     */
+    private function scopeRecallerCookie(Cookie $cookie): Cookie
+    {
+        $request = RequestContext::getOrNull();
+
+        return SessionCookie::scope(
+            $cookie,
+            $request,
+            $request !== null && $this->app->bound('config') ? $this->app->make('config') : null,
+        );
     }
 
     /**
@@ -671,7 +689,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         if (! is_null($this->recaller())) {
             $this->getCookieJar()->queue(
-                $this->getCookieJar()->forget($this->getRecallerName())
+                $this->scopeRecallerCookie($this->getCookieJar()->forget($this->getRecallerName()))
             );
         }
     }

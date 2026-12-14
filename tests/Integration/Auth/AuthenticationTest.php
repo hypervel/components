@@ -25,6 +25,7 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
+use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Session\SessionId;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Event;
@@ -43,6 +44,7 @@ use Override;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_replace;
 use function base64_encode;
 use function json_encode;
 
@@ -361,6 +363,41 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertNull($provider->retrieveByToken($user->id, $token));
+    }
+
+    public function testRememberCookieUsesTheSessionScopeAtLoginAndLogout(): void
+    {
+        config(['session.domain' => '.example.test']);
+        StartSession::configureSessionCookieUsing(static fn (Request $request, array $cookie): array => array_replace($cookie, [
+            'domain' => '',
+            'path' => '/account',
+            'secure' => true,
+            'same_site' => 'none',
+            'partitioned' => true,
+            'http_only' => false,
+        ]));
+
+        Route::get('/account/login', function (): void {
+            Auth::login(AuthTestUser::first(), true);
+        })->middleware('web');
+        Route::get('/account/logout', function (): void {
+            Auth::logoutCurrentDevice();
+        })->middleware('web');
+
+        $name = Auth::guard()->getRecallerName();
+        $login = $this->get('https://example.test/account/login')->assertOk()->assertCookieNotExpired($name);
+        $logout = $this->withCookie($name, $login->getCookie($name)->getValue())
+            ->get('https://example.test/account/logout')->assertOk()->assertCookieExpired($name);
+
+        foreach ([$login, $logout] as $response) {
+            $cookie = $response->getCookie($name, false);
+            $this->assertSame('', $cookie->getDomain());
+            $this->assertSame('/account', $cookie->getPath());
+            $this->assertTrue($cookie->isSecure());
+            $this->assertTrue($cookie->isHttpOnly());
+            $this->assertSame('none', $cookie->getSameSite());
+            $this->assertTrue($cookie->isPartitioned());
+        }
     }
 
     public function testRememberedUserIsResolvedOnAReadOnlySessionRouteWithoutChangingTheStoredSession(): void
