@@ -13,13 +13,6 @@ use function is_callable;
 class BelongsToManyRelationship
 {
     /**
-     * The related factory instance.
-     *
-     * @var array<array-key, mixed>|Collection<array-key, mixed>|Factory<*>|Model
-     */
-    protected Factory|Collection|Model|array $factory;
-
-    /**
      * The pivot attributes / attribute resolver.
      *
      * @var array<string, mixed>|callable
@@ -27,21 +20,17 @@ class BelongsToManyRelationship
     protected mixed $pivot;
 
     /**
-     * The relationship name.
-     */
-    protected string $relationship;
-
-    /**
      * Create a new attached relationship definition.
      *
      * @param array<array-key, mixed>|Collection<array-key, mixed>|Factory<*>|Model $factory
      * @param array<string, mixed>|callable $pivot
      */
-    public function __construct(Factory|Collection|Model|array $factory, callable|array $pivot, string $relationship)
-    {
-        $this->factory = $factory;
+    public function __construct(
+        protected Factory|Collection|Model|array $factory,
+        callable|array $pivot,
+        protected string $relationship,
+    ) {
         $this->pivot = $pivot;
-        $this->relationship = $relationship;
     }
 
     /**

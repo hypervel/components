@@ -674,11 +674,8 @@ class TestComponentWithStaticAndIgnoredProperties extends Component
 
 class TestInlineViewComponent extends Component
 {
-    public $title;
-
-    public function __construct($title = 'foo')
+    public function __construct(public $title = 'foo')
     {
-        $this->title = $title;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string
@@ -797,11 +794,8 @@ class TestStatefulInlineComponent extends Component
 
 class TestInlineViewComponentWhereRenderDependsOnProps extends Component
 {
-    public $content;
-
-    public function __construct($content)
+    public function __construct(public $content)
     {
-        $this->content = $content;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string
@@ -812,11 +806,8 @@ class TestInlineViewComponentWhereRenderDependsOnProps extends Component
 
 class TestRegularViewComponentUsingViewHelper extends Component
 {
-    public $title;
-
-    public function __construct($title = 'foo')
+    public function __construct(public $title = 'foo')
     {
-        $this->title = $title;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string
@@ -827,11 +818,8 @@ class TestRegularViewComponentUsingViewHelper extends Component
 
 class TestRegularViewComponentUsingViewMethod extends Component
 {
-    public $title;
-
-    public function __construct($title = 'foo')
+    public function __construct(public $title = 'foo')
     {
-        $this->title = $title;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string
@@ -842,11 +830,8 @@ class TestRegularViewComponentUsingViewMethod extends Component
 
 class TestRegularViewNameViewComponent extends Component
 {
-    public $title;
-
-    public function __construct($title = 'foo')
+    public function __construct(public $title = 'foo')
     {
-        $this->title = $title;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string
@@ -857,11 +842,8 @@ class TestRegularViewNameViewComponent extends Component
 
 class TestHtmlableReturningViewComponent extends Component
 {
-    protected $title;
-
-    public function __construct($title = 'foo')
+    public function __construct(protected $title = 'foo')
     {
-        $this->title = $title;
     }
 
     public function render(): ViewContract|Htmlable|Closure|string

@@ -593,27 +593,19 @@ class ValueObjectWithCasterInstance extends ValueObject
 
 class Address
 {
-    public $lineOne;
-
-    public $lineTwo;
-
-    public function __construct($lineOne, $lineTwo)
-    {
-        $this->lineOne = $lineOne;
-        $this->lineTwo = $lineTwo;
+    public function __construct(
+        public $lineOne,
+        public $lineTwo,
+    ) {
     }
 }
 
 class Settings
 {
-    public ?bool $foo;
-
-    public ?bool $bar;
-
-    public function __construct(?bool $foo, ?bool $bar)
-    {
-        $this->foo = $foo;
-        $this->bar = $bar;
+    public function __construct(
+        public ?bool $foo,
+        public ?bool $bar,
+    ) {
     }
 
     public static function from(array $data): Settings

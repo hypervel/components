@@ -312,14 +312,11 @@ class BusInjectionStub
 
 class BusDispatcherBasicCommand
 {
-    public mixed $name;
-
     /**
      * Create a command with the given name.
      */
-    public function __construct(mixed $name = null)
+    public function __construct(public mixed $name = null)
     {
-        $this->name = $name;
     }
 
     /**

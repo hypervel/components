@@ -1262,11 +1262,8 @@ class ChainedJobStub
 {
     use Queueable;
 
-    public ?int $id;
-
-    public function __construct(?int $id = null)
+    public function __construct(public ?int $id = null)
     {
-        $this->id = $id;
     }
 }
 
@@ -1280,11 +1277,8 @@ class AttributedChainedJobStub
 
 class OtherBusJobStub
 {
-    public ?int $id;
-
-    public function __construct(?int $id = null)
+    public function __construct(public ?int $id = null)
     {
-        $this->id = $id;
     }
 }
 

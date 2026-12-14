@@ -16,16 +16,11 @@ use function array_merge_recursive;
 class ResourceResponse implements Responsable
 {
     /**
-     * The underlying resource.
-     */
-    public mixed $resource;
-
-    /**
      * Create a new resource response.
      */
-    public function __construct(mixed $resource)
-    {
-        $this->resource = $resource;
+    public function __construct(
+        public mixed $resource,
+    ) {
     }
 
     /**
