@@ -147,26 +147,21 @@ class Grammar extends BaseGrammar
         // can build the query and concatenate all the pieces together as one.
         $original = $query->columns;
 
-        if (is_null($query->columns)) {
-            $query->columns = ['*'];
+        $query->columns ??= ['*'];
+
+        try {
+            // To compile the query, we'll spin through each component of the query and
+            // see if that component exists. If it does we'll just call the compiler
+            // function for the component which is responsible for making the SQL.
+            $sql = trim($this->concatenate($this->compileComponents($query)));
+
+            return $query->unions
+                ? $this->wrapUnion($sql) . ' ' . $this->compileUnions($query)
+                : $sql;
+        } finally {
+            // A failed compile must not leave a wildcard that overrides a later get($columns).
+            $query->columns = $original;
         }
-
-        // To compile the query, we'll spin through each component of the query and
-        // see if that component exists. If it does we'll just call the compiler
-        // function for the component which is responsible for making the SQL.
-        $sql = trim(
-            $this->concatenate(
-                $this->compileComponents($query)
-            )
-        );
-
-        if ($query->unions) {
-            $sql = $this->wrapUnion($sql) . ' ' . $this->compileUnions($query);
-        }
-
-        $query->columns = $original;
-
-        return $sql;
     }
 
     /**
@@ -1257,11 +1252,15 @@ class Grammar extends BaseGrammar
      */
     protected function compileUnionAggregate(Builder $query): string
     {
-        $sql = $this->compileAggregate($query, $query->aggregate);
-
+        $aggregate = $query->aggregate;
+        $sql = $this->compileAggregate($query, $aggregate);
         $query->aggregate = null;
 
-        return $sql . ' from (' . $this->compileSelectQuery($query) . ') as ' . $this->wrapTable('temp_table');
+        try {
+            return $sql . ' from (' . $this->compileSelectQuery($query) . ') as ' . $this->wrapTable('temp_table');
+        } finally {
+            $query->aggregate = $aggregate;
+        }
     }
 
     /**

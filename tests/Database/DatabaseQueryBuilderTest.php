@@ -2587,6 +2587,27 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->from('posts')->union($this->getSQLiteBuilder()->from('videos'))->count();
     }
 
+    public function testFailedUnionCompilationRestoresTheAggregateAndBothProjections(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->statement('create table posts (id integer primary key, title text)');
+        $connection->table('posts')->insert(['id' => 1, 'title' => 'first']);
+        $member = $connection->table('posts')->forceIndex('bad-name');
+        $query = $connection->table('posts')->unionAll($member);
+        $query->aggregate = ['function' => 'count', 'columns' => ['*']];
+
+        try {
+            $query->toSql();
+            $this->fail('Expected the invalid index hint to fail.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('Index name contains invalid characters.', $exception->getMessage());
+        }
+
+        $this->assertNull($query->columns);
+        $this->assertSame(['id' => 1], (array) $member->forceIndex('primary')->get(['id'])->first());
+        $this->assertSame(2, $query->get()->first()->aggregate);
+    }
+
     public function testHavingAggregate(): void
     {
         $expected = 'select count(*) as `aggregate` from (select (select `count(*)` from `videos` where `posts`.`id` = `videos`.`post_id`) as `videos_count` from `posts` having `videos_count` > ?) as `temp_table`';
