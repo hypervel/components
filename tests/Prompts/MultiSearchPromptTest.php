@@ -299,6 +299,31 @@ class MultiSearchPromptTest extends TestCase
         $this->assertSame(['Violet', 'Green'], $result);
     }
 
+    public function testShowsLongListOptionsAsSelected(): void
+    {
+        Prompt::fake([
+            Key::DOWN, // Highlight the long option
+            Key::SPACE, // Select the long option
+            Key::ENTER, // Confirm selection
+        ]);
+
+        $result = multisearch(
+            label: 'Which files do you want to publish?',
+            options: fn () => [
+                'resources/views/vendor/notifications/email-with-a-long-template-name.blade.php',
+                'resources/views/vendor/mail/html/message.blade.php',
+            ],
+        );
+
+        Prompt::assertStrippedOutputContains(<<<'OUTPUT'
+         │ › ◼ resources/views/vendor/notifications/email-with-a-long-template-nam…   │
+         │   ◻ resources/views/vendor/mail/html/message.blade.php                     │
+         └──────────────────────────────────────────────────────────────── 1 selected ┘
+        OUTPUT);
+
+        $this->assertSame(['resources/views/vendor/notifications/email-with-a-long-template-name.blade.php'], $result);
+    }
+
     public function testTransformsValues(): void
     {
         Prompt::fake([Key::DOWN, Key::CTRL_A, Key::ENTER]);
