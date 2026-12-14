@@ -169,10 +169,8 @@ class Event
      */
     public function run(Container $container): mixed
     {
-        CoroutineContext::set(
-            $this->skippedBecauseOverlappingContextKey(),
-            $this->skippedBecauseOverlapping = false
-        );
+        $this->resetRunState();
+        $this->skippedBecauseOverlapping = false;
 
         if ($this->shouldSkipDueToOverlapping()) {
             CoroutineContext::set(
@@ -1001,6 +999,17 @@ class Event
     }
 
     /**
+     * Reset coroutine-local state for a new run of the event.
+     *
+     * @internal
+     */
+    public function resetRunState(): void
+    {
+        CoroutineContext::forget($this->exitCodeContextKey());
+        CoroutineContext::set($this->skippedBecauseOverlappingContextKey(), false);
+    }
+
+    /**
      * Set the exit code for the current event run.
      */
     protected function setExitCode(int $exitCode): void
@@ -1017,7 +1026,17 @@ class Event
      */
     public function exitCode(): ?int
     {
-        return CoroutineContext::get($this->exitCodeContextKey(), $this->exitCode);
+        $exitCode = CoroutineContext::get($this->exitCodeContextKey());
+
+        if ($exitCode !== null) {
+            return $exitCode;
+        }
+
+        // Once this coroutine started a run of this event, return null instead of the
+        // shared compatibility snapshot until setExitCode() records this run's exit code.
+        return CoroutineContext::has($this->skippedBecauseOverlappingContextKey())
+            ? null
+            : $this->exitCode;
     }
 
     /**

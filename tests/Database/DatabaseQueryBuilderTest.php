@@ -2383,6 +2383,11 @@ class DatabaseQueryBuilderTest extends TestCase
         ]);
         $this->assertSame('select * from "users" where not (("last_name" like ?) or ("email" like ?))', $builder->toSql());
         $this->assertEquals(['%Otwell%', '%Otwell%'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNone(['last_name'], '<>', null);
+        $this->assertSame('select * from "users" where not ("last_name" is not null)', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
     }
 
     public function testOrWhereNone(): void
@@ -4651,6 +4656,11 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->select('*')->from('users')->where('id', 1)->orWhereNot('email', $value);
         $this->assertSame('select * from "users" where "id" = ? or not "email" = ?', $builder->toSql());
         $this->assertEquals([1, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereAny(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([$value, $value], $builder->getBindings());
 
         $builder = $this->getBuilder();
         $builder->select('*')->from('users')->where('id', 1)->orWhereAll(['name', 'email'], $value);

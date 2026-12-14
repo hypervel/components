@@ -257,7 +257,11 @@ class EloquentUserProvider implements UserProvider
             }
         }
 
-        return $query->first();
+        $connection = $query->getQuery()->getConnection();
+
+        return CredentialLookup::shouldIsolate($connection)
+            ? $connection->transaction(static fn (): ?UserContract => $query->first())
+            : $query->first();
     }
 
     /**

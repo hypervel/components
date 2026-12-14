@@ -629,6 +629,52 @@ class ScheduleTest extends TestCase
         $this->assertTrue($called);
     }
 
+    public function testWhenTaskRunsLongerThanHandlesForegroundCommandsFailingWithNonZeroExitCodeOnce(): void
+    {
+        $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
+
+        $schedule = new Schedule;
+        $task = $schedule->command('inspire');
+
+        $calls = 0;
+
+        $schedule->whenTaskRunsLongerThan(5, function () use (&$calls): void {
+            ++$calls;
+        });
+
+        $task->exitCode = 1;
+
+        $events->dispatch(new ScheduledTaskFinished($task, 10.0));
+        $events->dispatch(new ScheduledTaskFailed($task, new RuntimeException, 10.0));
+
+        $this->assertSame(1, $calls);
+    }
+
+    public function testWhenTaskRunsLongerThanHandlesBackgroundCommandsFailingWithNonZeroExitCode(): void
+    {
+        $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
+
+        $schedule = new Schedule;
+        $task = $schedule->command('inspire')->runInBackground();
+
+        $calls = 0;
+
+        $schedule->whenTaskRunsLongerThan(5, function () use (&$calls): void {
+            ++$calls;
+        });
+
+        $task->exitCode = 1;
+
+        $events->dispatch(new ScheduledTaskFinished($task, 10.0));
+
+        $this->assertSame(1, $calls);
+
+        // Hypervel observes background exit codes and follows Finished with Failed in the same coroutine.
+        $events->dispatch(new ScheduledTaskFailed($task, new RuntimeException, 10.0));
+
+        $this->assertSame(1, $calls);
+    }
+
     public function testWhenTaskRunsLongerThanReportsEachConcurrentRunOnce(): void
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));

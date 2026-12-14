@@ -62,7 +62,7 @@ class EventsController extends Controller
             $channels = app(MetricsHandler::class)
                 ->gather($context->application, 'channels', ['info' => $payload['info'], 'channels' => $channels]);
 
-            return new JsonResponse(['channels' => array_map(fn ($channel) => (object) $channel, $channels)]);
+            return new JsonResponse(['channels' => (object) array_map(fn ($channel) => (object) $channel, $channels)]);
         }
 
         return new JsonResponse((object) []);

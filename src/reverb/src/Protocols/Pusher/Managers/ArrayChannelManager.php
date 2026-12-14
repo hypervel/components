@@ -127,9 +127,9 @@ class ArrayChannelManager implements ChannelManagerInterface
         $exception = null;
 
         // A failed unsubscription must not leave the connection in later channels.
-        foreach ($this->channels($appId) as $channel) {
+        foreach ($connection->channels() as $channel) {
             try {
-                $channel->unsubscribe($connection);
+                $this->findChannel($appId, $channel)?->unsubscribe($connection);
             } catch (Throwable $throwable) {
                 $exception = Coroutine::preferCancellation($exception, $throwable);
             }

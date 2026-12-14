@@ -609,7 +609,7 @@ class Schedule
             // ScheduledTaskFailed follows ScheduledTaskFinished when a command exits with an error or a
             // Finished listener throws. Each run has its own coroutine, so this marker reports a run once.
             function (ScheduledTaskFinished|ScheduledTaskFailed $event) use ($threshold, $handler, $registration): void {
-                if ($event->runtime === null || $event->runtime <= $threshold) {
+                if ($event->runtime === null || $event->runtime <= $threshold || $event->task->wasSkippedDueToOverlapping()) {
                     return;
                 }
 

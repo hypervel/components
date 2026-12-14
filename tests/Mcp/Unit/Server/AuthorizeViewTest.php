@@ -9,6 +9,13 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function addcslashes;
+use function array_unique;
+use function preg_match;
+use function preg_match_all;
+use function preg_quote;
+use function preg_split;
+
 class AuthorizeViewTest extends TestCase
 {
     /**
@@ -89,5 +96,42 @@ class AuthorizeViewTest extends TestCase
         $html = $this->renderAuthorize(Request::create('/oauth/authorize', 'GET', ['redirect_uri' => 'https://x.test/<script>alert(1)</script>']));
 
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+    }
+
+    public function testFallsBackToTheStarterKitThemeForEveryThemeColorItUses(): void
+    {
+        $this->withoutVite();
+
+        $html = $this->renderAuthorize(
+            Request::create('/oauth/authorize'),
+            ['client_uri' => 'https://example.com'],
+            [(object) ['description' => 'Use MCP']],
+        );
+
+        preg_match_all('/class="([^"]*)"/', $html, $classes);
+        preg_match('/@layer components \{(.*)<\/style>/s', $html, $components);
+        preg_match('/:where\(:root\) \{([^}]*)\}/', $html, $light);
+        preg_match('/:where\(\.dark\) \{([^}]*)\}/', $html, $dark);
+
+        $themeClasses = collect($classes[1])
+            ->flatMap(fn (string $list): array => preg_split('/\s+/', $list, -1, PREG_SPLIT_NO_EMPTY))
+            ->filter(fn (string $class): bool => preg_match('/-(background|foreground|card|popover|primary|secondary|muted|accent|destructive|border|input|ring|sidebar|chart-\d)(\/\d+)?$/', $class) === 1)
+            ->unique();
+
+        $this->assertNotEmpty($themeClasses);
+        $this->assertCount(2, $components);
+        $this->assertCount(2, $light);
+        $this->assertCount(2, $dark);
+
+        foreach ($themeClasses as $class) {
+            $this->assertMatchesRegularExpression('/' . preg_quote('.' . addcslashes($class, ':/'), '/') . '(:[a-z-]+)? \{/', $components[1]);
+        }
+
+        preg_match_all('/var\((--color-[a-z-]+)\)/', $html, $tokens);
+
+        foreach (array_unique($tokens[1]) as $token) {
+            $this->assertStringContainsString("{$token}:", $light[1]);
+            $this->assertStringContainsString("{$token}:", $dark[1]);
+        }
     }
 }

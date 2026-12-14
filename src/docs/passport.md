@@ -764,6 +764,7 @@ The consent's `scopes` attribute records approval for requests without a [resour
 
 Developers building applications that need to interact with your application's API will need to register their application with yours by creating a "client". Typically, this consists of providing the name of their application and a URI that your application can redirect to after users approve their request for authorization.
 
+<a name="stateless-clients"></a>
 #### Stateless Clients
 
 To register a public client without storing a database record until its first approval, use `createStatelessAuthorizationCodeGrantClient`. Give the returned identifier to the client to use with the [authorization code grant with PKCE](#code-grant-pkce):
@@ -798,7 +799,7 @@ Passport::resolveClientsUsing(function (string $id, ?Client $stored): ?Client {
 });
 ```
 
-Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport skips the resolver for UUIDs, its own stateless identifiers, and keys that match your client model’s unique ID format, such as ULIDs.
+Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport skips the resolver for its own stateless identifiers and keys matching the configured client model's unique ID format (UUIDs by default, or custom formats such as ULIDs).
 
 Each client created at first approval receives a fresh database ID. Deleting it ends access under that registration. If the identifier is still valid, it can register again with fresh consent. To block a registration, call `$client->revoke()` and keep the revoked client.
 
