@@ -5456,6 +5456,9 @@ class Builder implements BuilderContract
     /**
      * Insert new records or update the existing ones.
      *
+     * Integer keys in $update list columns by value. Only string keys assign values
+     * to columns, and PHP converts integer strings such as '2024' to integer keys.
+     *
      * @param array<array-key, mixed> $values
      * @param non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
      * @param null|array<array-key, mixed> $update
