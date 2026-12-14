@@ -45,6 +45,7 @@ use Throwable;
 
 use function array_shift;
 use function count;
+use function dirname;
 use function gc_collect_cycles;
 use function implode;
 use function method_exists;
@@ -1552,6 +1553,35 @@ class ProcessTest extends TestCase
         $this->assertSame(3, $result->exitCode());
         $this->assertSame('', $result->output());
         $this->assertSame('', $result->errorOutput());
+
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        $script = <<<'PHP'
+            require $argv[1];
+            $command = [
+                PHP_BINARY,
+                '-r',
+                '$input = stream_get_contents(STDIN); fwrite(STDOUT, "out:" . $input); fwrite(STDERR, "err:" . $input); exit(3);',
+            ];
+            $pending = (new \Hypervel\Process\Factory)->timeout(10)->inheritStdio();
+            $result = $argv[2] === 'start'
+                ? $pending->start($command)->wait()
+                : $pending->run($command);
+            if ($result->output() !== '' || $result->errorOutput() !== '') {
+                fwrite(STDERR, 'unexpected-captured-output');
+                exit(99);
+            }
+            exit($result->exitCode());
+            PHP;
+
+        foreach (['run', 'start'] as $mode) {
+            $roundTrip = $factory->timeout(10)
+                ->input('ping-' . $mode)
+                ->run([PHP_BINARY, '-r', $script, $autoload, $mode]);
+
+            $this->assertSame(3, $roundTrip->exitCode());
+            $this->assertSame('out:ping-' . $mode, $roundTrip->output());
+            $this->assertSame('err:ping-' . $mode, $roundTrip->errorOutput());
+        }
     }
 
     public function testRealProcessesCannotInheritStandardStreamsBeforeSymfony82(): void

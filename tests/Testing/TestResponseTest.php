@@ -3398,6 +3398,41 @@ EOT,
         $response->assertStatus(200);
     }
 
+    public function testAssertionFailureDoesNotConsumeUnreadJsonStreamOrThrowOnUnencodableJson(): void
+    {
+        $streamed = false;
+        $responses = [
+            new StreamedResponse(
+                static function () use (&$streamed): void {
+                    $streamed = true;
+                    echo '{"errors":{"name":["bad"]}}';
+                },
+                422,
+                ['Content-Type' => 'application/json; charset=utf-8']
+            ),
+            new Response(
+                '{"errors":{"x":["bad"]},"amount":1e400}',
+                422,
+                ['Content-Type' => 'application/json; charset=utf-8']
+            ),
+        ];
+
+        foreach ($responses as $baseResponse) {
+            $caught = null;
+
+            try {
+                TestResponse::fromBaseResponse($baseResponse)->assertStatus(200);
+            } catch (ExpectationFailedException $exception) {
+                $caught = $exception;
+            }
+
+            $this->assertNotNull($caught);
+            $this->assertStringContainsString('Expected response status code [200] but received 422.', $caught->getMessage());
+        }
+
+        $this->assertFalse($streamed);
+    }
+
     public function testItHandlesFalseJson(): void
     {
         $response = TestResponse::fromBaseResponse(

@@ -1065,7 +1065,12 @@ class Dispatcher implements DispatcherContract
 
         if ($job->shouldBeUnique
             && ! (new UniqueLock($this->container->make(Cache::class)))->acquireForDispatch($job)) {
-            if ($this->hasListeners(UniqueJobSkipped::class)) {
+            $isUniqueJobSkipped = ($arguments[0] ?? null) instanceof UniqueJobSkipped
+                || (($arguments[0] ?? null) === UniqueJobSkipped::class
+                    && is_array($arguments[1] ?? null)
+                    && ($arguments[1][0] ?? null) instanceof UniqueJobSkipped);
+
+            if (! $isUniqueJobSkipped && $this->hasListeners(UniqueJobSkipped::class)) {
                 $this->dispatch(new UniqueJobSkipped($job));
             }
 

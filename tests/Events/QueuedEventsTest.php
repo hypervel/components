@@ -588,23 +588,27 @@ class QueuedEventsTest extends TestCase
         $container = new Container;
         $container->instance(Cache::class, new Repository(new ArrayStore));
 
-        $d = new Dispatcher($container);
-        $d->setQueueResolver(fn () => new QueueFake($container));
+        $queue = new QueueFake($container);
+        $dispatcher = new Dispatcher($container);
+        $dispatcher->setQueueResolver(static fn (): QueueFake => $queue);
 
         $skipped = [];
 
-        $d->listen(UniqueJobSkipped::class, function (UniqueJobSkipped $event) use (&$skipped): void {
+        $dispatcher->listen(UniqueJobSkipped::class, function (UniqueJobSkipped $event) use (&$skipped): void {
+            $this->assertInstanceOf(CallQueuedListener::class, $event->job);
+            $this->assertSame(TestDispatcherShouldBeUnique::class, $event->job->class);
             $skipped[] = $event->job;
         });
+        $dispatcher->listen(UniqueJobSkipped::class, TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('Hypervel\Queue\Events\*', TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
 
-        $d->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
 
-        $d->dispatch('some.event');
-        $d->dispatch('some.event');
-
-        $this->assertCount(1, $skipped);
-        $this->assertInstanceOf(CallQueuedListener::class, $skipped[0]);
-        $this->assertSame(TestDispatcherShouldBeUnique::class, $skipped[0]->class);
+        $this->assertCount(2, $skipped);
+        $queue->assertPushed(CallQueuedListener::class, 2);
     }
 
     public function testQueuePropagatesShouldBeUniqueUntilProcessing(): void
@@ -1346,6 +1350,10 @@ class TestDispatcherShouldBeUnique implements ShouldQueue, ShouldBeUnique
     public function handle()
     {
     }
+}
+
+class TestDispatcherUniqueJobSkippedListener extends TestDispatcherShouldBeUnique
+{
 }
 
 class TestDispatcherShouldBeUniqueUntilProcessing implements ShouldQueue, ShouldBeUniqueUntilProcessing

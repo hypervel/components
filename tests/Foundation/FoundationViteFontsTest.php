@@ -1264,7 +1264,7 @@ class FoundationViteFontsTest extends TestCase
 
         $this->withoutVite();
 
-        $this->assertSame('', Blade::render("@fonts('sans')"));
+        $this->assertSame('', Blade::render("@fonts('sans')", deleteCachedView: true));
     }
 
     public function testWithoutViteUseFontsManifestFilenameReturnsFakeInstance(): void

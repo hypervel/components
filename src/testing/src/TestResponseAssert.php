@@ -82,10 +82,14 @@ class TestResponseAssert
         }
 
         if (strtolower(trim(Str::before((string) $this->response->baseResponse->headers->get('Content-Type'), ';'))) === 'application/json') {
-            $testJson = new AssertableJsonString($this->response->getContent());
+            $content = $this->response->baseResponse->getContent();
 
-            if (isset($testJson['errors'])) {
-                return $this->appendErrorsToException($testJson->json(), $exception, true);
+            if (is_string($content)) {
+                $testJson = new AssertableJsonString($content);
+
+                if (isset($testJson['errors'])) {
+                    return $this->appendErrorsToException($testJson->json(), $exception, true);
+                }
             }
         }
 
@@ -126,7 +130,7 @@ class TestResponseAssert
             : implode(PHP_EOL, Arr::flatten($errors));
 
         // JSON error messages may already contain the errors, so we shouldn't duplicate them...
-        if (str_contains($exception->getMessage(), $errors)) {
+        if ($errors === false || str_contains($exception->getMessage(), $errors)) {
             return $exception;
         }
 
