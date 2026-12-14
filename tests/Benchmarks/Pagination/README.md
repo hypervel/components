@@ -1,0 +1,17 @@
+# Pagination and translation benchmarks
+
+Run from the components root on an idle machine.
+
+```sh
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Pagination/benchmark.php
+```
+
+Numbered pages have no items so the timing covers links and translated labels. The small page has four links between the previous and next controls. The middle and filtered pages have a sliding window. Each range contains ten URLs.
+
+The cursor page holds one model and has both a previous and a next page. The subclass cases measure the cost of keeping overridable methods in use.
+
+Translation cases use `__()` with an in-memory loader. English is the current and fallback locale. The fallback case requests French. The nested and literal cases distinguish walking an array from finding a key containing a dot.
+
+Use `--scenarios=page-small,translate-label --json` to select cases and print timings and peak heap as JSON. Compare at least five fresh process pairs in independent worktrees with identical dependencies and PHP settings. Alternate which worktree runs first.
+
+See [recorded measurements](results.md).

@@ -209,6 +209,17 @@ class PaginatorTest extends TestCase
         ], $range);
     }
 
+    public function testUrlRangePreservesPageKeyPositionAndClampsDescendingPages(): void
+    {
+        $paginator = new Paginator([], 1, 1, ['query' => ['page' => null, 'sort' => 'name']]);
+
+        $this->assertSame([
+            2 => '/?page=2&sort=name',
+            1 => '/?page=1&sort=name',
+            0 => '/?page=1&sort=name',
+        ], $paginator->getUrlRange(2, 0));
+    }
+
     public function testHasMorePagesWhen(): void
     {
         $p = new Paginator(['item1', 'item2'], 2, 1);

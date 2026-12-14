@@ -28,7 +28,6 @@ use Traversable;
 
 use function array_replace;
 use function call_user_func;
-use function count;
 use function is_array;
 use function is_null;
 use function is_object;
@@ -124,19 +123,50 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function url(?Cursor $cursor): string
     {
+        return $this->encodedUrl($cursor?->encode());
+    }
+
+    /**
+     * Build a URL from an already encoded cursor.
+     */
+    private function encodedUrl(?string $encoded): string
+    {
         // If we have any extra query string key / value pairs that need to be added
         // onto the URL, we will put them in query string form and then attach it
         // to the URL. This allows for extra information like sortings storage.
-        $parameters = is_null($cursor) ? [] : [$this->cursorName => $cursor->encode()];
+        $parameters = $encoded === null ? [] : [$this->cursorName => $encoded];
 
-        if (count($this->query) > 0) {
+        if ($this->query !== []) {
             $parameters = array_replace($this->query, $parameters);
         }
 
-        return $this->path()
-            . (str_contains($this->path(), '?') ? '&' : '?')
-            . Arr::query($parameters)
-            . $this->buildFragment();
+        $path = $this->path();
+
+        return $path . (str_contains($path, '?') ? '&' : '?') . Arr::query($parameters) . $this->buildFragment();
+    }
+
+    /**
+     * Add cursor metadata to a response without transforming its items again.
+     *
+     * @internal
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function cursorMetadata(array $data = []): array
+    {
+        $direct = static::class === CursorPaginator::class;
+        $data['path'] = $this->path();
+        $data['per_page'] = $this->perPage();
+
+        $next = $this->nextCursor()?->encode();
+        $data['next_cursor'] = $next;
+        $data['next_page_url'] = $direct ? ($next === null ? null : $this->encodedUrl($next)) : $this->nextPageUrl();
+
+        $previous = $this->previousCursor()?->encode();
+        $data['prev_cursor'] = $previous;
+        $data['prev_page_url'] = $direct ? ($previous === null ? null : $this->encodedUrl($previous)) : $this->previousPageUrl();
+
+        return $data;
     }
 
     /**

@@ -20,12 +20,14 @@ use Hypervel\Support\Traits\TransformsToResourceCollection;
 use Stringable;
 use Traversable;
 
+use function array_key_exists;
 use function array_replace;
 use function call_user_func;
 use function count;
 use function is_array;
 use function is_null;
 use function range;
+use function rawurlencode;
 use function str_contains;
 
 /**
@@ -177,10 +179,24 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function getUrlRange(int $start, int $end): array
     {
-        // A plain loop instead of Laravel's collection pipeline, since every paginated response builds these.
         $urls = [];
+
+        // A supplied page key must keep its position. Subclasses may also customize each URL.
+        if ((static::class !== LengthAwarePaginator::class && static::class !== Paginator::class)
+            || array_key_exists($this->pageName, $this->query)) {
+            foreach (range($start, $end) as $page) {
+                $urls[$page] = $this->url($page);
+            }
+
+            return $urls;
+        }
+
+        $query = $this->query === [] ? '' : Arr::query($this->query);
+        $prefix = $this->urlPrefix() . ($query === '' ? '' : $query . '&') . rawurlencode($this->pageName) . '=';
+        $fragment = $this->buildFragment();
+
         foreach (range($start, $end) as $page) {
-            $urls[$page] = $this->url($page);
+            $urls[$page] = $prefix . ($page <= 0 ? 1 : $page) . $fragment;
         }
 
         return $urls;
@@ -198,16 +214,21 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
         // If we have any extra query string key / value pairs that need to be added
         // onto the URL, we will put them in query string form and then attach it
         // to the URL. This allows for extra information like sortings storage.
-        $parameters = [$this->pageName => $page];
+        $query = $this->query === []
+            ? rawurlencode($this->pageName) . '=' . $page
+            : Arr::query(array_replace($this->query, [$this->pageName => $page]));
 
-        if (count($this->query) > 0) {
-            $parameters = array_replace($this->query, $parameters);
-        }
+        return $this->urlPrefix() . $query . $this->buildFragment();
+    }
 
-        return $this->path()
-                        . (str_contains($this->path(), '?') ? '&' : '?')
-                        . Arr::query($parameters)
-                        . $this->buildFragment();
+    /**
+     * Get the path and query separator for a page URL.
+     */
+    private function urlPrefix(): string
+    {
+        $path = $this->path();
+
+        return $path . (str_contains($path, '?') ? '&' : '?');
     }
 
     /**

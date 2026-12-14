@@ -16,10 +16,12 @@ use JsonException;
 use JsonSerializable;
 
 use function array_filter;
+use function array_key_last;
 use function array_merge;
 use function ceil;
 use function function_exists;
 use function is_array;
+use function is_int;
 use function json_encode;
 use function max;
 use function rtrim;
@@ -107,42 +109,59 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
     /**
      * Get the paginator links as a collection (for JSON responses).
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<array-key, array<string, mixed>>
      */
     public function linkCollection(): Collection
     {
-        // Plain loops instead of Laravel's nested collections, since every paginated response builds these.
-        $groups = [];
+        return new Collection($this->pageLinks());
+    }
+
+    /**
+     * Build the numbered links and the previous and next controls.
+     *
+     * @return non-empty-array<array-key, array<string, mixed>>
+     */
+    private function pageLinks(): array
+    {
+        // Reserve the previous link so its URL and label are still resolved after the window.
+        $links = [null];
+
         foreach ($this->elements() as $item) {
             if (! is_array($item)) {
-                $groups[] = [['url' => null, 'label' => '...', 'active' => false]];
+                $links[] = ['url' => null, 'label' => '...', 'active' => false];
                 continue;
             }
 
-            $links = [];
             foreach ($item as $page => $url) {
-                $links[$page] = [
+                $link = [
                     'url' => $url,
                     'label' => (string) $page,
                     'page' => $page,
                     'active' => $this->currentPage() === $page,
                 ];
+
+                if (is_int($page)) {
+                    $links[] = $link;
+                } else {
+                    $links[$page] = $link;
+                }
             }
-            $groups[] = $links;
         }
 
-        /** @var Collection<int, array<string, mixed>> */
-        return (new Collection(array_merge(...$groups)))->prepend([
+        $links[0] = [
             'url' => $this->previousPageUrl(),
             'label' => function_exists('__') ? __('pagination.previous') : 'Previous',
             'page' => $this->currentPage() > 1 ? $this->currentPage() - 1 : null,
             'active' => false,
-        ])->push([
+        ];
+        $links[] = [
             'url' => $this->nextPageUrl(),
             'label' => function_exists('__') ? __('pagination.next') : 'Next',
             'page' => $this->hasMorePages() ? $this->currentPage() + 1 : null,
             'active' => false,
-        ]);
+        ];
+
+        return $links;
     }
 
     /**
@@ -206,6 +225,8 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function toArray(): array
     {
+        $direct = static::class === self::class;
+
         return [
             'current_page' => $this->currentPage(),
             'current_page_url' => $this->url($this->currentPage()),
@@ -214,11 +235,11 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
             'from' => $this->firstItem(),
             'last_page' => $this->lastPage(),
             'last_page_url' => $this->url($this->lastPage()),
-            'links' => $this->linkCollection()->all(),
-            'next_page_url' => $this->nextPageUrl(),
+            'links' => $links = $direct ? $this->pageLinks() : $this->linkCollection()->all(),
+            'next_page_url' => $direct ? $links[array_key_last($links)]['url'] : $this->nextPageUrl(),
             'path' => $this->path(),
             'per_page' => $this->perPage(),
-            'prev_page_url' => $this->previousPageUrl(),
+            'prev_page_url' => $direct ? $links[0]['url'] : $this->previousPageUrl(),
             'to' => $this->lastItem(),
             'total' => $this->total(),
         ];
