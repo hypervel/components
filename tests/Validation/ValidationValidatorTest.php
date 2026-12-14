@@ -85,6 +85,7 @@ use function preg_match;
 use function sprintf;
 use function str_replace;
 use function strtolower;
+use function trim;
 
 class ValidationValidatorTest extends TestCase
 {
@@ -830,6 +831,30 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame('items.0.:position.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.:position.qty'));
         $this->assertSame('items.0.:index.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.:index.qty'));
         $this->assertSame('items.0.1.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.1.qty'));
+
+        $trans = $this->getArrayTranslator();
+        $v = new Validator($trans, ['payload' => ['allowed' => 1, 'rogue' => 2]], []);
+        $v->setValueNames(['payload' => ['allowed' => ':unexpected']]);
+        $key = 'allowed';
+        $this->assertSame(
+            ':unexpected - rogue',
+            $v->makeReplacements(':values - :unexpected', 'payload', 'ArrayKeys', [&$key])
+        );
+        $this->assertSame('allowed', $key);
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.max.string' => ':attribute must not be greater than :max characters.'], 'en');
+        $v = new class($trans, ['items' => [':max' => ['qty' => 'abcde']]], ['items.*.qty' => 'max:4']) extends Validator {
+            /**
+             * Trim the rendered max rule message.
+             */
+            protected function replaceMax(string $message, string $attribute, string $rule, array $parameters): string
+            {
+                return trim(parent::replaceMax($message, $attribute, $rule, $parameters));
+            }
+        };
+        $this->assertFalse($v->passes());
+        $this->assertSame('items.:max.qty must not be greater than 4 characters.', $v->messages()->first('items.:max.qty'));
     }
 
     public function testInlineAttributeNamesAreReplacedInArraysFromNestedRules(): void

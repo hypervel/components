@@ -243,17 +243,7 @@ trait ReplacesAttributes
      */
     protected function replaceIn(string $message, string $attribute, string $rule, array $parameters): string
     {
-        foreach ($parameters as &$parameter) {
-            $parameter = $this->getDisplayableValue($attribute, $parameter);
-        }
-
-        $values = implode(', ', $parameters);
-
-        return strtr($message, [
-            ':values' => $values,
-            ':VALUES' => Str::upper($values),
-            ':Values' => implode(', ', array_map(Str::ucfirst(...), $parameters)),
-        ]);
+        return strtr($message, $this->displayableValuesMapping($attribute, $parameters));
     }
 
     /**
@@ -295,7 +285,7 @@ trait ReplacesAttributes
      */
     protected function replaceArrayKeys(string $message, string $attribute, string $rule, array $parameters): string
     {
-        $message = $this->replaceIn($message, $attribute, $rule, $parameters);
+        $replacements = $this->displayableValuesMapping($attribute, $parameters);
 
         $value = $this->getValue($attribute);
 
@@ -308,7 +298,13 @@ trait ReplacesAttributes
             $unexpected,
         );
 
-        return $this->replaceWhileKeepingCase($message, ['unexpected' => implode(', ', $unexpected)]);
+        $unexpectedValues = implode(', ', $unexpected);
+
+        $replacements[':unexpected'] = $unexpectedValues;
+        $replacements[':UNEXPECTED'] = Str::upper($unexpectedValues);
+        $replacements[':Unexpected'] = Str::ucfirst($unexpectedValues);
+
+        return strtr($message, $replacements);
     }
 
     /**
@@ -767,6 +763,29 @@ trait ReplacesAttributes
     protected function replaceDoesntContain(string $message, string $attribute, string $rule, array $parameters): string
     {
         return $this->replaceIn($message, $attribute, $rule, $parameters);
+    }
+
+    /**
+     * Build the case-preserving replacement map for a comma-separated list of displayable values.
+     *
+     * @param array<int, mixed> $parameters
+     * @return array{':values': string, ':VALUES': string, ':Values': string}
+     */
+    private function displayableValuesMapping(string $attribute, array $parameters): array
+    {
+        $displayableValues = [];
+
+        foreach ($parameters as $parameter) {
+            $displayableValues[] = $this->getDisplayableValue($attribute, $parameter);
+        }
+
+        $values = implode(', ', $displayableValues);
+
+        return [
+            ':values' => $values,
+            ':VALUES' => Str::upper($values),
+            ':Values' => implode(', ', array_map(Str::ucfirst(...), $displayableValues)),
+        ];
     }
 
     /**

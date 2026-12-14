@@ -373,7 +373,7 @@ trait FormatsMessages
             $index = 0;
 
             foreach ($values as $placeholder => $value) {
-                $token = "\0{$nonce}{$index}\0";
+                $token = "\x1F{$nonce}{$index}\x1F";
                 $tokens[$placeholder] = $token;
                 $restorations[$token] = $value;
                 ++$index;
