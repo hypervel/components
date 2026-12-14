@@ -4082,7 +4082,7 @@ class Builder implements BuilderContract
      * Add cursor comparisons resolved by the calling query or Eloquent builder.
      *
      * @param list<array{column: string, original: ExpressionContract|string, direction: string}> $orders
-     * @param array<string, mixed> $bindings
+     * @param array<array-key, mixed> $bindings
      * @return $this
      * @internal
      */
@@ -4117,7 +4117,7 @@ class Builder implements BuilderContract
      * Add the ordered comparisons for a compound cursor.
      *
      * @param list<array{column: string, original: ExpressionContract|string, direction: string}> $orders
-     * @param array<string, mixed> $bindings
+     * @param array<array-key, mixed> $bindings
      */
     protected function addCursorComparisons(array $orders, array $bindings, int $index): void
     {
@@ -4416,7 +4416,7 @@ class Builder implements BuilderContract
      * Map union output columns only when their correspondence can be proven.
      *
      * @param list<array-key> $parameters
-     * @return array<string, array{string, string}>
+     * @return array<array-key, array{string, string}>
      */
     protected function mapUnionKeysetColumns(self $member, array $parameters): array
     {
@@ -4507,7 +4507,7 @@ class Builder implements BuilderContract
      * Append comparisons using the member's source columns or isolated output names.
      *
      * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
-     * @param array<string, array{string, string}> $mapping
+     * @param array<array-key, array{string, string}> $mapping
      * @return $this
      */
     protected function appendKeysetConditions(array $conditions, array $mapping = [], bool $output = false): static
@@ -4526,7 +4526,7 @@ class Builder implements BuilderContract
      * Rebind only owned comparisons, preserving user predicates and shared nested groups.
      *
      * @param array<string, mixed> $where
-     * @param array<string, array{string, string}> $mapping
+     * @param array<array-key, array{string, string}> $mapping
      * @return array<string, mixed>
      */
     protected function rebindKeysetColumns(array $where, array $mapping, bool $output): array

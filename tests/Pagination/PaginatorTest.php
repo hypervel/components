@@ -257,6 +257,14 @@ class PaginatorTest extends TestCase
         );
     }
 
+    public function testNumericPageNameIsExcludedFromAppendsAndZeroFragmentIsKept(): void
+    {
+        $paginator = (new Paginator([], 1))->setPageName('7');
+        $paginator->appends(['7' => 'stale', '07' => 'other'])->fragment('0');
+
+        $this->assertSame('/?07=other&7=2#0', $paginator->url(2));
+    }
+
     public function testExplicitZeroPageDoesNotConsultTheResolver(): void
     {
         Paginator::currentPageResolver(fn () => 9);

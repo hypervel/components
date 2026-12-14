@@ -2,6 +2,28 @@
 
 See [README.md](README.md) for the workloads and reproduction commands. These observations are not CI thresholds or production sizing recommendations.
 
+## Model dates and cursor bindings
+
+ClickHouse uses Eloquent’s existing check for standard casts when preparing writes and cursor values. Resolving every scalar cast through `getCastType()` added 536 bytes and 0.37 µs to a fresh model with four scalar casts. Reusing the write check avoids filling that model’s cast cache. A class with casts that first reaches storage through a cursor can pay the check earlier. Forcing a fresh check on one key took 2.16 µs versus 0.22 µs before, once per class per worker.
+
+Temporary probes compared identical rows against `914789ee8`. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off. Seven pairs of fresh processes alternated order on one CPU. Each process took five 50 ms samples for storage and five 45 ms samples for paging. The storage cases use eight fields. Cursor queries use a connection that immediately returns two rows for a page of one.
+
+| Operation | Before (µs) | After (µs) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| No casts or timestamps | 0.75 | 0.08 | 0.75–0.78 / 0.08–0.08 | -216 |
+| Four scalar casts | 0.81 | 0.57 | 0.80–0.83 / 0.56–0.58 | -216 |
+| New model with those casts | 1.08 | 0.81 | 1.06–1.11 / 0.80–0.82 | -216 |
+| Formatted date and datetime | 11.02 | 11.24 | 10.91–11.36 / 10.46–11.55 | 0 |
+| Float, date and datetime | 10.83 | 10.84 | 10.64–11.33 / 10.02–11.06 | 0 |
+| Fill and prepare one insert | 6.34 | 6.06 | 6.30–7.09 / 5.99–6.14 | -216 |
+| Prepare 50 rows | 283.39 | 267.86 | 281.36–287.57 / 262.02–283.51 | 0 |
+| Cursor query | 50.35 | 50.63 | 49.80–52.06 / 50.16–52.73 | 0 |
+| Cursor query and page array | 81.69 | 70.82 | 79.87–85.37 / 69.75–74.14 | 0 |
+| Custom key getter, query | 50.08 | 51.77 | 49.79–51.99 / 50.38–55.89 | +752 |
+| Custom key getter, query and page array | 95.33 | 84.61 | 93.27–97.66 / 81.65–88.80 | +752 |
+
+With a custom key getter, preparing a single ID on a fresh model took 0.44 → 0.67 µs. This includes resolving its cast. The ranges for filling and preparing complete inserts overlapped. Both models benefit from [collecting cursor parameters in one pass](../QueryBuilder/results.md#cursor-parameters) when returning the page.
+
 ## Buffered reads and SQL compilation
 
 [query.php](query.php) measures PHP work without network or server time. The connection returns one buffered row immediately. Compiler cases run separately. `compile-list` binds a tenant and 100 IDs individually. `compile-array` and `compile-typed` send the IDs as one inferred or explicitly typed array.

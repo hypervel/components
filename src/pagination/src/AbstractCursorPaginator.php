@@ -8,6 +8,7 @@ use ArrayAccess;
 use ArrayIterator;
 use Closure;
 use Exception;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Database\Eloquent\Builder;
@@ -210,42 +211,45 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      * Get the cursor parameters for a given object.
      *
      * @param array<array-key, mixed>|object $item
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      *
      * @throws Exception
      */
     public function getParametersForItem(array|object $item): array
     {
-        /** @var Collection<string, int> $flipped */
-        $flipped = (new Collection($this->parameters))->filter()->flip();
+        if ($item instanceof JsonResource) {
+            $item = $item->resource;
+        }
 
-        return $flipped->map(function (int $_, string $parameterName) use ($item) {
-            if ($item instanceof JsonResource) {
-                $item = $item->resource;
+        $parameters = [];
+
+        foreach ($this->parameters as $parameterName) {
+            if ($parameterName === '' || isset($parameters[$parameterName])) {
+                continue;
             }
 
-            if ($item instanceof Model
-                && ! is_null($parameter = $this->getPivotParameterForItem($item, $parameterName))) {
-                return $parameter;
-            }
-            if ($item instanceof ArrayAccess || is_array($item)) {
-                $parameter = $this->ensureParameterIsPrimitive(
-                    $item[$parameterName] ?? $item[Str::afterLast($parameterName, '.')] ?? null
-                );
-            } elseif (is_object($item)) {
-                $parameter = $this->ensureParameterIsPrimitive(
-                    $item->{$parameterName} ?? $item->{Str::afterLast($parameterName, '.')} ?? null
-                );
-            } else {
-                throw new Exception('Only arrays and objects are supported when cursor paginating items.');
-            }
+            $parameter = $item instanceof Model ? $this->getPivotParameterForItem($item, $parameterName) : null;
 
             if ($parameter === null) {
-                throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
+                if ($item instanceof ArrayAccess || is_array($item)) {
+                    $value = $item[$parameterName] ?? $item[Str::afterLast($parameterName, '.')] ?? null;
+                } elseif (is_object($item)) {
+                    $value = $item->{$parameterName} ?? $item->{Str::afterLast($parameterName, '.')} ?? null;
+                } else {
+                    throw new Exception('Only arrays and objects are supported when cursor paginating items.');
+                }
+
+                $parameter = $this->ensureParameterIsPrimitive($value);
+
+                if ($parameter === null) {
+                    throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
+                }
             }
 
-            return $parameter;
-        })->toArray();
+            $parameters[$parameterName] = $parameter instanceof Arrayable ? $parameter->toArray() : $parameter;
+        }
+
+        return $parameters;
     }
 
     /**
@@ -360,7 +364,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected function addQuery(int|string $key, mixed $value): static
     {
-        if ($key !== $this->cursorName) {
+        if ((string) $key !== $this->cursorName) {
             $this->query[$key] = $value;
         }
 
@@ -372,7 +376,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected function buildFragment(): string
     {
-        return $this->fragment ? '#' . $this->fragment : '';
+        return $this->fragment !== null && $this->fragment !== '' ? '#' . $this->fragment : '';
     }
 
     /**

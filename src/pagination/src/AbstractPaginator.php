@@ -284,7 +284,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     protected function addQuery(int|string $key, mixed $value): static
     {
-        if ($key !== $this->pageName) {
+        if ((string) $key !== $this->pageName) {
             $this->query[$key] = $value;
         }
 
@@ -296,7 +296,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     protected function buildFragment(): string
     {
-        return $this->fragment ? '#' . $this->fragment : '';
+        return $this->fragment !== null && $this->fragment !== '' ? '#' . $this->fragment : '';
     }
 
     /**

@@ -418,6 +418,14 @@ class CursorPaginatorTest extends TestCase
         );
     }
 
+    public function testNumericCursorNameIsExcludedFromAppendsAndZeroFragmentIsKept(): void
+    {
+        $paginator = (new CursorPaginator([], 1))->setCursorName('7');
+        $paginator->appends(['7' => 'stale', '07' => 'other'])->fragment('0');
+
+        $this->assertSame('/?07=other#0', $paginator->url(null));
+    }
+
     public function testCursorReturnsCurrentCursor(): void
     {
         $cursor = new Cursor(['id' => 10], true);

@@ -1165,7 +1165,7 @@ class BelongsToMany extends Relation
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
         foreach ($this->newPivot()->getCasts() as $key => $cast) {
-            $casts[$this->qualifyPivotColumn($key)] = $cast;
+            $casts[$this->qualifyPivotColumn((string) $key)] = $cast;
         }
 
         $this->query->withCasts($casts);

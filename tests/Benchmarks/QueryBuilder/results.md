@@ -477,3 +477,16 @@ These changes keep column names intact when merging attributes and applying cast
 Passing the column map directly to `incrementEach()` for ordinary names avoids copying it. The 100-row Eloquent upsert uses 3,200 fewer bytes. Building a model with one supplied attribute took 57 ns more. The ranges for `create()` and both HTTP requests overlap.
 
 The cast probes use fresh clones for the first lookup and merge. Keeping 1,000 models with the same runtime cast alive used 788,536 bytes before and after on PHP 8.4 and 8.5. Unconditionally calling `array_replace()` with an empty array raised that to 1,164,536 bytes. Reusing the nonempty input avoids the copy. In `getCasts()`, PHP can already reuse the temporary key array. Passing it through a helper instead raised peak heap from 376 to 752 bytes with one declared cast.
+
+## Cursor parameters
+
+Collecting cursor values in one pass preserves a column named `0`. Replacing the direction flag by key keeps the other numeric names intact. These temporary probes compared ordinary names with identical output against `914789ee8`. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off. Seven pairs of fresh processes alternated order on one CPU, with five 47 ms samples per process.
+
+| Operation | Before (µs) | After (µs) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Build and encode the next cursor, array with one key | 2.58 | 0.78 | 2.55–2.62 / 0.77–0.82 | -1,032 |
+| Build and encode the next cursor, model with two keys | 4.26 | 2.07 | 4.14–4.30 / 2.03–2.14 | -1,032 |
+| Convert a one-model page with both links to an array | 20.55 | 11.38 | 20.01–20.72 / 11.29–12.22 | -912 |
+| Fetch one row from SQLite and build the next URL | 87.76 | 83.67 | 87.08–94.11 / 81.63–85.67 | 0 |
+
+Comparing appended keys as strings keeps a numeric page name out of the extra query. Appending three keys including the page name took 184 → 193 ns. The ranges for ordinary URLs and both chirps requests overlapped.

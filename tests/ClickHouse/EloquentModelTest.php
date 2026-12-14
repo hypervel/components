@@ -81,6 +81,8 @@ class EloquentModelTest extends TestCase
             'immutable_moment' => 'immutable_datetime',
             'display_day' => 'date:Y/m/d',
             'display_moment' => 'immutable_datetime:Y/m/d H:i',
+            'other_day' => ' DATE ',
+            'other_moment' => 'IMMUTABLE_DATETIME',
             'absent' => 'datetime',
             'blank_day' => 'date',
             'blank_moment' => 'datetime',
@@ -91,6 +93,8 @@ class EloquentModelTest extends TestCase
             'immutable_moment' => $instant,
             'display_day' => $instant,
             'display_moment' => $instant,
+            'other_day' => $instant,
+            'other_moment' => $instant,
             'absent' => null,
             'labels' => ['region' => 'eu'],
         ]);
@@ -101,10 +105,10 @@ class EloquentModelTest extends TestCase
             'blank_moment' => '',
         ]);
 
-        foreach (['day', 'immutable_day', 'display_day'] as $key) {
+        foreach (['day', 'immutable_day', 'display_day', 'other_day'] as $key) {
             $this->assertSame('2026-09-09', $stored[$key]);
         }
-        foreach (['moment', 'immutable_moment', 'display_moment'] as $key) {
+        foreach (['moment', 'immutable_moment', 'display_moment', 'other_moment'] as $key) {
             $this->assertSame('2026-09-08T16:02:03.123456+00:00', $stored[$key]);
         }
         $this->assertNull($stored['absent']);
@@ -117,6 +121,38 @@ class EloquentModelTest extends TestCase
         $this->assertSame('123456', $model->moment->format('u'));
         $this->assertSame('2026/09/09', $model->toArray()['display_day']);
         $this->assertSame('2026-09-09T01:02:03.123456+09:00', $instant->format('Y-m-d\TH:i:s.uP'));
+    }
+
+    public function testStorageUsesTheModelsCustomCastType(): void
+    {
+        $model = new class extends ClickHouseModelStub {
+            protected array $casts = ['day' => 'string'];
+
+            /**
+             * Treat the day as a date.
+             */
+            protected function getCastType(string $key): string
+            {
+                return $key === 'day' ? 'date' : parent::getCastType($key);
+            }
+        };
+
+        $stored = $model->prepareAttributesForDatabase(['day' => new DateTimeImmutable('2026-09-09T01:02:03+09:00')]);
+
+        $this->assertSame('2026-09-09', $stored['day']);
+    }
+
+    public function testNumericTimestampColumnIsNormalizedForStorage(): void
+    {
+        $model = new class extends Model {
+            public const ?string CREATED_AT = '7';
+        };
+        $instant = new DateTimeImmutable('2026-09-09T01:02:03.123456+09:00');
+
+        $stored = $model->prepareAttributesForDatabase(['7' => $instant, '07' => $instant]);
+
+        $this->assertSame('2026-09-08T16:02:03.123456+00:00', $stored['7']);
+        $this->assertSame($instant, $stored['07']);
     }
 
     public function testIsoUtcDatetimesPreserveUtcZoneNameAndConvertToNonUtcApplicationTimezones(): void
