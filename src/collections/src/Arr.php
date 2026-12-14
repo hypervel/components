@@ -606,15 +606,22 @@ class Arr
      */
     public static function get(mixed $array, string|int|float|null $key, mixed $default = null): mixed
     {
-        if (! static::accessible($array)) {
+        if ($key === null) {
+            return static::accessible($array) ? $array : value($default);
+        }
+
+        // A subclass may customize both accessible() and exists().
+        if (is_array($array) && static::class === self::class) {
+            if (is_float($key)) {
+                $key = (string) $key;
+            }
+
+            if (array_key_exists($key, $array)) {
+                return $array[$key];
+            }
+        } elseif (! static::accessible($array)) {
             return value($default);
-        }
-
-        if (is_null($key)) {
-            return $array;
-        }
-
-        if (static::exists($array, $key)) {
+        } elseif (static::exists($array, $key)) {
             return $array[is_float($key) && is_array($array) ? (string) $key : $key];
         }
 
@@ -622,8 +629,6 @@ class Arr
             return value($default);
         }
 
-        // Unlike Laravel, the base class checks plain array segments directly. A subclass keeps
-        // its accessible() and exists() overrides.
         $native = static::class === self::class;
 
         foreach (explode('.', (string) $key) as $segment) {
