@@ -468,11 +468,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         // Unlike Laravel, a call without a key uses the collection itself in place of an identical mapped
         // copy, for a collection class that inherits the methods that would have built the copy.
         // Known difference: an overridden unique() that changes its receiver now changes this collection.
-        $items = is_null($callback) && (static::$defaultMapping[static::class] ??= static::inheritsCollectionMethods(
-            static::class,
-            ['__construct', 'getArrayableItems', 'map', 'newInstance', 'useAsCallable', 'valueRetriever'],
-        )) ? $this : $this->map($this->valueRetriever($callback));
+        $class = static::class;
+        $useOriginal = is_null($callback) && ($class === self::class
+            || (static::$defaultMapping[$class] ??= static::inheritsCollectionMethods($class, [
+                '__construct', 'getArrayableItems', 'map', 'newInstance', 'useAsCallable', 'valueRetriever',
+            ])));
 
+        $items = $useOriginal ? $this : $this->map($this->valueRetriever($callback));
         $uniqueItems = $items->unique(null, $strict);
 
         $compare = $items->duplicateComparator($strict);
@@ -480,10 +482,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         $duplicates = $this->newInstance();
 
         // A collection class that customizes a method the walk below does without keeps Laravel's loop.
-        if (! (static::$defaultShifting[$uniqueItems::class] ??= static::inheritsCollectionMethods(
-            $uniqueItems::class,
-            ['first', 'isEmpty', 'isNotEmpty', 'shift'],
-        ))) {
+        $uniqueClass = $uniqueItems::class;
+        if ($uniqueClass !== self::class && ! (static::$defaultShifting[$uniqueClass] ??= static::inheritsCollectionMethods($uniqueClass, [
+            'first', 'isEmpty', 'isNotEmpty', 'shift',
+        ]))) {
             foreach ($items as $key => $value) {
                 if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
                     $uniqueItems->shift();
@@ -1951,10 +1953,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         // A collection class that customizes a method the loop below does without keeps Laravel's path.
-        if (! (static::$defaultFiltering[static::class] ??= static::inheritsCollectionMethods(
-            static::class,
-            ['filter', 'reject', 'useAsCallable', 'valueRetriever'],
-        ))) {
+        $class = static::class;
+        if ($class !== self::class && ! (static::$defaultFiltering[$class] ??= static::inheritsCollectionMethods($class, [
+            'filter', 'reject', 'useAsCallable', 'valueRetriever',
+        ]))) {
             return $this->uniqueFromTrait($key, $strict);
         }
 
