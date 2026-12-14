@@ -27,6 +27,7 @@ use Hypervel\Queue\Attributes\CountCrashesAsExceptions;
 use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\CallQueuedHandler;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\QueueManager;
@@ -580,6 +581,30 @@ class QueuedEventsTest extends TestCase
         $d->dispatch('some.event', ['foo', 'bar']);
 
         $fakeQueue->assertNothingPushed();
+    }
+
+    public function testUniqueJobSkippedEventIsDispatchedWhenUniqueListenerIsSkipped(): void
+    {
+        $container = new Container;
+        $container->instance(Cache::class, new Repository(new ArrayStore));
+
+        $d = new Dispatcher($container);
+        $d->setQueueResolver(fn () => new QueueFake($container));
+
+        $skipped = [];
+
+        $d->listen(UniqueJobSkipped::class, function (UniqueJobSkipped $event) use (&$skipped): void {
+            $skipped[] = $event->job;
+        });
+
+        $d->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
+
+        $d->dispatch('some.event');
+        $d->dispatch('some.event');
+
+        $this->assertCount(1, $skipped);
+        $this->assertInstanceOf(CallQueuedListener::class, $skipped[0]);
+        $this->assertSame(TestDispatcherShouldBeUnique::class, $skipped[0]->class);
     }
 
     public function testQueuePropagatesShouldBeUniqueUntilProcessing(): void

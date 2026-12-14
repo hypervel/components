@@ -38,19 +38,18 @@ use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
-use Hypervel\Queue\Attributes\RetryFor;
+use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\Attributes\UniqueFor;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Support\Traits\ReadsClassAttributes;
 use Hypervel\Support\Traits\ReflectsClosures;
 use LogicException;
 use ReflectionClass;
@@ -85,7 +84,7 @@ use function str_replace;
 class Dispatcher implements DispatcherContract
 {
     use Macroable;
-    use ReadsClassAttributes;
+    use ReadsQueueAttributes;
     use ReflectsClosures;
     use ResolvesQueueRoutes;
 
@@ -1066,6 +1065,10 @@ class Dispatcher implements DispatcherContract
 
         if ($job->shouldBeUnique
             && ! (new UniqueLock($this->container->make(Cache::class)))->acquireForDispatch($job)) {
+            if ($this->hasListeners(UniqueJobSkipped::class)) {
+                $this->dispatch(new UniqueJobSkipped($job));
+            }
+
             return;
         }
 
@@ -1167,11 +1170,9 @@ class Dispatcher implements DispatcherContract
 
             $job->backoff = method_exists($listener, 'backoff') ? $listener->backoff(...$data) : $this->getAttributeValue($listener, Backoff::class, 'backoff');
             $job->maxExceptions = $this->getAttributeValue($listener, MaxExceptions::class, 'maxExceptions');
-            $job->retryUntil = match (true) {
-                method_exists($listener, 'retryUntil') => $listener->retryUntil(...$data),
-                ! is_null($job->retryFor = $this->getAttributeValue($listener, RetryFor::class)) => CarbonImmutable::now()->addSeconds($job->retryFor),
-                default => null,
-            };
+            $job->retryUntil = method_exists($listener, 'retryUntil')
+                ? $listener->retryUntil(...$data)
+                : $this->retryForDeadline($listener);
             $job->shouldBeEncrypted = $listener instanceof ShouldBeEncrypted;
             $job->timeout = $this->getAttributeValue($listener, Timeout::class, 'timeout');
             $job->failOnTimeout = $this->getAttributeValue($listener, FailOnTimeout::class, 'failOnTimeout') ?? false;

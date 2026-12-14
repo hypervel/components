@@ -1954,7 +1954,7 @@ The first argument specifies the duration in seconds, or you may pass named `min
 #[RetryFor(hours: 1, minutes: 30)]
 ```
 
-If a `retryUntil` method or property is defined on the job class, it takes precedence over the `RetryFor` attribute.
+If a `retryUntil` property is set on the job instance, it takes precedence over both a `retryUntil` method and the `RetryFor` attribute, and retains its absolute deadline when manually retried. Otherwise, a `retryUntil` method takes precedence over the `RetryFor` attribute.
 
 > [!NOTE]
 > You may also define a `Tries` or `RetryFor` attribute or a `retryUntil` method on your [queued event listeners](/docs/{{version}}/events#queued-event-listeners), [queued notifications](/docs/{{version}}/notifications#queueing-notifications) and queued mailables.
