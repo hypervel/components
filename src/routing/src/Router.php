@@ -42,6 +42,7 @@ use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_any;
 use function array_diff;
 use function array_flip;
 use function array_key_exists;
@@ -49,6 +50,7 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function array_unshift;
 use function call_user_func;
 use function class_exists;
@@ -754,12 +756,19 @@ class Router implements BindingRegistrar, RegistrarContract
         if ($route->middlewarePipeline === null
             || $route->pipelineMiddleware !== $middleware
         ) {
-            $route->pipelineMiddleware = $middleware;
-            $route->middlewarePipeline = $this->newPipeline()
+            $pipeline = $this->newPipeline()
                 ->through($this->middlewareDescriptorsFor($route, $middleware))
                 ->toClosure(function ($request) use ($route) {
                     return $this->prepareResponse($request, $route->run());
                 });
+
+            // A controller or router override can supply a closure that captures request state.
+            if ($middleware !== $route->resolvedMiddleware && array_any($middleware, static fn (mixed $pipe): bool => ! is_string($pipe))) {
+                return $pipeline($request);
+            }
+
+            $route->pipelineMiddleware = $middleware;
+            $route->middlewarePipeline = $pipeline;
         }
 
         return ($route->middlewarePipeline)($request);
@@ -836,10 +845,19 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function gatherRouteMiddleware(Route $route): array
     {
-        return $route->resolvedMiddleware ??= $this->resolveMiddleware(
-            $route->gatherMiddleware(),
-            $route->excludedMiddleware()
-        );
+        $names = $route->gatherMiddleware();
+
+        if ($route->resolvedMiddleware !== null && $names === $route->computedMiddleware) {
+            return $route->resolvedMiddleware;
+        }
+
+        $middleware = $this->resolveMiddleware($names, $route->excludedMiddleware());
+
+        if ($names === $route->computedMiddleware) {
+            $route->resolvedMiddleware = $middleware;
+        }
+
+        return $middleware;
     }
 
     /**
@@ -876,45 +894,58 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     protected function resolveMiddlewareUsingGroups(array $middleware, array $excluded, array $middlewareGroups): array
     {
-        $excluded = $excluded === []
-            ? $excluded
-            : (new Collection($excluded))
-                ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-                ->flatten()
-                ->values()
-                ->all();
+        $excluded = $this->expandMiddleware($excluded, $middlewareGroups);
+        $middleware = new Collection($this->expandMiddleware($middleware, $middlewareGroups));
 
-        $middleware = (new Collection($middleware))
-            ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-            ->flatten()
-            ->when(
-                ! empty($excluded),
-                fn (Collection $collection): Collection => $collection->reject(function (mixed $name) use ($excluded): bool {
-                    if ($name instanceof Closure) {
-                        // Aliases resolve to the same closure instance on both sides.
-                        return in_array($name, $excluded, true);
-                    }
+        if ($excluded !== []) {
+            $middleware = $middleware->reject(function (Closure|string $name) use ($excluded): bool {
+                if ($name instanceof Closure) {
+                    // Aliases resolve to the same closure instance on both sides.
+                    return in_array($name, $excluded, true);
+                }
 
-                    $class = explode(':', $name, 2)[0];
+                $class = explode(':', $name, 2)[0];
 
-                    if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
-                        return true;
-                    }
+                if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
+                    return true;
+                }
 
-                    if (! class_exists($class)) {
-                        return false;
-                    }
+                if (! class_exists($class)) {
+                    return false;
+                }
 
-                    $reflection = new ReflectionClass($class);
+                $reflection = new ReflectionClass($class);
 
-                    return (new Collection($excluded))->contains(
-                        fn (string|Closure $exclude): bool => is_string($exclude) && class_exists($exclude) && $reflection->isSubclassOf($exclude)
-                    );
-                })
-            )
-            ->values();
+                return array_any($excluded, static fn (string|Closure $exclude): bool => is_string($exclude)
+                    && class_exists($exclude) && $reflection->isSubclassOf($exclude));
+            })->values();
+        }
 
         return $this->sortMiddleware($middleware);
+    }
+
+    /**
+     * Expand aliases and groups into a flat middleware list.
+     *
+     * @param array<int, Closure|string> $middleware
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @return list<Closure|string>
+     */
+    private function expandMiddleware(array $middleware, array $middlewareGroups): array
+    {
+        $result = [];
+
+        foreach ($middleware as $name) {
+            $resolved = MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups);
+
+            if (is_array($resolved)) {
+                array_push($result, ...$resolved);
+            } else {
+                $result[] = $resolved;
+            }
+        }
+
+        return $result;
     }
 
     /**

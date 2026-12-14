@@ -224,6 +224,29 @@ Each distinct missing name previously left a build recipe and an attribute looku
 
 Five alternating pairs of whole requests had overlapping ranges. The plain request took 66.15 → 65.75 µs and the chirps page 772.16 → 775.97 µs.
 
+### Middleware on the current controller
+
+Compared with `3a223f93c` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache enabled and JIT off. Both trees used the same HTTP fixture with the 6.3.1 header signature. Each process took five 55 ms samples. Times are medians and ranges in µs across seven alternating pairs of processes, five for the standard HTTP controls.
+
+The dispatch probe uses a fresh coroutine per request. The HTTP probe runs the plain JSON response through a controller with one middleware registered in its constructor. The named middleware calls the next handler. The closure does the same and is bound to the controller. The earlier code reused the first controller's middleware on subsequent requests, even when it belonged to a different instance.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Dispatch, shared | 17.26 (16.86–17.54) | 17.73 (17.43–18.46) |
+| Dispatch, scoped | 28.04 (27.25–28.27) | 31.88 (30.82–32.05) |
+| Dispatch, bound | 25.05 (24.76–26.04) | 29.41 (28.85–30.30) |
+| HTTP, shared | 68.69 (67.74–70.98) | 71.80 (68.71–75.33) |
+| HTTP, scoped | 81.41 (79.40–84.21) | 92.14 (88.51–93.53) |
+| HTTP, bound | 78.68 (77.80–84.69) | 87.67 (85.79–90.14) |
+| HTTP, bound with closure | 78.36 (76.60–79.99) | 105.19 (103.31–106.74) |
+| `request-plain` | 64.89 (64.31–65.67) | 66.12 (64.89–66.48) |
+| `request-chirps-page` | 747.46 (744.22–757.67) | 751.53 (740.32–755.77) |
+| `request-chirp` | 384.14 (379.55–387.79) | 386.73 (379.80–395.69) |
+
+Resolving all instance middleware from scratch took 55.50 µs per scoped dispatch and 53.02 µs per bound dispatch. Reusing the controller's attributes and checking the current list before reusing resolved names kept peak heap level for both dispatches. A closure tied to a local controller needs its own pipeline and added 4,056 peak bytes per HTTP request. Sharing the attribute traversal and expanding middleware groups directly brought this case down from 118.93 to 105.19 µs.
+
+With the worktrees swapped, HTTP requests took 68.72 → 70.27 µs for shared controllers, 81.44 → 91.10 µs for scoped controllers, 79.45 → 88.04 µs for bound controllers and 77.97 → 106.31 µs for bound controllers with a closure. The shared-controller ranges overlapped in both comparisons.
+
 ## Constructor dependencies and attribute callbacks
 
 A build recipe records whether all constructor parameters have class types and none are variadic or carry attributes. With no overrides, the container resolves those parameters through `resolveClass()` in one loop. Primitive parameters skip the contextual lookup when there are no registrations and the container inherits the standard lookup. Attribute resolvers run directly. Each hook and registered listener still gets a fresh attribute, but checking for an absent `after()` method no longer constructs one.
