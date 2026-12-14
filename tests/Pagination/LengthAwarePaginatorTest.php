@@ -125,8 +125,8 @@ class LengthAwarePaginatorTest extends TestCase
 
         $paginator->setPageName('page[]')->appends(['filter' => ['name' => 'a b'], 7 => 'seven']);
         $this->assertSame([
-            2 => $paginator->url(2),
-            1 => $paginator->url(1),
+            2 => '/items?sort=id&filter%5Bname%5D=a%20b&7=seven&page%5B%5D=2#0',
+            1 => '/items?sort=id&filter%5Bname%5D=a%20b&7=seven&page%5B%5D=1#0',
         ], $paginator->getUrlRange(2, 1));
     }
 
