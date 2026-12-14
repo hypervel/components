@@ -2,6 +2,8 @@
 
 This developer-only harness times whole requests inside one process. Each request goes through the real `Server::onRequest()` in a coroutine of its own: the request bridge, the kernel and its global middleware, the router, the route's middleware, the action, and the response bridge. It shows what a change costs or saves across a request, including in code outside the change's own benchmark. It is not an application command or part of the PHPUnit suite.
 
+See [recorded measurements](results.md).
+
 Run from the components root on an idle machine:
 
 ```shell

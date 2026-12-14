@@ -14,6 +14,7 @@ use Hypervel\Engine\Coroutine as Co;
 use Hypervel\Engine\Exceptions\CoroutineDestroyedException;
 use Hypervel\Engine\Exceptions\RunningInNonCoroutineException;
 use Hypervel\Support\Attributes\BootOnly;
+use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -45,7 +46,7 @@ class Coroutine
      */
     public static function id(): int
     {
-        return Co::id();
+        return SwooleCoroutine::getCid();
     }
 
     /**
@@ -275,7 +276,7 @@ class Coroutine
      */
     public static function inCoroutine(): bool
     {
-        return Co::id() > 0;
+        return SwooleCoroutine::getCid() > 0;
     }
 
     /**

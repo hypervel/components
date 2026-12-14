@@ -30,9 +30,11 @@ class RequestContext
      */
     public static function set(Request $request, ?int $coroutineId = null): Request
     {
-        if (static::getOrNull($coroutineId) !== $request) {
-            CoroutineContext::forget(self::VALUES_CONTEXT_KEY, $coroutineId);
+        if (static::getOrNull($coroutineId) === $request) {
+            return $request;
         }
+
+        CoroutineContext::forget(self::VALUES_CONTEXT_KEY, $coroutineId);
 
         return CoroutineContext::set(Request::class, $request, $coroutineId);
     }
@@ -71,7 +73,9 @@ class RequestContext
      */
     public static function getValue(UnitEnum|string $key, mixed $default = null, ?int $coroutineId = null): mixed
     {
-        $key = is_string($key) ? $key : enum_value($key);
+        if (! is_string($key)) {
+            $key = enum_value($key);
+        }
 
         return CoroutineContext::get(self::VALUES_CONTEXT_KEY, null, $coroutineId)?->values[$key] ?? $default;
     }
@@ -83,7 +87,10 @@ class RequestContext
      */
     public static function setValue(UnitEnum|string $key, mixed $value, ?int $coroutineId = null): mixed
     {
-        $key = is_string($key) ? $key : enum_value($key);
+        if (! is_string($key)) {
+            $key = enum_value($key);
+        }
+
         $state = CoroutineContext::get(self::VALUES_CONTEXT_KEY, null, $coroutineId)
             ?? CoroutineContext::set(self::VALUES_CONTEXT_KEY, new RequestContextState, $coroutineId);
         $state->values[$key] = $value;
@@ -98,11 +105,10 @@ class RequestContext
      */
     public static function forgetValue(UnitEnum|string $key, ?int $coroutineId = null): void
     {
-        $key = is_string($key) ? $key : enum_value($key);
         $state = CoroutineContext::get(self::VALUES_CONTEXT_KEY, null, $coroutineId);
 
         if ($state !== null) {
-            unset($state->values[$key]);
+            unset($state->values[is_string($key) ? $key : enum_value($key)]);
         }
     }
 
