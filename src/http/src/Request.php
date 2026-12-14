@@ -62,6 +62,7 @@ use function preg_replace;
 use function rawurldecode;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strcasecmp;
@@ -436,7 +437,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if (false !== ($i = array_search('PRIVATE_SUBNETS', $proxies, true))
             || false !== ($i = array_search('private_ranges', $proxies, true))) {
             unset($proxies[$i]);
-            $proxies = array_merge($proxies, IpUtils::PRIVATE_SUBNETS);
+            $proxies = array_merge($proxies, IpUtils::PRIVATE_RANGES);
         }
 
         $request->trustedProxiesValue = $proxies;
@@ -1284,14 +1285,18 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $firstTrustedIp = null;
 
         foreach ($clientIps as $key => $clientIp) {
-            if (strpos($clientIp, '.')) {
-                $index = strpos($clientIp, ':');
-                if ($index) {
+            if (str_starts_with($clientIp, '[')) {
+                $index = strpos($clientIp, ']', 1);
+
+                // Leave an unclosed bracket for validation. Truncating it can produce a different valid IP.
+                if ($index !== false) {
+                    $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
+                }
+            } elseif (($index = strpos($clientIp, ':')) !== false && str_contains($clientIp, '.')) {
+                // An IPv6 address with an embedded IPv4 address has more than one colon.
+                if (strpos($clientIp, ':', $index + 1) === false) {
                     $clientIps[$key] = $clientIp = substr($clientIp, 0, $index);
                 }
-            } elseif (str_starts_with($clientIp, '[')) {
-                $index = strpos($clientIp, ']', 1);
-                $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
             }
 
             if (! filter_var($clientIp, FILTER_VALIDATE_IP)) {

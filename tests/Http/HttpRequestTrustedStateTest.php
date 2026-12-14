@@ -35,6 +35,21 @@ class HttpRequestTrustedStateTest extends TestCase
         $this->assertSame('9.9.9.9', $request->getClientIp());
     }
 
+    #[TestWith(['192.0.2.1:1234', '192.0.2.1'])]
+    #[TestWith(['[::ffff:192.0.2.1]:1234', '::ffff:192.0.2.1'])]
+    #[TestWith(['2001:db8::192.0.2.1', '2001:db8::192.0.2.1'])]
+    #[TestWith(['[2001:db8::1, 192.0.2.1', '192.0.2.1'])]
+    public function testGetClientIpsStripsPortsAndDiscardsMalformedAddresses(string $forwarded, string $expected): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => $forwarded],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_FOR
+        );
+
+        $this->assertSame([$expected], $request->getClientIps());
+    }
+
     public function testGetClientIpsIgnoresXForwardedForFromUntrustedProxy(): void
     {
         $request = $this->trustedRequest(
@@ -251,14 +266,16 @@ class HttpRequestTrustedStateTest extends TestCase
         $this->assertSame(['5.5.5.5'], Request::getTrustedProxies());
     }
 
-    public function testSetTrustedProxiesExpandsPrivateSubnetsSentinel(): void
+    #[TestWith(['PRIVATE_SUBNETS'])]
+    #[TestWith(['private_ranges'])]
+    public function testSetTrustedProxiesExpandsPrivateRangeShortcuts(string $shortcut): void
     {
         $request = Request::create('/');
         RequestContext::set($request);
 
-        Request::setTrustedProxies(['PRIVATE_SUBNETS'], Request::HEADER_X_FORWARDED_FOR);
+        Request::setTrustedProxies([$shortcut], Request::HEADER_X_FORWARDED_FOR);
 
-        $this->assertSame(IpUtils::PRIVATE_SUBNETS, Request::getTrustedProxies());
+        $this->assertSame(IpUtils::PRIVATE_RANGES, Request::getTrustedProxies());
     }
 
     public function testSetTrustedHostsCompilesRegexPatterns(): void
