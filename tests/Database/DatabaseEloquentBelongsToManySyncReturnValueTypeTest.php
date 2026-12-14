@@ -18,6 +18,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 use function gettype;
 
 class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
@@ -207,6 +209,25 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $relation->attach($second);
         $this->assertEqualsCanonicalizing([$zero, $fraction], $relation->sync([$second])['detached']);
         $this->assertSame([$second], $relation->newPivotQuery()->pluck('created_at')->all());
+    }
+
+    #[TestWith(['2025-01-01', '2025-01-01 00:00:00'])]
+    #[TestWith(['2025-01-01 00:00:00+00', '2025-01-01 00:00:00'])]
+    #[TestWith(['2025-01-01 00:00:00+02', '2024-12-31 22:00:00'])]
+    public function testSyncKeepsPivotValuesWhenTheDatabaseFormatsTheTimestampKey(string $stored, string $requested): void
+    {
+        $relation = $this->snapshots();
+        $relation->attach($stored, ['note' => 'keep']);
+
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        try {
+            $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$requested]));
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+
+        $this->assertSame('keep', $relation->newPivotStatementForId($stored)->value('note'));
     }
 
     public function testSyncDoesNotMatchAStoredFractionRoundedByAnAccessor(): void

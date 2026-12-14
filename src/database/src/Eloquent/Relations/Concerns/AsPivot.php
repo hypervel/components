@@ -67,14 +67,14 @@ trait AsPivot
     }
 
     /**
-     * Create a pivot with its timestamp columns in place before filling date attributes.
+     * Create a pivot from stored values or fill it with the supplied attributes.
      *
      * @internal
      *
      * @param array<array-key, mixed> $attributes
      * @param null|array{?string, ?string} $timestamps
      */
-    public static function createPivot(Model $parent, array $attributes, string $table, bool $exists, ?array $timestamps): static
+    public static function createPivot(Model $parent, array $attributes, string $table, bool $exists, ?array $timestamps, bool $raw = false): static
     {
         $instance = new static;
         $instance->pivotParent = $parent;
@@ -84,10 +84,14 @@ trait AsPivot
         // The pivot model is a "dynamic" model since we will set the tables dynamically
         // for the instance. This allows it work for any intermediate tables for the
         // many to many relationship that are defined by this developer's classes.
-        $instance->setConnection($parent->getConnectionName())
-            ->setTable($table)
-            ->forceFill($attributes)
-            ->syncOriginal();
+        $instance->setConnection($parent->getConnectionName())->setTable($table);
+
+        // Filling a database row can truncate a timestamp that identifies the pivot.
+        if ($raw) {
+            $instance->setRawAttributes($attributes, sync: $exists);
+        } else {
+            $instance->forceFill($attributes)->syncOriginal();
+        }
 
         $instance->exists = $exists;
 

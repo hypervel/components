@@ -929,6 +929,31 @@ Compared with `2f747d237` using the same settings and run counts. Both versions 
 
 Parsing the stored key a second time to check for factory edits took 47.90 µs per fractional pivot in a separate comparison. Checking for a dropped fraction first avoids that parse. Sharing the original and current attributes when the factory made no edits saved 18,424 bytes at peak for 50 timestamp keys.
 
+### Hydrating stored pivot rows
+
+Built-in pivots now keep database values intact and convert dates on read. This replaces the timestamp key repair measured above. New pivots and direct `fromAttributes()` calls still fill attributes. A result can reuse the first pivot's setup for timestamped rows with matching columns. A custom factory still runs for each row.
+
+Compared with `8d441b2e6` on PHP 8.5.13 with CLI OPcache enabled and JIT off. The same temporary scripts checked raw attributes, originals and serialized output on both sides. The query and sync cases use SQLite with its Swoole hook off. The HTTP request returns 50 bookmarked chirps with pivot timestamps. Medians and ranges are from seven alternating pairs of fresh processes, five for HTTP.
+
+| Operation | Before (µs) | After (µs) | Before / after ranges (µs) | Peak change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| One plain pivot | 8.32 | 1.52 | 8.03–8.82 / 1.47–1.64 | −3,624 |
+| One timestamped pivot | 21.33 | 1.38 | 20.77–23.03 / 1.34–1.55 | −3,816 |
+| One pivot with a fractional timestamp key | 32.99 | 1.43 | 32.16–34.88 / 1.41–1.47 | −13,552 |
+| One custom pivot via `using()` | 2.97 | 2.90 | 2.86–3.26 / 2.83–3.17 | 0 |
+| Hydrate 50 timestamped pivots | 1,312.26 | 139.41 | 1,271.38–1,441.33 / 136.97–144.32 | −128,408 |
+| Hydrate 50 timestamped morph pivots | 1,506.32 | 140.73 | 1,410.33–1,585.42 / 138.30–141.56 | −128,784 |
+| `get()` of 50, plain | 399.70 | 380.39 | 392.93–449.47 / 373.24–422.86 | −2,368 |
+| `get()` of 50, timestamped | 1,666.40 | 442.52 | 1,616.18–1,832.50 / 430.35–491.08 | −128,408 |
+| `get()` of 50, delegating factory | 1,680.85 | 506.55 | 1,674.07–1,894.78 / 491.00–545.40 | −119,432 |
+| Sync 50 ordinary keys | 55.56 | 56.60 | 54.51–61.88 / 54.50–59.31 | −32 |
+| Sync 50 keys via `using()` | 313.38 | 317.32 | 307.80–317.09 / 311.54–321.30 | −32 |
+| Sync 50 exact timestamp keys | 2,593.48 | 833.20 | 2,557.31–2,613.86 / 820.75–866.69 | −141,728 |
+| Sync 50 whole seconds against stored zero fractions | 2,656.59 | 986.87 | 2,618.07–2,851.50 / 966.03–1,067.32 | −126,568 |
+| HTTP, 50 bookmarks | 2,013.82 | 866.76 | 1,851.37–2,052.35 / 855.57–987.79 | −127,416 |
+
+An earlier prototype with raw hydration alone took 191 µs to hydrate 50 timestamped rows. The version that also reused the first pivot took 139 µs. The ranges overlapped between revisions for both ordinary syncs and those with `using()`. A whole-second match checks the stored timestamp, including its offset, only when the exact key is absent.
+
 ## Instance-dependent casts
 
 A custom `getCasts()` can require data that only exists on a loaded model. The class plan starts from declared defaults and checks the live casts before reuse. An empty starting set made alternating between the defaults and one override rebuild the plan on each row (1.31 → 3.51 µs per pair). Assuming every UUID was a primary key had the same cost for a secondary UUID (1.37 → 3.66 µs). Asking the live model whether its key increments avoids both misses.

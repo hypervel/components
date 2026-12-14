@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
+use DateMalformedStringException;
+use DateTimeImmutable;
 use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
-use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
@@ -28,6 +29,7 @@ use function array_merge;
 use function array_replace;
 use function array_values;
 use function count;
+use function date;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
@@ -35,8 +37,6 @@ use function is_array;
 use function is_int;
 use function is_null;
 use function is_string;
-use function preg_match;
-use function str_starts_with;
 use function strtolower;
 
 /**
@@ -144,7 +144,7 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        $current = $this->getCurrentlyAttachedPivotKeys($records);
+        [$current, $records] = $this->resolvePivotKeysForSync($records);
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -582,19 +582,19 @@ trait InteractsWithPivotTable
     }
 
     /**
-     * Get the attached keys for syncing, preserving custom pivot hydration and key accessors.
+     * Match the requested records to stored keys, preserving custom pivot accessors.
      *
      * @param array<int|string, array<string, mixed>> $records
-     * @return array<int, mixed>
+     * @return array{array<int, mixed>, array<int|string, array<string, mixed>>}
      */
-    private function getCurrentlyAttachedPivotKeys(array &$records): array
+    private function resolvePivotKeysForSync(array $records): array
     {
-        // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
+        // Timestamp keys need the pivot's date conversion as well as the exact stored value.
         if ($this->createsDefaultPivots()
             && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
             ], true)) {
-            return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
+            return [$this->newPivotQuery()->pluck($this->relatedPivotKey)->all(), $records];
         }
 
         $current = $aliases = [];
@@ -603,9 +603,7 @@ trait InteractsWithPivotTable
             $value = $pivot->getAttribute($this->relatedPivotKey);
 
             if ($value instanceof DateTimeInterface && is_string($raw = $pivot->getRawOriginal($this->relatedPivotKey))) {
-                // Only the stored key tells us whether the fraction is zero. An accessor may round it.
-                if (! isset($records[$raw]) && preg_match('/^(.+:\d{2})\.0+$/D', $raw, $matches) === 1 && isset($records[$matches[1]])) {
-                    $second = $matches[1];
+                if (! isset($records[$raw]) && ($second = $this->wholeSecondPivotKey($raw)) !== null && isset($records[$second])) {
                     $aliases[$second] = isset($aliases[$second]) && $aliases[$second] !== $raw ? false : $raw;
                 }
 
@@ -615,28 +613,48 @@ trait InteractsWithPivotTable
             $current[] = $value;
         }
 
-        if ($aliases !== []) {
-            foreach ($current as $key) {
-                if (is_string($key)) {
-                    unset($aliases[$key]);
-                }
-            }
-
-            $matched = [];
-            foreach ($records as $key => $attributes) {
-                $stored = $aliases[$key] ?? $key;
-
-                if ($stored === false) {
-                    throw new InvalidArgumentException("Multiple pivot keys match [{$key}]. Supply the exact timestamp including fractional seconds.");
-                }
-
-                $matched[$stored] = $attributes;
-            }
-
-            $records = $matched;
+        if ($aliases === []) {
+            return [$current, $records];
         }
 
-        return $current;
+        // An exact match wins even if several stored values represent the same second.
+        foreach ($current as $key) {
+            if (is_string($key)) {
+                unset($aliases[$key]);
+            }
+        }
+
+        $matched = [];
+        foreach ($records as $key => $attributes) {
+            $stored = $aliases[$key] ?? $key;
+
+            if ($stored === false) {
+                throw new InvalidArgumentException("Multiple pivot keys match [{$key}]. Supply the exact timestamp including fractional seconds.");
+            }
+
+            $matched[$stored] = $attributes;
+        }
+
+        return [$current, $matched];
+    }
+
+    /**
+     * Get the whole second represented by a stored key, before an accessor can round or shift it.
+     */
+    private function wholeSecondPivotKey(string $raw): ?string
+    {
+        if ($raw === '') {
+            return null;
+        }
+
+        try {
+            $date = new DateTimeImmutable($raw);
+        } catch (DateMalformedStringException) {
+            // A custom cast may use a storage format that only supports exact matches.
+            return null;
+        }
+
+        return $date->format('u') === '000000' ? date('Y-m-d H:i:s', $date->getTimestamp()) : null;
     }
 
     /**
@@ -722,7 +740,7 @@ trait InteractsWithPivotTable
         // A custom factory owns the timestamp columns of the pivot it builds.
         /** @var TPivotModel $pivot */
         $pivot = $this->using === null && $this->pivotTimestamps !== null && $this->relatedUsesDefaultPivotFactory()
-            ? Pivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps)
+            ? Pivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps, raw: $exists)
             : $this->related->newPivot($this->parent, $attributes, $this->table, $exists, $this->using);
 
         $pivot = $pivot
@@ -745,46 +763,7 @@ trait InteractsWithPivotTable
      */
     public function newExistingPivot(array $attributes = []): Model
     {
-        $pivot = $this->newPivot($attributes, true);
-
-        if (! $pivot->timestamps || ($pivot::class !== Pivot::class && $pivot::class !== MorphPivot::class)) {
-            return $pivot;
-        }
-
-        // A custom factory can delegate to the built-in pivot. Undo only the date
-        // normalization from filling it, leaving the factory's own edits intact.
-        foreach ([$this->foreignPivotKey, $this->relatedPivotKey] as $key) {
-            $raw = $attributes[$key] ?? null;
-            if (! is_string($raw) || ($key !== $pivot->getCreatedAtColumn() && $key !== $pivot->getUpdatedAtColumn())) {
-                continue;
-            }
-
-            $original = $pivot->getRawOriginal();
-            $stored = $original[$key] ?? null;
-            if (! is_string($stored) || $stored === $raw) {
-                continue;
-            }
-
-            // A dropped fraction is visible without parsing the timestamp a second time.
-            if (! str_starts_with($raw, $stored . '.') && $pivot->fromDateTime($raw) !== $stored) {
-                continue;
-            }
-
-            $current = $pivot->getAttributes();
-            $unchanged = $current === $original;
-            $original[$key] = $raw;
-            $pivot->setRawAttributes($original, sync: true);
-
-            if (! $unchanged) {
-                if (($current[$key] ?? null) === $stored) {
-                    $current[$key] = $raw;
-                }
-
-                $pivot->setRawAttributes($current);
-            }
-        }
-
-        return $pivot;
+        return $this->newPivot($attributes, true);
     }
 
     /**

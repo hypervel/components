@@ -1371,7 +1371,7 @@ class BelongsToMany extends Relation
         // and create a new Pivot model, which is basically a dynamic model that we
         // will set the attributes, table, and connections on it so it will work.
         $prototype = $prototypeAttributes = $prototypeKeys = null;
-        $examinesFirstPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
+        $canCopyPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
 
         foreach ($models as $model) {
             $attributes = $this->migratePivotAttributes($model);
@@ -1384,43 +1384,16 @@ class BelongsToMany extends Relation
                 $pivot = $this->newExistingPivot($attributes);
             }
 
-            if ($examinesFirstPivot) {
-                $examinesFirstPivot = false;
-
-                if ($this->storesPivotAttributesUnchanged($pivot, $attributes)) {
-                    $prototype = clone $pivot;
-                    $prototypeAttributes = $pivot->getAttributes();
-                    $prototypeKeys = array_keys($attributes);
-                }
+            if ($canCopyPivot && $prototype === null) {
+                $prototype = clone $pivot;
+                $prototypeAttributes = $pivot->getAttributes();
+                $prototypeKeys = array_keys($attributes);
             }
 
             $this->applyChaperonesToPivot($pivot, $this->parent, $model);
 
             $model->setRelation($this->accessor, $pivot);
         }
-    }
-
-    /**
-     * Determine whether a pivot of the framework's own class stored the given attributes as they were given.
-     *
-     * Such a pivot differs from the pivot of another row with the same attribute names only in their values.
-     *
-     * @param array<array-key, mixed> $attributes
-     */
-    protected function storesPivotAttributesUnchanged(Model $pivot, array $attributes): bool
-    {
-        // A timestamp is parsed when it is stored.
-        if ($pivot->usesTimestamps()) {
-            return false;
-        }
-
-        foreach ($attributes as $key => $value) {
-            if (! is_string($key) || str_contains($key, '->') || $pivot->hasSetMutator($key) || $pivot->hasAttributeSetMutator($key)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

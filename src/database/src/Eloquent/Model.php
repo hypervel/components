@@ -2462,7 +2462,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public function newPivot(self $parent, array $attributes, string $table, bool $exists, ?string $using = null): self
     {
         return $using ? $using::fromRawAttributes($parent, $attributes, $table, $exists)
-            : Pivot::fromAttributes($parent, $attributes, $table, $exists);
+            : Pivot::createPivot($parent, $attributes, $table, $exists, null, raw: $exists);
     }
 
     /**

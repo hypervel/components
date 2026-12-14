@@ -189,7 +189,7 @@ class BelongsToManyPivotHydrationTest extends TestCase
         }
     }
 
-    public function testRenamedTimestampsApplyBeforeFillingThePivot(): void
+    public function testRenamedTimestampsOnNewAndHydratedPivots(): void
     {
         $connection = Model::resolveConnection();
         $connection->statement('alter table post_tag add joined_at text');
@@ -197,11 +197,15 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $row = $connection->table('post_tag')->where('post_id', 2);
         $row->update(['joined_at' => '2015-09-12', 'created_at' => 'label']);
 
-        $pivot = Post::find(2)->tags()->withPivot('created_at')->withTimestamps('joined_at', 'changed_at')->first()->pivot;
+        $tags = Post::find(2)->tags()->withPivot('created_at')->withTimestamps('joined_at', 'changed_at');
+        $new = $tags->newPivot(['joined_at' => '2015-09-12', 'created_at' => 'label']);
+        $this->assertSame('2015-09-12 00:00:00', $new->getRawOriginal('joined_at'));
+        $this->assertSame('label', $new->created_at);
 
+        $pivot = $tags->first()->pivot;
         $this->assertSame('label', $pivot->created_at);
         $this->assertEquals($pivot->joined_at, $pivot->getOriginal('joined_at'));
-        $this->assertSame('2015-09-12 00:00:00', $pivot->getRawOriginal('joined_at'));
+        $this->assertSame('2015-09-12', $pivot->getRawOriginal('joined_at'));
         $this->assertSame('2015-09-12T00:00:00.000000Z', $pivot->withoutRelations()->toArray()['joined_at']);
 
         CarbonImmutable::setTestNow('2026-01-05 10:00:00');
