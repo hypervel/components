@@ -139,3 +139,63 @@ With 100 extra fields the two previous-page writes added 520 peak bytes, down fr
 Capturing a context now makes a separate state object for each session store. With one store this added 145 ns. With three, the median for a parent and child write rose 282 ns, though the ranges overlapped. Reading and setting the ID added 7 and 37 ns respectively.
 
 A separate comparison kept the simpler reads, key checks and flash handling but left attributes in their own context slot. With 100 extra fields that version still copied 8,248 bytes per update and took 670 ns against 178 ns in place. It was faster on a subclass write (331 vs 421 ns) and the fresh session cycle (6.34 vs 6.66 µs, overlapping ranges). Both remained faster than the original implementation.
+
+## Config reads and session middleware
+
+A warm web GET made nine config reads. Six asked for the session array, including five in `StartSession`. The middleware still reads live configuration across driver resolution, application code and cookie callbacks. A shortcut in the config repository saved 60 ns per top-level hit but added 23 ns to `session.driver`. Improving the first lookup in `Arr::get()` helped both.
+
+Compared with `1fa4590f4` using PHP 8.5.13, Swoole 6.3.1, CLI OPcache on and JIT off. Temporary `MicroBenchmark` cases ran in seven alternating pairs of fresh processes, with three 40 ms samples per process on one CPU. Times are medians. The first table isolates `Arr::get()`. Peak heap was unchanged. A subclass that overrides `exists()` still uses that hook and paid about 11 ns more for a miss.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Top-level key | 83.7 | 41.0 | 82.6–98.5 / 40.6–43.1 |
+| Nested key | 261.2 | 210.3 | 259.9–262.9 / 208.4–215.5 |
+| Missing key | 111.0 | 72.9 | 110.1–113.8 / 72.3–73.8 |
+| Missing nested key | 268.1 | 217.6 | 266.3–271.2 / 215.6–247.0 |
+| Literal dotted key | 82.3 | 40.0 | 81.4–100.5 / 39.6–44.7 |
+| Decimal key | 246.5 | 121.0 | 243.1–267.4 / 120.1–135.9 |
+| `ArrayObject` key | 166.4 | 167.6 | 163.8–168.6 / 164.9–192.1 |
+| Nested `ArrayObject` lookup | 477.7 | 479.2 | 475.7–482.6 / 475.5–544.9 |
+| Miss with a custom `exists()` | 105.8 | 116.4 | 104.2–109.8 / 113.8–129.1 |
+| Read the session config array | 131.7 | 85.2 | 129.9–145.7 / 83.5–94.0 |
+| Read `session.driver` | 311.0 | 260.7 | 308.6–316.5 / 257.0–298.5 |
+| Change `session.block` and read it back | 782.8 | 728.4 | 770.2–820.5 / 721.9–958.8 |
+
+### Starting a session
+
+Both sides include the array change. The request checks the normalized headers together. Session startup drops two closures and reads the route once per decision. Cookie expiration uses whole seconds from the system clock unless Carbon has a test clock. The middleware cases use a prepared GET, the array driver and a response with no application work.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| No prefetch headers | 416.2 | 103.2 | 410.1–444.5 / 100.2–108.4 | -216 |
+| `X-Moz` match | 71.4 | 71.6 | 70.5–72.7 / 70.6–77.2 | 0 |
+| `Purpose` match | 214.8 | 102.5 | 210.9–228.4 / 97.6–108.3 | -32 |
+| `Sec-Purpose` with a parameter | 472.6 | 229.0 | 468.2–494.1 / 227.7–240.0 | 0 |
+| `Sec-Purpose` with a different first token | 456.1 | 214.5 | 453.2–460.3 / 212.4–217.4 | 0 |
+| Resolve the session and set its ID | 1,096.2 | 801.8 | 1,069.0–1,139.5 / 796.6–849.1 | -544 |
+| Start the session | 4,425.9 | 3,924.4 | 4,199.3–4,556.8 / 3,780.3–3,994.1 | -872 |
+| Record the previous URL and route | 4,408.4 | 3,918.1 | 4,320.4–4,701.0 / 3,872.7–4,188.0 | 0 |
+| Compute cookie expiration | 1,375.4 | 492.3 | 1,304.9–1,563.5 / 479.5–511.9 | -960 |
+| Add the session cookie | 3,669.2 | 2,354.1 | 3,496.2–4,120.1 / 2,334.5–2,465.7 | -736 |
+| Run `StartSession` | 35,134.7 | 31,432.8 | 34,603.8–35,573.8 / 30,411.5–34,253.0 | -440 |
+| Run `StartSession` on a read-only route | 11,782.5 | 9,774.1 | 11,456.2–12,161.3 / 9,664.8–10,287.6 | -872 |
+
+Expiration on browser close took 152 → 157 ns. With a test clock the ranges overlapped at 7.45 → 7.37 µs. Reusing the lifetime setting directly saved another 134 ns in a prototype but would duplicate the lifetime calculation to preserve subclass overrides.
+
+### Whole requests
+
+The [HTTP harness](README.md) used the same web cases as the session store measurements above. The first comparison ran five alternating pairs. The second swapped the worktrees and ran seven pairs. Each row compares the same code change in both runs.
+
+| Change and request | Before (µs) | After (µs) | Swapped before (µs) | Swapped after (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Array lookup, Plain GET | 59.72 | 61.67 | 60.43 | 59.78 |
+| Array lookup, Chirps page | 719.91 | 754.35 | 707.74 | 710.87 |
+| Array lookup, One chirp | 374.46 | 374.84 | 372.57 | 369.08 |
+| Array lookup, Web GET, 3 fields | 240.61 | 241.50 | 242.08 | 238.19 |
+| Session middleware, Plain GET | 59.30 | 58.91 | 59.68 | 60.05 |
+| Session middleware, Web GET, 3 fields | 248.49 | 229.04 | 237.72 | 229.10 |
+| Session middleware, Web GET, 100 fields | 255.45 | 248.62 | 256.96 | 250.85 |
+| Session middleware, Read-only GET, 3 fields | 139.89 | 134.72 | 139.29 | 137.14 |
+| Session middleware, Web GET with writes, 100 fields | 266.82 | 260.70 | 268.37 | 263.19 |
+
+All request ranges overlapped for the array lookup. For the middleware and prefetch changes, the web GET with 100 fields took about 2.5% less time with separate ranges in both comparisons. The other request ranges overlapped in at least one comparison.

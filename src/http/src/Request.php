@@ -732,9 +732,22 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function prefetch(): bool
     {
-        return strcasecmp($this->server->get('HTTP_X_MOZ') ?? '', 'prefetch') === 0
-            || strcasecmp($this->headers->get('Purpose') ?? '', 'prefetch') === 0
-            || strcasecmp(trim(explode(';', $this->headers->get('Sec-Purpose') ?? '', 2)[0]), 'prefetch') === 0;
+        $mozillaPurpose = $this->server->get('HTTP_X_MOZ');
+
+        if ($mozillaPurpose !== null && strcasecmp($mozillaPurpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $headers = $this->headers->all();
+        $purpose = $headers['purpose'][0] ?? null;
+
+        if ($purpose !== null && strcasecmp($purpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $securePurpose = $headers['sec-purpose'][0] ?? null;
+
+        return $securePurpose !== null && strcasecmp(trim(explode(';', $securePurpose, 2)[0]), 'prefetch') === 0;
     }
 
     /**
