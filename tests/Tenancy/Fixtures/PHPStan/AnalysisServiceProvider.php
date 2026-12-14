@@ -8,6 +8,7 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
 use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 
+use function dirname;
 use function Hypervel\Testbench\default_migration_path;
 
 class AnalysisServiceProvider extends ServiceProvider

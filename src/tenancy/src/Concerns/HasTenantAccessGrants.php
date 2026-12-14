@@ -8,12 +8,18 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Attributes\Scope;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
+use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tenancy\TenantAccessGrantRepository;
 
 /**
@@ -37,9 +43,46 @@ trait HasTenantAccessGrants
     }
 
     /**
+     * Grant this subject access to a tenant.
+     */
+    public function grantTenantAccess(
+        TenantContract $tenant,
+        ?string $grantType = null,
+    ): TenantAccessGrant {
+        return Container::getInstance()
+            ->make(TenantAccessGrantManager::class)
+            ->grant($this, $tenant, $grantType);
+    }
+
+    /**
+     * Revoke this subject's access to a tenant.
+     */
+    public function revokeTenantAccess(TenantContract $tenant): void
+    {
+        Container::getInstance()
+            ->make(TenantAccessGrantManager::class)
+            ->revoke($this, $tenant);
+    }
+
+    /**
+     * Return a page of active customer tenants this subject may access.
+     *
+     * @return CursorPaginator<int, Tenant, Collection<int, Tenant>>
+     */
+    public function accessibleTenants(
+        int $perPage = 20,
+        string $cursorName = 'cursor',
+        Cursor|string|null $cursor = null,
+    ): CursorPaginator {
+        return Container::getInstance()
+            ->make(TenantAccessGrantRepository::class)
+            ->accessibleTenants($this, $perPage, $cursorName, $cursor);
+    }
+
+    /**
      * Determine whether this subject may access a tenant.
      */
-    public function belongsToTenant(Tenant|string $tenant): bool
+    public function belongsToTenant(TenantContract|string $tenant): bool
     {
         return Container::getInstance()
             ->make(TenantAccessGrantRepository::class)
@@ -49,7 +92,7 @@ trait HasTenantAccessGrants
     /**
      * Return this subject's platform grant type for a tenant.
      */
-    public function grantTypeFor(Tenant|string $tenant): ?string
+    public function grantTypeFor(TenantContract|string $tenant): ?string
     {
         return Container::getInstance()
             ->make(TenantAccessGrantRepository::class)
@@ -60,7 +103,7 @@ trait HasTenantAccessGrants
      * Determine whether this subject has a platform grant type.
      */
     public function hasGrantType(
-        Tenant|string $tenant,
+        TenantContract|string $tenant,
         string $type,
     ): bool {
         return $this->grantTypeFor($tenant) === $type;

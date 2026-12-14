@@ -86,7 +86,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
-use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
+use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tenancy\UnconfiguredDnsResolver;
@@ -181,15 +181,6 @@ class TenancyServiceProviderTest extends TestCase
             ),
         );
 
-        $this->assertSame(
-            [
-                dirname(__DIR__, 2)
-                . '/src/tenancy/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php' => database_path(
-                    'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
-                ),
-            ],
-            ServiceProvider::pathsToPublish(TenancyServiceProvider::class, 'tenancy-migrations'),
-        );
         $this->assertSame(
             [
                 dirname(__DIR__, 2)
@@ -689,7 +680,7 @@ class TenancyServiceProviderTest extends TestCase
         config()->set('tenancy.cache.store', 'uncapped');
 
         $this->expectException(UnsupportedModelCacheStoreException::class);
-        $this->app->make(TenancyRuntimeInitializer::class)->initialize();
+        $this->app->make(ConfigurationValidator::class)->validate();
     }
 
     public function testConstructorInjectedTenantBelongsToTheExecution(): void

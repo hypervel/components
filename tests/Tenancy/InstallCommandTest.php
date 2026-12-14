@@ -9,9 +9,7 @@ use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
-use function array_map;
 use function glob;
-use function implode;
 
 class InstallCommandTest extends TestCase
 {
@@ -73,16 +71,14 @@ class InstallCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertFileExists(config_path('tenancy.php'));
-        $this->assertSinglePublishedMigration(
-            'access-grant',
-            $this->publishedAccessGrantMigrations(),
-        );
+        $this->assertSame([], $this->publishedAccessGrantMigrations());
         $this->assertSame([], $this->publishedNotificationMigrations());
         $this->assertSame([], glob(database_path(
             'migrations/*_create_tenant_bound_personal_access_tokens_table.php',
         )));
 
         $this->artisan('migrate')->assertSuccessful();
+        $this->assertTrue(Schema::hasTable('tenant_access_grants'));
         $this->assertFalse(Schema::hasTable('notifications'));
         $this->artisan('make:notifications-table')->assertSuccessful();
         $this->artisan('migrate')->assertSuccessful();
@@ -92,36 +88,15 @@ class InstallCommandTest extends TestCase
     }
 
     /**
-     * Assert the installer does not republish existing migrations.
+     * Assert repeated installs leave package migrations unloaded into the app directory.
      */
     public function testDoesNotRepublishExistingMigrations(): void
     {
         $this->artisan('tenancy:install')->assertSuccessful();
         $this->artisan('tenancy:install')->assertSuccessful();
 
-        $this->assertSinglePublishedMigration(
-            'access-grant',
-            $this->publishedAccessGrantMigrations(),
-        );
+        $this->assertSame([], $this->publishedAccessGrantMigrations());
         $this->assertSame([], $this->publishedNotificationMigrations());
-    }
-
-    /**
-     * Assert a single migration was published and report every conflicting filename.
-     *
-     * @param list<string> $migrations
-     */
-    protected function assertSinglePublishedMigration(string $type, array $migrations): void
-    {
-        $filenames = array_map(basename(...), $migrations);
-
-        $this->assertCount(
-            1,
-            $migrations,
-            "Expected one published {$type} migration; found ["
-                . implode(', ', $filenames)
-                . '].',
-        );
     }
 
     /**

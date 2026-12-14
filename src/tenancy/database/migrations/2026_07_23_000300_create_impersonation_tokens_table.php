@@ -16,7 +16,7 @@ return new class extends Migration {
             $table->uuid('id')->primary();
             $table->char('token_hash', 64)->unique();
             $table->tenantUuid();
-            $table->uuidMorphs(
+            $table->morphs(
                 'source_actor',
                 Schema::qualifyIndexName('impersonation_tokens_source_actor_index'),
             );
@@ -25,7 +25,7 @@ return new class extends Migration {
             $table->string('target_host');
             $table->string('target_guard');
             $table->string('target_provider');
-            $table->uuid('user_id');
+            $table->morphKey('user_id');
             $table->string('return_path')->nullable();
             $table->dateTime('expires_at');
             $table->timestamp('consumed_at')->nullable();

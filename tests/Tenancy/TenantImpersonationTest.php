@@ -12,6 +12,7 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
@@ -21,6 +22,7 @@ use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
@@ -323,6 +325,255 @@ class TenantImpersonationTest extends TestCase
         $this->assertSame($landlord->id, $this->app->make(TenancyManager::class)->tenantKey());
         $this->assertSame('authorization_denied', $reason);
         $this->assertSame(0, ImpersonationToken::query()->count());
+    }
+
+    public function testAuthorizeUsingCallbackRestrictsStockImpersonationAndFlushesState(): void
+    {
+        $targetTenant = Tenant::factory()->create();
+        $this->servingDomain($targetTenant, 'tenant.example.com');
+        $landlordRole = $this->landlordRole();
+        $targetRole = $this->customerRole();
+        $landlord = $this->establishLandlord($landlordRole);
+        $this->requestWithSession('https://admin.example.com');
+        $this->registerConsumeRoute('/support-login/{token}');
+
+        $actor = $this->user([$landlord->id], Str::uuid()->toString());
+        $targetUser = $this->user([$targetTenant->id], Str::uuid()->toString());
+
+        $observed = [];
+        TenantImpersonation::authorizeUsing(
+            static function (Authenticatable $givenActor, Authenticatable&HasTenantAccess $givenTarget, TenantContract $givenTenant) use (&$observed): bool {
+                $observed = [$givenActor, $givenTarget, $givenTenant];
+
+                return false;
+            },
+        );
+
+        $sourceGuard = Double::for(StatefulGuard::class)->strict();
+        $sourceGuard->expects('user')->times(2)->returns($actor);
+        $targetUsers = Double::for(UserProvider::class)->strict();
+        $targetUsers->expects('retrieveById')->times(2)->with($targetUser->id)->returns($targetUser);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->times(2)->with('landlord')->returns([
+            'guard' => $sourceGuard,
+            'provider' => 'staff',
+            'users' => Double::for(UserProvider::class)->strict(),
+        ]);
+        $guards->expects('resolve')->times(2)->with('web')->returns([
+            'guard' => Double::for(StatefulGuard::class)->strict(),
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->times(2)->returns($targetRole);
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('match')->times(2)->with('admin.example.com')->returns(new SurfaceMatch('admin.example.com', $landlordRole));
+        $origins = Double::for(TenantOriginGenerator::class)->strict();
+        $origins->expects('generate')->with('tenant.example.com', Argument::same($targetRole))->returns('https://tenant.example.com');
+        $service = $this->service($guards, $roles, $surfaces, $origins);
+
+        try {
+            $service->issue('tenant.example.com', $targetUser);
+            $this->fail('Expected authorizeUsing() callback to deny issuance.');
+        } catch (ImpersonationException $exception) {
+            $this->assertStringContainsString('application denied', $exception->getMessage());
+        }
+
+        $this->assertSame([$actor, $targetUser], [$observed[0], $observed[1]]);
+        $this->assertSame($targetTenant->id, $observed[2]->getTenantKey());
+        $this->assertSame(0, ImpersonationToken::query()->count());
+
+        // flushState() clears the callback so subsequent stock issuance succeeds.
+        TenantImpersonation::flushState();
+        $url = $service->issue('tenant.example.com', $targetUser);
+        $this->assertStringStartsWith('https://tenant.example.com/support-login/', $url);
+        $this->assertSame(1, ImpersonationToken::query()->count());
+    }
+
+    public function testAuthorizeUsingDoesNotBypassStockChecks(): void
+    {
+        $targetTenant = Tenant::factory()->create();
+        $this->servingDomain($targetTenant, 'tenant.example.com');
+        $landlordRole = $this->landlordRole();
+        $targetRole = $this->customerRole();
+        $landlord = $this->establishLandlord($landlordRole);
+        $this->requestWithSession('https://admin.example.com');
+
+        $actor = $this->user([$landlord->id], Str::uuid()->toString());
+        $unauthorizedTarget = $this->user([], Str::uuid()->toString());
+        $called = false;
+        TenantImpersonation::authorizeUsing(static function () use (&$called): bool {
+            $called = true;
+
+            return true;
+        });
+
+        $sourceGuard = Double::for(StatefulGuard::class)->strict();
+        $sourceGuard->expects('user')->returns($actor);
+        $targetUsers = Double::for(UserProvider::class)->strict();
+        $targetUsers->expects('retrieveById')->with($unauthorizedTarget->id)->returns($unauthorizedTarget);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('landlord')->returns([
+            'guard' => $sourceGuard,
+            'provider' => 'staff',
+            'users' => Double::for(UserProvider::class)->strict(),
+        ]);
+        $guards->expects('resolve')->with('web')->returns([
+            'guard' => Double::for(StatefulGuard::class)->strict(),
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->returns($targetRole);
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('match')->with('admin.example.com')->returns(new SurfaceMatch('admin.example.com', $landlordRole));
+
+        try {
+            $this->service($guards, $roles, $surfaces, Double::for(TenantOriginGenerator::class)->strict())
+                ->issue('tenant.example.com', $unauthorizedTarget);
+            $this->fail('Expected stock membership check to fail before authorizeUsing().');
+        } catch (ImpersonationException) {
+        }
+
+        $this->assertFalse($called);
+    }
+
+    public function testIssuesReloadsAndConsumesIntegerImpersonationWithDistinctActorAuthIdentifier(): void
+    {
+        Schema::create('impersonation_distinct_actors', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('login_id');
+        });
+
+        $targetTenant = Tenant::factory()->create();
+        $targetDomain = $this->servingDomain($targetTenant, 'tenant.example.com');
+        $landlordRole = $this->landlordRole();
+        $targetRole = $this->customerRole();
+        $landlord = $this->establishLandlord($landlordRole);
+        $this->requestWithSession('https://admin.example.com/support');
+        $this->registerConsumeRoute('/support-login/{token}');
+
+        $actor = ImpersonationDistinctActor::create([
+            'login_id' => '019bf7ad-4dbc-7a5c-b971-ea427aa542d9',
+        ]);
+        $actor->tenantKeys = [$landlord->id];
+        $this->assertNotSame($actor->getKey(), $actor->getAuthIdentifier());
+
+        $targetUser = $this->nativeUser([$targetTenant->id], 99);
+        $sourceGuard = Double::for(StatefulGuard::class)->strict();
+        $sourceGuard->expects('user')->returns($actor);
+        $targetUsers = Double::for(UserProvider::class)->strict();
+        $targetUsers->expects('retrieveById')->times(2)->with(99)->returns($targetUser);
+        $targetGuard = Double::for(StatefulGuard::class)->strict();
+        $targetGuard->expects('login')->with(Argument::same($targetUser));
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('landlord')->returns([
+            'guard' => $sourceGuard,
+            'provider' => 'staff',
+            'users' => Double::for(UserProvider::class)->strict(),
+        ]);
+        $guards->expects('resolve')->with('web')->returns([
+            'guard' => $targetGuard,
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $guards->expects('resolve')->with('web', 'users')->returns([
+            'guard' => $targetGuard,
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->with('app')->returns($targetRole);
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('match')->with('admin.example.com')->returns(new SurfaceMatch('admin.example.com', $landlordRole));
+        $origins = Double::for(TenantOriginGenerator::class)->strict();
+        $origins->expects('generate')->with($targetDomain->hostname, Argument::same($targetRole))->returns('https://tenant.example.com');
+        $started = null;
+        $events = $this->app->make(Dispatcher::class);
+        $events->listen(ImpersonationStarted::class, static function (ImpersonationStarted $event) use (&$started): void {
+            $started = $event;
+        });
+
+        $service = $this->service($guards, $roles, $surfaces, $origins, $events);
+        $url = $service->issue($targetDomain->hostname, $targetUser, '/support/return');
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $row = ImpersonationToken::query()->sole();
+
+        // Source actor stores getKey() (primary key), not getAuthIdentifier(), so the morph relation resolves.
+        $this->assertSame($actor->id, $row->source_actor_id);
+        $this->assertSame(99, $row->user_id);
+        $this->assertInstanceOf(ImpersonationDistinctActor::class, $row->sourceActor);
+        $this->assertSame($actor->id, $row->sourceActor->getKey());
+
+        $this->establish($targetTenant, $targetRole, $targetDomain);
+        $consumeRequest = $this->requestWithSession('https://tenant.example.com/support-login/' . $token);
+        $service->consume($consumeRequest, $token);
+
+        $context = $service->current();
+        $this->assertInstanceOf(ImpersonationContext::class, $context);
+        $this->assertSame((string) $actor->id, $context->sourceActorId);
+        $this->assertInstanceOf(ImpersonationStarted::class, $started);
+        $this->assertSame((string) $actor->id, $started->sourceActorId);
+        $this->assertSame('99', $started->userId);
+    }
+
+    public function testIssuesAndConsumesUlidImpersonation(): void
+    {
+        $targetTenant = Tenant::factory()->create();
+        $targetDomain = $this->servingDomain($targetTenant, 'tenant.example.com');
+        $landlordRole = $this->landlordRole();
+        $targetRole = $this->customerRole();
+        $landlord = $this->establishLandlord($landlordRole);
+        $this->requestWithSession('https://admin.example.com/support');
+        $this->registerConsumeRoute('/support-login/{token}');
+
+        $actorId = '01ar3n5ek4tsvxr7x0s8k2d9m1';
+        $targetId = '01ar3n5ek4tsvxr7x0s8k2d9m2';
+        $actor = $this->nativeUser([$landlord->id], $actorId);
+        $targetUser = $this->nativeUser([$targetTenant->id], $targetId);
+
+        $sourceGuard = Double::for(StatefulGuard::class)->strict();
+        $sourceGuard->expects('user')->returns($actor);
+        $targetUsers = Double::for(UserProvider::class)->strict();
+        $targetUsers->expects('retrieveById')->times(2)->with($targetId)->returns($targetUser);
+        $targetGuard = Double::for(StatefulGuard::class)->strict();
+        $targetGuard->expects('login')->with(Argument::same($targetUser));
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('landlord')->returns([
+            'guard' => $sourceGuard,
+            'provider' => 'staff',
+            'users' => Double::for(UserProvider::class)->strict(),
+        ]);
+        $guards->expects('resolve')->with('web')->returns([
+            'guard' => $targetGuard,
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $guards->expects('resolve')->with('web', 'users')->returns([
+            'guard' => $targetGuard,
+            'provider' => 'users',
+            'users' => $targetUsers,
+        ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->with('app')->returns($targetRole);
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('match')->with('admin.example.com')->returns(new SurfaceMatch('admin.example.com', $landlordRole));
+        $origins = Double::for(TenantOriginGenerator::class)->strict();
+        $origins->expects('generate')->with($targetDomain->hostname, Argument::same($targetRole))->returns('https://tenant.example.com');
+
+        $service = $this->service($guards, $roles, $surfaces, $origins);
+        $url = $service->issue($targetDomain->hostname, $targetUser);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $row = ImpersonationToken::query()->sole();
+
+        $this->assertSame($actorId, $row->source_actor_id);
+        $this->assertSame($targetId, $row->user_id);
+
+        $this->establish($targetTenant, $targetRole, $targetDomain);
+        $consumeRequest = $this->requestWithSession('https://tenant.example.com/support-login/' . $token);
+        $service->consume($consumeRequest, $token);
+
+        $this->assertSame($actorId, $service->current()?->sourceActorId);
     }
 
     /**
@@ -1313,6 +1564,91 @@ class TenantImpersonationTest extends TestCase
         $user->setRawAttributes(['id' => $id], true);
 
         return $user;
+    }
+
+    /**
+     * Create an authenticatable with an arbitrary native identifier.
+     *
+     * @param list<string> $tenantKeys
+     */
+    protected function nativeUser(
+        array $tenantKeys,
+        int|string $id,
+    ): NativeImpersonationUser {
+        $user = new NativeImpersonationUser;
+        $user->tenantKeys = $tenantKeys;
+        $user->setRawAttributes(['id' => $id], true);
+
+        return $user;
+    }
+}
+
+class NativeImpersonationUser extends User implements HasTenantAccess
+{
+    public bool $incrementing = false;
+
+    /** @var list<string> */
+    public array $tenantKeys = [];
+
+    /**
+     * Get the primary key for the user.
+     */
+    public function getKey(): int|string
+    {
+        return $this->attributes['id'];
+    }
+
+    /**
+     * Get the unique identifier for the user.
+     */
+    public function getAuthIdentifier(): int|string
+    {
+        return $this->attributes['id'];
+    }
+
+    /**
+     * Determine whether this user may access a tenant.
+     */
+    public function belongsToTenant(TenantContract|string $tenant): bool
+    {
+        $tenantKey = is_string($tenant)
+            ? $tenant
+            : $tenant->getTenantKey();
+
+        return in_array($tenantKey, $this->tenantKeys, true);
+    }
+}
+
+class ImpersonationDistinctActor extends User implements HasTenantAccess
+{
+    public bool $timestamps = false;
+
+    protected ?string $table = 'impersonation_distinct_actors';
+
+    /** @var list<string> */
+    protected array $fillable = ['login_id'];
+
+    /** @var list<string> */
+    public array $tenantKeys = [];
+
+    /**
+     * Get the name of the unique identifier for the user.
+     */
+    public function getAuthIdentifierName(): string
+    {
+        return 'login_id';
+    }
+
+    /**
+     * Determine whether this user may access a tenant.
+     */
+    public function belongsToTenant(TenantContract|string $tenant): bool
+    {
+        $tenantKey = is_string($tenant)
+            ? $tenant
+            : $tenant->getTenantKey();
+
+        return in_array($tenantKey, $this->tenantKeys, true);
     }
 }
 

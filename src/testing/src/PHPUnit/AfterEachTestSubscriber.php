@@ -399,6 +399,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Ssh\Console\BenchmarkCommand::class);
         $this->callIfLoaded(\Hypervel\Ssh\Console\SoakCommand::class);
         $this->flushTelescopeState();
+        $this->flushTenancyState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();
     }
@@ -644,6 +645,14 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfExists(\Hypervel\Telescope\Watchers\ClientRequestWatcher::class, 'flushState');
         $this->callIfExists(\Hypervel\Telescope\Watchers\DumpWatcher::class, 'flushState');
         $this->callIfLoaded(\Hypervel\Telescope\Watchers\RedisWatcher::class);
+    }
+
+    /**
+     * Flush Tenancy state.
+     */
+    protected function flushTenancyState(): void
+    {
+        $this->callIfLoaded(\Hypervel\Tenancy\TenantImpersonation::class);
     }
 
     /**

@@ -22,7 +22,6 @@ use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Resolution\AuthenticatedTokenTenantSource;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
@@ -57,9 +56,9 @@ class SanctumIntegration
             return;
         }
 
-        $this->app->singletonIf(
-            TokenTenantSource::class,
-            AuthenticatedTokenTenantSource::class,
+        $this->app->tag(
+            [SanctumTokenTenantSource::class],
+            TokenTenantSource::TAG,
         );
     }
 

@@ -53,7 +53,6 @@ use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant
 use Hypervel\Tenancy\Jobs\ProvisionPassportKeys;
 use Hypervel\Tenancy\Models\Scopes\TenantCredentialScope;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Resolution\AuthenticatedTokenTenantSource;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
@@ -98,7 +97,7 @@ class PassportIntegration
         }
 
         $this->app->singleton(PassportCache::class, TenantPassportCache::class);
-        $this->app->singletonIf(TokenTenantSource::class, AuthenticatedTokenTenantSource::class);
+        $this->app->tag([PassportTokenTenantSource::class], TokenTenantSource::TAG);
         $this->app->singleton(PassportTokenManagementController::class, TokenManagementController::class);
 
         $this->events->listen(AuthorizationUserResolved::class, function (AuthorizationUserResolved $event): void {

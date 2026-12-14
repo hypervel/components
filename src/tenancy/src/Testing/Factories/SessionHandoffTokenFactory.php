@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Testing\Factories;
 
 use Hypervel\Database\Eloquent\Factories\Factory;
+use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Models\SessionHandoffToken;
 
 use function hash;
+use function strtolower;
 
 /**
  * @extends Factory<SessionHandoffToken>
@@ -28,10 +31,22 @@ class SessionHandoffTokenFactory extends Factory
             'target_host' => fake()->unique()->uuid() . '.example.com',
             'guard' => 'web',
             'provider' => 'users',
-            'user_id' => fake()->uuid(),
+            'user_id' => $this->morphKeyValue(),
             'return_path' => '/',
             'expires_at' => CarbonImmutable::now()->addMinute(),
         ];
+    }
+
+    /**
+     * Return a default key matching the configured morph key type.
+     */
+    protected function morphKeyValue(): int|string
+    {
+        return match (Builder::$defaultMorphKeyType) {
+            'uuid' => fake()->uuid(),
+            'ulid' => strtolower((string) Str::ulid()),
+            default => fake()->numberBetween(1, 1_000_000),
+        };
     }
 
     /**

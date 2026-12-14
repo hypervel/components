@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
+use Closure;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
@@ -16,6 +17,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\Route;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
@@ -54,6 +56,13 @@ class TenantImpersonation
     public const string ROUTE_NAME = 'tenancy.impersonation.consume';
 
     private const string SESSION_KEY = '_tenancy.impersonation.v1';
+
+    /**
+     * The optional callback used to authorize landlord-to-tenant impersonation.
+     *
+     * @var null|Closure(Authenticatable, Authenticatable&HasTenantAccess, Tenant): bool
+     */
+    protected static ?Closure $authorizeCallback = null;
 
     /**
      * Create the tenant impersonation service.
@@ -113,7 +122,7 @@ class TenantImpersonation
         $source = $this->guards->resolve($sourceRole->guard)
             ?? throw $this->invalidGuard($sourceRole->guard);
         $actor = $source['guard']->user();
-        $actorId = $this->canonicalIdentifier($actor);
+        $actorId = $actor instanceof Model ? $this->canonicalModelKey($actor) : null;
 
         if (
             ! $actor instanceof Model
@@ -122,7 +131,7 @@ class TenantImpersonation
             || ! $actor->belongsToTenant($landlord)
         ) {
             throw ImpersonationException::because(
-                'the landlord guard must authenticate a lowercase UUID Eloquent actor that belongs to the landlord.',
+                'the landlord guard must authenticate an Eloquent actor with a canonical integer, lowercase UUID, or lowercase ULID primary key that belongs to the landlord.',
             );
         }
 
@@ -130,7 +139,7 @@ class TenantImpersonation
 
         if ($userId === null) {
             throw ImpersonationException::because(
-                'the target user must have a lowercase UUID authentication identifier.',
+                'the target user must have a canonical integer, lowercase UUID, or lowercase ULID authentication identifier.',
             );
         }
 
@@ -179,10 +188,12 @@ class TenantImpersonation
         $target = $this->guards->resolve($targetRole->guard)
             ?? throw $this->invalidGuard($targetRole->guard);
         $resolvedUser = $this->tenancy->forTenant($targetTenant, fn () => $target['users']->retrieveById($userId));
+        $resolvedUserId = $this->canonicalIdentifier($resolvedUser);
 
         if (
             ! $resolvedUser instanceof HasTenantAccess
-            || $this->canonicalIdentifier($resolvedUser) !== $userId
+            || $resolvedUserId === null
+            || ! $this->identifiersMatch($resolvedUserId, $userId)
             || ! $user->belongsToTenant($targetTenant)
             || ! $resolvedUser->belongsToTenant($targetTenant)
         ) {
@@ -313,7 +324,10 @@ class TenantImpersonation
             );
         }
 
-        if (! $this->isCanonicalIdentifier($impersonation->user_id)) {
+        $storedUserId = $this->normalizeIdentifier($impersonation->user_id);
+        $storedActorId = $this->normalizeIdentifier($impersonation->source_actor_id);
+
+        if ($storedUserId === null || $storedActorId === null) {
             $this->reject(
                 $request,
                 $impersonation->id,
@@ -321,11 +335,13 @@ class TenantImpersonation
             );
         }
 
-        $user = $target['users']->retrieveById($impersonation->user_id);
+        $user = $target['users']->retrieveById($storedUserId);
+        $resolvedUserId = $this->canonicalIdentifier($user);
 
         if (
             ! $user instanceof HasTenantAccess
-            || $this->canonicalIdentifier($user) !== $impersonation->user_id
+            || $resolvedUserId === null
+            || ! $this->identifiersMatch($resolvedUserId, $storedUserId)
             || ! $user->belongsToTenant($tenant)
         ) {
             $this->reject(
@@ -335,10 +351,12 @@ class TenantImpersonation
             );
         }
 
+        $sourceActorId = (string) $storedActorId;
+        $userId = (string) $storedUserId;
         $session = $request->session();
         $session->put(self::SESSION_KEY, [
             'source_actor_type' => $impersonation->source_actor_type,
-            'source_actor_id' => $impersonation->source_actor_id,
+            'source_actor_id' => $sourceActorId,
             'token_id' => $impersonation->id,
         ]);
 
@@ -354,8 +372,8 @@ class TenantImpersonation
                 tokenId: $impersonation->id,
                 tenantKey: $impersonation->tenant_id,
                 sourceActorType: $impersonation->source_actor_type,
-                sourceActorId: $impersonation->source_actor_id,
-                userId: $impersonation->user_id,
+                sourceActorId: $sourceActorId,
+                userId: $userId,
             ));
         }
 
@@ -453,6 +471,19 @@ class TenantImpersonation
     }
 
     /**
+     * Register a callback that authorizes landlord-to-tenant impersonation.
+     *
+     * The callback persists for the worker lifetime and applies to every subsequent issue.
+     *
+     * @param null|Closure(Authenticatable, Authenticatable&HasTenantAccess, Tenant): bool $callback
+     */
+    #[BootOnly]
+    public static function authorizeUsing(?Closure $callback): void
+    {
+        static::$authorizeCallback = $callback;
+    }
+
+    /**
      * Authorize an otherwise valid landlord-to-tenant impersonation.
      */
     protected function authorize(
@@ -460,7 +491,8 @@ class TenantImpersonation
         Authenticatable&HasTenantAccess $target,
         Tenant $tenant,
     ): bool {
-        return true;
+        return static::$authorizeCallback === null
+            || (static::$authorizeCallback)($actor, $target, $tenant);
     }
 
     /**
@@ -521,5 +553,13 @@ class TenantImpersonation
         ));
 
         throw new NotFoundHttpException;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$authorizeCallback = null;
     }
 }

@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
-use Hypervel\Tenancy\Integrations\TenantConnectionCompatibility;
+use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
 use Hypervel\Tenancy\Models\Tenant;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;

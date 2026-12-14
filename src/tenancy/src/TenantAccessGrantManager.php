@@ -10,18 +10,18 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
-use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantAccessGrantException;
-use Hypervel\Tenancy\Exceptions\TenantArchivedException;
-use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
+use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
 use Hypervel\Tenancy\Support\ModelPersistence;
 
 use function in_array;
 
 class TenantAccessGrantManager
 {
+    use ValidatesAuthenticatableIdentifiers;
+
     /**
      * Create the tenant access-grant manager.
      */
@@ -40,17 +40,18 @@ class TenantAccessGrantManager
         TenantContract $tenant,
         ?string $grantType = null,
     ): TenantAccessGrant {
-        $this->guardSubject($subject);
+        $subjectId = $this->guardSubject($subject);
 
         return $this->forMutableTenant(
             $tenant,
-            function () use ($subject, $tenant, $grantType): TenantAccessGrant {
+            function () use ($subject, $subjectId, $tenant, $grantType): TenantAccessGrant {
                 try {
                     return $this->newGrantModel()
                         ->getConnection()
-                        ->transaction(function () use ($subject, $tenant, $grantType): TenantAccessGrant {
+                        ->transaction(function () use ($subject, $subjectId, $tenant, $grantType): TenantAccessGrant {
                             $existing = $this->findGrant(
                                 $subject,
+                                $subjectId,
                                 $tenant->getTenantKey(),
                                 lock: true,
                             );
@@ -68,7 +69,7 @@ class TenantAccessGrantManager
                             $grant->fill([
                                 'tenant_id' => $tenant->getTenantKey(),
                                 'subject_type' => $subject->getMorphClass(),
-                                'subject_id' => (string) $subject->getKey(),
+                                'subject_id' => $subjectId,
                                 'grant_type' => $grantType,
                                 'is_active' => true,
                             ]);
@@ -82,6 +83,7 @@ class TenantAccessGrantManager
                     // the caller's frame, or its tenant scope may be absent or wrong.
                     $existing = $this->findGrant(
                         $subject,
+                        $subjectId,
                         $tenant->getTenantKey(),
                     );
 
@@ -105,21 +107,22 @@ class TenantAccessGrantManager
      */
     public function revoke(Model $subject, TenantContract $tenant): void
     {
-        $this->guardSubject($subject);
+        $subjectId = $this->guardSubject($subject);
         $this->forMutableTenant(
             $tenant,
-            function () use ($subject, $tenant): void {
+            function () use ($subject, $subjectId, $tenant): void {
                 $connection = $this->newGrantModel()->getConnection();
 
-                $connection->transaction(function () use ($subject, $tenant): void {
+                $connection->transaction(function () use ($subject, $subjectId, $tenant): void {
                     $grant = $this->findGrant(
                         $subject,
+                        $subjectId,
                         $tenant->getTenantKey(),
                         lock: true,
                     );
 
                     if ($grant === null) {
-                        $key = $this->repository->cacheKey($tenant->getTenantKey(), $subject);
+                        $key = $this->repository->subjectCacheKey($tenant->getTenantKey(), $subject->getMorphClass(), $subjectId);
                         $this->newGrantModel()->getConnection()->afterCommitOrNow(fn () => $this->repository->forgetMany([$key]));
 
                         return;
@@ -194,18 +197,18 @@ class TenantAccessGrantManager
      */
     public function revokeAllForSubject(Model $subject): int
     {
-        $this->guardSubject($subject);
+        $subjectId = $this->guardSubject($subject);
         $lastId = null;
         $deleted = 0;
 
         return $this->tenancy->withoutTenantScope(
-            function () use ($subject, &$lastId, &$deleted): int {
+            function () use ($subject, $subjectId, &$lastId, &$deleted): int {
                 while (true) {
                     $query = $this->newGrantModel()
                         ->newQuery()
                         ->useWritePdo()
                         ->where('subject_type', $subject->getMorphClass())
-                        ->where('subject_id', (string) $subject->getKey());
+                        ->where('subject_id', $subjectId);
 
                     if ($lastId !== null) {
                         $query->where('id', '>', $lastId);
@@ -227,7 +230,7 @@ class TenantAccessGrantManager
                         ->whereKey($ids)
                         ->delete();
 
-                    $keys = $grants->map(fn (TenantAccessGrant $grant): string => $this->repository->cacheKey($grant->tenant_id, $subject))->all();
+                    $keys = $grants->map(fn (TenantAccessGrant $grant): string => $this->repository->subjectCacheKey($grant->tenant_id, $subject->getMorphClass(), $subjectId))->all();
                     $this->newGrantModel()->getConnection()->afterCommitOrNow(fn () => $this->repository->forgetMany($keys));
                 }
             },
@@ -253,24 +256,7 @@ class TenantAccessGrantManager
         return $this->tenancy->forTenant(
             $target,
             function () use ($callback): mixed {
-                /** @var Tenant $tenant */
-                $tenant = $this->tenancy->tenantOrFail();
-                $status = $tenant->getTenantStatus();
-
-                if (Tenant::isWriteFrozenState(
-                    $status,
-                    $tenant->imported_manifest_hash,
-                )) {
-                    if ($status === TenantStatus::Archived) {
-                        throw TenantArchivedException::forWrite(
-                            TenantAccessGrant::class,
-                        );
-                    }
-
-                    throw TenantLifecycleException::importShellWrite(
-                        TenantAccessGrant::class,
-                    );
-                }
+                $this->tenancy->ensureTenantWriteAllowed(TenantAccessGrant::class);
 
                 return $callback();
             },
@@ -287,16 +273,17 @@ class TenantAccessGrantManager
         TenantContract $tenant,
         Closure $callback,
     ): TenantAccessGrant {
-        $this->guardSubject($subject);
+        $subjectId = $this->guardSubject($subject);
 
         return $this->forMutableTenant(
             $tenant,
-            function () use ($subject, $tenant, $callback): TenantAccessGrant {
+            function () use ($subject, $subjectId, $tenant, $callback): TenantAccessGrant {
                 return $this->newGrantModel()
                     ->getConnection()
-                    ->transaction(function () use ($subject, $tenant, $callback): TenantAccessGrant {
+                    ->transaction(function () use ($subject, $subjectId, $tenant, $callback): TenantAccessGrant {
                         $grant = $this->findGrant(
                             $subject,
+                            $subjectId,
                             $tenant->getTenantKey(),
                             lock: true,
                         ) ?? throw TenantAccessGrantException::missing();
@@ -312,6 +299,7 @@ class TenantAccessGrantManager
      */
     protected function findGrant(
         Model $subject,
+        int|string $subjectId,
         string $tenantKey,
         bool $lock = false,
     ): ?TenantAccessGrant {
@@ -320,7 +308,7 @@ class TenantAccessGrantManager
             ->useWritePdo()
             ->where('tenant_id', $tenantKey)
             ->where('subject_type', $subject->getMorphClass())
-            ->where('subject_id', (string) $subject->getKey());
+            ->where('subject_id', $subjectId);
 
         if ($lock) {
             $query->lockForUpdate();
@@ -330,13 +318,16 @@ class TenantAccessGrantManager
     }
 
     /**
-     * Reject subjects whose records are already tenant-owned.
+     * Reject subjects whose records are tenant-owned or lack a canonical primary key.
      */
-    protected function guardSubject(Model $subject): void
+    protected function guardSubject(Model $subject): int|string
     {
         if (in_array(TenantScoped::class, class_uses_recursive($subject), true)) {
             throw TenantAccessGrantException::directlyOwned($subject::class);
         }
+
+        return $this->canonicalModelKey($subject)
+            ?? throw TenantAccessGrantException::invalidSubjectKey($subject::class);
     }
 
     /**

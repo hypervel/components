@@ -4,29 +4,29 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Tenancy\Cache\TenancyCache;
-use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Database\Query\JoinClause;
+use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\CursorPaginator;
+use Hypervel\Pagination\Paginator;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
-
-use function array_diff_key;
-use function array_flip;
-use function array_key_exists;
+use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
 
 class TenantAccessGrantRepository
 {
-    /**
-     * The coroutine-local access-grant memo key.
-     */
-    public const string MEMO_CONTEXT_KEY = '__tenancy.access_grants';
+    use ValidatesAuthenticatableIdentifiers;
 
     /**
      * Create the tenant access-grant repository.
      */
     public function __construct(
-        protected TenancyCache $cache,
+        protected TenantAccessCache $accessCache,
         protected Repository $config,
         protected TenancyManager $tenancy,
     ) {
@@ -37,42 +37,108 @@ class TenantAccessGrantRepository
      */
     public function find(
         Model $subject,
-        Tenant|string $tenant,
+        TenantContract|string $tenant,
     ): ?TenantAccessGrantRecord {
-        $tenantKey = $tenant instanceof Tenant
+        $subjectId = $this->canonicalModelKey($subject);
+
+        if ($subjectId === null) {
+            return null;
+        }
+
+        $tenantKey = $tenant instanceof TenantContract
             ? $tenant->getTenantKey()
             : $tenant;
-        $cacheKey = $this->cacheKey($tenantKey, $subject);
-        $read = function () use ($tenantKey, $subject): ?array {
-            $grant = $this->tenancy->withoutTenantScope(
-                fn (): ?TenantAccessGrant => $this->newGrantModel()->newQuery()->useWritePdo()
-                    ->where('tenant_id', $tenantKey)
-                    ->where('subject_type', $subject->getMorphClass())
-                    ->where('subject_id', (string) $subject->getKey())
-                    ->first(),
+        $cacheKey = $this->subjectCacheKey($tenantKey, $subject->getMorphClass(), $subjectId);
+        $cached = $this->accessCache->remember(
+            $cacheKey,
+            $this->newGrantModel(...),
+            function () use ($tenantKey, $subject, $subjectId): ?array {
+                $grant = $this->tenancy->withoutTenantScope(
+                    fn (): ?TenantAccessGrant => $this->newGrantModel()->newQuery()->useWritePdo()
+                        ->where('tenant_id', $tenantKey)
+                        ->where('subject_type', $subject->getMorphClass())
+                        ->where('subject_id', $subjectId)
+                        ->first(),
+                );
+
+                return $grant !== null && $grant->is_active ? [
+                    'grant_type' => $grant->grant_type,
+                    'is_active' => true,
+                ] : null;
+            },
+        );
+
+        return $this->decodeRecord($cached);
+    }
+
+    /**
+     * Return a page of active customer tenants this subject may access.
+     *
+     * @return CursorPaginator<int, Tenant, Collection<int, Tenant>>
+     */
+    public function accessibleTenants(
+        Model $subject,
+        int $perPage = 20,
+        string $cursorName = 'cursor',
+        Cursor|string|null $cursor = null,
+    ): CursorPaginator {
+        $subjectId = $this->canonicalModelKey($subject);
+        $tenantModel = $this->newTenantModel();
+        $tenantsTable = $tenantModel->getTable();
+        $tenantKeyName = $tenantModel->getKeyName();
+
+        if ($subjectId === null) {
+            /** @var CursorPaginator<int, Tenant, Collection<int, Tenant>> $empty */
+            $empty = new CursorPaginator(
+                new Collection,
+                $perPage,
+                $cursor instanceof Cursor ? $cursor : null,
+                [
+                    'path' => Paginator::resolveCurrentPath(),
+                    'cursorName' => $cursorName,
+                    'parameters' => ["{$tenantsTable}.name", "{$tenantsTable}.{$tenantKeyName}"],
+                ],
             );
 
-            return $grant !== null && $grant->is_active ? [
-                'grant_type' => $grant->grant_type,
-                'is_active' => true,
-            ] : null;
-        };
-
-        if ($this->cache->hasApplicableTransaction($this->newGrantModel(...))) {
-            return $this->decodeRecord($read());
+            return $empty;
         }
 
-        $memo = $this->memo();
+        $grantsTable = $this->newGrantModel()->getTable();
+        $subjectType = $subject->getMorphClass();
 
-        if (array_key_exists($cacheKey, $memo)) {
-            return $memo[$cacheKey];
-        }
-
-        $cached = $this->cache->remember($cacheKey, $this->newGrantModel(...), $read);
-        $record = $this->decodeRecord($cached);
-        $this->remember($cacheKey, $record);
-
-        return $record;
+        return $this->tenancy->withoutTenantScope(
+            static function () use (
+                $tenantModel,
+                $tenantsTable,
+                $tenantKeyName,
+                $grantsTable,
+                $subjectType,
+                $subjectId,
+                $perPage,
+                $cursorName,
+                $cursor,
+            ): CursorPaginator {
+                /** @var CursorPaginator<int, Tenant, Collection<int, Tenant>> */
+                return $tenantModel->newQuery()
+                    ->join($grantsTable, static function (JoinClause $join) use (
+                        $grantsTable,
+                        $tenantsTable,
+                        $tenantKeyName,
+                        $subjectType,
+                        $subjectId,
+                    ): void {
+                        $join->on("{$grantsTable}.tenant_id", '=', "{$tenantsTable}.{$tenantKeyName}")
+                            ->where("{$grantsTable}.subject_type", '=', $subjectType)
+                            ->where("{$grantsTable}.subject_id", '=', $subjectId)
+                            ->where("{$grantsTable}.is_active", '=', true);
+                    })
+                    ->where("{$tenantsTable}.{$tenantKeyName}", '!=', Tenant::LANDLORD_KEY)
+                    ->where("{$tenantsTable}.status", TenantStatus::Active->value)
+                    ->orderBy("{$tenantsTable}.name")
+                    ->orderBy("{$tenantsTable}.{$tenantKeyName}")
+                    ->cursorPaginate($perPage, ["{$tenantsTable}.*"], $cursorName, $cursor);
+            },
+        );
     }
 
     /**
@@ -80,11 +146,15 @@ class TenantAccessGrantRepository
      */
     public function forgetGrant(TenantAccessGrant $grant): void
     {
-        $cacheKey = $this->subjectCacheKey($grant->tenant_id, $grant->subject_type, $grant->subject_id);
+        $subjectId = $this->normalizeIdentifier($grant->subject_id);
 
-        $grant->getConnection()->afterCommitOrNow(
-            fn () => $this->forgetMany([$cacheKey]),
-        );
+        if ($subjectId === null) {
+            return;
+        }
+
+        $cacheKey = $this->subjectCacheKey($grant->tenant_id, $grant->subject_type, $subjectId);
+
+        $this->accessCache->forgetAfterCommit($grant->getConnection(), [$cacheKey]);
     }
 
     /**
@@ -94,24 +164,13 @@ class TenantAccessGrantRepository
      */
     public function forgetMany(array $keys): void
     {
-        CoroutineContext::set(self::MEMO_CONTEXT_KEY, array_diff_key($this->memo(), array_flip($keys)));
-        $this->cache->forget($keys);
-    }
-
-    /**
-     * Return the pair's cache key.
-     */
-    public function cacheKey(
-        string $tenantKey,
-        Model $subject,
-    ): string {
-        return $this->subjectCacheKey($tenantKey, $subject->getMorphClass(), (string) $subject->getKey());
+        $this->accessCache->forget($keys);
     }
 
     /**
      * Return the cache key for a stored subject identity.
      */
-    protected function subjectCacheKey(string $tenantKey, string $subjectType, string $subjectId): string
+    public function subjectCacheKey(string $tenantKey, string $subjectType, int|string $subjectId): string
     {
         return "tenancy:v1:g:{$tenantKey}:{$subjectType}:{$subjectId}";
     }
@@ -127,32 +186,22 @@ class TenantAccessGrantRepository
     }
 
     /**
+     * Return the configured tenant model.
+     */
+    protected function newTenantModel(): Tenant
+    {
+        $class = $this->config->string('tenancy.tenant_model');
+
+        return new $class;
+    }
+
+    /**
      * Decode one positive access-grant cache record.
+     *
+     * @param null|array{grant_type: ?string, is_active: bool} $value
      */
     private function decodeRecord(?array $value): ?TenantAccessGrantRecord
     {
         return $value === null ? null : new TenantAccessGrantRecord($value['grant_type'], $value['is_active']);
-    }
-
-    /**
-     * Return the coroutine-local pair memo.
-     *
-     * @return array<string, ?TenantAccessGrantRecord>
-     */
-    protected function memo(): array
-    {
-        return CoroutineContext::get(self::MEMO_CONTEXT_KEY, []);
-    }
-
-    /**
-     * Remember one pair in the coroutine-local memo.
-     */
-    protected function remember(
-        string $key,
-        ?TenantAccessGrantRecord $record,
-    ): void {
-        $memo = $this->memo();
-        $memo[$key] = $record;
-        CoroutineContext::set(self::MEMO_CONTEXT_KEY, $memo);
     }
 }

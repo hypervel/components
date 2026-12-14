@@ -51,6 +51,16 @@ class EloquentUserProvider implements UserProvider
     protected static ?Closure $cacheKeyResolver = null;
 
     /**
+     * The internal callback returning an optional leading scope prefix for cache keys.
+     *
+     * Kept separate from $cacheKeyResolver so framework integrations compose
+     * ahead of application resolvers regardless of registration order.
+     *
+     * @var null|(Closure(class-string<Model&UserContract>, null|(Model&UserContract)): ?string)
+     */
+    protected static ?Closure $cacheKeyScopeResolver = null;
+
+    /**
      * Global resolver returning additional per-request tags to union with
      * the static config tags at every cache write.
      *
@@ -420,6 +430,22 @@ class EloquentUserProvider implements UserProvider
     }
 
     /**
+     * Set an internal leading scope resolver for cached Eloquent user keys.
+     *
+     * The callback persists in a static property for the worker lifetime and
+     * composes ahead of any application resolver registered via resolveUserCacheKeyUsing().
+     *
+     * @internal
+     *
+     * @param null|(Closure(class-string<Model&UserContract>, null|(Model&UserContract)): ?string) $callback
+     */
+    #[BootOnly]
+    public static function resolveUserCacheKeyScopeUsing(?Closure $callback): void
+    {
+        static::$cacheKeyScopeResolver = $callback;
+    }
+
+    /**
      * Set the cache tags resolver for all cached Eloquent user providers.
      *
      * The callback receives no arguments and should return a list of tag
@@ -447,6 +473,7 @@ class EloquentUserProvider implements UserProvider
     public static function flushState(): void
     {
         static::$cacheKeyResolver = null;
+        static::$cacheKeyScopeResolver = null;
         static::$cacheTagsResolver = null;
         static::$cachedProviders = [];
         static::$cacheEventsRegistered = [];
@@ -480,9 +507,16 @@ class EloquentUserProvider implements UserProvider
         string $model,
         (Model&UserContract)|null $user = null,
     ): string {
-        return static::$cacheKeyResolver
+        $scope = static::$cacheKeyScopeResolver !== null
+            ? (static::$cacheKeyScopeResolver)($model, $user)
+            : null;
+        $segment = static::$cacheKeyResolver !== null
             ? (static::$cacheKeyResolver)($identifier, $model, $user)
             : (string) $identifier;
+
+        return $scope !== null
+            ? $scope . ':' . $segment
+            : $segment;
     }
 
     /**
