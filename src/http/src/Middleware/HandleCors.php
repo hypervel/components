@@ -12,6 +12,7 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function is_array;
 use function is_string;
 
 class HandleCors
@@ -120,7 +121,7 @@ class HandleCors
      */
     protected function getPathsByHost(string $host, array $paths): array
     {
-        if (isset($paths[$host])) {
+        if (is_array($paths[$host] ?? null)) {
             return $paths[$host];
         }
 
