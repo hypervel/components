@@ -84,9 +84,6 @@ return [
         Constant::OPTION_MAX_WAIT_TIME => (int) env('SERVER_MAX_WAIT_TIME', 3),
         Constant::OPTION_SOCKET_BUFFER_SIZE => 2 * 1024 * 1024,
 
-        // Disabled by default — when behind a reverse proxy (nginx), Swoole
-        // compression is wasted CPU since the proxy decompresses and
-        // re-compresses for the client. Enable for direct-to-client setups.
         Constant::OPTION_HTTP_COMPRESSION => (bool) env('SERVER_HTTP_COMPRESSION', false),
     ],
 
