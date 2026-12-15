@@ -11,6 +11,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\MergeValue;
@@ -622,6 +623,10 @@ try {
         $application?->make(PoolManager::class)->purgeAll();
         $application?->terminate();
     } finally {
+        if ($application !== null) {
+            HandleExceptions::release($application);
+        }
+
         unlink($databasePath);
     }
 }

@@ -7,6 +7,7 @@ use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\JsonResponse;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
@@ -250,6 +251,10 @@ try {
         $application?->make(PoolManager::class)->purgeAll();
         $application?->terminate();
     } finally {
+        if ($application !== null) {
+            HandleExceptions::release($application);
+        }
+
         unlink($databasePath);
     }
 }

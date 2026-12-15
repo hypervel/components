@@ -13,6 +13,7 @@ use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -21,10 +22,11 @@ require dirname(__DIR__, 3) . '/tests/bootstrap.php';
 
 Bootstrapper::bootstrap();
 $app = Application::create(options: ['load_environment_variables' => false]);
-$state = (new SwooleTableManager($app))->createState(1024, 256, 0.2, 12345);
+$state = null;
 $redis = null;
 
 try {
+    $state = (new SwooleTableManager($app))->createState(1024, 256, 0.2, 12345);
     $config = $app->make('config');
     $config->set('database.connections.benchmark', [
         'driver' => 'sqlite',
@@ -99,9 +101,13 @@ try {
 
     MicroBenchmark::run($scenarios);
 } finally {
-    $state->table()->destroy();
-    $redis?->purge('redis');
-    $redis?->purge('native');
-    $app->make(PoolManager::class)->purgeAll();
-    $app->terminate();
+    try {
+        $state?->table()->destroy();
+        $redis?->purge('redis');
+        $redis?->purge('native');
+        $app->make(PoolManager::class)->purgeAll();
+        $app->terminate();
+    } finally {
+        HandleExceptions::release($app);
+    }
 }

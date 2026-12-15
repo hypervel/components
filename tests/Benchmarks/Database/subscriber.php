@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Hypervel\Engine\Channel;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Redis\Subscriber\Message;
 use Hypervel\Redis\Subscriber\Subscriber;
 use Hypervel\Reverb\Protocols\Pusher\PusherPubSubIncomingMessageHandler;
@@ -97,5 +98,9 @@ try {
 
     MicroBenchmark::run($scenarios);
 } finally {
-    $app->terminate();
+    try {
+        $app->terminate();
+    } finally {
+        HandleExceptions::release($app);
+    }
 }

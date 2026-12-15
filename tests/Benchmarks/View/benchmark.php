@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Benchmarks\View;
 
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -190,5 +191,9 @@ try {
 
     MicroBenchmark::run($scenarios);
 } finally {
-    $app->terminate();
+    try {
+        $app->terminate();
+    } finally {
+        HandleExceptions::release($app);
+    }
 }
