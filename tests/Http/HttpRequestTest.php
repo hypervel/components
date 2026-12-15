@@ -905,6 +905,25 @@ class HttpRequestTest extends TestCase
         $this->assertSame('lazy', $request->file('bar', fn () => 'lazy'));
     }
 
+    public function testConvertedFilesFollowReplacementsAndRemoval(): void
+    {
+        $first = new SymfonyUploadedFile(__FILE__, 'first.txt', test: true);
+        $second = new SymfonyUploadedFile(__FILE__, 'second.txt', test: true);
+        $request = new Request(files: ['photos' => [$first]]);
+        $converted = $request->file('photos.0');
+
+        $this->assertInstanceOf(UploadedFile::class, $converted);
+        $this->assertSame($converted, $request->file('photos.0'));
+        $this->assertSame('first.txt', $request->duplicate()->file('photos.0')->getClientOriginalName());
+        $this->assertSame('second.txt', $request->duplicate(files: ['photos' => [$second]])->file('photos.0')->getClientOriginalName());
+        $this->assertSame([], $request->duplicate(files: [])->allFiles());
+
+        $request->files->set('photos', [$second]);
+        $this->assertSame('second.txt', $request->file('photos.0')->getClientOriginalName());
+        $request->files->remove('photos');
+        $this->assertSame([], $request->allFiles());
+    }
+
     public function testImageMethod(): void
     {
         $files = [
@@ -1956,6 +1975,50 @@ class HttpRequestTest extends TestCase
         ]);
 
         $this->assertSame('Taylor Otwell', $request->input('name'));
+    }
+
+    public function testCopiedJsonInputStaysLinkedOnlyWithinTheCopy(): void
+    {
+        $request = Request::createFromBase(
+            SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"name":"original"}')
+        );
+        $request->merge(['name' => 'prepared']);
+
+        foreach ([clone $request, $request->duplicate(), Request::createFrom($request)] as $copy) {
+            $this->assertSame('prepared', $copy->input('name'));
+            $copy->merge(['name' => 'copy']);
+            $this->assertSame('copy', $copy->post('name'));
+            $this->assertSame('copy', $copy->json('name'));
+            $this->assertSame('prepared', $request->input('name'));
+        }
+
+        $replacement = $request->duplicate(request: ['name' => 'replacement']);
+        $this->assertSame('replacement', $replacement->input('name'));
+        $this->assertSame($replacement->request, $replacement->json());
+    }
+
+    public function testCopiesPreserveAnExplicitlySeparateJsonBag(): void
+    {
+        $request = new Request(request: ['name' => 'form'], server: ['CONTENT_TYPE' => 'application/json']);
+        $request->setJson(new InputBag(['name' => 'json']));
+
+        foreach ([clone $request, Request::createFrom($request), $request->duplicate(request: ['name' => 'form'])] as $copy) {
+            $copy->replace(['name' => 'copy']);
+            $this->assertSame('form', $copy->post('name'));
+            $this->assertSame('copy', $copy->json('name'));
+            $this->assertSame('json', $request->json('name'));
+        }
+    }
+
+    public function testReinitializingDiscardsDecodedInputAndConvertedFiles(): void
+    {
+        $request = new Request(files: ['photo' => new SymfonyUploadedFile(__FILE__, 'photo.jpg', test: true)], content: '{"id":1}');
+        $this->assertSame(1, $request->json('id'));
+        $this->assertTrue($request->hasFile('photo'));
+
+        $request->initialize(content: '{"id":2}');
+        $this->assertSame(2, $request->json('id'));
+        $this->assertSame([], $request->allFiles());
     }
 
     public function testItCanHaveObjectsInJsonPayload(): void

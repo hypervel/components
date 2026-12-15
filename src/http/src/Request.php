@@ -149,6 +149,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     protected ?array $convertedFiles = null;
 
+    /** @var null|array<array-key, mixed> */
+    private ?array $convertedFilesSource = null;
+
     /**
      * The user resolver callback.
      */
@@ -318,6 +321,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         parent::initialize($query, $request, $attributes, $cookies, $files, $server, $content);
 
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->transportRequestUri = null;
 
         $this->trustedProxiesValue = [];
@@ -375,6 +380,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $properties['headers']->setRawValue($this, $headers);
 
         $this->content = $content;
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->languages = null;
         $this->charsets = null;
         $this->encodings = null;
@@ -1114,7 +1121,12 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         $request->setDefaultRequestLocale($from->getDefaultLocale());
 
-        $request->setJson($from->json());
+        // A form request may change its input during validation. Keep the JSON and POST
+        // bags linked within the copy without letting it change the original request.
+        if ($from->json !== null || $from::class !== self::class || $request::class !== self::class) {
+            $json = $from->json();
+            $request->setJson($json === $from->request ? $request->request : clone $json);
+        }
 
         if ($from->hasSession()) {
             $request->setHypervelSession($from->session());
@@ -1172,7 +1184,16 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function duplicate(?array $query = null, ?array $request = null, ?array $attributes = null, ?array $cookies = null, ?array $files = null, ?array $server = null): static
     {
-        return parent::duplicate($query, $request, $attributes, $cookies, $this->filterFiles($files), $server);
+        // Symfony takes null to mean keep the files and an empty array to mean clear them.
+        $files = $this->filterFiles($files) ?? ($files === null ? null : []);
+        $duplicate = parent::duplicate($query, $request, $attributes, $cookies, $files, $server);
+        $duplicate->transportRequestUri = null;
+
+        if ($request !== null && $this->json === $this->request) {
+            $duplicate->json = $duplicate->request;
+        }
+
+        return $duplicate;
     }
 
     /**
@@ -1181,7 +1202,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function __clone(): void
     {
+        $sharesRequestBag = $this->json === $this->request;
         parent::__clone();
+
+        if ($this->json !== null) {
+            $this->json = $sharesRequestBag ? $this->request : clone $this->json;
+        }
+
+        $this->convertedFiles = $this->convertedFilesSource = null;
 
         // Symfony's duplicate() clones the request internally, so this covers
         // both direct clone calls and duplicate() without duplicating reset code.
