@@ -5,21 +5,98 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Support\Env;
+use Hypervel\Tenancy\Exceptions\InvalidDomainException;
+use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function Hypervel\Prompts\select;
+use function Hypervel\Prompts\text;
+use function in_array;
+use function is_string;
+use function trim;
 
 #[AsCommand(name: 'tenancy:install')]
 class InstallCommand extends Command
 {
     /**
+     * The name and signature of the console command.
+     */
+    protected ?string $signature = 'tenancy:install
+        {--resolver= : The app-role tenant resolver (domain or path)}
+        {--domain= : The base domain for platform subdomains when using domain tenancy}
+        {--users= : The user ownership model (shared or tenant-owned)}';
+
+    /**
      * The console command description.
      */
-    protected string $description = 'Install the tenancy configuration';
+    protected string $description = 'Install and configure Hypervel Tenancy';
+
+    /**
+     * Create the tenancy installer command.
+     */
+    public function __construct(
+        protected DomainNormalizer $domains,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Execute the console command.
      */
     public function handle(): int
     {
+        $resolver = $this->option('resolver');
+        $domain = $this->option('domain');
+        $users = $this->option('users');
+
+        if (is_string($resolver) && ! in_array($resolver, ['domain', 'path'], true)) {
+            $this->components->error(
+                "Invalid --resolver [{$resolver}]. Expected [domain] or [path].",
+            );
+
+            return self::FAILURE;
+        }
+
+        if (is_string($users) && ! in_array($users, ['shared', 'tenant-owned'], true)) {
+            $this->components->error(
+                "Invalid --users [{$users}]. Expected [shared] or [tenant-owned].",
+            );
+
+            return self::FAILURE;
+        }
+
+        if (is_string($domain)) {
+            if ($domain === '') {
+                $domain = null;
+            } else {
+                try {
+                    $domain = $this->domains->normalize($domain)->hostname;
+                } catch (InvalidDomainException $exception) {
+                    $this->components->error(
+                        "Invalid --domain [{$domain}]: {$exception->getMessage()}",
+                    );
+
+                    return self::FAILURE;
+                }
+            }
+        } else {
+            $domain = null;
+        }
+
+        $resolver = is_string($resolver) ? $resolver : $this->promptResolver();
+
+        if ($resolver === 'path' && $domain !== null) {
+            $this->components->error(
+                'The --domain option cannot be used with path tenancy.',
+            );
+
+            return self::FAILURE;
+        }
+
+        $domain ??= $resolver === 'domain' ? $this->promptBaseDomain() : null;
+        $users = is_string($users) ? $users : $this->promptUserOwnership();
+
         if ($this->callSilent('vendor:publish', [
             '--tag' => 'tenancy-config',
         ]) !== self::SUCCESS) {
@@ -30,28 +107,136 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
+        $variables = [
+            'TENANCY_APP_RESOLVER' => $resolver,
+            'TENANCY_URL_ORIGIN_ROLE' => $resolver === 'path' ? 'null' : 'app',
+        ];
+
+        if ($domain !== null) {
+            $variables['TENANCY_PLATFORM_BASE_DOMAIN'] = $domain;
+        }
+
+        Env::writeVariables($variables, $this->hypervel->environmentFilePath());
+
         $this->components->info('Tenancy resources installed successfully.');
+        $this->renderNextSteps($resolver, $domain, $users);
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Prompt for the app-role tenant resolver.
+     */
+    protected function promptResolver(): string
+    {
+        if (! $this->input->isInteractive()) {
+            return 'domain';
+        }
+
+        return (string) select(
+            label: 'How should tenants be resolved for the app surface?',
+            options: [
+                'domain' => 'Domain (subdomains and custom domains)',
+                'path' => 'Path (e.g. /{tenant}/...)',
+            ],
+            default: 'domain',
+        );
+    }
+
+    /**
+     * Prompt for the optional platform base domain for domain tenancy.
+     */
+    protected function promptBaseDomain(): ?string
+    {
+        if (! $this->input->isInteractive()) {
+            return null;
+        }
+
+        $value = trim(text(
+            label: 'Platform base domain for tenant subdomains (leave blank to configure later)',
+            placeholder: 'app.example.com',
+            validate: function (string $input): ?string {
+                $trimmed = trim($input);
+
+                if ($trimmed === '') {
+                    return null;
+                }
+
+                try {
+                    $this->domains->normalize($trimmed);
+
+                    return null;
+                } catch (InvalidDomainException $exception) {
+                    return $exception->getMessage();
+                }
+            },
+        ));
+
+        return $value === '' ? null : $this->domains->normalize($value)->hostname;
+    }
+
+    /**
+     * Prompt for the user ownership model.
+     */
+    protected function promptUserOwnership(): string
+    {
+        if (! $this->input->isInteractive()) {
+            return 'shared';
+        }
+
+        return (string) select(
+            label: 'How are users owned in your application?',
+            options: [
+                'shared' => 'Shared across tenants (global users table with tenant access grants)',
+                'tenant-owned' => 'Owned by each tenant (tenant_id on users table)',
+            ],
+            default: 'shared',
+        );
+    }
+
+    /**
+     * Print concise next steps tailored to the selected tenancy setup.
+     */
+    protected function renderNextSteps(string $resolver, ?string $domain, string $users): void
+    {
         $this->newLine();
+
+        if ($users === 'shared') {
+            $this->line(
+                'Users (shared): implement HasTenantAccess with HasTenantAccessGrants on App\Models\User, add \'users\' to tenancy.schema.global_tables in config/tenancy.php, and grant access with $user->grantTenantAccess($tenant). On an already-migrated app, also backfill tenant_access_grants for existing users.',
+            );
+        } else {
+            $this->line(
+                'Users (tenant-owned): implement HasTenantAccess with TenantScoped on App\Models\User and set auth.passwords.users to [\'driver\' => \'cache\', \'provider\' => \'users\', \'store\' => \'tenant\']. On a fresh schema, add $table->tenantUuid() and replace unique(\'email\') with $table->tenantUnique(\'email\') in your users migration. On an already-migrated app, add a new migration that adds nullable tenant_id, backfills existing rows, makes tenant_id non-null with a foreign key to tenants, and replaces the email unique index with $table->tenantUnique(\'email\').',
+            );
+        }
+
+        if ($resolver === 'domain' && $domain === null) {
+            $this->line(
+                'Set TENANCY_PLATFORM_BASE_DOMAIN (or configure tenancy.domains.platform_domains) before creating platform subdomains.',
+            );
+        }
+
+        if ($resolver === 'path') {
+            $this->line(
+                'Include the package tenant-cors.php routes inside each path-resolved tenant route group.',
+            );
+        }
+
         $this->line(
-            'Add HasTenantAccessGrants to global authenticatable models that may access tenants.',
+            'Integer user primary keys need no ID configuration. If your authenticatable models use UUID or ULID primary keys, call Schema::morphUsingUuids() or Schema::morphUsingUlids() in AppServiceProvider::boot() before running `php artisan migrate`.',
+        );
+        $this->line(
+            'Run `php artisan migrate`, then verify schema classification and data-operation configuration with `php artisan tenancy:schema:check` (or `php artisan doctor`).',
+        );
+        $this->line(
+            'Run a dedicated data-operation worker (`php artisan queue:work tenancy-data --queue=tenancy-data`) for tenant purge, export, and import, and run the application scheduler for domain checks and token pruning.',
+        );
+        $this->line(
+            'Include the package handoff.php routes inside each tenant surface that accepts session handoffs, and impersonation.php routes where impersonation is used.',
         );
         $this->line(
             'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
-        );
-        $this->line(
-            'Include the package tenant-cors.php routes inside each path-resolved tenant route group.',
-        );
-        $this->line(
-            'Include the package handoff.php routes inside each tenant surface that accepts session handoffs.',
-        );
-        $this->line(
-            'Include the package impersonation.php routes inside each tenant surface that accepts impersonation.',
-        );
-        $this->line(
-            'Run the application scheduler for domain checks and token pruning.',
-        );
-        $this->line(
-            'Configure the durable data-operation queue, visibility timeout, and retry attempts before running data operations.',
         );
         $this->line(
             'If you use Sanctum, publish the [tenancy-sanctum-migrations] tag.',
@@ -59,7 +244,5 @@ class InstallCommand extends Command
         $this->line(
             'If you store Saloon connected accounts, publish the [tenancy-saloon-migrations] tag instead of running make:oauth-accounts-table.',
         );
-
-        return self::SUCCESS;
     }
 }

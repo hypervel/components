@@ -114,11 +114,19 @@ composer require hypervel/tenancy
 
 The service provider is discovered automatically and loads the migrations for
 tenants, domains, access grants, handoffs, impersonations, and purges. Run the
-install command to publish the configuration:
+install command to publish the configuration and configure your environment:
 
 ```shell
 php artisan tenancy:install
 ```
+
+The installer prompts for your app-surface tenant resolver (`domain` or `path`),
+an optional platform base domain for subdomains, and your user ownership model
+(`shared` or `tenant-owned`). You can also pass `--resolver`, `--domain`, and
+`--users` directly, or run with `--no-interaction` to accept the defaults
+(`domain` and `shared`). It writes `TENANCY_APP_RESOLVER`,
+`TENANCY_URL_ORIGIN_ROLE`, and (when provided) `TENANCY_PLATFORM_BASE_DOMAIN` to
+`.env` without overwriting existing entries, and prints targeted next steps.
 
 Tenancy generates UUIDs for its own records, while your users and application
 records keep their native keys. Integer user keys need no ID setup; UUID and
@@ -151,9 +159,12 @@ php artisan migrate
 php artisan tenancy:schema:check
 ```
 
-Tenant data operations require Hypervel's scheduler and a durable asynchronous
-queue. Before running these operations, configure the queue, lock store,
-visibility timeout, export disk, and any optional integrations they use.
+Tenancy ships ready-to-use defaults for the `tenancy-data` queue connection,
+the `tenant` filesystem disk (backed by `tenant-local`), and the `tenant` cache
+store (when a Redis cache store is configured). Tenant data operations require
+Hypervel's scheduler and a worker listening to the `tenancy-data` queue
+(`php artisan queue:work tenancy-data --queue=tenancy-data`). Configure an
+export disk before running tenant exports or imports.
 
 The package supports one application database connection. The configured
 tenant model may explicitly name `database.default`, but it may not select a
@@ -1320,9 +1331,12 @@ the caller receives the error.
 > A request that already resolved its tenant or checked a grant keeps that
 > decision for the rest of the request. See [Building Cache Stacks](/docs/{{version}}/cache#building-cache-stacks).
 
-For application data, configure a tenant cache store over an array or Redis
-store. A worker-local store cannot be cleared across workers when a tenant is
-purged.
+For application data, Tenancy automatically registers a `tenant` cache store
+backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
+application has not defined `cache.stores.tenant` itself. If your application
+does not configure a Redis cache store, or needs a different backing store,
+define `cache.stores.tenant` explicitly over an `array` or `redis` store. A
+worker-local store cannot be cleared across workers when a tenant is purged.
 
 ```php
 'stores' => [
@@ -1369,7 +1383,16 @@ keys used by unnamed `throttle` middleware unchanged.
 <a name="tenant-filesystems"></a>
 ## Tenant Filesystems
 
-Configure a tenant disk as a wrapper around another disk:
+Tenancy ships a default `tenant` disk backed by `tenant-local`, which stores
+files under `storage/app/tenants`—separate from the framework's `local` and
+`public` disks so non-tenant disks cannot list or delete tenant files:
+
+```php
+Storage::disk('tenant')->put('avatar.jpg', $contents);
+```
+
+You can override `filesystems.disks.tenant` in `config/filesystems.php` (for
+example, to back it with `s3`) or configure additional tenant disks:
 
 ```php
 'disks' => [
@@ -1379,6 +1402,10 @@ Configure a tenant disk as a wrapper around another disk:
     ],
 ],
 ```
+
+Always reserve each backing disk's root exclusively for tenant files rather than
+pointing a tenant disk at the same root directory or bucket prefix as a shared
+application disk.
 
 The disk places every path under the current tenant UUID. Configure any shared
 application prefix on the backing disk itself:
@@ -1495,7 +1522,7 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 'data_operations' => [
     'chunk_size' => 1000,
     'chunks_per_delivery' => 100,
-    'connection' => 'redis',
+    'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
     'tries' => 15,
     'backoff' => [60, 300],
@@ -1505,20 +1532,34 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 ],
 ```
 
-When using SQS, set `sqs_visibility_timeout` to the queue's actual visibility
-timeout. Since an SQS connection has no local `retry_after` setting, the
-package uses this value to check that the worker and operation timeouts are
-compatible.
+By default, Tenancy registers a `tenancy-data` Redis queue connection (using the
+same Redis connection as `queue.connections.redis`, or `default` if unset) with
+`retry_after => 3900` so the visibility timeout exceeds the default one-hour
+operation budget. Run a dedicated worker for data operations:
+
+```shell
+php artisan queue:work tenancy-data --queue=tenancy-data
+```
+
+You can override `queue.connections.tenancy-data` in `config/queue.php` or point
+`tenancy.data_operations.connection` at another durable asynchronous connection
+such as `database`, `beanstalkd`, or `sqs`. When using SQS, set
+`sqs_visibility_timeout` to the queue's actual visibility timeout. Since an SQS
+connection has no local `retry_after` setting, the package uses this value to
+check that the worker and operation timeouts are compatible.
 
 <a name="schema-classification"></a>
 ### Schema Classification
 
-Any table with a direct `tenant_id` is tenant-owned. Every other table must be
-listed in `tenancy.schema.global_tables` or registered as global by the package
-that owns it. The default configuration lists common framework tables, and the
-tenancy package registers its own global table. Add tables from your
-application, and from optional packages that do not register their own, when
-they do not have a `tenant_id`.
+Any table with a direct `tenant_id` is tenant-owned. Stock framework
+infrastructure tables (migrations, jobs, failed jobs, job batches, outbox,
+cache, locks, sessions, rate limits, and password reset tokens)—including
+renamed tables configured for SQL drivers on the tenant database—are treated as
+global by default unless they contain a `tenant_id` column, in which case
+`tenant_id` takes precedence. Application tables without `tenant_id`, including
+`users` in shared-user applications, must be listed in
+`tenancy.schema.global_tables` or registered as global by the package that owns
+them.
 
 A package registers its global tables during boot, so applications never need
 to list them or update their configuration when the package changes:
@@ -1531,16 +1572,20 @@ $this->app->make(TenantTablePolicyRegistrar::class)->registerGlobal(
 ```
 
 Each global table may be registered by only one owner. Listing a registered
-table in `global_tables` as well is allowed.
+table in `global_tables` as well is allowed. Packages and migrations can call
+`declaresGlobal($table)` on `TenantTablePolicyRegistrar` to check whether a
+table is explicitly declared global through either configuration or package
+registration.
 
 PostgreSQL table partitions are handled through their parent table. They do
 not need their own table policies or global declarations.
 
 Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and
-`global_morphs`, including any columns used to match records during an import.
-These options describe relationships for data operations; they do not change
-which tables are tenant-owned.
+`global_morphs` (or register them from a package with
+`registerGlobalReference()` and `registerGlobalMorph()`), including any columns
+used to match records during an import. These options describe relationships
+for data operations; they do not change which tables are tenant-owned.
 
 Register a `TenantTablePolicy` during provider boot when a table needs custom
 purge handling, should be excluded from exports, uses portable identifiers,
@@ -1562,10 +1607,11 @@ the destination or leave sequences behind. Replace the column with a
 non-incrementing portable identity (updating referencing keys) or exclude the
 table from export with its dependencies addressed.
 
-Framework tables such as caches, jobs, migrations, rate limits, sessions, and
-password reset tokens are global by default. If you add a direct `tenant_id` to
-one of these tables, remove it from `global_tables` and configure it like any
-other tenant-owned table.
+Framework infrastructure tables default to global only when they do not have a
+`tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
+as tenant-owned automatically without changing `global_tables`. An explicit
+entry in `global_tables` or `registerGlobal()` still conflicts with a
+`tenant_id` column.
 
 <a name="archive-transformers"></a>
 ### Archive Transformers
@@ -1629,6 +1675,12 @@ also checks archive portability (portable row identities, transformers, global
 references, and auto-increment restrictions). Basic configuration is checked
 when the application boots. Before the server starts, Tenancy also checks that
 no tenant domain overlaps the configured landlord domain.
+
+After an upward migration batch runs on the tenant database, Tenancy also warns
+about any unclassified tables without failing the migration exit code.
+When `hypervel/doctor` is installed, Tenancy registers diagnostics under the
+`tenancy` group (`php artisan doctor --only=tenancy`) covering schema
+validity, data-operation queue and cleaners, and configured export storage.
 
 <a name="purge"></a>
 ### Purge
@@ -2843,12 +2895,18 @@ request or job, `$tenancy->hasTenant()` answers a different question: whether
 that operation has a current tenant.
 
 In this example every customer shares the document format catalog. Register
-each global table your package owns with `registerGlobal`. Tenancy recognizes
-tenant-owned tables by their `tenant_id`. Register a [table policy](#schema-classification)
-when a table needs special handling, such as an alternate portable key or an
-archive transformer. Tag an external cleaner if the package must remove state
-outside its tables before rows are purged. Its `clean` method performs a bounded,
-idempotent pass and returns a `TenantExternalStateCleanupResult`.
+each global table your package owns with `registerGlobal`, or register
+package-owned global foreign keys and polymorphic targets with
+`registerGlobalReference` and `registerGlobalMorph` (passing `optional: true`
+when the source table may not be migrated in every application). Call
+`declaresGlobal($table)` when a package needs to check whether a table is
+explicitly declared global in config or through the registrar. Tenancy
+recognizes tenant-owned tables by their `tenant_id`. Register a
+[table policy](#schema-classification) when a table needs special handling, such
+as an alternate portable key or an archive transformer. Tag an external cleaner
+if the package must remove state outside its tables before rows are purged. Its
+`clean` method performs a bounded, idempotent pass and returns a
+`TenantExternalStateCleanupResult`.
 
 Keep migrations in `database/migrations`. When only part of a table differs,
 define the shared columns once. For example, the same document slug can belong
@@ -2934,7 +2992,7 @@ The package registers these command groups:
 
 | Command | Purpose |
 |---|---|
-| `tenancy:install` | Publish configuration |
+| `tenancy:install` | Publish configuration and write tenancy environment settings |
 | `tenancy:schema:check` | Validate live schema and data-operation configuration |
 | `tenancy:explain-host` | Explain how a hostname and optional role resolve |
 | `tenancy:rls` | Apply and verify PostgreSQL row-level security |
