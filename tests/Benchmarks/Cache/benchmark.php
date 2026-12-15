@@ -7,6 +7,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Cache\WorkerArrayStore;
@@ -34,10 +35,14 @@ try {
         'pool' => ['testing_enabled' => true, 'max_connections' => 1, 'heartbeat_interval' => null],
     ]);
 
+    $policy = new SerializableClassPolicy(static fn (): false => false);
+    $policy->finalize();
+
     $stores = [
         'array' => new ArrayStore,
         'worker' => new WorkerArrayStore,
         'swoole' => new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05),
+        'swoole-lru' => new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05, $policy),
         'database' => new DatabaseStore($app->make(ConnectionResolverInterface::class), 'benchmark', 'cache', 'bench:'),
     ];
 

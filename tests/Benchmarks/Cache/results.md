@@ -104,3 +104,25 @@ Each batch held 100 small arrays with an ID, title and two categories unless mar
 Plain batches read the connection settings once. A tagged batch uses one cached script per 1,000 items on standalone Redis. With the order reversed and 125 ms samples, a tagged batch of one took 117.7 → 89.7 µs. Plain batches of one took 56.9 → 54.9 µs with overlapping ranges.
 
 The reverse index confirms current membership before listing, deleting or pruning. Standalone Redis checks a whole chunk in one script. Cluster requires separate checks across slots. A local comparison of 100 values took 81 µs for an unchecked MGET, 186 µs with a scripted check and 3,458 µs with sequential checks. The checks affect tag operations only. Cluster cannot make changes across slots atomic.
+
+## Swoole table reads and cached class policy
+
+Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each. The batch cases read strings via `Repository::many()`. A separate probe read a small array with an ID, title and two categories. It used the default LRU policy unless marked otherwise.
+
+| Operation | Median ns before → after | Ranges before / after (ns) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Construct store with existing table | 205 → 270 | 198–213 / 266–297 | 160 → 568 |
+| Store hit | 1,710 → 1,512 | 1,692–1,817 / 1,491–1,563 | 14,352 → 13,976 |
+| Miss | 387 → 321 | 381–395 / 315–341 | 1,320 → 944 |
+| Repository hit | 1,932 → 1,717 | 1,901–2,292 / 1,685–1,825 | 14,352 → 13,976 |
+| LFU hit | 1,512 → 1,480 | 1,465–1,552 / 1,433–1,579 | 14,352 → 13,976 |
+| TTL hit | 1,367 → 1,343 | 1,346–1,395 / 1,322–1,429 | 14,352 → 13,976 |
+| Write | 2,297 → 2,268 | 2,224–2,450 / 2,199–2,351 | 1,376 → 1,376 |
+| `swoole-lru-1` | 1,980 → 1,726 | 1,952–2,045 / 1,700–1,749 | 13,608 → 13,232 |
+| `swoole-lru-10` | 16,047 → 13,455 | 15,791–16,839 / 13,159–14,128 | 14,824 → 14,448 |
+| `swoole-lru-100` | 156,284 → 129,794 | 153,772–160,479 / 126,931–131,127 | 28,216 → 27,840 |
+| `swoole-100` | 118,246 → 115,175 | 115,998–127,509 / 113,214–119,474 | 27,784 → 27,784 |
+
+The store prepares one seeded hash options array at construction. One LRU hit recovers the extra setup time. Expiry and last use share one timestamp per read. With the class policy change alone, decoding the small array took 472 → 441 ns and peak heap fell from 13,600 to 13,224 bytes. Passing an empty options array slowed unrestricted reads, so they still call `unserialize()` with one argument.
+
+With the trees swapped and 85 ms samples, decoding an allowed object took 675 → 644 ns and a refused object took 594 → 567 ns. Unrestricted reads after boot (405 → 410 ns) and with a directly constructed policy (421 → 434 ns) had overlapping ranges. The LFU, TTL and write ranges also overlapped in both comparisons.
