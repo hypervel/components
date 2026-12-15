@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Concerns;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\View;
 use Hypervel\Support\Str;
+use Hypervel\View\RenderState;
 use InvalidArgumentException;
 
 use function array_key_exists;
@@ -19,16 +19,6 @@ use function str_replace;
 trait ManagesLayouts
 {
     /**
-     * Context key for finished, captured sections.
-     */
-    protected const string SECTIONS_CONTEXT_KEY = '__view.sections';
-
-    /**
-     * Context key for the stack of in-progress sections.
-     */
-    protected const string SECTION_STACK_CONTEXT_KEY = '__view.section_stack';
-
-    /**
      * The parent placeholder salt for the worker.
      */
     protected static ?string $parentPlaceholderSalt = null;
@@ -40,9 +30,7 @@ trait ManagesLayouts
     {
         if ($content === null) {
             if (ob_start()) {
-                $sectionStack = CoroutineContext::get(static::SECTION_STACK_CONTEXT_KEY, []);
-                $sectionStack[] = $section;
-                CoroutineContext::set(static::SECTION_STACK_CONTEXT_KEY, $sectionStack);
+                RenderState::current()->sectionStack[] = $section;
             }
         } else {
             // Coroutine contexts copy object references, so store immutable section content.
@@ -63,9 +51,7 @@ trait ManagesLayouts
      */
     public function yieldSection(): string
     {
-        $sectionStack = CoroutineContext::get(static::SECTION_STACK_CONTEXT_KEY, []);
-
-        if (empty($sectionStack)) {
+        if (empty(RenderState::existing()->sectionStack)) {
             return '';
         }
 
@@ -79,19 +65,16 @@ trait ManagesLayouts
      */
     public function stopSection(bool $overwrite = false): string
     {
-        $sectionStack = CoroutineContext::get(static::SECTION_STACK_CONTEXT_KEY, []);
+        $state = RenderState::existing();
 
-        if (empty($sectionStack)) {
+        if (empty($state->sectionStack)) {
             throw new InvalidArgumentException('Cannot end a section without first starting one.');
         }
 
-        $last = array_pop($sectionStack);
-        CoroutineContext::set(static::SECTION_STACK_CONTEXT_KEY, $sectionStack);
+        $last = array_pop($state->sectionStack);
 
         if ($overwrite) {
-            $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
-            $sections[$last] = ob_get_clean();
-            CoroutineContext::set(static::SECTIONS_CONTEXT_KEY, $sections);
+            $state->sections[$last] = ob_get_clean();
         } else {
             $this->extendSection($last, ob_get_clean());
         }
@@ -106,22 +89,15 @@ trait ManagesLayouts
      */
     public function appendSection(): string
     {
-        $sectionStack = CoroutineContext::get(static::SECTION_STACK_CONTEXT_KEY, []);
+        $state = RenderState::existing();
 
-        if (empty($sectionStack)) {
+        if (empty($state->sectionStack)) {
             throw new InvalidArgumentException('Cannot end a section without first starting one.');
         }
 
-        $last = array_pop($sectionStack);
-        CoroutineContext::set(static::SECTION_STACK_CONTEXT_KEY, $sectionStack);
-
-        $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
-        if (isset($sections[$last])) {
-            $sections[$last] .= ob_get_clean();
-        } else {
-            $sections[$last] = ob_get_clean();
-        }
-        CoroutineContext::set(static::SECTIONS_CONTEXT_KEY, $sections);
+        $last = array_pop($state->sectionStack);
+        $state->sections[$last] ??= '';
+        $state->sections[$last] .= ob_get_clean();
 
         return $last;
     }
@@ -131,14 +107,13 @@ trait ManagesLayouts
      */
     protected function extendSection(string $section, string $content): void
     {
-        $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
+        $state = RenderState::current();
 
-        if (isset($sections[$section])) {
-            $content = str_replace(static::parentPlaceholder($section), $content, $sections[$section]);
+        if (isset($state->sections[$section])) {
+            $content = str_replace(static::parentPlaceholder($section), $content, $state->sections[$section]);
         }
 
-        $sections[$section] = $content;
-        CoroutineContext::set(static::SECTIONS_CONTEXT_KEY, $sections);
+        $state->sections[$section] = $content;
     }
 
     /**
@@ -146,10 +121,8 @@ trait ManagesLayouts
      */
     public function yieldContent(string $section, string|View $default = ''): string
     {
-        $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
-        $sectionContent = isset($sections[$section])
-            ? $sections[$section]
-            : ($default instanceof View ? $default->render() : e($default));
+        $sectionContent = RenderState::existing()->sections[$section]
+            ?? ($default instanceof View ? $default->render() : e($default));
 
         $sectionContent = str_replace('@@parent', '--parent--holder--', $sectionContent);
 
@@ -182,8 +155,7 @@ trait ManagesLayouts
      */
     public function hasSection(string $name): bool
     {
-        $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
-        return array_key_exists($name, $sections);
+        return array_key_exists($name, RenderState::existing()->sections ?? []);
     }
 
     /**
@@ -199,8 +171,7 @@ trait ManagesLayouts
      */
     public function getSection(string $name, ?string $default = null): mixed
     {
-        $sections = CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
-        return $sections[$name] ?? $default;
+        return RenderState::existing()->sections[$name] ?? $default;
     }
 
     /**
@@ -210,7 +181,7 @@ trait ManagesLayouts
      */
     public function getSections(): array
     {
-        return CoroutineContext::get(static::SECTIONS_CONTEXT_KEY, []);
+        return RenderState::existing()->sections ?? [];
     }
 
     /**
@@ -218,7 +189,9 @@ trait ManagesLayouts
      */
     public function flushSections(): void
     {
-        CoroutineContext::set(static::SECTIONS_CONTEXT_KEY, []);
-        CoroutineContext::set(static::SECTION_STACK_CONTEXT_KEY, []);
+        if ($state = RenderState::existing()) {
+            $state->sections = [];
+            $state->sectionStack = [];
+        }
     }
 }

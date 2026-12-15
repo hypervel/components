@@ -6,6 +6,7 @@ namespace Hypervel\View;
 
 use ArrayAccess;
 use BadMethodCallException;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\Support\MessageBag as MessageBagContract;
@@ -25,6 +26,8 @@ use Throwable;
 
 use function array_key_exists;
 use function array_merge;
+use function array_slice;
+use function count;
 use function is_array;
 use function is_null;
 use function sprintf;
@@ -137,6 +140,17 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     protected function doRender(?callable $callback = null): mixed
     {
+        $state = RenderState::existing();
+        $parent = null;
+
+        if ($state !== null && $state->renderCount > 0) {
+            // A parent can catch a failed include. Save its stacks, but keep only the length
+            // of the append-only @once map so each new ID doesn't copy all earlier entries.
+            $parent = clone $state;
+            $parent->renderedOnce = [];
+            $onceCount = count($state->renderedOnce);
+        }
+
         try {
             $contents = $this->renderContents();
 
@@ -149,7 +163,12 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 
             return $response ?? $contents;
         } catch (Throwable $e) {
-            $this->factory->flushState();
+            if ($parent !== null) {
+                $parent->renderedOnce = array_slice(RenderState::existing()->renderedOnce ?? [], 0, $onceCount, true);
+                CoroutineContext::set(RenderState::CONTEXT_KEY, $parent);
+            } else {
+                $this->factory->flushState();
+            }
 
             throw $e;
         }
@@ -250,22 +269,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function renderSections(): array
     {
-        try {
-            $this->renderContents();
-
-            $response = $this->factory->getSections();
-
-            // Once we have the contents of the view, we will flush the sections if we are
-            // done rendering all views so that there is nothing left hanging over when
-            // another view gets rendered in the future by the application developer.
-            $this->factory->flushStateIfDoneRendering();
-
-            return $response;
-        } catch (Throwable $e) {
-            $this->factory->flushState();
-
-            throw $e;
-        }
+        return $this->doRender(fn () => $this->factory->getSections());
     }
 
     /**

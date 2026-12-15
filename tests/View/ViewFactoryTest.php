@@ -8,7 +8,6 @@ use Closure;
 use ErrorException;
 use Generator;
 use Hypervel\Container\Container as ContainerInstance;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Translation\Translator;
 use Hypervel\Contracts\View\Engine;
@@ -25,16 +24,20 @@ use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Engines\PhpEngine;
 use Hypervel\View\Factory;
 use Hypervel\View\FileViewFinder;
+use Hypervel\View\RenderState;
 use Hypervel\View\View;
 use Hypervel\View\ViewFinderInterface;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Override;
 use ReflectionFunction;
 use RuntimeException;
 
+use function Hypervel\Coroutine\parallel;
 use function key;
+use function ob_end_clean;
 use function reset;
 
 class ViewFactoryTest extends TestCase
@@ -762,23 +765,35 @@ class ViewFactoryTest extends TestCase
         $this->assertSame('hypervel.com', $contents);
     }
 
-    public function testFlushStateResetsSlots(): void
+    public function testCustomFactoryFlushesSlotsAndUnfinishedTranslations(): void
     {
-        $factory = $this->getFactory();
+        $factory = new class(...$this->getFactoryArgs()) extends Factory {
+            public bool $flushed = false;
+
+            /**
+             * Track cleanup on a custom factory.
+             */
+            #[Override]
+            protected function flushComponents(): void
+            {
+                parent::flushComponents();
+                $this->flushed = true;
+            }
+        };
 
         $factory->slot('title');
         echo 'hypervel.com';
         $factory->endSlot();
+        $factory->startTranslation(['name' => 'Taylor']);
+        ob_end_clean();
 
         $factory->flushState();
 
-        [$slots, $slotStack] = (fn (): array => [
-            CoroutineContext::get(static::SLOTS_CONTEXT_KEY, []),
-            CoroutineContext::get(static::SLOT_STACK_CONTEXT_KEY, []),
-        ])->call($factory);
-
-        $this->assertSame([], $slots);
-        $this->assertSame([], $slotStack);
+        $this->assertTrue($factory->flushed);
+        $state = RenderState::existing();
+        $this->assertSame([], $state->slots);
+        $this->assertSame([], $state->slotStack);
+        $this->assertSame([], $state->translationReplacements);
     }
 
     public function testTranslation(): void
@@ -1168,6 +1183,31 @@ class ViewFactoryTest extends TestCase
         $this->assertNull($factory->getLoopStack()[0]['last']);
     }
 
+    public function testCopiedRenderStateAndSavedLoopsAreIndependent(): void
+    {
+        $factory = $this->getFactory();
+        $factory->addLoop([1, 2, 3]);
+        $factory->incrementLoopIndices();
+        $loop = $factory->getLastLoop();
+        $stack = $factory->getLoopStack();
+        $factory->startSection('title', 'parent');
+
+        [$child] = parallel([function () use ($factory) {
+            $factory->incrementLoopIndices();
+            $factory->flushSections();
+
+            return [$factory->getLastLoop()->iteration, $factory->getSections()];
+        }], copyContext: true);
+
+        $this->assertSame([2, []], $child);
+        $this->assertSame('parent', $factory->getSection('title'));
+        $this->assertSame(1, $factory->getLastLoop()->iteration);
+
+        $factory->incrementLoopIndices();
+        $this->assertSame(1, $loop->iteration);
+        $this->assertSame(1, $stack[0]['iteration']);
+    }
+
     public function testFailedRenderFlushesLoopState(): void
     {
         $factory = $this->getFactory();
@@ -1188,6 +1228,7 @@ class ViewFactoryTest extends TestCase
         }
 
         $this->assertSame([], $factory->getLoopStack());
+        $this->assertNull(RenderState::existing());
     }
 
     public function testMacro(): void

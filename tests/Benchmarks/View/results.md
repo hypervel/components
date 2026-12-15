@@ -1,4 +1,4 @@
-# Blade component measurements
+# Blade rendering measurements
 
 ## Component variables and resolution
 
@@ -53,3 +53,26 @@ A separate probe populated the caches for 100 loaded classes at each method coun
 | 20 | 1,301 | 1,845 | 11,851 |
 
 Keeping a list of reflection objects for every class used about 11,211 bytes per twenty-method class. Storing the argument check instead reduced that cost and also made variable creation faster. Components with a custom hook still receive the full method reflection on every render.
+
+## Render state
+
+Compared with `db7573d3e` using the same PHP, Swoole, OPcache and sampling settings as above. Each view was compiled and checked before timing. The [view cases](README.md) measure a complete render. The [HTTP cases](../Http/README.md) include middleware and routing.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `single` | 6,251.5 | 5,342.0 | 6,142.1–6,398.9 / 5,161.1–5,511.0 | +320 |
+| `loop-500` | 556,558.0 | 469,108.3 | 546,205.8–578,892.9 / 459,952.5–487,431.7 | +184 |
+| `includes-50` | 299,006.6 | 288,935.4 | 288,084.2–326,787.7 / 284,804.1–305,606.2 | +640 |
+| `components-50` | 743,093.5 | 706,827.3 | 738,692.9–790,834.4 / 676,901.2–750,533.6 | +672 |
+| `once-500` | 4,363,080.4 | 3,940,001.2 | 4,291,566.6–4,747,258.4 / 3,826,314.9–4,028,297.0 | -12928 |
+| `render-5` | 11,196.0 | 9,997.3 | 10,923.3–13,936.0 / 9,658.1–11,084.7 | +320 |
+| `request-plain` | 57,947.0 | 58,255.1 | 56,714.5–62,279.3 / 57,265.5–64,058.4 | 0 |
+| `request-components` | 269,831.0 | 266,211.8 | 266,030.8–288,993.4 / 261,080.0–320,156.9 | +352 |
+| `append-1` | 1,110.0 | 893.4 | 1,101.2–1,120.7 / 886.3–999.6 | +288 |
+| `append-500` | 786,528.2 | 267,522.0 | 780,503.4–866,068.4 / 262,866.3–281,165.1 | -49432 |
+
+The factory updates one coroutine-local object. A nested render saves the caller's stacks so an exception can be caught without losing the outer loop or sections. This costs a few hundred extra bytes on most cases. Saving only the number of `@once` IDs avoids copying the growing set on every include and saves about 13 KB at 500 IDs.
+
+The temporary `append-*` cases buffered 128 bytes at a time with `startSection()` and `appendSection()`, checked the final length and cleared the sections. Appending in place cut the time for 500 chunks by 66%.
+
+A single view took 14.5% less time and the 500-row loop took 15.7% less. The ranges overlapped for includes, component renders and whole requests. Giving the compiler's path stack a separate object also produced overlapping ranges, so the compiler keeps its array.
