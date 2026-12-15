@@ -180,10 +180,23 @@ class ValidationFactoryTest extends TestCase
             Double::for(ConnectionResolverInterface::class)->strict(),
         );
         $factory->setPresenceVerifier($verifier);
+        $seenByLastResolver = [];
         $factory->resolvePresenceConditionsUsing(
             static fn (PresenceQuery $query): DatabaseConditions => new DatabaseConditions(
                 new DatabaseCondition('tenant_id', DatabaseConditionOperator::Equals, 'tenant-a'),
             ),
+        );
+        $factory->resolvePresenceConditionsUsing(
+            static fn (PresenceQuery $query): ?DatabaseConditions => null,
+        );
+        $factory->resolvePresenceConditionsUsing(
+            static function (PresenceQuery $query) use (&$seenByLastResolver): DatabaseConditions {
+                $seenByLastResolver[] = $query->conditions->toArray();
+
+                return new DatabaseConditions(
+                    new DatabaseCondition('region', DatabaseConditionOperator::Equals, 'eu'),
+                );
+            },
         );
 
         $validator = $factory->make(
@@ -195,13 +208,14 @@ class ValidationFactoryTest extends TestCase
         );
 
         $this->assertTrue($validator->fails());
+        $this->assertSame([[['status', '=', 'active']], []], $seenByLastResolver);
         $this->assertCount(2, $verifier->queries);
         $this->assertSame(
-            [['tenant_id', '=', 'tenant-a'], ['status', '=', 'active']],
+            [['tenant_id', '=', 'tenant-a'], ['region', '=', 'eu'], ['status', '=', 'active']],
             $verifier->queries[0]->conditions->toArray(),
         );
         $this->assertSame(
-            [['tenant_id', '=', 'tenant-a']],
+            [['tenant_id', '=', 'tenant-a'], ['region', '=', 'eu']],
             $verifier->queries[1]->conditions->toArray(),
         );
         // Failure parameters keep only the rule's own constraints, not injected conditions.

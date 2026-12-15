@@ -93,11 +93,11 @@ class Validator implements ValidatorContract
     protected ?PresenceVerifierInterface $presenceVerifier = null;
 
     /**
-     * The callback used to resolve additional conditions for database presence queries.
+     * The callbacks used to resolve additional conditions for database presence queries.
      *
-     * @var null|Closure(PresenceQuery): ?DatabaseConditions
+     * @var list<Closure(PresenceQuery): ?DatabaseConditions>
      */
-    protected ?Closure $presenceConditionsResolver = null;
+    protected array $presenceConditionsResolvers = [];
 
     /**
      * The failed validation rules.
@@ -1042,13 +1042,23 @@ class Validator implements ValidatorContract
         $query = new PresenceQuery($connection, $table, $column, $conditions, $excludeId, $idColumn);
         $effectiveVerifier = $this->originalPresenceVerifier ?? $verifier;
 
-        if ($this->presenceConditionsResolver === null || ! $effectiveVerifier instanceof DatabasePresenceVerifier) {
+        if ($this->presenceConditionsResolvers === [] || ! $effectiveVerifier instanceof DatabasePresenceVerifier) {
             return $query;
         }
 
-        $extra = ($this->presenceConditionsResolver)($query);
+        $extra = null;
 
-        if ($extra === null || $extra->all() === []) {
+        foreach ($this->presenceConditionsResolvers as $resolver) {
+            $resolved = $resolver($query);
+
+            if ($resolved === null) {
+                continue;
+            }
+
+            $extra = $extra === null ? $resolved : $extra->merge($resolved);
+        }
+
+        if ($extra === null) {
             return $query;
         }
 
@@ -2314,13 +2324,13 @@ class Validator implements ValidatorContract
     }
 
     /**
-     * Set the callback used to resolve additional conditions for database presence queries.
+     * Set the callbacks used to resolve additional conditions for database presence queries.
      *
-     * @param Closure(PresenceQuery): ?DatabaseConditions $resolver
+     * @param list<Closure(PresenceQuery): ?DatabaseConditions> $resolvers
      */
-    public function setPresenceConditionsResolver(Closure $resolver): void
+    public function setPresenceConditionsResolvers(array $resolvers): void
     {
-        $this->presenceConditionsResolver = $resolver;
+        $this->presenceConditionsResolvers = $resolvers;
     }
 
     /**

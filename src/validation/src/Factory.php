@@ -68,11 +68,11 @@ class Factory implements FactoryContract
     protected ?Closure $resolver = null;
 
     /**
-     * The callback used to resolve additional conditions for database presence queries.
+     * The callbacks used to resolve additional conditions for database presence queries.
      *
-     * @var null|Closure(PresenceQuery): ?DatabaseConditions
+     * @var list<Closure(PresenceQuery): ?DatabaseConditions>
      */
-    protected ?Closure $presenceConditionsResolver = null;
+    protected array $presenceConditionsResolvers = [];
 
     /**
      * Create a new Validator factory instance.
@@ -105,8 +105,8 @@ class Factory implements FactoryContract
             $validator->setPresenceVerifier($this->verifier);
         }
 
-        if ($this->presenceConditionsResolver !== null) {
-            $validator->setPresenceConditionsResolver($this->presenceConditionsResolver);
+        if ($this->presenceConditionsResolvers !== []) {
+            $validator->setPresenceConditionsResolvers($this->presenceConditionsResolvers);
         }
 
         // Next we'll set the IoC container instance of the validator, which is used to
@@ -306,18 +306,19 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Set the callback used to resolve additional conditions for database presence queries.
+     * Register a callback used to resolve additional conditions for database presence queries.
      *
      * Applies when the validator uses DatabasePresenceVerifier or one of its subclasses.
-     * On the shared factory, the callback persists for the worker lifetime and applies to
-     * validators built by every concurrent request.
+     * Callbacks run in registration order and their non-null results are prepended to the
+     * rule's own conditions. On the shared factory, registrations persist for the worker
+     * lifetime and apply to validators built by every concurrent request.
      *
      * @param Closure(PresenceQuery): ?DatabaseConditions $resolver
      */
     #[BootOnly(whenShared: true)]
     public function resolvePresenceConditionsUsing(Closure $resolver): void
     {
-        $this->presenceConditionsResolver = $resolver;
+        $this->presenceConditionsResolvers[] = $resolver;
     }
 
     /**
