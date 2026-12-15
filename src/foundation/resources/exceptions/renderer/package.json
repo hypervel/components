@@ -9,7 +9,7 @@
     },
     "dependencies": {
         "@shikijs/langs": "^4.6.0",
-        "@shikijs/themes": "^4.6.0",
+        "@shikijs/themes": "^4.6.1",
         "alpinejs": "catalog:",
         "shiki": "^4.6.0",
         "tailwindcss": "catalog:",
