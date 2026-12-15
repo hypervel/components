@@ -320,6 +320,7 @@ class SupportHelpersTest extends TestCase
         $arrayAccess = new SupportTestArrayAccess(['price' => 56, 'user' => new SupportTestArrayAccess(['name' => 'John']), 'email' => null]);
 
         $this->assertSame('Taylor', data_get($object, 'users.name.0'));
+        $this->assertNull(data_get(['email' => null], 'email', 'missing'));
         $this->assertSame('Taylor', data_get($array, '0.users.0.name'));
         $this->assertNull(data_get($array, '0.users.3'));
         $this->assertSame('Not found', data_get($array, '0.users.3', 'Not found'));
@@ -352,6 +353,7 @@ class SupportHelpersTest extends TestCase
         ]);
 
         $this->assertEquals(['taylor', 'abigail', 'dayle'], data_get($array, '*.name'));
+        $this->assertSame(['taylor', 'abigail', 'dayle'], data_get($array, [2 => '*', 5 => 'name']));
         $this->assertEquals(['taylorotwell@gmail.com', null, null], data_get($array, '*.email', 'irrelevant'));
 
         $this->assertEquals(['taylor', 'abigail', 'dayle'], data_get($arrayIterable, '*.name'));

@@ -75,10 +75,27 @@ if (! function_exists('data_get')) {
             return $target;
         }
 
-        $key = is_array($key) ? $key : explode('.', (string) $key);
+        // Escaped wildcards and placeholders also contain '*' or '{'.
+        if (is_int($key) || (is_string($key) && strpbrk($key, '.*{') === false)) {
+            if (is_array($target)) {
+                return array_key_exists($key, $target) ? $target[$key] : value($default);
+            }
 
-        foreach ($key as $i => $segment) {
-            unset($key[$i]);
+            // A scalar path supplies string offsets to ArrayAccess, even for integer keys.
+            $key = (string) $key;
+
+            if ($target instanceof ArrayAccess && Arr::exists($target, $key)) {
+                return $target[$key];
+            }
+
+            return is_object($target) && isset($target->{$key}) ? $target->{$key} : value($default);
+        }
+
+        $key = is_array($key) ? $key : explode('.', $key);
+        $offset = 0;
+
+        foreach ($key as $segment) {
+            ++$offset;
 
             if (is_null($segment)) {
                 return $target;
@@ -93,12 +110,13 @@ if (! function_exists('data_get')) {
                 }
 
                 $result = [];
+                $remaining = array_slice($key, $offset);
 
                 foreach ($target as $item) {
-                    $result[] = data_get($item, $key);
+                    $result[] = data_get($item, $remaining);
                 }
 
-                return in_array('*', $key) ? Arr::collapse($result) : $result;
+                return in_array('*', $remaining) ? Arr::collapse($result) : $result;
             }
 
             $segment = match ($segment) {
@@ -110,7 +128,13 @@ if (! function_exists('data_get')) {
                 default => $segment,
             };
 
-            if (Arr::accessible($target) && Arr::exists($target, $segment)) {
+            if (is_array($target)) {
+                if ($segment === null || ! array_key_exists($segment, $target)) {
+                    return value($default);
+                }
+
+                $target = $target[$segment];
+            } elseif ($target instanceof ArrayAccess && Arr::exists($target, $segment)) {
                 $target = $target[$segment];
             } elseif (is_object($target) && isset($target->{$segment})) {
                 $target = $target->{$segment};

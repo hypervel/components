@@ -40,7 +40,6 @@ use function array_udiff;
 use function array_uintersect;
 use function array_values;
 use function call_user_func_array;
-use function count;
 use function end;
 use function func_get_args;
 use function func_num_args;
@@ -55,6 +54,7 @@ use function is_bool;
 use function is_callable;
 use function is_int;
 use function is_null;
+use function is_object;
 use function is_scalar;
 use function is_string;
 use function is_subclass_of;
@@ -1385,19 +1385,19 @@ trait EnumeratesValues
             $operator = '=';
         }
 
-        return function ($item) use ($key, $operator, $value) {
-            $retrieved = enum_value(data_get($item, $key));
-            $value = enum_value($value);
+        $value = enum_value($value);
 
-            $strings = array_filter([$retrieved, $value], function ($value) {
-                return match (true) {
-                    is_string($value) => true,
-                    $value instanceof Stringable => true,
-                    default => false,
-                };
-            });
+        return static function ($item) use ($key, $operator, $value) {
+            $retrieved = data_get($item, $key);
 
-            if (count($strings) < 2 && count(array_filter([$retrieved, $value], 'is_object')) == 1) {
+            if ($retrieved instanceof UnitEnum) {
+                $retrieved = $retrieved instanceof BackedEnum ? $retrieved->value : $retrieved->name;
+            }
+
+            // Avoid PHP's object-to-scalar coercion while allowing string comparisons with Stringable.
+            if (is_object($retrieved) !== is_object($value)
+                && ! ($retrieved instanceof Stringable && is_string($value))
+                && ! ($value instanceof Stringable && is_string($retrieved))) {
                 return in_array($operator, ['!=', '<>', '!==']);
             }
 

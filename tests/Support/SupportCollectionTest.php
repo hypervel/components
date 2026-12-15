@@ -430,6 +430,9 @@ class SupportCollectionTest extends TestCase
         $this->assertSame(1, $data->firstWhere('name', 'Taylor')['id']);
         $this->assertSame(2, $data->firstWhere('name', StaffEnum::Joe)['id']);
         $this->assertSame(3, $data->firstWhere('name', StaffEnum::James)['id']);
+
+        $codes = new $collection([['code' => TestBackedEnum::A], ['code' => TestBackedEnum::B]]);
+        $this->assertSame(['code' => TestBackedEnum::B], $codes->firstWhere('code', 2));
     }
 
     #[DataProvider('collectionClassProvider')]

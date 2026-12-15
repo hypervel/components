@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -97,5 +98,45 @@ foreach ([100, 1000, 10000] as $count) {
         }
     };
 }
+
+$rows = array_map(static fn (int $id): array => [
+    'id' => $id,
+    'active' => $id % 2 === 0,
+    'profile' => ['name' => "User {$id}"],
+], range(1, 100));
+
+foreach ([
+    'array-1' => [$rows[0], 'id'],
+    'object-1' => [(object) $rows[0], 'id'],
+    'array-access-1' => [new ArrayObject($rows[0]), 'id'],
+    'nested-1' => [$rows[0], 'profile.name'],
+    'wildcard-100' => [$rows, '*.profile.name'],
+] as $name => [$target, $path]) {
+    $scenarios["data-get-{$name}"] = static function (int $operations) use ($target, $path): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            data_get($target, $path);
+        }
+    };
+}
+
+foreach (['one-level' => 1, 'all' => INF] as $name => $depth) {
+    $scenarios["flatten-{$name}-100"] = static function (int $operations) use ($rows, $depth): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Arr::flatten($rows, $depth);
+        }
+    };
+}
+
+$collection = new Collection($rows);
+$scenarios['pluck-100'] = static function (int $operations) use ($collection): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $collection->pluck('id');
+    }
+};
+$scenarios['where-100'] = static function (int $operations) use ($collection): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $collection->where('active', true);
+    }
+};
 
 MicroBenchmark::run($scenarios);
