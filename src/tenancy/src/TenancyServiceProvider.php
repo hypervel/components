@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
+use Closure;
 use Hypervel\Auth\EloquentUserProvider;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
+use Hypervel\Broadcasting\BroadcastManager;
+use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
@@ -21,6 +25,7 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
@@ -38,8 +43,6 @@ use Hypervel\Http\Request;
 use Hypervel\Log\Listeners\LogSecurityEvent;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Queue\Events\JobAttempted;
-use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
@@ -110,6 +113,7 @@ use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
 use Hypervel\Tenancy\Http\Middleware\HandleTenantCors;
 use Hypervel\Tenancy\Http\Middleware\RequireTenant;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
+use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromDomain;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
@@ -127,6 +131,7 @@ use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
+use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
@@ -265,8 +270,12 @@ class TenancyServiceProvider extends ServiceProvider
         Router $router,
         KernelContract $kernel,
     ): void {
-        $this->app->booted(function (): void {
+        $this->app->booted(function () use ($router): void {
             $this->app->make(ConfigurationValidator::class)->validate();
+            $this->registerRoleMiddlewareGroups(
+                $router,
+                $this->app->make(DomainRoleRegistry::class),
+            );
 
             if ($this->app->make(ConfigRepository::class)->boolean('tenancy.rls.enabled')) {
                 PdoConnection::configureSessionUsing(
@@ -305,6 +314,11 @@ class TenancyServiceProvider extends ServiceProvider
         );
         TenancyBlueprints::register();
         $this->registerMiddleware($router, $kernel);
+
+        if (TenancyManager::shouldRegisterRoutes()) {
+            $tenancy->routes();
+        }
+
         $this->registerSessionCookieConfiguration($tenancy, $config);
         $this->registerTrustedHostResolver($surfaces, $domains, $tenants);
         $this->registerUrlResolvers(
@@ -315,7 +329,7 @@ class TenancyServiceProvider extends ServiceProvider
             $bindingFields,
         );
         $this->registerBroadcasting($channels);
-        $this->registerQueueContext($jobs, $events);
+        $this->registerQueueContext($jobs, $tenancy);
         $this->registerValidationPresenceConditions();
         $this->registerAuthCacheKeyResolver($tenancy);
         $rateLimiter->resolveKeyScopeUsing(
@@ -532,12 +546,16 @@ class TenancyServiceProvider extends ServiceProvider
                     );
                 }
 
+                // Drop the backing store key so CacheManager::resolve() assigns this store's own name.
+                $repositoryConfig = $config;
+                unset($repositoryConfig['store']);
+
                 return $cache->repository(
                     new TenantCacheStore(
                         $backing,
                         $tenancy,
                     ),
-                    $config,
+                    $repositoryConfig,
                 );
             },
         );
@@ -703,16 +721,21 @@ class TenancyServiceProvider extends ServiceProvider
             static fn (
                 Request $request,
                 string $channel,
-            ): ?string => $prefixer->authorize($channel),
+            ): ?AuthorizedChannel => $prefixer->authorize($channel),
+        );
+        BroadcastManager::appendDefaultRouteMiddleware(
+            'tenancy.resolve-domain:optional',
+            'tenancy.session',
+            'tenancy.access:optional',
         );
     }
 
     /**
-     * Register tenant context transport for queued jobs.
+     * Register tenant context transport and lock scoping for queued jobs.
      */
     protected function registerQueueContext(
         TenantJobContext $jobs,
-        EventDispatcher $events,
+        TenancyManager $tenancy,
     ): void {
         Queue::createPayloadUsing(
             static fn (
@@ -722,23 +745,34 @@ class TenancyServiceProvider extends ServiceProvider
             ): array => $jobs->filterPayload($connection, $queue, $payload),
         );
 
-        $events->listen(
-            JobProcessing::class,
-            function (JobProcessing $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleProcessing(
-                        $event->job,
-                        $event->connectionName,
-                    );
-            },
-        );
-        $events->listen(
-            JobAttempted::class,
-            function (JobAttempted $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleAttempted($event->job);
+        // Register frame isolation first so its restorer unwinds even when tenant lookup or
+        // TenantContextRestored throws, keeping failed-job callbacks isolated from the caller.
+        Queue::establishJobContextUsing($jobs->isolate(...));
+        Queue::establishJobContextUsing(static function (Job $job) use ($jobs): null {
+            $jobs->establish($job);
+
+            return null;
+        });
+        Queue::resolveJobLockScopeUsing($jobs->resolveLockScope(...));
+
+        DispatchLockContext::captureReleaseContextUsing(
+            static function () use ($tenancy): ?Closure {
+                $state = $tenancy->captureState();
+
+                if ($state === null) {
+                    return null;
+                }
+
+                return static function (Closure $release) use ($tenancy, $state): void {
+                    $tenancy->pushState();
+
+                    try {
+                        $tenancy->restoreState($state);
+                        $release();
+                    } finally {
+                        $tenancy->popState();
+                    }
+                };
             },
         );
     }
@@ -882,6 +916,10 @@ class TenancyServiceProvider extends ServiceProvider
     ): void {
         $router->aliasMiddleware('tenancy.resolve', ResolveTenant::class);
         $router->aliasMiddleware(
+            'tenancy.resolve-domain',
+            ResolveTenantFromDomain::class,
+        );
+        $router->aliasMiddleware(
             'tenancy.resolve-token',
             ResolveTenantFromToken::class,
         );
@@ -915,6 +953,10 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $kernel->addToMiddlewarePriorityAfter(
             ResolveTenant::class,
+            ResolveTenantFromDomain::class,
+        );
+        $kernel->addToMiddlewarePriorityAfter(
+            ResolveTenantFromDomain::class,
             HandleTenantCors::class,
         );
         $kernel->addToMiddlewarePriorityBefore(
@@ -941,5 +983,40 @@ class TenancyServiceProvider extends ServiceProvider
             VerifyTenantAccess::class,
             CheckTenantMaintenance::class,
         );
+    }
+
+    /**
+     * Register one HTTP middleware group per configured tenant role.
+     */
+    protected function registerRoleMiddlewareGroups(
+        Router $router,
+        DomainRoleRegistry $roles,
+    ): void {
+        foreach ($roles->all() as $role) {
+            $middleware = ["tenancy.resolve:{$role->name}"];
+
+            if ($role->resolver === 'path') {
+                $middleware[] = 'tenancy.cors';
+            }
+
+            if ($role->resolver === 'token') {
+                $middleware[] = 'tenancy.resolve-token';
+            }
+
+            if ($roles->bindsTenantSession($role)) {
+                $middleware[] = 'tenancy.session';
+            }
+
+            if ($role->requiresTenant) {
+                $middleware[] = 'tenancy.require';
+                $middleware[] = 'tenancy.access';
+            } else {
+                $middleware[] = 'tenancy.access:optional';
+            }
+
+            $middleware[] = 'tenancy.maintenance';
+
+            $router->middlewareGroup("tenant.{$role->name}", $middleware);
+        }
     }
 }

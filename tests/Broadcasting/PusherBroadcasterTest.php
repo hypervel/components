@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Broadcasting;
 
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\Broadcasters\PusherBroadcaster;
 use Hypervel\Container\Container as ApplicationContainer;
@@ -161,7 +162,7 @@ class PusherBroadcasterTest extends TestCase
         $request->allows('input')->with('channel_name')->returns($wireChannel);
         $request->allows('input')->with('socket_id')->returns('abcd.1234');
         $request->allows('input')->with('callback', false)->returns(false);
-        $request->expects('user')->times(3)->with('members')->returns($user);
+        $request->expects('user')->times(1)->with('members')->returns($user);
         $request->expects('user')->never()->with(Argument::none());
 
         Broadcaster::authorizeChannelsUsing(function (Request $request, string $channel) use (&$calls): ?string {
@@ -193,6 +194,32 @@ class PusherBroadcasterTest extends TestCase
         $this->assertSame(1, $calls);
         $this->assertInstanceOf(PusherBroadcasterTestEloquentModelStub::class, $boundOrder);
         $this->assertSame('5', $boundOrder->boundValue);
+    }
+
+    public function testPresenceIdentityUsesMatchedScopeGuardWhenTenantAndGlobalPatternsCollide(): void
+    {
+        $globalUser = Double::for(Authenticatable::class)->strict();
+        $globalUser->expects('getAuthIdentifier')->returns(99);
+
+        $request = Double::for(Request::class, override: true)->strict();
+        $request->allows('input')->with('channel_name')->returns('presence-room.5');
+        $request->allows('input')->with('socket_id')->returns('abcd.1234');
+        $request->allows('input')->with('callback', false)->returns(false);
+        $request->expects('user')->times(1)->with('admin')->returns($globalUser);
+        $request->expects('user')->never()->with('tenant-web');
+
+        Broadcaster::authorizeChannelsUsing(
+            static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel($channel, global: true),
+        );
+
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'tenant'], ['guards' => ['tenant-web']]);
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'global'], ['global' => true, 'guards' => ['admin']]);
+
+        $this->pusher->expects('authorizePresenceChannel')
+            ->with('presence-room.5', 'abcd.1234', '99', ['scope' => 'global'])
+            ->returns(json_encode(['auth' => 'signed']));
+
+        $this->assertSame(['auth' => 'signed'], $this->broadcaster->auth($request->instance()));
     }
 
     public function testBroadcastTriggersEncryptedChannelsSeparately(): void

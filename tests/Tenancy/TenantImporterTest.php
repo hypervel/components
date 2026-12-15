@@ -1607,6 +1607,42 @@ class TenantImporterTest extends TestCase
     }
 
     /**
+     * Refuse archive rows owned by another tenant before inserting any rows.
+     */
+    public function testRefusesArchiveRowsOwnedByAnotherTenant(): void
+    {
+        $this->createOwnedTable('import_records', static function (Blueprint $table): void {
+            $table->string('label');
+        });
+
+        $tenant = $this->createArchivedTenant();
+        $otherTenant = $this->createArchivedTenant();
+        $recordsNode = collect($this->app->make(TenantTableGraph::class)->archiveTables())
+            ->first(static fn (TenantTableNode $node): bool => $node->table === 'import_records');
+        $this->assertInstanceOf(TenantTableNode::class, $recordsNode);
+
+        $importer = $this->app->make(InspectableTenantImporter::class);
+
+        $this->assertThrows(
+            static fn (): array => $importer->insertRows($recordsNode, $tenant->getTenantKey(), [
+                [
+                    'id' => (string) Str::uuid7(),
+                    'tenant_id' => $tenant->getTenantKey(),
+                    'label' => 'Own row',
+                ],
+                [
+                    'id' => (string) Str::uuid7(),
+                    'tenant_id' => $otherTenant->getTenantKey(),
+                    'label' => 'Foreign row',
+                ],
+            ]),
+            TenantImportException::class,
+            'table [import_records] contains a row owned by another tenant',
+        );
+        $this->assertSame(0, DB::table('import_records')->count());
+    }
+
+    /**
      * Apply the pre- and post-boundary event failure contracts.
      */
     public function testAppliesImportBoundaryEventFailureContracts(): void

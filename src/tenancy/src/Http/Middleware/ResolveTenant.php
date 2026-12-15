@@ -100,7 +100,8 @@ class ResolveTenant
             $surface !== null
             && $role !== null
             && ! $role->requiresTenant
-            && $roleName === null
+            && $role->resolver === 'domain'
+            && $surface->role->name === $role->name
         ) {
             return $next($request);
         }
@@ -164,7 +165,11 @@ class ResolveTenant
             return $next($request);
         }
 
-        if ($role !== null && ! $role->requiresTenant) {
+        if (
+            $role !== null
+            && ! $role->requiresTenant
+            && $resolverName !== 'domain'
+        ) {
             return $next($request);
         }
 

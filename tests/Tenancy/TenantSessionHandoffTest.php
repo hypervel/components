@@ -15,6 +15,7 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
+use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\Facades\Date;
@@ -55,7 +56,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function basename;
 use function bin2hex;
-use function dirname;
 use function hash;
 use function in_array;
 use function is_string;
@@ -1101,15 +1101,16 @@ class TenantSessionHandoffTest extends TestCase
      */
     public function testShippedRouteOwnsItsSessionMiddleware(): void
     {
-        require dirname(__DIR__, 2) . '/src/tenancy/routes/handoff.php';
-
         $routes = $this->app->make(Router::class)->getRoutes();
         $routes->refreshNameLookups();
         $route = $routes->getByName(TenantSessionHandoff::ROUTE_NAME);
 
         $this->assertNotNull($route);
         $this->assertNull($route->getDomain());
-        $this->assertSame(['tenancy.session'], $route->middleware());
+        $this->assertSame(
+            ['web', 'tenancy.resolve-domain', 'tenancy.session'],
+            $route->middleware(),
+        );
         $this->assertSame(
             ConsumeSessionHandoff::class,
             $route->getActionName(),
@@ -1207,7 +1208,10 @@ class TenantSessionHandoffTest extends TestCase
         string $uri,
         ?string $domain = null,
     ): void {
-        $route = $this->app->make(Router::class)
+        $router = $this->app->make(Router::class);
+        $router->setRoutes(new RouteCollection);
+
+        $route = $router
             ->get($uri, static fn (): string => 'consume')
             ->name(TenantSessionHandoff::ROUTE_NAME);
 
@@ -1215,9 +1219,7 @@ class TenantSessionHandoffTest extends TestCase
             $route->domain($domain);
         }
 
-        $this->app->make(Router::class)
-            ->getRoutes()
-            ->refreshNameLookups();
+        $router->getRoutes()->refreshNameLookups();
     }
 
     /**

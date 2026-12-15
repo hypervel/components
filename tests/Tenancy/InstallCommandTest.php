@@ -92,8 +92,8 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain('queue:work tenancy-data --queue=tenancy-data')
             ->expectsOutputToContain('publish the [tenancy-sanctum-migrations] tag')
             ->expectsOutputToContain('publish the [tenancy-saloon-migrations] tag instead of running make:oauth-accounts-table')
-            ->expectsOutputToContain('package handoff.php routes')
-            ->expectsOutputToContain('impersonation.php routes')
+            ->expectsOutputToContain('Tenancy::routes()')
+            ->expectsOutputToContain('Tenancy::ignoreRoutes()')
             ->assertSuccessful();
 
         $envContents = (string) file_get_contents($this->app->environmentFilePath());
@@ -131,7 +131,7 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain('add a new migration that adds nullable tenant_id')
             ->expectsOutputToContain("'store' => 'tenant'")
             ->expectsOutputToContain("'throttle'")
-            ->expectsOutputToContain('tenant-cors.php routes')
+            ->expectsOutputToContain('Tenancy::corsRoutes()')
             ->assertSuccessful();
 
         $envContents = (string) file_get_contents($this->app->environmentFilePath());

@@ -25,11 +25,18 @@ class VerifyTenantAccess
     /**
      * Verify the authenticated subject may enter the current tenant.
      */
-    public function handle(Request $request, Closure $next): mixed
-    {
+    public function handle(
+        Request $request,
+        Closure $next,
+        ?string $mode = null,
+    ): mixed {
         $tenant = $this->tenancy->tenant();
 
         if ($tenant === null) {
+            if ($mode === 'optional') {
+                return $next($request);
+            }
+
             $this->deny();
         }
 

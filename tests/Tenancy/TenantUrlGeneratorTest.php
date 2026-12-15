@@ -42,6 +42,24 @@ class TenantUrlGeneratorTest extends TestCase
                 '2001:0DB8:0000:0000:0000:0000:0000:0001',
             ],
             'tenancy.roles.landlord.port' => 8443,
+            'tenancy.roles.path_app' => [
+                'guard' => 'web',
+                'requires_tenant' => true,
+                'session' => 'isolated',
+                'resolver' => 'path',
+                'port' => null,
+                'on_unresolved' => 'abort',
+                'canonical_default' => 'serve',
+            ],
+            'tenancy.roles.path_port' => [
+                'guard' => 'web',
+                'requires_tenant' => true,
+                'session' => 'isolated',
+                'resolver' => 'path',
+                'port' => 8443,
+                'on_unresolved' => 'abort',
+                'canonical_default' => 'serve',
+            ],
         ]);
     }
 
@@ -67,6 +85,15 @@ class TenantUrlGeneratorTest extends TestCase
         $router->domain('other.test')
             ->get('/wrong-domain', fn () => '')
             ->name('tenant.wrong-domain');
+        $router->domain('app.example.test')
+            ->get('/{tenant}/path-domain', fn () => '')
+            ->name('tenant.path-domain');
+        $router->domain('wrong.example.test')
+            ->get('/{tenant}/path-wrong-domain', fn () => '')
+            ->name('tenant.path-wrong-domain');
+        $router->domain('{tenant}.example.test')
+            ->get('/domain-placeholder', fn () => '')
+            ->name('tenant.domain-placeholder');
     }
 
     /**
@@ -297,6 +324,137 @@ class TenantUrlGeneratorTest extends TestCase
         $this->assertSame(
             ['tenant' => $tenant->slug],
             $generator->routeParameters($tenant, 'tenant.dashboard'),
+        );
+    }
+
+    public function testGeneratesPathRoleNamedRoutesWithoutServingDomain(): void
+    {
+        $this->app->make('config')->set('app.url', 'https://app.example.test');
+        $acme = $this->tenant('acme');
+        $other = $this->tenant('other');
+
+        // Central context (no current tenant): absolute and relative links.
+        $this->assertSame(
+            'https://app.example.test/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard'),
+        );
+        $this->assertSame(
+            '/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard', absolute: false),
+        );
+        $this->assertSame(
+            "https://app.example.test/{$acme->id}/settings?tab=billing",
+            tenant_route($acme, 'path_app', 'tenant.settings', ['tab' => 'billing']),
+        );
+
+        // Background / different-tenant context still targets the explicit tenant.
+        $this->app->make(TenancyManager::class)->setTenant($other);
+        $this->assertSame(
+            'https://app.example.test/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard'),
+        );
+        $this->assertSame(
+            'https://app.example.test:8443/acme/dashboard',
+            tenant_route($acme, 'path_port', 'tenant.dashboard'),
+        );
+
+        // App URL non-default port is preserved when role port is unset.
+        $this->app->make('config')->set('app.url', 'https://app.example.test:9443');
+        $this->assertSame(
+            'https://app.example.test:9443/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard'),
+        );
+
+        // Explicit matching tenant parameter is accepted and normalized.
+        $this->assertSame(
+            'https://app.example.test:9443/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard', ['tenant' => $acme]),
+        );
+        $this->assertSame(
+            'https://app.example.test:9443/acme/dashboard',
+            tenant_route($acme, 'path_app', 'tenant.dashboard', ['tenant' => 'acme']),
+        );
+
+        // Declared domain matching app.url host succeeds.
+        $this->app->make('config')->set('app.url', 'https://app.example.test');
+        $this->assertSame(
+            'https://app.example.test/acme/path-domain',
+            tenant_route($acme, 'path_app', 'tenant.path-domain'),
+        );
+    }
+
+    public function testPathRoleRejectsRouteMissingTenantPlaceholder(): void
+    {
+        $acme = $this->tenant('acme');
+
+        $this->expectException(TenantUrlUnavailableException::class);
+        $this->expectExceptionMessage('does not declare tenant path parameter [{tenant}]');
+
+        tenant_route($acme, 'path_app', 'billing.show', ['invoice' => 42]);
+    }
+
+    public function testPathRoleRejectsConflictingExplicitTenantParameter(): void
+    {
+        $acme = $this->tenant('acme');
+        $other = $this->tenant('other');
+
+        $this->expectException(TenantUrlUnavailableException::class);
+        $this->expectExceptionMessage("Explicit route parameter [tenant] on route [tenant.dashboard] does not match target tenant [{$acme->id}]");
+
+        tenant_route($acme, 'path_app', 'tenant.dashboard', ['tenant' => $other]);
+    }
+
+    public function testPathRoleRejectsConflictingExplicitTenantSlugAndInvalidAppOrigin(): void
+    {
+        $this->app->make('config')->set('app.url', 'https://app.example.test');
+        $acme = $this->tenant('acme');
+        $generator = $this->app->make(TenantUrlGenerator::class);
+
+        $this->assertThrows(
+            static fn () => $generator->routeParameters($acme, 'tenant.dashboard', ['tenant' => 'other']),
+            TenantUrlUnavailableException::class,
+            'Explicit route parameter [tenant]',
+        );
+
+        $this->assertThrows(
+            static fn () => tenant_route($acme, 'path_app', 'tenant.path-wrong-domain'),
+            TenantUrlUnavailableException::class,
+            'declares origin',
+        );
+
+        $this->app->make('config')->set('app.url', 'not-a-valid-origin');
+
+        $this->expectException(TenantUrlUnavailableException::class);
+        $this->expectExceptionMessage('The application URL has no valid hostname');
+
+        tenant_route($acme, 'path_app', 'tenant.dashboard');
+    }
+
+    public function testDomainRoleStillFailsWithoutServingDomainEvenOnPathRoute(): void
+    {
+        $acme = $this->tenant('acme');
+
+        $this->expectException(TenantUrlUnavailableException::class);
+        $this->expectExceptionMessage("Tenant [{$acme->id}] has no serving domain for role [app]");
+
+        tenant_route($acme, 'app', 'tenant.dashboard');
+    }
+
+    public function testDomainOnlyTenantPlaceholderIsRejectedForPathRolesAndPreservedForDomainRoles(): void
+    {
+        $this->app->make('config')->set('app.url', 'https://acme.example.test');
+        $acme = $this->tenant('acme');
+        $this->domain($acme, 'shop.example.test');
+
+        $this->assertThrows(
+            static fn () => tenant_route($acme, 'path_app', 'tenant.domain-placeholder'),
+            TenantUrlUnavailableException::class,
+            'does not declare tenant path parameter [{tenant}]',
+        );
+
+        $this->assertSame(
+            'https://shop.example.test/domain-placeholder',
+            tenant_route($acme, 'app', 'tenant.domain-placeholder', ['tenant' => 'shop']),
         );
     }
 
