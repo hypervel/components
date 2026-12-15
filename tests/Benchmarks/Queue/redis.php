@@ -6,10 +6,15 @@ declare(strict_types=1);
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
+use Hypervel\Horizon\Events\JobDeleted;
 use Hypervel\Horizon\Events\JobsMigrated;
 use Hypervel\Horizon\Listeners\MarkJobsAsMigrated;
+use Hypervel\Horizon\Listeners\UpdateJobMetrics;
 use Hypervel\Horizon\RedisQueue as HorizonQueue;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
+use Hypervel\Horizon\Repositories\RedisMetricsRepository;
+use Hypervel\Horizon\Stopwatch;
+use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\RedisQueue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -72,6 +77,29 @@ LUA, 2, "queues:{$name}", "queues:{$name}:notify");
             }
         };
     }
+
+    $name = 'bench-' . bin2hex(random_bytes(8));
+    $payload = json_encode(['id' => $name, 'displayName' => $name], JSON_THROW_ON_ERROR);
+    $job = new RedisJob($app, new HorizonQueue($redis), $payload, $payload, 'redis', $name, 1);
+    $event = new JobDeleted($job, $payload);
+    $metrics = new RedisMetricsRepository($redis);
+    $watch = new Stopwatch;
+    $update = new UpdateJobMetrics($metrics, $watch);
+
+    $scenarios['horizon-metrics'] = static function (int $operations) use ($update, $event, $watch, $metrics, $name): void {
+        static $completed = 0;
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $watch->start($name);
+            $update->handle($event);
+        }
+
+        $completed += $operations;
+
+        if ($metrics->throughputForJob($name) !== $completed || $metrics->throughputForQueue($name) !== $completed) {
+            throw new RuntimeException('Unexpected Horizon job or queue throughput.');
+        }
+    };
 
     MicroBenchmark::run($scenarios);
 } finally {

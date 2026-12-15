@@ -150,13 +150,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function incrementJob(string $job, ?float $runtime): void
     {
-        $this->connection()->eval(
-            LuaScripts::updateMetrics(),
-            2,
-            'job:' . $job,
-            'measured_jobs',
-            (string) ($runtime ?? 0),
-        );
+        $this->increment(['job:' . $job, 'measured_jobs'], $runtime);
     }
 
     /**
@@ -164,13 +158,27 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function incrementQueue(string $queue, ?float $runtime): void
     {
-        $this->connection()->eval(
-            LuaScripts::updateMetrics(),
-            2,
-            'queue:' . $queue,
-            'measured_queues',
-            (string) ($runtime ?? 0),
-        );
+        $this->increment(['queue:' . $queue, 'measured_queues'], $runtime);
+    }
+
+    /**
+     * Record a completed job in both metrics groups in one Redis call.
+     *
+     * @internal
+     */
+    public function incrementQueueAndJob(string $queue, string $job, ?float $runtime): void
+    {
+        $this->increment(['queue:' . $queue, 'measured_queues', 'job:' . $job, 'measured_jobs'], $runtime);
+    }
+
+    /**
+     * Increment the given metrics with one runtime sample.
+     *
+     * @param list<string> $keys
+     */
+    private function increment(array $keys, ?float $runtime): void
+    {
+        $this->connection()->evalWithShaCache(LuaScripts::updateMetrics(), $keys, [(string) ($runtime ?? 0)]);
     }
 
     /**

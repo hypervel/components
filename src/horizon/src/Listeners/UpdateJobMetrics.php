@@ -6,6 +6,7 @@ namespace Hypervel\Horizon\Listeners;
 
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Events\JobDeleted;
+use Hypervel\Horizon\Repositories\RedisMetricsRepository;
 use Hypervel\Horizon\Stopwatch;
 
 class UpdateJobMetrics
@@ -34,15 +35,14 @@ class UpdateJobMetrics
         $time = $this->watch->check($id = $event->payload->id()) ?: 0;
 
         try {
-            $this->metrics->incrementQueue(
-                $event->job->getQueue(),
-                $time
-            );
+            $queue = $event->job->getQueue();
 
-            $this->metrics->incrementJob(
-                $event->payload->displayName(),
-                $time
-            );
+            if ($this->metrics::class === RedisMetricsRepository::class) {
+                $this->metrics->incrementQueueAndJob($queue, $event->payload->displayName(), $time);
+            } else {
+                $this->metrics->incrementQueue($queue, $time);
+                $this->metrics->incrementJob($event->payload->displayName(), $time);
+            }
         } finally {
             $this->watch->forget($id);
         }
