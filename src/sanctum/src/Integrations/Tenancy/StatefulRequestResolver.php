@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Sanctum;
+namespace Hypervel\Sanctum\Integrations\Tenancy;
 
 use Hypervel\Http\Request;
 use Hypervel\Support\Uri;

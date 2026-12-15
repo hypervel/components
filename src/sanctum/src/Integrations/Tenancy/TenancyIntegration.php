@@ -2,15 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Sanctum;
+namespace Hypervel\Sanctum\Integrations\Tenancy;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
@@ -18,63 +17,54 @@ use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
-use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
-use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Resolution\TokenTenantBinding;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
-use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantRepository;
 
 use function is_a;
-use function is_callable;
 use function is_string;
 
-class SanctumIntegration
+class TenancyIntegration
 {
     /**
-     * Create the Sanctum integration.
+     * Create the Sanctum tenancy integration.
      */
     public function __construct(
         protected Application $app,
         protected Repository $config,
-        protected Dispatcher $events,
-        protected TenantRepository $repository,
         protected TenantTablePolicyRegistrar $tablePolicies,
-        protected TenancyManager $tenancy,
+        protected TokenTenantBinding $binding,
         protected StatefulRequestResolver $statefulRequests,
         protected ConfigurationValidator $validator,
     ) {
     }
 
     /**
-     * Register the Sanctum token source.
+     * Register the Sanctum token source, stateful origin fallback, and booted validation.
+     *
+     * The default stateful-request resolver persists for the worker lifetime
+     * and applies whenever the application has not registered its own resolver.
      */
+    #[BootOnly]
     public function boot(): void
     {
-        if (! $this->app->providerIsLoaded(SanctumServiceProvider::class)) {
-            return;
-        }
-
         $this->app->tag(
             [SanctumTokenTenantSource::class],
             TokenTenantSource::TAG,
         );
+
+        EnsureFrontendRequestsAreStateful::resolveDefaultStatefulRequestsUsing(
+            $this->statefulRequests->isStateful(...),
+        );
+
+        $this->app->booted(fn () => $this->initialize());
     }
 
     /**
      * Initialize config-dependent Sanctum policy.
-     *
-     * Sanctum's authentication and stateful-domain callbacks persist for
-     * the worker lifetime and affect every subsequent request.
      */
-    #[BootOnly]
     public function initialize(): void
     {
-        if (! $this->app->providerIsLoaded(SanctumServiceProvider::class)) {
-            return;
-        }
-
         $model = Sanctum::personalAccessTokenModel();
         $this->validatePersonalAccessTokenModel($model);
 
@@ -94,10 +84,43 @@ class SanctumIntegration
                 purgeModel: $model,
             ),
         );
+    }
 
-        $this->configureAuthentication();
-        EnsureFrontendRequestsAreStateful::resolveStatefulRequestsUsing(
-            $this->statefulRequests->isStateful(...),
+    /**
+     * Enforce tenant binding for an authenticated Sanctum access token.
+     */
+    public function validateAccessToken(
+        PersonalAccessToken $token,
+        bool $isValid,
+        string $guardName,
+    ): bool {
+        $tokenTenantKey = $token->getAttribute('tenant_id');
+
+        if (! is_string($tokenTenantKey) || $tokenTenantKey === '') {
+            return false;
+        }
+
+        return $this->binding->validate($tokenTenantKey, $guardName, $isValid);
+    }
+
+    /**
+     * Return the current user-cache scope for the given Sanctum guard.
+     */
+    public function userCacheScope(string $guardName): string
+    {
+        return $this->binding->userCacheScope($guardName);
+    }
+
+    /**
+     * Return the owner tenant scope to seed after token-role discovery succeeds.
+     */
+    public function discoveryOwnerScope(PersonalAccessToken $token, string $guardName): ?string
+    {
+        $owner = $token->getAttribute('tenant_id');
+
+        return $this->binding->discoveryOwnerScope(
+            is_string($owner) ? $owner : null,
+            $guardName,
         );
     }
 
@@ -133,76 +156,5 @@ class SanctumIntegration
                 "Sanctum personal access token model [{$model}] must not use [" . TenantScoped::class . ']. Token lookup runs before tenant context; use [' . TenantBoundToken::class . '] as the binding boundary.',
             );
         }
-    }
-
-    /**
-     * Configure mandatory tenant binding for Sanctum authentication.
-     */
-    protected function configureAuthentication(): void
-    {
-        $applicationCallback = is_callable(
-            Sanctum::$accessTokenAuthenticationCallback,
-        )
-            ? Sanctum::$accessTokenAuthenticationCallback
-            : null;
-
-        Sanctum::authenticateAccessTokensUsing(
-            function (
-                PersonalAccessToken $token,
-                bool $isValid,
-            ) use ($applicationCallback): bool {
-                $baseValid = $applicationCallback === null
-                    ? $isValid
-                    : (bool) $applicationCallback($token, $isValid);
-                $tokenTenantKey = $token->getAttribute('tenant_id');
-
-                if (
-                    ! is_string($tokenTenantKey)
-                    || $tokenTenantKey === ''
-                ) {
-                    return false;
-                }
-
-                $currentTenantKey = $this->tenancy->tenantKey();
-
-                if ($currentTenantKey !== null) {
-                    if ($tokenTenantKey !== $currentTenantKey) {
-                        $this->events->dispatch(
-                            new CrossTenantTokenAttempt(
-                                $tokenTenantKey,
-                                $currentTenantKey,
-                            ),
-                        );
-
-                        return false;
-                    }
-
-                    return $baseValid;
-                }
-
-                if ($this->tenancy->currentRole()?->resolver !== 'token') {
-                    return false;
-                }
-
-                if ($tokenTenantKey === Tenant::LANDLORD_KEY) {
-                    $this->events->dispatch(
-                        new CrossTenantTokenAttempt(
-                            $tokenTenantKey,
-                            null,
-                        ),
-                    );
-
-                    return false;
-                }
-
-                if (! $baseValid) {
-                    return false;
-                }
-
-                $tenant = $this->repository->findByKey($tokenTenantKey);
-
-                return $tenant !== null && $tenant->isActive();
-            },
-        );
     }
 }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Sanctum\Concerns;
+namespace Hypervel\Sanctum\Integrations\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Model;

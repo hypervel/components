@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Sanctum\Tenancy;
 
 use Hypervel\Auth\Authenticatable;
 use Hypervel\Context\RequestContext;
@@ -17,22 +17,27 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Sanctum\Events\TokenAuthenticated;
 use Hypervel\Sanctum\HasApiTokens;
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\NewAccessToken;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumGuard;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Events\CrossTenantSessionAttempt;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 #[WithConfig('database.default', 'testing')]
@@ -341,6 +346,137 @@ class SanctumAuthenticationFlowTest extends TestCase
         $this->assertNull($tenancy->tenantKey());
         $this->assertNotNull($issued->accessToken->fresh()?->last_used_at);
         $this->assertSame(1, $this->authenticatedEvents);
+    }
+
+    public function testDiscoverySeedsOwnerTenantScopeWithoutSecondLookupAndIsolatesOtherTenants(): void
+    {
+        config(['sanctum.cache.enabled' => false]);
+        $owner = $this->tenant('owner');
+        $other = $this->tenant('other');
+        $user = $this->globalUser();
+        $issued = $this->issue($owner, $user);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $guard = $this->guard('global-sanctum');
+
+        $tenancy->setRole($this->app->make(DomainRoleRegistry::class)->get('api-token'));
+        $this->bearer($issued->plainTextToken);
+
+        $discovered = $guard->user();
+        $this->assertSame($user->id, $discovered?->getAuthIdentifier());
+        $this->assertSame(1, $this->authenticatedEvents);
+
+        // Transitioning to the discovered owner hits the seeded scope entry with zero queries or duplicate events.
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $tenancy->setTenant($owner);
+        $afterResolution = $guard->user();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame($discovered, $afterResolution);
+        $this->assertSame([], $queries);
+        $this->assertSame(1, $this->authenticatedEvents);
+
+        // Switching to a different tenant without calling forgetUser() still fails closed.
+        $this->assertNull($tenancy->forTenant($other, static fn () => $guard->user()));
+        $this->assertSame(1, $this->crossTenantEvents);
+
+        // Calling forgetUser() under the owner scope clears every cached scope for the token atomically.
+        $guard->forgetUser();
+        $this->assertFalse($guard->hasUser());
+        $tenancy->forgetTenant();
+        $tenancy->setRole($this->app->make(DomainRoleRegistry::class)->get('api-token'));
+        $this->assertFalse($guard->hasUser());
+    }
+
+    public function testDirectlyConstructedSanctumGuardStillEnforcesTenantBinding(): void
+    {
+        $owner = $this->tenant('owner');
+        $other = $this->tenant('other');
+        $user = $this->globalUser();
+        $issued = $this->issue($owner, $user);
+        $provider = $this->app->make('auth')->createUserProvider('global-sanctum-users');
+        $this->assertNotNull($provider);
+        $directGuard = new SanctumGuard('global-sanctum', $provider, $this->app, []);
+
+        $this->bearer($issued->plainTextToken);
+        $this->app->make(TenancyManager::class)->setTenant($other);
+
+        $this->assertNull($directGuard->user());
+        $this->assertSame(1, $this->crossTenantEvents);
+    }
+
+    public function testCsrfCookieRouteResolvesTenantSessionAndCookiesAcrossHosts(): void
+    {
+        $route = Route::getRoutes()->getByName('sanctum.csrf-cookie');
+        $this->assertNotNull($route);
+        $this->assertSame(['web', 'tenancy.resolve-domain:optional', 'tenancy.session'], $route->middleware());
+
+        config([
+            'tenancy.surfaces.central' => ['central.example.test'],
+            'tenancy.session.mode' => 'strict',
+            'tenancy.session.platform_cookie_domain' => '.example.test',
+        ]);
+
+        $active = $this->tenant('active');
+        $other = $this->tenant('other');
+        $suspended = $this->tenant('suspended');
+        $suspended->status = TenantStatus::Suspended;
+        $suspended->withLifecycleMutation(static fn (): bool => $suspended->save());
+
+        $tenancy = $this->app->make(TenancyManager::class);
+        foreach ([
+            [$active, 'active.example.test'],
+            [$other, 'other.example.test'],
+            [$suspended, 'suspended.example.test'],
+        ] as [$tenant, $host]) {
+            $tenancy->forTenant($tenant, static fn () => TenantDomain::factory()
+                ->type('app')->primary()->verified()->validated()->activated()
+                ->create(['domain' => $host]));
+        }
+
+        // Isolated tenant host issues host-only session and XSRF-TOKEN cookies.
+        $sessionCookieName = config()->string('session.cookie');
+        $isolated = $this->get('https://active.example.test/sanctum/csrf-cookie');
+        $isolated->assertNoContent();
+        $isolatedCookies = collect($isolated->headers->getCookies())->keyBy(static fn ($cookie) => $cookie->getName());
+        $this->assertTrue($isolatedCookies->has($sessionCookieName));
+        $this->assertTrue($isolatedCookies->has('XSRF-TOKEN'));
+        $this->assertSame('', (string) $isolatedCookies->get($sessionCookieName)?->getDomain());
+        $this->assertSame('', (string) $isolatedCookies->get('XSRF-TOKEN')?->getDomain());
+
+        // Shared platform mode issues shared platform cookie domain on both session and XSRF-TOKEN.
+        config(['tenancy.session.mode' => 'shared']);
+        $shared = $this->get('https://active.example.test/sanctum/csrf-cookie');
+        $shared->assertNoContent();
+        $sharedCookies = collect($shared->headers->getCookies())->keyBy(static fn ($cookie) => $cookie->getName());
+        $this->assertSame('.example.test', $sharedCookies->get($sessionCookieName)?->getDomain());
+        $this->assertSame('.example.test', $sharedCookies->get('XSRF-TOKEN')?->getDomain());
+
+        // Central host remains unresolved and still succeeds.
+        $central = $this->get('https://central.example.test/sanctum/csrf-cookie');
+        $central->assertNoContent();
+        $this->assertNull($tenancy->tenantKey());
+
+        // Suspended tenant host is rejected rather than treated as central.
+        $this->get('https://suspended.example.test/sanctum/csrf-cookie')
+            ->assertNotFound();
+
+        // Stale cross-tenant session on a strict bound role is terminated.
+        config(['tenancy.session.mode' => 'strict']);
+        $sessionEvents = 0;
+        $this->app->make(Dispatcher::class)->listen(
+            CrossTenantSessionAttempt::class,
+            static function () use (&$sessionEvents): void {
+                ++$sessionEvents;
+            },
+        );
+        $user = $this->globalUser();
+        $this->actingAs($user, 'web')
+            ->withSession(['_tenancy.binding.v1.web' => $other->id])
+            ->get('https://active.example.test/sanctum/csrf-cookie')
+            ->assertStatus(500);
+        $this->assertSame(1, $sessionEvents);
     }
 
     /**

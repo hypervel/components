@@ -125,7 +125,6 @@ use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant
 use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
-use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
@@ -248,7 +247,6 @@ class TenancyServiceProvider extends ServiceProvider
      */
     public function boot(
         GrpcIntegration $grpc,
-        SanctumIntegration $sanctum,
         PassportIntegration $passport,
         OidcIntegration $oidc,
         CacheManager $cache,
@@ -305,7 +303,6 @@ class TenancyServiceProvider extends ServiceProvider
         });
 
         $grpc->boot();
-        $sanctum->boot();
         $passport->boot();
         $this->registerCacheDriver($cache, $tenancy);
         $this->registerFilesystemDriver(
@@ -404,13 +401,6 @@ class TenancyServiceProvider extends ServiceProvider
                     'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
                 ),
             ], 'tenancy-notification-migrations');
-
-            $this->publishesMigrations([
-                dirname(__DIR__)
-                . '/database/publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php' => database_path(
-                    'migrations/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
-                ),
-            ], 'tenancy-sanctum-migrations');
 
             $this->app->booted(function () use ($passport, $oidc): void {
                 if ($this->app->providerIsLoaded(SaloonServiceProvider::class)) {

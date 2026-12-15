@@ -68,14 +68,14 @@ class TenancyMigrationDatabaseTest extends TestCase
      * @var list<string>
      */
     private const array MIGRATIONS = [
-        'migrations/0000_00_00_000000_create_tenants_table.php',
-        'migrations/2026_07_23_000100_create_tenant_domains_table.php',
-        'migrations/2026_07_23_000200_create_session_handoff_tokens_table.php',
-        'migrations/2026_07_23_000300_create_impersonation_tokens_table.php',
-        'migrations/2026_07_23_000400_create_tenant_purge_records_table.php',
-        'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
-        'publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-        'publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
+        'tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php',
+        'tenancy/database/migrations/2026_07_23_000100_create_tenant_domains_table.php',
+        'tenancy/database/migrations/2026_07_23_000200_create_session_handoff_tokens_table.php',
+        'tenancy/database/migrations/2026_07_23_000300_create_impersonation_tokens_table.php',
+        'tenancy/database/migrations/2026_07_23_000400_create_tenant_purge_records_table.php',
+        'tenancy/database/migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
+        'tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
+        'sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php',
     ];
 
     /**
@@ -419,7 +419,7 @@ class TenancyMigrationDatabaseTest extends TestCase
         $future = '2040-01-02 03:04:05';
         $userId = 1;
         $sourceActorId = 2;
-        $tokenableId = (string) Str::uuid7();
+        $tokenableId = 3;
         $handoffId = (string) Str::uuid7();
         $impersonationId = (string) Str::uuid7();
 
@@ -702,7 +702,7 @@ class TenancyMigrationDatabaseTest extends TestCase
     private function migration(string $path): Migration
     {
         $migration = require dirname(__DIR__, 4)
-            . "/src/tenancy/database/{$path}";
+            . "/src/{$path}";
 
         return $migration;
     }

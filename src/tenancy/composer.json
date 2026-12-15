@@ -84,7 +84,6 @@
         "hypervel/passport": "Required for tenant-bound OAuth credentials and per-tenant authorization servers.",
         "hypervel/permission": "Required for tenant-partitioned roles and permissions.",
         "hypervel/saloon": "Required for tenant-owned connected OAuth accounts.",
-        "hypervel/sanctum": "Required for tenant-bound personal access tokens.",
         "hypervel/scout": "Required for tenant-isolated search indexes and credentials.",
         "hypervel/sentry": "Required for tenant attribution in Sentry.",
         "hypervel/telescope": "Required for tenant tags in Telescope."
