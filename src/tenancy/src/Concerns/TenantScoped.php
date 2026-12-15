@@ -10,19 +10,15 @@ use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
-use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
-use Hypervel\Tenancy\Models\Relations\TenantBelongsToMany;
 use Hypervel\Tenancy\Models\Scopes\TenantScope;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\TenancyManager;
 
-use function debug_backtrace;
 use function is_a;
 
 /**
@@ -32,6 +28,8 @@ trait TenantScoped
 {
     /** @use HasBuilder<TenantEloquentBuilder<static>> */
     use HasBuilder;
+
+    use HasTenantPivotRelations;
 
     /**
      * Boot tenant ownership for the model.
@@ -74,43 +72,6 @@ trait TenantScoped
             : $tenant;
 
         return $this->getAttribute('tenant_id') === $tenantKey;
-    }
-
-    /**
-     * Define a tenant-owned many-to-many relationship.
-     *
-     * @template TRelatedModel of Model
-     *
-     * @param class-string<TRelatedModel> $related
-     * @param null|class-string<Model>|string $table
-     * @return TenantBelongsToMany<TRelatedModel, $this>
-     */
-    public function tenantBelongsToMany(
-        string $related,
-        ?string $table = null,
-        ?string $foreignPivotKey = null,
-        ?string $relatedPivotKey = null,
-        ?string $parentKey = null,
-        ?string $relatedKey = null,
-        ?string $relation = null,
-    ): BelongsToMany {
-        $tenancy = Container::getInstance()->make(TenancyManager::class);
-        $tenantKey = $tenancy->tenantKey() ?? throw TenantContextMissingException::forPivotRelation(static::class);
-        $instance = $this->newRelatedInstance($related);
-        $relation ??= debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? null;
-
-        return new TenantBelongsToMany(
-            $instance->newQuery(),
-            $this,
-            $table ?? $this->joiningTable($related, $instance),
-            $foreignPivotKey ?: $this->getForeignKey(),
-            $relatedPivotKey ?: $instance->getForeignKey(),
-            $parentKey ?: $this->getKeyName(),
-            $relatedKey ?: $instance->getKeyName(),
-            $relation,
-            $tenancy,
-            $tenantKey,
-        );
     }
 
     /**

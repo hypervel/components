@@ -179,9 +179,11 @@ class RlsSessionConfiguratorTest extends TestCase
         return new RlsSessionConfigurator(
             $tenancy,
             new Repository([
+                'database' => [
+                    'default' => 'pgsql',
+                ],
                 'tenancy' => [
                     'rls' => [
-                        'connection' => 'pgsql',
                         'additional_connections' => $additionalConnections,
                         'tenant_variable' => 'app.current_tenant',
                         'bypass_variable' => 'app.tenant_bypass',

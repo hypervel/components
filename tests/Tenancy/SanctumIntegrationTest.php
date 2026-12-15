@@ -25,10 +25,10 @@ use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
+use Hypervel\Tenancy\Integrations\Sanctum\SanctumTokenTenantSource;
 use Hypervel\Tenancy\Integrations\Sanctum\StatefulRequestResolver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
-use Hypervel\Tenancy\Resolution\AuthenticatedTokenTenantSource;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
@@ -43,6 +43,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
+use function array_any;
 use function is_callable;
 
 class SanctumIntegrationTest extends TestCase
@@ -124,14 +125,18 @@ class SanctumIntegrationTest extends TestCase
     }
 
     /**
-     * Assert Sanctum supplies the core token tenant source.
+     * Assert Sanctum registers a tagged token tenant source without occupying the explicit override slot.
      */
-    public function testBindsTheAuthenticatedTokenTenantSource(): void
+    public function testTagsTheSanctumTokenTenantSource(): void
     {
-        $this->assertInstanceOf(
-            AuthenticatedTokenTenantSource::class,
-            $this->app->make(TokenTenantSource::class),
-        );
+        $this->assertFalse($this->app->bound(TokenTenantSource::class));
+        $sources = [...$this->app->tagged(TokenTenantSource::TAG)];
+
+        $this->assertContainsOnlyInstancesOf(TokenTenantSource::class, $sources);
+        $this->assertTrue(array_any(
+            $sources,
+            static fn (object $source): bool => $source instanceof SanctumTokenTenantSource,
+        ));
     }
 
     /**

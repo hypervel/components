@@ -711,6 +711,38 @@ class DatabaseSchemaBlueprintTest extends TestCase
         ], $getSql('MySql'));
     }
 
+    public function testMorphKeyUsesConfiguredMorphKeyTypeAndSupportsModifiers(): void
+    {
+        $sql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id')->nullable()->index();
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` bigint unsigned null',
+            'alter table `tokens` add index `tokens_user_id_index`(`user_id`)',
+        ], $sql);
+
+        Builder::defaultMorphKeyType('uuid');
+
+        $uuidSql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id');
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` char(36) not null',
+        ], $uuidSql);
+
+        Builder::defaultMorphKeyType('ulid');
+
+        $ulidSql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id')->nullable();
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` char(26) null',
+        ], $ulidSql);
+    }
+
     public function testGenerateRelationshipColumnWithIncrementalModel(): void
     {
         $getSql = function ($grammar) {

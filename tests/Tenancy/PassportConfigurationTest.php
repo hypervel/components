@@ -67,7 +67,7 @@ class PassportConfigurationTest extends PassportTestCase
             'passport.cache' => ['store' => 'tenant-credentials'],
             'cache.stores.tenant-credentials' => ['driver' => 'tenant', 'store' => 'array'],
         ]);
-        $policies = new TenantTablePolicyRegistrar;
+        $policies = new TenantTablePolicyRegistrar($this->app->make('config'));
 
         $this->app->make(PassportIntegration::class, ['tablePolicies' => $policies])->initialize();
 

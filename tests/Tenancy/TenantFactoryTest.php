@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy\TenantFactoryTest;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Factories\Attributes\UseModel;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\ImpersonationToken;
 use Hypervel\Tenancy\Models\SessionHandoffToken;
@@ -29,10 +33,19 @@ use Hypervel\Tenancy\Testing\Factories\TenantFactory;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 
+use function strtolower;
+
 #[WithConfig('database.default', 'testing')]
 class TenantFactoryTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+
+        SchemaBuilder::morphUsingUuids();
+    }
 
     /**
      * Prepare access-grant factory fixtures.
@@ -43,17 +56,6 @@ class TenantFactoryTest extends TestCase
             $table->uuid('id')->primary();
             $table->string('name');
             $table->timestamps();
-        });
-
-        Schema::create('tenant_access_grants', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->foreignUuid('tenant_id')->constrained('tenants');
-            $table->uuidMorphs('subject');
-            $table->string('grant_type')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-
-            $table->unique(['tenant_id', 'subject_type', 'subject_id']);
         });
     }
 
@@ -140,6 +142,52 @@ class TenantFactoryTest extends TestCase
             CarbonImmutable::now()->addDays(12)->getTimestamp(),
             $archived->purge_eligible_at?->getTimestamp(),
         );
+    }
+
+    public function testTenantFactoryWithDomainProvisionsServingDomains(): void
+    {
+        $made = Tenant::factory()->withDomain('unused.example.com')->make();
+        $this->assertInstanceOf(Tenant::class, $made);
+        $this->assertSame(0, TenantDomain::query()->withoutGlobalScopes()->count());
+
+        $defaultTenant = Tenant::factory()->withDomain()->create();
+        $defaultDomain = $this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn (): TenantDomain => TenantDomain::query()->where('tenant_id', $defaultTenant->id)->sole(),
+        );
+        $this->assertTrue($defaultDomain->isServing());
+        $this->assertTrue($defaultDomain->is_primary);
+        $this->assertSame('app', $defaultDomain->type);
+        $this->assertSame("http://{$defaultDomain->domain}/dashboard", tenant_url($defaultTenant, 'app', '/dashboard'));
+
+        $customTenant = Tenant::factory()
+            ->withDomain('acme.example.com')
+            ->withDomain('central.example.com', role: 'central', primary: false)
+            ->create();
+
+        $customDomains = $this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn (): Collection => TenantDomain::query()->where('tenant_id', $customTenant->id)->orderBy('domain')->get(),
+        );
+        $this->assertCount(2, $customDomains);
+        $this->assertSame('acme.example.com', $customDomains[0]->domain);
+        $this->assertTrue($customDomains[0]->isServing());
+        $this->assertTrue($customDomains[0]->is_primary);
+        $this->assertSame('app', $customDomains[0]->type);
+        $this->assertSame('central.example.com', $customDomains[1]->domain);
+        $this->assertTrue($customDomains[1]->isServing());
+        $this->assertFalse($customDomains[1]->is_primary);
+        $this->assertSame('central', $customDomains[1]->type);
+
+        $archived = Tenant::factory()->archived()->withDomain('archived.example.com')->create();
+        $suspended = Tenant::factory()->withDomain('suspended.example.com')->suspended()->create();
+
+        $this->assertSame(TenantStatus::Archived, $archived->status);
+        $this->assertSame(TenantStatus::Suspended, $suspended->status);
+        $this->assertTrue($this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn (): bool => TenantDomain::query()->where('domain', 'archived.example.com')->sole()->isServing(),
+        ));
+        $this->assertTrue($this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn (): bool => TenantDomain::query()->where('domain', 'suspended.example.com')->sole()->isServing(),
+        ));
     }
 
     /**
@@ -280,6 +328,39 @@ class TenantFactoryTest extends TestCase
 
         $this->assertInstanceOf(FactorySubject::class, $audit->sourceActor);
         $this->assertSame($actor->id, $audit->sourceActor->getKey());
+    }
+
+    public function testTokenFactoryDefaultsFollowConfiguredMorphKeyType(): void
+    {
+        $previous = SchemaBuilder::$defaultMorphKeyType;
+
+        try {
+            SchemaBuilder::defaultMorphKeyType('int');
+            $intHandoff = SessionHandoffToken::factory()->make();
+            $intImpersonation = ImpersonationToken::factory()->make();
+            $this->assertIsInt($intHandoff->user_id);
+            $this->assertIsInt($intImpersonation->user_id);
+            $this->assertIsInt($intImpersonation->source_actor_id);
+
+            SchemaBuilder::morphUsingUuids();
+            $uuidHandoff = SessionHandoffToken::factory()->make();
+            $uuidImpersonation = ImpersonationToken::factory()->make();
+            $this->assertTrue(Str::isUuid((string) $uuidHandoff->user_id));
+            $this->assertTrue(Str::isUuid((string) $uuidImpersonation->user_id));
+            $this->assertTrue(Str::isUuid((string) $uuidImpersonation->source_actor_id));
+
+            SchemaBuilder::morphUsingUlids();
+            $ulidHandoff = SessionHandoffToken::factory()->make();
+            $ulidImpersonation = ImpersonationToken::factory()->make();
+            $this->assertTrue(Str::isUlid((string) $ulidHandoff->user_id));
+            $this->assertSame(strtolower((string) $ulidHandoff->user_id), $ulidHandoff->user_id);
+            $this->assertTrue(Str::isUlid((string) $ulidImpersonation->user_id));
+            $this->assertSame(strtolower((string) $ulidImpersonation->user_id), $ulidImpersonation->user_id);
+            $this->assertTrue(Str::isUlid((string) $ulidImpersonation->source_actor_id));
+            $this->assertSame(strtolower((string) $ulidImpersonation->source_actor_id), $ulidImpersonation->source_actor_id);
+        } finally {
+            SchemaBuilder::defaultMorphKeyType($previous);
+        }
     }
 }
 

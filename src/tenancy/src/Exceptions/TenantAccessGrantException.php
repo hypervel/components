@@ -31,6 +31,14 @@ class TenantAccessGrantException extends TenancyException
     }
 
     /**
+     * Create an exception for a subject without a canonical native key.
+     */
+    public static function invalidSubjectKey(string $subject): self
+    {
+        return new self("[{$subject}] must have a canonical integer, lowercase UUID, or lowercase ULID primary key to receive a tenant access grant.");
+    }
+
+    /**
      * Create an exception for a change to the subject of a grant.
      */
     public static function immutableSubject(): self

@@ -46,6 +46,7 @@
     - [Scout](#scout)
     - [Sentry](#sentry)
     - [Socialite](#socialite)
+    - [Tenancy](#tenancy)
     - [JSON Schema](#json-schema)
     - [Validation](#validation)
     - [Request and Input Data](#request-and-input-data)
@@ -731,6 +732,13 @@ Applications using `sentry/sentry-laravel` can switch to `hypervel/sentry` and r
 Custom Socialite providers should read request-specific state through getters such as `getRequest()`, `getParameters()`, `getScopes()`, and `getClientId()`. Properties such as `$parameters`, `$scopes`, and `$clientId` only hold the defaults shared by every request, so reading them directly ignores `with()`, `scopes()`, and `setConfig()` calls. Build custom OAuth 2.0 drivers with `buildOAuth2Provider()` instead of `buildProvider()`. See [custom providers](/docs/{{version}}/socialite#custom-providers).
 
 Google users' raw data does not include Laravel's deprecated `id`, `verified_email`, and `link` keys. Read `sub`, `email_verified`, and `profile` instead.
+
+<a name="tenancy"></a>
+### Tenancy
+
+When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#installation).
+
+With `hypervel/tenancy` enabled, standard database `unique` and `exists` validation rules scope automatically to the current tenant on tables with a `tenant_id` column on the tenant database connection and throw `TenantContextMissingException` when no tenant context is active. Manual `where('tenant_id', ...)` constraints on those rules are no longer needed, and deliberate cross-tenant checks must run inside `Tenancy::withoutTenantScope()`. See [Tenancy validation](/docs/{{version}}/tenancy#validation).
 
 <a name="json-schema"></a>
 ### JSON Schema

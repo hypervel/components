@@ -31,6 +31,47 @@ class ConfigTest extends TestCase
         $this->assertNull($config['data_operations']['sqs_visibility_timeout']);
     }
 
+    public function testLoadsResolverOriginRolePlatformDomainAndDefaultsFromEnvironment(): void
+    {
+        $defaults = $this->configWithEnvironment([
+            'TENANCY_APP_RESOLVER' => null,
+            'TENANCY_URL_ORIGIN_ROLE' => null,
+            'TENANCY_PLATFORM_BASE_DOMAIN' => null,
+            'TENANCY_DATA_OPERATIONS_CONNECTION' => null,
+        ]);
+
+        $this->assertSame('domain', $defaults['roles']['app']['resolver']);
+        $this->assertSame('app', $defaults['urls']['origin_role']);
+        $this->assertSame([], $defaults['domains']['platform_domains']);
+        $this->assertSame([], $defaults['schema']['global_tables']);
+        $this->assertSame('tenancy-data', $defaults['data_operations']['connection']);
+
+        $domainConfigured = $this->configWithEnvironment([
+            'TENANCY_APP_RESOLVER' => 'domain',
+            'TENANCY_URL_ORIGIN_ROLE' => 'app',
+            'TENANCY_PLATFORM_BASE_DOMAIN' => 'app.example.com',
+        ]);
+
+        $this->assertSame([
+            'app' => [
+                'base_domain' => 'app.example.com',
+                'role' => 'app',
+                'primary' => true,
+            ],
+        ], $domainConfigured['domains']['platform_domains']);
+
+        $pathConfigured = $this->configWithEnvironment([
+            'TENANCY_APP_RESOLVER' => 'path',
+            'TENANCY_URL_ORIGIN_ROLE' => 'null',
+            'TENANCY_PLATFORM_BASE_DOMAIN' => '',
+        ]);
+
+        $this->assertSame('path', $pathConfigured['roles']['app']['resolver']);
+        $this->assertSame('domain', $pathConfigured['roles']['central']['resolver']);
+        $this->assertNull($pathConfigured['urls']['origin_role']);
+        $this->assertSame([], $pathConfigured['domains']['platform_domains']);
+    }
+
     /**
      * Load the package configuration with the given environment values, where null unsets a value.
      *

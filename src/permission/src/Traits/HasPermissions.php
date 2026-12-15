@@ -462,7 +462,7 @@ trait HasPermissions
             }
 
             if ($pivotConstraints !== []) {
-                $pivotInstance->setPivotConstraints($pivotConstraints);
+                $pivotInstance->setPivotConstraints([$pivotConstraints]);
             }
 
             return Collection::make($assignments)

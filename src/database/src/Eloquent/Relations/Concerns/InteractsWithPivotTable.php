@@ -761,8 +761,8 @@ trait InteractsWithPivotTable
             ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)
             ->setRelatedModel($this->related);
 
-        if ($this->hasPivotConstraints()) {
-            $pivot->setPivotConstraints($this->pivotConstraints);
+        if (($groups = $this->pivotConstraintGroups()) !== []) {
+            $pivot->setPivotConstraints($groups);
         }
 
         return $pivot;
@@ -810,9 +810,9 @@ trait InteractsWithPivotTable
     {
         $query = $this->newPivotStatement();
 
-        if ($this->hasPivotConstraints()) {
-            $query->where(function (QueryBuilder $query): void {
-                foreach ($this->pivotConstraints as [$method, $arguments]) {
+        foreach ($this->pivotConstraintGroups() as $group) {
+            $query->where(static function (QueryBuilder $query) use ($group): void {
+                foreach ($group as [$method, $arguments]) {
                     $query->{$method}(...$arguments);
                 }
             });
@@ -822,11 +822,13 @@ trait InteractsWithPivotTable
     }
 
     /**
-     * Determine whether the relation has pivot constraints.
+     * Return the independent pivot predicate groups applied to pivot queries and hydrated pivots.
+     *
+     * @return list<list<array{string, array<int, mixed>}>>
      */
-    protected function hasPivotConstraints(): bool
+    protected function pivotConstraintGroups(): array
     {
-        return $this->pivotConstraints !== [];
+        return $this->pivotConstraints === [] ? [] : [$this->pivotConstraints];
     }
 
     /**

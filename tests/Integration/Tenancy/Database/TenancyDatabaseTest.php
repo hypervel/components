@@ -10,10 +10,13 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\Tenancy\TestCase;
 
 class TenancyDatabaseTest extends TestCase
@@ -58,6 +61,7 @@ class TenancyDatabaseTest extends TestCase
         Schema::create('tenancy_database_children', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->tenantUuid();
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign(
                 'tenancy_database_parents',
                 'parent_id',
@@ -245,6 +249,48 @@ class TenancyDatabaseTest extends TestCase
     }
 
     /**
+     * Assert same-tenant foreign keys attach to explicit integer columns on create.
+     */
+    public function testSameTenantForeignConstrainsExplicitIntegerColumns(): void
+    {
+        Schema::create('tenancy_database_int_parents', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->unique(['tenant_id', 'id']);
+        });
+        Schema::create('tenancy_database_int_children', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->foreignId('parent_id');
+            $table->sameTenantForeign('tenancy_database_int_parents', 'parent_id');
+        });
+
+        try {
+            [$firstTenant, $secondTenant] = $this->tenantKeys();
+            $parentId = DB::table('tenancy_database_int_parents')->insertGetId([
+                'tenant_id' => $firstTenant,
+            ]);
+
+            DB::table('tenancy_database_int_children')->insert([
+                'tenant_id' => $firstTenant,
+                'parent_id' => $parentId,
+            ]);
+
+            $this->assertSame(1, DB::table('tenancy_database_int_children')->count());
+
+            $this->expectException(QueryException::class);
+
+            DB::table('tenancy_database_int_children')->insert([
+                'tenant_id' => $secondTenant,
+                'parent_id' => $parentId,
+            ]);
+        } finally {
+            Schema::dropIfExists('tenancy_database_int_children');
+            Schema::dropIfExists('tenancy_database_int_parents');
+        }
+    }
+
+    /**
      * Assert tenant ownership prevents raw root deletion.
      */
     public function testTenantUuidRestrictsRootDeletion(): void
@@ -270,6 +316,7 @@ class TenancyDatabaseTest extends TestCase
         Schema::create('tenancy_database_anchored_children', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign(
                 'tenancy_database_parents',
                 'parent_id',
@@ -304,6 +351,88 @@ class TenancyDatabaseTest extends TestCase
             }
         } finally {
             Schema::dropIfExists('tenancy_database_anchored_children');
+        }
+    }
+
+    public function testPresenceValidationScopesOwnedTablesAndCachesMetadataAcrossEngines(): void
+    {
+        [$first, $second] = $this->tenantKeys();
+        DB::table('tenancy_database_parents')->insert([
+            ['id' => (string) Str::uuid7(), 'tenant_id' => $first, 'name' => 'alpha'],
+            ['id' => (string) Str::uuid7(), 'tenant_id' => $first, 'name' => 'gamma'],
+            ['id' => (string) Str::uuid7(), 'tenant_id' => $second, 'name' => 'beta'],
+        ]);
+
+        $tenancy = $this->app->make(TenancyManager::class);
+        $firstTenant = Tenant::query()->findOrFail($first);
+
+        // Missing context throws on owned tables, while root table stays global.
+        $this->assertTrue(Validator::make(['slug' => 'first'], ['slug' => 'unique:tenants,slug'])->fails());
+        $this->assertThrows(
+            static fn (): bool => Validator::make(
+                ['name' => 'alpha'],
+                ['name' => 'unique:tenancy_database_parents,name'],
+            )->passes(),
+            TenantContextMissingException::class,
+        );
+
+        // Active tenant scopes ordinary exists/unique, and second batched pass makes 0 metadata queries.
+        $tenancy->forTenant($firstTenant, function (): void {
+            $this->assertTrue(Validator::make(['name' => 'alpha'], ['name' => 'exists:tenancy_database_parents,name'])->passes());
+            $this->assertTrue(Validator::make(['name' => 'beta'], ['name' => 'exists:tenancy_database_parents,name'])->fails());
+            $this->assertTrue(Validator::make(['name' => 'beta'], ['name' => 'unique:tenancy_database_parents,name'])->passes());
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->assertTrue(
+                Validator::make(
+                    ['items' => [['name' => 'alpha'], ['name' => 'gamma']]],
+                    ['items.*.name' => 'exists:tenancy_database_parents,name'],
+                )->passes(),
+            );
+            $this->assertCount(1, DB::getQueryLog());
+            $this->assertStringContainsString('tenant_id', DB::getQueryLog()[0]['query']);
+        });
+
+        // Explicit bypass checks globally across tenants.
+        $this->assertTrue(
+            $tenancy->withoutTenantScope(
+                static fn (): bool => Validator::make(
+                    ['name' => 'beta'],
+                    ['name' => 'unique:tenancy_database_parents,name'],
+                )->fails(),
+            ),
+        );
+
+        // On non-in-memory engines (MySQL, MariaDB, PostgreSQL, file SQLite), verify alias co-location caching.
+        $defaultName = config()->string('database.default');
+        $defaultConfig = config()->array("database.connections.{$defaultName}");
+        if (($defaultConfig['database'] ?? null) !== ':memory:') {
+            config()->set('database.connections.tenancy_validation_alias', $defaultConfig);
+
+            try {
+                $tenancy->forTenant($firstTenant, function (): void {
+                    $this->assertTrue(
+                        Validator::make(['name' => 'alpha'], ['name' => 'exists:tenancy_validation_alias.tenancy_database_parents,name'])->passes(),
+                    );
+                    $this->assertTrue(
+                        Validator::make(['name' => 'beta'], ['name' => 'exists:tenancy_validation_alias.tenancy_database_parents,name'])->fails(),
+                    );
+
+                    $alias = DB::connection('tenancy_validation_alias');
+                    $alias->flushQueryLog();
+                    $alias->enableQueryLog();
+                    $this->assertTrue(
+                        Validator::make(
+                            ['items' => [['name' => 'alpha'], ['name' => 'gamma']]],
+                            ['items.*.name' => 'exists:tenancy_validation_alias.tenancy_database_parents,name'],
+                        )->passes(),
+                    );
+                    $this->assertCount(1, $alias->getQueryLog());
+                });
+            } finally {
+                DB::purge('tenancy_validation_alias');
+            }
         }
     }
 
