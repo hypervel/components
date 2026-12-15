@@ -439,7 +439,13 @@ class SchemaAggregator
 
         $modelExpr = $call->var->class;
 
-        if ($modelExpr instanceof PhpParser\Node\Expr\Variable && is_string($modelExpr->name) && isset($locals[$modelExpr->name])) {
+        if ($locals !== []) {
+            if (! $modelExpr instanceof PhpParser\Node\Expr\Variable
+                || ! is_string($modelExpr->name)
+                || ! isset($locals[$modelExpr->name])) {
+                return null;
+            }
+
             $modelExpr = $locals[$modelExpr->name];
         }
 
@@ -449,15 +455,27 @@ class SchemaAggregator
             return null;
         }
 
-        [$present, $modelClass, $table] = $this->connectionConfigResolver->getConfiguredModelTable($read[1]);
+        [$present, $modelClass] = $this->connectionConfigResolver->getConfiguredName($read[1]);
 
-        if (! $present || $table === null) {
+        if (! $present
+            || ! is_string($modelClass)
+            || ! $this->reflectionProvider->hasClass($modelClass)) {
             return null;
         }
 
-        if ($modelClass !== null && $this->reflectionProvider->hasClass($modelClass)) {
-            $this->addSources(SourceFiles::forClass($this->reflectionProvider->getClass($modelClass), Model::class), null);
+        $classReflection = $this->reflectionProvider->getClass($modelClass);
+
+        if (! $classReflection->is(Model::class)) {
+            return null;
         }
+
+        try {
+            $table = ModelHelper::newInstanceWithoutConstructor($classReflection)->getTable();
+        } catch (ReflectionException) {
+            return null;
+        }
+
+        $this->addSources(SourceFiles::forInstance($this->reflectionProvider, $classReflection, Model::class), null);
 
         return $expression instanceof PhpParser\Node\Expr\BinaryOp\Identical
             ? $table === $expected

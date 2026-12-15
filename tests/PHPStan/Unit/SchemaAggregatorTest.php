@@ -1871,6 +1871,12 @@ class SchemaAggregatorTest extends PHPStanTestCase
             ['billing.model' => Author::class],
             false,
         ];
+        yield 'configured model table with unused assignment' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $ignored = Config::set("billing.model", "Other"); return (new (Config::string("billing.model")))->getTable() === "users"; }',
+            ['billing.model' => Author::class],
+            null,
+        ];
         yield 'inherited guard' => ['extends BillingMigration', '', ['billing.enabled' => false], false];
         yield 'plain object' => ['', 'public function shouldRun(): bool { return false; }', [], true];
         yield 'unknown parent' => ['extends UnresolvedMigration', 'public function shouldRun(): bool { return false; }', [], null];
@@ -1900,7 +1906,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
         $this->assertSame([], $aggregator->connections);
         $this->assertSame(
-            $this->fileNames(Author::class, Person::class, KeyedByUuid::class, HasUuids::class, HasUniqueStringIds::class),
+            $this->fileNames(Author::class, Person::class, KeyedByUuid::class, HasUuids::class, HasUniqueStringIds::class, TypedConstants::class),
             array_keys($aggregator->sources),
         );
     }

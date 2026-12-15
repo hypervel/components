@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Properties;
 
 use Composer\InstalledVersions;
-use Hypervel\Database\Eloquent\Model;
 use OutOfBoundsException;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -123,7 +122,6 @@ class MigrationCache
             file_put_contents($tempPath, serialize([
                 'configuredNames' => $this->connectionConfigResolver->getConfiguredNames(),
                 'configuredBooleans' => $this->connectionConfigResolver->getConfiguredBooleans(),
-                'configuredModelTables' => $this->connectionConfigResolver->getConfiguredModelTables(),
                 'resolvedConnections' => $this->connectionConfigResolver->getResolvedConnections(),
                 'sourceHashes' => $sourceHashes,
                 ...$schema,
@@ -151,7 +149,7 @@ class MigrationCache
             return null;
         }
 
-        /** @var array{configuredNames: array<string, array{bool, null|false|string}>, configuredBooleans: array<string, array{bool, ?bool}>, configuredModelTables: array<string, array{bool, ?class-string<Model>, ?string}>, resolvedConnections: array<string, array{service: class-string, result: array{bool, ?string}}>, sourceHashes: array<string, false|string>, connections: array<string, SchemaConnection>, sources: array<string, true>}|false $data */
+        /** @var array{configuredNames: array<string, array{bool, null|false|string}>, configuredBooleans: array<string, array{bool, ?bool}>, resolvedConnections: array<string, array{service: class-string, result: array{bool, ?string}}>, sourceHashes: array<string, false|string>, connections: array<string, SchemaConnection>, sources: array<string, true>}|false $data */
         $data = @unserialize($content);
 
         if (! is_array($data)) {
@@ -166,12 +164,6 @@ class MigrationCache
 
         foreach ($data['configuredBooleans'] as $key => $state) {
             if ($this->connectionConfigResolver->getConfiguredBoolean($key) !== $state) {
-                return null;
-            }
-        }
-
-        foreach ($data['configuredModelTables'] as $key => $state) {
-            if ($this->connectionConfigResolver->getConfiguredModelTable($key) !== $state) {
                 return null;
             }
         }
