@@ -27,6 +27,7 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\LegacyJob;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use ReflectionMethod;
+use RuntimeException;
 
 use function array_column;
 use function json_decode;
@@ -302,6 +303,19 @@ class QueueProcessingTest extends IntegrationTestCase
         $this->assertSame(0, Redis::connection('default')->llen($queueKey));
         $this->assertSame(0, Redis::connection('default')->zcard("{$queueKey}:reserved"));
         $this->assertSame(0, Redis::connection('default')->llen("{$queueKey}:notify"));
+    }
+
+    public function testMigrationListenerFailureLeavesTheNextJobReady(): void
+    {
+        $queue = Queue::connection('redis');
+        $queue->push(new BasicJob);
+        $failure = new RuntimeException('Migration listener failed.');
+        Event::listen(JobsMigrated::class, static fn () => throw $failure);
+
+        $this->assertThrows(fn () => $queue->pop(), static fn (RuntimeException $caught) => $caught === $failure);
+
+        $this->assertSame(1, $queue->pendingSize());
+        $this->assertSame(0, $queue->reservedSize());
     }
 
     public function testMigratedTelemetryRetainsValidPayloadsFromMixedInput(): void

@@ -1,5 +1,33 @@
 # Queue measurements
 
+## Redis polling
+
+The base Redis queue now migrates due jobs and reserves the next job in one script. A warm poll sends the script hash. Redis receives the script itself on a cache miss. Subclasses retain the separate calls so Horizon can finish dispatching each migration event before reservation. A failed listener leaves the job ready for another poll.
+
+Compared with `1a8e59334` on PHP 8.5.13 and Redis 8.12.2 over a local Unix socket, CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes with three samples each. The first six rows used 500 polls per sample. Other samples targeted 40 ms. Separate probes measured preparing a delayed set and calling `migrateExpiredJobs()`, and constructing a Horizon migration event.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `empty` | 178,000.8 | 65,478.2 | 175,676.1–217,193.2 / 61,741.4–69,969.1 | -64 |
+| `ready` | 198,894.5 | 76,752.6 | 189,037.8–227,405.2 / 74,427.5–94,330.9 | -64 |
+| `no-retry` | 120,539.1 | 62,121.5 | 114,505.5–141,681.9 / 60,026.4–80,013.1 | -64 |
+| `expired` | 202,198.5 | 80,061.4 | 192,411.0–219,132.3 / 78,600.8–88,506.6 | -64 |
+| `horizon-empty` | 247,323.1 | 197,790.2 | 229,053.6–297,908.4 / 195,792.2–232,696.1 | 0 |
+| `horizon-ready` | 267,591.5 | 223,335.6 | 243,382.6–284,695.3 / 211,329.9–245,065.3 | 0 |
+| Set up and migrate 1 job | 120,131.2 | 119,549.8 | 115,704.1–133,956.1 / 118,188.4–165,291.0 | 0 |
+| Set up and migrate 100 jobs | 392,200.0 | 343,627.2 | 366,829.5–451,822.0 / 331,804.6–404,065.9 | 0 |
+| Set up and migrate 201 jobs | 671,476.6 | 562,581.5 | 664,609.1–730,572.0 / 554,110.2–591,132.9 | 0 |
+| Set up and migrate 1,000 jobs | 2,096,834.3 | 1,634,200.8 | 2,073,183.0–2,137,274.9 / 1,600,869.6–1,737,632.6 | 0 |
+| `JobsMigrated`, empty | 944.8 | 192.4 | 940.9–962.5 / 190.3–196.9 | -712 |
+| `JobsMigrated`, 1 job | 1,699.0 | 699.1 | 1,670.4–1,784.3 / 692.2–711.4 | -664 |
+| `JobsMigrated`, 100 jobs | 52,371.2 | 45,924.9 | 51,957.8–53,059.7 / 44,871.2–47,470.8 | -3064 |
+| `request-plain` | 59,266.1 | 58,232.8 | 58,039.9–63,805.2 / 57,654.4–59,622.7 | 0 |
+| `request-chirps-page` | 694,234.3 | 691,685.7 | 687,099.0–705,625.0 / 680,988.4–716,099.5 | 0 |
+
+Ready and empty base queue polls took 61–63% less time. Batching notifications cut the time to prepare and migrate 1,000 jobs by 22%. With retries disabled, only the delayed set needs migration and the poll took 48% less time.
+
+Horizon avoids opening an empty Redis pipeline and builds one collection per event. The first poll ranges overlapped. Swapping the trees gave 259 → 219 µs for ready jobs and 231 → 201 µs for empty polls. Neither HTTP case polls Redis and their ranges overlapped.
+
 ## Retry delays
 
 Scalar delays and dates go directly into the payload as strings. Schedules convert dates to seconds in one loop before joining the values. Jobs without a backoff keep the same path.
