@@ -246,7 +246,7 @@ class TenancyDatabaseTest extends TestCase
     }
 
     /**
-     * Assert same-tenant foreign keys attach to explicit integer columns on create and alter.
+     * Assert same-tenant foreign keys attach to explicit integer columns on create.
      */
     public function testSameTenantForeignConstrainsExplicitIntegerColumns(): void
     {

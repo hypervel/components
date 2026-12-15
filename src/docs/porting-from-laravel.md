@@ -736,7 +736,7 @@ Google users' raw data does not include Laravel's deprecated `id`, `verified_ema
 <a name="tenancy"></a>
 ### Tenancy
 
-When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#tenant-models).
+When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#installation).
 
 <a name="json-schema"></a>
 ### JSON Schema

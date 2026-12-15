@@ -2934,7 +2934,7 @@ The package registers these command groups:
 
 | Command | Purpose |
 |---|---|
-| `tenancy:install` | Publish configuration and the access-grant migration |
+| `tenancy:install` | Publish configuration |
 | `tenancy:schema:check` | Validate live schema and data-operation configuration |
 | `tenancy:explain-host` | Explain how a hostname and optional role resolve |
 | `tenancy:rls` | Apply and verify PostgreSQL row-level security |

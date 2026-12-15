@@ -289,7 +289,9 @@ class TenancyManagerTest extends TestCase
         }
 
         try {
-            $manager->withoutTenantScope(static fn () => $manager->ensureTenantWriteAllowed(Tenant::class));
+            $manager->withoutTenantScope(static function () use ($manager): void {
+                $manager->ensureTenantWriteAllowed(Tenant::class);
+            });
             $this->fail('Expected archived tenant write to remain blocked inside withoutTenantScope().');
         } catch (TenantArchivedException $exception) {
             $this->assertStringContainsString(Tenant::class, $exception->getMessage());

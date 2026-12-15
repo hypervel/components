@@ -347,6 +347,7 @@ class TenancyMigrationDatabaseTest extends TestCase
         $future = '2040-01-02 03:04:05';
         $userId = 1;
         $sourceActorId = 2;
+        $tokenableId = (string) Str::uuid7();
         $handoffId = (string) Str::uuid7();
         $impersonationId = (string) Str::uuid7();
 
@@ -380,7 +381,7 @@ class TenancyMigrationDatabaseTest extends TestCase
         ]);
         $connection->table('personal_access_tokens')->insert([
             'tokenable_type' => 'user',
-            'tokenable_id' => $userId,
+            'tokenable_id' => $tokenableId,
             'tenant_id' => Tenant::LANDLORD_KEY,
             'name' => 'Future expiry',
             'token' => hash('sha256', "personal-access-{$driver}"),

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy\TenantFactoryTest;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Factories\Attributes\UseModel;
 use Hypervel\Database\Eloquent\Factories\Factory;
@@ -38,7 +40,7 @@ class TenantFactoryTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function defineEnvironment($app): void
+    protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
 
@@ -163,7 +165,7 @@ class TenantFactoryTest extends TestCase
             ->create();
 
         $customDomains = $this->app->make(TenancyManager::class)->withoutTenantScope(
-            static fn () => TenantDomain::query()->where('tenant_id', $customTenant->id)->orderBy('domain')->get(),
+            static fn (): Collection => TenantDomain::query()->where('tenant_id', $customTenant->id)->orderBy('domain')->get(),
         );
         $this->assertCount(2, $customDomains);
         $this->assertSame('acme.example.com', $customDomains[0]->domain);

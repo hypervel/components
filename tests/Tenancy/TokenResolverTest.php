@@ -38,12 +38,14 @@ class TokenResolverTest extends TestCase
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByKey')->never();
 
-        $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage(TokenTenantSource::class);
-        $this->expectExceptionMessage(TokenTenantSource::TAG);
-
-        (new TokenResolver($container->instance(), $repository))
-            ->resolve(Request::create('/'));
+        try {
+            (new TokenResolver($container->instance(), $repository))
+                ->resolve(Request::create('/'));
+            $this->fail('Expected missing token tenant source to throw.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString(TokenTenantSource::class, $exception->getMessage());
+            $this->assertStringContainsString(TokenTenantSource::TAG, $exception->getMessage());
+        }
     }
 
     /**

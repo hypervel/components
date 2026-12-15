@@ -54,6 +54,7 @@ use function array_column;
 use function array_map;
 use function bin2hex;
 use function implode;
+use function ksort;
 use function random_bytes;
 
 #[RequiresDatabase('pgsql')]
@@ -128,7 +129,6 @@ class RlsManagerTest extends TestCase
         $management['search_path'] = ['$user', $this->schema];
 
         $config->set([
-            'database.default' => $this->runtimeConnection,
             "database.connections.{$this->runtimeConnection}" => $runtime,
             "database.connections.{$this->managementConnection}" => $management,
             'tenancy.rls.enabled' => true,
@@ -174,14 +174,17 @@ class RlsManagerTest extends TestCase
             "grant {$this->ownerRole} to {$this->managementRole} with inherit false, set true",
         );
 
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('database.default', $this->runtimeConnection);
+
         $this->tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
-            $this->app->make(ConfigRepository::class),
+            $config,
         );
         PdoConnection::configureSessionUsing(
             new RlsSessionConfigurator(
                 $this->tenancy,
-                $this->app->make(ConfigRepository::class),
+                $config,
             ),
         );
     }
@@ -191,6 +194,11 @@ class RlsManagerTest extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
+        $this->app->make(ConfigRepository::class)->set(
+            'database.default',
+            $this->adminConnection,
+        );
+
         if (! $this->rolesCreated) {
             return;
         }
@@ -450,23 +458,7 @@ class RlsManagerTest extends TestCase
      */
     public function testReconcilesAndPurgesIntegerPrimaryKeyTableUnderRls(): void
     {
-        $this->admin->statement(<<<SQL
-            create table {$this->schema}.tenants (
-                id uuid primary key,
-                name text not null,
-                slug text not null unique,
-                status text not null,
-                settings jsonb not null default '{}',
-                activated_at timestamp null,
-                archived_at timestamp null,
-                purge_eligible_at timestamp null,
-                purge_started_at timestamp null,
-                imported_manifest_hash text null,
-                created_at timestamp null,
-                updated_at timestamp null
-            )
-            SQL);
-        $this->admin->statement("alter table {$this->schema}.tenants owner to {$this->managementRole}");
+        $this->createTenantsTable();
         $this->admin->statement(<<<SQL
             create table {$this->schema}.tenant_purge_records (
                 id uuid primary key,
@@ -492,6 +484,7 @@ class RlsManagerTest extends TestCase
         $config->set([
             'tenancy.tenant_model' => Tenant::class,
             'tenancy.roles' => [],
+            'tenancy.resolvers.path.allowed_binding_fields' => [],
             'tenancy.schema.global_tables' => ['tenant_purge_records'],
             'tenancy.schema.global_references' => [],
             'tenancy.schema.global_morphs' => [],
@@ -501,8 +494,8 @@ class RlsManagerTest extends TestCase
             'tenancy.data_operations.chunks_per_delivery' => 50,
             'tenancy.data_operations.timeout' => 3600,
             'tenancy.data_operations.overlap_expire_after' => 7200,
-            'tenancy.data_operations.tries' => 10,
-            'tenancy.data_operations.backoff' => [5, 15, 60],
+            'tenancy.data_operations.tries' => 15,
+            'tenancy.data_operations.backoff' => [60, 300],
             'queue.connections.tenancy-rls-purge' => [
                 'driver' => 'redis',
                 'retry_after' => 3900,
@@ -621,7 +614,9 @@ class RlsManagerTest extends TestCase
         );
 
         $record = TenantPurgeRecord::findOrFail($operationUuid);
-        $this->assertSame(['integer_records' => 2, 'tenants' => 1], $record->table_stats);
+        $stats = $record->table_stats;
+        ksort($stats);
+        $this->assertSame(['integer_records' => 2, 'tenants' => 1], $stats);
     }
 
     public function testAccessGrantsHelperAndAccessibleTenantsWorkUnderRls(): void
@@ -1743,6 +1738,30 @@ class RlsManagerTest extends TestCase
                 $this->assertSame('22P02', $exception->getCode(), $exception->getMessage());
             }
         }
+    }
+
+    /**
+     * Create the tenant root table under the management role.
+     */
+    protected function createTenantsTable(): void
+    {
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.tenants (
+                id uuid primary key,
+                name text not null,
+                slug text not null unique,
+                status text not null,
+                settings jsonb not null default '{}',
+                activated_at timestamp null,
+                archived_at timestamp null,
+                purge_eligible_at timestamp null,
+                purge_started_at timestamp null,
+                imported_manifest_hash text null,
+                created_at timestamp null,
+                updated_at timestamp null
+            )
+            SQL);
+        $this->admin->statement("alter table {$this->schema}.tenants owner to {$this->managementRole}");
     }
 
     /**
