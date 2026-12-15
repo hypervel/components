@@ -5,13 +5,34 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Telescope;
 
 use Hypervel\Mail\Mailable;
+use Hypervel\Support\Collection;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\FormatModel;
+use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
 class ExtractTagTest extends FeatureTestCase
 {
+    public function testOnlyVisibleModelsInMixedCollectionsAreTagged(): void
+    {
+        $entry = (new EntryModel)->setRawAttributes(['uuid' => 'visible']);
+        $target = new class {
+            public Collection $items;
+
+            public ?EntryModel $hidden {
+                get => null;
+                set => $value;
+            }
+        };
+        $target->items = new Collection(['text', [$entry, 1]]);
+        $target->hidden = (new EntryModel)->setRawAttributes(['uuid' => 'hidden']);
+
+        $expected = [FormatModel::given($entry)];
+        $this->assertSame($expected, ExtractTags::fromArray([$target->items]));
+        $this->assertSame($expected, ExtractTags::fromJob($target));
+    }
+
     public function testExtractTagFromArrayContainingFlatCollection(): void
     {
         $flatCollection = EntryModelFactory::new()->create();

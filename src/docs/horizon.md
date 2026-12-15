@@ -723,6 +723,8 @@ $video = Video::find(1);
 RenderVideo::dispatch($video);
 ```
 
+Horizon skips static properties and properties with a PHP `get` hook when looking for models. To tag a job using one of these properties, define the tag in the job's `tags` method.
+
 <a name="manually-tagging-jobs"></a>
 #### Manually Tagging Jobs
 

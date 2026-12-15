@@ -12,8 +12,33 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function trim;
+
 class ExtractPropertiesTest extends TestCase
 {
+    public function testInspectionDoesNotInvokeGettersOrExposeMaskedBackingValues(): void
+    {
+        $target = new class {
+            public static string $shared = 'shared';
+
+            public string $token = 'secret' {
+                get => $this->token === '' ? '' : '[hidden]';
+            }
+
+            public string $computed {
+                get => throw new RuntimeException('The getter must not run.');
+            }
+
+            public string $name {
+                set => trim($value);
+            }
+        };
+
+        $target->name = ' example ';
+
+        $this->assertSame(['name' => 'example'], ExtractProperties::from($target));
+    }
+
     public function testNestedObjectStateRoundTripsAtTheMaximumNestingDepth(): void
     {
         $nested = $this->nestedValue(511);

@@ -361,6 +361,8 @@ public function register(): void
 
 In the dashboard, clicking a tag shows entries with that exact tag. To find entries with any of several tags, enter a comma-separated list in the search field.
 
+When Telescope inspects an object for model tags or records the properties of a job or event, it skips static properties and properties with a PHP `get` hook. This avoids running application code or exposing a value the hook hides.
+
 <a name="available-watchers"></a>
 ## Available Watchers
 

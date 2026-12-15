@@ -11,8 +11,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Events\CallQueuedListener;
 use Hypervel\Mail\SendQueuedMailable;
 use Hypervel\Notifications\SendQueuedNotifications;
+use Hypervel\Support\Arr;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
+use PropertyHookType;
 use ReflectionClass;
 use ReflectionProperty;
 use stdClass;
@@ -116,21 +118,22 @@ class Tags
 
         foreach ($targets as $target) {
             // Unlike Laravel, a parent's private properties are read too, since the target holds them.
-            $models[] = collect(
-                ClassMetadataCache::allProperties($target)
-            )->map(function ($property) use ($target) {
+            foreach (ClassMetadataCache::instanceProperties($target) as $property) {
                 $value = static::getValue($property, $target);
 
                 if ($value instanceof Model) {
-                    return [$value];
+                    $models[] = $value;
+                } elseif ($value instanceof EloquentCollection) {
+                    foreach (Arr::flatten($value->all()) as $model) {
+                        if ($model instanceof Model) {
+                            $models[] = $model;
+                        }
+                    }
                 }
-                if ($value instanceof EloquentCollection) {
-                    return $value->values()->all();
-                }
-            })->collapse()->filter()->all();
+            }
         }
 
-        return collect($models)->collapse()->unique();
+        return collect($models)->unique();
     }
 
     /**
@@ -138,7 +141,8 @@ class Tags
      */
     protected static function getValue(ReflectionProperty $property, mixed $target): mixed
     {
-        if (! $property->isInitialized($target)) {
+        // A getter can run application code or hide the model stored behind it.
+        if (! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {
             return null;
         }
 
