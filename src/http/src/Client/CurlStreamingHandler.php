@@ -25,6 +25,7 @@ use Swoole\Runtime;
 use Throwable;
 
 use function array_key_exists;
+use function array_pop;
 use function array_shift;
 use function array_splice;
 use function count;
@@ -178,22 +179,31 @@ class CurlStreamingHandler
     protected function acquire(EasyHandle $easy): CurlStreamingConnection
     {
         $uri = $easy->request->getUri();
-        // Forward proxies can reuse one connection across HTTP origins.
-        $route = $easy->effectiveProxy !== null && $uri->getScheme() === 'http'
-            ? 'proxy:' . hash('xxh128', $easy->effectiveProxy)
-            : $uri->getScheme() . '://' . $uri->getHost() . ':' . ($uri->getPort() ?? ($uri->getScheme() === 'https' ? 443 : 80));
+        $scheme = $uri->getScheme();
 
-        for ($index = count($this->idleConnections) - 1; $index >= 0; --$index) {
+        // Forward proxies can reuse one connection across HTTP origins.
+        $route = $easy->effectiveProxy !== null && $scheme === 'http'
+            ? 'proxy:' . hash('xxh128', $easy->effectiveProxy)
+            : $scheme . '://' . $uri->getHost() . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
+
+        $signature = $easy->proxyTunnelSignature;
+        $last = count($this->idleConnections) - 1;
+
+        for ($index = $last; $index >= 0; --$index) {
             $connection = $this->idleConnections[$index];
 
-            if ($connection->route === $route && $connection->proxyTunnelSignature === $easy->proxyTunnelSignature) {
-                array_splice($this->idleConnections, $index, 1);
+            if ($connection->route === $route && $connection->proxyTunnelSignature === $signature) {
+                if ($index === $last) {
+                    array_pop($this->idleConnections);
+                } else {
+                    array_splice($this->idleConnections, $index, 1);
+                }
 
                 return $connection;
             }
         }
 
-        return new CurlStreamingConnection($route, $easy->proxyTunnelSignature);
+        return new CurlStreamingConnection($route, $signature);
     }
 
     /**
