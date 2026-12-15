@@ -43,7 +43,6 @@ use function count;
 use function in_array;
 use function is_array;
 use function is_string;
-use function ltrim;
 use function mb_strtolower;
 use function spl_object_id;
 use function str_contains;
@@ -396,6 +395,8 @@ class SchemaAggregator
             return null;
         }
 
+        $prefixNames = [];
+
         for ($index = 0; $index < count($statements) - 1; ++$index) {
             $statement = $statements[$index];
 
@@ -405,9 +406,18 @@ class SchemaAggregator
                 || ! is_string($statement->expr->var->name)) {
                 return null;
             }
+
+            $prefixNames[] = $statement->expr->var->name;
         }
 
         $booleans = $this->getBooleanVariables($method, []);
+
+        foreach ($prefixNames as $name) {
+            if (! array_key_exists($name, $booleans)) {
+                return null;
+            }
+        }
+
         $decision = $this->evaluateBooleanExpression($last->expr, $booleans);
 
         if ($decision !== null) {
@@ -1303,7 +1313,7 @@ class SchemaAggregator
     }
 
     /**
-     * Resolve a class constant (::class) or string literal to a normalized class or abstract name.
+     * Resolve a class constant (::class) or string literal to a class or abstract name.
      */
     private function resolveClassOrStringName(?PhpParser\Node\Expr $expr): ?string
     {
@@ -1311,11 +1321,11 @@ class SchemaAggregator
             && $expr->class instanceof PhpParser\Node\Name
             && $expr->name instanceof PhpParser\Node\Identifier
             && $expr->name->toLowerString() === 'class') {
-            return ltrim($expr->class->toString(), '\\');
+            return $expr->class->toString();
         }
 
         if ($expr instanceof PhpParser\Node\Scalar\String_) {
-            return ltrim($expr->value, '\\');
+            return $expr->value;
         }
 
         return null;

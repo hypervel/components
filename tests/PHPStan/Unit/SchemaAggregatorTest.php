@@ -1884,6 +1884,12 @@ class SchemaAggregatorTest extends PHPStanTestCase
             ['billing.model' => Author::class],
             null,
         ];
+        yield 'config boolean with unused assignment' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $ignored = Config::set("billing.enabled", false); return Config::boolean("billing.enabled"); }',
+            ['billing.enabled' => true],
+            null,
+        ];
         yield 'inherited guard' => ['extends BillingMigration', '', ['billing.enabled' => false], false];
         yield 'plain object' => ['', 'public function shouldRun(): bool { return false; }', [], true];
         yield 'unknown parent' => ['extends UnresolvedMigration', 'public function shouldRun(): bool { return false; }', [], null];
@@ -2299,11 +2305,11 @@ class SchemaAggregatorTest extends PHPStanTestCase
             public function shouldRun(): bool
             {
                 $usesTenancy = \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class);
-                $isGlobal = \Hypervel\Container\Container::getInstance()
+                $isTenant = $usesTenancy && ! \Hypervel\Container\Container::getInstance()
                     ->make(\Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar::class)
                     ->declaresGlobal('audit_events');
 
-                return $usesTenancy && ! $isGlobal;
+                return $isTenant;
             }
             PHP;
         $guardedBody = <<<'PHP'
@@ -2313,10 +2319,10 @@ class SchemaAggregatorTest extends PHPStanTestCase
             PHP;
 
         $skippedWhenUnbound = $this->withTenancyContainer(false, [], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
-        $this->assertArrayNotHasKey('audit_events', $skippedWhenUnbound->connections['mysql']->tables ?? []);
+        $this->assertNull($this->columns($skippedWhenUnbound, 'audit_events'));
 
         $skippedWhenGlobal = $this->withTenancyContainer(true, ['audit_events'], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
-        $this->assertArrayNotHasKey('audit_events', $skippedWhenGlobal->connections['mysql']->tables ?? []);
+        $this->assertNull($this->columns($skippedWhenGlobal, 'audit_events'));
 
         $ranWhenTenant = $this->withTenancyContainer(true, [], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
         $this->assertSame(['id' => ['string', false]], $this->columns($ranWhenTenant, 'audit_events'));
@@ -2388,11 +2394,14 @@ class SchemaAggregatorTest extends PHPStanTestCase
                 }
             }));
 
-            // Unknown container abstract stays conservative (both branches merged).
+            // Unknown container abstract and leading-backslash string literal stay conservative (both branches merged).
             Schema::create('other_bound', function (Blueprint $table): void {
                 $table->id();
                 if (\Hypervel\Container\Container::getInstance()->bound(\stdClass::class)) {
                     $table->string('extra');
+                }
+                if (\Hypervel\Container\Container::getInstance()->bound('\Hypervel\Tenancy\TenancyManager')) {
+                    $table->string('leading_backslash');
                 }
             });
             PHP));
@@ -2402,7 +2411,10 @@ class SchemaAggregatorTest extends PHPStanTestCase
         $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'uncaptured'));
         $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'reassigned'));
         $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'aliased'));
-        $this->assertSame(['id' => [$idType, false], 'extra' => [null, true]], $this->columns($aggregator, 'other_bound'));
+        $this->assertSame(
+            ['id' => [$idType, false], 'extra' => [null, true], 'leading_backslash' => [null, true]],
+            $this->columns($aggregator, 'other_bound'),
+        );
         $this->assertSame(
             ['id' => [$idType, false], 'tenant_id' => ['string', false], 'uncaptured_after' => [null, true]],
             $this->columns($aggregator, 'after_table'),
