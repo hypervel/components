@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Properties;
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Migrations\Migration;
@@ -42,6 +43,7 @@ use function count;
 use function in_array;
 use function is_array;
 use function is_string;
+use function ltrim;
 use function mb_strtolower;
 use function spl_object_id;
 use function str_contains;
@@ -65,7 +67,7 @@ use function strtolower;
  * @phpstan-import-type BlueprintMacro from MigrationHelper
  * @phpstan-type TableScope array{connection: ConnectionConfig, key: string, before: ?SchemaTable, variable: string, creating: bool}
  * @phpstan-type BuilderVariables array{builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>}
- * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>}
+ * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>, booleans: array<string, bool>}
  *
  * @see https://github.com/psalm/psalm-plugin-laravel/blob/master/src/Handlers/Eloquent/Schema/SchemaAggregator.php
  */
@@ -320,7 +322,7 @@ class SchemaAggregator
         }
 
         $before = $shouldRun === null ? $this->snapshot() : null;
-        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => []];
+        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => [], 'booleans' => []];
         $this->applyBody($up[0]->stmts, $this->getFunctionScope($up[0], $scope));
 
         if ($before !== null) {
@@ -367,6 +369,10 @@ class SchemaAggregator
     {
         $statements = $method->stmts ?? [];
 
+        if ($statements === []) {
+            return null;
+        }
+
         if (count($statements) === 2
             && $statements[0] instanceof PhpParser\Node\Stmt\Expression
             && $statements[0]->expr instanceof PhpParser\Node\Expr\Assign
@@ -374,33 +380,41 @@ class SchemaAggregator
             && is_string($statements[0]->expr->var->name)
             && $statements[1] instanceof PhpParser\Node\Stmt\Return_
             && $statements[1]->expr !== null) {
-            return $this->evaluateConfiguredModelTableGuard(
+            $modelGuard = $this->evaluateConfiguredModelTableGuard(
                 $statements[1]->expr,
                 [$statements[0]->expr->var->name => $statements[0]->expr->expr],
             );
+
+            if ($modelGuard !== null) {
+                return $modelGuard;
+            }
         }
 
-        $expression = $this->returnedExpression($method);
+        $last = $statements[count($statements) - 1];
 
-        if ($expression === null) {
+        if (! $last instanceof PhpParser\Node\Stmt\Return_ || $last->expr === null) {
             return null;
         }
 
-        $decision = $this->resolveBoolean($expression);
+        for ($index = 0; $index < count($statements) - 1; ++$index) {
+            $statement = $statements[$index];
+
+            if (! $statement instanceof PhpParser\Node\Stmt\Expression
+                || ! $statement->expr instanceof PhpParser\Node\Expr\Assign
+                || ! $statement->expr->var instanceof PhpParser\Node\Expr\Variable
+                || ! is_string($statement->expr->var->name)) {
+                return null;
+            }
+        }
+
+        $booleans = $this->getBooleanVariables($method, []);
+        $decision = $this->evaluateBooleanExpression($last->expr, $booleans);
 
         if ($decision !== null) {
             return $decision;
         }
 
-        $read = $this->getConfigRead($expression);
-
-        if ($read !== null && in_array($read[0], ['get', 'boolean'], true)) {
-            [$present, $value] = $this->connectionConfigResolver->getConfiguredBoolean($read[1]);
-
-            return $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
-        }
-
-        return $this->evaluateConfiguredModelTableGuard($expression);
+        return count($statements) === 1 ? $this->evaluateConfiguredModelTableGuard($last->expr) : null;
     }
 
     /**
@@ -1107,40 +1121,111 @@ class SchemaAggregator
     }
 
     /**
-     * Decide a Schema::hasTable() or hasColumn() guard from established facts, or return null when it is unknown.
+     * Decide a condition from established schema or boot-time facts, or return null when it is unknown.
      *
-     * Only a known connection and a complete table decide it, also through a selected builder,
-     * negation and comparison with true or false.
+     * Supports Schema::hasTable() / hasColumn(), config booleans, tenancy binding and global-table
+     * declarations, tracked local booleans, negation, short-circuit && / ||, and comparison with true or false.
      *
      * @param Scope $scope
      */
     private function decide(PhpParser\Node\Expr $condition, array $scope): ?bool
     {
-        if ($condition instanceof PhpParser\Node\Expr\BooleanNot) {
-            $decision = $this->decide($condition->expr, $scope);
+        return $this->evaluateBooleanExpression($condition, $scope['booleans'], $scope);
+    }
+
+    /**
+     * Evaluate a boot-time or schema guard boolean expression, or return null when indeterminate.
+     *
+     * @param array<string, bool> $booleans
+     * @param ?Scope $scope
+     */
+    private function evaluateBooleanExpression(PhpParser\Node\Expr $expr, array $booleans, ?array $scope = null): ?bool
+    {
+        if ($expr instanceof PhpParser\Node\Expr\BooleanNot) {
+            $decision = $this->evaluateBooleanExpression($expr->expr, $booleans, $scope);
 
             return $decision === null ? null : ! $decision;
         }
 
-        if ($condition instanceof PhpParser\Node\Expr\BinaryOp\Identical || $condition instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
-            foreach ([[$condition->left, $condition->right], [$condition->right, $condition->left]] as [$guard, $constant]) {
-                if ($constant instanceof PhpParser\Node\Expr\ConstFetch && in_array($constant->name->toLowerString(), ['true', 'false'], true)) {
-                    $decision = $this->decide($guard, $scope);
+        if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanAnd) {
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
+
+            if ($left === false) {
+                return false;
+            }
+
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
+
+            if ($right === false) {
+                return false;
+            }
+
+            return $left === true && $right === true ? true : null;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanOr) {
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
+
+            if ($left === true) {
+                return true;
+            }
+
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
+
+            if ($right === true) {
+                return true;
+            }
+
+            return $left === false && $right === false ? false : null;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\BinaryOp\Identical || $expr instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
+            foreach ([[$expr->left, $expr->right], [$expr->right, $expr->left]] as [$guard, $constant]) {
+                $expected = $this->resolveBoolean($constant);
+
+                if ($expected !== null) {
+                    $decision = $this->evaluateBooleanExpression($guard, $booleans, $scope);
 
                     if ($decision === null) {
                         return null;
                     }
 
-                    $expected = $constant->name->toLowerString() === 'true';
-
-                    return ($decision === $expected) === $condition instanceof PhpParser\Node\Expr\BinaryOp\Identical;
+                    return ($decision === $expected) === $expr instanceof PhpParser\Node\Expr\BinaryOp\Identical;
                 }
             }
 
             return null;
         }
 
-        $call = $this->getSchemaCall($condition, $scope);
+        $literal = $this->resolveBoolean($expr);
+
+        if ($literal !== null) {
+            return $literal;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\Variable && is_string($expr->name)) {
+            return $booleans[$expr->name] ?? null;
+        }
+
+        $read = $this->getConfigRead($expr);
+
+        if ($read !== null && in_array($read[0], ['get', 'boolean'], true)) {
+            [$present, $value] = $this->connectionConfigResolver->getConfiguredBoolean($read[1]);
+
+            return $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
+        }
+
+        $tenancyDecision = $this->evaluateTenancyCondition($expr);
+
+        if ($tenancyDecision !== null) {
+            return $tenancyDecision;
+        }
+
+        if ($scope === null) {
+            return null;
+        }
+
+        $call = $this->getSchemaCall($expr, $scope);
 
         if ($call === null || ! in_array($call['method'], ['hastable', 'hascolumn'], true) || $call['connection'] === null) {
             return null;
@@ -1153,6 +1238,113 @@ class SchemaAggregator
             $call['method'] === 'hascolumn',
             $scope['table'],
         );
+    }
+
+    /**
+     * Evaluate supported tenancy boot-time container checks, or return null when unrecognized or indeterminate.
+     */
+    private function evaluateTenancyCondition(PhpParser\Node\Expr $expr): ?bool
+    {
+        if (! $expr instanceof PhpParser\Node\Expr\MethodCall
+            || $expr->isFirstClassCallable()
+            || ! $expr->name instanceof PhpParser\Node\Identifier) {
+            return null;
+        }
+
+        $method = $expr->name->toLowerString();
+
+        if ($method === 'bound' && $this->isContainerInstanceExpr($expr->var)) {
+            $abstract = $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract'));
+
+            return $abstract === ConnectionConfigResolver::TENANCY_MANAGER
+                ? $this->connectionConfigResolver->isTenancyBound()
+                : null;
+        }
+
+        if ($method === 'declaresglobal' && $this->isTenancyPolicyRegistrarExpr($expr->var)) {
+            $tableArg = $this->getArgument($expr, 0, 'table');
+            $table = $tableArg === null ? null : $this->resolveConfiguredString($tableArg);
+
+            return $table === null ? null : $this->connectionConfigResolver->declaresGlobalTable($table);
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine whether an expression returns the global application container instance.
+     */
+    private function isContainerInstanceExpr(PhpParser\Node\Expr $expr): bool
+    {
+        return $expr instanceof PhpParser\Node\Expr\StaticCall
+            && ! $expr->isFirstClassCallable()
+            && $expr->getArgs() === []
+            && $expr->name instanceof PhpParser\Node\Identifier
+            && $expr->name->toLowerString() === 'getinstance'
+            && $this->isClass($expr->class, Container::class);
+    }
+
+    /**
+     * Determine whether an expression resolves the tenancy table policy registrar from the container.
+     */
+    private function isTenancyPolicyRegistrarExpr(PhpParser\Node\Expr $expr): bool
+    {
+        if (! $expr instanceof PhpParser\Node\Expr\MethodCall
+            || $expr->isFirstClassCallable()
+            || ! $expr->name instanceof PhpParser\Node\Identifier
+            || $expr->name->toLowerString() !== 'make'
+            || ! $this->isContainerInstanceExpr($expr->var)
+            || count($expr->getArgs()) !== 1) {
+            return false;
+        }
+
+        return $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract'))
+            === ConnectionConfigResolver::TENANCY_TABLE_POLICY_REGISTRAR;
+    }
+
+    /**
+     * Resolve a class constant (::class) or string literal to a normalized class or abstract name.
+     */
+    private function resolveClassOrStringName(?PhpParser\Node\Expr $expr): ?string
+    {
+        if ($expr instanceof PhpParser\Node\Expr\ClassConstFetch
+            && $expr->class instanceof PhpParser\Node\Name
+            && $expr->name instanceof PhpParser\Node\Identifier
+            && $expr->name->toLowerString() === 'class') {
+            return ltrim($expr->class->toString(), '\\');
+        }
+
+        if ($expr instanceof PhpParser\Node\Scalar\String_) {
+            return ltrim($expr->value, '\\');
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve a constant string or a config string read with an optional fallback.
+     */
+    private function resolveConfiguredString(PhpParser\Node\Expr $expr): ?string
+    {
+        $literal = $this->resolveName($expr);
+
+        if ($literal !== null) {
+            return $literal;
+        }
+
+        $read = $this->getConfigRead($expr);
+
+        if ($read === null || ! in_array($read[0], ['get', 'string'], true)) {
+            return null;
+        }
+
+        [$present, $value] = $this->connectionConfigResolver->getConfiguredName($read[1]);
+
+        if ($present) {
+            return is_string($value) ? $value : null;
+        }
+
+        return $read[2] === null ? null : $this->resolveConfiguredString($read[2]);
     }
 
     /**
@@ -1575,13 +1767,34 @@ class SchemaAggregator
         $callback = $this->getArgument($call, $position, $parameter);
 
         // An arrow function reads the enclosing variables; a closure has its own.
-        if ($callback instanceof PhpParser\Node\Expr\ArrowFunction) {
-            $this->applyBody($this->getUpdateStatements($callback), $scope);
-        } elseif ($callback instanceof PhpParser\Node\Expr\Closure) {
-            $this->applyBody($this->getUpdateStatements($callback), $this->getFunctionScope($callback, $scope));
+        if ($callback instanceof PhpParser\Node\Expr\ArrowFunction || $callback instanceof PhpParser\Node\Expr\Closure) {
+            $this->applyBody($this->getUpdateStatements($callback), $this->getCallbackScope($callback, $scope));
         } elseif ($callback !== null) {
             $this->forgetAffectedBy($callback, $scope);
         }
+    }
+
+    /**
+     * Get the scope of a callback argument (closure or arrow function).
+     *
+     * @param Scope $scope
+     * @return Scope
+     */
+    private function getCallbackScope(PhpParser\Node\Expr\Closure|PhpParser\Node\Expr\ArrowFunction $callback, array $scope): array
+    {
+        if ($callback instanceof PhpParser\Node\Expr\Closure) {
+            return $this->getFunctionScope($callback, $scope);
+        }
+
+        $booleans = $scope['booleans'];
+
+        foreach ($callback->params as $param) {
+            if ($param->var instanceof PhpParser\Node\Expr\Variable && is_string($param->var->name)) {
+                unset($booleans[$param->var->name]);
+            }
+        }
+
+        return ['booleans' => $booleans] + $scope;
     }
 
     /**
@@ -1696,7 +1909,160 @@ class SchemaAggregator
             }
         }
 
-        return $variables + $scope;
+        $booleans = $this->getBooleanVariables(
+            $function,
+            $function instanceof PhpParser\Node\Expr\Closure ? $scope['booleans'] : [],
+        );
+
+        return ['booleans' => $booleans] + $variables + $scope;
+    }
+
+    /**
+     * Get the local boolean variables of a function that hold known constant values.
+     *
+     * A variable is tracked when it is either captured by value from an enclosing scope or written
+     * once by a top-level assignment statement whose expression evaluates to a known boolean, and
+     * every other appearance comes after that assignment in a strictly read-only boolean position.
+     *
+     * @param array<string, bool> $outerBooleans
+     * @return array<string, bool>
+     */
+    private function getBooleanVariables(PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function, array $outerBooleans): array
+    {
+        $stmts = $function->stmts ?? [];
+        $disqualified = [];
+        $captured = [];
+
+        foreach ($function->params as $param) {
+            if ($param->var instanceof PhpParser\Node\Expr\Variable && is_string($param->var->name)) {
+                $disqualified[$param->var->name] = true;
+            }
+        }
+
+        if ($function instanceof PhpParser\Node\Expr\Closure) {
+            foreach ($function->uses as $use) {
+                if (! is_string($use->var->name)) {
+                    continue;
+                }
+
+                if ($use->byRef) {
+                    $disqualified[$use->var->name] = true;
+                } else {
+                    $captured[$use->var->name] = true;
+                }
+            }
+        }
+
+        /** @var array<string, array{int, PhpParser\Node\Expr}> $assigns */
+        $assigns = [];
+        $allowed = [];
+
+        foreach ($stmts as $index => $stmt) {
+            if ($stmt instanceof PhpParser\Node\Stmt\Expression
+                && $stmt->expr instanceof PhpParser\Node\Expr\Assign
+                && $stmt->expr->var instanceof PhpParser\Node\Expr\Variable
+                && is_string($stmt->expr->var->name)) {
+                $name = $stmt->expr->var->name;
+
+                if (isset($assigns[$name]) || isset($captured[$name])) {
+                    $disqualified[$name] = true;
+
+                    continue;
+                }
+
+                $assigns[$name] = [$index, $stmt->expr->expr];
+                $allowed[spl_object_id($stmt->expr->var)] = true;
+                $allowed[spl_object_id($stmt->expr->expr)] = true;
+            }
+        }
+
+        $finder = new NodeFinder;
+        $nodes = $finder->find($stmts, static fn (PhpParser\Node $node): bool => $node instanceof PhpParser\Node\Expr\Variable
+            || $node instanceof PhpParser\Node\Expr\BooleanNot
+            || $node instanceof PhpParser\Node\Expr\BinaryOp\BooleanAnd
+            || $node instanceof PhpParser\Node\Expr\BinaryOp\BooleanOr
+            || $node instanceof PhpParser\Node\Expr\BinaryOp\Identical
+            || $node instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical
+            || $node instanceof PhpParser\Node\Stmt\If_
+            || $node instanceof PhpParser\Node\Stmt\ElseIf_
+            || $node instanceof PhpParser\Node\Expr\Ternary
+            || $node instanceof PhpParser\Node\ClosureUse
+            || $node instanceof PhpParser\Node\Stmt\Return_);
+
+        foreach ($nodes as $node) {
+            if ($node instanceof PhpParser\Node\Expr\BooleanNot) {
+                $allowed[spl_object_id($node->expr)] = true;
+            } elseif ($node instanceof PhpParser\Node\Expr\BinaryOp\BooleanAnd
+                || $node instanceof PhpParser\Node\Expr\BinaryOp\BooleanOr
+                || $node instanceof PhpParser\Node\Expr\BinaryOp\Identical
+                || $node instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
+                $allowed[spl_object_id($node->left)] = true;
+                $allowed[spl_object_id($node->right)] = true;
+            } elseif ($node instanceof PhpParser\Node\Stmt\If_
+                || $node instanceof PhpParser\Node\Stmt\ElseIf_
+                || $node instanceof PhpParser\Node\Expr\Ternary) {
+                $allowed[spl_object_id($node->cond)] = true;
+            } elseif ($node instanceof PhpParser\Node\ClosureUse && ! $node->byRef) {
+                $allowed[spl_object_id($node->var)] = true;
+            } elseif ($node instanceof PhpParser\Node\Stmt\Return_ && $node->expr !== null) {
+                $allowed[spl_object_id($node->expr)] = true;
+            }
+        }
+
+        foreach ($nodes as $node) {
+            if (! $node instanceof PhpParser\Node\Expr\Variable) {
+                continue;
+            }
+
+            if (! is_string($node->name)) {
+                return [];
+            }
+
+            if (! isset($allowed[spl_object_id($node)])) {
+                $disqualified[$node->name] = true;
+            }
+        }
+
+        foreach ($stmts as $index => $stmt) {
+            $searchRoot = $stmt instanceof PhpParser\Node\Stmt\Expression
+                && $stmt->expr instanceof PhpParser\Node\Expr\Assign
+                && $stmt->expr->var instanceof PhpParser\Node\Expr\Variable
+                && is_string($stmt->expr->var->name)
+                && ($assigns[$stmt->expr->var->name][0] ?? null) === $index
+                    ? $stmt->expr->expr
+                    : $stmt;
+
+            /** @var PhpParser\Node\Expr\Variable $variable */
+            foreach ($finder->findInstanceOf($searchRoot, PhpParser\Node\Expr\Variable::class) as $variable) {
+                if (is_string($variable->name)
+                    && isset($assigns[$variable->name])
+                    && $index <= $assigns[$variable->name][0]) {
+                    $disqualified[$variable->name] = true;
+                }
+            }
+        }
+
+        $booleans = [];
+
+        foreach ($captured as $name => $_) {
+            if (! isset($disqualified[$name]) && array_key_exists($name, $outerBooleans)) {
+                $booleans[$name] = $outerBooleans[$name];
+            }
+        }
+
+        foreach ($assigns as $name => [, $expr]) {
+            if (isset($disqualified[$name])) {
+                continue;
+            }
+
+            $value = $this->evaluateBooleanExpression($expr, $booleans);
+
+            if ($value !== null) {
+                $booleans[$name] = $value;
+            }
+        }
+
+        return $booleans;
     }
 
     /**
@@ -2165,7 +2531,7 @@ class SchemaAggregator
         /** @var PhpParser\Node\Expr\ArrowFunction|PhpParser\Node\Expr\Closure $callback */
         $this->applyBody(
             $this->getUpdateStatements($callback),
-            ['table' => ['connection' => $connection, 'key' => $key, 'before' => $before, 'variable' => $variable, 'creating' => $creating]] + $scope,
+            ['table' => ['connection' => $connection, 'key' => $key, 'before' => $before, 'variable' => $variable, 'creating' => $creating]] + $this->getCallbackScope($callback, $scope),
         );
     }
 
@@ -2464,7 +2830,7 @@ class SchemaAggregator
                 }
 
                 /** @var PhpParser\Node\Expr\ArrowFunction|PhpParser\Node\Expr\Closure $callback */
-                $this->applyBody($this->getUpdateStatements($callback), ['table' => ['variable' => $variable] + $tableScope] + $scope);
+                $this->applyBody($this->getUpdateStatements($callback), ['table' => ['variable' => $variable] + $tableScope] + $this->getCallbackScope($callback, $scope));
 
                 return true;
             case 'removecolumn':

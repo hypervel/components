@@ -18,6 +18,8 @@ use Hypervel\PHPStan\Schema\BlueprintMacroCall;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtensionWithInputs;
 use Hypervel\Scout\SearchableSchema;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingConfiguration;
@@ -30,6 +32,7 @@ use PHPStan\DependencyInjection\Container as PHPStanContainer;
 use PHPStan\Testing\PHPStanTestCase;
 use ReflectionProperty;
 use SplFileInfo;
+use stdClass;
 
 use function clearstatcache;
 use function file_put_contents;
@@ -400,6 +403,64 @@ class MigrationCacheTest extends PHPStanTestCase
         unlink($tableSource);
         $this->cache->remember($migrationFiles, [], [], $aggregate);
         $this->assertSame(3, $calls);
+    }
+
+    public function testTenancyBindingAndDeclaredGlobalTablesInvalidateTheEntryAndKeepConfigConsumed(): void
+    {
+        $this->config->set('database', ['default' => 'sqlite', 'connections' => []]);
+        $this->config->set('tenancy.schema.global_tables', []);
+        $aggregations = 0;
+
+        $remember = function (bool $bindTenancy, array $registeredGlobals = []) use (&$aggregations): ConnectionConfigResolver {
+            $container = new Container;
+            $container->instance('config', $this->config);
+
+            if ($bindTenancy) {
+                $registrar = new TenantTablePolicyRegistrar($this->config);
+
+                foreach ($registeredGlobals as $table) {
+                    $registrar->registerGlobal('test', $table);
+                }
+
+                $container->instance(TenancyManager::class, new stdClass);
+                $container->instance(TenantTablePolicyRegistrar::class, $registrar);
+            }
+
+            $resolver = new ConnectionConfigResolver([]);
+            $resolver->setContainer($container);
+            (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                [],
+                [],
+                $resolver->getSchemaConfiguration(),
+                static function () use (&$aggregations): array {
+                    ++$aggregations;
+
+                    return self::schema([]);
+                },
+            );
+
+            return $resolver;
+        };
+
+        $unbound = $remember(false);
+        $this->assertSame(1, $aggregations);
+        $this->assertNotContains('tenancy.schema.global_tables', $unbound->getConsumedKeys());
+
+        $bound = $remember(true);
+        $this->assertSame(2, $aggregations);
+        $this->assertContains('tenancy.schema.global_tables', $bound->getConsumedKeys());
+
+        // Cache hit when Tenancy is bound still records tenancy.schema.global_tables as consumed.
+        $boundHit = $remember(true);
+        $this->assertSame(2, $aggregations);
+        $this->assertContains('tenancy.schema.global_tables', $boundHit->getConsumedKeys());
+
+        $this->config->set('tenancy.schema.global_tables', ['users']);
+        $remember(true);
+        $this->assertSame(3, $aggregations);
+
+        $remember(true, ['audit_events']);
+        $this->assertSame(4, $aggregations);
     }
 
     /**
