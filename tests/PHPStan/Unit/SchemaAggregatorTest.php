@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\NestedSet\NestedSet;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
@@ -1849,14 +1850,80 @@ class SchemaAggregatorTest extends PHPStanTestCase
             'missing key with default' => ['config("billing.missing", false)', [], false],
             'missing key without default' => ['config()->get("billing.missing")', [], null],
             'non-boolean config value' => ['Config::get("billing.enabled", false)', ['billing.enabled' => 1], null],
+            'configured model table matches inline' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => Author::class], true],
+            'configured model table mismatches inline' => ['(new (Config::string("billing.model")))->getTable() === "other_table"', ['billing.model' => Author::class], false],
+            'configured model table not-identical' => ['(new (Config::string("billing.model")))->getTable() !== "other_table"', ['billing.model' => Author::class], true],
+            'configured model table missing config' => ['(new (Config::string("billing.model")))->getTable() === "users"', [], null],
+            'configured model table abstract class' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => Person::class], null],
+            'configured model table with custom getTable' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => SchemaAggregatorCustomTableModel::class], null],
+            'configured model table with custom constructor' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => SchemaAggregatorConstructorTableModel::class], null],
             'service call' => ['app("feature")->enabled()', [], null],
         ] as $case => [$expression, $config, $runs]) {
             yield $case => ['extends Migration', "public function shouldRun(): bool { return {$expression}; }", $config, $runs];
         }
 
+        yield 'configured model table via local variable matching' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $model = Config::string("billing.model"); return (new $model)->getTable() === "users"; }',
+            ['billing.model' => Author::class],
+            true,
+        ];
+        yield 'configured model table via local variable mismatching' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $model = Config::string("billing.model"); return (new $model)->getTable() === "other_table"; }',
+            ['billing.model' => Author::class],
+            false,
+        ];
+        yield 'configured model table with unused assignment' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $ignored = Config::set("billing.model", "Other"); return (new (Config::string("billing.model")))->getTable() === "users"; }',
+            ['billing.model' => Author::class],
+            null,
+        ];
         yield 'inherited guard' => ['extends BillingMigration', '', ['billing.enabled' => false], false];
         yield 'plain object' => ['', 'public function shouldRun(): bool { return false; }', [], true];
         yield 'unknown parent' => ['extends UnresolvedMigration', 'public function shouldRun(): bool { return false; }', [], null];
+    }
+
+    #[Test]
+    public function itTracksConfiguredModelGuardSources(): void
+    {
+        $migration = <<<'PHP'
+            return new class extends Migration {
+                public function shouldRun(): bool
+                {
+                    $model = Config::string('billing.model');
+
+                    return (new $model)->getTable() === 'other_table';
+                }
+
+                public function up(): void
+                {
+                    Schema::create('skipped', fn (Blueprint $table) => $table->id());
+                }
+            };
+        PHP;
+
+        $aggregator = $this->withConfig(
+            ['billing.model' => Author::class],
+            fn (): SchemaAggregator => $this->apply($migration),
+        );
+
+        $this->assertSame([], $aggregator->connections);
+        $this->assertSame(
+            $this->fileNames(Author::class, Person::class, KeyedByUuid::class, HasUuids::class, HasUniqueStringIds::class, TypedConstants::class),
+            array_keys($aggregator->sources),
+        );
+
+        $indeterminate = $this->withConfig(
+            ['billing.model' => SchemaAggregatorCustomTableModel::class],
+            fn (): SchemaAggregator => $this->apply($migration),
+        );
+
+        $this->assertSame(
+            $this->fileNames(SchemaAggregatorCustomTableModel::class),
+            array_keys($indeterminate->sources),
+        );
     }
 
     /**
@@ -1944,15 +2011,26 @@ class SchemaAggregatorTest extends PHPStanTestCase
     public function itFollowsTheMorphKeyType(): void
     {
         $aggregator = $this->aggregate(<<<'PHP'
+            Schema::create('int_tokens', fn (Blueprint $table) => $table->morphKey('user_id')->nullable()->index());
+
             Schema::morphUsingUuids();
             Schema::create('images', fn (Blueprint $table) => $table->morphs('imageable'));
+            Schema::create('uuid_tokens', fn (Blueprint $table) => $table->morphKey('user_id'));
+
+            Schema::morphUsingUlids();
+            Schema::create('ulid_tokens', fn (Blueprint $table) => $table->morphKey('user_id')->nullable());
 
             Schema::defaultMorphKeyType($this->type);
             Schema::create('videos', fn (Blueprint $table) => $table->morphs('videoable'));
+            Schema::create('dynamic_tokens', fn (Blueprint $table) => $table->morphKey('user_id'));
         PHP, members: "public string \$type = 'int';");
 
+        $this->assertSame(['user_id' => ['int<0, max>|numeric-string', true]], $this->columns($aggregator, 'int_tokens'));
         $this->assertSame(['imageable_type' => ['string', false], 'imageable_id' => ['string', false]], $this->columns($aggregator, 'images'));
+        $this->assertSame(['user_id' => ['string', false]], $this->columns($aggregator, 'uuid_tokens'));
+        $this->assertSame(['user_id' => ['string', true]], $this->columns($aggregator, 'ulid_tokens'));
         $this->assertSame(['videoable_type' => ['string', false], 'videoable_id' => [null, false]], $this->columns($aggregator, 'videos'));
+        $this->assertSame(['user_id' => [null, false]], $this->columns($aggregator, 'dynamic_tokens'));
     }
 
     /**
@@ -2287,5 +2365,28 @@ class SchemaAggregatorTest extends PHPStanTestCase
     private function columns(SchemaAggregator $aggregator, string $table, string $connection = 'mysql'): ?array
     {
         return $this->describeColumns($aggregator->connections, $table, $connection);
+    }
+}
+
+class SchemaAggregatorCustomTableModel extends Model
+{
+    /**
+     * Get the table associated with the model.
+     */
+    public function getTable(): string
+    {
+        return 'users';
+    }
+}
+
+class SchemaAggregatorConstructorTableModel extends Model
+{
+    /**
+     * Create a new model instance.
+     */
+    public function __construct(array $attributes = [])
+    {
+        parent::__construct($attributes);
+        $this->setTable('users');
     }
 }

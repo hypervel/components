@@ -80,9 +80,8 @@ class RlsManager
             );
         }
 
-        $runtime = $this->database->connection(
-            $this->config->string('tenancy.rls.connection'),
-        );
+        $defaultConnection = $this->config->string('database.default');
+        $runtime = $this->database->connection($defaultConnection);
         $management = $this->database->connection(
             $this->config->string(
                 'tenancy.rls.management_connection',
@@ -99,7 +98,7 @@ class RlsManager
         }
 
         $serverVersion = $this->requireSupportedVersion($management);
-        $this->validateRuntimeEndpoints($this->config->string('tenancy.rls.connection'));
+        $this->validateRuntimeEndpoints($defaultConnection);
         $ownerRole = $this->config->string(
             'tenancy.rls.owner_role',
         );
@@ -198,7 +197,7 @@ class RlsManager
             $this->config->string('tenancy.rls.management_connection'),
         );
         $serverVersion = $this->requireSupportedVersion($management);
-        $runtime = $this->database->connection($this->config->string('tenancy.rls.connection'));
+        $runtime = $this->database->connection($this->config->string('database.default'));
         $schema = $this->runtimeSchema($runtime);
         $owner = $this->config->string('tenancy.rls.owner_role');
         $callerRole = $this->callerRole($management);
@@ -1351,7 +1350,7 @@ class RlsManager
         int $serverVersion,
     ): void {
         $runtimeRole = (string) $this->database
-            ->connection($this->config->string('tenancy.rls.connection'))
+            ->connection($this->config->string('database.default'))
             ->scalar('select current_user', useReadPdo: false);
         $connection->statement(
             'revoke all privileges on table '

@@ -28,19 +28,7 @@ class TokenResolver implements TenantResolver
      */
     public function resolve(Request $request): ResolverResult
     {
-        // Resolve this optional integration only when a token role actually
-        // uses it, so applications without one need no dummy implementation.
-        if (! $this->container->bound(TokenTenantSource::class)) {
-            throw MisconfigurationException::because(
-                'a token-resolver role requires an application binding for ['
-                . TokenTenantSource::class
-                . '] that returns the authenticated credential tenant key.',
-            );
-        }
-
-        $tenantKey = $this->container
-            ->make(TokenTenantSource::class)
-            ->tenantKeyFromRequest($request);
+        $tenantKey = $this->tenantKeyFromRequest($request);
 
         if ($tenantKey === null) {
             return ResolverResult::notApplicable();
@@ -60,5 +48,50 @@ class TokenResolver implements TenantResolver
         }
 
         return ResolverResult::resolved($tenant);
+    }
+
+    /**
+     * Resolve the credential tenant key from an explicit binding or tagged sources.
+     */
+    protected function tenantKeyFromRequest(Request $request): ?string
+    {
+        // Resolve this optional integration only when a token role actually
+        // uses it, so applications without one need no dummy implementation.
+        if ($this->container->bound(TokenTenantSource::class)) {
+            return $this->container
+                ->make(TokenTenantSource::class)
+                ->tenantKeyFromRequest($request);
+        }
+
+        $hasSources = false;
+
+        foreach ($this->container->tagged(TokenTenantSource::TAG) as $source) {
+            if (! $source instanceof TokenTenantSource) {
+                throw MisconfigurationException::because(
+                    'every service tagged as a token tenant source must implement ['
+                    . TokenTenantSource::class
+                    . '].',
+                );
+            }
+
+            $hasSources = true;
+            $tenantKey = $source->tenantKeyFromRequest($request);
+
+            if ($tenantKey !== null) {
+                return $tenantKey;
+            }
+        }
+
+        if (! $hasSources) {
+            throw MisconfigurationException::because(
+                'a token-resolver role requires an application binding for ['
+                . TokenTenantSource::class
+                . '] or a package service tagged with ['
+                . TokenTenantSource::TAG
+                . '] that returns the authenticated credential tenant key.',
+            );
+        }
+
+        return null;
     }
 }

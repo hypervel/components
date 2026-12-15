@@ -2001,13 +2001,13 @@ class PermissionRegistrar
         )->setPivotKeys($this->pivotPermission, $this->pivotRole);
 
         if ($context->partition) {
-            $pivotInstance->setPivotConstraints([
+            $pivotInstance->setPivotConstraints([[
                 ['where', [
                     $context->partition->column,
                     '=',
                     $context->partition->value,
                 ]],
-            ]);
+            ]]);
         }
 
         return Collection::make(array_map(

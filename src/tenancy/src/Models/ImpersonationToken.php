@@ -24,13 +24,13 @@ use Hypervel\Tenancy\Testing\Factories\ImpersonationTokenFactory;
  * @property string $token_hash
  * @property string $tenant_id
  * @property string $source_actor_type
- * @property string $source_actor_id
+ * @property int|string $source_actor_id
  * @property string $source_guard
  * @property string $source_host
  * @property string $target_host
  * @property string $target_guard
  * @property string $target_provider
- * @property string $user_id
+ * @property int|string $user_id
  * @property ?string $return_path
  * @property CarbonInterface $expires_at
  * @property ?CarbonInterface $consumed_at

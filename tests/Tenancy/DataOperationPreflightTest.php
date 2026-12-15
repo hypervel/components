@@ -325,6 +325,33 @@ class DataOperationPreflightTest extends TestCase
     }
 
     /**
+     * Assert archive preflight enforces portability while ownership preflight accepts incrementing keys.
+     */
+    public function testArchivePreflightEnforcesPortabilitySeparatelyFromOwnershipPreflight(): void
+    {
+        Schema::create('preflight_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validate(), 'table'));
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validateSchemaAndQueue(), 'table'));
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validateForPurge(), 'table'));
+
+        foreach (['validateForExport', 'validateForImport'] as $method) {
+            try {
+                $this->preflight()->{$method}();
+                $this->fail("Expected DataOperationPreflight::{$method}() to reject the auto-increment column.");
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString(
+                    'auto-increment column [preflight_incrementing_orders.id]',
+                    $exception->getMessage(),
+                );
+            }
+        }
+    }
+
+    /**
      * Assert reduced preflight still validates path-binding schema.
      */
     public function testSchemaAndQueueValidationRejectsMissingPathBindingField(): void

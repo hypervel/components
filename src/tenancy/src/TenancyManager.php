@@ -191,6 +191,18 @@ class TenancyManager
     }
 
     /**
+     * Run a callback with the landlord tenant established.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
+     */
+    public function forLandlord(Closure $callback): mixed
+    {
+        return $this->forTenant($this->landlord(), $callback);
+    }
+
+    /**
      * Run a callback with no current tenant or scope bypass.
      *
      * @template TResult
@@ -283,9 +295,9 @@ class TenancyManager
     /**
      * Guard an ordinary write against the current tenant lifecycle.
      *
-     * @internal
+     * @param string $target The model class or table name shown in a denied-write error
      */
-    public function ensureTenantWriteAllowed(string $modelClass): void
+    public function ensureTenantWriteAllowed(string $target): void
     {
         $state = $this->captureState();
         $tenant = $state?->tenant();
@@ -305,10 +317,10 @@ class TenancyManager
                 return;
             }
 
-            throw TenantArchivedException::forWrite($modelClass);
+            throw TenantArchivedException::forWrite($target);
         }
 
-        throw TenantLifecycleException::importShellWrite($modelClass);
+        throw TenantLifecycleException::importShellWrite($target);
     }
 
     /**

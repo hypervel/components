@@ -401,7 +401,6 @@ return [
 
     'rls' => [
         'enabled' => (bool) env('TENANCY_RLS_ENABLED', false),
-        'connection' => env('DB_CONNECTION', 'sqlite'),
         'additional_connections' => array_values(array_filter(
             array_map(
                 trim(...),

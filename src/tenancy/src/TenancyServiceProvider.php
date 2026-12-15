@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
+use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
@@ -13,6 +14,7 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
@@ -23,6 +25,8 @@ use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\PdoConnection;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
@@ -33,6 +37,7 @@ use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Queue;
+use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
@@ -40,6 +45,7 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Cache\TenantCacheStore;
+use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\ActivateTenantCommand;
 use Hypervel\Tenancy\Console\ActivateTenantDomainCommand;
 use Hypervel\Tenancy\Console\AddTenantDomainCommand;
@@ -77,6 +83,7 @@ use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Events\CrossTenantSessionAttempt;
@@ -87,6 +94,8 @@ use Hypervel\Tenancy\Events\TenantEarlyPurgeAuthorized;
 use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenancyException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Http\Middleware\BypassTenancy;
 use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
@@ -114,6 +123,7 @@ use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Rules\ExistsForTenant;
 use Hypervel\Tenancy\Rules\UniqueForTenant;
+use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Validation\Rule;
@@ -204,10 +214,20 @@ class TenancyServiceProvider extends ServiceProvider
         TenantBindingFieldFormatter $bindingFields,
         TenantChannelPrefixer $channels,
         TenantJobContext $jobs,
+        RateLimiter $rateLimiter,
         EventDispatcher $events,
         Router $router,
         KernelContract $kernel,
     ): void {
+        $this->app->booted(function (): void {
+            $this->app->make(ConfigurationValidator::class)->validate();
+
+            if ($this->app->make(ConfigRepository::class)->boolean('tenancy.rls.enabled')) {
+                PdoConnection::configureSessionUsing(
+                    $this->app->make(RlsSessionConfigurator::class),
+                );
+            }
+        });
         $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
 
         $events->listen(BeforeMainServerStart::class, function (): void {
@@ -251,6 +271,12 @@ class TenancyServiceProvider extends ServiceProvider
         $this->registerBroadcasting($channels);
         $this->registerQueueContext($jobs, $events);
         $this->registerValidationRules($tenancy);
+        $this->registerAuthCacheKeyResolver($tenancy);
+        $rateLimiter->resolveKeyScopeUsing(
+            // Every named, non-global limiter partitions by tenant, so the
+            // limiter name does not change the scope.
+            static fn (string $limiterName): ?string => $tenancy->tenantKey(),
+        );
         HandleCors::resolveConfigUsing(
             static fn (Request $request): array => $cors
                 ->forHostRequest($request),
@@ -309,13 +335,6 @@ class TenancyServiceProvider extends ServiceProvider
                     'tenancy.php',
                 ),
             ], 'tenancy-config');
-
-            $this->publishesMigrations([
-                dirname(__DIR__)
-                . '/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php' => database_path(
-                    'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
-                ),
-            ], 'tenancy-migrations');
 
             $this->publishesMigrations([
                 dirname(__DIR__)
@@ -693,6 +712,48 @@ class TenancyServiceProvider extends ServiceProvider
                 $table,
                 $column,
             ),
+        );
+    }
+
+    /**
+     * Configure tenant-aware auth user cache keys.
+     */
+    protected function registerAuthCacheKeyResolver(
+        TenancyManager $tenancy,
+    ): void {
+        EloquentUserProvider::resolveUserCacheKeyScopeUsing(
+            static function (
+                string $model,
+                ?Model $user,
+            ) use ($tenancy): ?string {
+                /** @var array<class-string<AuthenticatableContract&Model>, bool> $tenantScoped */
+                static $tenantScoped = [];
+
+                $isTenantScoped = $tenantScoped[$model] ??= isset(
+                    class_uses_recursive($model)[TenantScoped::class],
+                );
+
+                if (! $isTenantScoped) {
+                    return null;
+                }
+
+                if ($user !== null) {
+                    $tenantKey = $user->getAttribute('tenant_id');
+
+                    if (! is_string($tenantKey) || $tenantKey === '') {
+                        throw new TenancyException(
+                            "Auth cache invalidation for tenant-scoped model [{$model}] requires a non-empty [tenant_id] owner attribute. Select the owner column before an eventful write so invalidation can target the correct tenant partition.",
+                        );
+                    }
+
+                    return $tenantKey;
+                }
+
+                return $tenancy->tenantKey()
+                    ?? throw TenantContextMissingException::forAuthCacheKey(
+                        $model,
+                    );
+            },
         );
     }
 

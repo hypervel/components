@@ -388,6 +388,7 @@ class TenantPurgerTest extends TestCase
         Schema::create('purge_tasks', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('project_id');
             $table->sameTenantForeign('purge_projects', 'project_id');
             $table->index(['tenant_id', 'project_id']);
         });
@@ -855,6 +856,39 @@ class TenantPurgerTest extends TestCase
         }
 
         $this->assertTrue(DB::table('later_items')->where('id', $id)->exists());
+    }
+
+    public function testPurgesTenantOwnedTableWithIncrementingPrimaryKey(): void
+    {
+        config()->set('tenancy.data_operations.chunks_per_delivery', 50);
+        Schema::create('purge_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->string('number');
+        });
+
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $other = $this->createTenant(TenantStatus::Active);
+
+        DB::table('purge_incrementing_orders')->insert([
+            ['tenant_id' => $tenant->getTenantKey(), 'number' => 'A-1'],
+            ['tenant_id' => $tenant->getTenantKey(), 'number' => 'A-2'],
+            ['tenant_id' => $other->getTenantKey(), 'number' => 'B-1'],
+        ]);
+
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $external->expects('deleteFiles');
+        $external->expects('deleteExternalState');
+
+        $operation = (string) Str::uuid7();
+        $result = $this->purger($external)->purge($tenant->getTenantKey(), $operation, initial: true);
+
+        $this->assertTrue($result->completed);
+        $this->assertSame(
+            ['B-1'],
+            DB::table('purge_incrementing_orders')->pluck('number')->all(),
+        );
+        $this->assertSame(2, TenantPurgeRecord::query()->findOrFail($operation)->table_stats['purge_incrementing_orders'] ?? null);
     }
 
     public function testProgressVetoRollsBackTheDeletionChunk(): void

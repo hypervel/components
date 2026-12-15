@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations;
+namespace Hypervel\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;

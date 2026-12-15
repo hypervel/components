@@ -119,8 +119,8 @@ class TenantTableGraphTest extends TestCase
      */
     public function testCoreTablePoliciesAreRegistered(): void
     {
-        $root = $this->node('tenants');
-        $domains = $this->node('tenant_domains');
+        $root = $this->archiveNode('tenants');
+        $domains = $this->archiveNode('tenant_domains');
         $handoffs = $this->node('session_handoff_tokens');
         $impersonation = $this->node('impersonation_tokens');
 
@@ -238,12 +238,14 @@ class TenantTableGraphTest extends TestCase
         $this->createTable('graph_anchor_children', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
             $table->unique(['tenant_id', 'id']);
         });
         $this->createTable('graph_anchor_grandchildren', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('child_id');
             $table->sameTenantForeign('graph_anchor_children', 'child_id')
                 ->cascadeOnDelete();
             $table->index(['tenant_id', 'child_id']);
@@ -291,14 +293,17 @@ class TenantTableGraphTest extends TestCase
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
         }];
         yield 'set null on delete' => [static function (Blueprint $table): void {
+            $table->foreignUuid('parent_id')->nullable();
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
                 ->nullOnDelete();
         }];
         yield 'set default on delete' => [static function (Blueprint $table): void {
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
                 ->onDelete('set default');
         }];
         yield 'set null on update' => [static function (Blueprint $table): void {
+            $table->foreignUuid('parent_id')->nullable();
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
                 ->nullOnUpdate();
         }];
@@ -314,12 +319,14 @@ class TenantTableGraphTest extends TestCase
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
             $table->unique(['tenant_id', 'id']);
+            $table->foreignUuid('beta_id');
             $table->sameTenantForeign('graph_unanchored_beta', 'beta_id');
         });
         $this->createTable('graph_unanchored_beta', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
             $table->unique(['tenant_id', 'id']);
+            $table->foreignUuid('alpha_id');
             $table->sameTenantForeign('graph_unanchored_alpha', 'alpha_id');
         });
 
@@ -392,6 +399,7 @@ class TenantTableGraphTest extends TestCase
         }];
         yield 'same-tenant key' => [static function (Blueprint $table): void {
             $table->uuid('tenant_id');
+            $table->foreignUuid('parent_id');
             $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
         }];
         yield 'partial index' => [static function (Blueprint $table): void {
@@ -476,7 +484,7 @@ class TenantTableGraphTest extends TestCase
             'compatibility_columns' => ['symbol', 'label'],
         ]]);
 
-        $node = $this->node('graph_invoices');
+        $node = $this->archiveNode('graph_invoices');
 
         $this->assertEquals([
             new TenantGlobalReference(
@@ -541,17 +549,17 @@ class TenantTableGraphTest extends TestCase
         $this->assertSame(
             ['graph_registered_catalogs'],
             array_column(
-                $this->node('graph_registered_items')->globalReferences,
+                $this->archiveNode('graph_registered_items')->globalReferences,
                 'foreignTable',
             ),
         );
     }
 
     /**
-     * Assert an owned-to-global foreign key needs a declaration.
+     * Assert an owned-to-global foreign key is allowed for ownership operations but requires a declaration for archives.
      */
     #[Group('tenancy-security-invariant-table-ownership-classification')]
-    public function testUndeclaredGlobalReferenceIsRejected(): void
+    public function testUndeclaredGlobalReferenceIsRejectedForArchives(): void
     {
         $this->createTable('graph_catalogs', function (Blueprint $table): void {
             $table->uuid('id')->primary();
@@ -564,12 +572,17 @@ class TenantTableGraphTest extends TestCase
         });
         $this->addGlobalTable('graph_catalogs');
 
+        $this->assertContains(
+            'graph_catalog_items',
+            array_column($this->graph()->tables(), 'table'),
+        );
+
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
             '[graph_catalog_items] references global table [graph_catalogs] without a matching',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -596,7 +609,7 @@ class TenantTableGraphTest extends TestCase
             'compatibility_columns' => ['email', 'display_name'],
         ]]);
 
-        $node = $this->node('graph_approvals');
+        $node = $this->archiveNode('graph_approvals');
 
         $this->assertEquals([
             new TenantGlobalMorph(
@@ -667,7 +680,7 @@ class TenantTableGraphTest extends TestCase
             ],
         ]);
 
-        $nodes = $this->graph()->tables();
+        $nodes = $this->graph()->archiveTables();
 
         foreach (['graph_comments', 'graph_revisions'] as $table) {
             $morph = $this->findNode($nodes, $table)->globalMorphs[0];
@@ -711,7 +724,7 @@ class TenantTableGraphTest extends TestCase
             'must both be nullable or both be non-null',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -733,7 +746,7 @@ class TenantTableGraphTest extends TestCase
             ),
         );
 
-        $node = $this->node('graph_codes');
+        $node = $this->archiveNode('graph_codes');
 
         $this->assertSame(['tenant_id', 'code'], $node->portableKey);
         $this->assertSame(
@@ -760,7 +773,7 @@ class TenantTableGraphTest extends TestCase
             ),
         );
 
-        $this->assertSame(['tenant_id', 'code'], $this->node('graph_reversed_codes')->portableKey);
+        $this->assertSame(['tenant_id', 'code'], $this->archiveNode('graph_reversed_codes')->portableKey);
     }
 
     /**
@@ -787,7 +800,7 @@ class TenantTableGraphTest extends TestCase
             'unique or primary index over exactly the same column set',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -816,26 +829,104 @@ class TenantTableGraphTest extends TestCase
             'must have a non-partial unique or primary index over exactly the same column set',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
-     * Assert an implicit portable key must be a UUID.
+     * Assert ownership accepts incrementing primary keys while archive validation rejects them.
      */
     #[Group('tenancy-security-invariant-table-ownership-classification')]
-    public function testImplicitPortableKeyRejectsIncrementingId(): void
+    public function testArchiveValidationRejectsIncrementingIdWhileOwnershipAcceptsIt(): void
     {
         $this->createTable('graph_legacy_rows', function (Blueprint $table): void {
             $table->id();
             $table->tenantUuid();
         });
 
-        $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage(
-            '[graph_legacy_rows.id] must be a non-null UUID column',
+        $this->assertContains(
+            'graph_legacy_rows',
+            array_column($this->graph()->tables(), 'table'),
         );
 
-        $this->graph()->tables();
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('auto-increment column [graph_legacy_rows.id]');
+
+        $this->graph()->archiveTables();
+    }
+
+    /**
+     * Assert an exported table with an auto-increment column is rejected even with an alternate portable key.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testArchiveRejectsAutoIncrementColumnEvenWithAlternatePortableKey(): void
+    {
+        $this->createTable('graph_alt_key_rows', function (Blueprint $table): void {
+            $table->id();
+            $table->uuid('external_id')->unique();
+            $table->tenantUuid();
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_alt_key_rows',
+                portableKey: ['external_id'],
+            ),
+        );
+
+        $this->assertContains(
+            'graph_alt_key_rows',
+            array_column($this->graph()->tables(), 'table'),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('auto-increment column [graph_alt_key_rows.id]');
+
+        $this->graph()->archiveTables();
+    }
+
+    /**
+     * Assert an export-excluded table may keep an auto-increment column.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testArchiveAllowsAutoIncrementColumnOnExportExcludedTable(): void
+    {
+        $this->createTable('graph_excluded_inc_rows', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_excluded_inc_rows',
+                exportExcluded: true,
+            ),
+        );
+
+        $this->assertTrue($this->archiveNode('graph_excluded_inc_rows')->exportExcluded);
+    }
+
+    /**
+     * Assert an implicit portable key rejects a non-incrementing integer id without an explicit portable key.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testImplicitPortableKeyRejectsNonIncrementingIntegerId(): void
+    {
+        $this->createTable('graph_manual_int_rows', function (Blueprint $table): void {
+            $table->unsignedBigInteger('id')->unique();
+            $table->tenantUuid();
+        });
+
+        $this->assertContains(
+            'graph_manual_int_rows',
+            array_column($this->graph()->tables(), 'table'),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_manual_int_rows.id] must be a non-null UUID column',
+        );
+
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -1136,7 +1227,7 @@ class TenantTableGraphTest extends TestCase
             'portable key column [graph_generated_identities.id] must not be generated',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     #[Group('tenancy-security-invariant-table-ownership-classification')]
@@ -1249,12 +1340,17 @@ class TenantTableGraphTest extends TestCase
             ),
         );
 
+        $this->assertContains(
+            'graph_exported_sources',
+            array_column($this->graph()->tables(), 'table'),
+        );
+
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
             'Export [graph_excluded_targets], exclude [graph_exported_sources]',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -1469,7 +1565,7 @@ class TenantTableGraphTest extends TestCase
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(TenantTableTransformer::class);
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -1491,7 +1587,7 @@ class TenantTableGraphTest extends TestCase
             'must return a non-empty archive projection version',
         );
 
-        $this->graph()->tables();
+        $this->graph()->archiveTables();
     }
 
     /**
@@ -1593,11 +1689,19 @@ class TenantTableGraphTest extends TestCase
     }
 
     /**
-     * Return one node from the validated graph.
+     * Return one node from the validated ownership graph.
      */
     protected function node(string $table): TenantTableNode
     {
         return $this->findNode($this->graph()->tables(), $table);
+    }
+
+    /**
+     * Return one node from the validated archive graph.
+     */
+    protected function archiveNode(string $table): TenantTableNode
+    {
+        return $this->findNode($this->graph()->archiveTables(), $table);
     }
 
     /**
@@ -1749,8 +1853,9 @@ class ReorderedInspectionTenantTableGraph extends TenantTableGraph
     protected function inspect(
         Tenant $tenant,
         ConnectionInterface $connection,
+        bool $forArchive = false,
     ): array {
-        $inspection = parent::inspect($tenant, $connection);
+        $inspection = parent::inspect($tenant, $connection, $forArchive);
         $inspection['nodes'] = array_reverse(
             $inspection['nodes'],
             preserve_keys: true,

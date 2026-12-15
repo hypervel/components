@@ -102,7 +102,7 @@ class TenantSessionHandoff
             || ! $user->belongsToTenant($tenant)
         ) {
             throw SessionHandoffException::because(
-                'the source guard must authenticate a lowercase UUID user that still belongs to the current tenant.',
+                'the source guard must authenticate a user with a canonical integer, lowercase UUID, or lowercase ULID identifier that still belongs to the current tenant.',
             );
         }
 
@@ -156,10 +156,12 @@ class TenantSessionHandoff
         }
 
         $resolvedUser = $target['users']->retrieveById($userId);
+        $resolvedUserId = $this->canonicalIdentifier($resolvedUser);
 
         if (
             ! $resolvedUser instanceof HasTenantAccess
-            || $this->canonicalIdentifier($resolvedUser) !== $userId
+            || $resolvedUserId === null
+            || ! $this->identifiersMatch($resolvedUserId, $userId)
             || ! $resolvedUser->belongsToTenant($tenant)
         ) {
             throw SessionHandoffException::because(
@@ -201,7 +203,7 @@ class TenantSessionHandoff
             $this->events->dispatch(new SessionHandoffIssued(
                 tokenId: $handoff->id,
                 tenantKey: $handoff->tenant_id,
-                userId: $handoff->user_id,
+                userId: (string) $userId,
                 sourceHost: $handoff->source_host,
                 targetHost: $handoff->target_host,
             ));
@@ -274,15 +276,19 @@ class TenantSessionHandoff
             $this->reject($request, $handoff->id, 'guard_unavailable');
         }
 
-        if (! $this->isCanonicalIdentifier($handoff->user_id)) {
+        $storedUserId = $this->normalizeIdentifier($handoff->user_id);
+
+        if ($storedUserId === null) {
             $this->reject($request, $handoff->id, 'user_unavailable');
         }
 
-        $user = $target['users']->retrieveById($handoff->user_id);
+        $user = $target['users']->retrieveById($storedUserId);
+        $resolvedUserId = $this->canonicalIdentifier($user);
 
         if (
             ! $user instanceof HasTenantAccess
-            || $this->canonicalIdentifier($user) !== $handoff->user_id
+            || $resolvedUserId === null
+            || ! $this->identifiersMatch($resolvedUserId, $storedUserId)
             || ! $user->belongsToTenant($tenant)
         ) {
             $this->reject($request, $handoff->id, 'user_unavailable');
@@ -300,7 +306,7 @@ class TenantSessionHandoff
             $this->events->dispatch(new SessionHandoffConsumed(
                 tokenId: $handoff->id,
                 tenantKey: $handoff->tenant_id,
-                userId: $handoff->user_id,
+                userId: (string) $storedUserId,
             ));
         }
 

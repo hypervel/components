@@ -24,7 +24,7 @@ use Hypervel\Tenancy\Testing\Factories\SessionHandoffTokenFactory;
  * @property string $target_host
  * @property string $guard
  * @property string $provider
- * @property string $user_id
+ * @property int|string $user_id
  * @property ?string $return_path
  * @property CarbonInterface $expires_at
  * @property ?CarbonInterface $consumed_at

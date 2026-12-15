@@ -13,23 +13,21 @@ class InstallCommand extends Command
     /**
      * The console command description.
      */
-    protected string $description = 'Install the tenancy configuration and migrations';
+    protected string $description = 'Install the tenancy configuration';
 
     /**
      * Execute the console command.
      */
     public function handle(): int
     {
-        foreach (['tenancy-config', 'tenancy-migrations'] as $tag) {
-            if ($this->callSilent('vendor:publish', [
-                '--tag' => $tag,
-            ]) !== self::SUCCESS) {
-                $this->components->error(
-                    "Unable to publish the [{$tag}] resources.",
-                );
+        if ($this->callSilent('vendor:publish', [
+            '--tag' => 'tenancy-config',
+        ]) !== self::SUCCESS) {
+            $this->components->error(
+                'Unable to publish the [tenancy-config] resources.',
+            );
 
-                return self::FAILURE;
-            }
+            return self::FAILURE;
         }
 
         $this->components->info('Tenancy resources installed successfully.');
