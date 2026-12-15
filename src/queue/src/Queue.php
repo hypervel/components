@@ -42,6 +42,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
@@ -63,8 +64,11 @@ use function count;
 use function error_log;
 use function explode;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
 use function is_null;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function json_encode;
 use function json_last_error;
@@ -573,9 +577,27 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return null;
         }
 
-        return Collection::wrap($backoff)
-            ->map(fn ($backoff) => $backoff instanceof DateTimeInterface ? $this->secondsUntil($backoff) : $backoff)
-            ->implode(',');
+        if (is_scalar($backoff)) {
+            return (string) $backoff;
+        }
+
+        if ($backoff instanceof DateTimeInterface) {
+            return (string) $this->secondsUntil($backoff);
+        }
+
+        $items = match (true) {
+            is_array($backoff) => $backoff,
+            $backoff instanceof Enumerable => $backoff->all(),
+            default => [$backoff],
+        };
+
+        $delays = [];
+
+        foreach ($items as $delay) {
+            $delays[] = $delay instanceof DateTimeInterface ? $this->secondsUntil($delay) : $delay;
+        }
+
+        return implode(',', $delays);
     }
 
     /**
