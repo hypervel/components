@@ -152,9 +152,7 @@ class TenantTableGraph
         $prefix = $connection->getTablePrefix();
         $root = $tenant->getTable();
         $explicitGlobal = $this->globalTables();
-        $connectionName = $connection->getName()
-            ?? $this->config->string('database.default');
-        $weakGlobal = $this->frameworkGlobalTables->forConnection($connectionName);
+        $weakGlobal = $this->frameworkGlobalTables->tables();
 
         $hasRoot = false;
         $candidates = [];
@@ -284,9 +282,7 @@ class TenantTableGraph
         $rootKey = $tenant->getKeyName();
         $currentSchema = $schema->getCurrentSchemaName();
         $explicitGlobal = $this->globalTables();
-        $connectionName = $connection->getName()
-            ?? $this->config->string('database.default');
-        $weakGlobal = $this->frameworkGlobalTables->forConnection($connectionName);
+        $weakGlobal = $this->frameworkGlobalTables->tables();
         $global = $explicitGlobal;
         $policies = $this->policies->policies();
         $schemas = [];
@@ -1590,6 +1586,7 @@ class TenantTableGraph
                 || ! $this->validColumnList(
                     $reference['foreign_columns'] ?? null,
                 )
+                || count($reference['columns']) !== count($reference['foreign_columns'])
                 || ! is_string($reference['table'] ?? null)
                 || $reference['table'] === ''
                 || ! is_string($reference['foreign_table'] ?? null)
@@ -1599,7 +1596,7 @@ class TenantTableGraph
                 )
             ) {
                 throw MisconfigurationException::because(
-                    'each schema.global_references entry must declare table, columns, foreign_table, foreign_columns, and an optional compatibility_columns list.',
+                    'each schema.global_references entry must declare table, columns, foreign_table, foreign_columns of equal length, and an optional compatibility_columns list.',
                 );
             }
 

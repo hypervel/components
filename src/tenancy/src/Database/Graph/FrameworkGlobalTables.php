@@ -42,14 +42,14 @@ class FrameworkGlobalTables
     }
 
     /**
-     * Return default framework infrastructure tables for the inspected connection.
+     * Return default framework infrastructure tables for the default database connection.
      *
      * These are weak defaults: a matching table with a tenant_id column is still
      * classified as tenant-owned without error.
      *
      * @return array<string, true>
      */
-    public function forConnection(string $connection): array
+    public function tables(): array
     {
         $tables = array_fill_keys(self::STOCK_TABLES, true);
         $default = $this->config->nullableString('database.default', null);
@@ -60,7 +60,7 @@ class FrameworkGlobalTables
             if (
                 is_array($queue)
                 && ($queue['driver'] ?? null) === 'database'
-                && $this->matchesConnection($queue['connection'] ?? null, $connection, $default)
+                && $this->matchesDefaultConnection($queue['connection'] ?? null, $default)
             ) {
                 $this->addTable($tables, $queue['table'] ?? null);
             }
@@ -70,7 +70,7 @@ class FrameworkGlobalTables
         if (
             is_array($failed)
             && in_array($failed['driver'] ?? null, ['database', 'database-uuids'], true)
-            && $this->matchesConnection($failed['database'] ?? null, $connection, $default)
+            && $this->matchesDefaultConnection($failed['database'] ?? null, $default)
         ) {
             $this->addTable($tables, $failed['table'] ?? null);
         }
@@ -78,7 +78,7 @@ class FrameworkGlobalTables
         $batching = $this->config->nullableArray('queue.batching', null);
         if (
             is_array($batching)
-            && $this->matchesConnection($batching['database'] ?? null, $connection, $default)
+            && $this->matchesDefaultConnection($batching['database'] ?? null, $default)
         ) {
             $this->addTable($tables, $batching['table'] ?? null);
             $this->addTable($tables, $batching['results_table'] ?? null);
@@ -89,7 +89,8 @@ class FrameworkGlobalTables
         if (
             is_array($outbox)
             && is_array($outbox['databases'] ?? null)
-            && in_array($connection, $outbox['databases'], true)
+            && $default !== null
+            && in_array($default, $outbox['databases'], true)
         ) {
             $this->addTable($tables, $outbox['table'] ?? null);
         }
@@ -99,7 +100,7 @@ class FrameworkGlobalTables
                 continue;
             }
 
-            if ($this->matchesConnection($store['connection'] ?? null, $connection, $default)) {
+            if ($this->matchesDefaultConnection($store['connection'] ?? null, $default)) {
                 $this->addTable($tables, $store['table'] ?? null);
             }
 
@@ -107,7 +108,7 @@ class FrameworkGlobalTables
                 ? $store['lock_connection']
                 : ($store['connection'] ?? null);
 
-            if ($this->matchesConnection($lockConnection, $connection, $default)) {
+            if ($this->matchesDefaultConnection($lockConnection, $default)) {
                 $this->addTable($tables, $store['lock_table'] ?? null);
             }
         }
@@ -116,7 +117,7 @@ class FrameworkGlobalTables
         if (
             is_array($session)
             && ($session['driver'] ?? null) === 'database'
-            && $this->matchesConnection($session['connection'] ?? null, $connection, $default)
+            && $this->matchesDefaultConnection($session['connection'] ?? null, $default)
         ) {
             $this->addTable($tables, $session['table'] ?? null);
         }
@@ -125,7 +126,7 @@ class FrameworkGlobalTables
             if (
                 is_array($broker)
                 && ($broker['driver'] ?? null) === 'database'
-                && $this->matchesConnection($broker['connection'] ?? null, $connection, $default)
+                && $this->matchesDefaultConnection($broker['connection'] ?? null, $default)
             ) {
                 $this->addTable($tables, $broker['table'] ?? null);
             }
@@ -135,7 +136,7 @@ class FrameworkGlobalTables
             if (
                 is_array($store)
                 && ($store['driver'] ?? null) === 'database'
-                && $this->matchesConnection($store['connection'] ?? null, $connection, $default)
+                && $this->matchesDefaultConnection($store['connection'] ?? null, $default)
             ) {
                 $this->addTable($tables, $store['table'] ?? null);
             }
@@ -157,17 +158,16 @@ class FrameworkGlobalTables
     }
 
     /**
-     * Determine whether a configured connection targets the inspected connection.
+     * Determine whether a configured connection targets the default database connection.
      */
-    protected function matchesConnection(
+    protected function matchesDefaultConnection(
         mixed $configured,
-        string $connection,
         ?string $default,
     ): bool {
         if ($configured === null || $configured === '') {
-            return $default === $connection;
+            return true;
         }
 
-        return $configured === $connection;
+        return $default !== null && $configured === $default;
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Artisan;
@@ -172,13 +174,13 @@ class MigrationSchemaWarningTest extends TestCase
         ]);
 
         // Pre-existing unclassified table ensures a catalog scan would warn if triggered.
-        Schema::create('migration_existing_unclassified', function ($table): void {
+        Schema::create('migration_existing_unclassified', static function (Blueprint $table): void {
             $table->uuid('id')->primary();
         });
 
         try {
             $queries = [];
-            DB::connection()->listen(static function ($query) use (&$queries): void {
+            DB::connection()->listen(static function (QueryExecuted $query) use (&$queries): void {
                 $queries[] = $query->sql;
             });
 
@@ -260,14 +262,14 @@ class MigrationSchemaWarningTest extends TestCase
                 PHP,
         ]);
 
-        Schema::create('tenant_db_unclassified_probe', function ($table): void {
+        Schema::create('tenant_db_unclassified_probe', static function (Blueprint $table): void {
             $table->uuid('id')->primary();
         });
 
         try {
             $tenantConnection = DB::connection()->getName();
             $tenantQueries = [];
-            DB::connection()->listen(static function ($query) use (&$tenantQueries, $tenantConnection): void {
+            DB::connection()->listen(static function (QueryExecuted $query) use (&$tenantQueries, $tenantConnection): void {
                 if ($query->connectionName === $tenantConnection) {
                     $tenantQueries[] = $query->sql;
                 }
@@ -358,6 +360,11 @@ class MigrationSchemaWarningTest extends TestCase
                 'foreign_key_constraints' => true,
                 'migrations_connection' => 'tenant_direct_target',
             ],
+            'queue.connections.routed_db' => [
+                'driver' => 'database',
+                'connection' => null,
+                'table' => 'custom_routed_jobs',
+            ],
         ]);
 
         $path = $this->createMigrationDirectory([
@@ -374,6 +381,9 @@ class MigrationSchemaWarningTest extends TestCase
                         Schema::create('tenants', function (Blueprint $table): void {
                             $table->uuid('id')->primary();
                         });
+                        Schema::create('custom_routed_jobs', function (Blueprint $table): void {
+                            $table->id();
+                        });
                         Schema::create('routed_unclassified', function (Blueprint $table): void {
                             $table->uuid('id')->primary();
                         });
@@ -387,9 +397,11 @@ class MigrationSchemaWarningTest extends TestCase
                 '--path' => $path,
                 '--realpath' => true,
             ]);
+            $output = Artisan::output();
 
             $this->assertSame(0, $exitCode);
-            $this->assertStringContainsString('routed_unclassified', Artisan::output());
+            $this->assertStringContainsString('routed_unclassified', $output);
+            $this->assertStringNotContainsString('custom_routed_jobs', $output);
         } finally {
             config()->set('database.default', $defaultConnection);
             $database->purge('tenant_pooled_alias');

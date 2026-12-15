@@ -10,6 +10,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
@@ -1745,20 +1746,39 @@ class TenantTableGraphTest extends TestCase
 
     /**
      * Assert malformed optional global references still fail validation even when the source table is absent.
+     *
+     * @param array<string, mixed> $reference
      */
-    public function testMalformedOptionalGlobalReferenceStillFails(): void
+    #[DataProvider('malformedOptionalGlobalReferenceProvider')]
+    public function testMalformedOptionalGlobalReferenceStillFails(array $reference): void
     {
-        $this->policies()->registerGlobalReference('test', [
-            'table' => 'graph_never_created',
-            'columns' => [],
-            'foreign_table' => 'graph_currencies',
-            'foreign_columns' => ['id'],
-        ], optional: true);
+        $this->policies()->registerGlobalReference('test', $reference, optional: true);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('each schema.global_references entry must declare');
 
         $this->graph()->archiveTables();
+    }
+
+    /**
+     * Provide structurally invalid optional global references.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function malformedOptionalGlobalReferenceProvider(): iterable
+    {
+        yield 'empty columns' => [[
+            'table' => 'graph_never_created',
+            'columns' => [],
+            'foreign_table' => 'graph_currencies',
+            'foreign_columns' => ['id'],
+        ]];
+        yield 'mismatched column counts' => [[
+            'table' => 'graph_never_created',
+            'columns' => ['currency_id', 'code'],
+            'foreign_table' => 'graph_currencies',
+            'foreign_columns' => ['id'],
+        ]];
     }
 
     /**
@@ -1825,7 +1845,7 @@ class TenantTableGraphTest extends TestCase
     public function testFrameworkTablesDefaultToGlobalWhileUsersStaysUnclassified(): void
     {
         $this->assertSame([], config('tenancy.schema.global_tables'));
-        $minimalDefaults = (new FrameworkGlobalTables(new ConfigRepository([])))->forConnection('sqlite');
+        $minimalDefaults = (new FrameworkGlobalTables(new ConfigRepository([])))->tables();
         $this->assertArrayHasKey('jobs', $minimalDefaults);
         $this->assertArrayNotHasKey('users', $minimalDefaults);
 
@@ -1859,11 +1879,11 @@ class TenantTableGraphTest extends TestCase
     }
 
     /**
-     * Assert configured SQL framework tables on the inspected connection are treated as global,
+     * Assert configured SQL framework tables on the default connection are treated as global,
      * while tables on other connections or non-SQL drivers remain unclassified.
      */
     #[Group('tenancy-security-invariant-table-ownership-classification')]
-    public function testConfiguredFrameworkSqlTablesOnInspectedConnectionAreGlobal(): void
+    public function testConfiguredFrameworkSqlTablesOnDefaultConnectionAreGlobal(): void
     {
         config()->set([
             'database.migrations.table' => 'custom_migrations',
@@ -2032,7 +2052,7 @@ class TenantTableGraphTest extends TestCase
             });
 
             $queries = [];
-            $connection->listen(static function ($query) use (&$queries): void {
+            $connection->listen(static function (QueryExecuted $query) use (&$queries): void {
                 $queries[] = $query->sql;
             });
 
