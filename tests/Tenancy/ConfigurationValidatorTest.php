@@ -1304,13 +1304,50 @@ class ConfigurationValidatorTest extends TestCase
         $items = $config->all();
 
         // The repository has no public removal API; offsetUnset() writes null.
-        unset($items['cache']['stores']['redis']);
+        unset($items['cache']['stores']['redis'], $items['cache']['stores']['tenant']);
         $config->replaceItems($items);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
             'data_operations.lock_store [redis] does not name a configured cache store',
         );
+
+        $this->validate();
+    }
+
+    /**
+     * Assert password broker errors name ['driver' => 'cache', 'store' => 'tenant'] and explain missing Redis backing.
+     */
+    public function testPasswordBrokerValidationExplainsDefaultTenantCacheStoreAndMissingRedisBacking(): void
+    {
+        $config = $this->app->make(Repository::class);
+        $config->set([
+            'auth.providers.users.model' => TenantOwnedAuthenticatable::class,
+            'auth.passwords.users' => [
+                'driver' => 'database',
+                'provider' => 'users',
+                'table' => 'password_reset_tokens',
+            ],
+        ]);
+
+        try {
+            $this->validate();
+            $this->fail('Expected database password broker for tenant-owned user to fail.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString("['driver' => 'cache', 'store' => 'tenant']", $exception->getMessage());
+        }
+
+        $items = $config->all();
+        unset($items['cache']['stores']['tenant']);
+        $config->replaceItems($items);
+        $config->set('auth.passwords.users', [
+            'driver' => 'cache',
+            'provider' => 'users',
+            'store' => 'tenant',
+        ]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage("cache.stores.redis with driver 'redis'");
 
         $this->validate();
     }

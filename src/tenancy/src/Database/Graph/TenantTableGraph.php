@@ -62,6 +62,7 @@ class TenantTableGraph
         protected Repository $config,
         protected TenantTablePolicyRegistrar $policies,
         protected Container $container,
+        protected FrameworkGlobalTables $frameworkGlobalTables,
     ) {
     }
 
@@ -128,6 +129,9 @@ class TenantTableGraph
     /**
      * Return tables with no tenant ownership or global declaration.
      *
+     * Returns an empty list when the configured tenant root table does not
+     * exist in the current schema yet.
+     *
      * @return list<string>
      */
     public function unclassifiedTables(): array
@@ -136,8 +140,114 @@ class TenantTableGraph
         $connection = $this->database->connection(
             $tenant->getConnectionName(),
         );
+        $schema = $connection->getSchemaBuilder();
+        $currentSchema = $schema->getCurrentSchemaName();
 
-        return $this->inspect($tenant, $connection)['unclassified'];
+        if ($currentSchema === null || $currentSchema === '') {
+            throw MisconfigurationException::because(
+                'the current database schema could not be resolved.',
+            );
+        }
+
+        $prefix = $connection->getTablePrefix();
+        $root = $tenant->getTable();
+        $explicitGlobal = $this->globalTables();
+        $connectionName = $connection->getName()
+            ?? $this->config->string('database.default');
+        $weakGlobal = $this->frameworkGlobalTables->forConnection($connectionName);
+
+        $hasRoot = false;
+        $candidates = [];
+
+        foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            if ($physicalTable['partition_of'] !== null) {
+                continue;
+            }
+
+            $table = $this->logicalTable($physicalTable['name'], $prefix);
+
+            if ($table === $root) {
+                $hasRoot = true;
+
+                continue;
+            }
+
+            if (isset($explicitGlobal[$table]) || isset($weakGlobal[$table])) {
+                continue;
+            }
+
+            $candidates[$physicalTable['name']] = $table;
+        }
+
+        if (! $hasRoot || $candidates === []) {
+            return [];
+        }
+
+        $ownedCandidates = $this->tablesWithTenantColumn(
+            $connection,
+            $schema,
+            $currentSchema,
+            $candidates,
+        );
+
+        $unclassified = [];
+
+        foreach ($candidates as $physicalTable => $logicalTable) {
+            if (! isset($ownedCandidates[$physicalTable])) {
+                $unclassified[] = $logicalTable;
+            }
+        }
+
+        $unclassified = array_values(array_unique($unclassified));
+        sort($unclassified);
+
+        return $unclassified;
+    }
+
+    /**
+     * Return physical candidate table names that contain a tenant_id column.
+     *
+     * @param array<string, string> $candidates physical table name => logical table name
+     * @return array<string, true>
+     */
+    protected function tablesWithTenantColumn(
+        ConnectionInterface $connection,
+        Builder $schema,
+        string $currentSchema,
+        array $candidates,
+    ): array {
+        $owned = [];
+        $query = match ($connection->getDriverName()) {
+            // Query pg_catalog directly rather than information_schema.columns so
+            // tables owned by a separate RLS owner role remain visible.
+            'pgsql' => [
+                "select c.relname as table_name from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid = a.attrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace where n.nspname = ? and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped",
+                [$currentSchema],
+            ],
+            'mysql', 'mariadb' => [
+                'select table_name as `table_name` from information_schema.columns where table_schema = ? and column_name = ?',
+                [$currentSchema, 'tenant_id'],
+            ],
+            default => null,
+        };
+
+        if ($query !== null) {
+            foreach ($connection->selectFromWriteConnection($query[0], $query[1]) as $row) {
+                if (isset($candidates[$row->table_name])) {
+                    $owned[$row->table_name] = true;
+                }
+            }
+
+            return $owned;
+        }
+
+        foreach ($candidates as $physicalTable => $logicalTable) {
+            if (in_array('tenant_id', $schema->getColumnListing($logicalTable), true)) {
+                $owned[$physicalTable] = true;
+            }
+        }
+
+        return $owned;
     }
 
     /**
@@ -173,7 +283,11 @@ class TenantTableGraph
         $root = $tenant->getTable();
         $rootKey = $tenant->getKeyName();
         $currentSchema = $schema->getCurrentSchemaName();
-        $global = $this->globalTables();
+        $explicitGlobal = $this->globalTables();
+        $connectionName = $connection->getName()
+            ?? $this->config->string('database.default');
+        $weakGlobal = $this->frameworkGlobalTables->forConnection($connectionName);
+        $global = $explicitGlobal;
         $policies = $this->policies->policies();
         $schemas = [];
         $ownedTables = [];
@@ -205,7 +319,7 @@ class TenantTableGraph
             ];
             $hasTenantColumn = isset($columns['tenant_id']);
 
-            if (($table === $root || $hasTenantColumn) && isset($global[$table])) {
+            if (($table === $root || $hasTenantColumn) && isset($explicitGlobal[$table])) {
                 throw MisconfigurationException::because(
                     "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
                 );
@@ -217,9 +331,13 @@ class TenantTableGraph
                 continue;
             }
 
-            if (! isset($global[$table])) {
-                $unclassified[] = $table;
+            if (isset($explicitGlobal[$table]) || isset($weakGlobal[$table])) {
+                $global[$table] = true;
+
+                continue;
             }
+
+            $unclassified[] = $table;
         }
 
         if (! isset($schemas[$root])) {
@@ -1439,10 +1557,29 @@ class TenantTableGraph
         ConnectionInterface $connection,
     ): array {
         $references = [];
+        $referenceOwners = [];
+        $entries = [];
 
-        foreach (
-            $this->config->array('tenancy.schema.global_references') as $reference
-        ) {
+        foreach ($this->config->array('tenancy.schema.global_references') as $reference) {
+            $entries[] = [
+                'owner' => 'config',
+                'reference' => $reference,
+                'optional' => false,
+            ];
+        }
+
+        foreach ($this->policies->globalReferences() as $registered) {
+            $entries[] = [
+                'owner' => $registered['owner'],
+                'reference' => $registered['reference'],
+                'optional' => $registered['optional'],
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            $owner = $entry['owner'];
+            $reference = $entry['reference'];
+            $optional = $entry['optional'];
             $compatibilityColumns = is_array($reference)
                 ? ($reference['compatibility_columns'] ?? [])
                 : null;
@@ -1471,6 +1608,10 @@ class TenantTableGraph
             $columns = $reference['columns'];
             $foreignTable = $reference['foreign_table'];
             $foreignColumns = $reference['foreign_columns'];
+
+            if ($optional && ! isset($schemas[$table])) {
+                continue;
+            }
 
             if (! isset($ownedTables[$table])) {
                 throw MisconfigurationException::because(
@@ -1550,24 +1691,23 @@ class TenantTableGraph
                 ),
             );
 
-            if (array_any(
-                $references,
-                static fn (TenantGlobalReference $registered): bool => $registered->table
-                    === $declaration->table
+            foreach ($references as $index => $registered) {
+                if (
+                    $registered->table === $declaration->table
                     && $registered->columns === $declaration->columns
-                    && $registered->foreignTable
-                        === $declaration->foreignTable
-                    && $registered->foreignColumns
-                        === $declaration->foreignColumns,
-            )) {
-                throw MisconfigurationException::because(
-                    "global reference from [{$declaration->table}] columns ["
-                    . implode(', ', $declaration->columns)
-                    . '] is declared more than once.',
-                );
+                    && $registered->foreignTable === $declaration->foreignTable
+                    && $registered->foreignColumns === $declaration->foreignColumns
+                ) {
+                    throw MisconfigurationException::because(
+                        "global reference from [{$declaration->table}] columns ["
+                        . implode(', ', $declaration->columns)
+                        . "] is declared more than once (by [{$referenceOwners[$index]}] and [{$owner}]).",
+                    );
+                }
             }
 
             $references[] = $declaration;
+            $referenceOwners[] = $owner;
         }
 
         return $references;
@@ -1592,13 +1732,34 @@ class TenantTableGraph
         ConnectionInterface $connection,
     ): array {
         $morphs = [];
+        $morphOwners = [];
 
         /** @var array<string, array{target_table: string, target_key: string, compatibility_columns: list<string>}> $aliasTargets */
         $aliasTargets = [];
+        /** @var array<string, string> $aliasOwners */
+        $aliasOwners = [];
+        $entries = [];
 
-        foreach (
-            $this->config->array('tenancy.schema.global_morphs') as $morph
-        ) {
+        foreach ($this->config->array('tenancy.schema.global_morphs') as $morph) {
+            $entries[] = [
+                'owner' => 'config',
+                'morph' => $morph,
+                'optional' => false,
+            ];
+        }
+
+        foreach ($this->policies->globalMorphs() as $registered) {
+            $entries[] = [
+                'owner' => $registered['owner'],
+                'morph' => $registered['morph'],
+                'optional' => $registered['optional'],
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            $owner = $entry['owner'];
+            $morph = $entry['morph'];
+            $optional = $entry['optional'];
             $compatibilityColumns = is_array($morph)
                 ? ($morph['compatibility_columns'] ?? [])
                 : null;
@@ -1632,6 +1793,10 @@ class TenantTableGraph
             $targetKey = $morph['target_key'];
             $typeColumn = "{$morphName}_type";
             $idColumn = "{$morphName}_id";
+
+            if ($optional && ! isset($schemas[$table])) {
+                continue;
+            }
 
             if (! isset($ownedTables[$table])) {
                 throw MisconfigurationException::because(
@@ -1711,16 +1876,16 @@ class TenantTableGraph
                 ),
             );
 
-            if (array_any(
-                $morphs,
-                static fn (TenantGlobalMorph $registered): bool => $registered->table
-                    === $declaration->table
+            foreach ($morphs as $index => $registered) {
+                if (
+                    $registered->table === $declaration->table
                     && $registered->morph === $declaration->morph
-                    && $registered->alias === $declaration->alias,
-            )) {
-                throw MisconfigurationException::because(
-                    "global morph [{$declaration->table}.{$declaration->morph}] alias [{$declaration->alias}] is declared more than once.",
-                );
+                    && $registered->alias === $declaration->alias
+                ) {
+                    throw MisconfigurationException::because(
+                        "global morph [{$declaration->table}.{$declaration->morph}] alias [{$declaration->alias}] is declared more than once (by [{$morphOwners[$index]}] and [{$owner}]).",
+                    );
+                }
             }
 
             $targetIdentity = [
@@ -1734,12 +1899,14 @@ class TenantTableGraph
                 && $aliasTargets[$declaration->alias] !== $targetIdentity
             ) {
                 throw MisconfigurationException::because(
-                    "global morph alias [{$declaration->alias}] maps to conflicting targets. Each alias must have one target table, key, and compatibility column list.",
+                    "global morph alias [{$declaration->alias}] maps to conflicting targets (declared by [{$aliasOwners[$declaration->alias]}] and [{$owner}]). Each alias must have one target table, key, and compatibility column list.",
                 );
             }
 
             $aliasTargets[$declaration->alias] = $targetIdentity;
+            $aliasOwners[$declaration->alias] = $owner;
             $morphs[] = $declaration;
+            $morphOwners[] = $owner;
         }
 
         return $morphs;

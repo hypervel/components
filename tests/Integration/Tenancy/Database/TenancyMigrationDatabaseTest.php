@@ -14,6 +14,9 @@ use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
+use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -267,6 +270,75 @@ class TenancyMigrationDatabaseTest extends TestCase
         $this->assertSame([], $migrations);
         $this->assertFalse(Schema::hasTable($tables[0]));
         $this->assertFalse(Schema::hasTable($tables[1]));
+    }
+
+    /**
+     * Prove lightweight unclassifiedTables() resolves tenant_id accurately with prefixes across all supported databases.
+     */
+    public function testLightweightUnclassifiedTablesWorksAcrossSupportedDatabasesWithPrefix(): void
+    {
+        $database = $this->app->make(DatabaseManager::class);
+        $config = $this->app->make(ConfigRepository::class);
+        $defaultConnection = $database->getDefaultConnection();
+        $driver = $database->connection()->getDriverName();
+        $runConnection = "tenancy_unclassified_{$driver}_" . bin2hex(random_bytes(4));
+        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $tablePrefix = 'u_' . bin2hex(random_bytes(3)) . '_';
+        $configuration['prefix'] = $tablePrefix;
+        $configuration['prefix_indexes'] = true;
+        $config->set("database.connections.{$runConnection}", $configuration);
+        $database->purge($runConnection);
+
+        $connection = $database->connection($runConnection);
+        $schema = $connection->getSchemaBuilder();
+
+        try {
+            $database->usingConnection($runConnection, function () use ($database, $config, $schema, $runConnection): void {
+                $previousDefault = $config->string('database.default');
+                $config->set('database.default', $runConnection);
+
+                try {
+                    $schema->create('tenants', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                    });
+                    $schema->create('owned_items', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                        $table->uuid('tenant_id');
+                    });
+                    $schema->create('jobs', static function (Blueprint $table): void {
+                        $table->id();
+                    });
+                    $schema->create('unclassified_items', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                    });
+
+                    $graph = new TenantTableGraph(
+                        $database,
+                        $config,
+                        new TenantTablePolicyRegistrar($config),
+                        $this->app,
+                        new FrameworkGlobalTables($config),
+                    );
+
+                    $unclassified = $graph->unclassifiedTables();
+
+                    $this->assertContains('unclassified_items', $unclassified);
+                    $this->assertNotContains('tenants', $unclassified);
+                    $this->assertNotContains('owned_items', $unclassified);
+                    $this->assertNotContains('jobs', $unclassified);
+                } finally {
+                    $config->set('database.default', $previousDefault);
+                    $this->dropMigrationTables($schema, [
+                        'unclassified_items',
+                        'jobs',
+                        'owned_items',
+                        'tenants',
+                    ]);
+                }
+            });
+        } finally {
+            $database->purge($runConnection);
+        }
     }
 
     /**

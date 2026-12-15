@@ -23,6 +23,7 @@ use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
+use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
@@ -372,16 +373,18 @@ class RlsManagerTest extends TestCase
             'tenancy.schema.global_references' => [],
             'tenancy.schema.global_morphs' => [],
         ]);
-        $policies = new TenantTablePolicyRegistrar;
+        $config = $this->app->make(ConfigRepository::class);
+        $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(
             table: 'tenants',
             rlsExempt: true,
         ));
         $graph = new TenantTableGraph(
             $this->database,
-            $this->app->make(ConfigRepository::class),
+            $config,
             $policies,
             $this->app,
+            new FrameworkGlobalTables($config),
         );
 
         $this->assertSame(
@@ -502,13 +505,19 @@ class RlsManagerTest extends TestCase
             ],
         ]);
 
-        $policies = new TenantTablePolicyRegistrar;
+        $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
-        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app);
+        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
         $rls = new RlsManager($this->database, $config, $graph);
 
         $this->assertSame([], $rls->reconcile());
         $this->assertRuntimeSequencePrivileges((int) $this->relation('integer_records')->oid);
+
+        // Verify pg_catalog unclassifiedTables() still sees tenant_id on owner-role tables under the non-owner runtime role.
+        $this->assertSame([], $graph->unclassifiedTables());
+        $this->admin->statement("create table {$this->schema}.rls_unclassified_probe (id uuid primary key)");
+        $this->assertSame(['rls_unclassified_probe'], $graph->unclassifiedTables());
+        $this->admin->statement("drop table {$this->schema}.rls_unclassified_probe");
 
         $firstId = (string) Str::uuid7();
         $secondId = (string) Str::uuid7();
@@ -662,9 +671,9 @@ class RlsManagerTest extends TestCase
         ]);
         $this->app->instance(TenancyManager::class, $this->tenancy);
 
-        $policies = new TenantTablePolicyRegistrar;
+        $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
-        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app);
+        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
         $rls = new RlsManager($this->database, $config, $graph);
 
         $this->assertSame([], $rls->reconcile());

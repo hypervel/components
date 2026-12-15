@@ -26,7 +26,11 @@ use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Events\MigrationEnded;
+use Hypervel\Database\Events\MigrationsEnded;
+use Hypervel\Database\Events\MigrationsStarted;
 use Hypervel\Database\PdoConnection;
+use Hypervel\Doctor\Doctor;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
@@ -83,8 +87,12 @@ use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Graph\WarnOnUnclassifiedTablesAfterMigrate;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantDataOperationQueueIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantExportStorageIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantSchemaIsValid;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Events\CrossTenantSessionAttempt;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
@@ -131,6 +139,7 @@ use Hypervel\Validation\Rule;
 use function basename;
 use function dirname;
 use function glob;
+use function is_array;
 use function is_string;
 use function preg_quote;
 use function rtrim;
@@ -155,6 +164,44 @@ class TenancyServiceProvider extends ServiceProvider
             dirname(__DIR__) . '/config/tenancy.php',
             'tenancy',
         );
+
+        $this->mergeConfigFrom(
+            dirname(__DIR__) . '/config/filesystems.php',
+            'filesystems',
+        );
+
+        $this->configureUsing(static function (ConfigRepository $config): void {
+            if (! $config->has('queue.connections.tenancy-data')) {
+                $redisQueue = $config->nullableArray('queue.connections.redis', null);
+                $redisConnection = is_array($redisQueue)
+                    && ($redisQueue['driver'] ?? null) === 'redis'
+                    && is_string($redisQueue['connection'] ?? null)
+                    && $redisQueue['connection'] !== ''
+                        ? $redisQueue['connection']
+                        : 'default';
+
+                $config->set('queue.connections.tenancy-data', [
+                    'driver' => 'redis',
+                    'connection' => $redisConnection,
+                    'queue' => 'tenancy-data',
+                    'retry_after' => 3900,
+                    'block_for' => null,
+                    'after_commit' => true,
+                    'outbox' => false,
+                ]);
+            }
+
+            if (! $config->has('cache.stores.tenant')) {
+                $redisCache = $config->nullableArray('cache.stores.redis', null);
+
+                if (is_array($redisCache) && ($redisCache['driver'] ?? null) === 'redis') {
+                    $config->set('cache.stores.tenant', [
+                        'driver' => 'tenant',
+                        'store' => 'redis',
+                    ]);
+                }
+            }
+        });
 
         $this->app->singleton(TenancyManager::class);
 
@@ -283,6 +330,8 @@ class TenancyServiceProvider extends ServiceProvider
         );
 
         $this->loadMigrationsFrom(dirname(__DIR__) . '/database/migrations');
+        $this->registerMigrationSchemaWarning($events);
+        $this->registerDoctorDiagnostics();
 
         Coroutine::afterCreated(static function () use ($tenancy): void {
             if (CoroutineContext::has(Coroutine::DETACHED_CONTEXT_KEY)) {
@@ -386,6 +435,16 @@ class TenancyServiceProvider extends ServiceProvider
         }
 
         $this->registerSchedule($config);
+    }
+
+    /**
+     * Get configuration arrays whose entries should be merged by name.
+     *
+     * @return array<int, string>
+     */
+    protected function mergeableOptions(string $name): array
+    {
+        return $name === 'filesystems' ? ['disks'] : [];
     }
 
     /**
@@ -755,6 +814,54 @@ class TenancyServiceProvider extends ServiceProvider
                     );
             },
         );
+    }
+
+    /**
+     * Register the post-migrate warning for unclassified database tables.
+     */
+    protected function registerMigrationSchemaWarning(
+        EventDispatcher $events,
+    ): void {
+        $events->listen(
+            MigrationsStarted::class,
+            function (MigrationsStarted $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationsStarted($event);
+            },
+        );
+        $events->listen(
+            MigrationEnded::class,
+            function (MigrationEnded $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationEnded($event);
+            },
+        );
+        $events->listen(
+            MigrationsEnded::class,
+            function (MigrationsEnded $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationsEnded($event);
+            },
+        );
+    }
+
+    /**
+     * Register tenancy diagnostics when Hypervel Doctor is installed.
+     */
+    protected function registerDoctorDiagnostics(): void
+    {
+        if (! $this->app->bound(Doctor::class)) {
+            return;
+        }
+
+        $this->app->make(Doctor::class)->diagnostics([
+            TenantSchemaIsValid::class,
+            TenantDataOperationQueueIsValid::class,
+            TenantExportStorageIsValid::class,
+        ]);
     }
 
     /**

@@ -126,6 +126,35 @@ class TenantFilesystemTest extends TestCase
     }
 
     /**
+     * Assert the shipped default tenant disk writes under storage/app/tenants,
+     * isolated from the framework local and public disks.
+     */
+    public function testDefaultTenantDiskIsIsolatedFromLocalAndPublicDisks(): void
+    {
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $tenant = $this->tenant('isolated');
+        $tenantKey = $tenant->getTenantKey();
+        $tenantDir = storage_path('app/tenants/' . $tenantKey);
+
+        try {
+            $this->app->make(TenancyManager::class)->forTenant(
+                $tenant,
+                static fn (): bool|string => $filesystems->disk('tenant')->put('secret.txt', 'tenant-data'),
+            );
+
+            $this->assertFileExists($tenantDir . '/secret.txt');
+            $this->assertSame('tenant-data', file_get_contents($tenantDir . '/secret.txt'));
+
+            $this->assertNotContains($tenantKey . '/secret.txt', $filesystems->disk('local')->allFiles());
+            $this->assertNotContains($tenantKey . '/secret.txt', $filesystems->disk('public')->allFiles());
+            $this->assertFalse($filesystems->disk('local')->exists($tenantKey . '/secret.txt'));
+            $this->assertFalse($filesystems->disk('public')->exists($tenantKey . '/secret.txt'));
+        } finally {
+            (new Filesystem)->deleteDirectory($tenantDir);
+        }
+    }
+
+    /**
      * Assert on-demand tenant disks repeat configured-disk validation.
      *
      * @param array<string, mixed> $configuration

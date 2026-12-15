@@ -44,10 +44,7 @@ class SchemaCheckCommand extends Command
         $this->preflight->validateExternalStateCleaners();
 
         if ($exportDiskConfigured) {
-            $name = $this->preflight->exportDiskName();
-
-            $this->preflight->exportDisk($name);
-            $this->preflight->exportCommitId();
+            $this->preflight->validateExportStorage();
         }
 
         $this->components->info(
