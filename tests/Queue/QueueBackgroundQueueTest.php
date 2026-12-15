@@ -275,7 +275,7 @@ class QueueBackgroundQueueTest extends TestCase
         $container->instance('db.transactions', $transactionManager);
 
         $job = new BackgroundQueueAfterCommitDebouncedJob;
-        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), null, 'debounce-key', 'owner');
+        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), 'debounce-key', 'owner');
 
         $background->setContainer($container);
         run(fn () => $background->push($job));
@@ -547,7 +547,7 @@ class QueueBackgroundQueueTest extends TestCase
         $transactionManager->expects('addCallbackForRollback')->returns(null);
         $container->instance('db.transactions', $transactionManager);
         $job = new BackgroundQueueAfterCommitDebouncedJob;
-        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), null, 'debounce-key', 'owner');
+        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), 'debounce-key', 'owner');
         $background->setContainer($container);
 
         run(fn () => $background->later(5, $job));

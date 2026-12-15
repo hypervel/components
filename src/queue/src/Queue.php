@@ -505,40 +505,26 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             $payload['data']['batchPositionId'] = $job->batchPositionId;
         }
 
-        // Hidden lock metadata only reaches the payload through payload hooks, so skip
-        // initializing Context when no hooks are registered.
-        if (static::$createPayloadCallbacks !== []) {
-            $lockMetadata = DispatchLockContext::peekPayloadMetadata($job);
-            $hasInheritedLockMetadata = ContextRepository::hasInstance()
-                && (ContextRepository::getInstance()->hasHidden('laravel_unique_job_key')
-                    || ContextRepository::getInstance()->hasHidden('hypervel_debounced_job_key'));
+        $uniqueJobMetadata = DispatchLockContext::peekPayloadMetadata($job);
 
-            $payload = $lockMetadata === null && ! $hasInheritedLockMetadata
-                ? $this->withCreatePayloadHooks($queue, $payload)
-                : Context::scope(
-                    function () use ($lockMetadata, $queue, $payload): array {
+        $payload = $uniqueJobMetadata === null && (! ContextRepository::hasInstance() || ! ContextRepository::getInstance()->hasHidden('laravel_unique_job_key'))
+            ? $this->withCreatePayloadHooks($queue, $payload)
+            : Context::scope(
+                function () use ($uniqueJobMetadata, $queue, $payload): array {
+                    if ($uniqueJobMetadata === null) {
                         // A child without its own lock must not inherit its parent's
-                        // ownership and release or check that lock.
-                        if (! isset($lockMetadata['laravel_unique_job_key'])) {
-                            Context::forgetHidden([
-                                'laravel_unique_job_cache_store',
-                                'laravel_unique_job_key',
-                                'laravel_unique_job_lock_owner',
-                            ]);
-                        }
+                        // ownership and release that lock during missing-model cleanup.
+                        Context::forgetHidden([
+                            'laravel_unique_job_cache_store',
+                            'laravel_unique_job_key',
+                            'laravel_unique_job_lock_owner',
+                        ]);
+                    }
 
-                        if (! isset($lockMetadata['hypervel_debounced_job_key'])) {
-                            Context::forgetHidden([
-                                'hypervel_debounced_job_cache_store',
-                                'hypervel_debounced_job_key',
-                            ]);
-                        }
-
-                        return $this->withCreatePayloadHooks($queue, $payload);
-                    },
-                    hidden: $lockMetadata ?? [],
-                );
-        }
+                    return $this->withCreatePayloadHooks($queue, $payload);
+                },
+                hidden: $uniqueJobMetadata ?? [],
+            );
 
         try {
             $command = $this->jobShouldBeEncrypted($job) && $this->container->has(Encrypter::class)
@@ -723,26 +709,31 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      * @internal
      *
      * @param list<Closure> $restorers
-     * @param Closure(Throwable): void $reportFailure
+     * @param Closure(Throwable): void $reportFailure reports a displaced failure; may throw only cancellation
      */
     public static function restoreJobContext(array $restorers, ?Throwable $primaryFailure, Closure $reportFailure): ?Throwable
     {
         $failure = $primaryFailure;
+        $displaced = [];
 
         for ($index = count($restorers) - 1; $index >= 0; --$index) {
             try {
                 $restorers[$index]();
             } catch (Throwable $exception) {
                 $selected = Coroutine::preferCancellation($failure, $exception);
-                $displaced = $selected === $exception ? $failure : $exception;
+                $other = $selected === $exception ? $failure : $exception;
 
                 // @phpstan-ignore hypervel.cancellation.exactType (a bare cancellation displaced by another cancellation needs no reporting)
-                if ($displaced !== null && $displaced !== $selected && ! $displaced instanceof CanceledException) {
-                    $reportFailure($displaced);
+                if ($other !== null && $other !== $selected && ! $other instanceof CanceledException) {
+                    $displaced[] = $other;
                 }
 
                 $failure = $selected;
             }
+        }
+
+        foreach ($displaced as $exception) {
+            $reportFailure($exception);
         }
 
         return $failure === $primaryFailure ? null : $failure;
@@ -773,9 +764,11 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return null;
         }
 
+        $connection = $resolvedConnection ?? static::resolveJobConnection($job);
+
         return (static::$jobLockScopeResolver)(
             $job,
-            $resolvedConnection ?? static::resolveJobConnection($job),
+            $connection === '' ? null : $connection,
         );
     }
 

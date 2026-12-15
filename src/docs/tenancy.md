@@ -1286,7 +1286,8 @@ To make an entire queue connection tenantless, set its `central` option to
 
 Jobs sent through that connection do not capture or restore a tenant. A
 `TenantRequired` job sent through a central connection fails because no tenant
-was captured.
+was captured. A `failover` connection and every connection it lists must use
+the same `central` setting.
 
 Unique (`ShouldBeUnique`), debounced (`#[DebounceFor]`), and
 `WithoutOverlapping` locks automatically scope to the job's effective tenant,
@@ -1295,7 +1296,8 @@ classes within the same tenant. Jobs implementing `NotTenantAware` or routed to
 a central connection use global locks instead.
 
 When a tenant-scoped job needs to serialize access to a shared platform
-resource across all tenants, call `globally()` on `WithoutOverlapping`:
+resource across all tenants, call `globally()` on `WithoutOverlapping` (using
+a shared cache store rather than a `tenant`-driver store):
 
 ```php
 use Hypervel\Queue\Middleware\WithoutOverlapping;

@@ -1531,6 +1531,85 @@ class ConfigurationValidatorTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $connections
+     */
+    #[DataProvider('mismatchedFailoverCentralProvider')]
+    public function testRejectsFailoverQueueConnectionWithMismatchedCentralSetting(
+        array $connections,
+        string $expectedTarget,
+    ): void {
+        config()->set('queue.connections', [
+            ...config()->array('queue.connections', []),
+            ...$connections,
+        ]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            "failover queue connection [reporting-failover] and target connection [{$expectedTarget}] must have the same [central] setting",
+        );
+
+        $this->validate();
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function mismatchedFailoverCentralProvider(): iterable
+    {
+        yield 'central on failover only' => [
+            [
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'central' => true,
+                    'connections' => ['database', 'deferred'],
+                ],
+            ],
+            'database',
+        ];
+
+        yield 'central on targets only' => [
+            [
+                'central-primary' => ['driver' => 'sync', 'central' => true],
+                'central-fallback' => ['driver' => 'deferred', 'central' => true],
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'connections' => ['central-primary', 'central-fallback'],
+                ],
+            ],
+            'central-primary',
+        ];
+
+        yield 'mixed targets' => [
+            [
+                'central-primary' => ['driver' => 'sync', 'central' => true],
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'central' => true,
+                    'connections' => ['central-primary', 'database'],
+                ],
+            ],
+            'database',
+        ];
+    }
+
+    public function testAcceptsFailoverQueueConnectionWithMatchingCentralSettings(): void
+    {
+        config()->set('queue.connections', [
+            ...config()->array('queue.connections', []),
+            'central-primary' => ['driver' => 'sync', 'central' => true],
+            'central-fallback' => ['driver' => 'deferred', 'central' => true],
+            'reporting-failover' => [
+                'driver' => 'failover',
+                'central' => true,
+                'connections' => ['central-primary', 'central-fallback'],
+            ],
+        ]);
+
+        $this->expectNotToPerformAssertions();
+        $this->validate();
+    }
+
+    /**
      * Run boot-safe tenancy configuration validation.
      */
     protected function validate(): void

@@ -3698,6 +3698,31 @@ class QueueWorkerTest extends TestCase
         ], $primaryCancellation, $report);
         $this->assertNull($returned);
         $this->assertSame([], $reported);
+
+        $outerRestored = false;
+        $reportingCancellation = new CanceledException('Reporter canceled.');
+        $caught = null;
+
+        try {
+            BaseQueue::restoreJobContext([
+                static function () use (&$outerRestored): void {
+                    $outerRestored = true;
+                },
+                static fn (): never => throw $cleanupTwo,
+            ], $primary, static function (Throwable $exception) use ($cleanupTwo, $reportingCancellation): never {
+                if ($exception !== $cleanupTwo) {
+                    throw new RuntimeException('Unexpected reported exception.');
+                }
+
+                throw $reportingCancellation;
+            });
+            $this->fail('Expected reporter cancellation to propagate after unwinding.');
+        } catch (CanceledException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertTrue($outerRestored);
+        $this->assertSame($reportingCancellation, $caught);
     }
 
     /**

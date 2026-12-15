@@ -73,6 +73,16 @@ class JobLockScopeTest extends TestCase
             'laravel-queue-overlap:' . JobLockScopeTestJob::class . ':orders',
             $global->getLockKey($job),
         );
+
+        $seenConnection = 'sentinel';
+        Queue::resolveJobLockScopeUsing(static function (object $candidate, ?string $connection) use (&$seenConnection): ?string {
+            $seenConnection = $connection;
+
+            return null;
+        });
+
+        $this->assertNull(Queue::resolveJobLockScope($job, ''));
+        $this->assertNull($seenConnection);
     }
 }
 

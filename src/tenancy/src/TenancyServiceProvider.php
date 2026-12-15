@@ -533,12 +533,16 @@ class TenancyServiceProvider extends ServiceProvider
                     );
                 }
 
+                // Drop the backing store key so CacheManager::resolve() assigns this store's own name.
+                $repositoryConfig = $config;
+                unset($repositoryConfig['store']);
+
                 return $cache->repository(
                     new TenantCacheStore(
                         $backing,
                         $tenancy,
                     ),
-                    $config,
+                    $repositoryConfig,
                 );
             },
         );

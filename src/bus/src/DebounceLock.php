@@ -53,7 +53,6 @@ class DebounceLock
     public function acquireForDispatch(object $job, ?int $debounceFor = null, ?int $maxWait = null): array
     {
         [$cache, $key, $ttl, $maxWait] = $this->resolveLockValues($job, $debounceFor, $maxWait);
-        $cacheStore = $cache->getName();
         $releaseContext = DispatchLockContext::captureReleaseContext();
         $result = $this->acquireResolvedLock($cache, $key, $ttl, $maxWait);
 
@@ -61,7 +60,7 @@ class DebounceLock
             $job->debounceOwner = $result['owner'];
         }
 
-        DispatchLockContext::registerDebounce($job, $cache, $cacheStore, $key, $result['owner'], $releaseContext);
+        DispatchLockContext::registerDebounce($job, $cache, $key, $result['owner'], $releaseContext);
 
         return $result;
     }
@@ -166,17 +165,7 @@ class DebounceLock
      */
     public function releaseMaxWait(mixed $job): void
     {
-        static::releaseMaxWaitKey($this->resolveCache($job), static::getKeyForConnection($job, $this->connection));
-    }
-
-    /**
-     * Remove the maximum wait timestamp for an already-resolved debounce key.
-     *
-     * @internal
-     */
-    public static function releaseMaxWaitKey(Cache $cache, string $key): void
-    {
-        $cache->forget($key . ':first_dispatched_at');
+        $this->resolveCache($job)->forget(static::getKeyForConnection($job, $this->connection) . ':first_dispatched_at');
     }
 
     /**

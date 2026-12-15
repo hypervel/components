@@ -11,7 +11,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Throwable;
 use WeakMap;
 
-use function array_merge;
 use function compact;
 
 /**
@@ -22,14 +21,9 @@ use function compact;
  *     laravel_unique_job_key: string,
  *     laravel_unique_job_lock_owner: string
  * }
- * @phpstan-type DebounceMetadata array{
- *     hypervel_debounced_job_cache_store: null|string,
- *     hypervel_debounced_job_key: string
- * }
- * @phpstan-type PayloadMetadata array<string, null|string>
  * @phpstan-type LockProvenance array{cache: Cache, key: string, owner: string}
  * @phpstan-type LockRecord array{
- *     metadata: null|PayloadMetadata,
+ *     metadata: null|UniqueMetadata,
  *     unique: null|LockProvenance,
  *     debounce: null|LockProvenance,
  *     releaseContext: null|Closure(Closure(): void): void,
@@ -132,11 +126,11 @@ class DispatchLockContext
         $record = $records[$job] ?? static::newRecord();
 
         // Uses Laravel's keys for cross-framework queue interoperability.
-        $record['metadata'] = array_merge($record['metadata'] ?? [], [
+        $record['metadata'] = [
             'laravel_unique_job_cache_store' => $cacheStore,
             'laravel_unique_job_key' => $key,
             'laravel_unique_job_lock_owner' => $owner,
-        ]);
+        ];
         $record['unique'] = compact('cache', 'key', 'owner');
         $record['releaseContext'] = $releaseContext;
         $records[$job] = $record;
@@ -152,7 +146,6 @@ class DispatchLockContext
     public static function registerDebounce(
         object $job,
         Cache $cache,
-        ?string $cacheStore,
         string $key,
         string $owner,
         ?Closure $releaseContext = null,
@@ -160,21 +153,17 @@ class DispatchLockContext
         /** @var WeakMap<object, LockRecord> $records */
         $records = static::$records ??= new WeakMap;
         $record = $records[$job] ?? static::newRecord();
-        $record['metadata'] = array_merge($record['metadata'] ?? [], [
-            'hypervel_debounced_job_cache_store' => $cacheStore,
-            'hypervel_debounced_job_key' => $key,
-        ]);
         $record['debounce'] = compact('cache', 'key', 'owner');
         $record['releaseContext'] = $releaseContext;
         $records[$job] = $record;
     }
 
     /**
-     * Peek at hidden dispatch-lock payload metadata.
+     * Peek at hidden unique-job payload metadata.
      *
      * @internal
      *
-     * @return null|PayloadMetadata
+     * @return null|UniqueMetadata
      */
     public static function peekPayloadMetadata(object $job): ?array
     {

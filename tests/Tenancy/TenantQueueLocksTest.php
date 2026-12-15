@@ -23,6 +23,7 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
+use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Support\Facades\Cache;
@@ -40,6 +41,7 @@ use RuntimeException;
 
 use function dispatch;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
 use function ucfirst;
 
 #[WithConfig('database.default', 'testing')]
@@ -154,6 +156,43 @@ class TenantQueueLocksTest extends TestCase
         // Re-acquiring succeeds because the worker released via the recorded key on the unnamed store.
         $tenancy->forTenant($tenantA, static function (): void {
             dispatch(new NonQueueableTenantUniqueJob('invoice-9'));
+        });
+
+        $this->assertSame(1, DB::table('jobs')->count());
+    }
+
+    public function testTenantCacheStoreUniqueJobUsesTenantStoreNameAndReleasesLockOnWorker(): void
+    {
+        $tenantA = $this->tenant('acme');
+        $tenantB = $this->tenant('beta');
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $this->assertSame('tenant-array', Cache::store('tenant-array')->getName());
+
+        $tenancy->forTenant($tenantA, static function (): void {
+            dispatch(new TenantCacheStoreUniqueJob('store-1'));
+            dispatch(new TenantCacheStoreUniqueJob('store-1'));
+        });
+
+        $tenancy->forTenant($tenantB, static function (): void {
+            dispatch(new TenantCacheStoreUniqueJob('store-1'));
+        });
+
+        $this->assertSame(2, DB::table('jobs')->count());
+
+        $payload = json_decode((string) DB::table('jobs')->orderBy('id')->value('payload'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('tenant-array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
+
+        $this->workDatabaseQueue();
+        $this->workDatabaseQueue();
+
+        $this->assertSame([
+            $tenantA->id . ':store-1',
+            $tenantB->id . ':store-1',
+        ], TenantLockObservation::$handled);
+
+        $tenancy->forTenant($tenantA, static function (): void {
+            dispatch(new TenantCacheStoreUniqueJob('store-1'));
         });
 
         $this->assertSame(1, DB::table('jobs')->count());
@@ -332,7 +371,7 @@ class TenantQueueLocksTest extends TestCase
         $this->assertNull(Cache::get($keyB . ':first_dispatched_at'));
     }
 
-    public function testDebouncedQueuedListenerUsesRecordedPayloadKeyAndViaQueueRoute(): void
+    public function testDebouncedQueuedListenerUsesAttemptConnectionAndViaQueueRoute(): void
     {
         $tenantA = $this->tenant('acme');
         $tenantB = $this->tenant('beta');

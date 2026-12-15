@@ -188,7 +188,7 @@ class CacheManager implements FactoryContract
 
         // Custom creators may wrap a store without passing its configuration.
         if ($repository instanceof Repository && $repository->getName() === null) {
-            $repository->setName($config['store']);
+            $repository->setName($name);
         }
 
         return $repository;

@@ -170,7 +170,7 @@ class CallQueuedHandler
                 }
 
                 if (($command->debounceOwner ?? '') !== '') {
-                    $this->releaseDebounceMaxWait($command, $job);
+                    (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
                 }
 
                 return $this->dispatcher->dispatchNow(
@@ -286,8 +286,9 @@ class CallQueuedHandler
                     return;
                 }
 
-                $store = JobContext::hidden($payload, 'laravel_unique_job_cache_store');
-                $cache = $this->resolveRecordedLockCache($store, $command, 'uniqueVia');
+                $cache = method_exists($command, 'uniqueVia')
+                    ? ($command->uniqueVia() ?? $this->container->make(Cache::class))
+                    : $this->container->make(Cache::class);
 
                 UniqueLock::releaseOwned($cache, $key, $owner);
 
@@ -303,39 +304,6 @@ class CallQueuedHandler
     }
 
     /**
-     * Resolve the cache repository and key recorded for a debounced job payload, if present.
-     *
-     * @return null|array{Cache, string}
-     */
-    protected function resolveRecordedDebounceLock(mixed $command, Job $job): ?array
-    {
-        $payload = $job->payload();
-        $key = JobContext::hidden($payload, 'hypervel_debounced_job_key');
-
-        if (! is_string($key) || $key === '') {
-            return null;
-        }
-
-        $store = JobContext::hidden($payload, 'hypervel_debounced_job_cache_store');
-
-        return [$this->resolveRecordedLockCache($store, $command, 'debounceVia'), $key];
-    }
-
-    /**
-     * Resolve the cache repository for a recorded dispatch lock, preserving custom unnamed stores.
-     */
-    private function resolveRecordedLockCache(bool|float|int|string|null $store, mixed $command, string $viaMethod): Cache
-    {
-        if (is_string($store) && $store !== '' && $this->container->bound(CacheFactory::class)) {
-            return $this->container->make(CacheFactory::class)->store($store);
-        }
-
-        return method_exists($command, $viaMethod)
-            ? ($command->{$viaMethod}() ?? $this->container->make(Cache::class))
-            : $this->container->make(Cache::class);
-    }
-
-    /**
      * Determine if the debounced command was superseded by a newer dispatch.
      */
     protected function commandShouldBeDebounced(mixed $command, ?Job $job = null): bool
@@ -346,12 +314,8 @@ class CallQueuedHandler
             return false;
         }
 
-        $recorded = $job === null ? null : $this->resolveRecordedDebounceLock($command, $job);
-
-        /** @var null|string $currentOwner */
-        $currentOwner = $recorded !== null
-            ? $recorded[0]->get($recorded[1])
-            : (new DebounceLock($this->container->make(Cache::class), $job?->getConnectionName()))->getCurrentOwner($command);
+        $lock = new DebounceLock($this->container->make(Cache::class), $job?->getConnectionName());
+        $currentOwner = $lock->getCurrentOwner($command);
 
         // Fail open if the lock was evicted or expired before execution.
         if ($currentOwner === null) {
@@ -359,22 +323,6 @@ class CallQueuedHandler
         }
 
         return $currentOwner !== $owner;
-    }
-
-    /**
-     * Release the maximum debounce wait timestamp for the given command.
-     */
-    protected function releaseDebounceMaxWait(mixed $command, Job $job): void
-    {
-        $recorded = $this->resolveRecordedDebounceLock($command, $job);
-
-        if ($recorded !== null) {
-            DebounceLock::releaseMaxWaitKey($recorded[0], $recorded[1]);
-
-            return;
-        }
-
-        (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
     }
 
     /**

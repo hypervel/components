@@ -435,7 +435,6 @@ class CallQueuedHandlerTest extends TestCase
         $container->allows('bound')->with('events')->returns(false);
 
         $job = Double::for(Job::class)->strict();
-        $job->allows('payload')->returns([]);
         $job->allows('getConnectionName')->returns('sync');
         $job->expects('delete');
 
