@@ -6,7 +6,6 @@ namespace Hypervel\Events;
 
 use Closure;
 use Error;
-use Exception;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
@@ -692,6 +691,10 @@ class Dispatcher implements DispatcherContract
      */
     public function getListeners(string $eventName): array
     {
+        if (static::class === self::class && $this->wildcards === [] && $this->interfaceListeners === []) {
+            return $this->preparedListeners[$eventName] ?? $this->prepareListeners($eventName);
+        }
+
         $listeners = $this->prepareListeners($eventName);
         $wildcardListeners = $this->getWildcardListeners($eventName);
 
@@ -786,6 +789,10 @@ class Dispatcher implements DispatcherContract
      */
     public function getObservers(string $eventName): array
     {
+        if (static::class === self::class && $this->observerWildcards === []) {
+            return $this->preparedObservers[$eventName] ?? $this->prepareObservers($eventName);
+        }
+
         $observers = $this->prepareObservers($eventName);
         $wildcardObservers = $this->getWildcardObservers($eventName);
 
@@ -889,16 +896,13 @@ class Dispatcher implements DispatcherContract
      */
     protected function makeObserver(array|object|string $observer): Closure
     {
-        if (is_string($observer)) {
-            return function ($event, $payload) use ($observer) {
-                [$class, $method] = $this->parseClassCallable($observer);
-                $this->container->make($class)->{$method}($event, $payload);
-            };
+        if (static::class === self::class && is_string($observer)) {
+            $observer = $this->parseClassCallable($observer);
         }
 
-        if (is_array($observer) && isset($observer[0]) && is_string($observer[0])) {
+        if (is_string($observer) || (is_array($observer) && isset($observer[0]) && is_string($observer[0]))) {
             return function ($event, $payload) use ($observer) {
-                [$class, $method] = $observer;
+                [$class, $method] = is_array($observer) ? $observer : $this->parseClassCallable($observer);
                 $this->container->make($class)->{$method}($event, $payload);
             };
         }
@@ -913,14 +917,15 @@ class Dispatcher implements DispatcherContract
      */
     public function createClassListener(array|string $listener, bool $wildcard = false): Closure
     {
-        return function ($event, $payload) use ($listener, $wildcard) {
-            if ($wildcard) {
-                return call_user_func($this->createClassCallable($listener), $event, $payload);
-            }
+        // EventFake and Telescope inspect the original listener captured by the closure.
+        $parsed = static::class === self::class && is_string($listener)
+            ? $this->parseClassCallable($listener)
+            : null;
 
-            $callable = $this->createClassCallable($listener);
+        return function ($event, $payload) use ($listener, $wildcard, $parsed) {
+            $callable = $this->createClassCallable($parsed ?? $listener);
 
-            return $callable(...array_values($payload));
+            return $wildcard ? $callable($event, $payload) : $callable(...array_values($payload));
         };
     }
 
@@ -974,13 +979,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function handlerShouldBeQueued(string $class): bool
     {
-        try {
-            return (new ReflectionClass($class))->implementsInterface(
-                ShouldQueue::class
-            );
-        } catch (Exception) {
-            return false;
-        }
+        return is_a($class, ShouldQueue::class, true);
     }
 
     /**

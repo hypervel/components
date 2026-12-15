@@ -938,6 +938,58 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(2, $dispatcher->observerPreparationCount);
     }
 
+    public function testPreparedClassListenersAndObserversResolveTheCurrentInstance(): void
+    {
+        $container = new Container;
+        $dispatcher = new Dispatcher($container);
+        $first = new class {
+            public int $calls = 0;
+
+            /**
+             * Record each invocation.
+             */
+            public function handle(): void
+            {
+                ++$this->calls;
+            }
+        };
+        $second = clone $first;
+        $dispatcher->listen('order', $first::class);
+        $dispatcher->observe('order', $first::class);
+
+        $container->instance($first::class, $first);
+        $dispatcher->dispatch('order');
+        $container->instance($first::class, $second);
+        $dispatcher->dispatch('order');
+
+        $this->assertSame(2, $first->calls);
+        $this->assertSame(2, $second->calls);
+    }
+
+    public function testCustomClassParsingRunsOnEachListenerAndObserverInvocation(): void
+    {
+        $dispatcher = new class extends Dispatcher {
+            public array $parsed = [];
+
+            /**
+             * Record the class strings passed to the parser.
+             */
+            protected function parseClassCallable(string $listener): array
+            {
+                $this->parsed[] = $listener;
+
+                return [TestEventListener::class, 'handle'];
+            }
+        };
+        $dispatcher->listen('order', 'active');
+        $dispatcher->observe('order', 'passive');
+
+        $dispatcher->dispatch('order', ['foo', 'bar']);
+        $dispatcher->dispatch('order', ['foo', 'bar']);
+
+        $this->assertSame(['active', 'passive', 'active', 'passive'], $dispatcher->parsed);
+    }
+
     public function testListenersAndObserversRetainTheirResolutionOrder(): void
     {
         $dispatcher = new Dispatcher;

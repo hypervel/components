@@ -61,6 +61,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `model-new-filled-customized` | The two attributes for a class with its own version of a check the attribute shortcuts skip |
 | `save-insert`, `create` | Inserting a new model with two attributes set, through `save()` and through `create()` |
 | `save-update`, `model-update` | Saving a stored model with one changed attribute, and the same through `update()` |
+| `save-update-observer` | The same save with one class observer for the `saved` event |
 | `save-update-customized` | The same save for a class with its own version of every step a save may skip, and of a check the attribute shortcuts skip |
 | `save-update-casts` | A save with a changed `bool` and a changed `int` attribute |
 | `save-update-uuid` | The save of `save-update` for a model with a UUID key |

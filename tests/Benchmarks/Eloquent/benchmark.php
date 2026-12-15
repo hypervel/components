@@ -269,6 +269,17 @@ try {
         $chirp->save();
     };
 
+    $observed = new class extends InstantChirp {
+    };
+    $observed::observe(new class {
+        /**
+         * Receive the saved model.
+         */
+        public function saved(InstantChirp $chirp): void
+        {
+        }
+    });
+
     $uuidChirp = ['id' => '0198c7a2-6f3e-7c1a-9d2b-3f4e5a6b7c8d', 'pinned' => 0];
 
     $upsert = static fn (int $count): Closure => static function (int $operations) use (&$fixtures, $count): void {
@@ -512,6 +523,7 @@ try {
             }
         },
         'save-update' => $writeStored($saveChanged),
+        'save-update-observer' => $writeStored($saveChanged, $observed::class),
         'save-update-customized' => $writeStored($saveChanged, CustomizedInstantChirp::class),
         'save-update-casts' => $writeStored(static function (InstantChirp $chirp): void {
             $chirp->pinned = true;
