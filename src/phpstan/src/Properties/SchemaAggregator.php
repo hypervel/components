@@ -465,10 +465,15 @@ class SchemaAggregator
 
         $classReflection = $this->reflectionProvider->getClass($modelClass);
 
+        if (! $classReflection->is(Model::class)) {
+            return null;
+        }
+
+        $this->addSources(SourceFiles::forInstance($this->reflectionProvider, $classReflection, Model::class), null);
+
         // Overridden getTable() or __construct() can read config or state that constructor-free
         // instantiation and MigrationCache do not observe, so keep those guards indeterminate.
-        if (! $classReflection->is(Model::class)
-            || $classReflection->getNativeMethod('getTable')->getDeclaringClass()->getName() !== Model::class
+        if ($classReflection->getNativeMethod('getTable')->getDeclaringClass()->getName() !== Model::class
             || $classReflection->getNativeMethod('__construct')->getDeclaringClass()->getName() !== Model::class) {
             return null;
         }
@@ -478,8 +483,6 @@ class SchemaAggregator
         } catch (ReflectionException) {
             return null;
         }
-
-        $this->addSources(SourceFiles::forInstance($this->reflectionProvider, $classReflection, Model::class), null);
 
         return $expression instanceof PhpParser\Node\Expr\BinaryOp\Identical
             ? $table === $expected

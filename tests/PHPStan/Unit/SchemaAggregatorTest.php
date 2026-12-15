@@ -1888,29 +1888,41 @@ class SchemaAggregatorTest extends PHPStanTestCase
     #[Test]
     public function itTracksConfiguredModelGuardSources(): void
     {
+        $migration = <<<'PHP'
+            return new class extends Migration {
+                public function shouldRun(): bool
+                {
+                    $model = Config::string('billing.model');
+
+                    return (new $model)->getTable() === 'other_table';
+                }
+
+                public function up(): void
+                {
+                    Schema::create('skipped', fn (Blueprint $table) => $table->id());
+                }
+            };
+        PHP;
+
         $aggregator = $this->withConfig(
             ['billing.model' => Author::class],
-            fn (): SchemaAggregator => $this->apply(<<<'PHP'
-                return new class extends Migration {
-                    public function shouldRun(): bool
-                    {
-                        $model = Config::string('billing.model');
-
-                        return (new $model)->getTable() === 'other_table';
-                    }
-
-                    public function up(): void
-                    {
-                        Schema::create('skipped', fn (Blueprint $table) => $table->id());
-                    }
-                };
-            PHP),
+            fn (): SchemaAggregator => $this->apply($migration),
         );
 
         $this->assertSame([], $aggregator->connections);
         $this->assertSame(
             $this->fileNames(Author::class, Person::class, KeyedByUuid::class, HasUuids::class, HasUniqueStringIds::class, TypedConstants::class),
             array_keys($aggregator->sources),
+        );
+
+        $indeterminate = $this->withConfig(
+            ['billing.model' => SchemaAggregatorCustomTableModel::class],
+            fn (): SchemaAggregator => $this->apply($migration),
+        );
+
+        $this->assertSame(
+            $this->fileNames(SchemaAggregatorCustomTableModel::class),
+            array_keys($indeterminate->sources),
         );
     }
 
