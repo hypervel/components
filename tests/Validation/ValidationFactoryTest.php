@@ -6,17 +6,29 @@ namespace Hypervel\Tests\Validation;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Translation\Translator as TranslatorInterface;
+use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
+use Hypervel\Validation\DatabaseCondition;
+use Hypervel\Validation\DatabaseConditionOperator;
+use Hypervel\Validation\DatabaseConditions;
+use Hypervel\Validation\DatabasePresenceVerifier;
 use Hypervel\Validation\Factory;
 use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\PresenceVerifierInterface;
+use Hypervel\Validation\Rule;
 use Hypervel\Validation\Validator;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
+
+use function count;
 
 class ValidationFactoryTest extends TestCase
 {
+    use VerifiesDoubles;
+
     public function testMakeMethodCreatesValidValidator(): void
     {
         $translator = new Translator(new ArrayLoader, 'en');
@@ -159,6 +171,160 @@ class ValidationFactoryTest extends TestCase
 
         $factory->fakeDnsLookups(false);
         $this->assertFalse($property->getValue());
+    }
+
+    public function testResolvePresenceConditionsUsingAppliesToDatabaseVerifiersAndPreservesFailureParameters(): void
+    {
+        $factory = new Factory(new Translator(new ArrayLoader, 'en'));
+        $verifier = new RecordingDatabasePresenceVerifier(
+            Double::for(ConnectionResolverInterface::class)->strict(),
+        );
+        $factory->setPresenceVerifier($verifier);
+        $factory->resolvePresenceConditionsUsing(
+            static fn (PresenceQuery $query): DatabaseConditions => new DatabaseConditions(
+                new DatabaseCondition('tenant_id', DatabaseConditionOperator::Equals, 'tenant-a'),
+            ),
+        );
+
+        $validator = $factory->make(
+            ['slug' => 'taken', 'tags' => ['a', 'b']],
+            [
+                'slug' => [Rule::unique('projects', 'slug')->where('status', 'active')],
+                'tags' => ['array', 'exists:tags,name'],
+            ],
+        );
+
+        $this->assertTrue($validator->fails());
+        $this->assertCount(2, $verifier->queries);
+        $this->assertSame(
+            [['tenant_id', '=', 'tenant-a'], ['status', '=', 'active']],
+            $verifier->queries[0]->conditions->toArray(),
+        );
+        $this->assertSame(
+            [['tenant_id', '=', 'tenant-a']],
+            $verifier->queries[1]->conditions->toArray(),
+        );
+        // Failure parameters keep only the rule's own constraints, not injected conditions.
+        $this->assertSame(
+            ['projects', 'slug', 'NULL', 'id', 'status', 'active'],
+            $validator->failed()['slug']['Unique'],
+        );
+    }
+
+    public function testResolvePresenceConditionsUsingSkipsIndependentPresenceVerifiers(): void
+    {
+        $factory = new Factory(new Translator(new ArrayLoader, 'en'));
+        $factory->setPresenceVerifier(new FakePresenceVerifier);
+        $called = false;
+        $factory->resolvePresenceConditionsUsing(
+            static function () use (&$called): ?DatabaseConditions {
+                $called = true;
+
+                return null;
+            },
+        );
+
+        $validator = $factory->make(
+            ['slug' => 'alpha'],
+            ['slug' => 'unique:projects,slug'],
+        );
+
+        $this->assertTrue($validator->passes());
+        $this->assertFalse($called);
+    }
+
+    public function testResolvePresenceConditionsUsingAppliesToCustomValidatorSubclasses(): void
+    {
+        $factory = new Factory(new Translator(new ArrayLoader, 'en'));
+        $verifier = new RecordingDatabasePresenceVerifier(
+            Double::for(ConnectionResolverInterface::class)->strict(),
+        );
+        $factory->setPresenceVerifier($verifier);
+        $factory->resolver(
+            static fn (
+                TranslatorInterface $translator,
+                array $data,
+                array $rules,
+                array $messages,
+                array $attributes,
+            ): Validator => new CustomFactoryValidator($translator, $data, $rules, $messages, $attributes),
+        );
+        $factory->resolvePresenceConditionsUsing(
+            static fn (PresenceQuery $query): DatabaseConditions => new DatabaseConditions(
+                new DatabaseCondition('tenant_id', DatabaseConditionOperator::Equals, 'tenant-sub'),
+            ),
+        );
+
+        $validator = $factory->make(
+            ['slug' => 'alpha', 'project_id' => 1],
+            [
+                'slug' => 'unique:projects,slug',
+                'project_id' => 'exists:projects,id',
+            ],
+        );
+
+        $validator->passes();
+
+        $this->assertCount(2, $verifier->queries);
+        $this->assertSame(
+            [['tenant_id', '=', 'tenant-sub']],
+            $verifier->queries[0]->conditions->toArray(),
+        );
+        $this->assertSame(
+            [['tenant_id', '=', 'tenant-sub']],
+            $verifier->queries[1]->conditions->toArray(),
+        );
+    }
+
+    public function testPrefetchSkipsResolverForEmptyArrayExistsRules(): void
+    {
+        $factory = new Factory(new Translator(new ArrayLoader, 'en'));
+        $factory->setPresenceVerifier(new DatabasePresenceVerifier(
+            Double::for(ConnectionResolverInterface::class)->strict(),
+        ));
+        $called = false;
+        $factory->resolvePresenceConditionsUsing(
+            static function () use (&$called): ?DatabaseConditions {
+                $called = true;
+
+                return null;
+            },
+        );
+
+        $validator = $factory->make(
+            ['tags' => [], 'categories' => []],
+            [
+                'tags' => ['array', 'exists:tenant_tags,id'],
+                'categories' => ['array', 'exists:tenant_categories,id'],
+            ],
+        );
+
+        $this->assertTrue($validator->passes());
+        $this->assertFalse($called);
+    }
+}
+
+class CustomFactoryValidator extends Validator
+{
+}
+
+class RecordingDatabasePresenceVerifier extends DatabasePresenceVerifier
+{
+    /** @var list<PresenceQuery> */
+    public array $queries = [];
+
+    public function getCount(PresenceQuery $query, mixed $value): int
+    {
+        $this->queries[] = $query;
+
+        return 1;
+    }
+
+    public function getMultiCount(PresenceQuery $query, array $values): int
+    {
+        $this->queries[] = $query;
+
+        return count($values);
     }
 }
 

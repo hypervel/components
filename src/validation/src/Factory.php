@@ -68,6 +68,13 @@ class Factory implements FactoryContract
     protected ?Closure $resolver = null;
 
     /**
+     * The callback used to resolve additional conditions for database presence queries.
+     *
+     * @var null|Closure(PresenceQuery): ?DatabaseConditions
+     */
+    protected ?Closure $presenceConditionsResolver = null;
+
+    /**
      * Create a new Validator factory instance.
      *
      * @param Translator $translator the Translator implementation
@@ -96,6 +103,10 @@ class Factory implements FactoryContract
         // it may be written besides database. We'll inject it into the validator.
         if (! is_null($this->verifier)) {
             $validator->setPresenceVerifier($this->verifier);
+        }
+
+        if ($this->presenceConditionsResolver !== null) {
+            $validator->setPresenceConditionsResolver($this->presenceConditionsResolver);
         }
 
         // Next we'll set the IoC container instance of the validator, which is used to
@@ -292,6 +303,21 @@ class Factory implements FactoryContract
     public function setPresenceVerifier(PresenceVerifierInterface $presenceVerifier): void
     {
         $this->verifier = $presenceVerifier;
+    }
+
+    /**
+     * Set the callback used to resolve additional conditions for database presence queries.
+     *
+     * Applies when the validator uses DatabasePresenceVerifier or one of its subclasses.
+     * On the shared factory, the callback persists for the worker lifetime and applies to
+     * validators built by every concurrent request.
+     *
+     * @param Closure(PresenceQuery): ?DatabaseConditions $resolver
+     */
+    #[BootOnly(whenShared: true)]
+    public function resolvePresenceConditionsUsing(Closure $resolver): void
+    {
+        $this->presenceConditionsResolver = $resolver;
     }
 
     /**

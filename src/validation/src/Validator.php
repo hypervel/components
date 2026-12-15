@@ -93,6 +93,13 @@ class Validator implements ValidatorContract
     protected ?PresenceVerifierInterface $presenceVerifier = null;
 
     /**
+     * The callback used to resolve additional conditions for database presence queries.
+     *
+     * @var null|Closure(PresenceQuery): ?DatabaseConditions
+     */
+    protected ?Closure $presenceConditionsResolver = null;
+
+    /**
      * The failed validation rules.
      *
      * @var array<array-key, array<string, array<array-key, mixed>>>
@@ -924,7 +931,11 @@ class Validator implements ValidatorContract
                     continue;
                 }
 
-                $query = $this->extractPresenceQuery($check, $attribute);
+                if (! $this->isBatchablePresenceValue($check->ruleName, $value)) {
+                    continue;
+                }
+
+                $query = $this->extractPresenceQuery($check, $attribute, $presenceVerifier);
 
                 if ($query === null) {
                     continue;
@@ -958,8 +969,11 @@ class Validator implements ValidatorContract
     /**
      * Resolve a batchable presence query from the captured declaration.
      */
-    private function extractPresenceQuery(DelegatedCheck $check, string $attribute): ?PresenceQuery
-    {
+    private function extractPresenceQuery(
+        DelegatedCheck $check,
+        string $attribute,
+        DatabasePresenceVerifier $presenceVerifier,
+    ): ?PresenceQuery {
         $parameters = $check->parameters;
 
         if (! isset($parameters[0])
@@ -996,7 +1010,56 @@ class Validator implements ValidatorContract
                 ? $this->getUniqueExtra($parameters)
                 : $this->getExtraConditions(array_slice($parameters, 2)));
 
-        return new PresenceQuery($connection, $table, $column, $conditions, $ignore, $idColumn);
+        return $this->buildPresenceQuery($presenceVerifier, $connection, $table, $column, $conditions, $ignore, $idColumn);
+    }
+
+    /**
+     * Determine whether a candidate value can be served by batch precomputation.
+     */
+    private function isBatchablePresenceValue(string $ruleName, mixed $value): bool
+    {
+        if (is_array($value)) {
+            return $ruleName === 'Exists'
+                && $value !== []
+                && array_all($value, static fn (mixed $item): bool => PrecomputedPresenceVerifier::bindingKey($item) !== null);
+        }
+
+        return PrecomputedPresenceVerifier::bindingKey($value) !== null;
+    }
+
+    /**
+     * Build a presence query, merging any conditions resolved for database verifiers.
+     */
+    private function buildPresenceQuery(
+        PresenceVerifierInterface $verifier,
+        ?string $connection,
+        string $table,
+        string $column,
+        DatabaseConditions $conditions,
+        int|string|null $excludeId = null,
+        ?string $idColumn = null,
+    ): PresenceQuery {
+        $query = new PresenceQuery($connection, $table, $column, $conditions, $excludeId, $idColumn);
+        $effectiveVerifier = $this->originalPresenceVerifier ?? $verifier;
+
+        if ($this->presenceConditionsResolver === null || ! $effectiveVerifier instanceof DatabasePresenceVerifier) {
+            return $query;
+        }
+
+        $extra = ($this->presenceConditionsResolver)($query);
+
+        if ($extra === null || $extra->all() === []) {
+            return $query;
+        }
+
+        return new PresenceQuery(
+            $connection,
+            $table,
+            $column,
+            $extra->merge($conditions),
+            $excludeId,
+            $idColumn,
+        );
     }
 
     /**
@@ -2248,6 +2311,16 @@ class Validator implements ValidatorContract
     public function setPresenceVerifier(PresenceVerifierInterface $presenceVerifier): void
     {
         $this->presenceVerifier = $presenceVerifier;
+    }
+
+    /**
+     * Set the callback used to resolve additional conditions for database presence queries.
+     *
+     * @param Closure(PresenceQuery): ?DatabaseConditions $resolver
+     */
+    public function setPresenceConditionsResolver(Closure $resolver): void
+    {
+        $this->presenceConditionsResolver = $resolver;
     }
 
     /**
