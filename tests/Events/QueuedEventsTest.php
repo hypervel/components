@@ -68,6 +68,20 @@ class QueuedEventsTest extends TestCase
         $fakeQueue->assertPushedOn(null, CallQueuedListener::class);
     }
 
+    public function testQueuedListenerHooksDistinguishAnEmptyPayloadFromAnExplicitNull(): void
+    {
+        $dispatcher = new Dispatcher;
+        $queue = new QueueFake(new Container);
+        $dispatcher->setQueueResolver(fn () => $queue);
+        $dispatcher->listen('changed', QueueOnNullListener::class);
+
+        $dispatcher->dispatch('changed');
+        $queue->assertNothingPushed();
+
+        $dispatcher->dispatch('changed', [null]);
+        $queue->assertPushedOn('cleared', CallQueuedListener::class);
+    }
+
     public function testQueuedEnumEventsRemainSerializable(): void
     {
         $dispatcher = new Dispatcher;
@@ -997,6 +1011,41 @@ class TestDispatcherQueuedHandler implements ShouldQueue
 {
     public function handle()
     {
+    }
+}
+
+class QueueOnNullListener extends TestDispatcherQueuedHandler
+{
+    /**
+     * Queue only an explicitly cleared value.
+     */
+    public function shouldQueue(?string $value = 'unchanged'): bool
+    {
+        return $value === null;
+    }
+
+    /**
+     * Choose the connection for the supplied value.
+     */
+    public function viaConnection(?string $value): string
+    {
+        return $value ?? 'redis';
+    }
+
+    /**
+     * Choose the queue for the supplied value.
+     */
+    public function viaQueue(?string $value): string
+    {
+        return $value ?? 'cleared';
+    }
+
+    /**
+     * Delay processing when a value is present.
+     */
+    public function withDelay(?string $value): int
+    {
+        return $value === null ? 0 : 10;
     }
 }
 

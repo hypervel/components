@@ -56,6 +56,7 @@ use ReflectionException;
 use Throwable;
 use UnitEnum;
 
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_push;
@@ -1038,7 +1039,8 @@ class Dispatcher implements DispatcherContract
         $instance = $this->container->make($class);
 
         if (method_exists($instance, 'shouldQueue')) {
-            return $instance->shouldQueue($arguments[0]);
+            // An empty payload leaves hook defaults intact. An explicit null is still an argument.
+            return array_key_exists(0, $arguments) ? $instance->shouldQueue($arguments[0]) : $instance->shouldQueue();
         }
 
         return true;
@@ -1079,7 +1081,7 @@ class Dispatcher implements DispatcherContract
 
         try {
             $connectionName = method_exists($listener, 'viaConnection')
-                ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
+                ? (array_key_exists(0, $arguments) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
                 : $this->getAttributeValue($listener, Connection::class, 'connection');
 
             if ($connectionName instanceof UnitEnum) {
@@ -1087,11 +1089,11 @@ class Dispatcher implements DispatcherContract
             }
 
             $queue = method_exists($listener, 'viaQueue')
-                ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
+                ? (array_key_exists(0, $arguments) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
                 : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
 
             $delay = method_exists($listener, 'withDelay')
-                ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
+                ? (array_key_exists(0, $arguments) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
             $queue ??= $this->resolveQueueFromQueueRoute($listener);
