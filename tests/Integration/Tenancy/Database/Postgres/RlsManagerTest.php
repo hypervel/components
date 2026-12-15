@@ -183,6 +183,7 @@ class RlsManagerTest extends TestCase
         $this->tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
             $config,
+            $this->app,
         );
         PdoConnection::configureSessionUsing(
             new RlsSessionConfigurator(

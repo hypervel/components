@@ -195,9 +195,13 @@ class MercureBroadcaster extends Broadcaster
      *
      * @return array{mixed, mixed}
      */
-    protected function validAuthenticationResponseForChannel(Request $request, mixed $result, string $channel): array
-    {
-        return [$this->validAuthenticationResponse($request, $result), $this->retrieveUser($request, $channel)];
+    protected function validAuthenticationResponseForChannel(
+        Request $request,
+        mixed $result,
+        string $channel,
+        mixed $user = null,
+    ): array {
+        return [$this->validAuthenticationResponse($request, $result), $user ?? $this->retrieveUser($request, $channel)];
     }
 
     /**

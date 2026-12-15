@@ -444,6 +444,7 @@ class GrpcClientTest extends TestCase
         $manager = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
             $config,
+            $container,
         );
         $manager->setTenant($tenant);
         $container->instance('config', $config);

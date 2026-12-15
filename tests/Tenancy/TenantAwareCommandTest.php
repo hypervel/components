@@ -10,6 +10,7 @@ use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
 use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -363,6 +364,7 @@ class TenantAwareCommandTest extends TestCase
         return new TenancyManager(
             $repository ?? Double::for(TenantRepository::class)->strict(),
             Double::for(Repository::class)->strict(),
+            new Container,
         );
     }
 

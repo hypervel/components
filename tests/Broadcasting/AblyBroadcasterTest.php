@@ -9,6 +9,7 @@ use Ably\Exceptions\AblyRequestException;
 use Ably\Http;
 use Ably\Utils\Crypto;
 use Hypervel\Broadcasting\Broadcasters\AblyBroadcaster;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\BroadcastException;
 use Hypervel\Container\Container;
@@ -165,7 +166,7 @@ class AblyBroadcasterTest extends TestCase
         $request = Double::for(Request::class, override: true)->strict();
         $request->allows('input')->with('channel_name')->returns($wireChannel);
         $request->allows('input')->with('socket_id')->returns('abcd.1234');
-        $request->expects('user')->times(3)->with('members')->returns($user);
+        $request->expects('user')->times(1)->with('members')->returns($user);
         $request->expects('user')->never()->with(Argument::none());
 
         $calls = 0;
@@ -204,6 +205,37 @@ class AblyBroadcasterTest extends TestCase
             $this->broadcaster->auth($request->instance()),
         );
         $this->assertSame(1, $calls);
+    }
+
+    public function testPresenceIdentityUsesMatchedScopeGuardWhenTenantAndGlobalPatternsCollide(): void
+    {
+        $globalUser = Double::for(Authenticatable::class)->strict();
+        $globalUser->expects('getAuthIdentifier')->returns(99);
+
+        $request = Double::for(Request::class, override: true)->strict();
+        $request->allows('input')->with('channel_name')->returns('presence-room.5');
+        $request->allows('input')->with('socket_id')->returns('abcd.1234');
+        $request->expects('user')->times(1)->with('admin')->returns($globalUser);
+        $request->expects('user')->never()->with('tenant-web');
+
+        Broadcaster::authorizeChannelsUsing(
+            static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel($channel, global: true),
+        );
+
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'tenant'], ['guards' => ['tenant-web']]);
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'global'], ['global' => true, 'guards' => ['admin']]);
+
+        $this->broadcaster->expects('generateAblySignature')
+            ->with('presence-room.5', 'abcd.1234', ['user_id' => '99', 'user_info' => ['scope' => 'global']])
+            ->returns('signature');
+
+        $this->assertSame(
+            [
+                'auth' => 'abcd:signature',
+                'channel_data' => json_encode(['user_id' => '99', 'user_info' => ['scope' => 'global']]),
+            ],
+            $this->broadcaster->auth($request->instance()),
+        );
     }
 
     public function testFormatsChannelsBeforeApplyingAblyNamespaces(): void

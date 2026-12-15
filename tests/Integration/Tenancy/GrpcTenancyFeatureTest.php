@@ -65,6 +65,7 @@ class GrpcTenancyFeatureTest extends TestCase
         $this->tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
             $config,
+            $container,
         );
         $container->instance('config', $config);
         $container->instance(TenancyManager::class, $this->tenancy);

@@ -2,10 +2,7 @@
 
 declare(strict_types=1);
 
-use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Facades\Broadcast;
-use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
@@ -37,34 +34,6 @@ if (! function_exists('tenant_scoped_key')) {
     function tenant_scoped_key(string $key, Tenant|string|null $tenant = null): string
     {
         return tenancy()->tenantScopedKey($key, $tenant);
-    }
-}
-
-if (! function_exists('tenant_channel')) {
-    /**
-     * Register a tenant-scoped broadcast channel.
-     *
-     * @param array<string, mixed> $options
-     */
-    function tenant_channel(string $channel, callable|string $callback, array $options = []): Broadcaster
-    {
-        return Broadcast::channel(
-            app(TenantChannelPrefixer::class)->pattern($channel),
-            $callback,
-            $options,
-        );
-    }
-}
-
-if (! function_exists('global_channel')) {
-    /**
-     * Register a global broadcast channel.
-     *
-     * @param array<string, mixed> $options
-     */
-    function global_channel(string $channel, callable|string $callback, array $options = []): Broadcaster
-    {
-        return Broadcast::channel($channel, $callback, $options);
     }
 }
 

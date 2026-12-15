@@ -21,13 +21,18 @@ use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\TenantRepository;
 use InvalidArgumentException;
+use Stringable;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 use function array_key_exists;
-use function in_array;
+use function is_int;
 use function is_string;
 use function ltrim;
 use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function strtolower;
 
 class TenantUrlGenerator
 {
@@ -80,12 +85,37 @@ class TenantUrlGenerator
 
         $tenant = $this->resolveTenant($tenant);
         $role = $this->roles->get($role);
-        // Relative links still name a surface and must fail when the tenant cannot serve it.
-        $origin = $this->origin($tenant, $role);
         $routeDefinition = $this->router->getRoutes()->getByName($route);
 
         if (! $routeDefinition instanceof Route) {
             throw new RouteNotFoundException("Route [{$route}] not defined.");
+        }
+
+        // Branch explicitly on the configured resolver; never fall back from a failed domain lookup.
+        if ($role->resolver === 'path') {
+            if ($tenant->isLandlord() !== $role->isLandlord()) {
+                throw TenantUrlUnavailableException::roleNotAvailableToTenant(
+                    $tenant->getTenantKey(),
+                    $role->name,
+                );
+            }
+
+            $parameter = $this->config->string(
+                'tenancy.resolvers.path.parameter',
+            );
+
+            if (! $this->routeHasPathParameter($routeDefinition, $parameter)) {
+                throw TenantUrlUnavailableException::missingPathParameter(
+                    $route,
+                    $role->name,
+                    $parameter,
+                );
+            }
+
+            $origin = $this->pathOrigin($role);
+        } else {
+            // Relative links still name a surface and must fail when the tenant cannot serve it.
+            $origin = $this->origin($tenant, $role);
         }
 
         $parameters = $this->routeParameters(
@@ -160,6 +190,24 @@ class TenantUrlGenerator
     }
 
     /**
+     * Resolve the trusted common origin for a path-resolved role.
+     */
+    protected function pathOrigin(DomainRole $role): string
+    {
+        $appUrl = $this->config->string('app.url');
+        $host = parse_url($appUrl, PHP_URL_HOST);
+
+        if (! is_string($host)) {
+            throw TenantUrlUnavailableException::forAppOrigin();
+        }
+
+        $origin = $this->origins->generate($host, $role);
+        $port = parse_url($appUrl, PHP_URL_PORT);
+
+        return $role->port === null && is_int($port) ? "{$origin}:{$port}" : $origin;
+    }
+
+    /**
      * Build route parameters for a tenant without selecting a serving origin.
      *
      * @param array<int|string, mixed> $parameters
@@ -181,10 +229,7 @@ class TenantUrlGenerator
             'tenancy.resolvers.path.parameter',
         );
 
-        if (
-            ! in_array($parameter, $route->parameterNames(), true)
-            || array_key_exists($parameter, $parameters)
-        ) {
+        if (! $this->routeHasPathParameter($route, $parameter)) {
             return $parameters;
         }
 
@@ -192,7 +237,7 @@ class TenantUrlGenerator
         $field = $this->formatter->resolveField($routeBindingField);
 
         try {
-            $parameters[$parameter] = $this->formatter->format(
+            $expected = $this->formatter->format(
                 $tenant,
                 $field,
             );
@@ -207,7 +252,51 @@ class TenantUrlGenerator
             );
         }
 
+        if (
+            array_key_exists($parameter, $parameters)
+            && ! $this->parameterMatchesTenant($parameters[$parameter], $tenant, $expected)
+        ) {
+            throw TenantUrlUnavailableException::conflictingPathParameter(
+                $route->getName() ?? $route->uri(),
+                $parameter,
+                $tenant->getTenantKey(),
+            );
+        }
+
+        $parameters[$parameter] = $expected;
+
         return $parameters;
+    }
+
+    /**
+     * Determine whether the route URI declares the tenant path placeholder.
+     */
+    protected function routeHasPathParameter(Route $route, string $parameter): bool
+    {
+        return preg_match('/\{' . preg_quote($parameter, '/') . '\??\}/', $route->uri()) === 1;
+    }
+
+    /**
+     * Determine whether an explicit tenant parameter value matches the target tenant.
+     */
+    protected function parameterMatchesTenant(
+        mixed $provided,
+        Tenant&Model $tenant,
+        string $expected,
+    ): bool {
+        if ($provided instanceof Tenant) {
+            return $provided->getTenantKey() === $tenant->getTenantKey();
+        }
+
+        if ($provided instanceof BackedEnum) {
+            $provided = $provided->value;
+        }
+
+        if ($provided instanceof Stringable || is_int($provided)) {
+            $provided = (string) $provided;
+        }
+
+        return is_string($provided) && $provided === $expected;
     }
 
     /**
@@ -230,7 +319,8 @@ class TenantUrlGenerator
 
         $scheme = $this->urls->formatScheme();
         $defaultPort = $scheme === 'https://' ? 443 : 80;
-        $actualPort = $role->port ?? $defaultPort;
+        $originPort = parse_url($origin, PHP_URL_PORT);
+        $actualPort = is_int($originPort) ? $originPort : $defaultPort;
         $mismatch = ($route->httpOnly() && $scheme !== 'http://')
             || ($route->httpsOnly() && $scheme !== 'https://')
             || ($routePort !== null && $routePort !== $actualPort);
@@ -245,7 +335,13 @@ class TenantUrlGenerator
 
         $absolute = $this->urls->route($routeName, $parameters);
         $hostname = parse_url($absolute, PHP_URL_HOST);
-        if ($mismatch || ! is_string($hostname) || $this->origins->generate($hostname, $role) !== $origin) {
+        $originHost = parse_url($origin, PHP_URL_HOST);
+        if (
+            $mismatch
+            || ! is_string($hostname)
+            || ! is_string($originHost)
+            || strtolower(rtrim($hostname, '.')) !== strtolower(rtrim($originHost, '.'))
+        ) {
             throw TenantUrlUnavailableException::declaredDomainMismatch(
                 $routeName,
                 $this->declaredOrigin($absolute, $routePort),

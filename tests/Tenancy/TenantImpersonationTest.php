@@ -17,6 +17,7 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
+use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\ArraySessionHandler;
@@ -62,7 +63,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use function basename;
 use function bin2hex;
 use function compact;
-use function dirname;
 use function hash;
 use function in_array;
 use function is_string;
@@ -1354,15 +1354,16 @@ class TenantImpersonationTest extends TestCase
      */
     public function testShippedRouteOwnsItsSessionMiddleware(): void
     {
-        require dirname(__DIR__, 2) . '/src/tenancy/routes/impersonation.php';
-
         $routes = $this->app->make(Router::class)->getRoutes();
         $routes->refreshNameLookups();
         $route = $routes->getByName(TenantImpersonation::ROUTE_NAME);
 
         $this->assertNotNull($route);
         $this->assertNull($route->getDomain());
-        $this->assertSame(['tenancy.session'], $route->middleware());
+        $this->assertSame(
+            ['web', 'tenancy.resolve-domain', 'tenancy.session'],
+            $route->middleware(),
+        );
         $this->assertSame(ConsumeImpersonation::class, $route->getActionName());
     }
 
@@ -1482,12 +1483,13 @@ class TenantImpersonationTest extends TestCase
      */
     protected function registerConsumeRoute(string $uri): void
     {
-        $this->app->make(Router::class)
+        $router = $this->app->make(Router::class);
+        $router->setRoutes(new RouteCollection);
+
+        $router
             ->get($uri, static fn (): string => 'consume')
             ->name(TenantImpersonation::ROUTE_NAME);
-        $this->app->make(Router::class)
-            ->getRoutes()
-            ->refreshNameLookups();
+        $router->getRoutes()->refreshNameLookups();
     }
 
     /**

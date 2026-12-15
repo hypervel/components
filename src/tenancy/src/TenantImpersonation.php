@@ -514,7 +514,7 @@ class TenantImpersonation
 
         if (! $route instanceof Route) {
             throw ImpersonationException::because(
-                'route [tenancy.impersonation.consume] is not defined. Include routes/impersonation.php inside the target resolved route group.',
+                'route [tenancy.impersonation.consume] is not defined. Register Tenancy::routes() or allow automatic route registration.',
             );
         }
 
