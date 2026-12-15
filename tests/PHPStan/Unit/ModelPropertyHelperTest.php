@@ -72,6 +72,17 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     }
 
     #[Test]
+    public function itDoesNotTreatTheModelsOwnAttributeMethodsAsAccessors(): void
+    {
+        $helper = $this->buildModelPropertyHelper([]);
+        $model = $this->reflectionProvider->getClass(Member::class);
+
+        self::assertFalse($helper->hasAccessor($model, '_'));
+        self::assertNull($helper->getGetMutatorType($model, '_'));
+        self::assertSame('mixed', $helper->getAccessor($model, '_')->getWritableType()->describe(VerbosityLevel::typeOnly()));
+    }
+
+    #[Test]
     public function itUsesCustomTableNameFromTablePhpAttributeWhenCheckingDatabaseProperty(): void
     {
         $modelPropertyHelper = $this->buildModelPropertyHelper(

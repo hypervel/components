@@ -515,10 +515,15 @@ class ModelPropertyHelper
      */
     public function hasAccessor(ClassReflection $classReflection, string $propertyName): bool
     {
-        return $classReflection->is(Model::class)
-            && ($this->getAttributeType($classReflection, $propertyName) !== null
-                || $classReflection->hasNativeMethod('get' . Str::studly($propertyName) . 'Attribute')
-                || $classReflection->hasNativeMethod('set' . Str::studly($propertyName) . 'Attribute'));
+        if (! $classReflection->is(Model::class)) {
+            return false;
+        }
+
+        $studly = Str::studly($propertyName);
+
+        return $studly !== '' && ($this->getAttributeType($classReflection, $propertyName) !== null
+            || $classReflection->hasNativeMethod('get' . $studly . 'Attribute')
+            || $classReflection->hasNativeMethod('set' . $studly . 'Attribute'));
     }
 
     /**
@@ -555,9 +560,9 @@ class ModelPropertyHelper
      */
     public function getGetMutatorType(ClassReflection $classReflection, string $propertyName): ?Type
     {
-        $method = 'get' . Str::studly($propertyName) . 'Attribute';
+        $studly = Str::studly($propertyName);
 
-        return $classReflection->hasNativeMethod($method)
+        return $studly !== '' && $classReflection->hasNativeMethod($method = 'get' . $studly . 'Attribute')
             ? $classReflection->getNativeMethod($method)->getVariants()[0]->getReturnType()
             : null;
     }
@@ -577,9 +582,9 @@ class ModelPropertyHelper
      */
     private function getSetMutatorType(ClassReflection $classReflection, string $propertyName): ?Type
     {
-        $method = 'set' . Str::studly($propertyName) . 'Attribute';
+        $studly = Str::studly($propertyName);
 
-        if (! $classReflection->hasNativeMethod($method)) {
+        if ($studly === '' || ! $classReflection->hasNativeMethod($method = 'set' . $studly . 'Attribute')) {
             return null;
         }
 
