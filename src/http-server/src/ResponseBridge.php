@@ -73,34 +73,37 @@ class ResponseBridge
         bool $withBody = true,
         ?Request $request = null,
     ): void {
-        if ($response instanceof HasTrailers && $response instanceof BinaryFileResponse) {
-            throw new RuntimeException('Binary file responses cannot emit trailers.');
-        }
-
         if ($response instanceof BinaryFileResponse) {
+            if ($response instanceof HasTrailers) {
+                throw new RuntimeException('Binary file responses cannot emit trailers.');
+            }
+
             static::sendBinaryFile($response, $swooleResponse, $withBody, $protocol, $request);
 
             return;
         }
 
-        if (! $withBody) {
-            static::announceTrailers($response);
-            static::sendStatusAndHeaders($response, $swooleResponse);
-            static::end($swooleResponse);
-
-            return;
-        }
-
-        if ($response instanceof StreamedResponse) {
+        if ($withBody && $response instanceof StreamedResponse) {
             static::sendStreamedResponse($response, $swooleResponse, $protocol);
 
             return;
         }
 
-        static::announceTrailers($response);
+        $hasTrailers = $response instanceof HasTrailers;
+
+        if ($hasTrailers || static::class !== self::class) {
+            static::announceTrailers($response);
+        }
+
         static::sendStatusAndHeaders($response, $swooleResponse);
 
-        if ($response instanceof HasTrailers) {
+        if (! $withBody) {
+            static::end($swooleResponse);
+
+            return;
+        }
+
+        if ($hasTrailers) {
             static::sendTrailers($response, $swooleResponse);
 
             $content = (string) $response->getContent();

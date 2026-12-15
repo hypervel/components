@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
+use Symfony\Component\HttpFoundation\HeaderBag;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -33,6 +34,7 @@ use function json_last_error;
 use function microtime;
 use function round;
 use function strlen;
+use function trim;
 
 class HttpRequestTest extends TestCase
 {
@@ -1965,6 +1967,28 @@ class HttpRequestTest extends TestCase
         $this->assertSame('world', $request->input('hello'));
     }
 
+    public function testCreatingFromBasePreservesCustomJsonInitialization(): void
+    {
+        $custom = new class extends Request {
+            /**
+             * Normalize incoming names before exposing the payload.
+             */
+            public function setJson(InputBag $json): static
+            {
+                $json->set('name', trim($json->get('name')));
+
+                return parent::setJson($json);
+            }
+        };
+
+        $request = $custom::createFromBase(
+            SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"name":" Taylor "}')
+        );
+
+        $this->assertSame('Taylor', $request->post('name'));
+        $this->assertSame($request->request, $request->json());
+    }
+
     public function testJsonRequestsCanMergeDataIntoJsonRequest(): void
     {
         $base = SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"first":"Taylor","last":"Otwell"}');
@@ -2019,6 +2043,32 @@ class HttpRequestTest extends TestCase
         $request->initialize(content: '{"id":2}');
         $this->assertSame(2, $request->json('id'));
         $this->assertSame([], $request->allFiles());
+    }
+
+    public function testPrebuiltHeadersPreserveResetsForReusedAndCustomRequests(): void
+    {
+        $request = new Request(server: ['REQUEST_METHOD' => 'POST'], content: '{"id":1}', headers: new HeaderBag);
+        $this->assertSame('POST', $request->method());
+        $this->assertSame(1, $request->json('id'));
+
+        $request->__construct(content: '{"id":2}', headers: new HeaderBag);
+        $this->assertSame('GET', $request->method());
+        $this->assertSame(2, $request->json('id'));
+
+        $custom = new class(headers: new HeaderBag) extends Request {
+            public bool $reset = false;
+
+            /**
+             * Track the reset of request-specific caches.
+             */
+            protected function resetTrustedRequestCaches(): void
+            {
+                parent::resetTrustedRequestCaches();
+                $this->reset = true;
+            }
+        };
+
+        $this->assertTrue($custom->reset);
     }
 
     public function testItCanHaveObjectsInJsonPayload(): void

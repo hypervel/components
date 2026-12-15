@@ -336,3 +336,31 @@ Compared with `b8ad15a15` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and
 | Maintenance, eight exclusions, miss | 5.02 | 4.68 | 4.89–5.30 / 4.52–4.75 |
 
 Swapping the worktrees kept the eight-pattern medians 6–7% lower. The CORS ranges overlapped in that run. [Whole-request](README.md) ranges overlapped throughout. A CORS GET took 62.69 → 62.20 µs, a plain GET 59.38 → 58.95 µs and a chirps page 698.96 → 693.55 µs.
+
+## Request construction and response dispatch
+
+The bridge uses a fixed set of common header names for both the server variables and the header bag. Other names still accept mixed case, underscores and numeric keys. Fresh requests skip resetting fields already at their defaults. JSON requests reuse the decoded input bag for POST data, avoiding a copy of every top-level value. Ordinary responses and HEAD requests share the header send.
+
+Compared with `56def2d18` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each on one CPU. The [harness](README.md) used the same parsed inputs on both sides.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `request-plain` | 60,515.6 | 58,592.7 | 57,860.7–63,181.6 / 57,570.3–64,361.4 | 0 |
+| `request-browser` | 65,488.5 | 62,945.0 | 63,753.3–68,525.1 / 60,733.0–65,991.2 | -512 |
+| `request-json-post` | 68,077.4 | 67,329.4 | 66,674.6–70,570.9 / 65,029.3–68,925.7 | 0 |
+| `request-json-list` | 117,748.3 | 112,652.4 | 115,377.7–127,926.4 / 109,047.9–117,185.1 | -144 |
+| `request-custom` | 66,213.2 | 66,574.1 | 64,036.6–71,600.9 / 66,122.2–71,494.5 | 0 |
+| `request-cors` | 63,384.4 | 61,963.7 | 61,256.9–67,156.2 / 60,394.9–66,392.0 | -40 |
+| `request-chirps-page` | 705,990.2 | 708,908.5 | 694,844.5–724,663.8 / 696,253.1–771,634.9 | 0 |
+| `request-chirp` | 367,050.3 | 368,215.7 | 364,396.5–407,236.9 / 359,756.9–376,414.2 | 0 |
+| `bridge-plain` | 4,235.6 | 3,717.9 | 4,184.4–4,337.0 / 3,644.0–4,012.7 | 0 |
+| `bridge-browser` | 8,935.5 | 6,295.6 | 8,743.0–9,631.0 / 6,129.1–6,883.3 | -512 |
+| `bridge-json-post` | 6,992.7 | 6,355.6 | 6,781.6–7,110.5 / 5,946.4–6,843.3 | -336 |
+| `bridge-json-list` | 19,037.1 | 11,215.5 | 18,808.7–19,263.7 / 10,791.0–12,155.5 | -2608 |
+| `bridge-custom` | 10,472.7 | 10,345.3 | 10,158.8–10,898.6 / 10,014.5–10,683.4 | 0 |
+| `response-0` | 694.6 | 646.0 | 689.0–753.7 / 628.5–655.6 | 0 |
+| `response-20` | 2,740.2 | 2,659.5 | 2,656.0–2,839.0 / 2,621.8–2,763.4 | 0 |
+
+Building a browser request took 30% less time. A 100-item JSON list took 41% less time and 2,608 fewer bytes at peak during construction. Sending a prepared JSON response with its default headers took 7% less time. Whole-request ranges overlapped in every case, including both chirps routes.
+
+Building bags on first read saved 18% on plain request construction in a prototype. Reading all seven bags and accessing headers and server variables ten times each made that case 7% slower overall. The kernel and middleware already read those two bags about ten times each on a plain GET, so the bridge keeps eager initialization.

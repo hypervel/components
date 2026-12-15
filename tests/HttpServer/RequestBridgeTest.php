@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
 use function base64_encode;
 use function file_put_contents;
+use function json_decode;
 
 class RequestBridgeTest extends TestCase
 {
@@ -180,7 +181,7 @@ class RequestBridgeTest extends TestCase
 
     public function testCreateFromSwooleWithRawJsonBody(): void
     {
-        $body = '{"name":"Taylor","age":38,"admin":true,"profile":{"city":"Paris"}}';
+        $body = '{"name":"Taylor","age":38,"admin":true,"profile":{"city":"Paris"},"7":"seven","07":null}';
 
         $swooleRequest = $this->createSwooleRequest(
             server: ['request_method' => 'post', 'request_uri' => '/api/users'],
@@ -194,6 +195,7 @@ class RequestBridgeTest extends TestCase
         $this->assertSame(38, $request->post('age'));
         $this->assertTrue($request->input('admin'));
         $this->assertSame(['city' => 'Paris'], $request->request->all('profile'));
+        $this->assertSame(json_decode($body, true), $request->post());
 
         // The request bag and the JSON payload are the same bag.
         $request->merge(['team' => 'core']);
@@ -381,6 +383,7 @@ class RequestBridgeTest extends TestCase
             header: [
                 'User-Agent' => 'custom-client',
                 'X-Custom-Mixed-Header' => 'custom-value',
+                'X_Trace_Id' => 'trace',
             ],
         );
 
@@ -388,6 +391,8 @@ class RequestBridgeTest extends TestCase
 
         $this->assertSame('custom-client', $request->headers->get('user-agent'));
         $this->assertSame('custom-value', $request->headers->get('x-custom-mixed-header'));
+        $this->assertSame('trace', $request->headers->get('x-trace-id'));
+        $this->assertSame('trace', $request->server->get('HTTP_X_TRACE_ID'));
     }
 
     public function testNumericHeaderNamesAreNormalizedWithoutTypeError(): void

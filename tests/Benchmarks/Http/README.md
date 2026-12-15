@@ -22,9 +22,13 @@ The script builds each Swoole request by parsing raw bytes, as a connection deli
 | `request-plain` | A GET with five headers and one query parameter to a closure route that returns an array |
 | `request-browser` | The same route with a browser's 17 headers, cookies and forwarded headers |
 | `request-json-post` | A JSON POST with a bearer token to a closure route |
+| `request-json-list` | A POST with a JSON list of 100 strings |
+| `request-custom` | A GET with a host and 24 custom headers |
 | `request-cors` | A GET with an `Origin` header to a closure route under `cors.paths` |
 | `request-chirps-page` | The public chirps workload's page request: a controller action in the `api` group that returns `Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON |
 | `request-chirp` | The workload's single-chirp request: a controller action with a route parameter that returns `Chirp::with('author')->find($id)` |
+
+The `bridge-plain`, `bridge-browser`, `bridge-json-post`, `bridge-json-list` and `bridge-custom` cases time only request construction from the same parsed inputs. `response-0` and `response-20` time sending a prepared JSON response with its default headers and with 20 extra headers.
 
 ## What it leaves out
 
