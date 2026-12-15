@@ -112,7 +112,7 @@ class PasskeysTest extends TestCase
         ]);
 
         $this->assertNull($config['relying_party_id']);
-        $this->assertSame([], $config['allowed_origins']);
+        $this->assertNull($config['allowed_origins']);
         $this->assertNull($config['user_handle_secret']);
         $this->assertThrows(
             fn () => Passkeys::relyingPartyId(),
@@ -129,6 +129,11 @@ class PasskeysTest extends TestCase
             RuntimeException::class,
             'Passkey user handle secret must not be empty.',
         );
+
+        // When app.url is set and config values remain null, runtime resolution falls back to app.url.
+        config(['app.url' => 'https://fallback.example.com']);
+        $this->assertSame('fallback.example.com', Passkeys::relyingPartyId());
+        $this->assertSame(['https://fallback.example.com'], Passkeys::allowedOrigins());
     }
 
     public function testItThrowsWhenTheUserHandleSecretIsEmpty(): void

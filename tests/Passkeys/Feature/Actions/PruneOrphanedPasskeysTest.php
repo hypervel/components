@@ -9,8 +9,10 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Passkeys\Actions\PruneOrphanedPasskeys;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
@@ -221,6 +223,38 @@ class PruneOrphanedPasskeysTest extends TestCase
             'user_type' => $user->getMorphClass(),
             'user_id' => (string) $user->getKey(),
         ]);
+    }
+
+    public function testItReadsOwnersFromTheWriterToAvoidPruningLiveUsersOnLaggingReplicas(): void
+    {
+        $liveUser = User::create([
+            'name' => 'Live User',
+            'email' => 'live@example.com',
+        ]);
+        $orphanUser = User::create([
+            'name' => 'Deleted User',
+            'email' => 'deleted@example.com',
+        ]);
+
+        $livePasskey = $this->createPasskeyForUser($liveUser, 'credential-live-writer');
+        $orphanPasskey = $this->createPasskeyForUser($orphanUser, 'credential-orphan-writer');
+        User::query()->whereKey($orphanUser->getKey())->delete();
+
+        $connection = DB::connection();
+        $staleReadPdo = new PDO('sqlite::memory:');
+        $staleReadPdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)');
+        $previousReadPdo = $connection->getRawReadPdo();
+        $connection->setReadPdo($staleReadPdo);
+
+        try {
+            $this->assertSame([$liveUser->getMorphClass() => 1], (new PruneOrphanedPasskeys)(dryRun: true));
+            $this->assertSame([$liveUser->getMorphClass() => 1], (new PruneOrphanedPasskeys)());
+        } finally {
+            $connection->setReadPdo($previousReadPdo);
+        }
+
+        $this->assertDatabaseHas('passkeys', ['id' => $livePasskey->getKey()]);
+        $this->assertDatabaseMissing('passkeys', ['id' => $orphanPasskey->getKey()]);
     }
 
     /**
