@@ -7,6 +7,28 @@ namespace Hypervel\Horizon;
 class LuaScripts
 {
     /**
+     * Store a job and update its indexes in one Cluster round trip.
+     *
+     * KEYS contains the job hash, then the sets to add to, then the sets to remove from.
+     * ARGV contains the packed job ID, negative score, number of additions, expiration and field/value pairs.
+     */
+    public static function storeJob(): string
+    {
+        return <<<'LUA'
+            local last = tonumber(ARGV[3]) + 1
+            for i = 2, last do
+                redis.call('zadd', KEYS[i], ARGV[2], ARGV[1])
+            end
+            for i = last + 1, #KEYS do
+                redis.call('zrem', KEYS[i], ARGV[1])
+            end
+            redis.call('hmset', KEYS[1], unpack(ARGV, 5))
+            redis.call('expireat', KEYS[1], ARGV[4])
+            return 1
+            LUA;
+    }
+
+    /**
      * Update each pair of metric hash and measured set keys for a completed job.
      *
      * ARGV[1] - The runtime in milliseconds of the current job
