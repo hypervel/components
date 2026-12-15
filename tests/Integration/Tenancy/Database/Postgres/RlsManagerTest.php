@@ -470,6 +470,7 @@ class RlsManagerTest extends TestCase
                 id uuid primary key,
                 target_tenant_id uuid not null,
                 table_stats jsonb not null default '{}',
+                completed_cleaners jsonb not null default '[]',
                 completed_at timestamp null,
                 created_at timestamp null,
                 updated_at timestamp null

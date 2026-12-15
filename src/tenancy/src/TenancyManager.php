@@ -7,7 +7,6 @@ namespace Hypervel\Tenancy;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -450,28 +449,25 @@ class TenancyManager
      *
      * @internal
      */
-    public function pushState(?Job $job = null): void
+    public function pushState(): void
     {
         $stack = CoroutineContext::getOrSet(self::STACK_CONTEXT_KEY, static fn (): TenancyStateStack => new TenancyStateStack);
-        $stack->push($this->captureState(), $job);
+        $stack->push($this->captureState());
     }
 
     /**
-     * Restore the caller after a callback or matching job attempt.
+     * Restore the caller after a callback or job attempt.
      *
      * @internal
      */
-    public function popState(?Job $job = null): void
+    public function popState(): void
     {
         $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY);
         if ($stack === null) {
             return;
         }
 
-        $saved = $stack->pop($job);
-        if ($saved !== false) {
-            $this->replaceState($saved);
-        }
+        $this->replaceState($stack->pop());
         if ($stack->isEmpty()) {
             CoroutineContext::forget(self::STACK_CONTEXT_KEY);
         }

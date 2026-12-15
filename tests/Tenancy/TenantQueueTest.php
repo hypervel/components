@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Contracts\Cache\Lock;
@@ -22,8 +24,12 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobQueued;
+use Hypervel\Queue\Events\JobTimedOut;
 use Hypervel\Queue\InvalidPayloadException;
+use Hypervel\Queue\JobProcessingMarker;
 use Hypervel\Queue\SerializesModels;
+use Hypervel\Queue\Worker;
+use Hypervel\Queue\WorkerOptions;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Context;
@@ -48,7 +54,6 @@ use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantContextRestored;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantMissingForJobException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
@@ -69,6 +74,7 @@ use RuntimeException;
 use Throwable;
 
 use function assert;
+use function Hypervel\Coroutine\parallel;
 use function json_decode;
 use function serialize;
 use function str_repeat;
@@ -95,6 +101,9 @@ class TenantQueueTest extends TestCase
             'queue.connections.central-sync' => [
                 'driver' => 'sync',
                 'central' => true,
+            ],
+            'queue.connections.deferred' => [
+                'driver' => 'deferred',
             ],
         ]);
     }
@@ -851,96 +860,267 @@ class TenantQueueTest extends TestCase
     }
 
     /**
-     * Assert a terminal-only attempt leaves tenancy unchanged.
+     * Assert tenant context is restored before log Context hydrates tenant-owned models on a real worker.
      */
-    public function testAttemptWithoutProcessingFrameIsANoOp(): void
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    public function testRestoresTenantBeforeLogContextHydratesTenantOwnedModels(): void
     {
-        $tenant = $this->tenant('acme');
-        $tenancy = $this->app->make(TenancyManager::class);
-        $tenancy->setTenant($tenant);
+        Schema::create('tenant_queue_models', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->string('name');
+        });
 
-        $this->app->make(TenantJobContext::class)
-            ->handleAttempted(Double::for(Job::class)->strict());
+        try {
+            $caller = $this->tenant('caller');
+            $target = $this->tenant('target');
+            $tenancy = $this->app->make(TenancyManager::class);
+            $tenancy->setTenant($target);
+            $model = TenantQueuedModel::create([
+                'id' => (string) Str::uuid(),
+                'name' => 'Context model',
+            ]);
 
-        $this->assertSame($tenant->id, $tenancy->tenantKey());
+            Context::add('subject', $model);
+            Queue::connection('database')->push(new ContextModelCapturingJob);
+
+            Context::flush();
+            $tenancy->setTenant($caller);
+
+            $this->workDatabaseQueue();
+
+            $this->assertSame(
+                [['tenant' => $target->id, 'name' => 'Context model']],
+                TenantQueueObservation::$models,
+            );
+            $this->assertSame($caller->id, $tenancy->tenantKey());
+            $this->assertSame(0, DB::table('failed_jobs')->count());
+        } finally {
+            Schema::dropIfExists('tenant_queue_models');
+        }
     }
 
     /**
-     * Assert an unrelated terminal event does not consume an outer frame.
+     * Assert a missing tenant-owned model in public Context fails the job without leaking caller context.
      */
-    public function testUnrelatedAttemptPreservesOuterFrame(): void
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    public function testMissingTenantOwnedModelInLogContextFailsWithoutLeakingCaller(): void
     {
-        $tenant = $this->tenant('acme');
-        $tenancy = $this->app->make(TenancyManager::class);
-        $tenancy->setTenant($tenant);
-        $outer = Double::for(Job::class)->strict();
-        $outer->expects('payload')->returns([]);
-        $jobs = $this->app->make(TenantJobContext::class);
-        $jobs->handleProcessing($outer, 'sync');
+        Schema::create('tenant_queue_models', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->string('name');
+        });
 
-        $jobs->handleAttempted(Double::for(Job::class)->strict());
+        try {
+            $caller = $this->tenant('caller');
+            $target = $this->tenant('target');
+            $tenancy = $this->app->make(TenancyManager::class);
+            $tenancy->setTenant($target);
+            $model = TenantQueuedModel::create([
+                'id' => (string) Str::uuid(),
+                'name' => 'Deleted context model',
+            ]);
 
-        $this->assertNull($tenancy->tenantKey());
+            Context::add('subject', $model);
+            Queue::connection('database')->push(new ContextModelCapturingJob);
+            $model->delete();
 
-        $jobs->handleAttempted($outer);
+            Context::flush();
+            $tenancy->setTenant($caller);
 
-        $this->assertSame($tenant->id, $tenancy->tenantKey());
+            $this->workDatabaseQueue();
+
+            $this->assertSame([], TenantQueueObservation::$models);
+            $this->assertSame(1, DB::table('failed_jobs')->count());
+            $this->assertSame($caller->id, $tenancy->tenantKey());
+        } finally {
+            Schema::dropIfExists('tenant_queue_models');
+        }
     }
 
     /**
-     * Assert one delivery cannot own multiple restoration frames.
+     * Assert coroutine-backed deferred queues establish the transported tenant and restore the caller.
      */
-    public function testAttemptStackRejectsDuplicateJobIdentities(): void
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    public function testDeferredCoroutineQueueRestoresTenantAndCallerFrame(): void
     {
-        $job = Double::for(Job::class)->strict();
-        $job->expects('resolveName')
-            ->returns('ExampleJob');
-        $job->allows('payload')->returns([]);
-        $jobs = $this->app->make(TenantJobContext::class);
-        $jobs->handleProcessing($job, 'sync');
-        $jobs->handleProcessing($job, 'sync');
+        $caller = $this->tenant('caller');
+        $target = $this->tenant('target');
+        $tenancy = $this->app->make(TenancyManager::class);
 
-        $this->expectException(TenancyException::class);
-        $this->expectExceptionMessage(
-            'duplicate restoration frames for job [ExampleJob]',
+        [$callerAfter] = parallel([
+            static function () use ($tenancy, $target, $caller): ?string {
+                $tenancy->setTenant($target);
+                Queue::connection('deferred')->push(new TenantCapturingJob);
+                $tenancy->setTenant($caller);
+
+                return $tenancy->tenantKey();
+            },
+        ]);
+
+        $this->assertSame([$target->id], TenantQueueObservation::$handled);
+        $this->assertSame($caller->id, $callerAfter);
+    }
+
+    /**
+     * Assert the timeout monitor establishes tenant context in its separate coroutine without leaking state.
+     */
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    public function testTimeoutMonitorEstablishesTenantContextForTerminalCallbacks(): void
+    {
+        $target = $this->tenant('target');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->setTenant($target);
+        Queue::connection('database')->push(new RequiredTenantJob);
+        $tenancy->forgetTenant();
+
+        $job = Queue::connection('database')->pop('default');
+        $this->assertNotNull($job);
+
+        $cache = new CacheRepository(new WorkerArrayStore);
+        $cache->put('timeout-marker', true, 60);
+        $marker = new JobProcessingMarker($cache, 'timeout-marker');
+
+        $timedOutTenant = null;
+        $failedEvents = 0;
+        $events = $this->app->make(Dispatcher::class);
+        $events->listen(
+            JobTimedOut::class,
+            static function () use ($tenancy, &$timedOutTenant): void {
+                $timedOutTenant = $tenancy->tenantKey();
+            },
+        );
+        $events->listen(
+            JobFailed::class,
+            static function () use (&$failedEvents): void {
+                ++$failedEvents;
+            },
         );
 
-        $this->app->make(TenantJobContext::class)
-            ->handleAttempted($job);
+        $worker = $this->timeoutWorker();
+
+        [$monitorTenantAfter] = parallel([
+            static function () use ($worker, $job, $marker, $tenancy): ?string {
+                $worker->invokeHandleTimeoutJob($job, new WorkerOptions(maxTries: 1), $marker);
+
+                return $tenancy->tenantKey();
+            },
+        ]);
+
+        $this->assertSame(1, TenantQueueObservation::$failedCount);
+        $this->assertSame(1, $failedEvents);
+        $this->assertSame($target->id, TenantQueueObservation::$failedTenantKey);
+        $this->assertSame($target->id, $timedOutTenant);
+        $this->assertFalse($cache->has('timeout-marker'));
+        $this->assertNull($monitorTenantAfter);
+        $this->assertSame(0, DB::table('jobs')->count());
     }
 
     /**
-     * Assert nested attempts must unwind in last-in, first-out order.
+     * Assert a context lookup failure in the timeout monitor does not suppress cleanup or double-fail.
      */
-    public function testAttemptStackRejectsOutOfOrderRestoration(): void
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    #[TestWith(['transient'], 'transient repository failure')]
+    #[TestWith(['missing'], 'missing tenant')]
+    public function testTimeoutMonitorPreservesCleanupAndNeverDoubleFailsWhenContextSetupFails(string $failureMode): void
     {
-        $first = Double::for(Job::class)->strict();
-        $first->expects('payload')->returns([]);
-        $second = Double::for(Job::class)->strict();
-        $second->expects('payload')->returns([]);
-        $jobs = $this->app->make(TenantJobContext::class);
-        $jobs->handleProcessing($first, 'sync');
-        $jobs->handleProcessing($second, 'sync');
+        $target = $this->tenant('target');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->setTenant($target);
+        Queue::connection('database')->push(new RequiredTenantJob);
+        $tenancy->forgetTenant();
 
-        $this->expectException(TenancyException::class);
+        $job = Queue::connection('database')->pop('default');
+        $this->assertNotNull($job);
 
-        $jobs->handleAttempted($first);
+        $tenants = Double::for(TenantRepository::class)->strict();
+
+        if ($failureMode === 'transient') {
+            $tenants->expects('findByKey')
+                ->with($target->id)
+                ->throws(new RuntimeException('Repository unavailable.'));
+        } else {
+            $tenants->expects('findByKey')
+                ->with($target->id)
+                ->returns(null);
+        }
+
+        $this->replaceTenantJobContext($tenants);
+
+        $reported = [];
+        $exceptions = Double::for(ExceptionHandler::class)->strict();
+        $exceptions->allows('report')->resolves(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        });
+
+        $cache = new CacheRepository(new WorkerArrayStore);
+        $cache->put('timeout-marker-fail', true, 60);
+        $marker = new JobProcessingMarker($cache, 'timeout-marker-fail');
+
+        $timedOutEvents = 0;
+        $failedEvents = 0;
+        $events = $this->app->make(Dispatcher::class);
+        $events->listen(
+            JobTimedOut::class,
+            static function () use (&$timedOutEvents): void {
+                ++$timedOutEvents;
+            },
+        );
+        $events->listen(
+            JobFailed::class,
+            static function () use (&$failedEvents): void {
+                ++$failedEvents;
+            },
+        );
+
+        $worker = $this->timeoutWorker($exceptions);
+        $worker->invokeHandleTimeoutJob($job, new WorkerOptions(maxTries: 1), $marker);
+
+        $this->assertCount(1, $reported);
+        $this->assertSame(1, TenantQueueObservation::$failedCount);
+        $this->assertSame(1, $failedEvents);
+        $this->assertNull(TenantQueueObservation::$failedTenantKey);
+        $this->assertSame(1, $timedOutEvents);
+        $this->assertFalse($cache->has('timeout-marker-fail'));
+        $this->assertSame(0, DB::table('jobs')->count());
     }
 
     /**
-     * Replace the event-time queue context handler.
+     * Replace the registered queue context handler.
      */
     protected function replaceTenantJobContext(
         TenantRepository $tenants,
     ): void {
-        $this->app->instance(
-            TenantJobContext::class,
-            new TenantJobContext(
-                $this->app->make(TenancyManager::class),
-                $tenants,
-                $this->app->make(ConfigRepository::class),
-                $this->app->make(Dispatcher::class),
-            ),
+        $jobs = new TenantJobContext(
+            $this->app->make(TenancyManager::class),
+            $tenants,
+            $this->app->make(ConfigRepository::class),
+            $this->app->make(Dispatcher::class),
+        );
+
+        $this->app->instance(TenantJobContext::class, $jobs);
+
+        Queue::establishJobContextUsing(null);
+        Queue::establishJobContextUsing($jobs->isolate(...));
+        Queue::establishJobContextUsing(static function (Job $job) use ($jobs): null {
+            $jobs->establish($job);
+
+            return null;
+        });
+        Queue::resolveJobLockScopeUsing($jobs->resolveLockScope(...));
+    }
+
+    /**
+     * Build a worker exposing handleTimeoutJob for monitor-coroutine testing.
+     */
+    protected function timeoutWorker(?ExceptionHandler $exceptions = null): TimeoutExposingWorker
+    {
+        return new TimeoutExposingWorker(
+            $this->app->make('queue'),
+            $this->app->make(Dispatcher::class),
+            $exceptions ?? $this->app->make(ExceptionHandler::class),
+            static fn (): bool => false,
         );
     }
 
@@ -1132,6 +1312,37 @@ class SerializedTenantModelJob implements ShouldQueue
             'tenant' => $tenancy->tenantKey(),
             'name' => $this->model->name,
         ];
+    }
+}
+
+class ContextModelCapturingJob implements ShouldQueue
+{
+    /**
+     * Capture a tenant-owned model hydrated from public log Context.
+     */
+    public function handle(TenancyManager $tenancy): void
+    {
+        $model = Context::get('subject');
+        assert($model instanceof TenantQueuedModel);
+
+        TenantQueueObservation::$models[] = [
+            'tenant' => $tenancy->tenantKey(),
+            'name' => $model->name,
+        ];
+    }
+}
+
+class TimeoutExposingWorker extends Worker
+{
+    /**
+     * Expose handleTimeoutJob for timeout-monitor tests.
+     */
+    public function invokeHandleTimeoutJob(
+        Job $job,
+        WorkerOptions $options,
+        ?JobProcessingMarker $processingMarker = null,
+    ): void {
+        $this->handleTimeoutJob($job, $options, $processingMarker);
     }
 }
 

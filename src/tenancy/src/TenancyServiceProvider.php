@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
+use Closure;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
+use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
@@ -21,6 +23,7 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
@@ -38,8 +41,6 @@ use Hypervel\Http\Request;
 use Hypervel\Log\Listeners\LogSecurityEvent;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Queue\Events\JobAttempted;
-use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
@@ -315,7 +316,7 @@ class TenancyServiceProvider extends ServiceProvider
             $bindingFields,
         );
         $this->registerBroadcasting($channels);
-        $this->registerQueueContext($jobs, $events);
+        $this->registerQueueContext($jobs, $tenancy);
         $this->registerValidationPresenceConditions();
         $this->registerAuthCacheKeyResolver($tenancy);
         $rateLimiter->resolveKeyScopeUsing(
@@ -708,11 +709,11 @@ class TenancyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register tenant context transport for queued jobs.
+     * Register tenant context transport and lock scoping for queued jobs.
      */
     protected function registerQueueContext(
         TenantJobContext $jobs,
-        EventDispatcher $events,
+        TenancyManager $tenancy,
     ): void {
         Queue::createPayloadUsing(
             static fn (
@@ -722,23 +723,34 @@ class TenancyServiceProvider extends ServiceProvider
             ): array => $jobs->filterPayload($connection, $queue, $payload),
         );
 
-        $events->listen(
-            JobProcessing::class,
-            function (JobProcessing $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleProcessing(
-                        $event->job,
-                        $event->connectionName,
-                    );
-            },
-        );
-        $events->listen(
-            JobAttempted::class,
-            function (JobAttempted $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleAttempted($event->job);
+        // Register frame isolation first so its restorer unwinds even when tenant lookup or
+        // TenantContextRestored throws, keeping failed-job callbacks isolated from the caller.
+        Queue::establishJobContextUsing($jobs->isolate(...));
+        Queue::establishJobContextUsing(static function (Job $job) use ($jobs): null {
+            $jobs->establish($job);
+
+            return null;
+        });
+        Queue::resolveJobLockScopeUsing($jobs->resolveLockScope(...));
+
+        DispatchLockContext::captureReleaseContextUsing(
+            static function () use ($tenancy): ?Closure {
+                $state = $tenancy->captureState();
+
+                if ($state === null) {
+                    return null;
+                }
+
+                return static function (Closure $release) use ($tenancy, $state): void {
+                    $tenancy->pushState();
+
+                    try {
+                        $tenancy->restoreState($state);
+                        $release();
+                    } finally {
+                        $tenancy->popState();
+                    }
+                };
             },
         );
     }

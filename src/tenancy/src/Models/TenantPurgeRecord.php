@@ -14,10 +14,11 @@ use Hypervel\Database\Eloquent\Model;
  * @property string $id
  * @property string $target_tenant_id
  * @property array<string, int> $table_stats
+ * @property list<string> $completed_cleaners
  * @property ?CarbonInterface $completed_at
  */
 #[WithoutTimestamps]
-#[Fillable(['id', 'target_tenant_id', 'table_stats', 'completed_at'])]
+#[Fillable(['id', 'target_tenant_id', 'table_stats', 'completed_cleaners', 'completed_at'])]
 class TenantPurgeRecord extends Model
 {
     use HasUuids;
@@ -31,6 +32,7 @@ class TenantPurgeRecord extends Model
     {
         return [
             'table_stats' => 'array',
+            'completed_cleaners' => 'array',
             'completed_at' => 'datetime',
         ];
     }
