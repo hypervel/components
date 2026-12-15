@@ -36,6 +36,36 @@ Compared with `7f8b4d8c2` on PHP 8.5.13 with CLI OPcache on and JIT off. Median 
 - The repository processes keys and results directly. The base repository can pass the keys through unchanged. Forcing it to run the identity mapping took 14% longer for 100 raw reads. Subclasses still format every key.
 - Reading 100 expiring array entries took 72% less time. Most of the saving came from reading the default clock directly with millisecond rounding. Custom and frozen clocks still go through the date factory.
 - Database reads index live rows by the exact stored key, then decode in request order. This distinguishes keys such as `1` and `01` and removes a scan per key. Releasing the queried rows before decoding saved 11,648 peak bytes at 100 keys in a separate comparison.
-- Preparing 100 prefixed Redis keys took 4.47 → 2.89 µs in isolation and now runs before checkout. The connection still checks the serializer when decoding each hit. Passing that setting into the decoder for the batch gave overlapping ranges and would change its signature.
+- Preparing 100 prefixed Redis keys took 4.47 → 2.89 µs in isolation and now runs before checkout.
 
 The Redis timings use string values. Native serialization now also distinguishes a stored `false` from a miss. The default serializer already handled this. Repeated reads of affected values were incorrect before the fix, so they are excluded from the comparison.
+
+## Releasing Redis connections before restoring objects
+
+An allowed object's `__wakeup()` could time out reading another key when the pool had only one connection. Single, batch and tagged reads now finish the temporary checkout before PHP restores values. An explicit pin still belongs to its caller. Native PhpRedis serializers still run inside the command.
+
+Compared with `3c9adf51f` on PHP 8.5.13, CLI OPcache on, JIT off, local Redis over a Unix socket. A separate probe used 100 keys holding small arrays with an ID, title and two categories. It timed the interval from successful checkout to return to the pool, summed across all commands per operation. Ten alternating pairs of fresh processes, 1,000 operations per process and case.
+
+| Operation | Median time holding a connection (µs) | Ranges before / after (µs) | Median paired change (µs) |
+| --- | ---: | --- | ---: |
+| Single hit | 42.73 → 41.45 | 40.38–56.98 / 38.18–56.15 | −2.28 |
+| Single miss | 38.67 → 38.45 | 37.87–48.33 / 37.75–54.95 | −0.39 |
+| `remember` hit | 41.41 → 40.76 | 39.44–52.46 / 39.30–52.63 | −0.44 |
+| `many` | 155.28 → 91.53 | 148.81–176.74 / 87.71–100.84 | −64.56 |
+| All tagged items | 249.88 → 186.74 | 243.86–310.51 / 172.79–193.30 | −66.18 |
+| First tagged item | 252.89 → 178.66 | 230.63–274.54 / 167.91–210.58 | −73.66 |
+
+End-to-end medians from seven alternating pairs with three 40 ms samples per process. Only the first-item times separated. Stopping early still fetches the chunk, but skips decoding the remaining arrays.
+
+| Operation | Before → after (µs) | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Single hit | 48.4 → 49.7 | 47.6–52.7 / 47.2–61.2 | 14,616 → 13,760 |
+| Single miss | 46.8 → 45.6 | 43.7–48.3 / 43.7–53.0 | 1,392 → 1,376 |
+| `remember` hit | 50.6 → 52.9 | 46.0–56.6 / 46.4–59.0 | 14,616 → 13,760 |
+| `many` | 190.2 → 176.5 | 186.8–198.2 / 171.2–197.0 | 137,632 → 130,200 |
+| All tagged items | 283.2 → 276.1 | 273.1–329.8 / 269.1–572.5 | 151,408 → 143,984 |
+| First tagged item | 278.5 → 206.0 | 273.6–333.4 / 203.8–224.9 | 151,256 → 48,520 |
+| `redis-100` strings | 130.6 → 125.9 | 126.0–141.7 / 119.3–140.3 | 44,400 → 34,568 |
+| `native-100` strings | 128.5 → 123.0 | 123.2–134.4 / 114.3–128.2 | 31,592 → 31,568 |
+
+With eight coroutines each reading 150 batches of 100 arrays, throughput with one slot was 6,942 → 7,310 batches/s and with eight slots 7,182 → 7,719. Ranges overlapped over ten alternating pairs. The reliable benefit is shorter connection use for batches.

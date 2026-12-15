@@ -76,6 +76,22 @@ class StoreContext
     }
 
     /**
+     * Fetch the raw MGET reply and the serializer mode used for the entire batch.
+     *
+     * @param list<string> $keys
+     * @return array{array<int, mixed>, bool}
+     */
+    public function readMany(array $keys): array
+    {
+        $prefixedKeys = $this->prefixedKeys($keys);
+
+        return $this->withConnection(static fn (RedisConnection $connection): array => [
+            $connection->mget($prefixedKeys),
+            $connection->serialized(),
+        ]);
+    }
+
+    /**
      * Get the connection name.
      */
     public function connectionName(): string

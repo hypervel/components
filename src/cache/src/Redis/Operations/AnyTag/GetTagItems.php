@@ -7,7 +7,6 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Generator;
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
-use Hypervel\Redis\RedisConnection;
 
 use function count;
 
@@ -73,27 +72,12 @@ class GetTagItems
      */
     private function fetchValues(array $keys): Generator
     {
-        if (empty($keys)) {
-            return;
-        }
+        [$values, $nativeSerializer] = $this->context->readMany($keys);
 
-        $prefixedKeys = $this->context->prefixedKeys($keys);
-
-        $results = $this->context->withConnection(
-            function (RedisConnection $connection) use ($prefixedKeys, $keys): array {
-                $values = $connection->mget($prefixedKeys);
-                $items = [];
-
-                foreach ($values as $index => $value) {
-                    if ($value !== false && $value !== null) {
-                        $items[$keys[$index]] = $this->serialization->unserialize($connection, $value);
-                    }
-                }
-
-                return $items;
+        foreach ($values as $index => $value) {
+            if ($value !== false && $value !== null) {
+                yield $keys[$index] => $this->serialization->unserialize($value, $nativeSerializer);
             }
-        );
-
-        yield from $results;
+        }
     }
 }

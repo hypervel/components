@@ -24,11 +24,8 @@ use function unserialize;
  * This class centralizes the serialization logic needed for both
  * regular Redis operations and Lua script ARGV parameters.
  *
- * Every method requires a RedisConnection parameter to avoid the N+1 pool
- * checkout problem. Serialization methods must not call withConnection()
- * internally: if they acquire their own connection, batch operations such as
- * putMany(1000) would check out 1001 connections instead of 1, causing massive
- * performance degradation.
+ * Writes use the operation's connection for native packing. Reads pass its
+ * serializer mode so PHP can restore objects after the connection is released.
  */
 class Serialization
 {
@@ -90,18 +87,14 @@ class Serialization
 
     /**
      * Unserialize a value retrieved from Redis.
-     *
-     * @param RedisConnection $connection The connection to use for unserialization checks
-     * @param mixed $value The value to unserialize
-     * @return mixed The unserialized value, or null if input was null/false
      */
-    public function unserialize(RedisConnection $connection, mixed $value): mixed
+    public function unserialize(mixed $value, bool $nativeSerializer): mixed
     {
         if ($value === null || $value === false) {
             return null;
         }
 
-        if ($connection->serialized()) {
+        if ($nativeSerializer) {
             return $this->isWrappedNativeValue($value) ? $value[self::NATIVE_VALUE_KEY] : $value;
         }
 
