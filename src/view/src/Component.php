@@ -13,18 +13,17 @@ use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\Collection;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 
-use function array_diff;
 use function array_flip;
 use function array_intersect_key;
-use function array_keys;
+use function array_key_exists;
 use function array_merge;
 use function basename;
 use function call_user_func;
+use function count;
 use function hash;
 use function in_array;
 use function is_null;
@@ -80,9 +79,9 @@ abstract class Component
     protected static array $propertyCache = [];
 
     /**
-     * The cache of public method names, keyed by class.
+     * Whether each public method takes no arguments, or its reflection for a custom variable factory.
      *
-     * @var array<class-string, Collection<int, string>>
+     * @var array<class-string, array<string, bool|ReflectionMethod>>
      */
     protected static array $methodCache = [];
 
@@ -125,15 +124,22 @@ abstract class Component
 
         $parameters = static::extractConstructorParameters();
 
-        $dataKeys = array_keys($data);
-
-        if (empty(array_diff($parameters, $dataKeys))) {
-            return new static(...array_intersect_key($data, array_flip($parameters)));
+        if ($parameters === []) {
+            return new static;
         }
 
-        // buildWith() not make() — components capture per-render state in their
-        // constructors and must always be freshly instantiated.
-        return Container::getInstance()->buildWith(static::class, $data);
+        foreach ($parameters as $name) {
+            if (! array_key_exists($name, $data)) {
+                // Components capture render state, so container resolution must always build a fresh instance.
+                return Container::getInstance()->buildWith(static::class, $data);
+            }
+        }
+
+        if (count($data) !== count($parameters)) {
+            $data = array_intersect_key($data, array_flip($parameters));
+        }
+
+        return new static(...$data);
     }
 
     /**
@@ -144,13 +150,14 @@ abstract class Component
     protected static function extractConstructorParameters(): array
     {
         if (! isset(static::$constructorParametersCache[static::class])) {
-            $class = new ReflectionClass(static::class);
+            $constructor = (new ReflectionClass(static::class))->getConstructor();
+            $names = [];
 
-            $constructor = $class->getConstructor();
+            foreach ($constructor?->getParameters() ?? [] as $parameter) {
+                $names[] = $parameter->name;
+            }
 
-            static::$constructorParametersCache[static::class] = $constructor
-                ? (new Collection($constructor->getParameters()))->map(fn ($parameter) => $parameter->getName())->all()
-                : [];
+            static::$constructorParametersCache[static::class] = $names;
         }
 
         return static::$constructorParametersCache[static::class];
@@ -271,11 +278,15 @@ abstract class Component
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
+            $properties = [];
 
-            static::$propertyCache[$class] = (new Collection($reflection->getProperties(ReflectionProperty::IS_PUBLIC)))
-                ->reject(fn (ReflectionProperty $property) => $property->isStatic() || $this->shouldIgnore($property->getName()))
-                ->map(fn (ReflectionProperty $property) => $property->getName())
-                ->all();
+            foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+                if (! $property->isStatic() && ! $this->shouldIgnore($property->name)) {
+                    $properties[] = $property->name;
+                }
+            }
+
+            static::$propertyCache[$class] = $properties;
         }
 
         $values = [];
@@ -298,16 +309,27 @@ abstract class Component
 
         if (! isset(static::$methodCache[$class])) {
             $reflection = new ReflectionClass($this);
+            $custom = $reflection->getMethod('createVariableFromMethod')->class !== self::class;
+            $methods = [];
 
-            static::$methodCache[$class] = (new Collection($reflection->getMethods(ReflectionMethod::IS_PUBLIC)))
-                ->reject(fn (ReflectionMethod $method) => $this->shouldIgnore($method->getName()))
-                ->map(fn (ReflectionMethod $method) => $method->getName());
+            foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if (! $this->shouldIgnore($method->name)) {
+                    $methods[$method->name] = $custom ? $method : $method->getNumberOfParameters() === 0;
+                }
+            }
+
+            static::$methodCache[$class] = $methods;
         }
 
         $values = [];
 
-        foreach (static::$methodCache[$class] as $method) {
-            $values[$method] = $this->createVariableFromMethod(new ReflectionMethod($this, $method));
+        // A private helper here could shadow a public method of the same name on a component.
+        foreach (static::$methodCache[$class] as $name => $method) {
+            $values[$name] = match ($method) {
+                true => $this->createInvokableVariable($name),
+                false => $this->{$name}(...),
+                default => $this->createVariableFromMethod($method),
+            };
         }
 
         return $values;
@@ -319,8 +341,8 @@ abstract class Component
     protected function createVariableFromMethod(ReflectionMethod $method): mixed
     {
         return $method->getNumberOfParameters() === 0
-            ? $this->createInvokableVariable($method->getName())
-            : Closure::fromCallable([$this, $method->getName()]);
+            ? $this->createInvokableVariable($method->name)
+            : $this->{$method->name}(...);
     }
 
     /**
@@ -330,9 +352,7 @@ abstract class Component
      */
     protected function createInvokableVariable(string $method): InvokableComponentVariable
     {
-        return new InvokableComponentVariable(function () use ($method) {
-            return $this->{$method}();
-        });
+        return new InvokableComponentVariable($this->{$method}(...));
     }
 
     /**
@@ -445,21 +465,8 @@ abstract class Component
      */
     public static function ignoredParameterNames(): array
     {
-        if (! isset(static::$ignoredParameterNames[static::class])) {
-            $constructor = (new ReflectionClass(
-                static::class
-            ))->getConstructor();
-
-            if (! $constructor) {
-                return static::$ignoredParameterNames[static::class] = [];
-            }
-
-            static::$ignoredParameterNames[static::class] = (new Collection($constructor->getParameters()))
-                ->map(fn ($parameter) => $parameter->getName())
-                ->all();
-        }
-
-        return static::$ignoredParameterNames[static::class];
+        // Attribute filtering uses the declared constructor even when a subclass customizes resolution.
+        return static::$ignoredParameterNames[static::class] ??= self::extractConstructorParameters();
     }
 
     /**

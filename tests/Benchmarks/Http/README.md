@@ -25,6 +25,7 @@ The script builds each Swoole request by parsing raw bytes, as a connection deli
 | `request-json-list` | A POST with a JSON list of 100 strings |
 | `request-custom` | A GET with a host and 24 custom headers |
 | `request-cors` | A GET with an `Origin` header to a closure route under `cors.paths` |
+| `request-components` | A GET rendering ten class-based Blade components with five public helper methods each. Use `-d opcache.file_update_protection=0` so PHP caches the freshly compiled templates. |
 | `request-chirps-page` | The public chirps workload's page request: a controller action in the `api` group that returns `Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON |
 | `request-chirp` | The workload's single-chirp request: a controller action with a route parameter that returns `Chirp::with('author')->find($id)` |
 

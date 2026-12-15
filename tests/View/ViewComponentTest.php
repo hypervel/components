@@ -11,6 +11,7 @@ use Hypervel\Tests\TestCase;
 use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\ComponentSlot;
+use Hypervel\View\InvokableComponentVariable;
 use ReflectionMethod;
 
 use function array_keys;
@@ -60,6 +61,60 @@ class ViewComponentTest extends TestCase
 
         $this->assertSame('42', e($variables['votes']));
         $this->assertSame('', e($variables['label']));
+    }
+
+    public function testCachedMethodsBindToTheCurrentComponent(): void
+    {
+        $first = new TestSampleViewComponent;
+        $second = new TestSampleViewComponent;
+        $firstData = $first->data();
+        $secondData = $second->data();
+
+        $secondData['publicHello']();
+        $firstData['noArgs']();
+        $secondData['noArgs']();
+
+        $this->assertSame(1, $first->counter);
+        $this->assertSame(101, $second->counter);
+    }
+
+    public function testInheritedStaticMethodsKeepTheCalledClassAndInvokableHook(): void
+    {
+        $component = new class extends TestViewComponent {
+            public bool $wrapped = false;
+
+            /**
+             * Record when the component wraps a deferred method.
+             */
+            protected function createInvokableVariable(string $method): InvokableComponentVariable
+            {
+                $this->wrapped = true;
+
+                return parent::createInvokableVariable($method);
+            }
+        };
+
+        $data = $component->data();
+
+        $this->assertTrue($component->wrapped);
+        $this->assertSame($component::class, $data['methodVariable']());
+    }
+
+    public function testCustomMethodVariablesReceiveReflectionOnEveryRender(): void
+    {
+        $component = new class extends TestViewComponent {
+            /**
+             * Expose the current vote count alongside the method signature.
+             */
+            protected function createVariableFromMethod(ReflectionMethod $method): mixed
+            {
+                return [$this->votes, $method->getNumberOfParameters()];
+            }
+        };
+
+        $this->assertSame([10, 1], $component->data()['hello']);
+        $component->votes = 20;
+        $this->assertSame([20, 1], $component->data()['hello']);
     }
 
     public function testIgnoredMethodsAreNotExposedToViewData(): void
@@ -200,6 +255,14 @@ class ViewComponentTest extends TestCase
 class TestViewComponent extends Component
 {
     public $votes = 10;
+
+    /**
+     * Return the class that invoked the method.
+     */
+    public static function methodVariable(): string
+    {
+        return static::class;
+    }
 
     public function render(): ViewContract|Htmlable|Closure|string
     {

@@ -17,6 +17,8 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
+use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
+use Hypervel\View\View;
 use Swoole\Coroutine;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Runtime;
@@ -43,6 +45,8 @@ try {
     $router->get('/plain', $plain);
     $router->post('/plain', $plain);
     $router->get('/api/plain', $plain);
+    $application->make('blade.compiler')->component('benchmark-badge', Badge::class);
+    $router->get('/badges', static fn (): View => $application->make('view')->file(__DIR__ . '/Fixtures/badges.blade.php'));
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show']);
@@ -101,6 +105,10 @@ try {
             $parse("GET /api/plain?page=2 HTTP/1.1\r\nOrigin: http://app.test\r\n" . $client),
             static fn (NullResponse $response): bool => $response->content === $plainBody
                 && isset($response->headers['access-control-allow-origin']),
+        ],
+        'request-components' => [
+            $parse("GET /badges HTTP/1.1\r\n" . $client),
+            static fn (NullResponse $response): bool => $response->content === str_repeat('<span>Inbox (3)</span>', 10),
         ],
         'request-chirps-page' => [
             $parse("GET /api/v1/chirps?page=2 HTTP/1.1\r\n" . $client),
