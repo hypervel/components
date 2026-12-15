@@ -19,6 +19,7 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\NullEngine;
+use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
@@ -45,6 +46,7 @@ use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
+use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Scout\TenantScoutIndexPurger;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
@@ -359,6 +361,82 @@ class TenantPurgerTest extends TestCase
     {
         yield 'scout first' => [true];
         yield 'scout second' => [false];
+    }
+
+    /**
+     * Assert later external-state cleaners modifying searchable tenant models do not re-sync Scout after index purge.
+     */
+    public function testExternalStateCleanerModelMutationsSuppressScoutSyncAfterIndexPurge(): void
+    {
+        Schema::create('purger_test_scout_models', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->tenantUuid();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $this->app->register(ScoutServiceProvider::class);
+
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine->expects('runUpdate')->times(1);
+        $engine->expects('deleteByFilter')->times(1);
+        PurgerTestScoutModel::$engine = $engine;
+        config()->set('scout.prefix', '');
+        config()->set('scout.queue', false);
+        config()->set('tenancy.scout.models', [
+            PurgerTestScoutModel::class => [],
+        ]);
+
+        try {
+            $this->app->make(ScoutIntegration::class)->initialize();
+
+            $model = $tenancy->forTenant($tenant, static function (): PurgerTestScoutModel {
+                $record = new PurgerTestScoutModel;
+                $record->name = 'before-purge';
+                $record->save();
+
+                return $record;
+            });
+
+            $multiPass = new FirstRecordingExternalStateCleaner([
+                static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+                static function () use ($model): TenantExternalStateCleanupResult {
+                    $record = PurgerTestScoutModel::query()->findOrFail($model->id);
+                    $record->name = 'updated-during-cleanup';
+                    $record->save();
+                    $record->delete();
+
+                    return TenantExternalStateCleanupResult::complete();
+                },
+            ]);
+            $this->app->instance('test.multipass-scout-mutator', $multiPass);
+            $this->app->tag('test.multipass-scout-mutator', TenantExternalStateCleaner::TAG);
+
+            $operationUuid = (string) Str::uuid7();
+            $blockedExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $blockedExternal->expects('deleteFiles')->never();
+            $blockedExternal->expects('deleteExternalState')->never();
+
+            $pass1 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass1->initialStageCompleted);
+            $this->assertSame(
+                [TenantScoutIndexPurger::class],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
+            );
+
+            $completingExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $completingExternal->expects('deleteFiles');
+            $completingExternal->expects('deleteExternalState');
+
+            $pass2 = $this->purger($completingExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertTrue($pass2->completed);
+            $this->assertTrue($pass2->initialStageCompleted);
+            $this->assertSame(2, $multiPass->cleanCalls);
+        } finally {
+            PurgerTestScoutModel::$engine = null;
+        }
     }
 
     /**
@@ -1258,8 +1336,11 @@ class SecondRecordingExternalStateCleaner extends RecordingExternalStateCleaner
 
 class PurgerTestScoutModel extends Model
 {
+    use HasUuids;
     use Searchable;
     use TenantScoped;
+
+    protected ?string $table = 'purger_test_scout_models';
 
     public static ?Engine $engine = null;
 
