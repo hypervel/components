@@ -726,6 +726,7 @@ class TenancyServiceProvider extends ServiceProvider
         BroadcastManager::appendDefaultRouteMiddleware(
             'tenancy.resolve-domain:optional',
             'tenancy.session',
+            'tenancy.access:optional',
         );
     }
 

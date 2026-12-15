@@ -807,6 +807,7 @@ class BroadcastManager implements BroadcastingFactoryContract
     public static function flushState(): void
     {
         static::$defaultRouteMiddleware = [];
+        BaseBroadcaster::flushState();
     }
 
     /**

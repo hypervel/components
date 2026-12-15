@@ -612,6 +612,74 @@ class BroadcasterTest extends TestCase
         $this->assertArrayHasKey('orders.{order}', Broadcaster::globalChannels());
     }
 
+    public function testAuthorizedChannelAuthorizeUserDeniesBeforeBindingAndCallback(): void
+    {
+        $user = new DummyUser;
+        $callbackCalled = false;
+
+        $binder = Double::for(BindingRegistrar::class)->strict();
+        $binder->expects('getBindingCallback')->never();
+        $this->container->instance(BindingRegistrar::class, $binder);
+
+        Broadcaster::authorizeChannelsUsing(static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel(
+            $channel,
+            global: false,
+            authorizeUser: static fn (mixed $resolved): bool => $resolved !== $user,
+        ));
+
+        $this->broadcaster->channel('orders.{order}', static function () use (&$callbackCalled): bool {
+            $callbackCalled = true;
+
+            return true;
+        });
+
+        $request = $this->requestResolvingUsers(['' => $user]);
+
+        try {
+            $this->broadcaster->verifyAccess($request, 'orders.5', guarded: true);
+            $this->fail('Expected AccessDeniedHttpException to be thrown.');
+        } catch (AccessDeniedHttpException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertFalse($callbackCalled);
+    }
+
+    public function testVerifyUserCanAccessChannelHonorsCustomRetrieveUserOverride(): void
+    {
+        $customUser = new DummyUser;
+
+        $broadcaster = new class(new Container, $customUser) extends FakeBroadcaster {
+            /** @var null|array<string, mixed> */
+            public ?array $capturedOptions = null;
+
+            public function __construct(
+                Container $container,
+                private DummyUser $customUser,
+            ) {
+                parent::__construct($container);
+            }
+
+            public function retrieveUser(Request $request, string $channel, ?array $options = null): mixed
+            {
+                $this->capturedOptions = $options;
+
+                return $this->customUser;
+            }
+        };
+
+        $broadcaster->channel(
+            'orders.{order}',
+            static fn (DummyUser $authenticatedUser): bool => $authenticatedUser === $customUser,
+            ['guards' => ['custom']],
+        );
+
+        $request = Double::for(Request::class, override: true)->strict();
+
+        $this->assertTrue($broadcaster->verifyAccess($request->instance(), 'orders.5', guarded: true));
+        $this->assertSame(['guards' => ['custom']], $broadcaster->capturedOptions);
+    }
+
     public function testGlobalChannelStillMatchesWithoutScopedAuthorizerAndNormalizesHasBroadcastChannel(): void
     {
         $user = new DummyUser;
@@ -744,10 +812,12 @@ class FakeBroadcaster extends Broadcaster
 
     /**
      * Retrieve the authenticated user for the channel.
+     *
+     * @param null|array<string, mixed> $options
      */
-    public function retrieveUser(Request $request, string $channel): mixed
+    public function retrieveUser(Request $request, string $channel, ?array $options = null): mixed
     {
-        return parent::retrieveUser($request, $channel);
+        return parent::retrieveUser($request, $channel, $options);
     }
 
     /**

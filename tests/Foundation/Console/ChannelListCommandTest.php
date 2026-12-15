@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
+use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Testbench\TestCase;
+
+use function substr_count;
 
 class ChannelListCommandTest extends TestCase
 {
@@ -60,12 +63,13 @@ class ChannelListCommandTest extends TestCase
             Broadcast::getChannels()->keys()->all(),
         );
 
-        $this->artisan('channel:list')
-            ->expectsOutputToContain('orders.{order}')
-            ->expectsOutputToContain('global')
-            ->expectsOutputToContain('status')
-            ->expectsOutputToContain('Showing [5] private channels')
-            ->assertSuccessful();
+        $this->assertSame(0, Artisan::call('channel:list'));
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('orders.{order}', $output);
+        $this->assertStringContainsString('status', $output);
+        $this->assertStringContainsString('Showing [5] private channels', $output);
+        $this->assertSame(3, substr_count($output, 'global'));
     }
 }
 

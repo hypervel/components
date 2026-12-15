@@ -196,6 +196,7 @@ abstract class Broadcaster implements BroadcasterContract
         bool $guarded = false,
     ): mixed {
         $global = null;
+        $authorizeUser = null;
 
         if (static::$channelAuthorizer !== null) {
             $authorized = (static::$channelAuthorizer)($request, $channel)
@@ -204,6 +205,7 @@ abstract class Broadcaster implements BroadcasterContract
             if ($authorized instanceof AuthorizedChannel) {
                 $channel = $authorized->channel;
                 $global = $authorized->global;
+                $authorizeUser = $authorized->authorizeUser;
             } else {
                 $channel = $authorized;
             }
@@ -224,9 +226,13 @@ abstract class Broadcaster implements BroadcasterContract
                     continue;
                 }
 
-                $user = $this->resolveUserForOptions($request, $optionsByPattern[$pattern]);
+                $user = $this->retrieveUser($request, $channel, $optionsByPattern[$pattern]);
 
                 if ($guarded && ! $user) {
+                    throw new AccessDeniedHttpException;
+                }
+
+                if ($user !== null && $authorizeUser !== null && ! $authorizeUser($user)) {
                     throw new AccessDeniedHttpException;
                 }
 
@@ -431,19 +437,16 @@ abstract class Broadcaster implements BroadcasterContract
 
     /**
      * Retrieve the authenticated user using the configured guard (if any).
-     */
-    protected function retrieveUser(Request $request, string $channel): mixed
-    {
-        return $this->resolveUserForOptions($request, $this->retrieveChannelOptions($channel));
-    }
-
-    /**
-     * Retrieve the authenticated user using the guards from the given channel options.
      *
-     * @param array<string, mixed> $options
+     * Accepts explicit pattern options so callers matching scoped and global
+     * registrations of the same pattern can preserve per-pattern guards.
+     *
+     * @param null|array<string, mixed> $options
      */
-    protected function resolveUserForOptions(Request $request, array $options): mixed
+    protected function retrieveUser(Request $request, string $channel, ?array $options = null): mixed
     {
+        $options ??= $this->retrieveChannelOptions($channel);
+
         $guards = $options['guards'] ?? null;
 
         if (is_null($guards)) {

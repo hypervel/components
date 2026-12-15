@@ -26,6 +26,7 @@ use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Broadcasting\GlobalChannel;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
@@ -393,7 +394,7 @@ class TenantBroadcastingTest extends TestCase
 
         $userAuthRoute = $this->app->make(Router::class)->getRoutes()->match(Request::create('/broadcasting/user-auth', 'POST'));
         $this->assertSame(
-            ['web', 'tenancy.resolve-domain:optional', 'tenancy.session'],
+            ['web', 'tenancy.resolve-domain:optional', 'tenancy.session', 'tenancy.access:optional'],
             $userAuthRoute->middleware(),
         );
 
@@ -473,6 +474,73 @@ class TenantBroadcastingTest extends TestCase
                 'channel_name' => "private-t1.{$acme->id}.orders.5",
             ])
             ->assertOk();
+    }
+
+    #[Group('tenancy-security-invariant-channel-authorization')]
+    public function testBroadcastAuthDeniesRevokedMembersAndNonMembersOnDefaultRoutesAndExplicitGuards(): void
+    {
+        $acme = $this->tenant('acme');
+        $this->servingDomain($acme, 'acme.example.test', 'app');
+
+        $user = TenantBroadcastingAuthUser::create(['email' => 'revoked@example.test']);
+        $user->grantTenantAccess($acme);
+
+        Broadcast::routes();
+        Broadcast::userRoutes();
+        Broadcast::channel('orders.{order}', static fn (): bool => true);
+
+        // Authorized member succeeds and binds the session to acme.
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "private-t1.{$acme->id}.orders.5",
+            ])
+            ->assertOk();
+
+        // Revoking the grant immediately denies both /broadcasting/auth and /broadcasting/user-auth
+        // even though the session remains active and bound to acme.
+        $user->revokeTenantAccess($acme);
+
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "private-t1.{$acme->id}.orders.5",
+            ])
+            ->assertNotFound();
+
+        $userAuthCallbackCalled = false;
+        Broadcast::resolveAuthenticatedUserUsing(static function () use (&$userAuthCallbackCalled): array {
+            $userAuthCallbackCalled = true;
+
+            return ['id' => '1'];
+        });
+
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/user-auth', [
+                'socket_id' => '123.456',
+            ])
+            ->assertNotFound();
+        $this->assertFalse($userAuthCallbackCalled);
+
+        // Broadcaster-level check also enforces tenant membership for channel-specific guards.
+        $this->app->make(TenancyManager::class)->setTenant($acme);
+        $callbackCalled = false;
+        Broadcast::channel(
+            'admin.orders.{order}',
+            static function () use (&$callbackCalled): bool {
+                $callbackCalled = true;
+
+                return true;
+            },
+            ['guards' => ['admin']],
+        );
+
+        $request = Double::for(Request::class, override: true)->strict();
+        $request->expects('user')->times(1)->with('admin')->returns($user);
+
+        $this->assertThrows(
+            fn () => $this->broadcaster()->verifyAccess($request->instance(), "t1.{$acme->id}.admin.orders.5", guarded: true),
+            AccessDeniedHttpException::class,
+        );
+        $this->assertFalse($callbackCalled);
     }
 
     /**
@@ -591,8 +659,12 @@ class TenantBroadcastingOrder extends Model
     }
 }
 
-class TenantBroadcastingUser
+class TenantBroadcastingUser implements HasTenantAccess
 {
+    public function belongsToTenant(TenantContract|string $tenant): bool
+    {
+        return true;
+    }
 }
 
 class CapturingTenantBroadcaster extends InspectableTenantBroadcaster

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Broadcasting;
 
 use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
+use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\TenancyManager;
 
 use function array_map;
@@ -80,18 +81,23 @@ class TenantChannelPrefixer
         }
 
         $segments = explode('.', $channel, 3);
-        $tenantKey = $this->tenancy->tenantKey();
+        $tenant = $this->tenancy->tenant();
 
         if (
             count($segments) !== 3
             || $segments[1] === ''
             || $segments[2] === ''
-            || $tenantKey === null
-            || $segments[1] !== $tenantKey
+            || $tenant === null
+            || $segments[1] !== $tenant->getTenantKey()
         ) {
             return null;
         }
 
-        return new AuthorizedChannel($segments[2], global: false);
+        return new AuthorizedChannel(
+            $segments[2],
+            global: false,
+            authorizeUser: static fn (mixed $user): bool => $user instanceof HasTenantAccess
+                && $user->belongsToTenant($tenant),
+        );
     }
 }
