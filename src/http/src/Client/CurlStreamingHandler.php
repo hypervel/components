@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Http\Client;
 
 use Closure;
-use CurlHandle;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlFactoryInterface;
 use GuzzleHttp\Handler\CurlShareHandleState;
@@ -13,8 +12,6 @@ use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Handler\HostValidator;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
-use GuzzleHttp\Psr7\BufferStream;
-use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\TransportSharing;
 use Hypervel\Coroutine\Coroutine;
@@ -23,7 +20,6 @@ use Hypervel\Support\Sleep;
 use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Runtime;
 use Throwable;
@@ -32,14 +28,12 @@ use function array_key_exists;
 use function array_shift;
 use function array_splice;
 use function count;
-use function curl_pause;
 use function function_exists;
 use function hash;
 use function hrtime;
 use function is_callable;
 use function is_finite;
 use function is_numeric;
-use function strlen;
 use function swoole_clear_error;
 use function swoole_last_error;
 
@@ -141,31 +135,13 @@ class CurlStreamingHandler
                 }
             }
 
-            $buffer = new BufferStream;
-            $handle = null;
-            $paused = false;
-            $sink = FnStream::decorate($buffer, [
-                'write' => static function (string $chunk) use ($buffer, &$handle, &$paused): int {
-                    if ($buffer->write($chunk) === 0) {
-                        // The chunk is accepted; stop native reads at the buffer's high-water mark.
-                        $paused = true;
-
-                        /** @var CurlHandle $handle Assigned before the transfer starts. */
-                        if (curl_pause($handle, CURLPAUSE_RECV) !== CURLE_OK) {
-                            throw new RuntimeException('Unable to pause the streaming response.');
-                        }
-                    }
-
-                    return strlen($chunk);
-                },
-            ]);
+            $sink = new CurlStreamingSink;
             $transferOptions = $options;
             unset($transferOptions['on_headers'], $transferOptions['on_stats']);
             $transferOptions['sink'] = $sink;
             // Streaming timeout ends at headers; body waits use read_timeout.
             $transferOptions['timeout'] = 0;
             $easy = $this->factory->create($request, $transferOptions);
-            $handle = $easy->handle;
 
             try {
                 $connection = $this->acquire($easy);
@@ -174,8 +150,7 @@ class CurlStreamingHandler
                     $this->factory,
                     $connection,
                     $easy,
-                    $buffer,
-                    $paused,
+                    $sink,
                     $options,
                     $startedAt,
                     $deadline,

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Http\Client;
 
+use Closure;
 use CurlHandle;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlFactoryInterface;
 use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
 use Hypervel\Engine\Coroutine;
@@ -21,6 +24,7 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use ReflectionProperty;
@@ -155,9 +159,9 @@ class CurlStreamingHandlerTest extends TestCase
     }
 
     #[DataProvider('callbackFailures')]
-    public function testCallbackFailureKeepsItsResponseAndCauseAndClosesTheTransfer(int $status, string $callback): void
+    public function testCallbackFailureKeepsItsResponseAndCauseAndClosesTheTransfer(int $status, string $callback, bool $drain = false): void
     {
-        $server = LoopbackHttpServer::start([['status' => $status]]);
+        $server = LoopbackHttpServer::start([['status' => $status, 'body' => $drain ? str_repeat('x', 65536) : 'OK']]);
         $failure = new RuntimeException('invalid provider response');
         $stats = [];
         $trailers = 0;
@@ -165,7 +169,12 @@ class CurlStreamingHandlerTest extends TestCase
         try {
             (new Factory)->withOptions([
                 'stream' => true,
-                'on_headers' => static function () use ($callback, $failure): void {
+                'on_headers' => static function (ResponseInterface $response) use ($callback, $failure, $drain): void {
+                    if ($drain) {
+                        $response->getBody()->getContents();
+                        $response->getBody()->close();
+                    }
+
                     if ($callback === 'on_headers') {
                         throw $failure;
                     }
@@ -207,7 +216,37 @@ class CurlStreamingHandlerTest extends TestCase
      */
     public static function callbackFailures(): array
     {
-        return [[200, 'on_headers'], [503, 'on_headers'], [200, 'on_trailers'], [503, 'on_trailers']];
+        return [[200, 'on_headers'], [503, 'on_headers'], [200, 'on_trailers'], [503, 'on_trailers'], [200, 'on_headers', true]];
+    }
+
+    #[TestWith([true], 'close an active transfer in on_headers')]
+    #[TestWith([false], 'close the finished transfer in on_trailers')]
+    public function testClosingTheBodyDuringACallbackPreservesTransferStats(bool $closeAtHeaders): void
+    {
+        $server = LoopbackHttpServer::start([['body' => str_repeat('x', 65536)]]);
+        $events = [];
+        $response = (new Factory)->withOptions([
+            'stream' => true,
+            'on_headers' => static function (ResponseInterface $response) use ($closeAtHeaders, &$events): void {
+                if ($closeAtHeaders) {
+                    $response->getBody()->close();
+                } else {
+                    $response->getBody()->getContents();
+                }
+                $events[] = 'headers';
+            },
+            'on_trailers' => static function (array $trailers, ResponseInterface $response) use (&$events): void {
+                $response->getBody()->close();
+                $events[] = 'trailers';
+            },
+            'on_stats' => static function () use (&$events): void {
+                $events[] = 'stats';
+            },
+        ])->get('http://127.0.0.1:' . $server->port);
+
+        $this->assertSame($closeAtHeaders ? ['headers', 'stats'] : ['headers', 'trailers', 'stats'], $events);
+        $this->assertSame(200, $response->handlerStats()['http_code']);
+        $this->assertFalse($response->toPsrResponse()->getBody()->isReadable());
     }
 
     public function testLateFinalHeadersRetainTheirResponseInTheExceptionAndStatistics(): void
@@ -545,51 +584,121 @@ class CurlStreamingHandlerTest extends TestCase
         }
     }
 
+    #[TestWith([5, true, false], 'small response read inside on_headers')]
+    #[TestWith([65536, false, false], 'drained after headers')]
+    #[TestWith([65536, true, false], 'drained inside on_headers')]
+    #[TestWith([65536, false, true], 'isolated transport closed early')]
+    public function testRetainedBodyReleasesTheFinishedTransfer(int $size, bool $readInHeaders, bool $closeEarly): void
+    {
+        $payload = str_repeat('x', $size);
+        $server = LoopbackHttpServer::start([['body' => $payload]]);
+        $factory = new Factory;
+        $handle = $request = $received = null;
+        $events = [];
+        $progress = 0;
+        $callback = static function () use (&$progress): void {
+            ++$progress;
+        };
+        $capture = WeakReference::create($callback);
+        $curl = [CURLOPT_PREREQFUNCTION => $this->observeHandle($handle)];
+        if ($closeEarly) {
+            $curl[CURLOPT_RESOLVE] = ["localhost:{$server->port}:127.0.0.1"];
+        }
+
+        $response = $factory->withOptions([
+            'stream' => true,
+            'curl' => $curl,
+            'proxy' => '',
+            'progress' => $callback,
+            'on_headers' => static function (ResponseInterface $response, RequestInterface $sent) use (&$events, &$request, &$received, $readInHeaders): void {
+                $request = WeakReference::create($sent);
+                if ($readInHeaders) {
+                    $received = $response->getBody()->getContents();
+                }
+                $events[] = 'headers';
+            },
+            'on_trailers' => static function () use (&$events): void {
+                $events[] = 'trailers';
+            },
+            'on_stats' => static function () use (&$events): void {
+                $events[] = 'stats';
+            },
+        ])->get('http://' . ($closeEarly ? 'localhost' : '127.0.0.1') . ':' . $server->port);
+        $body = $response->toPsrResponse()->getBody();
+        unset($response, $callback);
+
+        try {
+            if ($closeEarly) {
+                $body->close();
+                $this->assertSame(['headers', 'stats'], $events);
+            } else {
+                $this->assertSame($payload, $received ?? $body->getContents());
+                $this->assertSame($readInHeaders ? ['headers', 'trailers', 'stats'] : ['headers', 'stats', 'trailers'], $events);
+                $this->assertNotNull($handle->get());
+                $factory->forgetConnectionHandlers();
+            }
+
+            $this->assertNull($handle->get());
+            $this->assertNull($request->get());
+            $this->assertGreaterThan(0, $progress);
+            $this->assertNull($capture->get());
+        } finally {
+            $body->close();
+        }
+    }
+
+    public function testIncompleteResponseDoesNotRetainTheDiscardedHandle(): void
+    {
+        $server = LoopbackHttpServer::start([static function (Socket $client): void {
+            $client->sendAll("HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nshort");
+        }]);
+        $handler = new CurlStreamingHandler;
+        $handle = null;
+        $request = new Request('GET', 'http://127.0.0.1:' . $server->port);
+
+        try {
+            $response = $handler($request, ['curl' => [
+                CURLOPT_PREREQFUNCTION => $this->observeHandle($handle),
+            ]])->wait();
+            $response->getBody()->getContents();
+            $this->fail('Expected the incomplete transfer to fail.');
+        } catch (ResponseTransferException $exception) {
+            $this->assertSame(200, $exception->getResponse()->getStatusCode());
+            $this->assertNull($handle->get());
+        }
+    }
+
+    /**
+     * Observe the native transfer without keeping it alive.
+     */
+    private function observeHandle(?WeakReference &$handle): Closure
+    {
+        return static function (CurlHandle $native) use (&$handle): int {
+            $handle = WeakReference::create($native);
+
+            return CURL_PREREQFUNC_OK;
+        };
+    }
+
     public function testAbandonedResponseBodyIsReleasedWithoutCyclicGarbageCollection(): void
     {
-        $factory = new class(new CurlFactory(0)) implements CurlFactoryInterface {
-            public ?WeakReference $handle = null;
-
-            /**
-             * Wrap the native handle factory.
-             */
-            public function __construct(private CurlFactory $factory)
-            {
-            }
-
-            /**
-             * Observe the handle without retaining request options or their callbacks.
-             */
-            public function create(RequestInterface $request, array $options): EasyHandle
-            {
-                $easy = $this->factory->create($request, $options);
-                $this->handle = WeakReference::create($easy->handle);
-
-                return $easy;
-            }
-
-            /**
-             * Release the observed transfer through the real factory.
-             */
-            public function release(EasyHandle $easy): void
-            {
-                $this->factory->release($easy);
-            }
-        };
+        $handle = null;
         $handler = new CurlStreamingHandler;
-        (new ReflectionProperty($handler, 'factory'))->setValue($handler, $factory);
         $garbageCollectionEnabled = gc_enabled();
         gc_disable();
 
         try {
             $server = LoopbackHttpServer::start();
-            $response = (new Factory)->setHandler($handler)->withOptions(['stream' => true])->get('http://127.0.0.1:' . $server->port);
+            $response = (new Factory)->setHandler($handler)->withOptions([
+                'stream' => true,
+                'curl' => [CURLOPT_PREREQFUNCTION => $this->observeHandle($handle)],
+            ])->get('http://127.0.0.1:' . $server->port);
             $body = WeakReference::create($response->toPsrResponse()->getBody());
 
             unset($response);
 
             $this->assertNull($body->get());
-            $this->assertNull($factory->handle->get());
+            $this->assertNull($handle->get());
             $this->assertNotNull($server->request());
         } finally {
             if ($garbageCollectionEnabled) {
