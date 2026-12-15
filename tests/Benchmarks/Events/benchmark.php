@@ -75,4 +75,33 @@ $events = new Dispatcher($container);
 $events->observe('*', static function (): void {});
 $scenarios['observe-all'] = $dispatch($events);
 
+$events = new Dispatcher($container);
+$events->observe('*', static function (): void {});
+$events->observe('orders.*', static function (): void {});
+$scenarios['observe-overlap'] = $dispatch($events);
+
+foreach ([1, 12] as $count) {
+    $events = new Dispatcher($container);
+
+    for ($index = 0; $index < $count; ++$index) {
+        $events->listen("module{$index}.*", static function (): void {});
+    }
+
+    $scenarios["prefix-miss-{$count}"] = $dispatch($events);
+    $scenarios["prefix-hit-{$count}"] = static function (int $operations) use ($events): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $events->dispatch('module0.created');
+        }
+    };
+    $scenarios["has-prefix-{$count}"] = static function (int $operations) use ($events): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $events->hasListeners('orders.paid');
+        }
+    };
+}
+
+$events = new Dispatcher($container);
+$events->listen(['orders.*', '*.paid'], static function (): void {});
+$scenarios['overlap'] = $dispatch($events);
+
 MicroBenchmark::run($scenarios);

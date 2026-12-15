@@ -26,3 +26,38 @@ Compared with `52aa262a5` on PHP 8.5.13, CLI OPcache on, JIT off. Median nanosec
 Dispatch to a class method took 34% less time. The first dispatch including registration and removal had overlapping ranges. Preparing 1,000 distinct event registrations for the same `Class@method` retained an additional 296,000 bytes. This cost scales with registrations. Dispatching 20,000 different names through one wildcard left the registry sizes unchanged and released each payload.
 
 Saving a model with one `saved` observer took 7.8% less time. The benchmark uses an anonymous observer, whose name takes extra work to parse. Hydrating 100 models with a closure listening for retrieval took 16% less time. Neither HTTP scenario showed a clear change.
+
+## Wildcard matching and observer dispatch
+
+The base dispatcher compares trailing-star patterns as literal prefixes and retains the UTF-8 check on matches. Complex patterns and custom wildcard compilers still use the compiled regex. The first group of matching callbacks can be reused until another group matches. Events with only passive observers skip active listener resolution.
+
+Compared with `6e570e566` on PHP 8.5.13, CLI OPcache on, JIT off. Median nanoseconds over seven alternating pairs of fresh processes with three 40 ms samples per process. Separate probes dispatched an object with or without a matching interface, and called a class method through a dispatcher subclass.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `unhandled` | 241.1 | 240.6 | 234.1–263.4 / 236.7–299.3 | 0 |
+| `first-dispatch` | 2,675.6 | 2,614.5 | 2,636.9–2,981.4 / 2,490.1–2,940.0 | +64 |
+| `class-method` | 1,138.7 | 1,013.7 | 1,084.7–1,297.3 / 989.8–1,062.1 | 0 |
+| `closure` | 562.3 | 482.0 | 529.6–664.1 / 466.8–595.1 | 0 |
+| `wildcard` | 1,747.1 | 1,298.4 | 1,633.8–2,007.2 / 1,270.0–1,812.1 | -248 |
+| `observer` | 584.6 | 504.1 | 575.7–635.6 / 476.9–646.7 | 0 |
+| `observe-all` | 762.0 | 517.0 | 744.2–823.5 / 503.4–650.1 | -248 |
+| `observe-overlap` | 1,045.3 | 785.7 | 1,022.2–1,071.5 / 759.5–933.6 | -216 |
+| `prefix-miss-1` | 624.6 | 517.5 | 598.6–660.5 / 496.7–549.7 | 0 |
+| `prefix-hit-1` | 1,021.6 | 717.4 | 959.5–1,030.9 / 673.3–786.2 | -248 |
+| `has-prefix-1` | 172.4 | 131.7 | 166.6–192.3 / 131.0–150.1 | 0 |
+| `prefix-miss-12` | 1,820.3 | 978.3 | 1,732.5–2,169.9 / 930.6–1,203.8 | 0 |
+| `prefix-hit-12` | 2,254.0 | 1,214.8 | 2,162.7–2,630.8 / 1,132.0–1,729.4 | -248 |
+| `has-prefix-12` | 1,274.5 | 583.2 | 1,235.0–1,665.6 / 556.1–620.8 | 0 |
+| `overlap` | 1,358.9 | 1,213.9 | 1,301.3–1,487.8 / 1,107.6–1,284.1 | -32 |
+| Interface match | 1,031.5 | 893.3 | 1,020.1–1,100.1 / 889.4–954.1 | -248 |
+| Interface miss | 689.5 | 622.1 | 684.1–733.9 / 612.1–647.9 | 0 |
+| Dispatcher subclass | 1,660.5 | 1,701.3 | 1,640.4–1,709.5 / 1,647.5–1,759.1 | 0 |
+| `request-plain` | 59,237.8 | 59,839.2 | 57,169.6–76,268.7 / 57,840.1–64,748.6 | 0 |
+| `request-chirps-page` | 704,550.6 | 699,891.7 | 683,031.5–819,108.3 / 681,475.9–757,506.4 | 0 |
+
+One matching prefix took 30% less time. With twelve prefixes, both a hit and a miss took 46% less time. The HTTP and subclass ranges overlapped.
+
+Registering both a listener and an observer for each prefix retained 416 extra bytes for one prefix, 1,176 for twelve and 81,016 for 1,000. Dispatching 20,000 matching and 20,000 unrelated names left the registration counts unchanged and released the payloads. Forgetting the patterns cleared the stored prefixes.
+
+Combining patterns into one regex sped up misses but added 10–15% to hits with four or twelve patterns. Caching the resolved listeners per object class sped up repeated interface dispatches but added 8–16% to common class and closure listeners in the version that kept the cache separate from public listener lookup.

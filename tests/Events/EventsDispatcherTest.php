@@ -557,6 +557,8 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertTrue($dispatcher->hasWildcardListeners('foo.bar'));
         $this->assertTrue($dispatcher->hasWildcardListeners("foo.\nbar"));
+        $this->assertFalse($dispatcher->hasWildcardListeners("foo.\xFF"));
+        $this->assertSame([], $dispatcher->dispatch("foo.\xFF"));
         $this->assertTrue($dispatcher->hasWildcardListeners('hash#event'));
         $this->assertFalse($dispatcher->hasWildcardListeners('fooXbar'));
         $this->assertFalse($dispatcher->hasWildcardListeners('prefix.foo.bar'));
@@ -575,6 +577,34 @@ class EventsDispatcherTest extends TestCase
         $dispatcher->dispatch("line\nbreak");
 
         $this->assertSame(["line\nbreak"], $observed);
+    }
+
+    public function testOverlappingWildcardsKeepTheirOwnPreparedListeners(): void
+    {
+        $dispatcher = new Dispatcher;
+        $dispatcher->listen('orders.**', static fn () => 'prefix');
+        $dispatcher->listen('*.paid', static fn () => 'suffix');
+
+        $this->assertSame(['prefix', 'suffix'], $dispatcher->dispatch('orders.paid'));
+        $this->assertSame(['prefix'], $dispatcher->dispatch('orders.created'));
+        $this->assertSame(['suffix'], $dispatcher->dispatch('invoices.paid'));
+    }
+
+    public function testCustomWildcardCompilerControlsTrailingStarPatterns(): void
+    {
+        $dispatcher = new class extends Dispatcher {
+            /**
+             * Match event names regardless of case.
+             */
+            protected function compileWildcardPattern(string $pattern): string
+            {
+                return parent::compileWildcardPattern($pattern) . 'i';
+            }
+        };
+        $dispatcher->listen('orders.*', static fn () => 'matched');
+
+        $this->assertTrue($dispatcher->hasListeners('Orders.paid'));
+        $this->assertSame(['matched'], $dispatcher->dispatch('Orders.paid'));
     }
 
     public function testListenersCanBeFound(): void
