@@ -59,7 +59,7 @@ class ConnectionConfigResolver
     /** @var array<string, true> the config keys read, whose sources the schema facts depend on */
     private array $consumedKeys = [];
 
-    /** @var array<string, array{bool, null|false|string}> each config key read as a string or null, with its state */
+    /** @var array<string, array{bool, null|false|string}> each config key read as a string or null, or false for any other value, with its state */
     private array $configuredNames = [];
 
     /** @var array<string, array{bool, ?bool}> each guard config key, with its presence and boolean value */
@@ -130,7 +130,7 @@ class ConnectionConfigResolver
     }
 
     /**
-     * Get each config key read as a string or null, with its state.
+     * Get each config key read as a string or null, or false for any other value, with its state.
      *
      * @return array<string, array{bool, null|false|string}>
      */

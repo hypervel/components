@@ -465,7 +465,11 @@ class SchemaAggregator
 
         $classReflection = $this->reflectionProvider->getClass($modelClass);
 
-        if (! $classReflection->is(Model::class)) {
+        // Overridden getTable() or __construct() can read config or state that constructor-free
+        // instantiation and MigrationCache do not observe, so keep those guards indeterminate.
+        if (! $classReflection->is(Model::class)
+            || $classReflection->getNativeMethod('getTable')->getDeclaringClass()->getName() !== Model::class
+            || $classReflection->getNativeMethod('__construct')->getDeclaringClass()->getName() !== Model::class) {
             return null;
         }
 

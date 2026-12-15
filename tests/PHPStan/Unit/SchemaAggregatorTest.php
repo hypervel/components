@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\NestedSet\NestedSet;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
@@ -1854,6 +1855,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
             'configured model table not-identical' => ['(new (Config::string("billing.model")))->getTable() !== "other_table"', ['billing.model' => Author::class], true],
             'configured model table missing config' => ['(new (Config::string("billing.model")))->getTable() === "users"', [], null],
             'configured model table abstract class' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => Person::class], null],
+            'configured model table with custom getTable' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => SchemaAggregatorCustomTableModel::class], null],
+            'configured model table with custom constructor' => ['(new (Config::string("billing.model")))->getTable() === "users"', ['billing.model' => SchemaAggregatorConstructorTableModel::class], null],
             'service call' => ['app("feature")->enabled()', [], null],
         ] as $case => [$expression, $config, $runs]) {
             yield $case => ['extends Migration', "public function shouldRun(): bool { return {$expression}; }", $config, $runs];
@@ -2350,5 +2353,28 @@ class SchemaAggregatorTest extends PHPStanTestCase
     private function columns(SchemaAggregator $aggregator, string $table, string $connection = 'mysql'): ?array
     {
         return $this->describeColumns($aggregator->connections, $table, $connection);
+    }
+}
+
+class SchemaAggregatorCustomTableModel extends Model
+{
+    /**
+     * Get the table associated with the model.
+     */
+    public function getTable(): string
+    {
+        return 'users';
+    }
+}
+
+class SchemaAggregatorConstructorTableModel extends Model
+{
+    /**
+     * Create a new model instance.
+     */
+    public function __construct(array $attributes = [])
+    {
+        parent::__construct($attributes);
+        $this->setTable('users');
     }
 }
