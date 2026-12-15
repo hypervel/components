@@ -48,9 +48,12 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_push;
 use function array_unique;
 use function array_values;
 use function iterator_to_array;
+use function sort;
 use function strtolower;
 use function substr;
 
@@ -161,26 +164,50 @@ class TenantExporterTest extends TestCase
         ]]);
 
         $tenant = $this->createArchivedTenant();
+        $otherTenant = $this->createArchivedTenant();
         $currency = (string) Str::uuid7();
+        $otherCurrency = (string) Str::uuid7();
         $user = (string) Str::uuid7();
+        $otherUser = (string) Str::uuid7();
         DB::table('export_currencies')->insert([
-            'id' => $currency,
-            'label' => 'US Dollar',
+            [
+                'id' => $currency,
+                'label' => 'US Dollar',
+            ],
+            [
+                'id' => $otherCurrency,
+                'label' => 'Euro',
+            ],
         ]);
         DB::table('export_users')->insert([
-            'id' => $user,
-            'email' => 'owner@example.com',
+            [
+                'id' => $user,
+                'email' => 'owner@example.com',
+            ],
+            [
+                'id' => $otherUser,
+                'email' => 'other@example.com',
+            ],
         ]);
         // Two single-row objects give a resumed export a predecessor to validate.
-        foreach ([Str::uuid7(), Str::uuid7()] as $orderId) {
+        $ownOrderIds = [(string) Str::uuid7(), (string) Str::uuid7()];
+        sort($ownOrderIds);
+        foreach ($ownOrderIds as $orderId) {
             DB::table('export_orders')->insert([
-                'id' => (string) $orderId,
+                'id' => $orderId,
                 'tenant_id' => $tenant->getTenantKey(),
                 'currency_id' => $currency,
                 'actor_type' => 'user',
                 'actor_id' => $user,
             ]);
         }
+        DB::table('export_orders')->insert([
+            'id' => (string) Str::uuid7(),
+            'tenant_id' => $otherTenant->getTenantKey(),
+            'currency_id' => $otherCurrency,
+            'actor_type' => 'user',
+            'actor_id' => $otherUser,
+        ]);
 
         $operationUuid = (string) Str::uuid7();
         $path = TenantArchivePath::from('exports/descriptors');
@@ -230,6 +257,18 @@ class TenantExporterTest extends TestCase
             'user',
         );
 
+        $this->assertSame(
+            $ownOrderIds,
+            array_column(
+                $this->temporaryObjectRows(
+                    $candidate,
+                    $path,
+                    TenantArchiveGroup::table('export_orders'),
+                    expectedObjects: 2,
+                ),
+                'id',
+            ),
+        );
         $this->assertSame([[
             'compatibility' => null,
             'identity' => ['id' => $currency],
@@ -1339,7 +1378,7 @@ class TenantExporterTest extends TestCase
     }
 
     /**
-     * Read one temporary archive object through the production reader.
+     * Read temporary archive objects for one group through the production reader.
      *
      * @return list<array<string, mixed>>
      */
@@ -1347,31 +1386,38 @@ class TenantExporterTest extends TestCase
         TenantArchiveManifest $manifest,
         TenantArchivePath $path,
         string $group,
+        int $expectedObjects = 1,
     ): array {
         $expected = $manifest->expectedGroups()[$group];
-        $this->assertSame(1, $expected['object_count']);
+        $this->assertSame($expectedObjects, $expected['object_count']);
 
-        $object = TenantArchiveObject::create($group, 1);
-        $objectPath = $path->temporaryObject(
-            $manifest->operationUuid,
-            $object->path,
-        );
         $reader = $this->app->make(TenantArchiveObjectReader::class);
+        $rows = [];
 
-        return $reader->read(
-            disk: $this->disk(),
-            path: $objectPath,
-            object: $object,
-            operationUuid: $manifest->operationUuid,
-            groupIdentity: $expected['identity'],
-            callback: static fn (
-                TenantArchiveObjectHeader $_header,
-                mixed $stream,
-            ): array => iterator_to_array(
-                $reader->rows($stream, $objectPath),
-                preserve_keys: false,
-            ),
-        );
+        for ($sequence = 1; $sequence <= $expectedObjects; ++$sequence) {
+            $object = TenantArchiveObject::create($group, $sequence);
+            $objectPath = $path->temporaryObject(
+                $manifest->operationUuid,
+                $object->path,
+            );
+
+            array_push($rows, ...$reader->read(
+                disk: $this->disk(),
+                path: $objectPath,
+                object: $object,
+                operationUuid: $manifest->operationUuid,
+                groupIdentity: $expected['identity'],
+                callback: static fn (
+                    TenantArchiveObjectHeader $_header,
+                    mixed $stream,
+                ): array => iterator_to_array(
+                    $reader->rows($stream, $objectPath),
+                    preserve_keys: false,
+                ),
+            ));
+        }
+
+        return $rows;
     }
 
     /**
