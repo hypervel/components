@@ -8,8 +8,6 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
-use function array_map;
-
 /**
  * Retrieve multiple items from the cache by key.
  */
@@ -36,14 +34,9 @@ class Many
             return [];
         }
 
-        return $this->context->withConnection(function (RedisConnection $connection) use ($keys) {
-            $prefix = $this->context->prefix();
+        $prefixedKeys = $this->context->prefixedKeys($keys);
 
-            $prefixedKeys = array_map(
-                fn (string $key): string => $prefix . $key,
-                $keys
-            );
-
+        return $this->context->withConnection(function (RedisConnection $connection) use ($keys, $prefixedKeys) {
             $values = $connection->mget($prefixedKeys);
             $results = [];
 

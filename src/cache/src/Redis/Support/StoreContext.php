@@ -53,6 +53,29 @@ class StoreContext
     }
 
     /**
+     * Prefix the keys for a multi-key read in their original order.
+     *
+     * @param list<string> $keys
+     * @return list<string>
+     */
+    public function prefixedKeys(array $keys): array
+    {
+        $prefix = $this->prefix();
+
+        if ($prefix === '') {
+            return $keys;
+        }
+
+        $prefixed = [];
+
+        foreach ($keys as $key) {
+            $prefixed[] = $prefix . $key;
+        }
+
+        return $prefixed;
+    }
+
+    /**
      * Get the connection name.
      */
     public function connectionName(): string

@@ -132,7 +132,13 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      */
     public function many(array $keys): array
     {
-        return collect($keys)->mapWithKeys(fn ($key) => [$key => $this->get($key)])->all();
+        $results = [];
+
+        foreach ($keys as $key) {
+            $results[$key] = $this->get($key);
+        }
+
+        return $results;
     }
 
     /**
