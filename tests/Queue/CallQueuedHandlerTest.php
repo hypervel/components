@@ -227,6 +227,8 @@ class CallQueuedHandlerTest extends TestCase
         $job->allows('isReleased')->returns(false);
         $job->allows('hasFailed')->returns(false);
         $job->allows('isDeletedOrReleased')->returns(false);
+        $job->allows('payload')->returns([]);
+        $job->allows('getConnectionName')->returns('sync');
         $job->expects('delete');
 
         // Serialize before setting the mock job (mocks aren't serializable)
@@ -280,6 +282,7 @@ class CallQueuedHandlerTest extends TestCase
         $job = Double::for(Job::class)->strict();
         $job->allows('isReleased')->returns(false);
         $job->allows('attempts')->returns(2);
+        $job->allows('getConnectionName')->returns('sync');
         $job->allows('payload')->returns([
             'illuminate:log:context' => [
                 'hidden' => ['laravel_unique_job_lock_owner' => serialize('original-owner')],
@@ -432,6 +435,7 @@ class CallQueuedHandlerTest extends TestCase
         $container->allows('bound')->with('events')->returns(false);
 
         $job = Double::for(Job::class)->strict();
+        $job->allows('getConnectionName')->returns('sync');
         $job->expects('delete');
 
         $handler = new CallQueuedHandler(Double::for(BusDispatcher::class)->strict(), $container->instance());

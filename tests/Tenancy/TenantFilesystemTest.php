@@ -613,6 +613,7 @@ class TenantFilesystemTest extends TestCase
             ],
         ]);
         $tenant = $this->tenant('first', $customRoot);
+        $other = $this->tenant('second', $customRoot);
         $tenancy = $this->app->make(TenancyManager::class);
         $shared = $filesystems->disk('tenant-shared');
         $custom = $filesystems->disk('tenant-custom');
@@ -620,8 +621,15 @@ class TenantFilesystemTest extends TestCase
         $tenancy->forTenant(
             $tenant,
             function () use ($shared, $custom): void {
-                $shared->put('file.txt', 'shared');
-                $custom->put('file.txt', 'custom');
+                $shared->put('file.txt', 'shared-first');
+                $custom->put('file.txt', 'custom-first');
+            },
+        );
+        $tenancy->forTenant(
+            $other,
+            function () use ($shared, $custom): void {
+                $shared->put('file.txt', 'shared-second');
+                $custom->put('file.txt', 'custom-second');
             },
         );
 
@@ -634,6 +642,14 @@ class TenantFilesystemTest extends TestCase
         );
         $this->assertDirectoryDoesNotExist(
             $customRoot . '/' . $tenant->getTenantKey(),
+        );
+        $this->assertSame(
+            'shared-second',
+            file_get_contents($sharedRoot . '/' . $other->getTenantKey() . '/file.txt'),
+        );
+        $this->assertSame(
+            'custom-second',
+            file_get_contents($customRoot . '/' . $other->getTenantKey() . '/file.txt'),
         );
         $this->assertSame(
             $shared,

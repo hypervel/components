@@ -37,6 +37,7 @@ use Hypervel\Validation\PresenceVerifierInterface;
 use Hypervel\Validation\Rule;
 use Hypervel\Validation\Validator as BaseValidator;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\Group;
 use UnitEnum;
 
 use function array_unique;
@@ -89,6 +90,7 @@ class TenantValidationRulesTest extends TestCase
         }
     }
 
+    #[Group('tenancy-security-invariant-validation-tenant-scoping')]
     public function testStringFluentAndModelRulesScopeToTheCurrentTenant(): void
     {
         $tenant = $this->tenant('acme');
@@ -154,6 +156,7 @@ class TenantValidationRulesTest extends TestCase
         $this->assertTrue($tenancy->isLandlord());
     }
 
+    #[Group('tenancy-security-invariant-validation-tenant-scoping')]
     public function testOwnedTableThrowsWithoutTenantContextForUniqueAndExists(): void
     {
         $tenant = $this->tenant('acme');

@@ -973,38 +973,61 @@ class Worker
      */
     protected function handleTimeoutJob(JobContract $job, WorkerOptions $options, ?JobProcessingMarker $processingMarker = null): void
     {
+        $restorers = [];
+        $primaryFailure = null;
+
         try {
-            if (! $job->hasFailed() && ! $job->isDeletedOrReleased()) {
-                $this->markJobAsFailedIfWillExceedMaxAttempts(
-                    $job->getConnectionName(),
-                    $job,
-                    (int) $options->maxTries,
-                    $e = $this->timeoutExceededException($job)
-                );
-
-                $this->markJobAsFailedIfWillExceedMaxExceptions(
-                    $job->getConnectionName(),
-                    $job,
-                    $e
-                );
-
-                $this->markJobAsFailedIfItShouldFailOnTimeout(
-                    $job->getConnectionName(),
-                    $job,
-                    $e
-                );
+            try {
+                Queue::establishJobContext($job, $restorers);
+            } catch (Throwable $exception) {
+                $this->reportTimeoutException($exception);
             }
-        } catch (Throwable $exception) {
-            $this->reportTimeoutException($exception);
-        }
 
-        try {
-            $processingMarker?->clear();
-        } catch (Throwable $exception) {
-            $this->reportTimeoutException($exception);
-        }
+            try {
+                if (! $job->hasFailed() && ! $job->isDeletedOrReleased()) {
+                    $this->markJobAsFailedIfWillExceedMaxAttempts(
+                        $job->getConnectionName(),
+                        $job,
+                        (int) $options->maxTries,
+                        $e = $this->timeoutExceededException($job)
+                    );
 
-        $this->raiseTimedOutJobEvent($job, $options);
+                    $this->markJobAsFailedIfWillExceedMaxExceptions(
+                        $job->getConnectionName(),
+                        $job,
+                        $e
+                    );
+
+                    $this->markJobAsFailedIfItShouldFailOnTimeout(
+                        $job->getConnectionName(),
+                        $job,
+                        $e
+                    );
+                }
+            } catch (Throwable $exception) {
+                $this->reportTimeoutException($exception);
+            }
+
+            try {
+                $processingMarker?->clear();
+            } catch (Throwable $exception) {
+                $this->reportTimeoutException($exception);
+            }
+
+            $this->raiseTimedOutJobEvent($job, $options);
+        } catch (Throwable $exception) {
+            $primaryFailure = $exception;
+
+            throw $exception;
+        } finally {
+            if ($restorers !== []) {
+                $cleanupFailure = Queue::restoreJobContext($restorers, $primaryFailure, $this->reportException(...));
+
+                if ($cleanupFailure !== null) {
+                    $this->reportTimeoutException($cleanupFailure);
+                }
+            }
+        }
     }
 
     /**
@@ -1373,189 +1396,207 @@ class Worker
         // The throwable unwinding a canceled attempt; null when the timeout monitor took over a body that returned.
         $cancellation = null;
         $processingMarker = null;
+        $restorers = [];
+        $primaryFailure = null;
 
         try {
             try {
-                $job->payload();
-            } catch (InvalidPayloadException $e) {
-                $exceptionOccurred = $invalidPayloadException = $e;
-                $this->handleInvalidPayload($connectionName, $job, $e);
+                try {
+                    $job->payload();
+                } catch (InvalidPayloadException $e) {
+                    $exceptionOccurred = $invalidPayloadException = $e;
+                    $this->handleInvalidPayload($connectionName, $job, $e);
 
-                return;
-            }
+                    return;
+                }
 
-            $processingMarker = $this->prepareJobProcessingMarker($job);
+                $processingMarker = $this->prepareJobProcessingMarker($job);
 
-            // First we will raise the before job event and determine if the job has already run
-            // over its maximum attempt limits, which could primarily happen when this job is
-            // continually timing out and not actually throwing any exceptions from itself.
-            $this->raiseBeforeJobEvent($connectionName, $job);
+                Queue::establishJobContext($job, $restorers);
 
-            $this->markJobAsFailedIfAlreadyExceedsMaxAttempts(
-                $connectionName,
-                $job,
-                (int) $options->maxTries
-            );
+                // First we will raise the before job event and determine if the job has already run
+                // over its maximum attempt limits, which could primarily happen when this job is
+                // continually timing out and not actually throwing any exceptions from itself.
+                $this->raiseBeforeJobEvent($connectionName, $job);
 
-            $this->markJobAsFailedIfAlreadyExceedsMaxExceptions($connectionName, $job);
+                $this->markJobAsFailedIfAlreadyExceedsMaxAttempts(
+                    $connectionName,
+                    $job,
+                    (int) $options->maxTries
+                );
 
-            if ($job->isDeleted()) {
-                $this->raiseAfterJobEvent($connectionName, $job);
-                return;
-            }
+                $this->markJobAsFailedIfAlreadyExceedsMaxExceptions($connectionName, $job);
 
-            // Next we will register this job to running jobs for timeout monitoring.
-            $runningJobId = $this->registerCoroutineJob($job, $options, $processingMarker);
+                if ($job->isDeleted()) {
+                    $this->raiseAfterJobEvent($connectionName, $job);
+                    return;
+                }
 
-            // Here we will fire off the job and let it process. We will catch any exceptions, so
-            // they can be reported to the developer's logs, etc. Once the job is finished the
-            // proper events will be fired to let any listeners know this job has completed.
-            $startedAt = $this->currentTime();
+                // Next we will register this job to running jobs for timeout monitoring.
+                $runningJobId = $this->registerCoroutineJob($job, $options, $processingMarker);
 
-            try {
-                $job->fire();
-            } finally {
-                $duration = round(($this->currentTime() - $startedAt) * 1000, 2);
+                // Here we will fire off the job and let it process. We will catch any exceptions, so
+                // they can be reported to the developer's logs, etc. Once the job is finished the
+                // proper events will be fired to let any listeners know this job has completed.
+                $startedAt = $this->currentTime();
 
-                // Non-kill timeouts interrupt execution, not the worker's subsequent
-                // failure handling or completion listeners.
-                if (! static::$killOnTimeout) {
-                    unset($this->runningJobs[$runningJobId]);
+                try {
+                    $job->fire();
+                } finally {
+                    $duration = round(($this->currentTime() - $startedAt) * 1000, 2);
 
-                    // The notification may still release or delete this attempt.
-                    if ($notification = $this->timeoutNotifications[$runningJobId] ?? null) {
+                    // Non-kill timeouts interrupt execution, not the worker's subsequent
+                    // failure handling or completion listeners.
+                    if (! static::$killOnTimeout) {
+                        unset($this->runningJobs[$runningJobId]);
+
+                        // The notification may still release or delete this attempt.
+                        if ($notification = $this->timeoutNotifications[$runningJobId] ?? null) {
+                            try {
+                                $notification->wait();
+                            } catch (CanceledException $exception) {
+                                $canceled = true;
+                                $cancellation = $exception;
+
+                                throw $exception;
+                            }
+                        }
+                    }
+
+                    $this->waitForBlockedLoopNotification($runningJobId);
+                }
+
+                // A declared timeout must not also report normal completion.
+                if (isset($this->timeoutJobIds[$runningJobId])) {
+                    $exceptionOccurred = $this->timeoutExceededException($job);
+                    $canceled = static::$killOnTimeout;
+
+                    if (! static::$killOnTimeout && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
+                        // Catching cancellation does not replace the timeout's retry or failure policy.
+                        throw $exceptionOccurred;
+                    }
+
+                    return;
+                }
+
+                $this->raiseAfterJobEvent($connectionName, $job, $duration);
+
+                if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
+                    $this->events->dispatch(new JobReleased(
+                        $connectionName,
+                        $job
+                    ));
+                }
+            } catch (Throwable $e) {
+                if ($canceled) {
+                    throw $e;
+                }
+
+                if ($runningJobId !== null && isset($this->timeoutJobIds[$runningJobId])) {
+                    if (static::$killOnTimeout) {
+                        $canceled = true;
+                        $cancellation = $e;
+
+                        throw $e;
+                    }
+
+                    // @phpstan-ignore hypervel.cancellation.exactType (the timeout's own cancellation is expected; a failure carrying it is reported)
+                    if (! $e instanceof CanceledException && ! $e instanceof TimeoutExceededException) {
                         try {
-                            $notification->wait();
-                        } catch (CanceledException $exception) {
+                            $this->reportJobException($e, $job);
+                        } catch (Throwable $exception) {
                             $canceled = true;
                             $cancellation = $exception;
 
                             throw $exception;
                         }
                     }
-                }
 
-                $this->waitForBlockedLoopNotification($runningJobId);
-            }
-
-            // A declared timeout must not also report normal completion.
-            if (isset($this->timeoutJobIds[$runningJobId])) {
-                $exceptionOccurred = $this->timeoutExceededException($job);
-                $canceled = static::$killOnTimeout;
-
-                if (! static::$killOnTimeout && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
-                    // Catching cancellation does not replace the timeout's retry or failure policy.
-                    throw $exceptionOccurred;
-                }
-
-                return;
-            }
-
-            $this->raiseAfterJobEvent($connectionName, $job, $duration);
-
-            if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
-                $this->events->dispatch(new JobReleased(
-                    $connectionName,
-                    $job
-                ));
-            }
-        } catch (Throwable $e) {
-            if ($canceled) {
-                throw $e;
-            }
-
-            if ($runningJobId !== null && isset($this->timeoutJobIds[$runningJobId])) {
-                if (static::$killOnTimeout) {
+                    $e = $this->timeoutExceededException($job);
+                } elseif (FrameworkCoroutine::causedByCancellation($e)) {
                     $canceled = true;
                     $cancellation = $e;
 
                     throw $e;
                 }
 
-                // @phpstan-ignore hypervel.cancellation.exactType (the timeout's own cancellation is expected; a failure carrying it is reported)
-                if (! $e instanceof CanceledException && ! $e instanceof TimeoutExceededException) {
-                    try {
-                        $this->reportJobException($e, $job);
-                    } catch (Throwable $exception) {
+                $exceptionOccurred = $e;
+
+                try {
+                    $this->handleJobException($connectionName, $job, $options, $e);
+                } catch (Throwable $exception) {
+                    if (FrameworkCoroutine::causedByCancellation($exception)) {
                         $canceled = true;
                         $cancellation = $exception;
+                    }
 
-                        throw $exception;
+                    throw $exception;
+                }
+            } finally {
+                // A failure callback or completion listener can block after fire() has returned.
+                $this->waitForBlockedLoopNotification($runningJobId);
+                $timedOut = $runningJobId !== null && isset($this->timeoutJobIds[$runningJobId]);
+
+                if ($runningJobId) {
+                    unset($this->runningJobs[$runningJobId]);
+
+                    if (! static::$killOnTimeout) {
+                        unset($this->timeoutJobIds[$runningJobId]);
                     }
                 }
 
-                $e = $this->timeoutExceededException($job);
-            } elseif (FrameworkCoroutine::causedByCancellation($e)) {
-                $canceled = true;
-                $cancellation = $e;
+                if (! $canceled) {
+                    $processingMarker?->clear();
 
-                throw $e;
-            }
+                    if ($timedOut && ! static::$killOnTimeout) {
+                        $this->raiseTimedOutJobEvent($job, $options);
+                    }
 
-            $exceptionOccurred = $e;
+                    if ($this->events->hasListeners(JobAttempted::class)) {
+                        $this->events->dispatch(new JobAttempted(
+                            $connectionName,
+                            $job,
+                            $exceptionOccurred ?? null,
+                            $duration ?? null,
+                            $this->peakMemoryUsage(),
+                        ));
+                    }
 
-            try {
-                $this->handleJobException($connectionName, $job, $options, $e);
-            } catch (Throwable $exception) {
-                if (FrameworkCoroutine::causedByCancellation($exception)) {
-                    $canceled = true;
-                    $cancellation = $exception;
+                    if ($invalidPayloadException !== null) {
+                        $this->reportJobException($invalidPayloadException, $job);
+                    }
+                } elseif ($this->events->hasListeners(JobAttempted::class)) {
+                    // Telemetry that JobProcessing began must end in this coroutine. The monitor
+                    // or the unwinding cancellation owns the attempt's other completion steps.
+                    try {
+                        $this->events->dispatch(new JobAttempted(
+                            $connectionName,
+                            $job,
+                            $exceptionOccurred ?? ($timedOut ? $this->timeoutExceededException($job) : $cancellation),
+                            $duration ?? null,
+                            $this->peakMemoryUsage(),
+                            canceled: true,
+                        ));
+                    } catch (Throwable $exception) {
+                        // Nothing else is unwinding once the monitor took over a body that returned.
+                        if ($cancellation === null) {
+                            throw $exception;
+                        }
+
+                        FailureReporter::report($exception);
+                    }
                 }
-
-                throw $exception;
             }
+        } catch (Throwable $e) {
+            $primaryFailure = $e;
+
+            throw $e;
         } finally {
-            // A failure callback or completion listener can block after fire() has returned.
-            $this->waitForBlockedLoopNotification($runningJobId);
-            $timedOut = $runningJobId !== null && isset($this->timeoutJobIds[$runningJobId]);
+            if ($restorers !== []) {
+                $cleanupFailure = Queue::restoreJobContext($restorers, $primaryFailure, $this->reportException(...));
 
-            if ($runningJobId) {
-                unset($this->runningJobs[$runningJobId]);
-
-                if (! static::$killOnTimeout) {
-                    unset($this->timeoutJobIds[$runningJobId]);
-                }
-            }
-
-            if (! $canceled) {
-                $processingMarker?->clear();
-
-                if ($timedOut && ! static::$killOnTimeout) {
-                    $this->raiseTimedOutJobEvent($job, $options);
-                }
-
-                if ($this->events->hasListeners(JobAttempted::class)) {
-                    $this->events->dispatch(new JobAttempted(
-                        $connectionName,
-                        $job,
-                        $exceptionOccurred ?? null,
-                        $duration ?? null,
-                        $this->peakMemoryUsage(),
-                    ));
-                }
-
-                if ($invalidPayloadException !== null) {
-                    $this->reportJobException($invalidPayloadException, $job);
-                }
-            } elseif ($this->events->hasListeners(JobAttempted::class)) {
-                // Telemetry that JobProcessing began must end in this coroutine. The monitor
-                // or the unwinding cancellation owns the attempt's other completion steps.
-                try {
-                    $this->events->dispatch(new JobAttempted(
-                        $connectionName,
-                        $job,
-                        $exceptionOccurred ?? ($timedOut ? $this->timeoutExceededException($job) : $cancellation),
-                        $duration ?? null,
-                        $this->peakMemoryUsage(),
-                        canceled: true,
-                    ));
-                } catch (Throwable $exception) {
-                    // Nothing else is unwinding once the monitor took over a body that returned.
-                    if ($cancellation === null) {
-                        throw $exception;
-                    }
-
-                    FailureReporter::report($exception);
+                if ($cleanupFailure !== null) {
+                    throw $cleanupFailure;
                 }
             }
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Broadcasting;
 
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\Broadcasters\RedisBroadcaster;
 use Hypervel\Broadcasting\BroadcastException;
@@ -158,7 +159,7 @@ class RedisBroadcasterTest extends TestCase
         $request->allows('input')
             ->with('channel_name')
             ->returns('redis.presence-application.tenant.orders.5');
-        $request->expects('user')->times(3)->with('members')->returns($user);
+        $request->expects('user')->times(1)->with('members')->returns($user);
         $request->expects('user')->never()->with(Argument::none());
 
         $calls = 0;
@@ -188,6 +189,30 @@ class RedisBroadcasterTest extends TestCase
             $broadcaster->auth($request->instance()),
         );
         $this->assertSame(1, $calls);
+    }
+
+    public function testPresenceIdentityUsesMatchedScopeGuardWhenTenantAndGlobalPatternsCollide(): void
+    {
+        $broadcaster = new RedisBroadcaster($this->container, $this->redis, 'default', '');
+        $globalUser = Double::for(Authenticatable::class)->strict();
+        $globalUser->expects('getAuthIdentifier')->returns(99);
+
+        $request = Double::for(Request::class, override: true)->strict();
+        $request->allows('input')->with('channel_name')->returns('presence-room.5');
+        $request->expects('user')->times(1)->with('admin')->returns($globalUser);
+        $request->expects('user')->never()->with('tenant-web');
+
+        Broadcaster::authorizeChannelsUsing(
+            static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel($channel, global: true),
+        );
+
+        $broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'tenant'], ['guards' => ['tenant-web']]);
+        $broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'global'], ['global' => true, 'guards' => ['admin']]);
+
+        $this->assertSame(
+            json_encode(['channel_data' => ['user_id' => 99, 'user_info' => ['scope' => 'global']]]),
+            $broadcaster->auth($request->instance()),
+        );
     }
 
     public function testAuthDoesNotRemoveConfiguredPrefixFromTheMiddleOfAChannel(): void

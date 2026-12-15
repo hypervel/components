@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Broadcasting;
 
 use ArrayObject;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\Broadcasters\MercureBroadcaster;
 use Hypervel\Broadcasting\BroadcastException;
@@ -489,6 +490,31 @@ class MercureBroadcasterTest extends TestCase
             'user_info' => ['name' => 'alice', 'role' => 'viewer'],
         ], $claims['authorization_details'][0]['payload']);
         $this->assertSame('https://laravel.alt/echo/channel/presence-tenant.room.1', $claims['authorization_details'][0]['topics'][0]['match']);
+    }
+
+    public function testPresenceIdentityUsesMatchedScopeGuardWhenTenantAndGlobalPatternsCollide(): void
+    {
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'tenant'], ['guards' => ['tenant-web']]);
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'global'], ['global' => true, 'guards' => ['admin']]);
+        Broadcaster::authorizeChannelsUsing(
+            static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel($channel, global: true),
+        );
+
+        $request = $this->requestFor(['presence-room.1'], null);
+        $request->setUserResolver(static fn (?string $guard = null): ?GenericBroadcastingTestUser => match ($guard) {
+            'tenant-web' => new GenericBroadcastingTestUser(11),
+            'admin' => new GenericBroadcastingTestUser(99),
+            default => null,
+        });
+
+        $response = $this->broadcaster->auth($request);
+        $claims = $this->decodeJwtClaims($this->cookieValue($response));
+
+        $this->assertSame('99', $claims['sub']);
+        $this->assertSame([
+            'user_id' => '99',
+            'user_info' => ['scope' => 'global'],
+        ], $claims['authorization_details'][0]['payload']);
     }
 
     public function testAuthRejectsEncryptedChannelsWithoutAnEncryptionKey(): void

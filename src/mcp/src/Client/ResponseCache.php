@@ -10,6 +10,7 @@ use Hypervel\Mcp\Client\Contracts\Transport;
 use Hypervel\Mcp\Enums\CacheScope;
 use Hypervel\Mcp\Server;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Cache;
 
 use function hash;
@@ -24,6 +25,13 @@ use function serialize;
 class ResponseCache
 {
     public const int MAX_TTL_MS = 86_400_000;
+
+    /**
+     * The callback used to resolve an additional scope for private cache entries.
+     *
+     * @var null|Closure(): ?string
+     */
+    protected static ?Closure $privateScopeResolver = null;
 
     /**
      * Create a response cache for the given store and private scope.
@@ -119,12 +127,22 @@ class ResponseCache
      */
     protected function key(array $recipe, string $method, array $params, CacheScope $scope): string
     {
+        $scopeKey = 'public';
+
+        if ($scope === CacheScope::Private) {
+            $privateScope = static::$privateScopeResolver !== null
+                ? (static::$privateScopeResolver)()
+                : null;
+
+            $scopeKey = $privateScope !== null
+                ? $this->hash([$privateScope, $this->for, Arr::except($recipe, ['timeoutSeconds'])])
+                : $this->hash([$this->for, Arr::except($recipe, ['timeoutSeconds'])]);
+        }
+
         return implode(':', [
             'mcp',
             $this->hash(Arr::only($recipe, ['driver', 'url', 'command', 'args', 'env', 'headers'])),
-            $scope === CacheScope::Public
-                ? 'public'
-                : $this->hash([$this->for, Arr::except($recipe, ['timeoutSeconds'])]),
+            $scopeKey,
             $method,
             $this->hash($params),
         ]);
@@ -136,5 +154,29 @@ class ResponseCache
     protected function hash(mixed $value): string
     {
         return hash('sha256', serialize($value));
+    }
+
+    /**
+     * Register the callback that resolves an additional scope for private cache keys.
+     *
+     * The callback persists in shared static state for the worker lifetime and
+     * runs on every private cache key calculation across all coroutines.
+     *
+     * @internal
+     *
+     * @param null|Closure(): ?string $resolver
+     */
+    #[BootOnly]
+    public static function resolvePrivateScopeUsing(?Closure $resolver): void
+    {
+        static::$privateScopeResolver = $resolver;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$privateScopeResolver = null;
     }
 }

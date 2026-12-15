@@ -209,19 +209,19 @@ class PreventRequestForgery
      */
     protected function newCookie(Request $request, array $config): Cookie
     {
-        $cookie = StartSession::resolveCookieConfig($request, $config);
+        $cookieConfig = StartSession::resolveCookieConfig($request, $config);
 
         return new Cookie(
             'XSRF-TOKEN',
             $request->session()->token(),
             $this->availableAt(60 * $config['lifetime']),
-            $cookie['path'],
-            $cookie['domain'],
-            $cookie['secure'],
+            $cookieConfig['path'],
+            $cookieConfig['domain'],
+            $cookieConfig['secure'],
             false,
             false,
-            $cookie['same_site'],
-            $cookie['partitioned']
+            $cookieConfig['same_site'],
+            $cookieConfig['partitioned']
         );
     }
 

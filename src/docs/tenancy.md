@@ -57,6 +57,7 @@
     - [Nested Set](#nested-set)
     - [Telescope and Sentry](#telescope-and-sentry)
     - [gRPC](#grpc)
+    - [MCP](#mcp)
     - [Scout](#scout)
 - [Adding Tenancy Support to a Package](#package-development)
 - [Console Commands](#console-commands)
@@ -92,7 +93,7 @@ The package automatically applies the current tenant to the following areas:
 | Eloquent | `TenantScoped` limits reads and writes to the current tenant and rejects missing or mismatched ownership. |
 | Requests and URLs | Tenant middleware selects the tenant, guard, session policy, and URL defaults for the current role. |
 | Sessions and auth | Strict sessions bind each active guard to one tenant. Cached tenant-owned users and password-reset tokens use tenant-partitioned keys. |
-| Queues | Jobs restore their captured tenant before queued models are unserialized. |
+| Queues | Jobs restore their captured tenant before hydrating log context or unserializing queued models, and unique, debounce, and overlap locks scope by tenant. |
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
@@ -682,14 +683,9 @@ Domain-resolved routes use the request host after Hypervel's trusted-proxy
 handling. The package does not read `Host` or `X-Forwarded-Host` directly.
 
 ```php
-Route::middleware([
-    'tenancy.resolve:app',
-    'tenancy.require',
-    'tenancy.session',
-    'auth',
-    'tenancy.access',
-])->group(function () {
-    Route::get('/dashboard', DashboardController::class);
+Route::middleware('tenant.app')->group(function () {
+    Route::get('/login', TenantLoginController::class);
+    Route::get('/dashboard', DashboardController::class)->middleware('auth');
 });
 ```
 
@@ -712,15 +708,9 @@ Path tenancy reads one named route parameter. The default parameter is
 
 ```php
 Route::prefix('/{tenant}')
-    ->middleware([
-        'tenancy.resolve:app',
-        'tenancy.require',
-        'tenancy.session',
-        'auth',
-        'tenancy.access',
-    ])
+    ->middleware('tenant.app')
     ->group(function () {
-        Route::get('/projects', ProjectController::class);
+        Route::get('/projects', ProjectController::class)->middleware('auth');
     });
 ```
 
@@ -772,16 +762,29 @@ keys also require the tenant to be resolved before authentication.
 <a name="middleware"></a>
 ### Middleware
 
-The package registers these HTTP aliases:
+Tenancy registers one middleware group per configured role, named `tenant.{role}`
+(for example, `tenant.app`, `tenant.central`, and `tenant.landlord`):
+
+- Every group starts with `tenancy.resolve:{role}` and ends with `tenancy.maintenance`.
+- Path-resolved roles include `tenancy.cors` right after tenant resolution.
+- Token-resolved roles include `tenancy.resolve-token` after authentication.
+- Roles whose session policy binds sessions to one tenant include `tenancy.session`; stateless and shared-session roles omit it.
+- Roles with `requires_tenant: true` include `tenancy.require` and `tenancy.access`. Optional roles omit `tenancy.require` and use `tenancy.access:optional`, allowing requests with no tenant to continue while still checking membership whenever a tenant resolves.
+
+For an ordinary route that should remain reachable during tenant maintenance,
+exclude it with `->withoutMiddleware('tenancy.maintenance')`.
+
+The individual middleware aliases remain available when you need custom stacks:
 
 | Alias | Purpose |
 |---|---|
 | `tenancy.resolve:{role}` | Resolve domain, path, or header tenancy for a role |
+| `tenancy.resolve-domain` | Resolve the tenant from the request host alone (pass `:optional` to let central hosts through) |
 | `tenancy.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.resolve` selected a token role |
 | `tenancy.credential-tenant` | Allow shared Passport protocol endpoints to validate a credential's tenant before tenant resolution |
 | `tenancy.require` | Require an established tenant |
 | `tenancy.session` | Enforce the selected role's tenant session policy |
-| `tenancy.access` | Require the authenticated user to belong to the tenant |
+| `tenancy.access` | Require the authenticated user to belong to the tenant (pass `:optional` to allow tenantless requests) |
 | `tenancy.maintenance` | Deny ordinary requests while the tenant is in maintenance |
 | `tenancy.cors` | Apply tenant-aware CORS policy |
 | `tenancy.roles:{roles}` | Restrict a route to named domain roles |
@@ -906,8 +909,12 @@ current tenant's configured origin or route parameter. During a request, they
 keep using the request's current origin. Tenancy never replaces a domain
 declared directly on a route.
 
-If no serving domain exists for a requested role, URL generation fails with a
-message explaining the missing role and safe configuration remedy.
+If no serving domain exists for a domain-resolved role, URL generation fails
+with a message explaining the missing role and safe configuration remedy. For a
+path-resolved role, `tenant_route()` builds the URL from the configured
+`app.url` host (plus any role or `app.url` port), fills the route's tenant path parameter,
+and rejects routes missing that placeholder or passing a conflicting tenant
+parameter.
 
 <a name="cross-origin-requests"></a>
 ### Cross-Origin Requests
@@ -931,20 +938,24 @@ The request origin must be an exact HTTP origin and resolve to the same tenant
 as the target. Landlord origins use a separate exact allowlist and never
 inherit the application's general CORS origins.
 
-For path-resolved tenant routes, include the package preflight route inside
-the same route group. On a shared host, keep the tenant URLs outside the
-application-wide `cors.paths`. Otherwise the global CORS middleware can answer a
-preflight before the tenant is resolved and add its own headers to a tenant response.
-The default global paths include `api/*`, so tenant URLs under `api/` overlap.
-In this example the application puts tenants under `t/*`. Limit the global paths
-to the central API or register `HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))`
-at application boot.
+For path-resolved tenant routes, the `tenant.{role}` group already includes
+`tenancy.cors`. Call `Tenancy::corsRoutes()` inside the same route group when
+cross-origin preflight requests are needed. On a shared host, keep tenant URLs
+outside the application-wide `cors.paths`. Otherwise the global CORS middleware
+can answer a preflight before the tenant is resolved and add its own headers to
+a tenant response. The default global paths include `api/*`, so tenant URLs
+under `api/` overlap. In this example the application puts tenants under `t/*`.
+Limit the global paths to the central API or register
+`HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))` at
+application boot.
 
 ```php
+use Hypervel\Tenancy\Facades\Tenancy;
+
 Route::prefix('/t/{tenant}')
-    ->middleware(['tenancy.resolve:app', 'tenancy.cors'])
+    ->middleware('tenant.app')
     ->group(function () {
-        require base_path('vendor/hypervel/tenancy/routes/tenant-cors.php');
+        Tenancy::corsRoutes();
 
         // Application routes...
     });
@@ -1091,8 +1102,10 @@ explicit cookie domain:
 
 Only roles with `session: platform` use that shared cookie. A role with
 `session: isolated` always receives a host-only cookie and remains bound to one
-tenant, even in shared mode. Configuration validation rejects cookie domains
-that cross the landlord trust boundary.
+tenant, even in shared mode. The `XSRF-TOKEN` cookie follows the same resolved
+cookie attributes as the session cookie while remaining readable by JavaScript.
+Configuration validation rejects cookie domains that cross the landlord trust
+boundary.
 
 <a name="session-handoff"></a>
 ### Session Handoff
@@ -1110,10 +1123,21 @@ $url = $handoffs->issue(
 );
 ```
 
-Include the package route on every destination surface that accepts handoffs:
+Tenancy registers the handoff and impersonation routes automatically. To change
+their prefix or middleware, call `Tenancy::ignoreRoutes()` in the `register`
+method of your `AppServiceProvider` and register them yourself:
 
 ```php
-require base_path('vendor/hypervel/tenancy/routes/handoff.php');
+use Hypervel\Tenancy\Facades\Tenancy;
+
+// AppServiceProvider::register()
+Tenancy::ignoreRoutes();
+
+// routes/web.php
+Tenancy::routes([
+    'prefix' => 'auth',
+    'middleware' => ['web', 'tenancy.resolve-domain', 'tenancy.session'],
+]);
 ```
 
 Handoff tokens are random, stored only as hashes, short-lived, single-use, and
@@ -1137,11 +1161,8 @@ $url = $impersonation->issue(
 );
 ```
 
-Include the consume route on each approved destination surface:
-
-```php
-require base_path('vendor/hypervel/tenancy/routes/impersonation.php');
-```
+The consume endpoint is registered automatically alongside session handoff
+through `Tenancy::routes()`.
 
 Use `TenantImpersonation::current()` to inspect the active impersonation. To
 end the target session and return to the landlord surface, return the response
@@ -1232,15 +1253,18 @@ php artisan migrate
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
 
-Queued jobs capture the current tenant UUID. Before restoring serialized
-models, the worker restores that tenant. After each attempt, it restores the
-previous context. Tenant-owned models, authentication caches, filesystems, and
-other tenant-aware services therefore use the correct tenant while the job is
-running.
+Queued jobs capture the current tenant UUID. Before hydrating public log context
+or unserializing queued models, the worker restores that tenant, keeping it
+active through failure callbacks, retries, and timeout handling. After each
+attempt, the worker restores the previous context. Tenant-owned models,
+authentication caches, filesystems, and other tenant-aware services therefore
+use the correct tenant while the job is running.
 
 The captured UUID is stored with the job and added to log context as
 `tenancy.tenant_key` while it runs. The `NotTenantAware` contract removes only
 the tenant value, leaving other context and queue metadata unchanged.
+`TenantContextRestored` is dispatched before the job's log context is hydrated;
+to add tenant details to a queued job's log context, use `Context::hydrated()`.
 
 A job dispatched without tenant context remains tenantless. Implement
 `TenantRequired` when the job must always have a tenant:
@@ -1285,7 +1309,32 @@ To make an entire queue connection tenantless, set its `central` option to
 
 Jobs sent through that connection do not capture or restore a tenant. A
 `TenantRequired` job sent through a central connection fails because no tenant
-was captured.
+was captured. A `failover` connection and every connection it lists must use
+the same `central` setting.
+
+Unique (`ShouldBeUnique`), debounced (`#[DebounceFor]`), and
+`WithoutOverlapping` locks automatically scope to the job's effective tenant,
+including `WithoutOverlapping::shared()`, which shares the lock across job
+classes within the same tenant. Jobs implementing `NotTenantAware` or routed to
+a central connection use global locks instead.
+
+When a tenant-scoped job needs to serialize access to a shared platform
+resource across all tenants, call `globally()` on `WithoutOverlapping` (using
+a shared cache store rather than a `tenant`-driver store):
+
+```php
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+public function middleware(): array
+{
+    return [
+        (new WithoutOverlapping('billing-provider-sync'))->globally(),
+    ];
+}
+```
+
+`globally()` affects only the overlap lock; the job still runs in its captured
+tenant context.
 
 A child coroutine receives its own copy of the parent's tenant context when it
 is created. It does not share the same mutable tenant model, and scope bypass
@@ -1300,19 +1349,26 @@ coroutines inherit that tenant as usual.
 <a name="broadcasting"></a>
 ## Broadcasting
 
-Broadcast channel names are prefixed automatically while a tenant is current.
-Register the matching authorization callback with `tenant_channel()`:
+Broadcast channel names are prefixed automatically while a tenant is current,
+and ordinary `Broadcast::channel()` registrations are tenant-scoped by default:
 
 ```php
-tenant_channel('orders.{order}', function (User $user, Order $order) {
+use Hypervel\Support\Facades\Broadcast;
+
+Broadcast::channel('orders.{order}', function (User $user, Order $order) {
     return $user->can('view', $order);
 });
 ```
 
-Use `global_channel()` and `GlobalChannel` for deliberately global channels:
+Pass `['global' => true]` alongside `GlobalChannel` for deliberately global
+channels. Tenant and global registrations remain disjoint even when they share
+the same pattern:
 
 ```php
-global_channel('status', fn (User $user) => $user->isAdministrator());
+use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Tenancy\Broadcasting\GlobalChannel;
+
+Broadcast::channel('status', fn (User $user) => $user->isAdministrator(), ['global' => true]);
 
 public function broadcastOn(): array
 {
@@ -1320,19 +1376,45 @@ public function broadcastOn(): array
 }
 ```
 
+The default `/broadcasting/auth` and `/broadcasting/user-auth` routes resolve
+the tenant from the request's domain, verify tenant sessions, and check tenant
+access, while allowing central hosts to authorize global channels. Path-tenancy
+apps call `Broadcast::routes()` inside their tenant route group. If you pass
+your own route attributes to `Broadcast::routes()` or `Broadcast::userRoutes()`,
+include `tenancy.resolve-domain:optional`, `tenancy.session`, and
+`tenancy.access:optional` in the middleware list.
+
 Before authenticating a channel, the package validates and removes its tenant
 prefix. A channel belonging to another tenant is rejected before its name
 reaches your authorization callback. The resulting channel name is
 `t1.{tenant-uuid}.{channel}`. Private, presence, and encrypted prefixes remain
 first, such as `private-t1.{tenant-uuid}.orders.123`.
 
-Frontend subscriptions add the same tenant segment from trusted page state:
+To expose the current tenant ID to an Inertia frontend, share a lazy prop in
+`HandleInertiaRequests::share()`:
+
+```php
+public function share(Request $request): array
+{
+    return [
+        ...parent::share($request),
+        'tenant' => fn (): ?array => ($id = tenant()?->getTenantKey()) !== null
+            ? ['id' => $id]
+            : null,
+    ];
+}
+```
+
+Frontend subscriptions add the same tenant segment only when `page.props.tenant`
+is present:
 
 ```js
-const tenantChannel = (channel) =>
-    `t1.${page.props.tenant.id}.${channel}`;
+if (page.props.tenant) {
+    const tenantChannel = (channel) =>
+        `t1.${page.props.tenant.id}.${channel}`;
 
-Echo.private(tenantChannel(`orders.${order.id}`));
+    Echo.private(tenantChannel(`orders.${order.id}`));
+}
 ```
 
 Your backend continues to broadcast and authorize the normal
@@ -1634,12 +1716,19 @@ tables with auto-incrementing primary keys. Archive exports are stricter: by
 default, exports identify rows by their UUID `id`. A table without an `id`
 column uses its primary key, including composite keys on assignment tables.
 Every column in that key must be stable and non-null, and you may specify a
-different unique key in the table policy. Exported tables may not contain any
-auto-incrementing column—even when a policy declares an alternate `portableKey`—
-because import writes the original column values directly and could collide at
-the destination or leave sequences behind. Replace the column with a
-non-incrementing portable identity (updating referencing keys) or exclude the
-table from export with its dependencies addressed.
+different unique key in the table policy. Exported tables may not have an
+auto-incrementing column in a primary or unique index, even when a policy
+declares an alternate `portableKey`, because import writes the stored values
+and they could collide at the destination. PostgreSQL `GENERATED ALWAYS AS IDENTITY`
+columns are rejected as well, since PostgreSQL refuses explicit values for
+them. Replace the column with a non-incrementing portable identity (updating
+referencing keys) or exclude the table from export with its dependencies
+addressed.
+
+An auto-incrementing column outside every primary and unique index, such as a
+routing counter on a UUID-keyed table, is exported and imported like any other
+value. On PostgreSQL, import does not advance the column's sequence, so if you
+order by such a column across moves, adjust it in a table transformer.
 
 Framework infrastructure tables default to global only when they do not have a
 `tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
@@ -1734,10 +1823,12 @@ and tenant-owned rows in dependency order, followed by cache entries and raw
 Redis keys. It stops if the schema or purge plan has changed.
 
 Each purge has a `TenantPurgeRecord` keyed by its operation UUID. Its
-`table_stats` records the number of rows deleted from each table. Each deletion
-chunk commits its counts with the rows it deletes. The record's `completed_at`
-stays null until the tenant row is deleted. An interrupted operation keeps its
-progress, including an empty count if the first job could not be dispatched.
+`table_stats` records the number of rows deleted from each table, and its
+`completed_cleaners` records the external-state cleaner classes confirmed
+complete for that operation. Each deletion chunk commits its counts with the
+rows it deletes. The record's `completed_at` stays null until the tenant row is
+deleted. An interrupted operation keeps its progress, including an empty count
+if the first job could not be dispatched.
 
 Once a purge starts, the tenant cannot be exported, even if the purge is
 interrupted. A replacement import that stops while removing an unfinished
@@ -1761,16 +1852,19 @@ Both `validate()` and `clean()` must be bounded and idempotent. The tenant is
 the current scope while `clean()` runs, so ordinary tenant-scoped queries stay
 isolated and the cleaner may update that archived tenant's rows.
 
-Cleaners run in registration order and stop at the first unfinished result.
-The next delivery waits for the first configured data-operation backoff, then
-runs the cleaners again from the beginning. Return `incomplete()` when cleanup
-made progress but requires another bounded pass. Return `blocked()` when the
-pass could not make progress. Tenancy continues retrying. Prolonged blocked
-cleanup produces its first warning after at least the configured data-operation
-timeout. The warning names the blocking cleaner, then repeats at exponentially
-wider intervals rather than every pass. Throw an exception only when automatic
-purge should stop, such as for invalid configuration. Cleaners run for ordinary
-purge only; discarding an incomplete import does not invoke them.
+Each delivery runs every unfinished cleaner once. A cleaner that completes is
+not run again for that purge, and a blocked cleaner does not hold up the
+others. File and row deletion start only after every cleaner completes. When
+any cleaner remains unfinished, the next delivery waits for the first
+configured data-operation backoff. Return `incomplete()` when cleanup made
+progress but requires another bounded pass. Return `blocked()` when the pass
+could not make progress. Tenancy continues retrying. Prolonged blocked cleanup
+produces its first warning after at least the configured data-operation
+timeout. The warning names the first blocking cleaner, then repeats at
+exponentially wider intervals rather than every pass. Throw an exception only
+when automatic purge should stop, such as for invalid configuration. Cleaners
+run for ordinary purge only; discarding an incomplete import does not invoke
+them.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -2347,15 +2441,15 @@ an established tenant; a tenant-owned machine client can supply its owner at
 the shared token endpoint.
 
 For token-derived API tenancy, select your Passport-driver guard with a global
-user provider. Protect user routes with the complete middleware stack:
+user provider. Protect user routes with the role group and guard middleware:
 
 ```php
-['tenancy.resolve:{role}', 'auth:{guard}', 'tenancy.resolve-token', 'tenancy.access']
+['tenant.{role}', 'auth:{guard}']
 ```
 
-Replace `{role}` and `{guard}` with the configured names. `tenancy.access`
-rechecks the authenticated user's membership, so removing access also rejects
-their unexpired tokens on these routes.
+Replace `{role}` and `{guard}` with the configured names. The role group
+includes `tenancy.access`, which rechecks the authenticated user's membership
+so removing access also rejects their unexpired tokens on these routes.
 
 Machine routes use `EnsureClientIsResourceOwner` instead of `auth:{guard}`,
 since machine tokens have no authenticated user. Tenant-bound browser cookies
@@ -2447,16 +2541,16 @@ For a shared server, initialize its global keys with ordinary `passport:keys`.
 For separate servers, initialize the landlord and any existing tenants:
 
 ```shell
-php artisan tenants:run "passport:keys" --tenant=landlord
-php artisan tenants:run "passport:keys" --all-tenants
+php artisan tenants:run --tenant=landlord -- passport:keys
+php artisan tenants:run --all-tenants -- passport:keys
 ```
 
 The all-tenants command excludes the landlord. Unlike the idempotent
 provisioning job, `passport:keys` reports failure if keys already exist. Retry a
 tenant whose provisioning failed with `--tenant=<key-or-slug>`. Create each
-tenant-owned personal client with `tenants:run "passport:client --personal"
---tenant=<key-or-slug>`; shared personal clients instead receive explicit access
-grants.
+tenant-owned personal client with `tenants:run --tenant=<key-or-slug> --
+passport:client --personal`; shared personal clients instead receive explicit
+access grants.
 
 Customer uploads call `SigningKeyRepository::import()` inside `forTenant()` and
 outside an application transaction. Uploaded keys activate after the publication
@@ -2808,6 +2902,13 @@ Clients read the tenant metadata name from `tenancy.resolvers.header.name`
 when they are constructed. Use a valid textual gRPC metadata name without the
 `-bin` suffix.
 
+<a name="mcp"></a>
+### MCP
+
+When Tenancy is enabled, an MCP route in a tenant route group, such as `Mcp::web('/mcp', AppServer::class)->middleware('tenant.app')`, also allows requests from that tenant or landlord domain's own origin. You do not need to list each tenant domain in `mcp.allowed_origins`.
+
+Private cached client responses are kept separate for each tenant. Public responses are still shared.
+
 <a name="scout"></a>
 ### Scout
 
@@ -3060,17 +3161,25 @@ Use `php artisan help {command}` for each command's arguments and options.
 Tenant arguments accept a canonical UUID or slug. Domain mutation commands use
 the stable domain UUID.
 
-The `tenants:run` command accepts the command and all of its arguments as one
-quoted value:
+The `tenants:run` command forwards the nested command and its arguments as
+tokens after `--`:
 
 ```shell
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --tenant=acme
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --all-tenants
+php artisan tenants:run --tenant=acme -- scout:import 'App\Models\Deploy'
+php artisan tenants:run --all-tenants -- scout:import 'App\Models\Deploy'
 ```
 
-Double any backslashes because the console parses the quoted value a second
-time. Pass `--no-interaction` to `tenants:run` to run the nested command
-without prompts.
+Tokens after `--` are passed straight to the nested command without reparsing
+or double-escaping backslashes. Pass `--no-interaction` to `tenants:run` to run
+the nested command without prompts. When calling `tenants:run` programmatically,
+pass the tokens as an `artisan_command` array:
+
+```php
+Artisan::call('tenants:run', [
+    'artisan_command' => ['scout:import', Deploy::class],
+    '--tenant' => 'acme',
+]);
+```
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands

@@ -15,11 +15,13 @@ use Hypervel\Mcp\Console\Commands\MakeServerCommand;
 use Hypervel\Mcp\Console\Commands\MakeSkillCommand;
 use Hypervel\Mcp\Console\Commands\MakeToolCommand;
 use Hypervel\Mcp\Console\Commands\StartCommand;
+use Hypervel\Mcp\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server\Middleware\AddAuthorizationFramingHeaders;
 use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 
 use function file_exists;
 
@@ -48,6 +50,10 @@ class McpServiceProvider extends ServiceProvider
         $this->registerContainerCallbacks();
         $this->registerClientDisconnect();
         $this->registerViews();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
 
         if ($this->app->runningInConsole()) {
             $this->registerCommands();
