@@ -599,8 +599,7 @@ class TenantFilesystemTest extends TestCase
             $resolver,
         );
         $sharedRoot = $this->tempDir . '/shared';
-        $firstCustomRoot = $this->tempDir . '/custom-first';
-        $secondCustomRoot = $this->tempDir . '/custom-second';
+        $customRoot = $this->tempDir . '/custom';
         $filesystems = $this->configureDisks([
             'base' => $this->localConfig($sharedRoot),
             'tenant-shared' => [
@@ -613,8 +612,8 @@ class TenantFilesystemTest extends TestCase
                 'config' => TenantFilesystemConfigResolver::class,
             ],
         ]);
-        $tenant = $this->tenant('first', $firstCustomRoot);
-        $other = $this->tenant('second', $secondCustomRoot);
+        $tenant = $this->tenant('first', $customRoot);
+        $other = $this->tenant('second', $customRoot);
         $tenancy = $this->app->make(TenancyManager::class);
         $shared = $filesystems->disk('tenant-shared');
         $custom = $filesystems->disk('tenant-custom');
@@ -642,7 +641,7 @@ class TenantFilesystemTest extends TestCase
             $sharedRoot . '/' . $tenant->getTenantKey(),
         );
         $this->assertDirectoryDoesNotExist(
-            $firstCustomRoot . '/' . $tenant->getTenantKey(),
+            $customRoot . '/' . $tenant->getTenantKey(),
         );
         $this->assertSame(
             'shared-second',
@@ -650,7 +649,7 @@ class TenantFilesystemTest extends TestCase
         );
         $this->assertSame(
             'custom-second',
-            file_get_contents($secondCustomRoot . '/' . $other->getTenantKey() . '/file.txt'),
+            file_get_contents($customRoot . '/' . $other->getTenantKey() . '/file.txt'),
         );
         $this->assertSame(
             $shared,

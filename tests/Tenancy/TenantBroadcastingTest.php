@@ -551,7 +551,7 @@ class TenantBroadcastingTest extends TestCase
         );
         $this->assertFalse($callbackCalled);
 
-        // Users lacking HasTenantAccess also fail closed cleanly before model binding or callbacks.
+        // Users lacking HasTenantAccess also fail closed cleanly before callbacks run.
         $nonTenantUserRequest = Double::for(Request::class, override: true)->strict();
         $nonTenantUserRequest->expects('user')->times(1)->with('admin')->returns(new stdClass);
 
