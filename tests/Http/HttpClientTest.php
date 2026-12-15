@@ -4529,6 +4529,26 @@ class HttpClientTest extends TestCase
         $events->assertDispatchedTimes(ResponseReceived::class, 2);
     }
 
+    #[DataProvider('requestExecutionModes')]
+    public function testReusingAPendingRequestDoesNotCopyThePreviousTransferStats(bool $async): void
+    {
+        $this->factory->fake(['https://example.test/first' => Factory::response()]);
+        $pending = $this->factory->async($async);
+        $first = $pending->get('https://example.test/first');
+        if ($async) {
+            $first = $first->wait();
+        }
+
+        $pending->setClient(new GuzzleClient(['handler' => static fn () => Factory::response()]));
+        $second = $pending->get('https://example.test/second');
+        if ($async) {
+            $second = $second->wait();
+        }
+
+        $this->assertSame('https://example.test/first', (string) $first->effectiveUri());
+        $this->assertNull($second->transferStats);
+    }
+
     public function testTheTransferStatsAreCalledSafelyWhenFakingTheRequest(): void
     {
         $this->factory->fake(['https://example.com' => ['world' => 'Hello world']]);

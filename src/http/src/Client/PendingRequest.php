@@ -1583,8 +1583,9 @@ class PendingRequest implements Transient
      */
     protected function sendRequest(string $method, string $url, array $options = []): PromiseInterface|ResponseInterface
     {
-        // Custom clients bypass the capture middleware, including when swapped between attempts.
+        // A custom client can bypass request capture and statistics on any attempt.
         $this->request = null;
+        $this->transferStats = null;
 
         $clientMethod = $this->async ? 'requestAsync' : 'request';
 
