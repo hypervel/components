@@ -105,6 +105,24 @@ class ValidationDataTest extends TestCase
         ]));
     }
 
+    public function testGathersRepeatedWildcardMatchesInInputOrderAndKeepsNullValues(): void
+    {
+        $items = [
+            'z' => ['name' => 'Taylor', 'age' => 30],
+            'a' => null,
+            'b' => ['name' => 'Alex'],
+        ];
+
+        $this->assertSame([
+            'items.z.name' => 'Taylor',
+            'items.z.age' => 30,
+            'items.a' => null,
+            'items.b.name' => 'Alex',
+            'items.z' => $items['z'],
+            'items.b' => $items['b'],
+        ], ValidationData::initializeAndGatherData('items.*', ['items' => $items]));
+    }
+
     public function testInitializeAndGatherDataPreservesRootNumericKeys(): void
     {
         $this->assertSame([
