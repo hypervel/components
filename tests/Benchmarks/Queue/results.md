@@ -144,3 +144,25 @@ Separate repository probes used three 40 ms samples per process over seven pairs
 Cluster uses a transaction for subclasses and for writes over 64 KiB of field values. Both fallback ranges overlapped. In a separate comparison with the same clock on both sides, a 64 KiB payload took 382 µs by transaction and 219 µs by script. By 256 KiB the cost of copying data through Lua outweighed the saved round trips (431 vs. 550 µs).
 
 Polling ranges overlapped. Reusing the migration, reservation and release scripts reduced the amount sent to Redis. In a standalone `Worker::daemon()` run with 2,000 preloaded jobs, Redis received three full scripts during consumption, down from 6,001. Each run checked the empty handlers ran once per job, the queue drained, both Horizon counters matched and no timers remained. Median throughput across seven pairs rose from 1,190 to 1,254 jobs/s (1,137–1,204 / 1,207–1,282).
+
+## Queue serialization and automatic inspection
+
+Compared with `e550e1ecc` on PHP 8.5.13, CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples per case. The first three cases use `benchmark.php`. Separate probes measured empty jobs, an overridden property reader and inspection of a job containing one model or a collection of ten.
+
+| Operation | Median ns before → after | Ranges before / after (ns) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| `serialize-job` | 4,352 → 2,684 | 4,252–4,996 / 2,654–3,331 | 1,424 → 1,336 |
+| `restore-job` | 2,207 → 1,296 | 2,196–2,317 / 1,289–1,308 | 17,608 → 17,560 |
+| `payload-job` | 14,016 → 12,209 | 13,713–14,812 / 12,080–12,622 | 5,440 → 5,440 |
+| Serialize empty job | 2,014 → 1,729 | 1,992–2,080 / 1,706–1,733 | 960 → 960 |
+| Restore empty job | 1,177 → 262 | 1,168–1,260 / 260–265 | 17,080 → 17,080 |
+| Serialize with custom reader | 4,106 → 2,677 | 4,068–4,187 / 2,642–2,685 | 1,416 → 1,336 |
+| Horizon tags, one model | 6,887 → 4,646 | 6,808–7,028 / 4,563–4,926 | 2,792 → 1,272 |
+| Horizon tags, ten models | 14,076 → 11,690 | 13,980–14,552 / 11,475–12,477 | 2,672 → 2,144 |
+| Telescope tags, one model | 7,961 → 5,487 | 7,641–8,166 / 5,362–5,656 | 3,912 → 2,080 |
+| Telescope tags, ten models | 17,781 → 16,808 | 17,236–18,618 / 16,482–16,938 | 4,168 → 2,992 |
+| Telescope data, one model | 9,695 → 5,408 | 9,468–10,290 / 5,324–5,617 | 3,424 → 1,064 |
+
+The worker prepares one map of stored properties per class. A separate setup probe cleared reflection metadata before each operation on a populated job. Serialization took 7.79 → 6.59 µs and restoration took 4.18 → 4.76 µs. The next restore saved more than the initial cost. Heap retained after the first serialization fell from 8,560 to 6,272 bytes. A separate cache of defaults and relation flags raised first restore time to 7.69 µs for little extra benefit.
+
+Seven alternating pairs of standalone Redis runs processed 2,000 preloaded jobs with empty handlers. Worker throughput ranges overlapped both without Horizon (2,830 → 2,769 jobs/s, ranges 2,656–2,859 / 2,627–2,917) and with Horizon (1,248 → 1,236 jobs/s, ranges 1,186–1,277 / 1,166–1,269).
