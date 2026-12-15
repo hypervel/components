@@ -2167,6 +2167,30 @@ $books = Book::with('author:id,name,book_id')->get();
 > [!WARNING]
 > When using this feature, you should always include the `id` column and any relevant foreign key columns in the list of columns you wish to retrieve.
 
+<a name="joined-eager-loading"></a>
+#### Joined Eager Loading
+
+When you only need a few columns from a `belongsTo` relationship, you may use `withJoined` to retrieve them with the parent models in a single query. For example, you can load books and their authors in one round trip to the database. Books without a matching author are still returned.
+
+```php
+$books = Book::withJoined('author:id,name')->latest()->take(50)->get();
+```
+
+You may pass a closure as the second argument to filter the related models, or specify several relationships in an array. Eloquent builds the join before retrieving the books, so the closure may run even when no books match.
+
+```php
+$books = Book::withJoined([
+    'author:id,name',
+    'editor:id,name' => fn ($query) => $query->where('active', true),
+])->get();
+```
+
+Specify each top-level relationship's columns, including its primary key. Both models must use the same connection, and the foreign key must reference the related model's primary key. Eloquent joins on the stored values, so use `with` if an accessor or event changes either key. The `__hypervel_join_` prefix is reserved for table and column aliases.
+
+Use `with` for relationships that need their own joins, ordering, grouping, limits or custom selections. A join repeats the related columns for each parent, so a separate query may be faster for wide rows shared by many parents.
+
+Eloquent uses ordinary eager loading when the parent query skips rows with an offset, already has joins, or requires custom row handling. For example, `paginate` can join the first page and load the relationship separately on later pages. The count query is unchanged.
+
 <a name="eager-loading-by-default"></a>
 #### Eager Loading by Default
 

@@ -54,7 +54,7 @@ orWhereTodayOrBefore orWhereValueBetween orWhereValueNotBetween orWhereVectorDis
 orderByVectorDistance orderedChunkById paginate pipe pluck pluckWithColumn prepareCursorOrdering prepareValueAndOperator prioritizeKeysetOrders raw rawValue
 reorder reorderDesc restoreKeysetOrdersFrom rightJoin rightJoinSub rightJoinWhere select selectExpression selectRaw
 selectSub selectVectorDistance setBindings sharedLock simplePaginate skip skipLocked sole soleValue
-straightJoin straightJoinSub straightJoinWhere sum take tap timeout toRawSql
+straightJoin straightJoinSub straightJoinWhere sum supportsJoinedLoading take tap timeout toRawSql
 toSql truncate union unionAll unless update updateFrom updateOrInsert
 upsert useIndex useWritePdo value when where whereAfterToday whereAll
 whereAny whereBeforeToday whereBetween whereBetweenColumns whereBinary whereColumn whereDate whereDay whereExists
@@ -83,7 +83,7 @@ setEagerLoads setModel setQuery simplePaginate sole soleValue tap toBase
 touch unless update updateFrom updateOrCreate upsert value valueOrFail when
 where whereAttachedTo whereBelongsTo whereDoesntHave whereDoesntHaveMorph whereDoesntHaveRelation whereHas whereHasMorph
 whereKey whereKeyNot whereMorphDoesntHaveRelation whereMorphRelation whereMorphedTo whereNot whereNotMorphedTo whereRelation
-with withAggregate withAttributes withAvg withCasts withCount withExists withGlobalScope
+with withAggregate withAttributes withAvg withCasts withCount withExists withGlobalScope withJoined
 withMax withMin withOnly withSavepointIfNeeded withSum withWhereHas withWhereRelation without
 withoutEagerLoad withoutEagerLoads withoutGlobalScope withoutGlobalScopes withoutGlobalScopesExcept
 METHODS;

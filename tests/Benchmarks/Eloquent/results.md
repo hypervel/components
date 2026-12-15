@@ -1,5 +1,67 @@
 # Eloquent measurements
 
+## Joined eager loading
+
+`withJoined('author:id,name')` saves one query when a book belongs to one author. For 50 distinct foreign keys, full Eloquent reads took 21% less time on MySQL and 14% less on PostgreSQL. The gain depends on the cost of a round trip, the columns repeated for each parent and the other work in the request. A large pagination count can dominate the result.
+
+Compared `2892f187a` with the joined loader added. Both trees used independent installs, PHP 8.5.13, CLI OPcache, file protection off, JIT disabled and one pinned PHP process at a time. The same projections, model output and counts of retrieved authors were checked before timing.
+
+### Database reads
+
+A separate coroutine benchmark compared `with` and `withJoined` on local databases with the normal Swoole hooks enabled. Each had 80,000 authors, every eleventh one soft deleted. A table of 80,000 chirps referenced distinct authors. A second table of 200 chirps shared ten authors. Both selected the latest 50 by ID, with the author's ID and name and a default for missing authors. The one-row read used `find`. Pages included the count. The MySQL delay experiment added a simulated 2 ms per query after execution.
+
+Medians and ranges across ten alternating pairs of fresh processes. Each process measured 25 warm reads per case, or 13 with the simulated delay, including hydration and matching.
+
+| Database | Read | Before (µs) | Joined preference (µs) | Queries |
+| --- | --- | ---: | ---: | ---: |
+| MySQL 8.4 | 50 distinct keys | 984.6 (944.5–1020.6) | 775.4 (731.2–858.6) | 2 → 1 |
+| MySQL 8.4 | One row | 517.2 (490.9–573.5) | 424.0 (412.9–445.9) | 2 → 1 |
+| MySQL 8.4 | 50 rows, ten keys | 844.0 (813.6–966.8) | 717.3 (672.6–781.3) | 2 → 1 |
+| MySQL 8.4 | Ten keys, page 1 | 1114.2 (1004.4–1303.7) | 1037.2 (988.0–1243.7) | 3 → 2 |
+| MySQL 8.4 | Ten keys, page 2 | 1093.3 (1021.1–1272.8) | 1070.8 (992.4–1203.2) | 3 → 3 |
+| MySQL 8.4 | 80,000 rows, page 1 | 10795.2 (10680.1–11472.2) | 10694.6 (10447.6–10820.8) | 3 → 2 |
+| MySQL 8.4 | 80,000 rows, page 2 | 10892.0 (10706.7–11253.5) | 10785.1 (10449.0–11153.9) | 3 → 3 |
+| PostgreSQL 17 | 50 distinct keys | 1027.1 (970.9–1319.0) | 880.6 (832.4–920.7) | 2 → 1 |
+| PostgreSQL 17 | One row | 580.5 (504.5–627.7) | 533.3 (491.9–572.2) | 2 → 1 |
+| PostgreSQL 17 | 50 rows, ten keys | 885.3 (851.9–972.3) | 849.4 (815.5–890.3) | 2 → 1 |
+| PostgreSQL 17 | Ten keys, page 1 | 1156.0 (1098.1–1342.1) | 1181.9 (1126.6–1221.6) | 3 → 2 |
+| PostgreSQL 17 | Ten keys, page 2 | 1194.3 (1099.8–1217.7) | 1188.2 (1141.2–1254.7) | 3 → 3 |
+| PostgreSQL 17 | 80,000 rows, page 1 | 5793.2 (5666.0–6019.3) | 5727.4 (5489.3–5984.4) | 3 → 2 |
+| PostgreSQL 17 | 80,000 rows, page 2 | 5876.0 (5624.7–6137.2) | 5916.0 (5692.5–6052.4) | 3 → 3 |
+| SQLite 3.45 | 50 distinct keys | 1365.8 (1306.0–1518.0) | 926.0 (890.3–973.6) | 2 → 1 |
+| SQLite 3.45 | One row | 284.0 (269.3–334.7) | 229.8 (222.5–243.2) | 2 → 1 |
+| SQLite 3.45 | 50 rows, ten keys | 985.6 (953.2–1129.9) | 880.3 (847.8–926.1) | 2 → 1 |
+| SQLite 3.45 | Ten keys, page 1 | 1102.5 (1048.2–1184.3) | 1006.3 (981.7–1045.9) | 3 → 2 |
+| SQLite 3.45 | Ten keys, page 2 | 1122.8 (1080.9–1174.7) | 1125.3 (1098.9–1152.3) | 3 → 3 |
+| SQLite 3.45 | 80,000 rows, page 1 | 2869.9 (2795.6–2929.6) | 2418.0 (2365.7–2531.5) | 3 → 2 |
+| SQLite 3.45 | 80,000 rows, page 2 | 2816.9 (2749.9–3165.2) | 2831.7 (2780.0–2947.8) | 3 → 3 |
+| MySQL + 2 ms | 50 distinct keys | 5520.3 (5380.8–5625.2) | 2975.1 (2956.8–3078.8) | 2 → 1 |
+| MySQL + 2 ms | One row | 5101.2 (5027.6–5404.6) | 2743.1 (2644.9–2783.6) | 2 → 1 |
+| MySQL + 2 ms | 50 rows, ten keys | 5432.1 (5315.9–5570.1) | 2981.6 (2933.6–3274.9) | 2 → 1 |
+| MySQL + 2 ms | Ten keys, page 1 | 7994.7 (7870.9–8015.2) | 5593.8 (5437.6–5648.0) | 3 → 2 |
+| MySQL + 2 ms | Ten keys, page 2 | 7992.4 (7898.3–8098.1) | 7970.3 (7838.3–8242.3) | 3 → 3 |
+
+Joining before skipping 75,000 rows cost 81 ms on MySQL, 51 ms on PostgreSQL and 18 ms on SQLite in a separate SQL comparison. Two ordinary queries took 15, 7 and 2 ms respectively. Any positive offset uses ordinary eager loading.
+
+### Framework cost
+
+Seven alternating pairs, three 40 ms samples per process. The Eloquent and HTTP harnesses disable the SQLite hook. Only the `query-joined` rows change the caller from `with` to `withJoined`. The other rows measure the cost to existing callers. Time ranges overlapped throughout.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `query-1` | 52,058.3 | 53,248.5 | 51,464.2–60,487.4 / 51,277.1–57,023.7 | +64 |
+| `query-100` | 129,264.3 | 132,138.9 | 127,955.7–130,277.8 / 125,767.4–148,163.9 | +64 |
+| `query-author-1` | 146,092.1 | 147,978.9 | 143,656.2–151,127.0 / 142,074.6–155,292.1 | +128 |
+| `query-author-50` | 252,659.7 | 248,991.2 | 242,450.7–265,659.1 / 238,697.2–305,794.7 | +128 |
+| `query-author-offset` | 249,475.9 | 250,378.2 | 245,190.0–266,745.2 / 241,545.8–274,430.0 | +128 |
+| `request-chirps-page` | 695,329.0 | 700,817.2 | 685,181.2–735,645.9 / 693,408.7–742,652.7 | 0 |
+| `request-chirp` | 365,334.4 | 381,823.7 | 360,850.8–414,327.2 / 363,325.1–442,169.7 | +128 |
+| `query-joined-1` | 145,979.7 | 148,982.3 | 142,157.0–151,269.6 / 144,540.3–150,598.0 | +4296 |
+| `query-joined-50` | 248,035.9 | 250,650.4 | 240,864.8–270,292.8 / 249,335.5–267,583.8 | +6624 |
+| `query-joined-offset` | 245,271.8 | 247,139.3 | 244,042.3–283,868.9 / 244,103.7–286,659.1 | -272 |
+
+Swapping worktrees and repeating the ordinary queries and requests gave differences under 2% with overlapping ranges. The single-chirp request went from 368.6 to 365.8 µs in that comparison. In a separate HTTP comparison using `withJoined` for all four author columns, the first page went from 711.8 to 727.3 µs and a single chirp from 369.4 to 367.6 µs. Both ranges overlapped. The joined first page added 15,864 bytes of peak heap.
+
 ## Serialization pass
 
 Converting a collection through one serialization pass makes a page of 100 models with a shared relation 67% faster to turn into an array, and raises the public chirps workload from 481 to 593 requests per second. A model converted on its own is no slower.

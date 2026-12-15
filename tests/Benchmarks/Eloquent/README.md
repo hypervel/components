@@ -20,6 +20,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | Scenarios | Purpose |
 |---|---|
 | `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
+| `query-author-1`, `query-author-50`, `query-author-offset` | Load one chirp, 50 chirps or the second 50 with the author's ID and username using `with` |
+| `query-joined-1`, `query-joined-50`, `query-joined-offset` | The same reads using `withJoined`, including the second page that uses a separate author query |
 | `cursor-100`, `cursor-callback-100` | Consume 100 models through a cursor, with and without an after-query callback. The SQLite hook is off |
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-defaults-15` | Hydrate 15 rows when the model's own `defaults()` requires checking all properties on every query |

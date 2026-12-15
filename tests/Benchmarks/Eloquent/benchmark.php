@@ -186,6 +186,13 @@ try {
         }
     });
 
+    $withAuthor = static fn (bool $joined, int $count, int $offset = 0): Closure => $withoutSqliteHook(static function (int $operations) use ($joined, $count, $offset): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $query = $joined ? Chirp::withJoined('author:id,username') : Chirp::with('author:id,username');
+            $query->orderByDesc('id')->offset($offset)->limit($count)->get();
+        }
+    });
+
     $cursor = static fn (bool $callback): Closure => $withoutSqliteHook(static function (int $operations) use ($callback): void {
         for ($index = 0; $index < $operations; ++$index) {
             $builder = Chirp::query()->limit(100);
@@ -337,6 +344,12 @@ try {
         'query-15' => $query(15),
         'query-100' => $query(100),
         'query-200' => $query(200),
+        'query-author-1' => $withAuthor(false, 1),
+        'query-author-50' => $withAuthor(false, 50),
+        'query-author-offset' => $withAuthor(false, 50, 50),
+        'query-joined-1' => $withAuthor(true, 1),
+        'query-joined-50' => $withAuthor(true, 50),
+        'query-joined-offset' => $withAuthor(true, 50, 50),
         'cursor-100' => $cursor(false),
         'cursor-callback-100' => $cursor(true),
         // One row is built on its own, as find() and first() do.

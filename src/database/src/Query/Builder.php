@@ -3953,6 +3953,20 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Determine whether a joined eager load can split raw rows before hydration.
+     *
+     * @internal
+     */
+    public function supportsJoinedLoading(): bool
+    {
+        return static::class === self::class
+            && $this->beforeQueryCallbacks === []
+            && $this->fetchUsing === []
+            && $this->fetchUsingOverride === null
+            && $this->canFetchArrayRows();
+    }
+
+    /**
      * Remove the group limit keys from the results in the collection.
      *
      * @template TRow
