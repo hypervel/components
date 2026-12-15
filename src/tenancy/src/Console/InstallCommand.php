@@ -47,7 +47,7 @@ class InstallCommand extends Command
     public function handle(): int
     {
         $resolver = $this->option('resolver');
-        $domain = $this->option('domain');
+        $domainOption = $this->option('domain');
         $users = $this->option('users');
 
         if (is_string($resolver) && ! in_array($resolver, ['domain', 'path'], true)) {
@@ -66,22 +66,18 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        if (is_string($domain)) {
-            if ($domain === '') {
-                $domain = null;
-            } else {
-                try {
-                    $domain = $this->domains->normalize($domain)->hostname;
-                } catch (InvalidDomainException $exception) {
-                    $this->components->error(
-                        "Invalid --domain [{$domain}]: {$exception->getMessage()}",
-                    );
+        $domain = null;
 
-                    return self::FAILURE;
-                }
+        if (is_string($domainOption) && $domainOption !== '') {
+            try {
+                $domain = $this->domains->normalize($domainOption)->hostname;
+            } catch (InvalidDomainException $exception) {
+                $this->components->error(
+                    "Invalid --domain [{$domainOption}]: {$exception->getMessage()}",
+                );
+
+                return self::FAILURE;
             }
-        } else {
-            $domain = null;
         }
 
         $resolver = is_string($resolver) ? $resolver : $this->promptResolver();
@@ -94,18 +90,11 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        $domain ??= $resolver === 'domain' ? $this->promptBaseDomain() : null;
-        $users = is_string($users) ? $users : $this->promptUserOwnership();
-
-        if ($this->callSilent('vendor:publish', [
-            '--tag' => 'tenancy-config',
-        ]) !== self::SUCCESS) {
-            $this->components->error(
-                'Unable to publish the [tenancy-config] resources.',
-            );
-
-            return self::FAILURE;
+        if ($domainOption === null && $resolver === 'domain') {
+            $domain = $this->promptBaseDomain();
         }
+
+        $users = is_string($users) ? $users : $this->promptUserOwnership();
 
         $variables = [
             'TENANCY_APP_RESOLVER' => $resolver,
@@ -117,6 +106,16 @@ class InstallCommand extends Command
         }
 
         Env::writeVariables($variables, $this->hypervel->environmentFilePath());
+
+        if ($this->callSilent('vendor:publish', [
+            '--tag' => 'tenancy-config',
+        ]) !== self::SUCCESS) {
+            $this->components->error(
+                'Unable to publish the [tenancy-config] resources.',
+            );
+
+            return self::FAILURE;
+        }
 
         $this->components->info('Tenancy resources installed successfully.');
         $this->renderNextSteps($resolver, $domain, $users);
@@ -207,7 +206,7 @@ class InstallCommand extends Command
             );
         } else {
             $this->line(
-                'Users (tenant-owned): implement HasTenantAccess with TenantScoped on App\Models\User and set auth.passwords.users to [\'driver\' => \'cache\', \'provider\' => \'users\', \'store\' => \'tenant\']. On a fresh schema, add $table->tenantUuid() and replace unique(\'email\') with $table->tenantUnique(\'email\') in your users migration. On an already-migrated app, add a new migration that adds nullable tenant_id, backfills existing rows, makes tenant_id non-null with a foreign key to tenants, and replaces the email unique index with $table->tenantUnique(\'email\').',
+                'Users (tenant-owned): implement HasTenantAccess with TenantScoped on App\Models\User and update auth.passwords.users to set \'driver\' => \'cache\' and \'store\' => \'tenant\' (preserving \'provider\', \'expire\', and \'throttle\'). On a fresh schema, add $table->tenantUuid() and replace unique(\'email\') with $table->tenantUnique(\'email\') in your users migration. On an already-migrated app, add a new migration that adds nullable tenant_id, backfills existing rows, makes tenant_id non-null with a foreign key to tenants, and replaces the email unique index with $table->tenantUnique(\'email\').',
             );
         }
 

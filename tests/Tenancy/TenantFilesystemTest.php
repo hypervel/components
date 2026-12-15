@@ -39,6 +39,7 @@ use function array_keys;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function is_string;
+use function rtrim;
 use function sort;
 use function ucfirst;
 use function usleep;
@@ -142,13 +143,15 @@ class TenantFilesystemTest extends TestCase
                 static fn (): bool|string => $filesystems->disk('tenant')->put('secret.txt', 'tenant-data'),
             );
 
-            $this->assertFileExists($tenantDir . '/secret.txt');
-            $this->assertSame('tenant-data', file_get_contents($tenantDir . '/secret.txt'));
+            $tenantFile = $tenantDir . '/secret.txt';
+            $this->assertFileExists($tenantFile);
+            $this->assertSame('tenant-data', file_get_contents($tenantFile));
 
-            $this->assertNotContains($tenantKey . '/secret.txt', $filesystems->disk('local')->allFiles());
-            $this->assertNotContains($tenantKey . '/secret.txt', $filesystems->disk('public')->allFiles());
-            $this->assertFalse($filesystems->disk('local')->exists($tenantKey . '/secret.txt'));
-            $this->assertFalse($filesystems->disk('public')->exists($tenantKey . '/secret.txt'));
+            foreach (['local', 'public'] as $disk) {
+                $root = rtrim(config()->string("filesystems.disks.{$disk}.root"), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+                $this->assertStringStartsNotWith($root, $tenantFile);
+            }
         } finally {
             (new Filesystem)->deleteDirectory($tenantDir);
         }

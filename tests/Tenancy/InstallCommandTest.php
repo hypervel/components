@@ -130,6 +130,7 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain("tenantUnique('email')")
             ->expectsOutputToContain('add a new migration that adds nullable tenant_id')
             ->expectsOutputToContain("'store' => 'tenant'")
+            ->expectsOutputToContain("'throttle'")
             ->expectsOutputToContain('tenant-cors.php routes')
             ->assertSuccessful();
 
@@ -166,6 +167,13 @@ class InstallCommandTest extends TestCase
         $this->assertStringContainsString('TENANCY_PLATFORM_BASE_DOMAIN="app.example.com"', $afterSecondRun);
         $this->assertSame([], $this->publishedAccessGrantMigrations());
         $this->assertSame([], $this->publishedNotificationMigrations());
+
+        // Passing an explicit empty --domain='' skips the interactive domain prompt.
+        $this->artisan('tenancy:install', [
+            '--resolver' => 'domain',
+            '--domain' => '',
+            '--users' => 'shared',
+        ])->assertSuccessful();
     }
 
     /**
@@ -197,10 +205,12 @@ class InstallCommandTest extends TestCase
 
         (new Filesystem)->delete($this->app->environmentFilePath());
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('does not exist');
-
-        $this->artisan('tenancy:install', ['--no-interaction' => true])->run();
+        $this->assertThrows(
+            fn () => $this->artisan('tenancy:install', ['--no-interaction' => true])->run(),
+            RuntimeException::class,
+            'does not exist',
+        );
+        $this->assertFileDoesNotExist(config_path('tenancy.php'));
     }
 
     /**

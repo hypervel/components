@@ -1333,9 +1333,10 @@ the caller receives the error.
 
 For application data, Tenancy automatically registers a `tenant` cache store
 backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
-application has not defined `cache.stores.tenant` itself. If your application
-does not configure a Redis cache store, or needs a different backing store,
-define `cache.stores.tenant` explicitly over an `array` or `redis` store. A
+application has not defined `cache.stores.tenant` itself. To use a different
+backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
+store. If your application does not run Redis, set `cache.stores.tenant` to
+`null`; otherwise purging a tenant tries to flush the unused Redis store. A
 worker-local store cannot be cleared across workers when a tenant is purged.
 
 ```php

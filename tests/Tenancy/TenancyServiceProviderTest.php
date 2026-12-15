@@ -9,10 +9,16 @@ use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Config\Repository as ConfigRepositoryContract;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
+use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SessionConfigurator;
@@ -214,14 +220,14 @@ class TenancyServiceProviderTest extends TestCase
             : new ConcreteApplication($this->app->basePath());
             $config = new ConfigRepository($items);
             $app->instance('config', $config);
-            $app->instance(\Hypervel\Contracts\Config\Repository::class, $config);
+            $app->instance(ConfigRepositoryContract::class, $config);
             $app->instance('cache', $this->app->make('cache'));
-            $app->instance(\Hypervel\Contracts\Cache\Factory::class, $this->app->make(\Hypervel\Contracts\Cache\Factory::class));
+            $app->instance(CacheFactory::class, $this->app->make(CacheFactory::class));
             $app->instance('db', $this->app->make('db'));
             $app->instance('events', $this->app->make('events'));
-            $app->instance(\Hypervel\Contracts\Events\Dispatcher::class, $this->app->make(\Hypervel\Contracts\Events\Dispatcher::class));
-            $app->instance(\Hypervel\Database\DatabaseManager::class, $this->app->make(\Hypervel\Database\DatabaseManager::class));
-            $app->instance(\Hypervel\Contracts\Debug\ExceptionHandler::class, $this->app->make(\Hypervel\Contracts\Debug\ExceptionHandler::class));
+            $app->instance(EventDispatcher::class, $this->app->make(EventDispatcher::class));
+            $app->instance(DatabaseManager::class, $this->app->make(DatabaseManager::class));
+            $app->instance(ExceptionHandler::class, $this->app->make(ExceptionHandler::class));
 
             PermissionRegistrar::flushState();
             OAuthAccounts::flushState();
@@ -230,54 +236,67 @@ class TenancyServiceProviderTest extends TestCase
             return [$app, $config];
         };
 
-        // 1. Missing Redis cache store omits cache.stores.tenant (never silently falls back to array)
-        //    and defaults tenancy-data Redis connection to 'default'.
-        [, $missingRedisConfig] = $makeApp([
-            'queue' => ['connections' => ['sync' => ['driver' => 'sync']]],
-            'cache' => ['stores' => ['array' => ['driver' => 'array']]],
-            'filesystems' => ['disks' => ['local' => ['driver' => 'local', 'root' => '/tmp/private']]],
-        ]);
+        try {
+            // 1. Missing Redis cache store omits cache.stores.tenant (never silently falls back to array)
+            //    and defaults tenancy-data Redis connection to 'default'.
+            [, $missingRedisConfig] = $makeApp([
+                'queue' => ['connections' => ['sync' => ['driver' => 'sync']]],
+                'cache' => ['stores' => ['array' => ['driver' => 'array']]],
+                'filesystems' => ['disks' => ['local' => ['driver' => 'local', 'root' => '/tmp/private']]],
+            ]);
 
-        $this->assertFalse($missingRedisConfig->has('cache.stores.tenant'));
-        $this->assertSame('default', $missingRedisConfig->string('queue.connections.tenancy-data.connection'));
-        $this->assertSame('tenant-local', $missingRedisConfig->string('filesystems.disks.tenant.disk'));
-        $this->assertSame('/tmp/private', $missingRedisConfig->string('filesystems.disks.local.root'));
+            $this->assertFalse($missingRedisConfig->has('cache.stores.tenant'));
+            $this->assertSame('default', $missingRedisConfig->string('queue.connections.tenancy-data.connection'));
+            $this->assertSame('tenant-local', $missingRedisConfig->string('filesystems.disks.tenant.disk'));
+            $this->assertSame('/tmp/private', $missingRedisConfig->string('filesystems.disks.local.root'));
 
-        // 2. Explicit app overrides for queue.connections.tenancy-data, cache.stores.tenant, and filesystems.disks.tenant win.
-        [, $overrideConfig] = $makeApp([
-            'queue' => [
-                'connections' => [
-                    'redis' => ['driver' => 'redis', 'connection' => 'custom-queue-redis'],
-                    'tenancy-data' => ['driver' => 'sqs', 'queue' => 'custom-sqs'],
+            // 2. Explicit app overrides for queue.connections.tenancy-data, cache.stores.tenant, and filesystems.disks.tenant win.
+            [, $overrideConfig] = $makeApp([
+                'queue' => [
+                    'connections' => [
+                        'redis' => ['driver' => 'redis', 'connection' => 'custom-queue-redis'],
+                        'tenancy-data' => ['driver' => 'sqs', 'queue' => 'custom-sqs'],
+                    ],
                 ],
-            ],
-            'cache' => [
-                'stores' => [
-                    'redis' => ['driver' => 'redis'],
-                    'tenant' => ['driver' => 'tenant', 'store' => 'array'],
+                'cache' => [
+                    'stores' => [
+                        'redis' => ['driver' => 'redis'],
+                        'tenant' => ['driver' => 'tenant', 'store' => 'array'],
+                    ],
                 ],
-            ],
-            'filesystems' => [
-                'disks' => [
-                    'tenant' => ['driver' => 'tenant', 'disk' => 's3'],
+                'filesystems' => [
+                    'disks' => [
+                        'tenant' => ['driver' => 'tenant', 'disk' => 's3'],
+                    ],
                 ],
-            ],
-        ]);
+            ]);
 
-        $this->assertSame(['driver' => 'sqs', 'queue' => 'custom-sqs'], $overrideConfig->array('queue.connections.tenancy-data'));
-        $this->assertSame(['driver' => 'tenant', 'store' => 'array'], $overrideConfig->array('cache.stores.tenant'));
-        $this->assertSame(['driver' => 'tenant', 'disk' => 's3'], $overrideConfig->array('filesystems.disks.tenant'));
+            $this->assertSame(['driver' => 'sqs', 'queue' => 'custom-sqs'], $overrideConfig->array('queue.connections.tenancy-data'));
+            $this->assertSame(['driver' => 'tenant', 'store' => 'array'], $overrideConfig->array('cache.stores.tenant'));
+            $this->assertSame(['driver' => 'tenant', 'disk' => 's3'], $overrideConfig->array('filesystems.disks.tenant'));
 
-        // 3. Cached configuration skips configureUsing / mergeConfigFrom mutations.
-        [, $cachedConfig] = $makeApp([
-            'queue' => ['connections' => []],
-            'cache' => ['stores' => ['redis' => ['driver' => 'redis']]],
-            'filesystems' => ['disks' => []],
-        ], cached: true);
+            // 3. Setting cache.stores.tenant to null disables the default Redis-backed tenant store.
+            [, $disabledTenantCacheConfig] = $makeApp([
+                'queue' => ['connections' => []],
+                'cache' => ['stores' => ['redis' => ['driver' => 'redis'], 'tenant' => null]],
+                'filesystems' => ['disks' => []],
+            ]);
 
-        $this->assertFalse($cachedConfig->has('queue.connections.tenancy-data'));
-        $this->assertFalse($cachedConfig->has('cache.stores.tenant'));
-        $this->assertFalse($cachedConfig->has('filesystems.disks.tenant'));
+            $this->assertNull($disabledTenantCacheConfig->get('cache.stores.tenant'));
+
+            // 4. Cached configuration skips configureUsing / mergeConfigFrom mutations.
+            [, $cachedConfig] = $makeApp([
+                'queue' => ['connections' => []],
+                'cache' => ['stores' => ['redis' => ['driver' => 'redis']]],
+                'filesystems' => ['disks' => []],
+            ], cached: true);
+
+            $this->assertFalse($cachedConfig->has('queue.connections.tenancy-data'));
+            $this->assertFalse($cachedConfig->has('cache.stores.tenant'));
+            $this->assertFalse($cachedConfig->has('filesystems.disks.tenant'));
+        } finally {
+            Container::setInstance($this->app);
+        }
     }
 
     /**
