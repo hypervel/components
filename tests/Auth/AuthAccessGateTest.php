@@ -73,12 +73,17 @@ class AuthAccessGateTest extends TestCase
 
     public function testBeforeCanTakeAnArrayCallbackWithStaticMethod(): void
     {
-        $gate = new Gate(new Container, function () {
-        });
+        foreach ([
+            [AccessGateTestBeforeCallback::class, 'allowEverythingStatically'],
+            AccessGateTestBeforeCallback::allowEverythingStatically(...),
+        ] as $callback) {
+            $gate = new Gate(new Container, function () {
+            });
 
-        $gate->before([AccessGateTestBeforeCallback::class, 'allowEverythingStatically']);
+            $gate->before($callback);
 
-        $this->assertTrue($gate->check('anything'));
+            $this->assertTrue($gate->check('anything'));
+        }
     }
 
     public function testBeforeCanAllowGuests(): void
@@ -570,11 +575,16 @@ class AuthAccessGateTest extends TestCase
 
     public function testGatesCanBeDefinedUsingAnArrayCallbackWithStaticMethod(): void
     {
-        $gate = $this->getBasicGate();
+        foreach ([
+            [AccessGateTestStaticClass::class, 'foo'],
+            AccessGateTestStaticClass::foo(...),
+        ] as $callback) {
+            $gate = $this->getBasicGate();
 
-        $gate->define('foo', [AccessGateTestStaticClass::class, 'foo']);
+            $gate->define('foo', $callback);
 
-        $this->assertTrue($gate->check('foo'));
+            $this->assertTrue($gate->check('foo'));
+        }
     }
 
     public function testPolicyClassesCanBeDefinedToHandleChecksForGivenType(): void
@@ -1459,6 +1469,7 @@ class AuthAccessGateTest extends TestCase
         $gate->define('foo', AccessGateTestClassForGuest::class . '@foo');
         $gate->define('obj_foo', [new AccessGateTestClassForGuest, 'foo']);
         $gate->define('static_foo', [AccessGateTestClassForGuest::class, 'staticFoo']);
+        $gate->define('static_callable_foo', AccessGateTestClassForGuest::staticFoo(...));
         $gate->define('static_@foo', AccessGateTestClassForGuest::class . '@staticFoo');
         $gate->define('bar', AccessGateTestClassForGuest::class . '@bar');
         $gate->define('invokable', AccessGateTestGuestInvokableClass::class);
@@ -1471,6 +1482,11 @@ class AuthAccessGateTest extends TestCase
         $this->assertSame('foo was called', AccessGateTestClassForGuest::$calledMethod);
 
         $this->assertTrue($gate->check('static_foo'));
+        $this->assertSame('static foo was invoked', AccessGateTestClassForGuest::$calledMethod);
+
+        AccessGateTestClassForGuest::$calledMethod = '';
+
+        $this->assertTrue($gate->check('static_callable_foo'));
         $this->assertSame('static foo was invoked', AccessGateTestClassForGuest::$calledMethod);
 
         $this->assertTrue($gate->check('bar'));

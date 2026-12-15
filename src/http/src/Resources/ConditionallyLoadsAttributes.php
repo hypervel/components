@@ -204,13 +204,13 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    public function whenHas(string $attribute, mixed $value = null, mixed $default = new MissingValue): mixed
+    public function whenHas(string $attribute, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
         }
 
-        return func_num_args() === 1
+        return $value === ResourceArgument::Omitted
             ? $this->resource->{$attribute}
             : value($value, $this->resource->{$attribute});
     }
@@ -244,13 +244,13 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    protected function whenAppended(string $attribute, mixed $value = null, mixed $default = new MissingValue): mixed
+    protected function whenAppended(string $attribute, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
         if ($this->resource->hasAppended($attribute)) {
-            return func_num_args() >= 2 ? value($value) : $this->resource->{$attribute};
+            return $value === ResourceArgument::Omitted ? $this->resource->{$attribute} : value($value);
         }
 
-        return func_num_args() === 3 ? value($default) : $default;
+        return value($default);
     }
 
     /**
@@ -274,9 +274,7 @@ trait ConditionallyLoadsAttributes
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
         return value($value, $loadedValue);
     }
@@ -294,19 +292,19 @@ trait ConditionallyLoadsAttributes
             return value($default);
         }
 
+        $count = $this->resource->{$attribute};
+
         if (func_num_args() === 1) {
-            return $this->resource->{$attribute};
+            return $count;
         }
 
-        if ($this->resource->{$attribute} === null) {
+        if ($count === null) {
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
-        return value($value, $this->resource->{$attribute});
+        return value($value, $count);
     }
 
     /**
@@ -322,19 +320,19 @@ trait ConditionallyLoadsAttributes
             return value($default);
         }
 
+        $aggregateValue = $this->resource->{$attribute};
+
         if (func_num_args() === 3) {
-            return $this->resource->{$attribute};
+            return $aggregateValue;
         }
 
-        if ($this->resource->{$attribute} === null) {
+        if ($aggregateValue === null) {
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
-        return value($value, $this->resource->{$attribute});
+        return value($value, $aggregateValue);
     }
 
     /**
@@ -342,7 +340,7 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    public function whenExistsLoaded(string $relationship, mixed $value = null, mixed $default = new MissingValue): mixed
+    public function whenExistsLoaded(string $relationship, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
         $attribute = (new Stringable($relationship))->snake()->finish('_exists')->value();
 
@@ -350,15 +348,13 @@ trait ConditionallyLoadsAttributes
             return value($default);
         }
 
-        if (func_num_args() === 1) {
-            return $this->resource->{$attribute};
+        $exists = $this->resource->{$attribute};
+
+        if ($value === ResourceArgument::Omitted || $exists === null) {
+            return $exists;
         }
 
-        if ($this->resource->{$attribute} === null) {
-            return null;
-        }
-
-        return value($value, $this->resource->{$attribute});
+        return value($value, $exists);
     }
 
     /**

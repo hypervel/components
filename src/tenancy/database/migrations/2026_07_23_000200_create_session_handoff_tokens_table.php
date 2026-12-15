@@ -20,7 +20,7 @@ return new class extends Migration {
             $table->string('target_host');
             $table->string('guard');
             $table->string('provider');
-            $table->uuid('user_id');
+            $table->morphKey('user_id');
             $table->string('return_path')->nullable();
             $table->dateTime('expires_at');
             $table->timestamp('consumed_at')->nullable();

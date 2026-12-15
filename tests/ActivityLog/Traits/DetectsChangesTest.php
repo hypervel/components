@@ -618,6 +618,33 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
+    public function testCanStoreAnEmptyIntermediateRelationOfAMultiLevelRelatedAttribute(): void
+    {
+        $articleClass = new class extends Article {
+            use LogsActivity;
+
+            /**
+             * Return the activity log options for the test model.
+             */
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()
+                    ->logOnly(['name', 'user.latestArticle.name']);
+            }
+        };
+
+        $articleClass::create(['name' => 'article without a user']);
+
+        $expectedChanges = [
+            'attributes' => [
+                'name' => 'article without a user',
+                'user.latestArticle.name' => null,
+            ],
+        ];
+
+        $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
+    }
+
     public function testWillStoreNoChangesWhenNotLoggingAttributes(): void
     {
         $articleClass = new class extends Article {

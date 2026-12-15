@@ -76,7 +76,6 @@ use function array_replace;
 use function array_unique;
 use function array_values;
 use function call_user_func;
-use function get_class;
 use function is_a;
 use function is_array;
 use function is_callable;
@@ -1343,7 +1342,7 @@ class Handler implements ExceptionHandlerContract
     {
         return config()->boolean('app.debug') ? [
             'message' => $e->getMessage(),
-            'exception' => get_class($e),
+            'exception' => $e::class,
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'trace' => (new Collection($e->getTrace()))->map(fn ($trace) => Arr::except($trace, ['args']))->all(),

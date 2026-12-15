@@ -32,7 +32,6 @@ use Hypervel\Validation\DatabaseConditions;
 use Hypervel\Validation\DatabaseRulePlan;
 use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
-use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\File as FileRule;
 use Hypervel\Validation\Rules\Unique;
@@ -1591,7 +1590,7 @@ trait ValidatesAttributes
                 $conditions = $conditions->merge($this->currentRuleConditions);
             }
 
-            $query = new PresenceQuery($connection, $table, $column, $conditions);
+            $query = $this->buildPresenceQuery($verifier, $connection, $table, $column, $conditions);
 
             return is_array($value)
                 ? $verifier->getMultiCount($query, $value)
@@ -1658,7 +1657,7 @@ trait ValidatesAttributes
             }
 
             return $verifier->getCount(
-                new PresenceQuery($connection, $table, $column, $conditions, $id, $idColumn),
+                $this->buildPresenceQuery($verifier, $connection, $table, $column, $conditions, $id, $idColumn),
                 $value,
             ) === 0;
         } finally {
@@ -2128,15 +2127,48 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'in_array');
 
-        $explicitPath = ValidationData::getLeadingExplicitAttributePath($parameters[0]);
+        $pattern = (string) $parameters[0];
 
+        // @phpstan-ignore function.alreadyNarrowedType (standalone trait consumers may omit the cache)
+        if (! property_exists($this, 'inArrayValues')) {
+            $lookup = $this->extractInArrayLookup($pattern);
+        } else {
+            $lookup = $this->inArrayValues[$pattern] ??= $this->extractInArrayLookup($pattern);
+        }
+
+        if (($key = $this->getDistinctValueKey($value)) !== null) {
+            return isset($lookup['keys'][$key]);
+        }
+
+        return in_array($value, $lookup['unkeyed'], true);
+    }
+
+    /**
+     * Build a strict lookup table for the "in_array" rule.
+     *
+     * @return array{keys: array<string, true>, unkeyed: list<mixed>}
+     */
+    private function extractInArrayLookup(string $pattern): array
+    {
+        $explicitPath = ValidationData::getLeadingExplicitAttributePath($pattern);
         $attributeData = ValidationData::extractDataFromPath($explicitPath, $this->data);
 
-        $otherValues = Arr::where(Arr::dot($attributeData), function ($value, $key) use ($parameters) {
-            return Str::is($parameters[0], $key);
-        });
+        $keys = [];
+        $unkeyed = [];
 
-        return in_array($value, $otherValues, true);
+        foreach (Arr::dot($attributeData) as $key => $candidate) {
+            if (! Str::is($pattern, (string) $key)) {
+                continue;
+            }
+
+            if (($valueKey = $this->getDistinctValueKey($candidate)) !== null) {
+                $keys[$valueKey] = true;
+            } else {
+                $unkeyed[] = $candidate;
+            }
+        }
+
+        return ['keys' => $keys, 'unkeyed' => $unkeyed];
     }
 
     /**

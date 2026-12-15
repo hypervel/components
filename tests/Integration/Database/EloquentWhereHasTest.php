@@ -192,6 +192,8 @@ class EloquentWhereHasTest extends DatabaseTestCase
         $texts = User::whereRelation('posts.texts', 'content', 'test')->get();
 
         $this->assertEquals([1], $texts->pluck('id')->all());
+        $this->assertSame(0, User::whereRelation('posts.texts', 'content', '<>')->count());
+        $this->assertSame(1, User::whereRelation('posts.texts', 'content', '<>', 'test')->count());
     }
 
     public function testNestedOrWhereRelation(): void
@@ -199,6 +201,7 @@ class EloquentWhereHasTest extends DatabaseTestCase
         $texts = User::whereRelation('posts.texts', 'content', 'test')->orWhereRelation('posts.texts', 'content', 'test2')->get();
 
         $this->assertEquals([1, 2], $texts->pluck('id')->all());
+        $this->assertSame(1, User::whereRelation('posts.texts', 'content', 'test')->orWhereRelation('posts.texts', 'content', '<>')->count());
     }
 
     public function testWhereMorphRelation(): void
@@ -206,6 +209,8 @@ class EloquentWhereHasTest extends DatabaseTestCase
         $comments = Comment::whereMorphRelation('commentable', '*', 'public', true)->get();
 
         $this->assertEquals([1], $comments->pluck('id')->all());
+        $this->assertSame(0, Comment::whereMorphRelation('commentable', '*', 'commentable_type', '<>')->count());
+        $this->assertSame(2, Comment::whereMorphRelation('commentable', '*', 'commentable_type', '<>', 'not-a-type')->count());
     }
 
     public function testOrWhereMorphRelation(): void

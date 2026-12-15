@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Redis;
 
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
+use RedisException;
 use RedisSentinel;
 use Throwable;
 
@@ -115,7 +116,13 @@ class RedisSentinelFactory
                     throw $cancellation;
                 }
 
-                $failures[] = "[{$node}]: {$exception->getMessage()}";
+                $reason = isset($options['auth'])
+                    && $exception instanceof RedisException
+                    && str_starts_with($exception->getMessage(), 'Could not authenticate')
+                    ? 'authentication failed'
+                    : $exception->getMessage();
+
+                $failures[] = "[{$node}]: {$reason}";
             }
         }
 

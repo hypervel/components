@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\OpenRouter\Concerns;
 
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\Strict;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
@@ -12,6 +13,7 @@ use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
+use InvalidArgumentException;
 
 use function array_filter;
 use function array_key_last;
@@ -88,10 +90,16 @@ trait BuildsTextRequests
     }
 
     /**
-     * Stamp the requested instructions cache breakpoint onto the system message.
+     * Stamp the requested cache breakpoints onto the final request body.
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
+        $this->ensureValidPromptCacheOrder($body, $options);
+
+        if (($cacheMessages = $this->messagesCache($body, $options)) instanceof CacheMessages) {
+            $body['cache_control'] = $this->cacheControl($cacheMessages->ttl);
+        }
+
         if (! $options?->cacheInstructions instanceof CacheInstructions
             || ($body['messages'][0]['role'] ?? null) !== 'system') {
             return $body;
@@ -103,14 +111,53 @@ trait BuildsTextRequests
             ? [['type' => 'text', 'text' => $content]]
             : $content;
 
-        $content[array_key_last($content)]['cache_control'] = array_filter([
-            'type' => 'ephemeral',
-            'ttl' => $options->cacheInstructions->ttl,
-        ]);
+        $content[array_key_last($content)]['cache_control'] = $this->cacheControl($options->cacheInstructions->ttl);
 
         $body['messages'][0]['content'] = $content;
 
         return $body;
+    }
+
+    /**
+     * Ensure longer-lived cache breakpoints precede shorter-lived breakpoints.
+     *
+     * @param array<string, mixed> $body
+     */
+    protected function ensureValidPromptCacheOrder(array $body, ?TextGenerationOptions $options): void
+    {
+        if (($body['messages'][0]['role'] ?? null) !== 'system'
+            || ! $options?->cacheInstructions instanceof CacheInstructions
+            || $options->cacheInstructions->ttl === '1h') {
+            return;
+        }
+
+        if ($this->messagesCache($body, $options)?->ttl === '1h') {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions cache to also use a one-hour TTL.');
+        }
+
+        if (($body['cache_control']['ttl'] ?? null) === '1h') {
+            throw new InvalidArgumentException('A one-hour automatic cache requires all explicit cache breakpoints to also use a one-hour TTL.');
+        }
+    }
+
+    /**
+     * Get the messages cache, unless a top-level cache control from provider options replaces it.
+     *
+     * @param array<string, mixed> $body
+     */
+    protected function messagesCache(array $body, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($body['cache_control']) ? null : $options?->cacheMessages;
+    }
+
+    /**
+     * Build the cache control block for the given TTL.
+     *
+     * @return array<string, string>
+     */
+    protected function cacheControl(?string $ttl): array
+    {
+        return array_filter(['type' => 'ephemeral', 'ttl' => $ttl]);
     }
 
     /**

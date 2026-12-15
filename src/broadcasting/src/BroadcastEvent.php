@@ -23,7 +23,6 @@ use Throwable;
 use UnitEnum;
 
 use function array_merge;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -99,7 +98,7 @@ class BroadcastEvent implements ShouldQueue
     {
         $name = method_exists($this->event, 'broadcastAs')
             ? (string) enum_value($this->event->broadcastAs())
-            : get_class($this->event);
+            : $this->event::class;
 
         $channels = Arr::wrap($this->event->broadcastOn());
 
@@ -240,7 +239,7 @@ class BroadcastEvent implements ShouldQueue
      */
     public function displayName(): string
     {
-        return get_class($this->event);
+        return $this->event::class;
     }
 
     /**

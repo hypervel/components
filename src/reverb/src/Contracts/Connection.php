@@ -6,6 +6,8 @@ namespace Hypervel\Reverb\Contracts;
 
 use Hypervel\Reverb\Application;
 
+use function array_keys;
+use function array_map;
 use function count;
 use function time;
 
@@ -155,6 +157,16 @@ abstract class Connection
         $this->pong();
 
         return $this;
+    }
+
+    /**
+     * Get the names of the channels the connection is subscribed to.
+     *
+     * @return list<string>
+     */
+    public function channels(): array
+    {
+        return array_map(strval(...), array_keys($this->channels));
     }
 
     /**

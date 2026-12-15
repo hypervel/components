@@ -7,7 +7,6 @@ namespace Hypervel\Tenancy;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -191,6 +190,18 @@ class TenancyManager
     }
 
     /**
+     * Run a callback with the landlord tenant established.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
+     */
+    public function forLandlord(Closure $callback): mixed
+    {
+        return $this->forTenant($this->landlord(), $callback);
+    }
+
+    /**
      * Run a callback with no current tenant or scope bypass.
      *
      * @template TResult
@@ -283,9 +294,9 @@ class TenancyManager
     /**
      * Guard an ordinary write against the current tenant lifecycle.
      *
-     * @internal
+     * @param string $target The model class or table name shown in a denied-write error
      */
-    public function ensureTenantWriteAllowed(string $modelClass): void
+    public function ensureTenantWriteAllowed(string $target): void
     {
         $state = $this->captureState();
         $tenant = $state?->tenant();
@@ -305,10 +316,10 @@ class TenancyManager
                 return;
             }
 
-            throw TenantArchivedException::forWrite($modelClass);
+            throw TenantArchivedException::forWrite($target);
         }
 
-        throw TenantLifecycleException::importShellWrite($modelClass);
+        throw TenantLifecycleException::importShellWrite($target);
     }
 
     /**
@@ -438,28 +449,25 @@ class TenancyManager
      *
      * @internal
      */
-    public function pushState(?Job $job = null): void
+    public function pushState(): void
     {
         $stack = CoroutineContext::getOrSet(self::STACK_CONTEXT_KEY, static fn (): TenancyStateStack => new TenancyStateStack);
-        $stack->push($this->captureState(), $job);
+        $stack->push($this->captureState());
     }
 
     /**
-     * Restore the caller after a callback or matching job attempt.
+     * Restore the caller after a callback or job attempt.
      *
      * @internal
      */
-    public function popState(?Job $job = null): void
+    public function popState(): void
     {
         $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY);
         if ($stack === null) {
             return;
         }
 
-        $saved = $stack->pop($job);
-        if ($saved !== false) {
-            $this->replaceState($saved);
-        }
+        $this->replaceState($stack->pop());
         if ($stack->isEmpty()) {
             CoroutineContext::forget(self::STACK_CONTEXT_KEY);
         }

@@ -13,6 +13,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SQLiteConnection;
@@ -55,6 +56,8 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use Hypervel\Tenancy\TenantAccessGrantManager;
+use Hypervel\Tenancy\TenantAccessGrantRepository;
 use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -657,7 +660,7 @@ class TenantImporterTest extends TestCase
             'app',
         );
         $node = collect(
-            $this->app->make(TenantTableGraph::class)->tables(),
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
         )->first(
             static fn (TenantTableNode $node): bool => $node->table
                 === 'tenant_domains',
@@ -692,6 +695,92 @@ class TenantImporterTest extends TestCase
                 $domain->type,
             ),
         ], $keys);
+    }
+
+    /**
+     * Assert restoring and replaying access-grant rows evicts warm denial cache entries.
+     */
+    public function testRestoredAndReplayedAccessGrantsEvictCachedDenials(): void
+    {
+        Schema::create('import_grant_subjects', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        $this->addGlobalTable('import_grant_subjects');
+
+        $subject = ImportGrantSubject::create(['name' => 'Taylor']);
+        /** @var Tenant $tenant */
+        $tenant = $this->app->make(CreateTenant::class)->handle([
+            'name' => 'Acme',
+            'slug' => strtolower((string) Str::uuid7()),
+        ]);
+        $grantManager = $this->app->make(TenantAccessGrantManager::class);
+        $grantRepository = $this->app->make(TenantAccessGrantRepository::class);
+        $grantManager->grant($subject, $tenant, 'member');
+
+        $this->assertNotNull($grantRepository->find($subject, $tenant));
+
+        DB::table('tenants')
+            ->where('id', $tenant->getTenantKey())
+            ->update([
+                'status' => TenantStatus::Archived->value,
+                'archived_at' => now(),
+                'purge_eligible_at' => now()->addDays(30),
+            ]);
+        $tenant->refresh();
+        $path = TenantArchivePath::from('imports/access-grants-restore');
+        $manifest = $this->export($tenant, $path);
+
+        // Remove the tenant and its grant, then prime a warm cached denial.
+        $grantRow = DB::table('tenant_access_grants')
+            ->where('tenant_id', $tenant->getTenantKey())
+            ->first();
+        $this->assertNotNull($grantRow);
+        DB::table('tenant_access_grants')->where('tenant_id', $tenant->getTenantKey())->delete();
+        DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
+        $expectedKey = $grantRepository->subjectCacheKey($tenant->getTenantKey(), $subject->getMorphClass(), $subject->id);
+        $grantRepository->forgetMany([$expectedKey]);
+
+        $this->assertNull($grantRepository->find($subject, $tenant->getTenantKey()));
+
+        // Import the archive: bulk insert must evict the warm denial cache entry.
+        $importer = $this->app->make(TenantImporter::class);
+        $cursor = new TenantImportCursor;
+        $operationUuid = (string) Str::uuid7();
+        $deliveries = 0;
+
+        do {
+            $result = $importer->import(
+                tenantKey: $manifest->tenantKey,
+                operationUuid: $operationUuid,
+                manifestHash: $manifest->hash(),
+                diskName: 'tenancy-export',
+                path: $path,
+                cursor: $cursor,
+            );
+            $cursor = $result->cursor;
+            $this->assertLessThan(100, ++$deliveries);
+        } while (! $result->completed);
+
+        $restored = $grantRepository->find($subject, $tenant->getTenantKey());
+        $this->assertNotNull($restored);
+        $this->assertTrue($restored->isActive);
+        $this->assertSame('member', $restored->grantType);
+
+        // Replaying an already-present grant row also requests access-cache invalidation.
+        $node = array_find(
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
+            static fn (TenantTableNode $node): bool => $node->table === 'tenant_access_grants',
+        );
+        $this->assertInstanceOf(TenantTableNode::class, $node);
+        $codec = $this->app->make(TenantArchiveRowCodec::class);
+        $accessKeys = $this->app->make(InspectableTenantImporter::class)->insertAccessKeys(
+            $node,
+            $tenant->getTenantKey(),
+            [$codec->export($node, (array) $grantRow)],
+        );
+
+        $this->assertSame([$expectedKey], $accessKeys);
     }
 
     /**
@@ -929,7 +1018,7 @@ class TenantImporterTest extends TestCase
             $table->rawColumn('amount', 'json');
         });
         $tenantKey = $this->createArchivedTenant()->getTenantKey();
-        $node = array_find($this->app->make(TenantTableGraph::class)->tables(), static fn (TenantTableNode $node): bool => $node->table === 'import_amounts');
+        $node = array_find($this->app->make(TenantTableGraph::class)->archiveTables(), static fn (TenantTableNode $node): bool => $node->table === 'import_amounts');
         $this->assertInstanceOf(TenantTableNode::class, $node);
 
         $rows = [
@@ -949,7 +1038,10 @@ class TenantImporterTest extends TestCase
 
     public function testRestartedImportFinishesDiscardBeforeRebuildingTheShell(): void
     {
-        config(['tenancy.redis.purge_connections' => []]);
+        config([
+            'tenancy.redis.purge_connections' => [],
+            'cache.stores.tenant' => ['driver' => 'tenant', 'store' => 'array'],
+        ]);
         $tenant = $this->createArchivedTenant();
         $path = TenantArchivePath::from('imports/restarted-discard');
         $manifest = $this->export($tenant, $path);
@@ -1482,7 +1574,7 @@ class TenantImporterTest extends TestCase
             'parent_id' => null,
         ]);
         $node = collect(
-            $this->app->make(TenantTableGraph::class)->tables(),
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
         )->first(
             static fn (TenantTableNode $node): bool => $node->table
                 === 'import_nodes',
@@ -1872,6 +1964,20 @@ class InspectableTenantImporter extends TenantImporter
     }
 
     /**
+     * Insert or verify archive rows and return the access-cache keys to forget.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<string>
+     */
+    public function insertAccessKeys(
+        TenantTableNode $node,
+        string $tenantKey,
+        array $rows,
+    ): array {
+        return $this->insertObject($node, $tenantKey, $rows)[1];
+    }
+
+    /**
      * Validate deferred references through the production importer.
      *
      * @param array<string, mixed> $row
@@ -1891,4 +1997,14 @@ class InspectableTenantImporter extends TenantImporter
     {
         return $this->connectionOverride ?? parent::connection();
     }
+}
+
+class ImportGrantSubject extends Model
+{
+    public bool $timestamps = false;
+
+    protected ?string $table = 'import_grant_subjects';
+
+    /** @var list<string> */
+    protected array $fillable = ['name'];
 }

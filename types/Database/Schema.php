@@ -16,6 +16,7 @@ use function PHPStan\Testing\assertType;
 function testColumnDefinitionsUseTheDefaultType(Blueprint $table): void
 {
     assertType('Hypervel\Database\Schema\ColumnDefinition', $table->string('name'));
+    assertType('Hypervel\Database\Schema\ColumnDefinition', $table->morphKey('user_id')->nullable());
     assertType('Hypervel\Database\Schema\ColumnDefinition', $table->softDeletes()->nullable());
     assertType('Hypervel\Support\Collection<int, Hypervel\Database\Schema\ColumnDefinition>', $table->timestamps());
     assertType('Hypervel\Database\Schema\ColumnDefinition', $table->timestamp('created_at')->useCurrent()->storedAs(null));
@@ -31,6 +32,7 @@ function testCustomColumnDefinitionsUseTheFactoryType(CustomBlueprint $table): v
 {
     assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->string('name')->nullable()->label('Display name'));
     assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->unsignedBigInteger('count'));
+    assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->morphKey('user_id')->nullable()->label('User'));
     assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->softDeletes());
     assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->timestamp('created_at')->storedAs(null)->change()->label('Created'));
     assertType('Hypervel\Types\Database\Schema\CustomColumnDefinition', $table->integer('value')->virtualAs(null)->change()->label('Value'));

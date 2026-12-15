@@ -20,8 +20,8 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function count;
-use function get_class;
 use function in_array;
+use function is_array;
 use function mb_check_encoding;
 use function str_contains;
 use function str_starts_with;
@@ -203,6 +203,11 @@ trait GuardsAttributes
      */
     public function getGuarded(): array
     {
+        // A recorded initial state rules out property hooks and a custom isUnguarded().
+        if (is_array(static::$initialStates[static::class] ?? null) && $this->guarded === []) {
+            return [];
+        }
+
         return static::isUnguarded()
             ? []
             : $this->guarded;
@@ -320,11 +325,13 @@ trait GuardsAttributes
      */
     public function isGuarded(string $key): bool
     {
-        if (empty($this->getGuarded())) {
+        $guarded = $this->getGuarded();
+
+        if ($guarded === []) {
             return false;
         }
 
-        if ($this->getGuarded() === ['*']) {
+        if ($guarded === ['*']) {
             return true;
         }
 
@@ -349,7 +356,7 @@ trait GuardsAttributes
             // This prevents bypass via alternate spellings like 'is-admin' vs 'is_admin'.
             $normalizedKey = Str::studly($key);
 
-            foreach ($this->getGuarded() as $guardedKey) {
+            foreach ($guarded as $guardedKey) {
                 // Compare both the raw key (for backward compatibility with exact matches)
                 // and the normalized key (to prevent bypass via delimiter/case variations).
                 // Unlike Laravel, the keys are compared as strings instead of compiled into patterns,
@@ -380,7 +387,7 @@ trait GuardsAttributes
             return true;
         }
 
-        if (! isset(static::$guardableColumns[get_class($this)])) {
+        if (! isset(static::$guardableColumns[$this::class])) {
             $columns = $this->getConnection()
                 ->getSchemaBuilder()
                 ->getColumnListing($this->getTable());
@@ -389,10 +396,10 @@ trait GuardsAttributes
                 return true;
             }
 
-            static::$guardableColumns[get_class($this)] = $columns;
+            static::$guardableColumns[$this::class] = $columns;
         }
 
-        return in_array($key, static::$guardableColumns[get_class($this)], true);
+        return in_array($key, static::$guardableColumns[$this::class], true);
     }
 
     /**

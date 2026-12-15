@@ -322,6 +322,24 @@ class MaintenanceModeTest extends TestCase
         $this->assertSame('Hello World', $response->original);
     }
 
+    public function testExcludedUrlsAreServedWithoutReadingTheMaintenanceDriver(): void
+    {
+        $this->app->instance(PreventRequestsDuringMaintenance::class, new class($this->app) extends PreventRequestsDuringMaintenance {
+            protected array $except = ['/up'];
+        });
+
+        // A health check must keep answering while the maintenance store is unreachable.
+        $maintenance = Double::for(MaintenanceModeContract::class)->strict();
+        $maintenance->expects('active')->never();
+        $this->app->instance(MaintenanceModeContract::class, $maintenance);
+
+        Route::get('/up', fn (): string => 'Hello World')->middleware(PreventRequestsDuringMaintenance::class);
+
+        $this->get('/up')
+            ->assertOk()
+            ->assertSeeText('Hello World');
+    }
+
     public function testMaintenanceModeCantBeBypassedWithInvalidCookie(): void
     {
         file_put_contents(storage_path('framework/down'), json_encode([

@@ -11,6 +11,7 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Response;
 use Hypervel\Http\StreamedEvent;
+use Hypervel\Support\Uri;
 use SplFileInfo;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedJsonResponse;
@@ -114,7 +115,7 @@ interface ResponseFactory
      *
      * @param array<string, mixed> $headers
      */
-    public function redirectTo(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse;
+    public function redirectTo(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse;
 
     /**
      * Create a new redirect response to a named route.
@@ -136,7 +137,7 @@ interface ResponseFactory
      *
      * @param array<string, mixed> $headers
      */
-    public function redirectGuest(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse;
+    public function redirectGuest(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse;
 
     /**
      * Create a new redirect response to the previously intended location.

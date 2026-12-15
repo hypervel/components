@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
-use function array_merge;
 use function array_slice;
 use function count;
 use function explode;
@@ -52,9 +51,9 @@ class NamespacedItemResolver
         // If there is more than one segment in this group, it means we are pulling
         // a specific item out of a group and will need to return this item name
         // as well as the group so we know which item to pull from the arrays.
-        $item = count($segments) === 1
-            ? null
-            : implode('.', array_slice($segments, 1));
+        $item = count($segments) > 2
+            ? implode('.', array_slice($segments, 1))
+            : ($segments[1] ?? null);
 
         return [null, $group, $item];
     }
@@ -73,12 +72,9 @@ class NamespacedItemResolver
         // two pieces of data we can proceed with parsing out the item's value.
         $itemSegments = explode('.', $item);
 
-        $groupAndItem = array_slice(
-            $this->parseBasicSegments($itemSegments),
-            1
-        );
+        [, $group, $item] = $this->parseBasicSegments($itemSegments);
 
-        return array_merge([$namespace], $groupAndItem);
+        return [$namespace, $group, $item];
     }
 
     /**

@@ -13,9 +13,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\Actions\SuspendTenant;
-use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Resolution\TokenResolver;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
@@ -124,7 +124,7 @@ class PassportAuthenticationTest extends PassportTestCase
         $this->getJson('/user')->assertUnauthorized();
         $tenancy->setTenant($owner);
         Route::get('/cookie-source', fn (Request $request): array => [
-            'tenant' => $this->app->make(TokenTenantSource::class)->tenantKeyFromRequest($request),
+            'tenant' => $this->app->make(TokenResolver::class)->resolve($request)->tenant?->getKey(),
         ])->middleware('auth:passport');
         $this->getJson('/cookie-source')->assertOk()->assertExactJson(['tenant' => null]);
     }

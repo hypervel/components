@@ -11,7 +11,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ReflectsClosures;
 
 use function count;
-use function get_class;
+use function is_object;
 use function is_string;
 use function serialize;
 
@@ -71,7 +71,7 @@ class PendingBatchFake extends PendingBatch
                     return false;
                 }
             } elseif (is_string($expectedJob)) {
-                if ($expectedJob !== get_class($this->jobs[$index])) {
+                if (! is_object($this->jobs[$index]) || $expectedJob !== $this->jobs[$index]::class) {
                     return false;
                 }
             } elseif (serialize($expectedJob) !== serialize($this->jobs[$index])) {

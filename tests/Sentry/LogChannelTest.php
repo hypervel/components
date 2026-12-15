@@ -120,6 +120,44 @@ class LogChannelTest extends TestCase
         $this->assertSame(['retained' => 'value'], $lastEvent->getExtra()['log_context']);
     }
 
+    public function testNumericTagAndExtraNamesArePreservedIncludingProcessorExtras(): void
+    {
+        $logger = (new LogChannel($this->app))();
+        $logger->pushProcessor(
+            fn (LogRecord $record): LogRecord => $record->with(extra: [
+                '302' => 'redirect',
+                '700' => ['nested' => true],
+            ])
+        );
+
+        $logger->error('test message', [
+            'tags' => [
+                '100' => 'continue',
+                '404' => 'not-found',
+                'foo' => 'bar',
+            ],
+            'extra' => [
+                '200' => 'ok',
+                '500' => 'server-error',
+            ],
+        ]);
+
+        $lastEvent = $this->getLastSentryEvent();
+
+        $this->assertNotNull($lastEvent);
+        $this->assertSame([
+            100 => 'continue',
+            404 => 'not-found',
+            'foo' => 'bar',
+        ], $lastEvent->getTags());
+        $this->assertSame([
+            200 => 'ok',
+            500 => 'server-error',
+            302 => 'redirect',
+            700 => ['nested' => true],
+        ], $lastEvent->getExtra());
+    }
+
     #[DataProvider('handlerDataProvider')]
     public function testHandlerWritingExpectedEventsAndContext(array $context, callable $asserter): void
     {

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Queue;
 
+use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Job;
+use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Jobs\JobName;
 use Hypervel\Tenancy\Contracts\NotTenantAware;
 use Hypervel\Tenancy\Contracts\TenantRequired;
@@ -23,7 +25,6 @@ use function class_exists;
 use function is_a;
 use function is_array;
 use function is_string;
-use function unserialize;
 
 class TenantJobContext
 {
@@ -61,7 +62,7 @@ class TenantJobContext
             return [];
         }
 
-        $context = $payload['illuminate:log:context'] ?? null;
+        $context = $payload[JobContext::PAYLOAD_KEY] ?? null;
 
         if (! is_array($context)) {
             return [];
@@ -69,63 +70,65 @@ class TenantJobContext
 
         unset($context['data'][TenancyManager::LOG_CONTEXT_KEY]);
 
-        return ['illuminate:log:context' => $context];
+        return [JobContext::PAYLOAD_KEY => $context];
     }
 
     /**
-     * Establish tenant context before a queued command is unserialized.
+     * Isolate a queued job attempt from the caller's tenant state.
+     *
+     * @return Closure(): void
      */
-    public function handleProcessing(Job $job, string $connection): void
+    public function isolate(): Closure
     {
-        $this->tenancy->pushState($job);
+        $this->tenancy->pushState();
+        $this->tenancy->restoreState(null);
 
-        try {
-            $payload = $job->payload();
-            $jobClass = $this->jobClass($payload);
-            $notTenantAware = $jobClass !== null
-                && is_a($jobClass, NotTenantAware::class, true);
-            $tenantRequired = $jobClass !== null
-                && is_a($jobClass, TenantRequired::class, true);
+        return $this->tenancy->popState(...);
+    }
 
-            if ($notTenantAware && $tenantRequired) {
-                throw MisconfigurationException::because(
-                    "Queued job [{$jobClass}] implements both NotTenantAware and TenantRequired. Remove one marker so its tenancy policy is unambiguous.",
-                );
-            }
+    /**
+     * Establish tenant context before a queued attempt hydrates log context or unserializes its command.
+     */
+    public function establish(Job $job): void
+    {
+        $payload = $job->payload();
+        $jobClass = $this->jobClass($payload);
+        $notTenantAware = $jobClass !== null
+            && is_a($jobClass, NotTenantAware::class, true);
+        $tenantRequired = $jobClass !== null
+            && is_a($jobClass, TenantRequired::class, true);
 
-            $tenantKey = $notTenantAware || $this->isCentralConnection($connection)
-                ? null
-                : $this->tenantKey($payload);
+        if ($notTenantAware && $tenantRequired) {
+            throw MisconfigurationException::because(
+                "Queued job [{$jobClass}] implements both NotTenantAware and TenantRequired. Remove one marker so its tenancy policy is unambiguous.",
+            );
+        }
 
-            if ($tenantKey === null) {
-                $this->tenancy->restoreState(null);
+        $tenantKey = $notTenantAware || $this->isCentralConnection($job->getConnectionName())
+            ? null
+            : $this->tenantKey($payload);
 
-                if ($tenantRequired) {
-                    $exception = TenantMissingForJobException::forRequiredJob(
-                        $jobClass ?? $job->resolveName(),
-                    );
-                    $job->fail($exception);
-
-                    throw $exception;
-                }
-
-                return;
-            }
-
-            $tenant = $this->tenants->findByKey($tenantKey);
-
-            if ($tenant === null) {
-                $this->tenancy->restoreState(null);
-                $exception = TenantMissingForJobException::forJob(
+        if ($tenantKey === null) {
+            if ($tenantRequired) {
+                $exception = TenantMissingForJobException::forRequiredJob(
                     $jobClass ?? $job->resolveName(),
-                    $tenantKey,
                 );
-                $job->fail($exception);
+                $this->failJob($job, $exception);
 
                 throw $exception;
             }
-        } catch (Throwable $exception) {
-            $this->tenancy->restoreState(null);
+
+            return;
+        }
+
+        $tenant = $this->tenants->findByKey($tenantKey);
+
+        if ($tenant === null) {
+            $exception = TenantMissingForJobException::forJob(
+                $jobClass ?? $job->resolveName(),
+                $tenantKey,
+            );
+            $this->failJob($job, $exception);
 
             throw $exception;
         }
@@ -140,7 +143,7 @@ class TenantJobContext
                 $jobClass ?? $job->resolveName(),
                 $tenantKey,
             );
-            $job->fail($exception);
+            $this->failJob($job, $exception);
 
             throw $exception;
         }
@@ -151,11 +154,21 @@ class TenantJobContext
     }
 
     /**
-     * Restore the caller's exact tenant frame after a job attempt.
+     * Resolve the tenant scope for a job's unique, debounce, or overlap lock.
      */
-    public function handleAttempted(Job $job): void
+    public function resolveLockScope(object $job, ?string $resolvedConnection): ?string
     {
-        $this->tenancy->popState($job);
+        if ($job instanceof NotTenantAware) {
+            return null;
+        }
+
+        $connection = $resolvedConnection ?? $this->config->nullableString('queue.default');
+
+        if ($this->isCentralConnection($connection)) {
+            return null;
+        }
+
+        return $this->tenancy->tenantKey();
     }
 
     /**
@@ -175,11 +188,21 @@ class TenantJobContext
     }
 
     /**
+     * Fail the job once if it has not already been finalized.
+     */
+    protected function failJob(Job $job, Throwable $exception): void
+    {
+        if (! $job->hasFailed() && ! $job->isDeletedOrReleased()) {
+            $job->fail($exception);
+        }
+    }
+
+    /**
      * Return the serialized tenant key carried by Context.
      */
     protected function tenantKey(array $payload): ?string
     {
-        $serialized = $payload['illuminate:log:context']['data'][
+        $serialized = $payload[JobContext::PAYLOAD_KEY]['data'][
             TenancyManager::LOG_CONTEXT_KEY
         ] ?? null;
 
@@ -193,10 +216,7 @@ class TenantJobContext
             );
         }
 
-        $tenantKey = unserialize(
-            $serialized,
-            ['allowed_classes' => false],
-        );
+        $tenantKey = JobContext::value($payload, TenancyManager::LOG_CONTEXT_KEY);
 
         if (! is_string($tenantKey) || $tenantKey === '') {
             throw new TenancyException(

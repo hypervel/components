@@ -1,6 +1,6 @@
 # Container benchmarks
 
-This developer-only harness times looking a service up in the container: `make()` and `get()` for services that are already resolved, for scoped and bound services, which are resolved on every call, and for classes built with parameters. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times `call()` with several forms of callable and `make()` and `get()` for shared, scoped and bound services and classes built with parameters. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -17,12 +17,21 @@ Each scenario is a tight loop over one call on a prepared container. The scenari
 
 | Scenarios | Purpose |
 |---|---|
+| `call-closure-empty`, `call-closure`, `call-closure-new` | A closure without parameters, a reused closure with one dependency and a closure with one dependency created on every call |
+| `call-array`, `call-array-three` | Array callables with zero or three dependencies |
+| `call-string`, `call-first-class` | The same three-dependency method as a `Class@method` string and a first-class callable |
+| `call-bound`, `call-bound-string` | A method binding invoked through an array or a `Class@method` string |
 | `make-singleton`, `get-singleton` | A resolved `singleton()` binding, looked up by its own name |
 | `make-alias` | The same service looked up by an alias |
 | `make-auto-singleton` | A resolved class with no binding |
 | `make-scoped` | A `scoped()` binding, which is read from coroutine context on every call |
 | `make-bound` | A `bind()` binding, which is built on every call |
-| `make-singleton-with-contextual` | A resolved singleton in a container that has a contextual binding for another service, as an application with such bindings looks every service up |
+| `make-bound-class` | A contract bound to a concrete class that is also resolved directly as an auto-singleton |
+| `make-bound-three`, `make-bound-three-miss`, `make-bound-three-hit` | A bound class with three service dependencies. The first service has no contextual binding, a binding for another consumer or a binding for this consumer |
+| `make-bound-three-alias-miss`, `make-bound-three-alias-hit` | The same miss and hit with three aliases for the first service. The contextual binding was registered under the last alias before the aliases were added |
+| `make-bound-default`, `make-bound-default-miss`, `make-bound-default-hit` | A bound class with an integer default, with the same three contextual binding cases |
+| `build-attributes`, `build-attributes-listener` | Build a class with `#[Singleton]` and a `#[Give]` parameter, without and with an after-resolving callback for `Give` |
+| `make-singleton-with-contextual`, `make-scoped-with-contextual`, `make-bound-default-unrelated` | A resolved singleton, a scoped service and a class with an integer default in a container with a contextual binding for an unrelated service |
 | `make-contextual-target`, `make-before-resolving` | Resolved singletons that still go through the whole lookup on every call: one that a contextual binding replaces for some class, and one in a container with a before-resolving callback |
 | `make-bound-alias` | The `bind()` binding looked up by an alias, as a controller's `Request` parameter asks for the request |
 | `make-bound-after-resolving` | A `bind()` binding in a container that holds after-resolving callbacks for seven other types, as a booted application does: two loaded classes, three that are not loaded and two names that are no class |

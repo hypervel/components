@@ -1418,7 +1418,7 @@ class Grammar extends BaseGrammar
         $columns = [];
 
         foreach ($values as $key => $value) {
-            $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+            $columns[] = $this->wrap((string) $key) . ' = ' . $this->parameter($value);
         }
 
         return implode(', ', $columns);
@@ -1434,6 +1434,7 @@ class Grammar extends BaseGrammar
         $columns = [];
 
         foreach ($values as $key => $value) {
+            $key = (string) $key;
             $columns[] = $this->wrap(($qualifier = strrpos($key, '.')) === false ? $key : substr($key, $qualifier + 1))
                 . ' = ' . $this->parameter($value);
         }
@@ -1446,15 +1447,15 @@ class Grammar extends BaseGrammar
      *
      * Returns null when no key is a JSON path, which leaves nothing to group.
      *
-     * @param array<string, mixed> $values
-     * @return null|array<array-key, array<string, mixed>>
+     * @param array<array-key, mixed> $values
+     * @return null|array<array-key, array<array-key, mixed>>
      */
     protected function groupJsonColumnsForUpdate(array $values): ?array
     {
         $plain = true;
 
         foreach ($values as $key => $value) {
-            if (str_contains($key, '->')) {
+            if (is_string($key) && str_contains($key, '->')) {
                 $plain = false;
 
                 break;
@@ -1469,7 +1470,7 @@ class Grammar extends BaseGrammar
 
         foreach ($values as $key => $value) {
             // Qualified and unqualified references must share one assignment.
-            $column = str_contains($key, '->') ? explode('->', $key, 2)[0] : $key;
+            $column = is_string($key) && str_contains($key, '->') ? explode('->', $key, 2)[0] : (string) $key;
 
             if (($qualifier = strrpos($column, '.')) !== false) {
                 $column = substr($column, $qualifier + 1);
@@ -1585,7 +1586,7 @@ class Grammar extends BaseGrammar
             // Subquery closures contain SQL bindings, not a JSON value to encode.
             if ($value instanceof Closure) {
                 $value = $value();
-            } elseif (is_array($value) || ($this->isJsonSelector($key) && ! $this->isExpression($value))) {
+            } elseif (is_array($value) || (is_string($key) && $this->isJsonSelector($key) && ! $this->isExpression($value))) {
                 $value = json_encode($value, JSON_THROW_ON_ERROR);
             }
 

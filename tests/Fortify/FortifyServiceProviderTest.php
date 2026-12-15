@@ -117,7 +117,10 @@ class FortifyServiceProviderTest extends TestCase
         $config = require dirname(__DIR__, 2) . '/src/fortify/config/fortify.php';
         $stub = require dirname(__DIR__, 2) . '/src/fortify/stubs/fortify.php';
 
-        $this->assertSame('6,1', $config['limiters']['verification']);
+        $this->assertSame('fortify.verification', $config['limiters']['verification']);
+        $this->assertSame('fortify.verification', $stub['limiters']['verification']);
+        $this->assertSame('fortify.confirm-password', $config['limiters']['confirm-password']);
+        $this->assertSame('fortify.confirm-password', $stub['limiters']['confirm-password']);
         $this->assertSame('two-factor', $config['limiters']['two-factor']);
         $this->assertSame('two-factor', $stub['limiters']['two-factor']);
         $this->assertSame(Passkeys::DEFAULT_TIMEOUT, $config['passkeys']['timeout']);

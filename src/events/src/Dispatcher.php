@@ -38,19 +38,18 @@ use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
-use Hypervel\Queue\Attributes\RetryFor;
+use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\Attributes\UniqueFor;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Support\Traits\ReadsClassAttributes;
 use Hypervel\Support\Traits\ReflectsClosures;
 use LogicException;
 use ReflectionClass;
@@ -66,7 +65,6 @@ use function call_user_func;
 use function class_exists;
 use function class_implements;
 use function func_get_args;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function interface_exists;
@@ -85,7 +83,7 @@ use function str_replace;
 class Dispatcher implements DispatcherContract
 {
     use Macroable;
-    use ReadsClassAttributes;
+    use ReadsQueueAttributes;
     use ReflectsClosures;
     use ResolvesQueueRoutes;
 
@@ -456,7 +454,7 @@ class Dispatcher implements DispatcherContract
             foreach ($events as $event => $listeners) {
                 foreach (Arr::wrap($listeners) as $listener) {
                     if (is_string($listener) && method_exists($subscriber, $listener)) {
-                        $this->listen($event, [get_class($subscriber), $listener]);
+                        $this->listen($event, [$subscriber::class, $listener]);
 
                         continue;
                     }
@@ -1064,44 +1062,51 @@ class Dispatcher implements DispatcherContract
             throw new LogicException('A debounced listener cannot also implement ShouldBeUnique.');
         }
 
+        $connectionName = method_exists($listener, 'viaConnection')
+            ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
+            : $this->getAttributeValue($listener, Connection::class, 'connection');
+
+        if ($connectionName instanceof UnitEnum) {
+            $connectionName = (string) enum_value($connectionName);
+        }
+
+        $queue = method_exists($listener, 'viaQueue')
+            ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
+            : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
+
+        $queue ??= $this->resolveQueueFromQueueRoute($listener);
+
+        if ($queue instanceof UnitEnum) {
+            $queue = (string) enum_value($queue);
+        }
+
+        $resolvedConnection = $connectionName ?? $this->resolveConnectionFromQueueRoute($listener, $queue);
+
         if ($job->shouldBeUnique
-            && ! (new UniqueLock($this->container->make(Cache::class)))->acquireForDispatch($job)) {
+            && ! (new UniqueLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch($job)) {
+            $isUniqueJobSkipped = ($arguments[0] ?? null) instanceof UniqueJobSkipped
+                || (($arguments[0] ?? null) === UniqueJobSkipped::class
+                    && is_array($arguments[1] ?? null)
+                    && ($arguments[1][0] ?? null) instanceof UniqueJobSkipped);
+
+            if (! $isUniqueJobSkipped && $this->hasListeners(UniqueJobSkipped::class)) {
+                $this->dispatch(new UniqueJobSkipped($job));
+            }
+
             return;
         }
 
         $ownsDispatchLocks = $job->shouldBeUnique || $debounceFor !== null;
 
         try {
-            $connectionName = method_exists($listener, 'viaConnection')
-                ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
-                : $this->getAttributeValue($listener, Connection::class, 'connection');
-
-            if ($connectionName instanceof UnitEnum) {
-                $connectionName = (string) enum_value($connectionName);
-            }
-
-            $queue = method_exists($listener, 'viaQueue')
-                ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
-                : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
-
             $delay = method_exists($listener, 'withDelay')
                 ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
-            if (is_null($queue)) {
-                $queue = $this->resolveQueueFromQueueRoute($listener);
-            }
-
-            if ($queue instanceof UnitEnum) {
-                $queue = (string) enum_value($queue);
-            }
-
-            $connection = $this->resolveQueue()->connection(
-                $connectionName ?? $this->resolveConnectionFromQueueRoute($listener, $queue)
-            );
+            $connection = $this->resolveQueue()->connection($resolvedConnection);
 
             if ($debounceFor !== null) {
-                $debounce = (new DebounceLock($this->container->make(Cache::class)))->acquireForDispatch(
+                $debounce = (new DebounceLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch(
                     $job,
                     $debounceFor,
                     $this->getAttributeInstance($listener, DebounceFor::class)?->maxWait,
@@ -1167,11 +1172,9 @@ class Dispatcher implements DispatcherContract
 
             $job->backoff = method_exists($listener, 'backoff') ? $listener->backoff(...$data) : $this->getAttributeValue($listener, Backoff::class, 'backoff');
             $job->maxExceptions = $this->getAttributeValue($listener, MaxExceptions::class, 'maxExceptions');
-            $job->retryUntil = match (true) {
-                method_exists($listener, 'retryUntil') => $listener->retryUntil(...$data),
-                ! is_null($job->retryFor = $this->getAttributeValue($listener, RetryFor::class)) => CarbonImmutable::now()->addSeconds($job->retryFor),
-                default => null,
-            };
+            $job->retryUntil = method_exists($listener, 'retryUntil')
+                ? $listener->retryUntil(...$data)
+                : $this->retryForDeadline($listener);
             $job->shouldBeEncrypted = $listener instanceof ShouldBeEncrypted;
             $job->timeout = $this->getAttributeValue($listener, Timeout::class, 'timeout');
             $job->failOnTimeout = $this->getAttributeValue($listener, FailOnTimeout::class, 'failOnTimeout') ?? false;

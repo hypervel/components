@@ -12,7 +12,6 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Pipeline\Pipeline;
-use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Queue\InteractsWithQueue;
@@ -26,7 +25,6 @@ use RuntimeException;
 use function array_key_exists;
 use function array_merge;
 use function call_user_func;
-use function get_class;
 use function is_object;
 use function json_encode;
 use function method_exists;
@@ -143,9 +141,7 @@ class Dispatcher implements QueueingDispatcher
                 continue;
             }
 
-            $connection = $this->getAttributeValue($job, Connection::class, 'connection')
-                ?? $this->resolveConnectionFromQueueRoute($job)
-                ?? null;
+            $connection = $this->queueRoutes()->resolveConnection($job);
 
             $queue = $this->getAttributeValue($job, QueueAttribute::class, 'queue')
                 ?? $this->resolveQueueFromQueueRoute($job)
@@ -203,7 +199,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function hasCommandHandler(mixed $command): bool
     {
-        return array_key_exists(get_class($command), $this->handlers);
+        return array_key_exists($command::class, $this->handlers);
     }
 
     /**
@@ -212,7 +208,7 @@ class Dispatcher implements QueueingDispatcher
     public function getCommandHandler(mixed $command): mixed
     {
         if ($this->hasCommandHandler($command)) {
-            return $this->container->make($this->handlers[get_class($command)]);
+            return $this->container->make($this->handlers[$command::class]);
         }
 
         return false;
@@ -233,9 +229,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function dispatchToQueue(mixed $command): mixed
     {
-        $connection = $this->getAttributeValue($command, Connection::class, 'connection')
-            ?? $this->resolveConnectionFromQueueRoute($command)
-            ?? null;
+        $connection = $this->queueRoutes()->resolveConnection($command);
 
         $queue = call_user_func($this->queueResolver, $connection);
 

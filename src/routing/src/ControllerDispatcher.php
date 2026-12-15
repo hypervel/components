@@ -9,7 +9,6 @@ use Hypervel\Container\NativeInvoker;
 use Hypervel\Context\RequestContext;
 use Hypervel\Foundation\Routing\PrecognitionControllerDispatcher;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
-use Hypervel\Support\Collection;
 use ReflectionMethod;
 use ReflectionParameter;
 
@@ -140,10 +139,15 @@ class ControllerDispatcher implements ControllerDispatcherContract
             return [];
         }
 
-        return (new Collection($controller->getMiddleware()))
-            ->reject(fn (array $data): bool => static::methodExcludedByOptions($method, $data['options']))
-            ->pluck('middleware')
-            ->all();
+        $middleware = [];
+
+        foreach ($controller->getMiddleware() as $data) {
+            if (! static::methodExcludedByOptions($method, $data['options'])) {
+                $middleware[] = $data['middleware'];
+            }
+        }
+
+        return $middleware;
     }
 
     /**

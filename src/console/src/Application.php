@@ -41,7 +41,6 @@ use Throwable;
 use function array_unshift;
 use function defined;
 use function explode;
-use function get_class;
 use function is_array;
 use function is_object;
 use function is_subclass_of;
@@ -244,10 +243,29 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     public function call(string|SymfonyCommand $command, array $parameters = [], ?OutputInterface $outputBuffer = null): int
     {
-        [$command, $input] = $this->parseCommand($command, $parameters);
+        [, $input] = $this->parseCommand($command, $parameters);
 
-        if (! $this->has($command)) {
-            throw new CommandNotFoundException(sprintf('The command "%s" does not exist.', $command));
+        return $this->callInput($input, $outputBuffer);
+    }
+
+    /**
+     * Run an Artisan console command from an already-tokenized input.
+     *
+     * @throws CommandNotFoundException
+     * @throws Throwable when command execution fails
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int
+    {
+        try {
+            $input->bind($this->getDefinition());
+        } catch (ExceptionInterface) {
+            // Command-specific options are validated once the command is known.
+        }
+
+        $command = $this->getCommandName($input);
+
+        if ($command === null || ! $this->has($command)) {
+            throw new CommandNotFoundException(sprintf('The command "%s" does not exist.', (string) $command));
         }
 
         return $this->runProgrammatically(
@@ -334,7 +352,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
             $callingClass = true;
 
             if (is_object($command)) {
-                $command = get_class($command);
+                $command = $command::class;
             }
 
             $command = $this->container->make($command)->getName();

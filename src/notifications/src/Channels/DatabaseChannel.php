@@ -8,7 +8,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Notifications\Notification;
 use RuntimeException;
 
-use function get_class;
 use function is_array;
 use function method_exists;
 
@@ -35,7 +34,7 @@ class DatabaseChannel
             'id' => $notification->id,
             'type' => method_exists($notification, 'databaseType')
                 ? $notification->databaseType($notifiable)
-                : get_class($notification),
+                : $notification::class,
             'data' => $this->getData($notifiable, $notification),
             'read_at' => method_exists($notification, 'initialDatabaseReadAtValue')
                 ? $notification->initialDatabaseReadAtValue($notifiable)

@@ -216,7 +216,7 @@ class BladeCompiler extends Compiler
     /**
      * The component tag compiler instance.
      */
-    protected ComponentTagCompiler $componentTagCompiler;
+    protected ?ComponentTagCompiler $componentTagCompiler = null;
 
     /**
      * Compile the view at the given path.
@@ -555,7 +555,7 @@ class BladeCompiler extends Compiler
      */
     protected function getComponentTagCompiler(): ComponentTagCompiler
     {
-        if (isset($this->componentTagCompiler)) {
+        if ($this->componentTagCompiler !== null) {
             return $this->componentTagCompiler;
         }
 
@@ -934,7 +934,10 @@ class BladeCompiler extends Compiler
             $alias = $prefix . '-' . $alias;
         }
 
-        $this->classComponentAliases[$alias] = $class;
+        if (($this->classComponentAliases[$alias] ?? null) !== $class) {
+            $this->classComponentAliases[$alias] = $class;
+            $this->componentTagCompiler = null;
+        }
     }
 
     /**
@@ -1016,7 +1019,10 @@ class BladeCompiler extends Compiler
     #[BootOnly(whenShared: true)]
     public function componentNamespace(string $namespace, string $prefix): void
     {
-        $this->classComponentNamespaces[$prefix] = $namespace;
+        if (($this->classComponentNamespaces[$prefix] ?? null) !== $namespace) {
+            $this->classComponentNamespaces[$prefix] = $namespace;
+            $this->componentTagCompiler = null;
+        }
     }
 
     /**

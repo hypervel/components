@@ -8,8 +8,10 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Notifications\Notifiable;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Facades\Notification;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\Admin;
@@ -193,6 +195,58 @@ class ConfirmablePasswordControllerTest extends TestCase
         ];
     }
 
+    public function testPasswordConfirmationIsRateLimited(): void
+    {
+        Notification::fake();
+
+        $admin = $this->createAdmin();
+        $this->assertSame($this->user->getAuthIdentifier(), $admin->getAuthIdentifier());
+
+        for ($i = 0; $i < 6; ++$i) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'secret'])
+            ->assertStatus(429);
+
+        // Exhausting password confirmation must not share a counter with email verification.
+        for ($i = 0; $i < 6; ++$i) {
+            $this->actingAs($this->user)
+                ->postJson('/email/verification-notification')
+                ->assertStatus(202);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/email/verification-notification')
+            ->assertStatus(429);
+
+        // Matching user IDs on another guard keep separate buckets for both limiters.
+        $this->actingAs($admin, 'admin')
+            ->postJson('/user/confirm-password', ['password' => 'secret'])
+            ->assertStatus(201);
+
+        $this->actingAs($admin, 'admin')
+            ->postJson('/email/verification-notification')
+            ->assertStatus(202);
+    }
+
+    #[WithConfig('fortify.limiters.confirm-password', '2,1')]
+    public function testPasswordConfirmationRateLimiterCanBeConfigured(): void
+    {
+        for ($i = 0; $i < 2; ++$i) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'invalid'])
+            ->assertStatus(429);
+    }
+
     #[WithConfig('auth.password_timeout', 120)]
     public function testPasswordConfirmationStatusHasBeenConfirmed(): void
     {
@@ -352,5 +406,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
 class TestConfirmPasswordUser extends User
 {
+    use Notifiable;
+
     protected ?string $table = 'users';
 }

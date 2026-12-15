@@ -27,6 +27,7 @@ use function implode;
 use function is_array;
 use function is_bool;
 use function is_float;
+use function is_int;
 use function is_numeric;
 use function is_string;
 use function json_encode;
@@ -536,7 +537,7 @@ class MySqlGrammar extends Grammar
 
         if ($groups !== null) {
             foreach ($groups as $column => $group) {
-                $columns[] = $this->isJsonSelector(array_key_first($group))
+                $columns[] = $this->isJsonSelector((string) array_key_first($group))
                     ? $this->compileJsonUpdateColumn((string) $column, $group)
                     : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
             }
@@ -545,6 +546,7 @@ class MySqlGrammar extends Grammar
         }
 
         foreach ($values as $key => $value) {
+            $key = (string) $key;
             $columns[] = $this->isJsonSelector($key)
                 ? $this->compileJsonUpdateColumn(explode('->', $key, 2)[0], [$key => $value])
                 : $this->wrap($key) . ' = ' . $this->parameter($value);
@@ -558,15 +560,15 @@ class MySqlGrammar extends Grammar
      *
      * Returns null when no key is a JSON path, which leaves nothing to group.
      *
-     * @param array<string, mixed> $values
-     * @return null|array<string, array<string, mixed>>
+     * @param array<array-key, mixed> $values
+     * @return null|array<array-key, array<array-key, mixed>>
      */
     protected function groupJsonColumnsForUpdate(array $values): ?array
     {
         $plain = true;
 
         foreach ($values as $key => $value) {
-            if (str_contains($key, '->')) {
+            if (is_string($key) && str_contains($key, '->')) {
                 $plain = false;
 
                 break;
@@ -581,7 +583,7 @@ class MySqlGrammar extends Grammar
 
         foreach ($values as $key => $value) {
             // Joined updates can assign columns belonging to different tables.
-            $column = str_contains($key, '->') ? explode('->', $key, 2)[0] : $key;
+            $column = is_string($key) && str_contains($key, '->') ? explode('->', $key, 2)[0] : $key;
 
             $groups[$column][$key] = $value;
         }
@@ -612,13 +614,13 @@ class MySqlGrammar extends Grammar
         $alias = null;
 
         foreach ($update as $key => $value) {
-            if (! is_numeric($key)) {
+            if (! is_int($key)) {
                 $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
 
                 continue;
             }
 
-            $column = $this->wrap($value);
+            $column = $this->wrap(is_int($value) ? (string) $value : $value);
 
             $columns[] = $useUpsertAlias
                 ? $column . ' = ' . ($alias ??= $this->wrap('hypervel_upsert_alias')) . '.' . $column
@@ -721,7 +723,7 @@ class MySqlGrammar extends Grammar
         $prepared = [];
 
         foreach ($values as $column => $value) {
-            if (is_bool($value) && $this->isJsonSelector($column)) {
+            if (is_bool($value) && $this->isJsonSelector((string) $column)) {
                 continue;
             }
 

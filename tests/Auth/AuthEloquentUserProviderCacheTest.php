@@ -146,8 +146,11 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $expectedUser = Double::for(Authenticatable::class)->strict();
         $model = Double::for(User::class)->strict();
         $builder = Double::for(Builder::class)->strict();
+        $queryBuilder = Double::for(QueryBuilder::class)->strict();
+        $queryBuilder->expects('getConnection')->returns(Double::for(Connection::class)->strict());
         $model->expects('newQuery')->returns($builder);
         $builder->expects('where')->with('username', 'u');
+        $builder->expects('getQuery')->returns($queryBuilder);
         $builder->expects('first')->returns($expectedUser);
 
         $provider = $this->providerMock();

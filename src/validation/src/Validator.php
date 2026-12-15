@@ -7,6 +7,7 @@ namespace Hypervel\Validation;
 use BadMethodCallException;
 use Closure;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Translation\Translator;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\ImplicitRule;
@@ -90,6 +91,13 @@ class Validator implements ValidatorContract
      * The Presence Verifier implementation.
      */
     protected ?PresenceVerifierInterface $presenceVerifier = null;
+
+    /**
+     * The callbacks used to resolve additional conditions for database presence queries.
+     *
+     * @var list<Closure(PresenceQuery): ?DatabaseConditions>
+     */
+    protected array $presenceConditionsResolvers = [];
 
     /**
      * The failed validation rules.
@@ -208,6 +216,13 @@ class Validator implements ValidatorContract
      * @var array<string, array<string, array<string, array<array-key, mixed>>>>
      */
     protected array $distinctValueGroups = [];
+
+    /**
+     * Cached strict lookups for the "in_array" rule during this validation pass.
+     *
+     * @var array<string, array{keys: array<string, true>, unkeyed: list<mixed>}>
+     */
+    protected array $inArrayValues = [];
 
     /**
      * The compiled execution plans for the current passes() invocation.
@@ -571,7 +586,7 @@ class Validator implements ValidatorContract
         $this->messages = new MessageBag;
         $this->failedRules = [];
         $this->excludeAttributes = [];
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
         $this->originalPresenceVerifier = null;
         $this->parsedTables = [];
 
@@ -916,7 +931,11 @@ class Validator implements ValidatorContract
                     continue;
                 }
 
-                $query = $this->extractPresenceQuery($check, $attribute);
+                if (! $this->isBatchablePresenceValue($check->ruleName, $value)) {
+                    continue;
+                }
+
+                $query = $this->extractPresenceQuery($check, $attribute, $presenceVerifier);
 
                 if ($query === null) {
                     continue;
@@ -950,8 +969,11 @@ class Validator implements ValidatorContract
     /**
      * Resolve a batchable presence query from the captured declaration.
      */
-    private function extractPresenceQuery(DelegatedCheck $check, string $attribute): ?PresenceQuery
-    {
+    private function extractPresenceQuery(
+        DelegatedCheck $check,
+        string $attribute,
+        DatabasePresenceVerifier $presenceVerifier,
+    ): ?PresenceQuery {
         $parameters = $check->parameters;
 
         if (! isset($parameters[0])
@@ -988,7 +1010,66 @@ class Validator implements ValidatorContract
                 ? $this->getUniqueExtra($parameters)
                 : $this->getExtraConditions(array_slice($parameters, 2)));
 
-        return new PresenceQuery($connection, $table, $column, $conditions, $ignore, $idColumn);
+        return $this->buildPresenceQuery($presenceVerifier, $connection, $table, $column, $conditions, $ignore, $idColumn);
+    }
+
+    /**
+     * Determine whether a candidate value can be served by batch precomputation.
+     */
+    private function isBatchablePresenceValue(string $ruleName, mixed $value): bool
+    {
+        if (is_array($value)) {
+            return $ruleName === 'Exists'
+                && $value !== []
+                && array_all($value, static fn (mixed $item): bool => PrecomputedPresenceVerifier::bindingKey($item) !== null);
+        }
+
+        return PrecomputedPresenceVerifier::bindingKey($value) !== null;
+    }
+
+    /**
+     * Build a presence query, merging any conditions resolved for database verifiers.
+     */
+    private function buildPresenceQuery(
+        PresenceVerifierInterface $verifier,
+        ?string $connection,
+        string $table,
+        string $column,
+        DatabaseConditions $conditions,
+        int|string|null $excludeId = null,
+        ?string $idColumn = null,
+    ): PresenceQuery {
+        $query = new PresenceQuery($connection, $table, $column, $conditions, $excludeId, $idColumn);
+        $effectiveVerifier = $this->originalPresenceVerifier ?? $verifier;
+
+        if ($this->presenceConditionsResolvers === [] || ! $effectiveVerifier instanceof DatabasePresenceVerifier) {
+            return $query;
+        }
+
+        $extra = null;
+
+        foreach ($this->presenceConditionsResolvers as $resolver) {
+            $resolved = $resolver($query);
+
+            if ($resolved === null) {
+                continue;
+            }
+
+            $extra = $extra === null ? $resolved : $extra->merge($resolved);
+        }
+
+        if ($extra === null) {
+            return $query;
+        }
+
+        return new PresenceQuery(
+            $connection,
+            $table,
+            $column,
+            $extra->merge($conditions),
+            $excludeId,
+            $idColumn,
+        );
     }
 
     /**
@@ -1105,6 +1186,7 @@ class Validator implements ValidatorContract
     {
         Arr::forget($this->data, $attribute);
         Arr::forget($this->rules, $attribute);
+        $this->clearDataCaches();
     }
 
     /**
@@ -1550,7 +1632,7 @@ class Validator implements ValidatorContract
         if (! $rule->passes($attribute, $value)) { // @phpstan-ignore method.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
             $ruleClass = $rule instanceof InvokableValidationRule
                 ? get_class($rule->invokable())
-                : get_class($rule);
+                : $rule::class;
 
             $this->failedRules[$originalAttribute][$ruleClass] = [];
 
@@ -1814,9 +1896,9 @@ class Validator implements ValidatorContract
     public function setData(array $data): static
     {
         $this->data = $this->parseData($data);
+        $this->clearDataCaches();
 
         $this->setRules($this->initialRules);
-        $this->clearDistinctValues();
 
         return $this;
     }
@@ -1835,17 +1917,18 @@ class Validator implements ValidatorContract
     public function setValue(string $attribute, mixed $value): void
     {
         Arr::set($this->data, $attribute, $value);
-        $this->clearDistinctValues();
+        $this->clearDataCaches();
     }
 
     /**
-     * Discard distinct lookups derived from the previous data.
+     * Discard cached lookups derived from the previous data.
      */
-    private function clearDistinctValues(): void
+    private function clearDataCaches(): void
     {
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];
+        $this->inArrayValues = [];
     }
 
     /**
@@ -1885,11 +1968,16 @@ class Validator implements ValidatorContract
      */
     public function setRules(array $rules): static
     {
-        $rules = (new Collection($rules))
-            ->mapWithKeys(function ($value, $key) {
-                return [static::encodeAttributeWithPlaceholder((string) $key) => $value];
-            })
-            ->toArray();
+        $encodedRules = [];
+
+        // A loop replaces upstream's collection pipeline, which every validator ran when it was built.
+        foreach ($rules as $key => $value) {
+            $encodedRules[static::encodeAttributeWithPlaceholder((string) $key)] = $value instanceof Arrayable
+                ? $value->toArray()
+                : $value;
+        }
+
+        $rules = $encodedRules;
 
         $this->initialRules = $rules;
 
@@ -2233,6 +2321,16 @@ class Validator implements ValidatorContract
     public function setPresenceVerifier(PresenceVerifierInterface $presenceVerifier): void
     {
         $this->presenceVerifier = $presenceVerifier;
+    }
+
+    /**
+     * Set the callbacks used to resolve additional conditions for database presence queries.
+     *
+     * @param list<Closure(PresenceQuery): ?DatabaseConditions> $resolvers
+     */
+    public function setPresenceConditionsResolvers(array $resolvers): void
+    {
+        $this->presenceConditionsResolvers = $resolvers;
     }
 
     /**

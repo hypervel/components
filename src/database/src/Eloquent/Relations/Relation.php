@@ -32,7 +32,6 @@ use function array_search;
 use function asort;
 use function count;
 use function explode;
-use function get_class;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -301,7 +300,7 @@ abstract class Relation implements BuilderContract
         $count = $result->count();
 
         if ($count === 0) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->related));
+            throw (new ModelNotFoundException)->setModel($this->related::class);
         }
 
         if ($count > 1) {
@@ -327,13 +326,27 @@ abstract class Relation implements BuilderContract
      */
     public function touch(): void
     {
-        $model = $this->getRelated();
+        $columns = $this->getTouchAttributes($this->getRelated());
 
-        if (! $model::isIgnoringTouch()) {
-            $this->rawUpdate([
-                $model->getUpdatedAtColumn() => $model->freshTimestampString(),
-            ]);
+        if ($columns !== []) {
+            $this->rawUpdate($columns);
         }
+    }
+
+    /**
+     * Get the timestamp to write when touching the related model.
+     *
+     * @return array<array-key, string>
+     */
+    protected function getTouchAttributes(Model $model): array
+    {
+        if ($model::isIgnoringTouch()) {
+            return [];
+        }
+
+        $column = $model->getUpdatedAtColumn();
+
+        return $column === null || $column === '' ? [] : [$column => $model->freshTimestampString()];
     }
 
     /**
@@ -584,7 +597,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the "created at" column.
      */
-    public function createdAt(): string
+    public function createdAt(): ?string
     {
         return $this->parent->getCreatedAtColumn();
     }
@@ -592,7 +605,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the "updated at" column.
      */
-    public function updatedAt(): string
+    public function updatedAt(): ?string
     {
         return $this->parent->getUpdatedAtColumn();
     }
@@ -600,7 +613,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the related model's "updated at" column.
      */
-    public function relatedUpdatedAt(): string
+    public function relatedUpdatedAt(): ?string
     {
         return $this->related->getUpdatedAtColumn();
     }

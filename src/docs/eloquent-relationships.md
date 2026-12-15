@@ -887,7 +887,7 @@ By default, the intermediate table must contain both timestamp columns. To use d
 return $this->belongsToMany(Role::class)->withTimestamps(updatedAt: false);
 ```
 
-For custom pivot models, also override `getCreatedAtColumn` or `getUpdatedAtColumn` to return the renamed column or `null` for a disabled timestamp.
+The default pivot model uses these settings when reading, serializing, and saving timestamps. If you use a custom pivot model or override `newPivot` on the related model, make sure the pivot's `getCreatedAtColumn` and `getUpdatedAtColumn` methods return the configured column names or `null` for a disabled timestamp.
 
 <a name="customizing-the-pivot-attribute-name"></a>
 #### Customizing the `pivot` Attribute Name
@@ -963,6 +963,8 @@ The `wherePivot` adds a where clause constraint to the query, but does not add t
 return $this->belongsToMany(Role::class)
     ->withPivotValue('approved', 1);
 ```
+
+Only named pivot columns provide default values for new records. An expression such as `DB::raw('upper(role_user.status)')` filters existing rows, so supply the actual `status` value when attaching a role.
 
 <a name="ordering-queries-via-intermediate-table-columns"></a>
 ### Ordering Queries via Intermediate Table Columns

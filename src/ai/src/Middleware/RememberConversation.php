@@ -33,6 +33,8 @@ use Hypervel\Support\Str;
 use Throwable;
 use WeakReference;
 
+use function trim;
+
 class RememberConversation
 {
     /**
@@ -397,6 +399,6 @@ class RememberConversation
             return Str::limit($prompt->prompt, 100, preserveWords: true);
         }
 
-        return Str::limit($response->text, 100);
+        return Str::limit(trim($response->text), 100);
     }
 }

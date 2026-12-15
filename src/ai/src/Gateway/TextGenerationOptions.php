@@ -6,6 +6,7 @@ namespace Hypervel\Ai\Gateway;
 
 use Closure;
 use Hypervel\Ai\Attributes\CacheInstructions;
+use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 use Hypervel\Ai\Attributes\MaxSteps;
 use Hypervel\Ai\Attributes\MaxTokens;
@@ -43,6 +44,7 @@ class TextGenerationOptions
         public readonly ?CacheInstructions $cacheInstructions = null,
         public readonly ?CacheToolDefinitions $cacheToolDefinitions = null,
         public readonly ?array $providerOptions = null,
+        public readonly ?CacheMessages $cacheMessages = null,
         array $middleware = [],
     ) {
         foreach ($middleware as $key => $pipe) {
@@ -152,6 +154,7 @@ class TextGenerationOptions
             toolChoice: self::resolveToolChoice($agent, $reflection),
             cacheInstructions: self::resolveAttribute($reflection, CacheInstructions::class),
             cacheToolDefinitions: self::resolveAttribute($reflection, CacheToolDefinitions::class),
+            cacheMessages: self::resolveAttribute($reflection, CacheMessages::class),
         );
     }
 

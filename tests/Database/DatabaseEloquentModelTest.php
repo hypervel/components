@@ -111,7 +111,6 @@ use function array_replace;
 use function array_values;
 use function count;
 use function explode;
-use function get_class;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function in_array;
@@ -740,7 +739,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.saving: ' . get_class($model), fn (): bool => false);
+        $events->listen('eloquent.saving: ' . $model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -753,7 +752,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.updating: ' . get_class($model), fn (): bool => false);
+        $events->listen('eloquent.updating: ' . $model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
         $model->foo = 'bar';
@@ -1150,8 +1149,8 @@ class DatabaseEloquentModelTest extends TestCase
         $model->expects($this->once())->method('updateTimestamps');
 
         $model::setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
-        $events->expects('until')->with('eloquent.saving: ' . get_class($model), Argument::same($model))->returns(true);
-        $events->expects('until')->with('eloquent.creating: ' . get_class($model), Argument::same($model))->returns(true);
+        $events->expects('until')->with('eloquent.saving: ' . $model::class, Argument::same($model))->returns(true);
+        $events->expects('until')->with('eloquent.creating: ' . $model::class, Argument::same($model))->returns(true);
 
         $this->expectExceptionObject(new LogicException('Cannot use saveOrIgnore on a model without attributes.'));
 
@@ -3181,7 +3180,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = new EventDispatcher;
         $replicatedWith = null;
-        $events->listen('eloquent.replicating: ' . get_class($model), function (Model $replica) use (&$replicatedWith): void {
+        $events->listen('eloquent.replicating: ' . $model::class, function (Model $replica) use (&$replicatedWith): void {
             $replicatedWith = $replica;
         });
         $model::setEventDispatcher($events);
@@ -3220,7 +3219,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model->setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
         $events->expects('until')
-            ->with('eloquent.updating: ' . get_class($model), Argument::same($model))
+            ->with('eloquent.updating: ' . $model::class, Argument::same($model))
             ->returns(false);
 
         $this->assertFalse($model->publicIncrement('foo'));
@@ -3910,6 +3909,70 @@ class DatabaseEloquentModelTest extends TestCase
         }
     }
 
+    public function testToArraySkipsClassAndEnumChecksForPrimitiveCasts(): void
+    {
+        Crypt::swap($encrypter = new ConcreteEncrypter(str_repeat('a', 32), 'AES-256-CBC'));
+
+        $model = new class extends Model {
+            /** @var list<string> */
+            public array $checked = [];
+
+            protected array $casts = [
+                'price' => 'decimal:2',
+                'published_at' => 'datetime:Y-m-d',
+                'items' => 'encrypted:collection',
+                'flag' => 'BOOLEAN',
+            ];
+
+            /**
+             * Determine if the given key is cast using a custom class.
+             */
+            protected function isClassCastable(string $key): bool
+            {
+                $this->checked[] = "class:{$key}";
+
+                return parent::isClassCastable($key);
+            }
+
+            /**
+             * Determine if the key is serializable using a custom class.
+             */
+            protected function isClassSerializable(string $key): bool
+            {
+                $this->checked[] = "serializable:{$key}";
+
+                return parent::isClassSerializable($key);
+            }
+
+            /**
+             * Determine if the given key is cast using an enum.
+             */
+            protected function isEnumCastable(string $key): bool
+            {
+                $this->checked[] = "enum:{$key}";
+
+                return parent::isEnumCastable($key);
+            }
+        };
+
+        $model->setRawAttributes([
+            'price' => '12.345',
+            'published_at' => '2026-12-14 10:20:30',
+            'items' => $encrypter->encryptString('["a","b"]'),
+            'flag' => 1,
+        ]);
+
+        $array = $model->toArray();
+
+        $this->assertSame([
+            'price' => '12.35',
+            'published_at' => '2026-12-14',
+            'items' => ['a', 'b'],
+            'flag' => true,
+        ], $array);
+        $this->assertSame([], $model->checked);
+    }
+
     public function testMergeCastsMergesCastsUsingArrays(): void
     {
         $model = new CastingStub;
@@ -4189,6 +4252,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('isMassPrunable', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('resolvedCollectionClasses', [ModelStub::class => Collection::class]);
         $reflection->setStaticPropertyValue('relationResolvers', [ModelStub::class => ['foo' => fn () => null]]);
+        $reflection->setStaticPropertyValue('defaultRelationResolvers', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('guardableColumns', [ModelStub::class => ['id']]);
         $reflection->setStaticPropertyValue('guardConfigurations', [ModelStub::class => ['guarded' => [], 'propertyDefault' => ['*']]]);
         $reflection->setStaticPropertyValue('classAttributeOverrides', [ModelStub::class => [Table::class => ['table' => true]]]);
@@ -4198,6 +4262,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('getAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('setAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('attributeMethodNames', [ModelStub::class => ['foo' => ['studly' => 'Foo', 'camel' => 'foo']]]);
+        $reflection->setStaticPropertyValue('declaredCasts', [ModelStub::class => ['foo' => 'string']]);
         $reflection->setStaticPropertyValue('casterCache', [ModelStub::class => ['foo' => new stdClass]]);
         $reflection->setStaticPropertyValue('castTypeCache', ['foo' => 'bar']);
 
@@ -4225,6 +4290,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('isMassPrunable'));
         $this->assertSame([], $reflection->getStaticPropertyValue('resolvedCollectionClasses'));
         $this->assertSame([], $reflection->getStaticPropertyValue('relationResolvers'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('defaultRelationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardableColumns'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardConfigurations'));
         $this->assertSame([], $reflection->getStaticPropertyValue('classAttributeOverrides'));
@@ -4235,6 +4301,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('getAttributeMutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('setAttributeMutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('attributeMethodNames'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('declaredCasts'));
         $this->assertSame([], $reflection->getStaticPropertyValue('casterCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('castTypeCache'));
         $this->assertNull(Model::$encrypter);

@@ -50,7 +50,7 @@ The Hypervel framework has a few system requirements:
 - Session PHP Extension
 - SimpleXML PHP Extension
 - Sockets PHP Extension
-- Swoole PHP Extension >= 6.3.0
+- Swoole PHP Extension >= 6.3.1
 - Tokenizer PHP Extension
 
 </div>
@@ -63,7 +63,7 @@ If your application uses Redis for cache, queues, sessions, or broadcasting, you
 You may install Swoole using [PIE](https://github.com/php/pie):
 
 ```shell
-pie install "swoole/swoole:^6.3.0" --enable-swoole-curl --enable-swoole-sqlite
+pie install "swoole/swoole:^6.3.1" --enable-swoole-curl --enable-swoole-sqlite
 ```
 
 The command above enables SQLite for the default application and requires the OpenSSL, libcurl and SQLite development libraries. For PostgreSQL, add `--enable-swoole-pgsql` and install the libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).

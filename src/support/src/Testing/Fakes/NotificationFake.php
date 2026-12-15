@@ -23,7 +23,6 @@ use WeakMap;
 use function array_filter;
 use function array_values;
 use function count;
-use function get_class;
 use function is_array;
 use function is_numeric;
 use function method_exists;
@@ -234,7 +233,7 @@ class NotificationFake implements Fake, NotificationFactory
         }
 
         PHPUnit::assertEmpty(
-            $this->notifications[get_class($notifiable)][$notifiable->getKey() ?? ''] ?? [],
+            $this->notifications[$notifiable::class][$notifiable->getKey() ?? ''] ?? [],
             'Notifications were sent unexpectedly.',
         );
     }
@@ -309,7 +308,7 @@ class NotificationFake implements Fake, NotificationFactory
      */
     protected function notificationsFor(mixed $notifiable, string $notification): array
     {
-        return $this->notifications[get_class($notifiable)][(string) $notifiable->getKey()][$notification] ?? [];
+        return $this->notifications[$notifiable::class][(string) $notifiable->getKey()][$notification] ?? [];
     }
 
     /**
@@ -350,7 +349,7 @@ class NotificationFake implements Fake, NotificationFactory
                 continue;
             }
 
-            $this->notifications[get_class($notifiable)][(string) $notifiable->getKey()][get_class($notification)][] = [
+            $this->notifications[$notifiable::class][(string) $notifiable->getKey()][$notification::class][] = [
                 'notification' => $this->serializeAndRestore && $notification instanceof ShouldQueue
                     ? $this->serializeAndRestoreNotification($notification)
                     : $notification,

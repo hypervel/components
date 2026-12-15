@@ -196,6 +196,17 @@ if (Process::supportsTty()) {
 }
 ```
 
+<a name="inheriting-standard-streams"></a>
+#### Inheriting Standard Streams
+
+The `inheritStdio` method lets a process inherit the current process's standard input, output, and error streams directly, without requiring a TTY. Because the streams are inherited rather than piped, output is not captured on the `ProcessResult`:
+
+```php
+Process::forever()->inheritStdio()->run('php artisan inspire');
+```
+
+Inheriting standard streams requires `symfony/process` 8.2 or later and cannot be combined with `tty()` or `idleTimeout()`.
+
 <a name="extending-pending-processes"></a>
 ### Extending Pending Processes
 

@@ -20,7 +20,6 @@ use ReflectionFunction;
 use function array_merge;
 use function count;
 use function func_get_args;
-use function get_class;
 use function is_int;
 use function is_object;
 use function is_string;
@@ -340,7 +339,7 @@ class EventFake implements Fake, DispatcherContract
      */
     public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
     {
-        $name = is_object($event) ? get_class($event) : (string) $event;
+        $name = is_object($event) ? $event::class : (string) $event;
 
         if ($this->shouldFakeEvent($name, $payload)) {
             $this->fakeEvent($event, $name, func_get_args());

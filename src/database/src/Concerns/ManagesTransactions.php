@@ -12,7 +12,6 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
-use function is_null;
 use function max;
 use function min;
 
@@ -345,9 +344,7 @@ trait ManagesTransactions
         // We allow developers to rollback to a certain transaction level. We will verify
         // that this given transaction level is valid before attempting to rollback to
         // that level. If it's not we will just return out and not attempt anything.
-        $toLevel = is_null($toLevel)
-            ? $this->transactions - 1
-            : $toLevel;
+        $toLevel ??= $this->transactions - 1;
 
         if ($toLevel < 0 || $toLevel >= $this->transactions) {
             return;

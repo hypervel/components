@@ -38,10 +38,12 @@ use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 use ReflectionClass;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_any;
 use function array_diff;
 use function array_flip;
 use function array_key_exists;
@@ -49,10 +51,10 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function array_unshift;
 use function call_user_func;
 use function class_exists;
-use function explode;
 use function func_get_args;
 use function in_array;
 use function is_a;
@@ -579,15 +581,17 @@ class Router implements BindingRegistrar, RegistrarContract
     {
         $group = array_last($this->groupStack);
 
-        if (! isset($group['controller'])) {
+        if (! isset($group['controller']) || str_contains($class, '@')) {
             return $class;
         }
 
         if (class_exists($class)) {
-            return $class;
-        }
+            $controller = $this->prependGroupNamespace($group['controller']);
 
-        if (str_contains($class, '@')) {
+            if (method_exists($controller, $class) && (new ReflectionMethod($controller, $class))->isPublic()) {
+                return $group['controller'] . '@' . $class;
+            }
+
             return $class;
         }
 
@@ -754,12 +758,19 @@ class Router implements BindingRegistrar, RegistrarContract
         if ($route->middlewarePipeline === null
             || $route->pipelineMiddleware !== $middleware
         ) {
-            $route->pipelineMiddleware = $middleware;
-            $route->middlewarePipeline = $this->newPipeline()
+            $pipeline = $this->newPipeline()
                 ->through($this->middlewareDescriptorsFor($route, $middleware))
                 ->toClosure(function ($request) use ($route) {
                     return $this->prepareResponse($request, $route->run());
                 });
+
+            // A controller or router override can supply a closure that captures request state.
+            if ($middleware !== $route->resolvedMiddleware && array_any($middleware, static fn (mixed $pipe): bool => ! is_string($pipe))) {
+                return $pipeline($request);
+            }
+
+            $route->pipelineMiddleware = $middleware;
+            $route->middlewarePipeline = $pipeline;
         }
 
         return ($route->middlewarePipeline)($request);
@@ -836,10 +847,19 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function gatherRouteMiddleware(Route $route): array
     {
-        return $route->resolvedMiddleware ??= $this->resolveMiddleware(
-            $route->gatherMiddleware(),
-            $route->excludedMiddleware()
-        );
+        $names = $route->gatherMiddleware();
+
+        if ($route->resolvedMiddleware !== null && $names === $route->computedMiddleware) {
+            return $route->resolvedMiddleware;
+        }
+
+        $middleware = $this->resolveMiddleware($names, $route->excludedMiddleware());
+
+        if ($names === $route->computedMiddleware) {
+            $route->resolvedMiddleware = $middleware;
+        }
+
+        return $middleware;
     }
 
     /**
@@ -876,45 +896,52 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     protected function resolveMiddlewareUsingGroups(array $middleware, array $excluded, array $middlewareGroups): array
     {
-        $excluded = $excluded === []
-            ? $excluded
-            : (new Collection($excluded))
-                ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-                ->flatten()
-                ->values()
-                ->all();
+        $excluded = $this->expandMiddleware($excluded, $middlewareGroups);
+        $middleware = new Collection($this->expandMiddleware($middleware, $middlewareGroups));
 
-        $middleware = (new Collection($middleware))
-            ->map(fn (string|Closure $name): string|Closure|array => MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups))
-            ->flatten()
-            ->when(
-                ! empty($excluded),
-                fn (Collection $collection): Collection => $collection->reject(function (mixed $name) use ($excluded): bool {
-                    if ($name instanceof Closure) {
-                        // Aliases resolve to the same closure instance on both sides.
-                        return in_array($name, $excluded, true);
-                    }
+        if ($excluded !== []) {
+            $middleware = $middleware->reject(function (Closure|string $name) use ($excluded): bool {
+                // Aliases resolve to the same closure instance on both sides.
+                if (in_array($name, $excluded, true)) {
+                    return true;
+                }
 
-                    $class = explode(':', $name, 2)[0];
+                if ($name instanceof Closure || ! class_exists($name)) {
+                    return false;
+                }
 
-                    if (in_array($name, $excluded, true) || in_array($class, $excluded, true)) {
-                        return true;
-                    }
+                $reflection = new ReflectionClass($name);
 
-                    if (! class_exists($class)) {
-                        return false;
-                    }
-
-                    $reflection = new ReflectionClass($class);
-
-                    return (new Collection($excluded))->contains(
-                        fn (string|Closure $exclude): bool => is_string($exclude) && class_exists($exclude) && $reflection->isSubclassOf($exclude)
-                    );
-                })
-            )
-            ->values();
+                return array_any($excluded, static fn (string|Closure $exclude): bool => is_string($exclude)
+                    && class_exists($exclude) && $reflection->isSubclassOf($exclude));
+            })->values();
+        }
 
         return $this->sortMiddleware($middleware);
+    }
+
+    /**
+     * Expand aliases and groups into a flat middleware list.
+     *
+     * @param array<int, Closure|string> $middleware
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @return list<Closure|string>
+     */
+    private function expandMiddleware(array $middleware, array $middlewareGroups): array
+    {
+        $result = [];
+
+        foreach ($middleware as $name) {
+            $resolved = MiddlewareNameResolver::resolve($name, $this->middleware, $middlewareGroups);
+
+            if (is_array($resolved)) {
+                array_push($result, ...$resolved);
+            } else {
+                $result[] = $resolved;
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -1580,8 +1607,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
             // 2. Pre-warm middleware (populates Route::$computedMiddleware)
             // Safe for HasMiddleware (static method) and attribute-based middleware
-            // (pure reflection). The only unsafe path is legacy getMiddleware() which
-            // calls getController() → CoroutineContext::getOrSet() — no coroutine at boot.
+            // (pure reflection). Legacy getMiddleware() resolves a controller
+            // that may need request state unavailable at boot.
             if ($class !== null
                 && (is_a($class, \Hypervel\Routing\Controllers\HasMiddleware::class, true)
                     || ! method_exists($class, 'getMiddleware'))

@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Str;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 
 class CookieSessionHandlerTest extends TestCase
@@ -41,6 +42,32 @@ class CookieSessionHandlerTest extends TestCase
 
         $this->assertTrue($secureSessionIdCookie->isSecure());
         $this->assertTrue($secureSessionValueCookie->isSecure());
+    }
+
+    #[WithConfig('session.secure', true)]
+    public function testCookieSessionRespectsExplicitSecureOverrideOverHttp(): void
+    {
+        Route::get('/', fn (): string => '')->middleware('web');
+
+        $response = $this->get('/');
+        $sessionIdCookie = $response->getCookie('hypervel_session');
+        $sessionValueCookie = $response->getCookie($sessionIdCookie->getValue());
+
+        $this->assertTrue($sessionIdCookie->isSecure());
+        $this->assertTrue($sessionValueCookie->isSecure());
+    }
+
+    #[WithConfig('session.secure', false)]
+    public function testCookieSessionRespectsExplicitInsecureOverrideOverHttps(): void
+    {
+        Route::get('/', fn (): string => '')->middleware('web');
+
+        $response = $this->get('https://localhost/');
+        $sessionIdCookie = $response->getCookie('hypervel_session');
+        $sessionValueCookie = $response->getCookie($sessionIdCookie->getValue());
+
+        $this->assertFalse($sessionIdCookie->isSecure());
+        $this->assertFalse($sessionValueCookie->isSecure());
     }
 
     public function testReadOnlySessionRouteSendsNoSessionCookies(): void

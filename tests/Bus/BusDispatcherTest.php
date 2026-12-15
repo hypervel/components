@@ -93,7 +93,7 @@ class BusDispatcherTest extends TestCase
     {
         $container = new Container;
         $queueRoutes = Double::for(QueueRoutes::class)->strict();
-        $queueRoutes->expects('getConnection')->returns(null);
+        $queueRoutes->expects('resolveConnection')->returns(null);
         $container->instance('queue.routes', $queueRoutes);
         Container::setInstance($container);
         $dispatcher = new Dispatcher($container, function (): Queue {
@@ -110,7 +110,7 @@ class BusDispatcherTest extends TestCase
     {
         $container = new Container;
         $queueRoutes = Double::for(QueueRoutes::class)->strict();
-        $queueRoutes->expects('getConnection')->returns(null);
+        $queueRoutes->expects('resolveConnection')->returns(null);
         $container->instance('queue.routes', $queueRoutes);
         Container::setInstance($container);
         $dispatcher = new Dispatcher($container, function (): Queue {
@@ -312,14 +312,11 @@ class BusInjectionStub
 
 class BusDispatcherBasicCommand
 {
-    public mixed $name;
-
     /**
      * Create a command with the given name.
      */
-    public function __construct(mixed $name = null)
+    public function __construct(public mixed $name = null)
     {
-        $this->name = $name;
     }
 
     /**

@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\ModelObserver;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
@@ -66,6 +67,13 @@ class ScoutIntegration
         $this->app->tag(
             TenantScoutIndexPurger::class,
             TenantExternalStateCleaner::TAG,
+        );
+        $this->app->singletonIf(
+            ModelObserver::class,
+            fn (): TenantModelObserver => new TenantModelObserver(
+                $this->tenancy,
+                $this->scout,
+            ),
         );
 
         Scout::prepareBuilderUsing($this->prepareBuilder(...));

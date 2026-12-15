@@ -717,7 +717,7 @@ if (! function_exists('redirect')) {
      * @param array<string, mixed> $headers
      * @return ($to is null ? Redirector : RedirectResponse)
      */
-    function redirect(?string $to = null, int $status = 302, array $headers = [], ?bool $secure = null): Redirector|RedirectResponse
+    function redirect(Uri|string|null $to = null, int $status = 302, array $headers = [], ?bool $secure = null): Redirector|RedirectResponse
     {
         if (is_null($to)) {
             return app('redirect');
@@ -800,7 +800,7 @@ if (! function_exists('request')) {
 
         $value = app('request')->__get($key);
 
-        return is_null($value) ? value($default) : $value;
+        return $value ?? value($default);
     }
 }
 

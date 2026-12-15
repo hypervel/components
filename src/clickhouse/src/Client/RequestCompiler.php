@@ -138,9 +138,10 @@ class RequestCompiler
             $type = $name === null ? null : Type::parse($placeholder['type']);
 
             if ($name !== null && isset($used[$name])) {
-                $binding = $used[$name];
+                $parameter = $used[$name]['parameter'];
+                $wireName = $used[$name]['wireName'];
 
-                if ((string) $binding['parameter']->type !== (string) $type) {
+                if ((string) $parameter->type !== (string) $type) {
                     throw new InvalidArgumentException("Conflicting ClickHouse types for binding [{$name}].");
                 }
             } else {
@@ -154,18 +155,20 @@ class RequestCompiler
                     do {
                         $wireName = 'p' . $nextName++;
                     } while (isset($reserved[$wireName]));
-
-                    $reserved[$wireName] = true;
                 }
 
-                $binding = ['name' => $name, 'wireName' => $wireName, 'parameter' => $parameter];
-
                 if ($name !== null) {
-                    $used[$name] = $binding;
+                    $used[$name] = ['wireName' => $wireName, 'parameter' => $parameter];
                 }
             }
 
-            $resolved[] = ['offset' => $placeholder['offset'], 'length' => $placeholder['length'], ...$binding];
+            $resolved[] = [
+                'offset' => $placeholder['offset'],
+                'length' => $placeholder['length'],
+                'name' => $name,
+                'wireName' => $wireName,
+                'parameter' => $parameter,
+            ];
         }
 
         if ($strict && ($position !== count($positional) || count($used) !== count($named))) {
@@ -218,6 +221,10 @@ class RequestCompiler
     {
         if ($depth >= self::MAX_DEPTH) {
             throw new InvalidArgumentException('Maximum ClickHouse parameter nesting depth exceeded.');
+        }
+
+        if ($type === null && is_scalar($value)) {
+            return self::inferScalar($value);
         }
 
         if ($value instanceof Expression) {
@@ -338,12 +345,9 @@ class RequestCompiler
             throw new InvalidArgumentException('Unsupported ClickHouse parameter value. Supply a scalar, collection, MapValue, or explicit type.');
         }
 
-        $type ??= match (true) {
-            is_bool($value) => Type::bool(),
-            is_int($value) => Type::int64(),
-            is_float($value) => Type::float64(),
-            default => Type::string(),
-        };
+        if ($type === null) {
+            return self::inferScalar($value);
+        }
 
         if (in_array($type->name, ['Array', 'Tuple', 'Map', 'Nested'], true)) {
             throw new InvalidArgumentException("A {$type->name} parameter requires a composite value.");
@@ -354,6 +358,19 @@ class RequestCompiler
         }
 
         return Parameter::of($type, $value);
+    }
+
+    /**
+     * Infer the native parameter type for a scalar value.
+     */
+    private static function inferScalar(bool|float|int|string $value): Parameter
+    {
+        return Parameter::of(match (true) {
+            is_bool($value) => Type::bool(),
+            is_int($value) => Type::int64(),
+            is_float($value) => Type::float64(),
+            default => Type::string(),
+        }, $value);
     }
 
     /**
@@ -400,7 +417,7 @@ class RequestCompiler
      */
     protected function mergeInferredTypes(?Type $previous, Type $type): Type
     {
-        if ($previous === null || (string) $previous === (string) $type) {
+        if ($previous === null || $previous === $type || (string) $previous === (string) $type) {
             return $type;
         }
 

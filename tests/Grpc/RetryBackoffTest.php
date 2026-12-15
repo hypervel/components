@@ -64,7 +64,7 @@ class RetryBackoffTest extends TestCase
         }
     }
 
-    public function testValidPushbackOverridesTheDelayAndResetsTheSequence(): void
+    public function testParsesValidPushbackDelaysAndResetRestoresInitialSequence(): void
     {
         $backoff = new RetryBackoff(
             new RetryPolicy(
@@ -78,12 +78,12 @@ class RetryBackoffTest extends TestCase
 
         $backoff->nextDelay();
         $backoff->nextDelay();
+        $backoff->reset();
 
-        $this->assertSame(0.25, $backoff->pushbackDelay('250'));
+        $this->assertSame(0.25, RetryBackoff::parsePushbackDelay('250'));
+        $this->assertSame(0.0, RetryBackoff::parsePushbackDelay('000'));
+        $this->assertSame(PHP_INT_MAX / 1000, RetryBackoff::parsePushbackDelay((string) PHP_INT_MAX));
         $this->assertEqualsWithDelta(1.1896838782040393, $backoff->nextDelay(), 1e-15);
-        $this->assertSame(0.0, $backoff->pushbackDelay('000'));
-        $this->assertEqualsWithDelta(0.9097715517432028, $backoff->nextDelay(), 1e-15);
-        $this->assertSame(PHP_INT_MAX / 1000, $backoff->pushbackDelay((string) PHP_INT_MAX));
     }
 
     public function testNegativeMalformedRepeatedCombinedAndOverflowingPushbackStopsRetry(): void
@@ -96,9 +96,7 @@ class RetryBackoffTest extends TestCase
             '100,200',
             (string) PHP_INT_MAX . '0',
         ] as $pushback) {
-            $backoff = new RetryBackoff(new RetryPolicy(maxAttempts: 2));
-
-            $this->assertNull($backoff->pushbackDelay($pushback));
+            $this->assertNull(RetryBackoff::parsePushbackDelay($pushback));
         }
     }
 }

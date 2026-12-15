@@ -54,7 +54,7 @@ jobs:
     name: ${{ matrix.name }}
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.1' }}
 
     steps:
       - name: Checkout code

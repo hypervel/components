@@ -19,8 +19,9 @@ use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
+use Hypervel\Tenancy\Integrations\Passport\PassportTokenTenantSource;
 use Hypervel\Tenancy\Integrations\Passport\TenantPassportServerSettings;
-use Hypervel\Tenancy\Resolution\AuthenticatedTokenTenantSource;
+use Hypervel\Tenancy\Integrations\Sanctum\SanctumTokenTenantSource;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
@@ -33,6 +34,7 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_any;
 use function array_unshift;
 use function json_encode;
 
@@ -96,12 +98,17 @@ class PassportRegistrationTest extends PassportTestCase
     #[DataProvider('providerConfigurations')]
     public function testRegistrationAndCallbackComposition(bool $passportFirst, bool $passportPresent, bool $customSource, bool $customSettings): void
     {
-        $source = $this->app->make(TokenTenantSource::class);
-
         if ($customSource) {
-            $this->assertSame('custom', $source->tenantKeyFromRequest(Request::create('/')));
+            $this->assertTrue($this->app->bound(TokenTenantSource::class));
+            $this->assertSame('custom', $this->app->make(TokenTenantSource::class)->tenantKeyFromRequest(Request::create('/')));
         } else {
-            $this->assertInstanceOf(AuthenticatedTokenTenantSource::class, $source);
+            $this->assertFalse($this->app->bound(TokenTenantSource::class));
+            $tagged = [...$this->app->tagged(TokenTenantSource::TAG)];
+            $this->assertTrue(array_any($tagged, static fn (object $source): bool => $source instanceof SanctumTokenTenantSource));
+            $this->assertSame(
+                $passportPresent,
+                array_any($tagged, static fn (object $source): bool => $source instanceof PassportTokenTenantSource),
+            );
         }
 
         if (! $passportPresent) {

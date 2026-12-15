@@ -269,6 +269,19 @@ class CommandTest extends TestCase
     }
 
     #[DefineEnvironment('usesTeams')]
+    public function testItLabelsTeamColumnsWithTheTeamIds(): void
+    {
+        Role::query()->delete();
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 9]);
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 5]);
+        Artisan::call('permission:show', ['guard' => 'web']);
+
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|/', $output);
+    }
+
+    #[DefineEnvironment('usesTeams')]
     public function testItCanShowRolesByTeams(): void
     {
         Role::where('name', 'testRole2')->delete();

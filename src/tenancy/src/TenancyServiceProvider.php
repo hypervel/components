@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy;
 
+use Closure;
+use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
+use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
@@ -13,16 +16,24 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Events\MigrationEnded;
+use Hypervel\Database\Events\MigrationsEnded;
+use Hypervel\Database\Events\MigrationsStarted;
+use Hypervel\Database\PdoConnection;
+use Hypervel\Doctor\Doctor;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
@@ -30,9 +41,8 @@ use Hypervel\Http\Request;
 use Hypervel\Log\Listeners\LogSecurityEvent;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Queue\Events\JobAttempted;
-use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Queue;
+use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
@@ -40,6 +50,7 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Cache\TenantCacheStore;
+use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\ActivateTenantCommand;
 use Hypervel\Tenancy\Console\ActivateTenantDomainCommand;
 use Hypervel\Tenancy\Console\AddTenantDomainCommand;
@@ -77,7 +88,12 @@ use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Graph\WarnOnUnclassifiedTablesAfterMigrate;
+use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantDataOperationQueueIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantExportStorageIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantSchemaIsValid;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Events\CrossTenantSessionAttempt;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
@@ -87,6 +103,8 @@ use Hypervel\Tenancy\Events\TenantEarlyPurgeAuthorized;
 use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenancyException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Http\Middleware\BypassTenancy;
 use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
@@ -112,15 +130,16 @@ use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
-use Hypervel\Tenancy\Rules\ExistsForTenant;
-use Hypervel\Tenancy\Rules\UniqueForTenant;
+use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
-use Hypervel\Validation\Rule;
+use Hypervel\Tenancy\Validation\TenantPresenceConditions;
+use Hypervel\Validation\Factory as ValidationFactory;
 
 use function basename;
 use function dirname;
 use function glob;
+use function is_array;
 use function is_string;
 use function preg_quote;
 use function rtrim;
@@ -145,6 +164,44 @@ class TenancyServiceProvider extends ServiceProvider
             dirname(__DIR__) . '/config/tenancy.php',
             'tenancy',
         );
+
+        $this->mergeConfigFrom(
+            dirname(__DIR__) . '/config/filesystems.php',
+            'filesystems',
+        );
+
+        $this->configureUsing(static function (ConfigRepository $config): void {
+            if (! $config->has('queue.connections.tenancy-data')) {
+                $redisQueue = $config->nullableArray('queue.connections.redis', null);
+                $redisConnection = is_array($redisQueue)
+                    && ($redisQueue['driver'] ?? null) === 'redis'
+                    && is_string($redisQueue['connection'] ?? null)
+                    && $redisQueue['connection'] !== ''
+                        ? $redisQueue['connection']
+                        : 'default';
+
+                $config->set('queue.connections.tenancy-data', [
+                    'driver' => 'redis',
+                    'connection' => $redisConnection,
+                    'queue' => 'tenancy-data',
+                    'retry_after' => 3900,
+                    'block_for' => null,
+                    'after_commit' => true,
+                    'outbox' => false,
+                ]);
+            }
+
+            if (! $config->has('cache.stores.tenant')) {
+                $redisCache = $config->nullableArray('cache.stores.redis', null);
+
+                if (is_array($redisCache) && ($redisCache['driver'] ?? null) === 'redis') {
+                    $config->set('cache.stores.tenant', [
+                        'driver' => 'tenant',
+                        'store' => 'redis',
+                    ]);
+                }
+            }
+        });
 
         $this->app->singleton(TenancyManager::class);
 
@@ -204,10 +261,20 @@ class TenancyServiceProvider extends ServiceProvider
         TenantBindingFieldFormatter $bindingFields,
         TenantChannelPrefixer $channels,
         TenantJobContext $jobs,
+        RateLimiter $rateLimiter,
         EventDispatcher $events,
         Router $router,
         KernelContract $kernel,
     ): void {
+        $this->app->booted(function (): void {
+            $this->app->make(ConfigurationValidator::class)->validate();
+
+            if ($this->app->make(ConfigRepository::class)->boolean('tenancy.rls.enabled')) {
+                PdoConnection::configureSessionUsing(
+                    $this->app->make(RlsSessionConfigurator::class),
+                );
+            }
+        });
         $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
 
         $events->listen(BeforeMainServerStart::class, function (): void {
@@ -249,14 +316,22 @@ class TenancyServiceProvider extends ServiceProvider
             $bindingFields,
         );
         $this->registerBroadcasting($channels);
-        $this->registerQueueContext($jobs, $events);
-        $this->registerValidationRules($tenancy);
+        $this->registerQueueContext($jobs, $tenancy);
+        $this->registerValidationPresenceConditions();
+        $this->registerAuthCacheKeyResolver($tenancy);
+        $rateLimiter->resolveKeyScopeUsing(
+            // Every named, non-global limiter partitions by tenant, so the
+            // limiter name does not change the scope.
+            static fn (string $limiterName): ?string => $tenancy->tenantKey(),
+        );
         HandleCors::resolveConfigUsing(
             static fn (Request $request): array => $cors
                 ->forHostRequest($request),
         );
 
         $this->loadMigrationsFrom(dirname(__DIR__) . '/database/migrations');
+        $this->registerMigrationSchemaWarning($events);
+        $this->registerDoctorDiagnostics();
 
         Coroutine::afterCreated(static function () use ($tenancy): void {
             if (CoroutineContext::has(Coroutine::DETACHED_CONTEXT_KEY)) {
@@ -312,13 +387,6 @@ class TenancyServiceProvider extends ServiceProvider
 
             $this->publishesMigrations([
                 dirname(__DIR__)
-                . '/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php' => database_path(
-                    'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
-                ),
-            ], 'tenancy-migrations');
-
-            $this->publishesMigrations([
-                dirname(__DIR__)
                 . '/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
                     'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
                 ),
@@ -367,6 +435,16 @@ class TenancyServiceProvider extends ServiceProvider
         }
 
         $this->registerSchedule($config);
+    }
+
+    /**
+     * Get configuration arrays whose entries should be merged by name.
+     *
+     * @return array<int, string>
+     */
+    protected function mergeableOptions(string $name): array
+    {
+        return $name === 'filesystems' ? ['disks'] : [];
     }
 
     /**
@@ -455,12 +533,16 @@ class TenancyServiceProvider extends ServiceProvider
                     );
                 }
 
+                // Drop the backing store key so CacheManager::resolve() assigns this store's own name.
+                $repositoryConfig = $config;
+                unset($repositoryConfig['store']);
+
                 return $cache->repository(
                     new TenantCacheStore(
                         $backing,
                         $tenancy,
                     ),
-                    $config,
+                    $repositoryConfig,
                 );
             },
         );
@@ -631,11 +713,11 @@ class TenancyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register tenant context transport for queued jobs.
+     * Register tenant context transport and lock scoping for queued jobs.
      */
     protected function registerQueueContext(
         TenantJobContext $jobs,
-        EventDispatcher $events,
+        TenancyManager $tenancy,
     ): void {
         Queue::createPayloadUsing(
             static fn (
@@ -645,55 +727,143 @@ class TenancyServiceProvider extends ServiceProvider
             ): array => $jobs->filterPayload($connection, $queue, $payload),
         );
 
-        $events->listen(
-            JobProcessing::class,
-            function (JobProcessing $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleProcessing(
-                        $event->job,
-                        $event->connectionName,
-                    );
-            },
-        );
-        $events->listen(
-            JobAttempted::class,
-            function (JobAttempted $event): void {
-                $this->app
-                    ->make(TenantJobContext::class)
-                    ->handleAttempted($event->job);
+        // Register frame isolation first so its restorer unwinds even when tenant lookup or
+        // TenantContextRestored throws, keeping failed-job callbacks isolated from the caller.
+        Queue::establishJobContextUsing($jobs->isolate(...));
+        Queue::establishJobContextUsing(static function (Job $job) use ($jobs): null {
+            $jobs->establish($job);
+
+            return null;
+        });
+        Queue::resolveJobLockScopeUsing($jobs->resolveLockScope(...));
+
+        DispatchLockContext::captureReleaseContextUsing(
+            static function () use ($tenancy): ?Closure {
+                $state = $tenancy->captureState();
+
+                if ($state === null) {
+                    return null;
+                }
+
+                return static function (Closure $release) use ($tenancy, $state): void {
+                    $tenancy->pushState();
+
+                    try {
+                        $tenancy->restoreState($state);
+                        $release();
+                    } finally {
+                        $tenancy->popState();
+                    }
+                };
             },
         );
     }
 
     /**
-     * Register tenant-aware validation rule factories.
+     * Register tenant scoping for SQL validation presence queries.
      */
-    protected function registerValidationRules(
+    protected function registerValidationPresenceConditions(): void
+    {
+        $this->callAfterResolving(
+            'validator',
+            function (ValidationFactory $validator): void {
+                $conditions = $this->app->make(TenantPresenceConditions::class);
+
+                $validator->resolvePresenceConditionsUsing(
+                    $conditions->resolve(...),
+                );
+            },
+        );
+    }
+
+    /**
+     * Configure tenant-aware auth user cache keys.
+     */
+    protected function registerAuthCacheKeyResolver(
         TenancyManager $tenancy,
     ): void {
-        Rule::macro(
-            'uniqueForTenant',
-            fn (
-                string $table,
-                string $column = 'NULL',
-            ): UniqueForTenant => new UniqueForTenant(
-                $tenancy,
-                $table,
-                $column,
-            ),
+        EloquentUserProvider::resolveUserCacheKeyScopeUsing(
+            static function (
+                string $model,
+                ?Model $user,
+            ) use ($tenancy): ?string {
+                /** @var array<class-string<AuthenticatableContract&Model>, bool> $tenantScoped */
+                static $tenantScoped = [];
+
+                $isTenantScoped = $tenantScoped[$model] ??= isset(
+                    class_uses_recursive($model)[TenantScoped::class],
+                );
+
+                if (! $isTenantScoped) {
+                    return null;
+                }
+
+                if ($user !== null) {
+                    $tenantKey = $user->getAttribute('tenant_id');
+
+                    if (! is_string($tenantKey) || $tenantKey === '') {
+                        throw new TenancyException(
+                            "Auth cache invalidation for tenant-scoped model [{$model}] requires a non-empty [tenant_id] owner attribute. Select the owner column before an eventful write so invalidation can target the correct tenant partition.",
+                        );
+                    }
+
+                    return $tenantKey;
+                }
+
+                return $tenancy->tenantKey()
+                    ?? throw TenantContextMissingException::forAuthCacheKey(
+                        $model,
+                    );
+            },
         );
-        Rule::macro(
-            'existsForTenant',
-            fn (
-                string $table,
-                string $column = 'NULL',
-            ): ExistsForTenant => new ExistsForTenant(
-                $tenancy,
-                $table,
-                $column,
-            ),
+    }
+
+    /**
+     * Register the post-migrate warning for unclassified database tables.
+     */
+    protected function registerMigrationSchemaWarning(
+        EventDispatcher $events,
+    ): void {
+        $events->listen(
+            MigrationsStarted::class,
+            function (MigrationsStarted $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationsStarted($event);
+            },
         );
+        $events->listen(
+            MigrationEnded::class,
+            function (MigrationEnded $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationEnded($event);
+            },
+        );
+        $events->listen(
+            MigrationsEnded::class,
+            function (MigrationsEnded $event): void {
+                $this->app
+                    ->make(WarnOnUnclassifiedTablesAfterMigrate::class)
+                    ->handleMigrationsEnded($event);
+            },
+        );
+    }
+
+    /**
+     * Register tenancy diagnostics when Hypervel Doctor is installed.
+     */
+    protected function registerDoctorDiagnostics(): void
+    {
+        if (! $this->app->bound(Doctor::class)) {
+            return;
+        }
+
+        $this->app->make(Doctor::class)->diagnostics([
+            TenantSchemaIsValid::class,
+            TenantDataOperationQueueIsValid::class,
+            TenantExportStorageIsValid::class,
+        ]);
     }
 
     /**

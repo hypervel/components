@@ -400,6 +400,57 @@ class TenantAuthCacheTest extends TestCase
         $this->assertNull($secondResult);
     }
 
+    public function testApplicationCacheKeyResolverComposesWithTenantPartition(): void
+    {
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenantProvider = $this->provider('tenant-cache-users');
+        $globalProvider = $this->provider('global-cache-users');
+
+        // Register an application resolver after Tenancy has booted; tenant partitioning must remain intact
+        // while the application's own segment still applies to both global and tenant-owned providers.
+        EloquentUserProvider::resolveUserCacheKeyUsing(
+            static fn (mixed $identifier, string $model, ?Model $user): string => 'custom:' . (string) $identifier,
+        );
+
+        $tenantUser = $tenancy->forTenant(
+            $first,
+            static fn (): TenantCachedUser => TenantCachedUser::create(['name' => 'Taylor']),
+        );
+        $globalUser = GlobalCachedUser::create(['name' => 'Global']);
+
+        $store = $this->app->make(CacheFactory::class)->store('file');
+
+        $loadedFirst = $tenancy->forTenant(
+            $first,
+            static fn () => $tenantProvider->retrieveById($tenantUser->id),
+        );
+        $loadedSecond = $tenancy->forTenant(
+            $second,
+            static fn () => $tenantProvider->retrieveById($tenantUser->id),
+        );
+        $loadedGlobal = $globalProvider->retrieveById($globalUser->id);
+
+        $this->assertInstanceOf(TenantCachedUser::class, $loadedFirst);
+        $this->assertNull($loadedSecond);
+        $this->assertInstanceOf(GlobalCachedUser::class, $loadedGlobal);
+        $this->assertTrue($store->has('auth_user:' . TenantCachedUser::class . ":{$first->id}:custom:{$tenantUser->id}"));
+        $this->assertTrue($store->has('auth_user:' . GlobalCachedUser::class . ":custom:{$globalUser->id}"));
+
+        // Saving the tenant-owned user invalidates the composed tenant + application key.
+        $tenancy->forTenant(
+            $first,
+            static function () use ($tenantUser): void {
+                $tenantUser->update(['name' => 'Updated']);
+            },
+        );
+        $this->assertFalse($store->has('auth_user:' . TenantCachedUser::class . ":{$first->id}:custom:{$tenantUser->id}"));
+
+        $this->expectException(TenantContextMissingException::class);
+        $tenantProvider->retrieveById($tenantUser->id);
+    }
+
     /**
      * Create a cached Eloquent user provider.
      */

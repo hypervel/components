@@ -64,6 +64,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
         );
 
         $output = Double::for(OutputStyle::class)->strict();
+        $output->allows('isVerbose')->returns(false);
         $output->allows('write');
         $output->allows('writeln');
         $output->allows('newLinesWritten');

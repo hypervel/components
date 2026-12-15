@@ -54,11 +54,6 @@ class RouteUrlGenerator
     ];
 
     /**
-     * The URL generator instance.
-     */
-    protected UrlGenerator $url;
-
-    /**
      * The global named parameter defaults.
      *
      * Request-scoped defaults are stored on UrlGenerator; read effective
@@ -93,9 +88,9 @@ class RouteUrlGenerator
     /**
      * Create a new route URL generator.
      */
-    public function __construct(UrlGenerator $url)
-    {
-        $this->url = $url;
+    public function __construct(
+        protected UrlGenerator $url,
+    ) {
     }
 
     /**

@@ -283,7 +283,7 @@ class PassportKeyQueueTest extends PassportTestCase
         });
         $this->app->make(SigningKeyRepository::class)->rotateDueKeys();
         $this->artisan('tenants:run', [
-            'command_line' => 'passport:keys:rotate --due', '--tenant' => 'landlord',
+            'artisan_command' => ['passport:keys:rotate', '--due'], '--tenant' => 'landlord',
         ])->assertExitCode(0);
 
         $this->assertSame([

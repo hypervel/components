@@ -62,7 +62,7 @@ try {
     };
 
     // Accounts as a query returns them: a hidden password, a scalar and a date cast, and an accessor
-    // for a value that is not stored. The settings column has a cast that only the general methods apply.
+    // for a value that is not stored. The optional settings column holds JSON cast to an array.
     $accounts = static fn (string $name, bool $withSettings = false, ?Closure $change = null, string $class = Account::class): Closure => static function (int $operations) use (&$fixtures, $name, $withSettings, $change, $class): void {
         $collection = $fixtures["accounts-{$name}"] ?? null;
 
@@ -150,6 +150,18 @@ try {
         }
     });
 
+    $cursor = static fn (bool $callback): Closure => $withoutSqliteHook(static function (int $operations) use ($callback): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $builder = Chirp::query()->limit(100);
+
+            if ($callback) {
+                $builder->afterQuery(static fn (Collection $models) => $models);
+            }
+
+            $builder->cursor()->all();
+        }
+    });
+
     // One relation loaded onto models that are already in memory: the constraints, the query and the match.
     $eagerLoad = static fn (string $model, string $relation, int $count): Closure => $withoutSqliteHook(static function (int $operations) use (&$fixtures, $model, $relation, $count): void {
         [$builder, $models] = $fixtures["eager-load-{$model}-{$relation}-{$count}"] ??= [
@@ -224,6 +236,26 @@ try {
 
     $uuidChirp = ['id' => '0198c7a2-6f3e-7c1a-9d2b-3f4e5a6b7c8d', 'pinned' => 0];
 
+    $upsert = static fn (int $count): Closure => static function (int $operations) use (&$fixtures, $count): void {
+        $rows = $fixtures["upsert-{$count}"] ??= array_map(static fn (int $id): array => ['id' => $id, 'text' => "Chirp {$id}"], range(1, $count));
+
+        for ($index = 0; $index < $operations; ++$index) {
+            InstantChirp::query()->upsert($rows, ['id'], ['text']);
+        }
+    };
+
+    $readCasts = static fn (bool $fresh): Closure => static function (int $operations) use (&$fixtures, $fresh): void {
+        $template = $fixtures['read-casts'] ??= (new InstantChirp)->mergeCasts(['settings' => 'object', 'tags' => 'collection', 'sent' => 'timestamp'])
+            ->setRawAttributes(['settings' => '{"public":true}', 'tags' => '["one","two"]', 'sent' => '2026-01-01 00:00:00'], true);
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $chirp = $fresh ? clone $template : $template;
+            $chirp->settings;
+            $chirp->tags;
+            $chirp->sent;
+        }
+    };
+
     $readStored = static fn (string $model, array $stored = []): Closure => static function (int $operations) use ($storedChirp, $model, $stored): void {
         $chirp = (new $model)->newFromBuilder($stored + $storedChirp);
 
@@ -239,6 +271,8 @@ try {
         'query-15' => $query(15),
         'query-100' => $query(100),
         'query-200' => $query(200),
+        'cursor-100' => $cursor(false),
+        'cursor-callback-100' => $cursor(true),
         // One row is built on its own, as find() and first() do.
         'hydrate-1' => $hydrate(Chirp::class, 1),
         'hydrate-2' => $hydrate(Chirp::class, 2),
@@ -368,6 +402,8 @@ try {
         },
         'model-read' => $readStored(CastInstantChirp::class, ['pinned' => 0]),
         'model-read-uuid' => $readStored(UuidInstantChirp::class, $uuidChirp),
+        'model-read-casts-first' => $readCasts(true),
+        'model-read-casts-repeat' => $readCasts(false),
         'model-new' => static function (int $operations): void {
             for ($index = 0; $index < $operations; ++$index) {
                 new Chirp;
@@ -439,6 +475,8 @@ try {
         'save-unchanged' => $writeStored(static fn (InstantChirp $chirp) => $chirp->save()),
         'model-update' => $writeStored(static fn (InstantChirp $chirp) => $chirp->update(['text' => 'Another text'])),
         'model-delete' => $writeStored(static fn (InstantChirp $chirp) => $chirp->delete()),
+        'upsert-1' => $upsert(1),
+        'upsert-100' => $upsert(100),
         'builder-update' => static function (int $operations): void {
             for ($index = 0; $index < $operations; ++$index) {
                 InstantChirp::query()->whereKey(1)->update(['text' => 'Another text']);

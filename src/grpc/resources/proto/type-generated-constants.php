@@ -15,11 +15,13 @@ function failGeneratedConstantTyping(string $message): never
     exit(1);
 }
 
-if ($argc !== 2) {
+$arguments = $GLOBALS['argv'];
+
+if (count($arguments) !== 2) {
     failGeneratedConstantTyping('Usage: php type-generated-constants.php <generated-directory>');
 }
 
-$generatedDirectory = $argv[1];
+$generatedDirectory = $arguments[1];
 
 if (! is_dir($generatedDirectory)) {
     failGeneratedConstantTyping("Generated directory [{$generatedDirectory}] does not exist.");

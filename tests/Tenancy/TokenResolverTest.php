@@ -17,20 +17,105 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use stdClass;
 
 class TokenResolverTest extends TestCase
 {
     use VerifiesDoubles;
 
     /**
-     * Assert a token role requires a credential source binding.
+     * Assert a token role requires an explicit binding or tagged source at first use.
      */
-    public function testRequiresCredentialSourceBindingAtFirstUse(): void
+    public function testRequiresCredentialSourceBindingOrTagAtFirstUse(): void
     {
         $container = Double::for(Container::class, override: true)->strict();
         $container->expects('bound')
             ->with(TokenTenantSource::class)
             ->returns(false);
+        $container->expects('tagged')
+            ->with(TokenTenantSource::TAG)
+            ->returns([]);
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByKey')->never();
+
+        try {
+            (new TokenResolver($container->instance(), $repository))
+                ->resolve(Request::create('/'));
+            $this->fail('Expected missing token tenant source to throw.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString(TokenTenantSource::class, $exception->getMessage());
+            $this->assertStringContainsString(TokenTenantSource::TAG, $exception->getMessage());
+        }
+    }
+
+    /**
+     * Assert an explicit binding wins over tagged sources even when it returns null.
+     */
+    public function testExplicitBindingTakesPrecedenceOverTaggedSources(): void
+    {
+        $explicit = Double::for(TokenTenantSource::class)->strict();
+        $explicit->expects('tenantKeyFromRequest')->returns(null);
+        $container = Double::for(Container::class, override: true)->strict();
+        $container->expects('bound')
+            ->with(TokenTenantSource::class)
+            ->returns(true);
+        $container->expects('make')
+            ->with(TokenTenantSource::class)
+            ->returns($explicit);
+        $container->expects('tagged')->never();
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByKey')->never();
+
+        $result = (new TokenResolver($container->instance(), $repository))
+            ->resolve(Request::create('/'));
+
+        $this->assertSame(ResolverResultType::NotApplicable, $result->type);
+    }
+
+    /**
+     * Assert tagged sources are checked in order until one supplies a tenant key.
+     */
+    public function testResolvesFromFirstMatchingTaggedSource(): void
+    {
+        $tenantKey = '019bf7ad-4dbc-7a5c-b971-ea427aa542d9';
+        $unmatched = Double::for(TokenTenantSource::class)->strict();
+        $unmatched->expects('tenantKeyFromRequest')->returns(null);
+        $matched = Double::for(TokenTenantSource::class)->strict();
+        $matched->expects('tenantKeyFromRequest')->returns($tenantKey);
+        $trailing = Double::for(TokenTenantSource::class)->strict();
+        $trailing->expects('tenantKeyFromRequest')->never();
+
+        $container = Double::for(Container::class, override: true)->strict();
+        $container->expects('bound')
+            ->with(TokenTenantSource::class)
+            ->returns(false);
+        $container->expects('tagged')
+            ->with(TokenTenantSource::TAG)
+            ->returns([$unmatched, $matched, $trailing]);
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByKey')
+            ->with($tenantKey)
+            ->returns($this->tenant($tenantKey, TenantStatus::Active));
+
+        $result = (new TokenResolver($container->instance(), $repository))
+            ->resolve(Request::create('/'));
+
+        $this->assertSame(ResolverResultType::Resolved, $result->type);
+        $this->assertSame($tenantKey, $result->tenant?->getKey());
+    }
+
+    /**
+     * Assert invalid services tagged as token tenant sources fail closed.
+     */
+    public function testRejectsInvalidTaggedSource(): void
+    {
+        $container = Double::for(Container::class, override: true)->strict();
+        $container->expects('bound')
+            ->with(TokenTenantSource::class)
+            ->returns(false);
+        $container->expects('tagged')
+            ->with(TokenTenantSource::TAG)
+            ->returns([new stdClass]);
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByKey')->never();
 

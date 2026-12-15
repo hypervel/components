@@ -56,7 +56,6 @@ use function count;
 use function dirname;
 use function extension_loaded;
 use function filter_var;
-use function get_class;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\enum_value;
 use function in_array;
@@ -1201,7 +1200,7 @@ class Application extends Container implements ApplicationContract
      */
     public function getProvider(ServiceProvider|string $provider): ?ServiceProvider
     {
-        $name = is_string($provider) ? $provider : get_class($provider);
+        $name = is_string($provider) ? $provider : $provider::class;
 
         return $this->serviceProviders[$name] ?? null;
     }
@@ -1211,7 +1210,7 @@ class Application extends Container implements ApplicationContract
      */
     public function getProviders(ServiceProvider|string $provider): array
     {
-        $name = is_string($provider) ? $provider : get_class($provider);
+        $name = is_string($provider) ? $provider : $provider::class;
 
         return Arr::where($this->serviceProviders, fn ($value) => $value instanceof $name);
     }
@@ -1229,7 +1228,7 @@ class Application extends Container implements ApplicationContract
      */
     protected function markAsRegistered(ServiceProvider $provider): void
     {
-        $class = get_class($provider);
+        $class = $provider::class;
 
         $this->serviceProviders[$class] = $provider;
 

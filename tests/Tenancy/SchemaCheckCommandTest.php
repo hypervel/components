@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
@@ -58,6 +60,36 @@ class SchemaCheckCommandTest extends TestCase
         config()->set('tenancy.export.disk');
 
         $this->artisan('tenancy:schema:check')->assertSuccessful();
+    }
+
+    /**
+     * Assert archive portability checks run only when export storage is configured.
+     */
+    public function testChecksArchivePortabilityOnlyWhenExportDiskIsConfigured(): void
+    {
+        Schema::create('schema_check_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+
+        try {
+            config()->set('tenancy.export.disk');
+            $this->artisan('tenancy:schema:check')->assertSuccessful();
+
+            config()->set('tenancy.export.disk', 'local');
+
+            try {
+                $this->artisan('tenancy:schema:check')->run();
+                $this->fail('Expected archive portability validation to fail when export storage is configured.');
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString(
+                    'auto-increment column [schema_check_incrementing_orders.id]',
+                    $exception->getMessage(),
+                );
+            }
+        } finally {
+            Schema::dropIfExists('schema_check_incrementing_orders');
+        }
     }
 
     /**

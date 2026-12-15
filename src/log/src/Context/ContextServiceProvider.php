@@ -8,6 +8,7 @@ use Hypervel\Contracts\Log\ContextLogProcessor as ContextLogProcessorContract;
 use Hypervel\Log\Context\Events\ContextDehydrating;
 use Hypervel\Log\Context\Events\ContextHydrated;
 use Hypervel\Queue\Events\JobProcessing;
+use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Support\ServiceProvider;
@@ -39,15 +40,13 @@ class ContextServiceProvider extends ServiceProvider
 
             $context = Context::dehydrate();
 
-            // IMPORTANT: Uses Laravel's payload key for cross-framework queue interoperability.
             return $context === null ? [] : [
-                'illuminate:log:context' => $context,
+                JobContext::PAYLOAD_KEY => $context,
             ];
         });
 
-        // IMPORTANT: Uses Laravel's payload key for cross-framework queue interoperability.
         $events->listen(JobProcessing::class, function (JobProcessing $event) use ($events): void {
-            $context = $event->job->payload()['illuminate:log:context'] ?? null;
+            $context = $event->job->payload()[JobContext::PAYLOAD_KEY] ?? null;
 
             if ($context !== null || Repository::hasInstance() || $events->hasListeners(ContextHydrated::class)) {
                 Context::hydrate($context);

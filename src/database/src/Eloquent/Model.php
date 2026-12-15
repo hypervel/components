@@ -82,7 +82,6 @@ use function count;
 use function ctype_lower;
 use function filter_var;
 use function func_get_args;
-use function get_class;
 use function get_class_vars;
 use function get_object_vars;
 use function Hypervel\Support\enum_value;
@@ -872,7 +871,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = $class ?: static::class;
 
-        if (! $class::UPDATED_AT) {
+        if ($class::UPDATED_AT === null || $class::UPDATED_AT === '') {
             return true;
         }
 
@@ -1070,6 +1069,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $fillable = $this->fillableFromArray($attributes);
 
         foreach ($fillable as $key => $value) {
+            $key = (string) $key;
+
             // The developers may choose to place some attributes in the "fillable" array
             // which means only those attributes may be set through mass assignment to
             // the model, and all others will just get ignored for security reasons.
@@ -1079,7 +1080,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 $exception = new MassAssignmentException(sprintf(
                     'Add [%s] to fillable property to allow mass assignment on [%s].',
                     $key,
-                    get_class($this)
+                    $this::class
                 ));
 
                 if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1097,7 +1098,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
                 implode(', ', $keys),
-                get_class($this)
+                $this::class
             ));
 
             if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1282,7 +1283,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->load($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? []);
+        $model->load($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? []);
 
         return $this;
     }
@@ -1397,7 +1398,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->loadAggregate($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
+        $model->loadAggregate($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
 
         return $this;
     }
@@ -1494,7 +1495,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->forceFill($extra);
 
-        $extra = array_merge($extra, array_intersect_key($this->getAttributes(), $extra));
+        $extra = array_replace($extra, array_intersect_key($this->getAttributes(), $extra));
 
         // The statement stores these values even if an updating listener changes them, so compare them now.
         $extraChanges = $this->getDirtyFromAttributes($extra);
@@ -1674,7 +1675,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->forceFill($extra);
 
-        $extra = array_merge($extra, array_intersect_key($this->getAttributes(), $extra));
+        $extra = array_replace($extra, array_intersect_key($this->getAttributes(), $extra));
 
         // The statement stores these values even if an updating listener changes them, so compare them now.
         $extraChanges = $this->getDirtyFromAttributes($extra);
@@ -1745,7 +1746,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // The row holds the supplied extra values, so they are no longer pending. A value an
         // updating listener changed afterwards stays dirty, and database-refreshed values win.
         foreach ($extra as $key => $value) {
-            if (! in_array($key, $this->refreshes, true)) {
+            if (! in_array((string) $key, $this->refreshes, true)) {
                 $this->original[$key] = $value;
             }
         }
@@ -2460,7 +2461,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public function newPivot(self $parent, array $attributes, string $table, bool $exists, ?string $using = null): self
     {
         return $using ? $using::fromRawAttributes($parent, $attributes, $table, $exists)
-            : Pivot::fromAttributes($parent, $attributes, $table, $exists);
+            : Pivot::createPivot($parent, $attributes, $table, $exists, null, raw: $exists);
     }
 
     /**
@@ -2479,7 +2480,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function callNamedScope(string $scope, array $parameters = []): mixed
     {
-        if ($this->isScopeMethodWithAttribute($scope)) {
+        if (static::isScopeMethodWithAttribute($scope)) {
             return $this->{$scope}(...$parameters);
         }
 
@@ -2491,16 +2492,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static function isScopeMethodWithAttribute(string $method): bool
     {
-        $key = static::class . "\0" . strtolower($method);
-
-        if (array_key_exists($key, static::$scopeMethodAttributes)) {
-            return static::$scopeMethodAttributes[$key];
-        }
-
-        // Query-derived dynamic scope names can be arbitrary. Do not retain misses
-        // for nonexistent methods in a long-running worker.
+        // Most forwarded calls are query methods. Only build cache keys for methods on the model.
         if (! method_exists(static::class, $method)) {
             return false;
+        }
+
+        $key = static::class . "\0" . strtolower($method);
+
+        if (isset(static::$scopeMethodAttributes[$key])) {
+            return static::$scopeMethodAttributes[$key];
         }
 
         $reflection = new ReflectionMethod(static::class, $method);
@@ -2514,18 +2514,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static function isLegacyScopeMethod(string $scope): bool
     {
-        $key = static::class . "\0" . strtolower($scope);
+        $method = 'scope' . $scope;
 
-        if (array_key_exists($key, static::$legacyScopeMethods)) {
-            return static::$legacyScopeMethods[$key];
-        }
-
-        $method = 'scope' . ucfirst($scope);
-
-        // Query-derived dynamic scope names can be arbitrary. Do not retain misses
-        // for nonexistent methods in a long-running worker.
         if (! method_exists(static::class, $method)) {
             return false;
+        }
+
+        $key = static::class . "\0" . strtolower($scope);
+
+        if (isset(static::$legacyScopeMethods[$key])) {
+            return static::$legacyScopeMethods[$key];
         }
 
         $reflection = new ReflectionMethod(static::class, $method);
@@ -2860,7 +2858,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             ...$this->uniqueIds(),
             ...$this->refreshes,
             'hypervel_through_key',
-        ]));
+        ], static fn (?string $column): bool => $column !== null && $column !== ''));
 
         $attributes = Arr::except(
             $this->getAttributes(),
@@ -3609,7 +3607,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannelRoute(): string
     {
-        return str_replace('\\', '.', get_class($this)) . '.{' . Str::camel(class_basename($this)) . '}';
+        return str_replace('\\', '.', $this::class) . '.{' . Str::camel(class_basename($this)) . '}';
     }
 
     /**
@@ -3617,7 +3615,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel(): string
     {
-        return str_replace('\\', '.', get_class($this)) . '.' . $this->getKey();
+        return str_replace('\\', '.', $this::class) . '.' . $this->getKey();
     }
 
     /**
@@ -3681,6 +3679,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$isMassPrunable = [];
         static::$resolvedCollectionClasses = [];
         static::$relationResolvers = [];
+        static::$defaultRelationResolvers = [];
         static::flushGuardableColumns();
         static::$snakeAttributes = true;
         static::$mutatorCache = [];
@@ -3690,6 +3689,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$attributeMethodNames = [];
         static::$defaultAttributeReads = [];
         static::$directAttributes = [];
+        static::$defaultRelationReads = [];
+        static::$directRelations = [];
         static::$defaultKeyCasts = [];
         static::$defaultAttributeWrites = [];
         static::$directWrites = [];
@@ -3701,6 +3702,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultDirtyChecks = [];
         static::$defaultChangeSync = [];
         static::$serializationPlans = [];
+        static::$declaredCasts = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;
@@ -3818,7 +3820,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $resolver($this);
         }
 
-        if (Str::startsWith($method, 'through')
+        if (str_starts_with($method, 'through')
             && method_exists($this, $relationMethod = (new SupportStringable($method))->after('through')->lcfirst()->toString())) {
             return $this->through($relationMethod);
         }

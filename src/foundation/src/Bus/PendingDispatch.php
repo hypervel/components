@@ -258,7 +258,7 @@ class PendingDispatch
         }
 
         $container = Container::getInstance();
-        $lockAcquired = (new UniqueLock($container->make(Cache::class)))
+        $lockAcquired = (new UniqueLock($container->make(Cache::class), $this->afterResponse ? 'sync' : null))
             ->acquireForDispatch($this->job);
 
         if ($lockAcquired) {
@@ -291,7 +291,7 @@ class PendingDispatch
             return;
         }
 
-        $result = (new DebounceLock(Container::getInstance()->make(Cache::class)))
+        $result = (new DebounceLock(Container::getInstance()->make(Cache::class), $this->afterResponse ? 'sync' : null))
             ->acquireForDispatch($this->job, $debounceFor);
 
         if (is_null($this->job->delay)) {

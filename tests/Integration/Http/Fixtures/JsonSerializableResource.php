@@ -8,11 +8,8 @@ use JsonSerializable;
 
 class JsonSerializableResource implements JsonSerializable
 {
-    public mixed $resource;
-
-    public function __construct(mixed $resource)
+    public function __construct(public mixed $resource)
     {
-        $this->resource = $resource;
     }
 
     public function jsonSerialize(): array

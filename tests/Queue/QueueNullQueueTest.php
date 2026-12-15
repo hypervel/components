@@ -53,7 +53,7 @@ class QueueNullQueueTest extends TestCase
         $queue->setContainer($container);
 
         $routes = Double::for(QueueRoutes::class)->strict();
-        $routes->expects('getConnection')->returns(null);
+        $routes->expects('resolveConnection')->returns(null);
         $routes->expects('getQueue')->returns(null);
 
         $container->instance(CacheContract::class, $cache);

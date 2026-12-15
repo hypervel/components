@@ -12,6 +12,8 @@ use PHPUnit\Event\Test\FinishedSubscriber;
 use Throwable;
 
 use function class_exists;
+use function gc_collect_cycles;
+use function gc_enabled;
 
 /**
  * Coordinates exactly one global cleanup after every test method.
@@ -100,6 +102,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         try {
             $this->flushFrameworkState();
         } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
+        try {
+            if (gc_enabled()) {
+                // Collect cycles after releasing framework state so prior stream teardown cannot yield in a later coroutine test.
+                gc_collect_cycles();
+            }
+        } catch (Throwable $throwable) { // @phpstan-ignore catch.neverThrown (gc_collect_cycles invokes destructors of collected objects)
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
@@ -388,6 +399,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Ssh\Console\BenchmarkCommand::class);
         $this->callIfLoaded(\Hypervel\Ssh\Console\SoakCommand::class);
         $this->flushTelescopeState();
+        $this->flushTenancyState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();
     }
@@ -608,7 +620,12 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushSentryState(): void
     {
         $this->callIfExists(\Hypervel\Sentry\Features\HttpClientIntegration::class, 'flushState');
-        if (class_exists(\Sentry\SentrySdk::class, false)) {
+        // Only reset Sentry SDK globals when hypervel/sentry is installed and pins the compatible SDK API.
+        if (
+            class_exists(\Sentry\SentrySdk::class, false)
+            && class_exists(\Hypervel\Sentry\SentryServiceProvider::class)
+        ) {
+            \Sentry\SentrySdk::setCancellationDetector(null);
             \Sentry\SentrySdk::setRuntimeContextStorage(null);
             \Sentry\SentrySdk::init();
         }
@@ -628,6 +645,14 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfExists(\Hypervel\Telescope\Watchers\ClientRequestWatcher::class, 'flushState');
         $this->callIfExists(\Hypervel\Telescope\Watchers\DumpWatcher::class, 'flushState');
         $this->callIfLoaded(\Hypervel\Telescope\Watchers\RedisWatcher::class);
+    }
+
+    /**
+     * Flush Tenancy state.
+     */
+    protected function flushTenancyState(): void
+    {
+        $this->callIfLoaded(\Hypervel\Tenancy\TenantImpersonation::class);
     }
 
     /**

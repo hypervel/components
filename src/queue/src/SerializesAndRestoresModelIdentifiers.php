@@ -14,7 +14,6 @@ use Hypervel\Support\Collection as SupportCollection;
 use LogicException;
 
 use function count;
-use function get_class;
 use function is_a;
 use function is_array;
 use function is_null;
@@ -36,7 +35,7 @@ trait SerializesAndRestoresModelIdentifiers
                 $withRelations ? $value->getQueueableRelations() : [],
                 $value->getQueueableConnection()
             ))->useCollectionClass(
-                ($collectionClass = get_class($value)) !== EloquentCollection::class
+                ($collectionClass = $value::class) !== EloquentCollection::class
                     ? $collectionClass
                     : null
             );
@@ -50,12 +49,12 @@ trait SerializesAndRestoresModelIdentifiers
             if ($queueableId === null) {
                 throw new LogicException(sprintf(
                     'Model [%s] has no queueable ID.',
-                    get_class($value)
+                    $value::class
                 ));
             }
 
             return new ModelIdentifier(
-                get_class($value),
+                $value::class,
                 $queueableId,
                 $withRelations ? $value->getQueueableRelations() : [],
                 $value->getQueueableConnection()
@@ -109,7 +108,7 @@ trait SerializesAndRestoresModelIdentifiers
 
         $collection = $collection->keyBy->getQueueableId();
 
-        $collectionClass = get_class($collection);
+        $collectionClass = $collection::class;
 
         $restoredCollection = new $collectionClass(
             (new SupportCollection($value->id))

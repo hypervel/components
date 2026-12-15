@@ -246,13 +246,14 @@ class CurlStreamingHandlerTest extends TestCase
 
     public function testPreHeaderRetryDoesNotRecheckTheDeadlineAfterTheReplacementCallback(): void
     {
+        $payload = 'payload';
         $dropped = new Channel(1);
         $server = LoopbackHttpServer::start([
-            static function (Socket $client) use ($dropped): void {
+            static function (Socket $client) use ($dropped, $payload): void {
                 $client->sendAll("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nwarm");
 
                 $attempt = '';
-                while (! str_contains($attempt, 'payload')) {
+                while (! str_contains($attempt, $payload)) {
                     $chunk = $client->recv(timeout: 2);
 
                     if ($chunk === false || $chunk === '') {
@@ -277,7 +278,7 @@ class CurlStreamingHandlerTest extends TestCase
         }
 
         // Report unseekable so libcurl returns CURLE_SEND_FAIL_REWIND on PHP 8.6+ too, while rewind() still works for Guzzle's retry.
-        $body = FnStream::decorate(Utils::streamFor('payload'), [
+        $body = FnStream::decorate(Utils::streamFor($payload), [
             'getSize' => static fn (): ?int => null,
             'isSeekable' => static fn (): bool => false,
         ]);
@@ -286,6 +287,7 @@ class CurlStreamingHandlerTest extends TestCase
         $response = $client->timeout(0.5)->withOptions([
             'stream' => true,
             'expect' => false,
+            'headers' => ['Content-Length' => (string) strlen($payload)],
             'body' => $body,
             'on_headers' => static function () use (&$callbacks): void {
                 ++$callbacks;
@@ -304,11 +306,11 @@ class CurlStreamingHandlerTest extends TestCase
             $firstAttempt = $dropped->pop(2);
             $this->assertIsString($firstAttempt);
             $this->assertStringStartsWith('PUT / HTTP/1.1', $firstAttempt);
-            $this->assertStringContainsString('payload', $firstAttempt);
+            $this->assertStringEndsWith("\r\n\r\n" . $payload, $firstAttempt);
             $retried = $server->request();
             $this->assertIsString($retried);
             $this->assertStringStartsWith('PUT / HTTP/1.1', $retried);
-            $this->assertStringContainsString('payload', $retried);
+            $this->assertStringEndsWith("\r\n\r\n" . $payload, $retried);
         } finally {
             $response->close();
             $dropped->close();

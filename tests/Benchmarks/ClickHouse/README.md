@@ -4,6 +4,16 @@ This developer-only CLI harness measures ClickHouse driver read, streaming, and 
 
 See [recorded measurements](results.md).
 
+## Query builder and compiler
+
+Run [query.php](query.php) without a server to measure the PHP work separately. The buffered reads use a connection that returns one row immediately. Compiler cases cover positional, named and mixed parameters, including 100 IDs passed separately or in one array.
+
+```sh
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/ClickHouse/query.php
+```
+
+Use `--scenarios=result,compile-tenant` to select cases and `--json` for a machine-readable report. Compare fresh processes on an idle machine, alternating the order of the two checkouts.
+
 ## Running the workloads
 
 The [benchmark script](benchmark.php) creates and drops its own randomly named database and requires access to the local Docker socket for container CPU and memory readings. Run it only against a dedicated disposable service on an idle machine, with no tests or other benchmarks competing for that service. Run these commands from the Components repository root:

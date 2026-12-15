@@ -1771,9 +1771,7 @@ class Str
 
         // $replace stays untyped: typing it would reject numeric and Stringable array values accepted by weak-mode scalar calls.
         $replaceSubstring = function (string $string, $replace, int $offset, ?int $length): string {
-            if ($length === null) {
-                $length = static::length($string);
-            }
+            $length ??= static::length($string);
 
             return mb_substr($string, 0, $offset)
                 . $replace

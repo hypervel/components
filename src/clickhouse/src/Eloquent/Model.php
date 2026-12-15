@@ -19,6 +19,7 @@ use function date_default_timezone_get;
 use function explode;
 use function in_array;
 use function is_string;
+use function str_contains;
 use function str_ends_with;
 use function substr;
 
@@ -75,26 +76,39 @@ class Model extends BaseModel
     /**
      * Normalize storage dates without changing public casts or model attributes.
      *
-     * Used by model persistence and the cast-aware bulk insert path.
+     * @template TKey of array-key
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<TKey, mixed> $attributes
+     * @return array<TKey, mixed>
      */
     public function prepareAttributesForDatabase(array $attributes): array
     {
         $casts = $this->getCasts();
         $dates = $this->getDates();
 
+        if ($casts === [] && $dates === []) {
+            return $attributes;
+        }
+
+        $direct = $casts !== []
+            && (static::$defaultAttributeWrites[static::class] ??= static::inheritsModelMethods(BaseModel::ATTRIBUTE_WRITE_METHODS));
+
         foreach ($attributes as $key => $value) {
             if ($value === null || $value === '' || $value instanceof Expression) {
                 continue;
             }
 
-            $cast = explode(':', $casts[$key] ?? '', 2)[0];
+            $cast = $casts[$key] ?? null;
 
-            if (in_array($cast, ['date', 'immutable_date'], true)) {
+            if ($cast !== null && (! $direct || ! isset(BaseModel::DIRECT_CASTS[$cast]))) {
+                // Eloquent groups formatted dates and datetimes together, but ClickHouse stores them differently.
+                $cast = str_contains($cast, ':') ? explode(':', $cast, 2)[0] : $this->getCastType((string) $key);
+            }
+
+            if ($cast === 'date' || $cast === 'immutable_date') {
                 $attributes[$key] = $this->asDateTime($value)->format('Y-m-d');
-            } elseif (in_array($cast, ['datetime', 'immutable_datetime'], true) || in_array($key, $dates, true)) {
+            } elseif ($cast === 'datetime' || $cast === 'immutable_datetime'
+                || ($dates !== [] && in_array((string) $key, $dates, true))) {
                 $attributes[$key] = $this->asDateTime($value)->toImmutable()->utc()->format('Y-m-d\TH:i:s.uP');
             }
         }

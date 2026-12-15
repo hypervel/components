@@ -46,6 +46,7 @@
     - [Scout](#scout)
     - [Sentry](#sentry)
     - [Socialite](#socialite)
+    - [Tenancy](#tenancy)
     - [JSON Schema](#json-schema)
     - [Validation](#validation)
     - [Request and Input Data](#request-and-input-data)
@@ -732,6 +733,13 @@ Custom Socialite providers should read request-specific state through getters su
 
 Google users' raw data does not include Laravel's deprecated `id`, `verified_email`, and `link` keys. Read `sub`, `email_verified`, and `profile` instead.
 
+<a name="tenancy"></a>
+### Tenancy
+
+When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#installation).
+
+With `hypervel/tenancy` enabled, standard database `unique` and `exists` validation rules scope automatically to the current tenant on tables with a `tenant_id` column on the tenant database connection and throw `TenantContextMissingException` when no tenant context is active. Manual `where('tenant_id', ...)` constraints on those rules are no longer needed, and deliberate cross-tenant checks must run inside `Tenancy::withoutTenantScope()`. See [Tenancy validation](/docs/{{version}}/tenancy#validation).
+
 <a name="json-schema"></a>
 ### JSON Schema
 
@@ -874,6 +882,8 @@ For schema dumps and loads over TLS, use MySQL command-line tools version 5.7.11
 SQLite JSON-path updates replace assigned objects and retain JSON null. Review any reliance on Laravel's object merging or null-key deletion when [updating JSON columns](/docs/{{version}}/queries#updating-json-columns).
 
 PostgreSQL multi-column full text indexes and `whereFullText` queries coalesce each column, so a null column no longer hides a row. Indexes created by Laravel's grammar no longer match these queries; recreate existing multi-column full text indexes so searches can use them. See [full text where clauses](/docs/{{version}}/queries#full-text-where-clauses).
+
+MariaDB `virtualAsJson` and `storedAsJson` columns compile to `coalesce(json_value(...), json_query(...))` to match query-builder JSON selectors. Recreate existing MariaDB `json_value(...)` generated columns if you rely on MariaDB 11.8+ index matching, and use explicit `json_value(...)` with `virtualAs` or `storedAs` where strict-mode numeric columns relied on objects or arrays becoming `NULL`. See [column modifiers](/docs/{{version}}/migrations#column-modifiers).
 
 Review pagination on update and delete queries. SQLite and PostgreSQL honor offsets, including without a limit. MySQL and MariaDB reject write offsets and limits on joined updates, and PostgreSQL rejects limits or offsets on `updateFrom`, instead of silently ignoring them. For these unsupported forms, select the intended primary keys first and write those rows explicitly.
 
