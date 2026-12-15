@@ -68,6 +68,21 @@ class DatabaseQueryGrammarTest extends TestCase
         $this->assertSame('"main"."app_users".*', $grammar->wrap('main.users.*'));
     }
 
+    public function testWrapPassesUnqualifiedColumnsToAnOverriddenWrapSegments(): void
+    {
+        $grammar = new class(Double::for(Connection::class)->strict()) extends Grammar {
+            /**
+             * Wrap the given value segments.
+             */
+            protected function wrapSegments(array $segments): string
+            {
+                return 'custom.' . parent::wrapSegments($segments);
+            }
+        };
+
+        $this->assertSame('custom."id"', $grammar->wrap('id'));
+    }
+
     public function testParameterizeUsesPlaceHoldersAndExpressionValues(): void
     {
         $grammar = new Grammar(Double::for(Connection::class)->strict());

@@ -21,6 +21,8 @@ The `connection-*` scenarios are the exception: they run real statements on an i
 
 | Scenarios | Purpose |
 |---|---|
+| `wrap-first`, `wrap-column`, `wrap-qualified`, `wrap-own-segments` | Wrap a column on a new grammar, then measure plain and qualified names and a subclass overriding `wrapSegments()` on reused grammars |
+| `select-ten-columns` | Select ten named columns by primary key |
 | `select-where-id` | A new builder, `from()`, one `where()` and `toSql()`: the smallest query an application sends |
 | `select-three-wheres` | Three `where` clauses, an `orderBy` and a `limit` |
 | `select-three-wheres-own-builder` | Three `where` clauses on a builder subclass, which keeps every check in `where()` |
