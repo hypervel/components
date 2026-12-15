@@ -9,6 +9,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
 
+use function array_is_list;
 use function array_key_exists;
 use function array_merge;
 use function array_slice;
@@ -48,12 +49,12 @@ trait ConditionallyLoadsAttributes
                 continue;
             }
 
-            if (is_numeric($key) && $value instanceof MergeValue) {
+            if ($value instanceof MergeValue && is_numeric($key)) {
                 return $this->mergeData(
                     $data,
                     $index,
                     $this->filter($value->data),
-                    array_values($value->data) === $value->data
+                    array_is_list($value->data)
                 );
             }
 
@@ -77,7 +78,7 @@ trait ConditionallyLoadsAttributes
         if ($numericKeys) {
             return $this->removeMissingValues(array_merge(
                 array_merge(array_slice($data, 0, $index, true), $merge),
-                $this->filter(array_values(array_slice($data, $index + 1, null, true)))
+                $this->filter(array_values(array_slice($data, $index + 1)))
             ));
         }
 
@@ -102,16 +103,16 @@ trait ConditionallyLoadsAttributes
                 && $value->resource instanceof PotentiallyMissing
                 && $value->isMissing())) { /* @phpstan-ignore method.notFound (delegated to $this->resource via __call) */
                 unset($data[$key]);
-            } else {
-                $numericKeys = $numericKeys && is_numeric($key);
+            } elseif ($numericKeys && ! is_numeric($key)) {
+                $numericKeys = false;
             }
         }
 
-        if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
-            static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass($this))->getAttributes(PreserveKeys::class) !== [];
+        if (! $numericKeys) {
+            return $data;
         }
 
-        if (static::$cachedPreserveKeysAttributes[static::class]) {
+        if (self::hasPreserveKeysAttribute()) {
             return $data;
         }
 
@@ -119,7 +120,16 @@ trait ConditionallyLoadsAttributes
             return $data;
         }
 
-        return $numericKeys ? array_values($data) : $data;
+        return array_values($data);
+    }
+
+    /**
+     * Determine whether the resource class declares the PreserveKeys attribute.
+     */
+    private static function hasPreserveKeysAttribute(): bool
+    {
+        return static::$cachedPreserveKeysAttributes[static::class] ??= (new ReflectionClass(static::class))
+            ->getAttributes(PreserveKeys::class) !== [];
     }
 
     /**

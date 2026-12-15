@@ -1297,3 +1297,25 @@ The temporary SQLite cases reuse a builder for 100 five-column rows unless noted
 Queries for 100 and 200 rows took 8.8% and 10.2% less time and saved 40 bytes per row. Single-row and HTTP ranges overlapped. After swapping worktrees, the base query, processor, callback and custom hydration medians were within 2% of baseline.
 
 The first read after clearing builder and connection metadata took 21.08 µs before and 21.71 µs after per class. For 128 model classes sharing one builder class, processor and connection, retained heap rose from 8,624 to 18,000 bytes. Ten more passes added no memory. Only the inheritance checks are shared. Each query checks its own callbacks and fetch settings.
+
+## JSON resource filtering
+
+Resources stop checking for numeric keys once a named field survives. List merges reindex the remaining fields before filtering them. Single resources and collections share the class attribute lookup for key preservation.
+
+Compared with `4c2218f2b` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes with three 40 ms samples each. Separate probes cover collection construction and sparse keys.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `resource-fields` | 602.0 | 400.9 | 594.3–615.9 / 398.2–417.8 | 0 |
+| `resource-merge-named-20` | 27,184.7 | 21,115.7 | 26,826.1–27,626.1 / 20,709.1–22,261.0 | 0 |
+| `resource-merge-list-20` | 24,116.8 | 20,185.2 | 23,733.1–24,554.4 / 19,814.5–21,119.2 | -216 |
+| `resource-collection-100` | 462,730.2 | 411,588.6 | 444,609.8–468,981.2 / 402,540.5–422,865.1 | 0 |
+| `model-to-array` | 8,104.6 | 8,214.4 | 8,029.8–8,327.1 / 8,061.5–8,512.6 | 0 |
+| `hydrate-1` | 2,407.6 | 2,369.9 | 2,340.4–2,597.5 / 2,299.4–2,442.3 | 0 |
+| Reindex sparse numeric keys | 484.6 | 460.4 | 481.4–504.0 / 456.4–471.2 | 0 |
+| Build an empty collection | 1,316.6 | 1,166.1 | 1,302.7–1,352.7 / 1,143.2–1,246.7 | 0 |
+| Build one with `#[PreserveKeys]` | 1,316.8 | 1,167.5 | 1,309.2–1,351.0 / 1,131.2–1,220.5 | 0 |
+| Build and resolve one item | 3,852.2 | 3,456.3 | 3,756.8–5,103.6 / 3,367.1–3,718.0 | 0 |
+| Preserve sparse numeric keys | 313.3 | 300.3 | 309.1–318.7 / 296.1–325.5 | 0 |
+
+Resolving 100 resources took 11% less time. The single-model and hydration controls overlapped. Recursive filtering keeps the order of subclass calls and preserves key precedence. In a separate comparison, combining the two list merges into one three-argument call took 23.18 µs for 20 merges, up from 20.03 µs.

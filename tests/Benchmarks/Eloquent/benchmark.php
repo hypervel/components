@@ -12,6 +12,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Http\Resources\MergeValue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
@@ -312,6 +313,25 @@ try {
         }
     };
 
+    $resource = static function (array $fields): Closure {
+        $resource = new JsonResource($fields);
+        $request = Request::create('/');
+
+        return static function (int $operations) use ($resource, $request): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                $resource->resolve($request);
+            }
+        };
+    };
+
+    $named = ['id' => 1];
+    $list = ['a'];
+
+    for ($index = 0; $index < 20; ++$index) {
+        $named[] = new MergeValue(["field{$index}" => $index, "label{$index}" => "L{$index}"]);
+        $list[] = new MergeValue([$index, "L{$index}"]);
+    }
+
     MicroBenchmark::run([
         'query-1' => $query(1),
         'query-15' => $query(15),
@@ -444,6 +464,9 @@ try {
                 $collection->toArray();
             }
         },
+        'resource-fields' => $resource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false]),
+        'resource-merge-named-20' => $resource($named),
+        'resource-merge-list-20' => $resource($list),
         // Resources without a toArray() of their own return their model's array.
         'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
             [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];

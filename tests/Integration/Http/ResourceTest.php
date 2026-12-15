@@ -1699,6 +1699,18 @@ class ResourceTest extends TestCase
         ], $results);
     }
 
+    public function testListMergeReindexesNamedFieldsBeforeFilteringTheRemainingValues(): void
+    {
+        $resource = new JsonResource([
+            'first' => 'A',
+            new MergeValue(['B', 'C']),
+            'next' => 'D',
+            'last' => new MergeValue(['E']),
+        ]);
+
+        $this->assertSame(['first' => 'A', 'B', 'C', 'D', 'E'], $resource->resolve(Request::create('/')));
+    }
+
     public function testMergeValuesMayBeMissing(): void
     {
         $filter = new class {
