@@ -47,8 +47,24 @@ final class FailureReporter
         } catch (Throwable) {
         }
 
+        self::log($exception);
+    }
+
+    /**
+     * Log the original failure and any distinct error raised while reporting it.
+     *
+     * @internal
+     */
+    public static function log(Throwable $exception, ?Throwable $reportingFailure = null): void
+    {
         try {
-            error_log((string) $exception);
+            $message = (string) $exception;
+
+            if ($reportingFailure !== null && $reportingFailure !== $exception) {
+                $message .= PHP_EOL . (string) $reportingFailure;
+            }
+
+            error_log($message);
         } catch (Throwable) {
         }
     }

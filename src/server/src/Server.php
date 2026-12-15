@@ -16,6 +16,7 @@ use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\Server\Exceptions\InvalidArgumentException;
 use Hypervel\Server\Exceptions\ServerException;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\FailureReporter;
 use Psr\Log\LoggerInterface;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Http\Request as SwooleRequest;
@@ -32,7 +33,6 @@ use function array_merge;
 use function array_replace;
 use function array_values;
 use function current;
-use function error_log;
 use function in_array;
 use function is_array;
 use function is_callable;
@@ -346,10 +346,7 @@ class Server implements ServerInterface
         try {
             $this->container->make(ExceptionHandler::class)->report($throwable);
         } catch (Throwable $reportingFailure) {
-            try {
-                error_log((string) $throwable . PHP_EOL . (string) $reportingFailure);
-            } catch (Throwable) {
-            }
+            FailureReporter::log($throwable, $reportingFailure);
         }
     }
 

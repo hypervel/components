@@ -61,7 +61,6 @@ use function array_keys;
 use function array_merge;
 use function array_values;
 use function count;
-use function error_log;
 use function explode;
 use function Hypervel\Support\enum_value;
 use function implode;
@@ -979,10 +978,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
         } catch (Throwable $reportingFailure) {
         }
 
-        try {
-            error_log((string) $exception . ($reportingFailure !== null && $reportingFailure !== $exception ? PHP_EOL . (string) $reportingFailure : ''));
-        } catch (Throwable) {
-        }
+        FailureReporter::log($exception, $reportingFailure);
 
         if ($reportingFailure !== null && $reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
             throw $reportingFailure;
