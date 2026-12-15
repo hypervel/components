@@ -34,6 +34,31 @@ class SerializationTest extends RedisCacheTestCase
         $this->assertSame(['foo' => 'bar'], $this->serialization->serialize($connection, ['foo' => 'bar']));
     }
 
+    public function testNativeFalseEncodingPreservesLiteralValuesAndMisses(): void
+    {
+        $native = $this->mockConnection();
+        $native->allows('serialized')->returns(true);
+        $plain = $this->createConnection();
+        $key = '__hypervel_cache_native_value';
+
+        foreach ([false, [$key => null], [$key => false], [$key => [$key => false]]] as $value) {
+            $wrapped = [$key => $value];
+            $native->expects('pack')->with([$wrapped])->returns(['packed']);
+
+            $this->assertSame($wrapped, $this->serialization->serialize($native, $value));
+            $this->assertSame('packed', $this->serialization->serializeForLua($native, $value));
+            $this->assertSame($value, $this->serialization->unserialize($native, $wrapped));
+            $this->assertSame(serialize($value), $this->serialization->serialize($plain, $value));
+            $this->assertSame($value, $this->serialization->unserialize($plain, serialize($value)));
+        }
+
+        $fields = [$key => false, 'other' => true];
+        $this->assertSame($fields, $this->serialization->serialize($native, $fields));
+        $this->assertSame($fields, $this->serialization->unserialize($native, $fields));
+        $this->assertNull($this->serialization->unserialize($native, false));
+        $this->assertNull($this->serialization->unserialize($native, null));
+    }
+
     public function testSerializePhpSerializesWhenNoSerializerConfigured(): void
     {
         $connection = $this->createConnection(serialized: false);
