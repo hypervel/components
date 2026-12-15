@@ -13,6 +13,8 @@ use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleErrorEvent;
 use Symfony\Component\Console\Event\ConsoleTerminateEvent;
+use Symfony\Component\Console\Exception\CommandNotFoundException;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -21,6 +23,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 use function array_key_exists;
 use function compact;
 use function getenv;
+use function json_decode;
 use function json_encode;
 use function putenv;
 
@@ -127,6 +130,34 @@ class ConsoleApplicationProgrammaticTest extends TestCase
 
         $this->assertSame($runCode, $callCode);
         $this->assertSame($runOutput->fetch(), $callOutput->fetch());
+    }
+
+    public function testCallInputRunsTokenizedArgvInputWithoutReparsing(): void
+    {
+        [$application] = $this->createConsoleApplication();
+        $output = new BufferedOutput;
+
+        $code = $this->withoutShellVerbosity(static fn (): int => $application->callInput(
+            new ArgvInput(['artisan', 'test:programmatic-parity', 'App\Models\Deploy', '--flag=two words', '--no-interaction', '--ansi']),
+            $output,
+        ));
+
+        $this->assertSame(ProgrammaticParityCommand::EXIT_CODE, $code);
+        $this->assertTrue($output->isDecorated());
+
+        $decoded = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('App\Models\Deploy', $decoded['argument']);
+        $this->assertSame('two words', $decoded['flag']);
+        $this->assertFalse($decoded['interactive']);
+    }
+
+    public function testCallInputThrowsWhenCommandIsMissing(): void
+    {
+        [$application] = $this->createConsoleApplication();
+
+        $this->expectException(CommandNotFoundException::class);
+
+        $application->callInput(new ArgvInput(['artisan', 'missing:command']), new BufferedOutput);
     }
 
     public function testCallIgnoresInheritedVerbosityWithoutMutatingGlobalStores(): void

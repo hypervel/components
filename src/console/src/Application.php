@@ -243,10 +243,23 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     public function call(string|SymfonyCommand $command, array $parameters = [], ?OutputInterface $outputBuffer = null): int
     {
-        [$command, $input] = $this->parseCommand($command, $parameters);
+        [, $input] = $this->parseCommand($command, $parameters);
 
-        if (! $this->has($command)) {
-            throw new CommandNotFoundException(sprintf('The command "%s" does not exist.', $command));
+        return $this->callInput($input, $outputBuffer);
+    }
+
+    /**
+     * Run an Artisan console command from an already-tokenized input.
+     *
+     * @throws CommandNotFoundException
+     * @throws Throwable when command execution fails
+     */
+    public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int
+    {
+        $command = $this->getCommandName($input);
+
+        if ($command === null || ! $this->has($command)) {
+            throw new CommandNotFoundException(sprintf('The command "%s" does not exist.', (string) $command));
         }
 
         return $this->runProgrammatically(

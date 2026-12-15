@@ -92,7 +92,7 @@ The package automatically applies the current tenant to the following areas:
 | Eloquent | `TenantScoped` limits reads and writes to the current tenant and rejects missing or mismatched ownership. |
 | Requests and URLs | Tenant middleware selects the tenant, guard, session policy, and URL defaults for the current role. |
 | Sessions and auth | Strict sessions bind each active guard to one tenant. Cached tenant-owned users and password-reset tokens use tenant-partitioned keys. |
-| Queues | Jobs restore their captured tenant before queued models are unserialized. |
+| Queues | Jobs restore their captured tenant before hydrating log context or unserializing queued models, and unique, debounce, and overlap locks scope by tenant. |
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
@@ -1232,11 +1232,12 @@ php artisan migrate
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
 
-Queued jobs capture the current tenant UUID. Before restoring serialized
-models, the worker restores that tenant. After each attempt, it restores the
-previous context. Tenant-owned models, authentication caches, filesystems, and
-other tenant-aware services therefore use the correct tenant while the job is
-running.
+Queued jobs capture the current tenant UUID. Before hydrating public log context
+or unserializing queued models, the worker restores that tenant, keeping it
+active through failure callbacks, retries, and timeout handling. After each
+attempt, the worker restores the previous context. Tenant-owned models,
+authentication caches, filesystems, and other tenant-aware services therefore
+use the correct tenant while the job is running.
 
 The captured UUID is stored with the job and added to log context as
 `tenancy.tenant_key` while it runs. The `NotTenantAware` contract removes only
@@ -1286,6 +1287,29 @@ To make an entire queue connection tenantless, set its `central` option to
 Jobs sent through that connection do not capture or restore a tenant. A
 `TenantRequired` job sent through a central connection fails because no tenant
 was captured.
+
+Unique (`ShouldBeUnique`), debounced (`#[DebounceFor]`), and
+`WithoutOverlapping` locks automatically scope to the job's effective tenant,
+including `WithoutOverlapping::shared()`, which shares the lock across job
+classes within the same tenant. Jobs implementing `NotTenantAware` or routed to
+a central connection use global locks instead.
+
+When a tenant-scoped job needs to serialize access to a shared platform
+resource across all tenants, call `globally()` on `WithoutOverlapping`:
+
+```php
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+public function middleware(): array
+{
+    return [
+        (new WithoutOverlapping('billing-provider-sync'))->globally(),
+    ];
+}
+```
+
+`globally()` affects only the overlap lock; the job still runs in its captured
+tenant context.
 
 A child coroutine receives its own copy of the parent's tenant context when it
 is created. It does not share the same mutable tenant model, and scope bypass
@@ -1734,10 +1758,12 @@ and tenant-owned rows in dependency order, followed by cache entries and raw
 Redis keys. It stops if the schema or purge plan has changed.
 
 Each purge has a `TenantPurgeRecord` keyed by its operation UUID. Its
-`table_stats` records the number of rows deleted from each table. Each deletion
-chunk commits its counts with the rows it deletes. The record's `completed_at`
-stays null until the tenant row is deleted. An interrupted operation keeps its
-progress, including an empty count if the first job could not be dispatched.
+`table_stats` records the number of rows deleted from each table, and its
+`completed_cleaners` records the external-state cleaner classes confirmed
+complete for that operation. Each deletion chunk commits its counts with the
+rows it deletes. The record's `completed_at` stays null until the tenant row is
+deleted. An interrupted operation keeps its progress, including an empty count
+if the first job could not be dispatched.
 
 Once a purge starts, the tenant cannot be exported, even if the purge is
 interrupted. A replacement import that stops while removing an unfinished
@@ -1761,16 +1787,19 @@ Both `validate()` and `clean()` must be bounded and idempotent. The tenant is
 the current scope while `clean()` runs, so ordinary tenant-scoped queries stay
 isolated and the cleaner may update that archived tenant's rows.
 
-Cleaners run in registration order and stop at the first unfinished result.
-The next delivery waits for the first configured data-operation backoff, then
-runs the cleaners again from the beginning. Return `incomplete()` when cleanup
-made progress but requires another bounded pass. Return `blocked()` when the
-pass could not make progress. Tenancy continues retrying. Prolonged blocked
-cleanup produces its first warning after at least the configured data-operation
-timeout. The warning names the blocking cleaner, then repeats at exponentially
-wider intervals rather than every pass. Throw an exception only when automatic
-purge should stop, such as for invalid configuration. Cleaners run for ordinary
-purge only; discarding an incomplete import does not invoke them.
+Each delivery runs every unfinished cleaner once. A cleaner that completes is
+not run again for that purge, and a blocked cleaner does not hold up the
+others. File and row deletion start only after every cleaner completes. When
+any cleaner remains unfinished, the next delivery waits for the first
+configured data-operation backoff. Return `incomplete()` when cleanup made
+progress but requires another bounded pass. Return `blocked()` when the pass
+could not make progress. Tenancy continues retrying. Prolonged blocked cleanup
+produces its first warning after at least the configured data-operation
+timeout. The warning names the first blocking cleaner, then repeats at
+exponentially wider intervals rather than every pass. Throw an exception only
+when automatic purge should stop, such as for invalid configuration. Cleaners
+run for ordinary purge only; discarding an incomplete import does not invoke
+them.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -2447,16 +2476,16 @@ For a shared server, initialize its global keys with ordinary `passport:keys`.
 For separate servers, initialize the landlord and any existing tenants:
 
 ```shell
-php artisan tenants:run "passport:keys" --tenant=landlord
-php artisan tenants:run "passport:keys" --all-tenants
+php artisan tenants:run --tenant=landlord -- passport:keys
+php artisan tenants:run --all-tenants -- passport:keys
 ```
 
 The all-tenants command excludes the landlord. Unlike the idempotent
 provisioning job, `passport:keys` reports failure if keys already exist. Retry a
 tenant whose provisioning failed with `--tenant=<key-or-slug>`. Create each
-tenant-owned personal client with `tenants:run "passport:client --personal"
---tenant=<key-or-slug>`; shared personal clients instead receive explicit access
-grants.
+tenant-owned personal client with `tenants:run --tenant=<key-or-slug> --
+passport:client --personal`; shared personal clients instead receive explicit
+access grants.
 
 Customer uploads call `SigningKeyRepository::import()` inside `forTenant()` and
 outside an application transaction. Uploaded keys activate after the publication
@@ -3060,17 +3089,25 @@ Use `php artisan help {command}` for each command's arguments and options.
 Tenant arguments accept a canonical UUID or slug. Domain mutation commands use
 the stable domain UUID.
 
-The `tenants:run` command accepts the command and all of its arguments as one
-quoted value:
+The `tenants:run` command forwards the nested command and its arguments as
+tokens after `--`:
 
 ```shell
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --tenant=acme
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --all-tenants
+php artisan tenants:run --tenant=acme -- scout:import 'App\Models\Deploy'
+php artisan tenants:run --all-tenants -- scout:import 'App\Models\Deploy'
 ```
 
-Double any backslashes because the console parses the quoted value a second
-time. Pass `--no-interaction` to `tenants:run` to run the nested command
-without prompts.
+Tokens after `--` are passed straight to the nested command without reparsing
+or double-escaping backslashes. Pass `--no-interaction` to `tenants:run` to run
+the nested command without prompts. When calling `tenants:run` programmatically,
+pass the tokens as an `artisan_command` array:
+
+```php
+Artisan::call('tenants:run', [
+    'artisan_command' => ['scout:import', Deploy::class],
+    '--tenant' => 'acme',
+]);
+```
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands
