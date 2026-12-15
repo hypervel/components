@@ -33,7 +33,16 @@ $compression = Env::get('GRPC_TEST_SERVER_COMPRESSION');
 $app = TestbenchApplication::create();
 
 $config = $app->make('config');
-$config->set('server.servers', []);
+
+if ($certificate) {
+    $config->set('server.servers', []);
+} else {
+    // Exercise gRPC alongside an HTTP listener with server-wide compression.
+    $config->set('server.servers.0.host', '127.0.0.1');
+    $config->set('server.servers.0.port', 0);
+    $config->set('server.settings.http_compression', true);
+    $config->set('server.settings.http_compression_min_length', 20);
+}
 
 // Merge package defaults while the gRPC listener is still disabled, then
 // register the enabled provider after its test-only route path is known.

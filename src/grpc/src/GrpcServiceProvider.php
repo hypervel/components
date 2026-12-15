@@ -55,6 +55,8 @@ class GrpcServiceProvider extends ServiceProvider
         'open_http2_protocol',
         'open_websocket_protocol',
         'http_compression',
+        'http_compression_types',
+        'compression_types',
         'package_max_length',
         'ssl_cert_file',
         'ssl_key_file',

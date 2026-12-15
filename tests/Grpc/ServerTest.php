@@ -104,6 +104,7 @@ class ServerTest extends TestCase
         $this->assertSame([], $environment->exceptionHandler->reported);
         $this->assertSame(200, $capture->status);
         $this->assertSame('application/grpc+proto', $capture->headers['content-type']);
+        $this->assertSame('', $capture->headers['content-encoding']);
         $this->assertSame('0', $capture->trailers['grpc-status']);
         $this->assertCount(1, $capture->ends);
         $this->assertCount(1, $capture->ends[0]);
@@ -331,6 +332,22 @@ class ServerTest extends TestCase
         $this->assertSame('13', $capture->headers['grpc-status']);
         $this->assertArrayNotHasKey('x-invalid', $capture->headers);
         $this->assertCount(1, $environment->exceptionHandler->reported);
+    }
+
+    public function testCompressionHeaderFailureStopsEmission(): void
+    {
+        $environment = $this->environment();
+        $response = Double::for(SwooleResponse::class)->strict();
+        $response->expects('header')->with('content-encoding', '')->returns(false);
+        $response->expects('isWritable')->returns(false);
+
+        $environment->server->onRequest($this->request(), $response);
+
+        $this->assertCount(1, $environment->exceptionHandler->reported);
+        $this->assertSame(
+            'Unable to disable HTTP compression for the gRPC response.',
+            $environment->exceptionHandler->reported[0]->getMessage(),
+        );
     }
 
     public function testTransportFailureAfterEmissionDoesNotSendAReplacementAndCleansTheCall(): void
