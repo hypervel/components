@@ -332,8 +332,10 @@ class Str
             $haystack = mb_strtolower($haystack);
         }
 
-        if (! is_iterable($needles)) {
-            $needles = (array) $needles;
+        if (is_string($needles)) {
+            $needle = $ignoreCase ? mb_strtolower($needles) : $needles;
+
+            return $needle !== '' && str_contains($haystack, $needle);
         }
 
         foreach ($needles as $needle) {
@@ -436,7 +438,9 @@ class Str
         $haystack = (string) $haystack;
 
         if (! is_iterable($needles)) {
-            $needles = [$needles];
+            $needle = (string) $needles;
+
+            return $needle !== '' && str_ends_with($haystack, $needle);
         }
 
         foreach ($needles as $needle) {
@@ -891,14 +895,12 @@ class Str
      */
     public static function isMatch(string|iterable $pattern, string $value): bool
     {
-        if (! is_iterable($pattern)) {
-            $pattern = [$pattern];
+        if (is_string($pattern)) {
+            return preg_match($pattern, $value) === 1;
         }
 
-        foreach ($pattern as $pattern) {
-            $pattern = (string) $pattern;
-
-            if (preg_match($pattern, $value) === 1) {
+        foreach ($pattern as $regex) {
+            if (preg_match((string) $regex, $value) === 1) {
                 return true;
             }
         }
@@ -1677,7 +1679,9 @@ class Str
         $haystack = (string) $haystack;
 
         if (! is_iterable($needles)) {
-            $needles = [$needles];
+            $needle = (string) $needles;
+
+            return $needle !== '' && str_starts_with($haystack, $needle);
         }
 
         foreach ($needles as $needle) {
