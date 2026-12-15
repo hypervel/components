@@ -20,7 +20,6 @@ use function json_encode;
 use function max;
 use function preg_match;
 use function round;
-use function str_replace;
 
 class RedisMetricsRepository implements MetricsRepository
 {
@@ -156,7 +155,7 @@ class RedisMetricsRepository implements MetricsRepository
             2,
             'job:' . $job,
             'measured_jobs',
-            str_replace(',', '.', (string) $runtime),
+            (string) ($runtime ?? 0),
         );
     }
 
@@ -170,7 +169,7 @@ class RedisMetricsRepository implements MetricsRepository
             2,
             'queue:' . $queue,
             'measured_queues',
-            str_replace(',', '.', (string) $runtime),
+            (string) ($runtime ?? 0),
         );
     }
 
