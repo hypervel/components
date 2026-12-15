@@ -424,6 +424,21 @@ class ModelSerializationTest extends TestCase
         $this->assertInstanceOf(ModelSerializationTestCustomUserCollection::class, $unserialized->users);
     }
 
+    public function testItRestoresAnExplicitCollectionWithItsOriginalKeysAndDuplicates(): void
+    {
+        $user = ModelSerializationTestUser::create(['email' => 'taylor@laravel.com']);
+        $deleted = ModelSerializationTestUser::create(['email' => 'mohamed@laravel.com']);
+        $collection = new ModelSerializationTestCustomUserCollection([2 => $user, 4 => $deleted, 6 => $user]);
+        $serialized = serialize(new ModelSerializationTypedCustomCollectionTestClass($collection));
+
+        $deleted->delete();
+
+        $restored = unserialize($serialized)->collection;
+
+        $this->assertInstanceOf(ModelSerializationTestCustomUserCollection::class, $restored);
+        $this->assertSame([2 => $user->getKey(), 6 => $user->getKey()], $restored->modelKeys());
+    }
+
     public function testItSerializesTypedProperties(): void
     {
         $defaultConnection = config('database.default');
@@ -815,6 +830,13 @@ class ModelSerializationTestQueueableUser extends ModelSerializationTestUser
 
 class ModelSerializationTestCustomUserCollection extends Collection
 {
+    /**
+     * Create the collection from an array of models.
+     */
+    public function __construct(array $items = [])
+    {
+        parent::__construct($items);
+    }
 }
 
 class ModelSerializationTypedCustomCollectionTestClass

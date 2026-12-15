@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
-use Hypervel\Support\Collection as SupportCollection;
 use LogicException;
 
 use function count;
@@ -100,23 +99,28 @@ trait SerializesAndRestoresModelIdentifiers
             ->useWritePdo()
             ->get();
 
+        $collectionClass = $value->collectionClass ?? $collection::class;
+
         if (is_a($class, Pivot::class, true)
             || isset(class_uses_recursive($class)[AsPivot::class])
         ) {
+            if ($collectionClass !== $collection::class) {
+                $collection = new $collectionClass($collection->all());
+            }
+
             return $collection->loadMissing($value->relations ?? []);
         }
 
         $collection = $collection->keyBy->getQueueableId();
+        $models = [];
 
-        $collectionClass = $collection::class;
+        foreach ($value->id as $key => $id) {
+            if (($restored = $collection[$id] ?? null) !== null) {
+                $models[$key] = $restored;
+            }
+        }
 
-        $restoredCollection = new $collectionClass(
-            (new SupportCollection($value->id))
-                ->map(fn (mixed $id): ?Model => $collection[$id] ?? null)
-                ->filter()
-        );
-
-        return $restoredCollection->loadMissing($value->relations ?? []);
+        return (new $collectionClass($models))->loadMissing($value->relations ?? []);
     }
 
     /**
