@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use Hypervel\Fortify\Http\Controllers\ConfirmablePasswordController;
@@ -25,17 +26,26 @@ use Hypervel\Passkeys\Http\Controllers\PasskeyConfirmationController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Tenancy\TenancyManager;
 
+$usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 $middleware = config()->array('fortify.middleware');
+
+if ($usesTenancy) {
+    $middleware[] = 'tenancy.resolve-domain:optional';
+    $middleware[] = 'tenancy.session';
+}
+
 $guard = config()->nullableString('fortify.guard');
 
 if ($guard !== null && $guard !== '') {
     $middleware[] = 'auth.guard:' . $guard;
 }
 
-Route::group(['middleware' => $middleware], function () {
+Route::group(['middleware' => $middleware], function () use ($usesTenancy) {
     $enableViews = config()->boolean('fortify.views');
     $authMiddleware = config()->string('fortify.auth_middleware');
+    $authenticatedMiddleware = $usesTenancy ? [$authMiddleware, 'tenancy.access:optional'] : [$authMiddleware];
 
     // Authentication...
     if ($enableViews) {
@@ -98,46 +108,46 @@ Route::group(['middleware' => $middleware], function () {
     if (Features::enabled(Features::emailVerification())) {
         if ($enableViews) {
             Route::get(RoutePath::for('verification.notice', '/email/verify'), [EmailVerificationPromptController::class, '__invoke'])
-                ->middleware([$authMiddleware])
+                ->middleware($authenticatedMiddleware)
                 ->name('verification.notice');
         }
 
         Route::get(RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [VerifyEmailController::class, '__invoke'])
-            ->middleware([$authMiddleware, 'signed', 'throttle:' . $verificationLimiter])
+            ->middleware([...$authenticatedMiddleware, 'signed', 'throttle:' . $verificationLimiter])
             ->name('verification.verify');
 
         Route::post(RoutePath::for('verification.send', '/email/verification-notification'), [EmailVerificationNotificationController::class, 'store'])
-            ->middleware([$authMiddleware, 'throttle:' . $verificationLimiter])
+            ->middleware([...$authenticatedMiddleware, 'throttle:' . $verificationLimiter])
             ->name('verification.send');
     }
 
     // Profile Information...
     if (Features::enabled(Features::updateProfileInformation())) {
         Route::put(RoutePath::for('user-profile-information.update', '/user/profile-information'), [ProfileInformationController::class, 'update'])
-            ->middleware([$authMiddleware])
+            ->middleware($authenticatedMiddleware)
             ->name('user-profile-information.update');
     }
 
     // Passwords...
     if (Features::enabled(Features::updatePasswords())) {
         Route::put(RoutePath::for('user-password.update', '/user/password'), [PasswordController::class, 'update'])
-            ->middleware([$authMiddleware])
+            ->middleware($authenticatedMiddleware)
             ->name('user-password.update');
     }
 
     // Password Confirmation...
     if ($enableViews) {
         Route::get(RoutePath::for('password.confirm', '/user/confirm-password'), [ConfirmablePasswordController::class, 'show'])
-            ->middleware([$authMiddleware])
+            ->middleware($authenticatedMiddleware)
             ->name('password.confirm');
     }
 
     Route::get(RoutePath::for('password.confirmation', '/user/confirmed-password-status'), [ConfirmedPasswordStatusController::class, 'show'])
-        ->middleware([$authMiddleware])
+        ->middleware($authenticatedMiddleware)
         ->name('password.confirmation');
 
     Route::post(RoutePath::for('password.confirm', '/user/confirm-password'), [ConfirmablePasswordController::class, 'store'])
-        ->middleware([$authMiddleware, 'throttle:' . $confirmPasswordLimiter])
+        ->middleware([...$authenticatedMiddleware, 'throttle:' . $confirmPasswordLimiter])
         ->name('password.confirm.store');
 
     // Two Factor Authentication...
@@ -155,8 +165,8 @@ Route::group(['middleware' => $middleware], function () {
             ]))->name('two-factor.login.store');
 
         $twoFactorMiddleware = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirmPassword')
-            ? [$authMiddleware, 'password.confirm']
-            : [$authMiddleware];
+            ? [...$authenticatedMiddleware, 'password.confirm']
+            : $authenticatedMiddleware;
 
         Route::post(RoutePath::for('two-factor.enable', '/user/two-factor-authentication'), [TwoFactorAuthenticationController::class, 'store'])
             ->middleware($twoFactorMiddleware)
@@ -191,7 +201,7 @@ Route::group(['middleware' => $middleware], function () {
     if (Features::enabled(Features::passkeys())) {
         $throttle = $passkeyLimiter ? ['throttle:' . $passkeyLimiter] : [];
 
-        $passkeyAuthMiddleware = [$authMiddleware];
+        $passkeyAuthMiddleware = $authenticatedMiddleware;
 
         $passkeyMiddleware = (bool) Features::option(Features::passkeys(), 'confirmPassword', true)
             ? [...$passkeyAuthMiddleware, 'password.confirm']

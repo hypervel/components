@@ -51,17 +51,18 @@ use Hypervel\Fortify\Http\Responses\TwoFactorDisabledResponse;
 use Hypervel\Fortify\Http\Responses\TwoFactorEnabledResponse;
 use Hypervel\Fortify\Http\Responses\TwoFactorLoginResponse;
 use Hypervel\Fortify\Http\Responses\VerifyEmailResponse;
+use Hypervel\Fortify\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Http\Request;
 use Hypervel\Passkeys\Passkeys;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Support\Facades\RateLimiter;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use Psr\Clock\ClockInterface;
 
 use function is_int;
 use function is_string;
-use function parse_url;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -123,16 +124,21 @@ class FortifyServiceProvider extends ServiceProvider
         Passkeys::ignoreRoutes();
 
         $this->configureUsing(static function (Config $config): void {
-            $appUrl = $config->nullableString('app.url');
-            $defaultRelyingPartyId = $appUrl === null ? null : parse_url($appUrl, PHP_URL_HOST);
-            $defaultAllowedOrigins = $appUrl === null ? [] : [$appUrl];
+            $relyingPartyId = $config->nullableString('fortify.passkeys.relying_party_id', null);
+            $allowedOrigins = $config->nullableArray('fortify.passkeys.allowed_origins', null);
 
             $config->set([
-                'passkeys.relying_party_id' => $config->nullableString('fortify.passkeys.relying_party_id', $defaultRelyingPartyId),
-                'passkeys.allowed_origins' => $config->nullableArray('fortify.passkeys.allowed_origins', $defaultAllowedOrigins),
                 'passkeys.user_handle_secret' => $config->nullableString('fortify.passkeys.user_handle_secret', $config->nullableString('app.key')),
                 'passkeys.timeout' => $config->integer('fortify.passkeys.timeout', Passkeys::DEFAULT_TIMEOUT),
             ]);
+
+            if ($relyingPartyId !== null) {
+                $config->set('passkeys.relying_party_id', $relyingPartyId);
+            }
+
+            if ($allowedOrigins !== null) {
+                $config->set('passkeys.allowed_origins', $allowedOrigins);
+            }
         });
 
         Passkeys::redirectUsing(
@@ -153,6 +159,10 @@ class FortifyServiceProvider extends ServiceProvider
         }
 
         $this->configureRoutes();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
     }
 
     /**
