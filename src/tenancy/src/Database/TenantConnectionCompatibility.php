@@ -8,13 +8,13 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
 use UnexpectedValueException;
 
 use function array_filter;
-use function array_map;
 use function array_merge;
 use function array_values;
 use function in_array;
@@ -36,6 +36,35 @@ class TenantConnectionCompatibility
     }
 
     /**
+     * Determine whether the given connection shares the tenant connection's physical database, schema, and prefix.
+     */
+    public function sharesDatabase(string $connection): bool
+    {
+        $connection = ConnectionName::parse($connection)->base;
+        $tenantConnection = $this->tenantConnectionName();
+
+        if ($connection === $tenantConnection) {
+            return true;
+        }
+
+        [$driver, $mismatch] = $this->compareConfiguredLocations(
+            $connection,
+            $tenantConnection,
+        );
+
+        if ($mismatch !== null) {
+            return false;
+        }
+
+        return $this->liveIdentityErrors(
+            $connection,
+            $connection,
+            $tenantConnection,
+            $driver,
+        ) === [];
+    }
+
+    /**
      * Return every error that keeps an engine connection from sharing the tenant connection's database.
      *
      * @param string $label The engine name used in the messages
@@ -43,29 +72,16 @@ class TenantConnectionCompatibility
      */
     public function errors(string $label, string $connection): array
     {
+        $connection = ConnectionName::withoutWriteType($connection) ?? $connection;
         $tenantConnection = $this->tenantConnectionName();
 
         if ($connection === $tenantConnection) {
             return [];
         }
 
-        $candidates = $this->parsedCandidates(
-            $this->writeCandidates($connection),
-        );
-        $tenantCandidates = $this->parsedCandidates(
-            $this->writeCandidates($tenantConnection),
-        );
-        $locations = $this->locationIdentities(
+        [$driver, $mismatch] = $this->compareConfiguredLocations(
             $connection,
-            $candidates,
-        );
-        $tenantLocations = $this->locationIdentities(
             $tenantConnection,
-            $tenantCandidates,
-        );
-        $mismatch = $this->locationMismatchProperty(
-            $locations,
-            $tenantLocations,
         );
 
         if ($mismatch !== null) {
@@ -79,7 +95,7 @@ class TenantConnectionCompatibility
                 $label,
                 $connection,
                 $tenantConnection,
-                $candidates[0]['driver'],
+                $driver,
             );
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
@@ -90,6 +106,32 @@ class TenantConnectionCompatibility
                 "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
             ];
         }
+    }
+
+    /**
+     * Compare configured write locations for a connection against the tenant connection.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    protected function compareConfiguredLocations(
+        string $connection,
+        string $tenantConnection,
+    ): array {
+        $candidates = $this->writeCandidates($connection);
+        $tenantCandidates = $this->writeCandidates($tenantConnection);
+        $locations = $this->locationIdentities(
+            $connection,
+            $candidates,
+        );
+        $tenantLocations = $this->locationIdentities(
+            $tenantConnection,
+            $tenantCandidates,
+        );
+
+        return [
+            (string) ($candidates[0]['driver'] ?? ''),
+            $this->locationMismatchProperty($locations, $tenantLocations),
+        ];
     }
 
     /**
@@ -112,8 +154,9 @@ class TenantConnectionCompatibility
      */
     protected function writeCandidates(string $connection): array
     {
-        $configured = $this->config->array(
-            "database.connections.{$connection}",
+        $parser = new ConfigurationUrlParser;
+        $configured = $parser->parseConfiguration(
+            $this->config->array("database.connections.{$connection}"),
         );
 
         if (! isset($configured['read'])) {
@@ -127,27 +170,10 @@ class TenantConnectionCompatibility
         foreach ($writes as $candidate) {
             $merged = array_merge($configured, $candidate);
             unset($merged['read'], $merged['write']);
-            $candidates[] = $merged;
+            $candidates[] = $parser->parseConfiguration($merged);
         }
 
         return $candidates;
-    }
-
-    /**
-     * Parse database URLs in every effective candidate.
-     *
-     * @param list<array<string, mixed>> $candidates
-     * @return list<array<string, mixed>>
-     */
-    protected function parsedCandidates(array $candidates): array
-    {
-        $parser = new ConfigurationUrlParser;
-
-        return array_map(
-            static fn (array $candidate): array => $parser
-                ->parseConfiguration($candidate),
-            $candidates,
-        );
     }
 
     /**

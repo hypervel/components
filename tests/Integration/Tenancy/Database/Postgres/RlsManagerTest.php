@@ -34,17 +34,19 @@ use Hypervel\Tenancy\Database\Rls\RlsManager;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
-use Hypervel\Tenancy\Rules\ExistsForTenant;
-use Hypervel\Tenancy\Rules\UniqueForTenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
+use Hypervel\Validation\Rule;
+use Hypervel\Validation\Validator as BaseValidator;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -321,13 +323,14 @@ class RlsManagerTest extends TestCase
         );
         $this->assertSame(['A'], $values);
 
+        $this->enableTenantPresenceValidation();
         $table = "{$this->runtimeConnection}.protected_records";
         $errors = $this->tenancy->forTenant($tenant, fn () => Validator::make(
             ['existing' => 'A', 'duplicate' => 'A', 'available' => 'B'],
             [
-                'existing' => [new ExistsForTenant($this->tenancy, $table, 'value')],
-                'duplicate' => [new UniqueForTenant($this->tenancy, $table, 'value')],
-                'available' => [new UniqueForTenant($this->tenancy, $table, 'value')],
+                'existing' => [Rule::exists($table, 'value')],
+                'duplicate' => [Rule::unique($table, 'value')],
+                'available' => [Rule::unique($table, 'value')],
             ],
         )->errors());
         $this->assertSame(['duplicate'], $errors->keys());
@@ -1749,6 +1752,175 @@ class RlsManagerTest extends TestCase
         }
     }
 
+    public function testPresenceValidationHonorsPostgresRlsBypassAliasesAndCrossSchemaTables(): void
+    {
+        $this->enableTenantPresenceValidation();
+        $this->createTable('protected_records', identity: true);
+        $this->admin->statement(
+            "create table {$this->schema}.tenant_domains (id uuid primary key, tenant_id uuid not null, domain text not null unique)",
+        );
+        $this->admin->statement(
+            "alter table {$this->schema}.tenant_domains owner to {$this->managementRole}",
+        );
+        $manager = $this->manager([
+            $this->node('protected_records'),
+            $this->node('tenant_domains', exempt: true),
+        ]);
+        $this->assertSame([], $manager->reconcile());
+
+        $tenantAId = '0198f848-eac7-7ca4-88f8-a4ec57724d21';
+        $tenantBId = '0198f848-eac7-7ca4-88f8-a4ec57724d22';
+        $this->admin->insert(
+            "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?), (?, ?), (?, ?)",
+            [$tenantAId, 'alpha', $tenantAId, 'gamma', $tenantBId, 'beta'],
+        );
+        $this->admin->insert(
+            "insert into {$this->schema}.tenant_domains (id, tenant_id, domain) values (?, ?, ?), (?, ?, ?)",
+            [
+                (string) Str::uuid7(),
+                $tenantAId,
+                'a.example.com',
+                (string) Str::uuid7(),
+                $tenantBId,
+                'b.example.com',
+            ],
+        );
+
+        $tenantA = (new Tenant)->newInstance([], true)->setRawAttributes(['id' => $tenantAId], true);
+        $runtime = $this->database->connection($this->runtimeConnection);
+
+        // Configure a second connection alias pointing at the same PostgreSQL database and schema.
+        $config = $this->app->make(ConfigRepository::class);
+        $aliasConnection = "{$this->runtimeConnection}-alias";
+        $config->set(
+            "database.connections.{$aliasConnection}",
+            $config->array("database.connections.{$this->runtimeConnection}"),
+        );
+        $config->set('tenancy.rls.additional_connections', [$aliasConnection]);
+        PdoConnection::configureSessionUsing(new RlsSessionConfigurator($this->tenancy, $config));
+
+        try {
+            // Active tenant A: ordinary exists/unique and batched wildcard checks scope to tenant A.
+            $this->tenancy->forTenant($tenantA, function () use ($runtime, $aliasConnection, $tenantAId): void {
+                $this->assertTrue(Validator::make(['value' => 'alpha'], ['value' => 'exists:protected_records,value'])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'exists:protected_records,value'])->fails());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'unique:protected_records,value'])->passes());
+
+                // Second validation with a batch makes zero metadata or connection-identity queries.
+                $runtime->flushQueryLog();
+                $runtime->enableQueryLog();
+                $this->assertTrue(
+                    Validator::make(
+                        ['items' => [['value' => 'alpha'], ['value' => 'gamma']]],
+                        ['items.*.value' => 'exists:protected_records,value'],
+                    )->passes(),
+                );
+                $this->assertCount(1, $runtime->getQueryLog());
+                $this->assertStringContainsString('tenant_id', $runtime->getQueryLog()[0]['query']);
+
+                // Warm connection alias once, then prove the second validation makes 0 metadata or identity queries.
+                $this->assertTrue(Validator::make(['value' => 'alpha'], ['value' => "exists:{$aliasConnection}.protected_records,value"])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => "exists:{$aliasConnection}.protected_records,value"])->fails());
+                $alias = $this->database->connection($aliasConnection);
+                $alias->flushQueryLog();
+                $alias->enableQueryLog();
+                $this->assertTrue(
+                    Validator::make(
+                        ['items' => [['value' => 'alpha'], ['value' => 'gamma']]],
+                        ['items.*.value' => "exists:{$aliasConnection}.protected_records,value"],
+                    )->passes(),
+                );
+                $this->assertCount(1, $alias->getQueryLog());
+                $this->assertStringContainsString('tenant_id', $alias->getQueryLog()[0]['query']);
+                $this->assertContains($tenantAId, $alias->getQueryLog()[0]['bindings']);
+
+                // RLS-exempt tenant_domains is still scoped under tenant A.
+                $this->assertTrue(Validator::make(['domain' => 'b.example.com'], ['domain' => 'unique:tenant_domains,domain'])->passes());
+            });
+
+            // Missing tenant context throws TenantContextMissingException before hitting RLS.
+            $this->assertThrows(
+                static fn (): bool => Validator::make(
+                    ['value' => 'alpha'],
+                    ['value' => 'unique:protected_records,value'],
+                )->passes(),
+                TenantContextMissingException::class,
+            );
+
+            // withoutTenantScope() aligns app predicate bypass with PostgreSQL RLS bypass.
+            $this->tenancy->withoutTenantScope(function (): void {
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'exists:protected_records,value'])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'unique:protected_records,value'])->fails());
+                $this->assertTrue(Validator::make(['domain' => 'b.example.com'], ['domain' => 'unique:tenant_domains,domain'])->fails());
+            });
+
+            // Bypassing the app predicate alone cannot grant wider DB access under PostgreSQL RLS.
+            $rawForTenantA = new BaseValidator(
+                $this->app->make('translator'),
+                ['value' => 'beta'],
+                ['value' => 'exists:protected_records,value'],
+            );
+            $rawForTenantA->setPresenceVerifier($this->app->make('validation.presence'));
+            $this->assertFalse(
+                $this->tenancy->forTenant($tenantA, static fn (): bool => $rawForTenantA->passes()),
+            );
+
+            $rawWithoutTenant = new BaseValidator(
+                $this->app->make('translator'),
+                ['value' => 'alpha'],
+                ['value' => 'exists:protected_records,value'],
+            );
+            $rawWithoutTenant->setPresenceVerifier($this->app->make('validation.presence'));
+            $this->assertThrows(
+                static fn (): bool => $rawWithoutTenant->passes(),
+                function (QueryException $exception): bool {
+                    $this->assertSame('22P02', $exception->getCode(), $exception->getMessage());
+
+                    return true;
+                },
+            );
+
+            // Same-schema qualified table scopes normally; separate PostgreSQL schema stays unscoped.
+            $otherSchema = "{$this->schema}_other";
+            $this->additionalSchemas[] = $otherSchema;
+            $this->admin->statement("create schema {$otherSchema}");
+            $this->admin->statement("grant usage on schema {$otherSchema} to {$this->runtimeRole}");
+            $this->admin->statement(
+                "create table {$otherSchema}.protected_records (id serial primary key, tenant_id uuid not null, value text not null)",
+            );
+            $this->admin->statement("grant select on {$otherSchema}.protected_records to {$this->runtimeRole}");
+            $this->admin->insert(
+                "insert into {$otherSchema}.protected_records (tenant_id, value) values (?, ?)",
+                [$tenantBId, 'beta'],
+            );
+            try {
+                $this->tenancy->forTenant($tenantA, function () use ($runtime, $otherSchema, $tenantAId): void {
+                    RlsOtherSchemaRecord::$dynamicTable = "{$this->schema}.protected_records";
+                    $this->assertTrue(
+                        Validator::make(['value' => 'alpha'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->passes(),
+                    );
+                    $runtime->flushQueryLog();
+                    $runtime->enableQueryLog();
+                    $this->assertTrue(
+                        Validator::make(['value' => 'beta'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->fails(),
+                    );
+                    $this->assertCount(1, $runtime->getQueryLog());
+                    $this->assertStringContainsString('tenant_id', $runtime->getQueryLog()[0]['query']);
+                    $this->assertContains($tenantAId, $runtime->getQueryLog()[0]['bindings']);
+
+                    RlsOtherSchemaRecord::$dynamicTable = "{$otherSchema}.protected_records";
+                    $this->assertTrue(
+                        Validator::make(['value' => 'beta'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->passes(),
+                    );
+                });
+            } finally {
+                RlsOtherSchemaRecord::$dynamicTable = '';
+            }
+        } finally {
+            $this->database->purge($aliasConnection);
+        }
+    }
+
     /**
      * Create the tenant root table under the management role.
      */
@@ -2112,6 +2284,28 @@ class RlsManagerTest extends TestCase
         $this->assertSame(1, (int) $privileges->can_use);
         $this->assertSame(1, (int) $privileges->can_select);
         $this->assertSame(0, (int) $privileges->can_update);
+    }
+
+    /**
+     * Wire Tenancy's validation presence resolver onto the test validator factory.
+     */
+    protected function enableTenantPresenceValidation(): void
+    {
+        $this->app->make(ConfigRepository::class)->set('tenancy.tenant_model', Tenant::class);
+        $this->app->instance(TenancyManager::class, $this->tenancy);
+        Validator::resolvePresenceConditionsUsing(
+            $this->app->make(TenantPresenceConditions::class)->resolve(...),
+        );
+    }
+}
+
+class RlsOtherSchemaRecord extends Model
+{
+    public static string $dynamicTable = '';
+
+    public function getTable(): string
+    {
+        return self::$dynamicTable;
     }
 }
 

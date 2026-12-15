@@ -9,9 +9,11 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
 use Hypervel\Tenancy\Models\Tenant;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 class TenantConnectionCompatibilityTest extends TestCase
@@ -207,6 +209,74 @@ class TenantConnectionCompatibilityTest extends TestCase
             'The Workflow and tenant connections use different PostgreSQL schemas.',
             'The Workflow and tenant connections use different table prefixes.',
         ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    public function testSharesDatabasePropagatesLiveInspectionFailuresInsteadOfTreatingThemAsGlobal(): void
+    {
+        $configuration = [
+            'driver' => 'pgsql',
+            'host' => 'database.internal',
+            'port' => 5432,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check'));
+
+        $differentDatabase = $configuration;
+        $differentDatabase['database'] = 'analytics';
+        config()->set('database.connections.analytics-check', $differentDatabase);
+        $this->assertFalse($this->checker()->sharesDatabase('analytics-check'));
+
+        $failure = new RuntimeException('connection refused');
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('connection')
+            ->with('workflow-check')
+            ->throws($failure);
+
+        try {
+            $this->checker($database)->sharesDatabase('workflow-check');
+            $this->fail('Expected live inspection failure to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+    }
+
+    public function testItNormalizesConnectionRoleSuffixes(): void
+    {
+        $configuration = [
+            'driver' => 'pgsql',
+            'host' => 'database.internal',
+            'port' => 5432,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check::write'));
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check::read'));
+        $this->assertSame([], $this->checker()->errors('Workflow', 'tenant-check::write'));
+        $this->assertThrows(
+            fn (): array => $this->checker()->errors('Workflow', 'tenant-check::read'),
+            InvalidArgumentException::class,
+        );
+    }
+
+    public function testWriteOverridesWinOverParentUrlInConfiguredComparison(): void
+    {
+        $this->configureConnections(
+            ['driver' => 'sqlite', 'database' => '/tmp/shared-url-check.sqlite', 'prefix' => ''],
+            [
+                'url' => 'sqlite:///tmp/different-url-check.sqlite',
+                'read' => ['database' => '/tmp/replica-url-check.sqlite'],
+                'write' => ['database' => '/tmp/shared-url-check.sqlite'],
+                'prefix' => '',
+            ],
+        );
+
+        $this->assertTrue($this->checker()->sharesDatabase('workflow-check'));
+        $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
     }
 
     /**
