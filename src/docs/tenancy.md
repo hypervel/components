@@ -1554,13 +1554,15 @@ check that the worker and operation timeouts are compatible.
 
 Any table with a direct `tenant_id` is tenant-owned. Stock framework
 infrastructure tables (migrations, jobs, failed jobs, job batches, outbox,
-cache, locks, sessions, rate limits, and password reset tokens)—including
-renamed tables configured for SQL drivers on the tenant database—are treated as
-global by default unless they contain a `tenant_id` column, in which case
-`tenant_id` takes precedence. Application tables without `tenant_id`, including
-`users` in shared-user applications, must be listed in
-`tenancy.schema.global_tables` or registered as global by the package that owns
-them.
+cache, locks, sessions, rate limits, and password reset tokens) are treated as
+global by default, including renamed tables whose SQL driver uses the default
+database connection, unless they contain a `tenant_id` column, in which case
+`tenant_id` takes precedence. A renamed framework table configured through
+another connection name must be listed in `tenancy.schema.global_tables`, even
+when that connection points at the same database. Application tables without
+`tenant_id`, including `users` in shared-user applications, must also be listed
+in `tenancy.schema.global_tables` or registered as global by the package that
+owns them.
 
 A package registers its global tables during boot, so applications never need
 to list them or update their configuration when the package changes:
