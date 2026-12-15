@@ -55,4 +55,24 @@ $scenarios['parse-callback'] = static function (int $operations): void {
     }
 };
 
+foreach (['plain' => 'description', 'ascii' => 'order_line_items', 'unicode' => 'öffentliche-überraschungen'] as $name => $value) {
+    $scenarios["studly-{$name}"] = static function (int $operations) use ($value): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Str::studly($value);
+        }
+    };
+
+    $scenarios["camel-{$name}"] = static function (int $operations) use ($value): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Str::camel($value);
+        }
+    };
+}
+
+$scenarios['studly-normalize'] = static function (int $operations): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        Str::studly('Order_API_ID', normalize: true);
+    }
+};
+
 MicroBenchmark::run($scenarios);

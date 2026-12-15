@@ -52,8 +52,10 @@ use function is_countable;
 use function is_iterable;
 use function is_string;
 use function iterator_to_array;
+use function lcfirst;
 use function ltrim;
 use function max;
+use function mb_check_encoding;
 use function mb_convert_case;
 use function mb_lcfirst;
 use function mb_str_pad;
@@ -266,7 +268,11 @@ class Str
      */
     public static function camel(string $value): string
     {
-        return static::lcfirst(static::studly($value));
+        if (static::class !== self::class) {
+            return static::lcfirst(static::studly($value));
+        }
+
+        return self::studlyWords($value, camel: true);
     }
 
     /**
@@ -1724,11 +1730,29 @@ class Str
             ) ?? $value;
         }
 
-        $words = preg_split('/\s+/u', static::replace(['-', '_'], ' ', $value), -1, PREG_SPLIT_NO_EMPTY);
+        return self::studlyWords($value);
+    }
 
-        $studlyWords = array_map(fn ($word) => static::ucfirst($word), $words);
+    /**
+     * Join capitalized words, optionally lowercasing the first character.
+     */
+    private static function studlyWords(string $value, bool $camel = false): string
+    {
+        if (static::class === self::class && mb_check_encoding($value, 'ASCII')) {
+            $separators = "-_\t\r\n\f\v";
+            $value = strtr($value, $separators, str_repeat(' ', strlen($separators)));
+            $result = str_replace(' ', '', ucwords($value));
 
-        return implode('', $studlyWords);
+            return $camel ? lcfirst($result) : $result;
+        }
+
+        $words = static::class === self::class
+            ? preg_split('/[-_\s]+/u', $value, -1, PREG_SPLIT_NO_EMPTY)
+            : preg_split('/\s+/u', static::replace(['-', '_'], ' ', $value), -1, PREG_SPLIT_NO_EMPTY);
+
+        $result = implode('', array_map(static::ucfirst(...), $words));
+
+        return $camel ? static::lcfirst($result) : $result;
     }
 
     /**

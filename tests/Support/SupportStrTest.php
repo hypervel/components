@@ -1531,6 +1531,7 @@ class SupportStrTest extends TestCase
         $this->assertSame('HypervelPhpFramework', Str::studly('hypervel_php_framework'));
         $this->assertSame('HypervelPhPFramework', Str::studly('hypervel-phP-framework'));
         $this->assertSame('HypervelPhpFramework', Str::studly('hypervel  -_-  php   -_-   framework   '));
+        $this->assertSame('ABCDEFG', Str::studly("a\tb\rc\nd\fe\vf-_ g"));
 
         $this->assertSame('FooBar', Str::studly('fooBar'));
         $this->assertSame('FooBar', Str::studly('foo_bar'));
@@ -1647,6 +1648,23 @@ class SupportStrTest extends TestCase
         $this->assertSame('überUns', Str::camel('Über uns'));
         $this->assertSame('émileZola', Str::camel('émile_zola'));
         $this->assertSame('élanVital', Str::camel('Élan-vital'));
+    }
+
+    public function testCamelUsesTheSubclassWordConversions(): void
+    {
+        $str = new class extends Str {
+            public static function studly(string $value, bool $normalize = false): string
+            {
+                return 'Get' . parent::studly($value, $normalize);
+            }
+
+            public static function ucfirst(string $string): string
+            {
+                return $string === 'id' ? 'ID' : parent::ucfirst($string);
+            }
+        };
+
+        $this->assertSame('getOrderID', $str::camel('order_id'));
     }
 
     public function testCharAt(): void
