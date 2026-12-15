@@ -855,6 +855,21 @@ class TenantAccessGrantTest extends TestCase
         );
     }
 
+    public function testAccessibleTenantsSupportsSchemaQualifiedGrantTables(): void
+    {
+        $tenant = $this->tenant('qualified');
+        $subject = GrantSubject::create(['name' => 'Qualified User']);
+
+        $subject->grantTenantAccess($tenant, 'member');
+
+        config()->set('tenancy.access_grants.model', SchemaQualifiedTenantAccessGrant::class);
+
+        $this->assertSame(
+            [$tenant->id],
+            array_map(static fn (Tenant $item): string => $item->id, $subject->accessibleTenants()->items()),
+        );
+    }
+
     /**
      * Rebuild the stock access-grants table under a specific morph key type within the test transaction.
      */
@@ -1167,6 +1182,11 @@ class ScopedTenantAccessGrant extends TenantAccessGrant
             $builder->where('grant_type', '!=', 'restricted');
         });
     }
+}
+
+class SchemaQualifiedTenantAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'main.tenant_access_grants';
 }
 
 class GrantTransactionRollback extends RuntimeException

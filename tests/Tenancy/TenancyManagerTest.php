@@ -305,7 +305,7 @@ class TenancyManagerTest extends TestCase
         $importShell = $this->tenant(
             '018f89b4-8c37-7af8-a207-cc7ca978139d',
             status: TenantStatus::Provisioning,
-            importedManifestHash: str_repeat('a', 64),
+            importedManifestHash: str_repeat('a', 32),
         );
         $manager->setTenant($importShell);
 

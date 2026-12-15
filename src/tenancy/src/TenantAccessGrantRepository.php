@@ -127,13 +127,7 @@ class TenantAccessGrantRepository
 
                 /** @var CursorPaginator<int, Tenant, Collection<int, Tenant>> */
                 return $tenantModel->newQuery()
-                    ->joinSub(
-                        $grantQuery,
-                        $grantsTable,
-                        "{$grantsTable}.tenant_id",
-                        '=',
-                        "{$tenantsTable}.{$tenantKeyName}",
-                    )
+                    ->whereIn("{$tenantsTable}.{$tenantKeyName}", $grantQuery)
                     ->where("{$tenantsTable}.{$tenantKeyName}", '!=', Tenant::LANDLORD_KEY)
                     ->where("{$tenantsTable}.status", TenantStatus::Active->value)
                     ->orderBy("{$tenantsTable}.name")
