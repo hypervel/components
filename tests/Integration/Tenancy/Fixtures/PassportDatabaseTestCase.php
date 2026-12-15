@@ -84,7 +84,7 @@ abstract class PassportDatabaseTestCase extends TestCase
      */
     protected function setUpInCoroutine(): void
     {
-        $paths = [dirname(__DIR__, 4) . '/src/tenancy/database/migrations/2026_07_23_000000_create_tenants_table.php'];
+        $paths = [dirname(__DIR__, 4) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php'];
         $passportPaths = [];
         foreach ($this->app->make(PassportIntegration::class)->migrationPaths() as $directory) {
             foreach (glob($directory . '/*.php') as $path) {

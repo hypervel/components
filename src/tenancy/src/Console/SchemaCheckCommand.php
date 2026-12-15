@@ -33,14 +33,18 @@ class SchemaCheckCommand extends Command
      */
     public function handle(): int
     {
-        $this->preflight->validate();
+        $exportDiskConfigured = $this->config->nullableString('tenancy.export.disk') !== null;
+
+        if ($exportDiskConfigured) {
+            $this->preflight->validateForExport();
+        } else {
+            $this->preflight->validate();
+        }
+
         $this->preflight->validateExternalStateCleaners();
 
-        if ($this->config->nullableString('tenancy.export.disk') !== null) {
-            $name = $this->preflight->exportDiskName();
-
-            $this->preflight->exportDisk($name);
-            $this->preflight->exportCommitId();
+        if ($exportDiskConfigured) {
+            $this->preflight->validateExportStorage();
         }
 
         $this->components->info(

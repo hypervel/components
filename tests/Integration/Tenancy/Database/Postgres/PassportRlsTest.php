@@ -39,9 +39,10 @@ class PassportRlsTest extends PassportDatabaseTestCase
         $configuration['password'] = 'passport-test';
         $configuration['read'] = [];
         $configuration['write'] = [];
+        $previousDefault = config()->string('database.default');
         config([
+            'database.default' => 'passport-runtime',
             'database.connections.passport-runtime' => $configuration,
-            'tenancy.rls.connection' => 'passport-runtime',
             'tenancy.rls.additional_connections' => [],
         ]);
         $tenancy = $this->app->make(TenancyManager::class);
@@ -111,6 +112,7 @@ class PassportRlsTest extends PassportDatabaseTestCase
                 $this->assertNull($tenancy->tenantKey());
             });
         } finally {
+            config(['database.default' => $previousDefault]);
             DB::purge('passport-runtime');
             $admin->statement("drop owned by {$role}");
             $admin->statement("drop role {$role}");

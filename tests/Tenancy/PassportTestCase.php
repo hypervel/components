@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Passport\KeyGenerator;
 use Hypervel\Passport\Passport;
@@ -45,6 +46,7 @@ abstract class PassportTestCase extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
+        SchemaBuilder::morphUsingUuids();
         $keys = self::$keys ??= (new KeyGenerator)->generate(2048);
         $app->make('config')->set([
             'database.default' => 'testing',
@@ -77,7 +79,7 @@ abstract class PassportTestCase extends TestCase
     }
 
     /**
-     * Create the application's global user and access-grant tables.
+     * Create the application's global user table.
      */
     protected function setUpInCoroutine(): void
     {
@@ -89,8 +91,6 @@ abstract class PassportTestCase extends TestCase
             $table->rememberToken();
             $table->timestamps();
         });
-        $migration = require __DIR__ . '/../../src/tenancy/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php';
-        $migration->up();
     }
 
     /**

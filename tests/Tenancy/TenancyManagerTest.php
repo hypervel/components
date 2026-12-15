@@ -13,7 +13,9 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenancyException;
+use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRecord;
@@ -29,6 +31,7 @@ use Swoole\Coroutine\CanceledException;
 
 use function array_column;
 use function array_keys;
+use function str_repeat;
 
 class TenancyManagerTest extends TestCase
 {
@@ -210,6 +213,108 @@ class TenancyManagerTest extends TestCase
         $this->assertSame($expectedException, $caughtException);
         $this->assertSame($tenantA, $manager->tenant());
         $this->assertSame($tenantA->id, $manager->tenantKey());
+    }
+
+    public function testForLandlordEstablishesLandlordAndRestoresCallerOnReturnAndException(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $landlord = $this->tenant(Tenant::LANDLORD_KEY, 'Landlord');
+        $customer = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781399');
+
+        $repository->expects('findByKey')
+            ->times(3)
+            ->with(Tenant::LANDLORD_KEY)
+            ->returns($landlord);
+
+        $fromCentral = $manager->forLandlord(function () use ($manager, $landlord): string {
+            $this->assertSame($landlord, $manager->tenant());
+            $this->assertTrue($manager->isLandlord());
+
+            return 'central-to-landlord';
+        });
+
+        $this->assertSame('central-to-landlord', $fromCentral);
+        $this->assertNull($manager->tenant());
+
+        $manager->setTenant($customer);
+
+        $fromCustomer = $manager->forLandlord(function () use ($manager, $landlord): string {
+            $this->assertSame($landlord, $manager->tenant());
+            $this->assertTrue($manager->isLandlord());
+            $this->assertSame(Tenant::LANDLORD_KEY, Context::get(TenancyManager::LOG_CONTEXT_KEY));
+
+            return 'customer-to-landlord';
+        });
+
+        $this->assertSame('customer-to-landlord', $fromCustomer);
+        $this->assertSame($customer, $manager->tenant());
+        $this->assertFalse($manager->isLandlord());
+        $this->assertSame($customer->id, Context::get(TenancyManager::LOG_CONTEXT_KEY));
+
+        $failure = new RuntimeException('landlord failed');
+
+        try {
+            $manager->forLandlord(static fn (): never => throw $failure);
+            $this->fail('Expected landlord callback exception to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame($customer, $manager->tenant());
+        $this->assertSame($customer->id, Context::get(TenancyManager::LOG_CONTEXT_KEY));
+    }
+
+    public function testEnsureTenantWriteAllowedEnforcesCapturedLifecycle(): void
+    {
+        $manager = $this->manager();
+
+        // No established tenant or active/suspended tenants allow writes.
+        $manager->ensureTenantWriteAllowed('documents');
+        $manager->setTenant($this->tenant('018f89b4-8c37-7af8-a207-cc7ca978139a'));
+        $manager->ensureTenantWriteAllowed('documents');
+        $manager->setTenant($this->tenant('018f89b4-8c37-7af8-a207-cc7ca978139b', status: TenantStatus::Suspended));
+        $manager->ensureTenantWriteAllowed('documents');
+
+        // Archived tenants block ordinary writes, including inside withoutTenantScope(),
+        // while permitting purger external-state cleanup.
+        $archived = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca978139c', status: TenantStatus::Archived);
+        $manager->setTenant($archived);
+
+        try {
+            $manager->ensureTenantWriteAllowed('documents');
+            $this->fail('Expected archived tenant write to be rejected.');
+        } catch (TenantArchivedException $exception) {
+            $this->assertStringContainsString('documents', $exception->getMessage());
+        }
+
+        try {
+            $manager->withoutTenantScope(static function () use ($manager): void {
+                $manager->ensureTenantWriteAllowed(Tenant::class);
+            });
+            $this->fail('Expected archived tenant write to remain blocked inside withoutTenantScope().');
+        } catch (TenantArchivedException $exception) {
+            $this->assertStringContainsString(Tenant::class, $exception->getMessage());
+        }
+
+        $manager->withExternalStateCleanup(static function () use ($manager): void {
+            $manager->ensureTenantWriteAllowed('documents');
+        });
+
+        // Provisioning import shells remain read-only until activation completes.
+        $importShell = $this->tenant(
+            '018f89b4-8c37-7af8-a207-cc7ca978139d',
+            status: TenantStatus::Provisioning,
+            importedManifestHash: str_repeat('a', 32),
+        );
+        $manager->setTenant($importShell);
+
+        try {
+            $manager->ensureTenantWriteAllowed('documents');
+            $this->fail('Expected import-shell write to be rejected.');
+        } catch (TenantLifecycleException $exception) {
+            $this->assertStringContainsString('documents', $exception->getMessage());
+        }
     }
 
     /**
@@ -555,6 +660,8 @@ class TenancyManagerTest extends TestCase
     protected function tenant(
         string $id,
         string $name = 'Acme',
+        TenantStatus $status = TenantStatus::Active,
+        ?string $importedManifestHash = null,
     ): Tenant {
         return (new Tenant)
             ->newInstance([], true)
@@ -562,7 +669,8 @@ class TenancyManagerTest extends TestCase
                 'id' => $id,
                 'name' => $name,
                 'slug' => 'acme',
-                'status' => TenantStatus::Active->value,
+                'status' => $status->value,
+                'imported_manifest_hash' => $importedManifestHash,
                 'settings' => '{}',
             ], true);
     }

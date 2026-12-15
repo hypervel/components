@@ -51,28 +51,71 @@ class DataOperationPreflight
     }
 
     /**
-     * Validate schema and queue requirements for a data operation.
+     * Validate ownership schema, live domains, and queue requirements.
      *
      * @return list<TenantTableNode>
      */
     public function validate(): array
     {
-        $this->validatePathBindingColumns();
-        $this->validateTenantDomainRows();
+        $tables = $this->validateSchema(forArchive: false);
+        $this->validateQueue();
 
-        return $this->validateGraphAndQueue();
+        return $tables;
     }
 
     /**
-     * Validate schema and queue requirements without interpreting live domains.
+     * Validate archive schema, live domains, and queue requirements for tenant export.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateForExport(): array
+    {
+        $tables = $this->validateSchema(forArchive: true);
+        $this->validateQueue();
+
+        return $tables;
+    }
+
+    /**
+     * Validate ownership or archive schema and live domains without checking the queue.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateSchema(bool $forArchive = false): array
+    {
+        $tables = $forArchive ? $this->graph->archiveTables() : $this->graph->tables();
+        $this->validatePathBindingColumns();
+        $this->validateTenantDomainRows();
+
+        return $tables;
+    }
+
+    /**
+     * Validate archive schema and queue requirements for tenant import.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateForImport(): array
+    {
+        $tables = $this->graph->archiveTables();
+        $this->validatePathBindingColumns();
+        $this->validateQueue();
+
+        return $tables;
+    }
+
+    /**
+     * Validate ownership schema and queue requirements without interpreting live domains.
      *
      * @return list<TenantTableNode>
      */
     public function validateSchemaAndQueue(): array
     {
+        $tables = $this->graph->tables();
         $this->validatePathBindingColumns();
+        $this->validateQueue();
 
-        return $this->validateGraphAndQueue();
+        return $tables;
     }
 
     /**
@@ -118,6 +161,17 @@ class DataOperationPreflight
         }
 
         return $cleaners;
+    }
+
+    /**
+     * Validate configured export storage and replica commit tracking.
+     */
+    public function validateExportStorage(): void
+    {
+        $name = $this->exportDiskName();
+
+        $this->exportDisk($name);
+        $this->exportCommitId();
     }
 
     /**
@@ -220,15 +274,6 @@ class DataOperationPreflight
     protected function validateTenantDomainRows(): void
     {
         $domains = $this->connection()->table((new TenantDomain)->getTable())->useWritePdo();
-        $nilOwner = (clone $domains)
-            ->whereNull('tenant_id')
-            ->value('id');
-
-        if ($nilOwner !== null) {
-            throw MisconfigurationException::because(
-                "tenant domain [{$nilOwner}] has no owner. Assign a non-landlord tenant_id or remove the row before running a data operation.",
-            );
-        }
 
         /** @var list<string> $knownRoles */
         $knownRoles = array_values(array_filter(
@@ -343,22 +388,9 @@ class DataOperationPreflight
     }
 
     /**
-     * Validate the tenant graph and durable queue contract.
-     *
-     * @return list<TenantTableNode>
-     */
-    protected function validateGraphAndQueue(): array
-    {
-        $tables = $this->graph->tables();
-        $this->validateQueue();
-
-        return $tables;
-    }
-
-    /**
      * Validate the durable data-operation queue and timing contract.
      */
-    protected function validateQueue(): void
+    public function validateQueue(): void
     {
         $name = $this->config->string('tenancy.data_operations.connection');
 

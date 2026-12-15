@@ -113,12 +113,28 @@ composer require hypervel/tenancy
 ```
 
 The service provider is discovered automatically and loads the migrations for
-tenants, domains, handoffs, impersonations, and purges. Run the install command
-to publish the configuration and the access-grant migration:
+tenants, domains, access grants, handoffs, impersonations, and purges. Run the
+install command to publish the configuration and configure your environment:
 
 ```shell
 php artisan tenancy:install
 ```
+
+The installer prompts for your app-surface tenant resolver (`domain` or `path`),
+an optional platform base domain for subdomains, and your user ownership model
+(`shared` or `tenant-owned`). You can also pass `--resolver`, `--domain`, and
+`--users` directly, or run with `--no-interaction` to accept the defaults
+(`domain` and `shared`). It writes `TENANCY_APP_RESOLVER`,
+`TENANCY_URL_ORIGIN_ROLE`, and (when provided) `TENANCY_PLATFORM_BASE_DOMAIN` to
+`.env` without overwriting existing entries, and prints targeted next steps.
+
+Tenancy generates UUIDs for its own records, while your users and application
+records keep their native keys. Integer user keys need no ID setup; UUID and
+ULID applications should call `Schema::morphUsingUuids()` or
+`Schema::morphUsingUlids()` during application boot before migrating. If you
+configure a custom access-grants model with a different table name, Tenancy
+skips its stock `tenant_access_grants` migration so your application migration
+owns that table.
 
 If your application uses Sanctum, publish the replacement personal access
 token migration separately:
@@ -143,9 +159,12 @@ php artisan migrate
 php artisan tenancy:schema:check
 ```
 
-Tenant data operations require Hypervel's scheduler and a durable asynchronous
-queue. Before running these operations, configure the queue, lock store,
-visibility timeout, export disk, and any optional integrations they use.
+Tenancy ships ready-to-use defaults for the `tenancy-data` queue connection,
+the `tenant` filesystem disk (backed by `tenant-local`), and the `tenant` cache
+store (when a Redis cache store is configured). Tenant data operations require
+Hypervel's scheduler and a worker listening to the `tenancy-data` queue
+(`php artisan queue:work tenancy-data --queue=tenancy-data`). Configure an
+export disk before running tenant exports or imports.
 
 The package supports one application database connection. The configured
 tenant model may explicitly name `database.default`, but it may not select a
@@ -238,7 +257,8 @@ The landlord is stored as a tenant with the nil UUID
 ownership rules as every other tenant, but does not appear in customer tenant
 lists and cannot be resolved publicly or purged.
 
-Create it idempotently with the supplied seeder:
+The root migration inserts the landlord automatically. If you ever need to
+recreate it idempotently, run the supplied seeder:
 
 ```php
 $this->call(\Hypervel\Tenancy\Database\Seeders\LandlordSeeder::class);
@@ -285,7 +305,14 @@ $result = Tenancy::forTenant($tenant, function () {
 
 When the callback finishes, Hypervel restores the previous tenant, role,
 resolution information, and bypass state, even if the callback throws. You may
-pass a tenant model or UUID.
+pass a tenant model or UUID. Use `forLandlord` to run a callback under the
+landlord tenant with the same restoration guarantees:
+
+```php
+Tenancy::forLandlord(function () use ($user, $notice) {
+    $user->notify($notice);
+});
+```
 
 To run the same operation for several tenants, use the `runForEach` method:
 
@@ -426,6 +453,7 @@ Schema::create('projects', function (Blueprint $table) {
 Schema::create('tasks', function (Blueprint $table) {
     $table->uuid('id')->primary();
     $table->uuid('tenant_id');
+    $table->foreignUuid('project_id');
     $table->sameTenantForeign(
         'projects',
         'project_id',
@@ -438,12 +466,14 @@ The `tenantUnique` method makes a value unique within each tenant.
 The parent table must use `tenantUnique('id')` before another table references
 its `id` through `sameTenantForeign`.
 
-When creating a table, `sameTenantForeign` creates the related UUID column when
-needed and combines it with `tenant_id` in the foreign key. When adding the
-constraint to an existing table, create the related column first. These
-composite keys prevent a row from referencing data owned by another tenant. Add
-an index beginning with `tenant_id` and the related key, in that order, unless a
-wider tenant-prefixed unique or query index already covers them.
+Declare the local key column explicitly with `foreignId`, `foreignUuid`,
+`foreignUlid`, or `foreignIdFor` before calling `sameTenantForeign`. The macro
+attaches only the composite `(tenant_id, local_key)` foreign key constraint on
+both table creations and alterations. These composite keys prevent a row from
+referencing data owned by another tenant. Add an index beginning with
+`tenant_id` and the related key, in that order, unless a wider tenant-prefixed
+unique or query index already covers them. For scalar user-reference columns
+that follow your application's morph key type, use `Blueprint::morphKey`.
 
 <a name="tenant-ownership"></a>
 ### Tenant Ownership
@@ -485,19 +515,32 @@ its tenant.
 <a name="relationships"></a>
 ### Relationships
 
-The concern provides a normal `tenant()` relationship. For many-to-many
-relations, use `tenantBelongsToMany()` so the pivot carries the current tenant
-through Eloquent's native pivot-value support:
+The concern provides a normal `tenant()` relationship and includes
+`HasTenantPivotRelations` for tenant-owned pivot tables. Use
+`tenantBelongsToMany()`, `tenantMorphToMany()`, and `tenantMorphedByMany()` so
+pivots carry and enforce the current tenant through Eloquent's native
+pivot-value support:
 
 ```php
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\MorphToMany;
 
 public function tags(): BelongsToMany
 {
     return $this->tenantBelongsToMany(Tag::class)
         ->withTimestamps();
 }
+
+public function labels(): MorphToMany
+{
+    return $this->tenantMorphToMany(Label::class, 'labelable');
+}
 ```
+
+Global models, such as a shared `User` joining a tenant-owned pivot table, may
+use `HasTenantPivotRelations` directly without adding `TenantScoped`. Ordinary
+`belongsToMany()` and `morphToMany()` keep their standard Laravel semantics for
+global pivots and mixed-tenant eager loads inside `withoutTenantScope()`.
 
 Pivot writes use the tenant captured by the relationship. If you switch tenants,
 obtain a new relationship before writing. The normal tenant lifecycle checks
@@ -528,7 +571,11 @@ $rows = DB::table('projects')
 <a name="validation"></a>
 ### Validation
 
-The package adds tenant-aware variants of Hypervel's presence rules:
+When Tenancy is enabled, standard database `unique` and `exists` rules—whether
+written as strings, fluent `Rule` builders, or model class names—scope
+automatically to the current tenant for any table with a `tenant_id` column on
+the tenant database connection, including RLS-exempt owned tables such as
+`tenant_domains`:
 
 ```php
 use Hypervel\Validation\Rule;
@@ -536,22 +583,49 @@ use Hypervel\Validation\Rule;
 $rules = [
     'slug' => [
         'required',
-        Rule::uniqueForTenant('projects', 'slug')->ignore($project),
+        Rule::unique('projects', 'slug')->ignore($project),
     ],
     'project_id' => [
         'required',
-        Rule::existsForTenant('projects', 'id'),
+        'exists:projects,id',
     ],
 ];
 ```
 
-These rules add the tenant predicate before application constraints and fail
-when no tenant is current. To validate for a customer from a landlord request
-or a command, run the validation inside that customer's context:
+Global tables, the `tenants` root table, and tables on unrelated connections or
+other schemas keep their normal unscoped behavior. Validating a tenant-owned
+table without an active tenant throws `TenantContextMissingException`, including
+for `unique` checks, so a missing tenant never allows a duplicate value through.
+
+To validate for a customer from a landlord request or command, run validation
+inside that tenant's context:
 
 ```php
 Tenancy::forTenant($tenant, fn () => Validator::make($data, $rules)->validate());
 ```
+
+When an administrative action intentionally needs a global check across tenants,
+such as validating a new domain against `tenant_domains.domain`, wrap only that
+check in `Tenancy::withoutTenantScope()` and let the database unique index
+resolve concurrent races:
+
+```php
+Tenancy::withoutTenantScope(fn () => Validator::make(
+    ['domain' => $domain],
+    ['domain' => ['required', 'unique:tenant_domains,domain']],
+)->validate());
+```
+
+`Tenancy::withoutTenant()` only clears the current tenant and still throws on
+tenant-owned tables. Tenancy remembers which tables have a `tenant_id` column
+for the life of each worker, so reload your workers after adding or removing
+that column.
+
+Automatic SQL scoping applies to `DatabasePresenceVerifier` and its subclasses.
+Independent implementations of `PresenceVerifierInterface` own their own
+scoping; if a custom verifier backs onto SQL, inject
+`Hypervel\Tenancy\Validation\TenantPresenceConditions` and merge any non-null
+conditions returned by `resolve($query)`.
 
 <a name="tenant-resolution"></a>
 ## Tenant Resolution
@@ -683,11 +757,11 @@ security events.
 <a name="token-resolution"></a>
 ### Token Resolution
 
-A token role authenticates the request before obtaining its tenant key from
-the configured `TokenTenantSource`. The default source supports Sanctum's
-current Eloquent access token and Passport's validated bearer token, including
-machine credentials. It uses the selected role's guard; it does not try other
-guards. An application-provided source binding takes precedence.
+A token role authenticates the request before obtaining its tenant key from a
+`TokenTenantSource`. Package integrations tag their sources with
+`TokenTenantSource::TAG`, and each source inspects only its own active guard
+(such as Sanctum's guard or Passport's token guard). An explicit
+`TokenTenantSource` container binding takes precedence over tagged sources.
 
 Use token resolution for a global user or machine client whose credential
 belongs to one tenant. Browser cookies cannot select a tenant this way.
@@ -965,15 +1039,30 @@ class User extends Authenticatable implements HasTenantAccess
 }
 ```
 
-Each grant records a tenant, authenticatable model, and grant type. Reads are
-cached, and the package clears the affected entries when grants are created or
-revoked or when the model is deleted. The package grants access only through
-direct ownership or an active access grant.
+Each grant records a tenant, authenticatable model, and grant type. The stock
+`tenant_access_grants` table uses your application's configured morph key type
+(integer by default, or UUID / ULID via `Schema::morphUsingUuids()` /
+`Schema::morphUsingUlids()`). A subject's primary key must be a nonnegative
+integer, lowercase UUID, or lowercase ULID; models with other key formats should
+implement `HasTenantAccess` directly. Reads are cached, and the package clears the
+affected entries when grants are created, revoked, restored by an import, or
+when the model is deleted. The package grants access only through direct
+ownership or an active access grant.
 
-Use `TenantAccessGrantManager` to change grants instead of inserting rows
-directly. An account switcher should list tenants through the tenant repository
-and access-grant APIs, then generate links with `tenant_url()` or issue a
-session handoff. Do not maintain a second tenant membership store.
+Use the trait helpers or `TenantAccessGrantManager` to change grants and build
+an account switcher instead of querying or inserting grant rows directly:
+
+```php
+$user->grantTenantAccess($tenant, 'member');
+$user->revokeTenantAccess($tenant);
+
+$tenants = $user->accessibleTenants(perPage: 20);
+```
+
+`accessibleTenants()` returns a cursor-paginated list of active customer tenants
+for the subject, ordered by name and ID. Generate destination links with
+`tenant_url()` or issue a session handoff. Do not maintain a second tenant
+membership store.
 
 <a name="sessions"></a>
 ### Sessions
@@ -1063,8 +1152,8 @@ return $impersonation->end();
 ```
 
 Issuance is application code. The default authorization hook allows an eligible
-landlord actor to impersonate an eligible customer user. To limit issuance to
-staff with permission, evaluate your application policy in the hook:
+landlord actor to impersonate an eligible customer user. To restrict issuance,
+register a callback in the `boot` method of your application's service provider:
 
 ```php
 use Hypervel\Contracts\Auth\Authenticatable;
@@ -1073,20 +1162,15 @@ use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenantImpersonation;
 
-class StaffImpersonation extends TenantImpersonation
-{
-    protected function authorize(Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
-    {
-        return Gate::forUser($actor)->allows('impersonate', [$target, $tenant]);
-    }
-}
+TenantImpersonation::authorizeUsing(
+    static fn (Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
+        => Gate::forUser($actor)->allows('impersonate', [$target, $tenant]),
+);
 ```
 
-Bind the implementation in your application service provider's `register` method:
-
-```php
-$this->app->singleton(TenantImpersonation::class, StaffImpersonation::class);
-```
+The callback runs after Tenancy's built-in host, guard, session, and membership
+checks; returning `false` denies issuance. Applications that need custom service
+behavior may still subclass `TenantImpersonation` and override `authorize()`.
 
 A handoff or impersonation token is consumed on first presentation, including
 a rejected attempt. Consume the token outside an application database transaction
@@ -1278,9 +1362,13 @@ the caller receives the error.
 > A request that already resolved its tenant or checked a grant keeps that
 > decision for the rest of the request. See [Building Cache Stacks](/docs/{{version}}/cache#building-cache-stacks).
 
-For application data, configure a tenant cache store over an array or Redis
-store. A worker-local store cannot be cleared across workers when a tenant is
-purged.
+For application data, Tenancy automatically registers a `tenant` cache store
+backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
+application has not defined `cache.stores.tenant` itself. To use a different
+backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
+store. If your application does not run Redis, set `cache.stores.tenant` to
+`null`; otherwise purging a tenant tries to flush the unused Redis store. A
+worker-local store cannot be cleared across workers when a tenant is purged.
 
 ```php
 'stores' => [
@@ -1327,7 +1415,16 @@ keys used by unnamed `throttle` middleware unchanged.
 <a name="tenant-filesystems"></a>
 ## Tenant Filesystems
 
-Configure a tenant disk as a wrapper around another disk:
+Tenancy ships a default `tenant` disk backed by `tenant-local`, which stores
+files under `storage/app/tenants`—separate from the framework's `local` and
+`public` disks so non-tenant disks cannot list or delete tenant files:
+
+```php
+Storage::disk('tenant')->put('avatar.jpg', $contents);
+```
+
+You can override `filesystems.disks.tenant` in `config/filesystems.php` (for
+example, to back it with `s3`) or configure additional tenant disks:
 
 ```php
 'disks' => [
@@ -1337,6 +1434,10 @@ Configure a tenant disk as a wrapper around another disk:
     ],
 ],
 ```
+
+Always reserve each backing disk's root exclusively for tenant files rather than
+pointing a tenant disk at the same root directory or bucket prefix as a shared
+application disk.
 
 The disk places every path under the current tenant UUID. Configure any shared
 application prefix on the backing disk itself:
@@ -1453,7 +1554,7 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 'data_operations' => [
     'chunk_size' => 1000,
     'chunks_per_delivery' => 100,
-    'connection' => 'redis',
+    'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
     'tries' => 15,
     'backoff' => [60, 300],
@@ -1463,20 +1564,36 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 ],
 ```
 
-When using SQS, set `sqs_visibility_timeout` to the queue's actual visibility
-timeout. Since an SQS connection has no local `retry_after` setting, the
-package uses this value to check that the worker and operation timeouts are
-compatible.
+By default, Tenancy registers a `tenancy-data` Redis queue connection (using the
+same Redis connection as `queue.connections.redis`, or `default` if unset) with
+`retry_after => 3900` so the visibility timeout exceeds the default one-hour
+operation budget. Run a dedicated worker for data operations:
+
+```shell
+php artisan queue:work tenancy-data --queue=tenancy-data
+```
+
+You can override `queue.connections.tenancy-data` in `config/queue.php` or point
+`tenancy.data_operations.connection` at another durable asynchronous connection
+such as `database`, `beanstalkd`, or `sqs`. When using SQS, set
+`sqs_visibility_timeout` to the queue's actual visibility timeout. Since an SQS
+connection has no local `retry_after` setting, the package uses this value to
+check that the worker and operation timeouts are compatible.
 
 <a name="schema-classification"></a>
 ### Schema Classification
 
-Any table with a direct `tenant_id` is tenant-owned. Every other table must be
-listed in `tenancy.schema.global_tables` or registered as global by the package
-that owns it. The default configuration lists common framework tables, and the
-tenancy package registers its own global table. Add tables from your
-application, and from optional packages that do not register their own, when
-they do not have a `tenant_id`.
+Any table with a direct `tenant_id` is tenant-owned. Stock framework
+infrastructure tables (migrations, jobs, failed jobs, job batches, outbox,
+cache, locks, sessions, rate limits, and password reset tokens) are treated as
+global by default, including renamed tables whose SQL driver uses the default
+database connection, unless they contain a `tenant_id` column, in which case
+`tenant_id` takes precedence. A renamed framework table configured through
+another connection name must be listed in `tenancy.schema.global_tables`, even
+when that connection points at the same database. Application tables without
+`tenant_id`, including `users` in shared-user applications, must also be listed
+in `tenancy.schema.global_tables` or registered as global by the package that
+owns them.
 
 A package registers its global tables during boot, so applications never need
 to list them or update their configuration when the package changes:
@@ -1489,16 +1606,20 @@ $this->app->make(TenantTablePolicyRegistrar::class)->registerGlobal(
 ```
 
 Each global table may be registered by only one owner. Listing a registered
-table in `global_tables` as well is allowed.
+table in `global_tables` as well is allowed. Packages and migrations can call
+`declaresGlobal($table)` on `TenantTablePolicyRegistrar` to check whether a
+table is explicitly declared global through either configuration or package
+registration.
 
 PostgreSQL table partitions are handled through their parent table. They do
 not need their own table policies or global declarations.
 
 Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and
-`global_morphs`, including any columns used to match records during an import.
-These options describe relationships for data operations; they do not change
-which tables are tenant-owned.
+`global_morphs` (or register them from a package with
+`registerGlobalReference()` and `registerGlobalMorph()`), including any columns
+used to match records during an import. These options describe relationships
+for data operations; they do not change which tables are tenant-owned.
 
 Register a `TenantTablePolicy` during provider boot when a table needs custom
 purge handling, should be excluded from exports, uses portable identifiers,
@@ -1508,15 +1629,23 @@ determines its ownership. Any model used by a policy must use the
 application's default connection so it participates in the same transaction
 and PostgreSQL RLS session.
 
-By default, exports identify rows by their UUID `id`. A table without an `id`
+Ordinary queries, purges, and PostgreSQL row-level security accept tenant-owned
+tables with auto-incrementing primary keys. Archive exports are stricter: by
+default, exports identify rows by their UUID `id`. A table without an `id`
 column uses its primary key, including composite keys on assignment tables.
-Every column in that key must be stable and non-null. You may specify a
-different unique key in the table policy.
+Every column in that key must be stable and non-null, and you may specify a
+different unique key in the table policy. Exported tables may not contain any
+auto-incrementing column—even when a policy declares an alternate `portableKey`—
+because import writes the original column values directly and could collide at
+the destination or leave sequences behind. Replace the column with a
+non-incrementing portable identity (updating referencing keys) or exclude the
+table from export with its dependencies addressed.
 
-Framework tables such as caches, jobs, migrations, rate limits, sessions, and
-password reset tokens are global by default. If you add a direct `tenant_id` to
-one of these tables, remove it from `global_tables` and configure it like any
-other tenant-owned table.
+Framework infrastructure tables default to global only when they do not have a
+`tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
+as tenant-owned automatically without changing `global_tables`. An explicit
+entry in `global_tables` or `registerGlobal()` still conflicts with a
+`tenant_id` column.
 
 <a name="archive-transformers"></a>
 ### Archive Transformers
@@ -1574,10 +1703,18 @@ php artisan tenancy:schema:check
 ```
 
 The command checks table ownership, composite tenant foreign keys, dependency
-cycles, configured models and connections, Permission and Scout settings, the
-operation queue and lock store, and the export disk when configured. Basic
-configuration is checked when the application boots. Before the server starts,
-Tenancy also checks that no tenant domain overlaps the configured landlord domain.
+cycles, configured models and connections, Permission and Scout settings, and
+the operation queue and lock store. When `tenancy.export.disk` is configured, it
+also checks archive portability (portable row identities, transformers, global
+references, and auto-increment restrictions). Basic configuration is checked
+when the application boots. Before the server starts, Tenancy also checks that
+no tenant domain overlaps the configured landlord domain.
+
+After an upward migration batch runs on the tenant database, Tenancy also warns
+about any unclassified tables without failing the migration exit code.
+When `hypervel/doctor` is installed, Tenancy registers diagnostics under the
+`tenancy` group (`php artisan doctor --only=tenancy`) covering schema
+validity, data-operation queue and cleaners, and configured export storage.
 
 <a name="purge"></a>
 ### Purge
@@ -1701,7 +1838,8 @@ tenant-scoped model because it would erase the shared index.
 ### PostgreSQL Row-Level Security
 
 On PostgreSQL 16 or later, row-level security can enforce tenant isolation
-alongside the required Eloquent scope. Configure a non-owner runtime role
+alongside the required Eloquent scope. RLS automatically applies to the
+configured `database.default` connection. Configure a non-owner runtime role
 and a separate management connection:
 
 ```env
@@ -2791,12 +2929,18 @@ request or job, `$tenancy->hasTenant()` answers a different question: whether
 that operation has a current tenant.
 
 In this example every customer shares the document format catalog. Register
-each global table your package owns with `registerGlobal`. Tenancy recognizes
-tenant-owned tables by their `tenant_id`. Register a [table policy](#schema-classification)
-when a table needs special handling, such as an alternate portable key or an
-archive transformer. Tag an external cleaner if the package must remove state
-outside its tables before rows are purged. Its `clean` method performs a bounded,
-idempotent pass and returns a `TenantExternalStateCleanupResult`.
+each global table your package owns with `registerGlobal`, or register
+package-owned global foreign keys and polymorphic targets with
+`registerGlobalReference` and `registerGlobalMorph` (passing `optional: true`
+when the source table may not be migrated in every application). Call
+`declaresGlobal($table)` when a package needs to check whether a table is
+explicitly declared global in config or through the registrar. Tenancy
+recognizes tenant-owned tables by their `tenant_id`. Register a
+[table policy](#schema-classification) when a table needs special handling, such
+as an alternate portable key or an archive transformer. Tag an external cleaner
+if the package must remove state outside its tables before rows are purged. Its
+`clean` method performs a bounded, idempotent pass and returns a
+`TenantExternalStateCleanupResult`.
 
 Keep migrations in `database/migrations`. When only part of a table differs,
 define the shared columns once. For example, the same document slug can belong
@@ -2827,19 +2971,27 @@ public function up(): void
 ```
 
 The tenant-prefixed unique index covers tenant lookups. Apply the same
-ownership to your queries. For example, a tenant-aware document store can use
-the current owner's key for both reads and inserts:
+ownership to your queries and guard raw writes with
+`ensureTenantWriteAllowed()`, passing the table or model name to include in a
+denied-write error:
 
 ```php
 $owner = $this->tenancy->tenantOrFail()->getTenantKey();
 
 $documents = $this->database->table('documents')->where('tenant_id', $owner)->get();
+
+$this->tenancy->ensureTenantWriteAllowed('documents');
 $this->database->table('documents')->insert(['id' => $id, 'slug' => $slug, 'tenant_id' => $owner]);
 ```
 
 Use the tenant-aware store whenever Tenancy is registered, including in jobs.
 A missing current tenant then fails before a query can access another tenant's
 documents. For model-based integrations, see [tenant-owned models](#tenant-owned-models).
+
+When an adapter needs to verify that a package-configured database connection
+targets the same physical database as `database.default`, use
+`Hypervel\Tenancy\Database\TenantConnectionCompatibility`. Use `forLandlord()`
+for deliberate platform-owned writes.
 
 If a whole table exists only for tenant installations, use the migration's
 `shouldRun` method:
@@ -2874,7 +3026,7 @@ The package registers these command groups:
 
 | Command | Purpose |
 |---|---|
-| `tenancy:install` | Publish configuration and the access-grant migration |
+| `tenancy:install` | Publish configuration and write tenancy environment settings |
 | `tenancy:schema:check` | Validate live schema and data-operation configuration |
 | `tenancy:explain-host` | Explain how a hostname and optional role resolve |
 | `tenancy:rls` | Apply and verify PostgreSQL row-level security |
@@ -2998,7 +3150,15 @@ $this->app->instance(
 
 The package includes factories for tenants, domains, access grants, handoff
 tokens, and impersonation tokens. Prefer their factory states to manually
-changing protected lifecycle columns.
+changing protected lifecycle columns. Use `Tenant::factory()->withDomain()` to
+provision a serving domain and make HTTP requests against its generated URL:
+
+```php
+$tenant = Tenant::factory()->withDomain('acme.example.test')->create();
+
+$this->get(tenant_url($tenant, 'app', '/dashboard'))
+    ->assertOk();
+```
 
 Tests run in fresh coroutines. Tests using an external service should include
 the matching Hypervel testing trait, such as `InteractsWithRedis`,

@@ -14,8 +14,10 @@ use Hypervel\Tenancy\TenancyManager;
 /**
  * @method static void actAsLandlord()
  * @method static \Hypervel\Tenancy\Resolution\DomainRole|null currentRole()
+ * @method static void ensureTenantWriteAllowed(string $target)
  * @method static void establish(\Hypervel\Tenancy\Resolution\ResolutionOutcome $outcome)
  * @method static void forgetTenant()
+ * @method static TResult forLandlord<TResult>((Closure(): TResult) $callback)
  * @method static TResult forTenant<TResult>((\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model)|string $tenant, (Closure(): TResult) $callback)
  * @method static bool hasTenant()
  * @method static bool isBypassed()

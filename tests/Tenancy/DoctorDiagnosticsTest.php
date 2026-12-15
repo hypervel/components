@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy;
+
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Doctor\Doctor;
+use Hypervel\Doctor\DoctorServiceProvider;
+use Hypervel\Doctor\Results\Status;
+use Hypervel\DomainParser\DomainParserServiceProvider;
+use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantDataOperationQueueIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantExportStorageIsValid;
+use Hypervel\Tenancy\Doctor\Diagnostics\TenantSchemaIsValid;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\TenancyServiceProvider;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+
+class DoctorDiagnosticsTest extends TestCase
+{
+    use DatabaseTruncation;
+    use VerifiesDoubles;
+
+    protected function getPackageProviders(Application $app): array
+    {
+        return [
+            DomainParserServiceProvider::class,
+            DoctorServiceProvider::class,
+            TenancyServiceProvider::class,
+        ];
+    }
+
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+
+        $app->make('config')->set([
+            'queue.connections.tenancy-doctor-test' => [
+                'driver' => 'redis',
+                'retry_after' => 3900,
+            ],
+            'tenancy.data_operations.connection' => 'tenancy-doctor-test',
+            'tenancy.data_operations.queue' => 'tenancy-data',
+            'tenancy.export.disk' => null,
+        ]);
+    }
+
+    public function testTenancyRegistersDiagnosticsWithDoctorUnderTenancyGroup(): void
+    {
+        $doctor = $this->app->make(Doctor::class);
+        $registered = $doctor->registered();
+
+        $this->assertContains(TenantSchemaIsValid::class, $registered);
+        $this->assertContains(TenantDataOperationQueueIsValid::class, $registered);
+        $this->assertContains(TenantExportStorageIsValid::class, $registered);
+
+        $report = $doctor->only('hypervel/tenancy')->run();
+        $outcomes = $report->diagnostics();
+
+        $this->assertCount(3, $outcomes);
+        $this->assertSame(Status::Pass, $outcomes[0]->result->status);
+        $this->assertSame('Tenant schema is valid', $outcomes[0]->diagnostic->name);
+        $this->assertSame('tenancy', $outcomes[0]->diagnostic->group);
+        $this->assertSame(Status::Pass, $outcomes[1]->result->status);
+        $this->assertSame('Tenant data-operation queue is valid', $outcomes[1]->diagnostic->name);
+        $this->assertSame(Status::Skip, $outcomes[2]->result->status);
+        $this->assertSame('Tenant export storage is valid', $outcomes[2]->diagnostic->name);
+        $this->assertSame('tenant-export-storage-is-valid.not-configured', $outcomes[2]->result->code);
+    }
+
+    public function testTenantSchemaDiagnosticReportsUnclassifiedAndArchivePortabilityFailures(): void
+    {
+        $doctor = $this->app->make(Doctor::class);
+
+        Schema::create('doctor_unclassified_items', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+
+        try {
+            $outcome = $doctor->only(TenantSchemaIsValid::class)->run()->diagnostics()[0];
+            $this->assertSame(Status::Fail, $outcome->result->status);
+            $this->assertSame('tenant-schema-is-valid.unclassified', $outcome->result->code);
+            $this->assertStringContainsString('doctor_unclassified_items', (string) $outcome->result->details);
+        } finally {
+            Schema::dropIfExists('doctor_unclassified_items');
+        }
+
+        Schema::create('doctor_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+
+        try {
+            config()->set('tenancy.export.disk', null);
+            $outcome = $doctor->only(TenantSchemaIsValid::class)->run()->diagnostics()[0];
+            $this->assertSame(Status::Pass, $outcome->result->status);
+
+            config()->set('tenancy.export.disk', 'local');
+            $outcome = $doctor->only(TenantSchemaIsValid::class)->run()->diagnostics()[0];
+            $this->assertSame(Status::Fail, $outcome->result->status);
+            $this->assertSame('tenant-schema-is-valid.invalid', $outcome->result->code);
+            $this->assertStringContainsString('auto-increment column [doctor_incrementing_orders.id]', (string) $outcome->result->details);
+        } finally {
+            Schema::dropIfExists('doctor_incrementing_orders');
+        }
+    }
+
+    public function testTenantSchemaDiagnosticReportsMissingRootTableCleanly(): void
+    {
+        $defaultConnection = config('database.default');
+        $database = $this->app->make(DatabaseManager::class);
+        $database->purge('doctor_empty_db');
+
+        try {
+            config()->set([
+                'database.default' => 'doctor_empty_db',
+                'database.connections.doctor_empty_db' => [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                ],
+            ]);
+
+            $outcome = $this->app->make(Doctor::class)
+                ->only(TenantSchemaIsValid::class)
+                ->run()
+                ->diagnostics()[0];
+
+            $this->assertSame(Status::Fail, $outcome->result->status);
+            $this->assertSame('tenant-schema-is-valid.invalid', $outcome->result->code);
+            $this->assertStringContainsString('tenant root table [tenants] does not exist.', (string) $outcome->result->details);
+        } finally {
+            config()->set('database.default', $defaultConnection);
+            $database->purge('doctor_empty_db');
+        }
+    }
+
+    public function testQueueDiagnosticReportsInvalidQueueAndCleanerFailures(): void
+    {
+        $doctor = $this->app->make(Doctor::class);
+
+        config()->set('tenancy.data_operations.connection', 'sync');
+        $outcome = $doctor->only(TenantDataOperationQueueIsValid::class)->run()->diagnostics()[0];
+
+        $this->assertSame(Status::Fail, $outcome->result->status);
+        $this->assertSame('tenant-data-operation-queue-is-valid.invalid', $outcome->result->code);
+        $this->assertStringContainsString('[sync]', (string) $outcome->result->details);
+
+        config()->set('tenancy.data_operations.connection', 'tenancy-doctor-test');
+
+        $cleaner = Double::for(TenantExternalStateCleaner::class)->strict();
+        $cleaner->expects('validate')->throws(MisconfigurationException::because('cleaner is misconfigured.'));
+        $this->app->instance(TenantExternalStateCleaner::class, $cleaner);
+        $this->app->tag(TenantExternalStateCleaner::class, TenantExternalStateCleaner::TAG);
+
+        $outcome = $doctor->only(TenantDataOperationQueueIsValid::class)->run()->diagnostics()[0];
+
+        $this->assertSame(Status::Fail, $outcome->result->status);
+        $this->assertStringContainsString('cleaner is misconfigured.', (string) $outcome->result->details);
+    }
+
+    public function testExportStorageDiagnosticValidatesConfiguredDiskAndRejectsInvalidValues(): void
+    {
+        $doctor = $this->app->make(Doctor::class);
+
+        config()->set('tenancy.export.disk', 'local');
+        $outcome = $doctor->only(TenantExportStorageIsValid::class)->run()->diagnostics()[0];
+        $this->assertSame(Status::Pass, $outcome->result->status);
+
+        config()->set('tenancy.export.disk', '');
+        $outcome = $doctor->only(TenantExportStorageIsValid::class)->run()->diagnostics()[0];
+        $this->assertSame(Status::Fail, $outcome->result->status);
+        $this->assertSame('tenant-export-storage-is-valid.invalid', $outcome->result->code);
+
+        config()->set('tenancy.export.disk', []);
+        $outcome = $doctor->only(TenantExportStorageIsValid::class)->run()->diagnostics()[0];
+        $this->assertSame(Status::Fail, $outcome->result->status);
+        $this->assertSame('tenant-export-storage-is-valid.invalid', $outcome->result->code);
+    }
+}

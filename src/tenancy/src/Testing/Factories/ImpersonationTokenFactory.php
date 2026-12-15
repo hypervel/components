@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Testing\Factories;
 
 use Hypervel\Database\Eloquent\Factories\Factory;
+use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Models\ImpersonationToken;
 
 use function hash;
+use function strtolower;
 
 /**
  * @extends Factory<ImpersonationToken>
@@ -25,16 +28,28 @@ class ImpersonationTokenFactory extends Factory
         return [
             'token_hash' => hash('sha256', fake()->unique()->uuid()),
             'source_actor_type' => 'user',
-            'source_actor_id' => fake()->uuid(),
+            'source_actor_id' => $this->morphKeyValue(),
             'source_guard' => 'landlord',
             'source_host' => 'admin.example.com',
             'target_host' => fake()->unique()->uuid() . '.example.com',
             'target_guard' => 'web',
             'target_provider' => 'users',
-            'user_id' => fake()->uuid(),
+            'user_id' => $this->morphKeyValue(),
             'return_path' => '/',
             'expires_at' => CarbonImmutable::now()->addMinutes(5),
         ];
+    }
+
+    /**
+     * Return a default key matching the configured morph key type.
+     */
+    protected function morphKeyValue(): int|string
+    {
+        return match (Builder::$defaultMorphKeyType) {
+            'uuid' => fake()->uuid(),
+            'ulid' => strtolower((string) Str::ulid()),
+            default => fake()->numberBetween(1, 1_000_000),
+        };
     }
 
     /**

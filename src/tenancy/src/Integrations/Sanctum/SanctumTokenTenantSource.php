@@ -2,49 +2,42 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Resolution;
+namespace Hypervel\Tenancy\Integrations\Sanctum;
 
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
-use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Sanctum\Contracts\HasApiTokens as HasApiTokensContract;
 use Hypervel\Sanctum\Sanctum;
+use Hypervel\Sanctum\SanctumGuard;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 
-use function class_exists;
 use function is_string;
 
-class AuthenticatedTokenTenantSource implements TokenTenantSource
+class SanctumTokenTenantSource implements TokenTenantSource
 {
     /**
-     * Create the authenticated credential source.
+     * Create the Sanctum token tenant source.
      */
     public function __construct(protected AuthFactory $auth)
     {
     }
 
     /**
-     * Return the tenant key carried by the selected guard's credential.
+     * Return the tenant key carried by the active Sanctum guard credential.
      */
     public function tenantKeyFromRequest(Request $request): ?string
     {
         $guard = $this->auth->guard();
 
-        if ($guard instanceof TokenGuard) {
-            $tenantKey = $guard->token()?->getAttribute('tenant_id');
-
-            return is_string($tenantKey) && $tenantKey !== '' ? $tenantKey : null;
+        if (! $guard instanceof SanctumGuard) {
+            return null;
         }
 
         $user = $guard->user();
 
-        if (
-            ! $user instanceof Authenticatable
-            || ! class_exists(Sanctum::class)
-            || ! Sanctum::supportsTokens($user)
-        ) {
+        if (! $user instanceof Authenticatable || ! Sanctum::supportsTokens($user)) {
             return null;
         }
 

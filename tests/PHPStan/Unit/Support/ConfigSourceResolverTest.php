@@ -10,6 +10,7 @@ use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
 use Hypervel\PHPStan\Support\ConfigSourceResolver;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\Writes\CallableCreationProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\Writes\CallbackCallableProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\Writes\DynamicCallbackWriteProvider;
@@ -99,6 +100,7 @@ class ConfigSourceResolverTest extends TestCase
             'reordered arguments' => [ReorderedArgumentsProvider::class, ['package.callback', 'package.offset', 'package.helper', 'package.resolved', 'package.made']],
             'created callables' => [CallableCreationProvider::class, []],
             'read callable in a callback' => [ReadCallableCallbackProvider::class, ['package.copy']],
+            'tenancy service provider' => [TenancyServiceProvider::class, ['queue.connections.tenancy-data', 'cache.stores.tenant']],
         ];
     }
 

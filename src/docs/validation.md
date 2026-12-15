@@ -3787,6 +3787,8 @@ The query provides `connection`, `collection`, `column`, `conditions`, `excludeI
 
 If you extend `DatabasePresenceVerifier`, its condition hook is `addWhere(Builder $query, DatabaseCondition $condition): void`; `addConditions` accepts `DatabaseConditions`, and `table` accepts `PresenceQuery`. The base verifier applies all six operators and explicit closures through the query builder.
 
+To add extra conditions to database presence queries during application boot, register a callback with `Validator::resolvePresenceConditionsUsing()`. Each callback receives the resolved `PresenceQuery` and returns a `DatabaseConditions` instance to prepend to the rule's conditions, or `null` to leave the query unchanged. Callbacks run in registration order for `DatabasePresenceVerifier` and its subclasses, while independent `PresenceVerifierInterface` implementations receive only the rule's own conditions.
+
 Override `prepareValue(string $column, mixed $value): mixed` to customize the values being validated. The column comes first so overrides can distinguish JSON selectors from ordinary columns. Condition operands are normalized separately when their `DatabaseCondition` is created.
 
 <a name="using-closures"></a>

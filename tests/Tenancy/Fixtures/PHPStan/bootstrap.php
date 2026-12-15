@@ -16,9 +16,10 @@ use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\Token;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SanctumToken;
+use Hypervel\Tests\Tenancy\Fixtures\PHPStan\AnalysisServiceProvider;
 
-// Root discovery leaves Tenancy disabled. Boot it for source analysis with the
-// tenant-aware Sanctum, Passport and OIDC models from tests/Tenancy/Fixtures.
+// Root discovery leaves Tenancy disabled. Select the tenant-aware models before
+// the analysis application boots and registers their optional migrations.
 Sanctum::usePersonalAccessTokenModel(SanctumToken::class);
 Passport::useClientModel(SharedClient::class);
 Passport::useTokenModel(Token::class);
@@ -29,4 +30,4 @@ Passport::useRefreshTokenFamilyModel(RefreshTokenFamily::class);
 Passport::useConsentModel(Consent::class);
 Oidc::useClientSessionModel(ClientSession::class);
 
-RegisterProviders::merge([TenancyServiceProvider::class]);
+RegisterProviders::merge([TenancyServiceProvider::class, AnalysisServiceProvider::class]);

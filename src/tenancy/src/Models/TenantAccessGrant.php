@@ -19,7 +19,7 @@ use Hypervel\Tenancy\Testing\Factories\TenantAccessGrantFactory;
  * @property string $id
  * @property string $tenant_id
  * @property string $subject_type
- * @property string $subject_id
+ * @property int|string $subject_id
  * @property ?string $grant_type
  * @property bool $is_active
  * @property ?CarbonInterface $created_at
