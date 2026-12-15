@@ -7,8 +7,8 @@ See [recorded measurements](results.md).
 Run from the components root on an idle machine:
 
 ```shell
-php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php
-php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --scenarios=request-plain,request-chirps-page --json
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --scenarios=request-plain,request-chirps-page --json
 ```
 
 The script builds each Swoole request by parsing raw bytes, as a connection delivers them, and hands the server a response that sends nothing. It creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Before timing, it sends each request once and checks the status and body, since a request that fails early would look like a fast one.
@@ -25,11 +25,14 @@ The script builds each Swoole request by parsing raw bytes, as a connection deli
 | `request-json-list` | A POST with a JSON list of 100 strings |
 | `request-custom` | A GET with a host and 24 custom headers |
 | `request-cors` | A GET with an `Origin` header to a closure route under `cors.paths` |
-| `request-components` | A GET rendering ten class-based Blade components with five public helper methods each. Use `-d opcache.file_update_protection=0` so PHP caches the freshly compiled templates. |
+| `request-components` | A GET rendering ten class-based Blade components with five public helper methods each |
+| `request-web` | A returning visitor’s GET through the `web` group with encrypted session and XSRF cookies, an array-backed session and a Blade form that renders the visitor’s name, current URL and CSRF token |
 | `request-chirps-page` | The public chirps workload's page request: a controller action in the `api` group that returns `Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON |
 | `request-chirp` | The workload's single-chirp request: a controller action with a route parameter that returns `Chirp::with('author')->find($id)` |
 
 The `bridge-plain`, `bridge-browser`, `bridge-json-post`, `bridge-json-list` and `bridge-custom` cases time only request construction from the same parsed inputs. `response-0` and `response-20` time sending a prepared JSON response with its default headers and with 20 extra headers.
+
+With CLI OPcache enabled, use `opcache.file_update_protection=0` so PHP caches freshly compiled templates. The harness checks the compiled form, outgoing cookies and saved session before timing.
 
 ## What it leaves out
 

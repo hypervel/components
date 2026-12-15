@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Database\Pool\PoolManager;
@@ -39,6 +40,7 @@ $application = null;
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
     ChirpsDatabase::create($application, $databasePath);
+    $application->make('config')->set(['session.driver' => 'array', 'session.lottery' => [0, 100]]);
 
     $plain = static fn (): array => ['ok' => true, 'id' => 1, 'name' => 'hello'];
     $router = $application->make('router');
@@ -47,6 +49,8 @@ try {
     $router->get('/api/plain', $plain);
     $application->make('blade.compiler')->component('benchmark-badge', Badge::class);
     $router->get('/badges', static fn (): View => $application->make('view')->file(__DIR__ . '/Fixtures/badges.blade.php'));
+    $account = __DIR__ . '/Fixtures/account.blade.php';
+    $router->middleware('web')->get('/account', static fn (): View => $application->make('view')->file($account))->name('account');
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show']);
@@ -79,6 +83,20 @@ try {
 
     $plainBody = '{"ok":true,"id":1,"name":"hello"}';
 
+    $session = $application->make('session')->driver();
+    $sessionName = $session->getName();
+    $sessionId = str_repeat('a', 40);
+    $token = str_repeat('z', 40);
+    $session->setId($sessionId);
+    $session->put(['_token' => $token, 'name' => 'Ada & Co']);
+    $session->save();
+
+    $encrypter = $application->make('encrypter');
+    $sessionCookie = CookieValuePrefix::create($sessionName, $encrypter->getKey()) . $sessionId;
+    $xsrfCookie = CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . $token;
+    $cookies = $sessionName . '=' . rawurlencode($encrypter->encryptString($sessionCookie))
+        . '; XSRF-TOKEN=' . rawurlencode($encrypter->encryptString($xsrfCookie));
+
     // Each request with a check of its response: a request that fails early would look like a fast one.
     $requests = [
         'request-plain' => [
@@ -109,6 +127,15 @@ try {
         'request-components' => [
             $parse("GET /badges HTTP/1.1\r\n" . $client),
             static fn (NullResponse $response): bool => $response->content === str_repeat('<span>Inbox (3)</span>', 10),
+        ],
+        'request-web' => [
+            $parse("GET /account?tab=profile HTTP/1.1\r\nHost: example.test\r\nCookie: {$cookies}\r\nAccept: text/html\r\nConnection: keep-alive\r\n\r\n"),
+            static fn (NullResponse $response): bool => str_contains($response->content, 'Ada &amp; Co')
+                && str_contains($response->content, 'action="http://example.test/account"')
+                && str_contains($response->content, $token)
+                && isset($response->cookies[$sessionName], $response->cookies['XSRF-TOKEN'])
+                && $encrypter->decryptString($response->cookies[$sessionName]) === $sessionCookie
+                && $encrypter->decryptString($response->cookies['XSRF-TOKEN']) === $xsrfCookie,
         ],
         'request-chirps-page' => [
             $parse("GET /api/v1/chirps?page=2 HTTP/1.1\r\n" . $client),
@@ -163,29 +190,29 @@ try {
         };
     }
 
-    // An exception thrown inside a coroutine ends the process before the database file is removed,
-    // so a rejected response is reported once the coroutine has returned.
-    $rejected = null;
+    // Validate outside the coroutine so exceptions still reach the database cleanup.
+    foreach ($requests as $name => [, $accepts]) {
+        $response->status = 0;
+        $response->content = '';
+        $response->headers = [];
+        $response->cookies = [];
+        run(static fn () => $scenarios[$name](1));
 
-    run(static function () use ($requests, $scenarios, $response, &$rejected): void {
-        foreach ($requests as $name => [, $accepts]) {
-            $response->status = 0;
-            $response->content = '';
-            $response->headers = [];
-            $scenarios[$name](1);
-
-            if ($response->status !== 200 || ! $accepts($response)) {
-                $rejected = "{$name} returned {$response->status}: " . substr($response->content, 0, 300);
-
-                return;
-            }
+        if ($response->status !== 200 || ! $accepts($response)) {
+            throw new RuntimeException("{$name} returned {$response->status}: " . substr($response->content, 0, 300));
         }
+    }
 
-        $response->headers = null;
-    });
+    $response->headers = null;
+    $session->start();
 
-    if ($rejected !== null) {
-        throw new RuntimeException($rejected);
+    if ($session->previousUrl() !== 'http://example.test/account?tab=profile' || $session->previousRoute() !== 'account') {
+        throw new RuntimeException('The web request did not save the session.');
+    }
+
+    if (function_exists('opcache_is_script_cached') && opcache_get_status(false)
+        && ! opcache_is_script_cached($application->make('blade.compiler')->getCompiledPath($account))) {
+        throw new RuntimeException('The account view is not cached. Set opcache.file_update_protection=0.');
     }
 
     $parsed = RequestBridge::createFromSwoole($requests['request-json-list'][0]);

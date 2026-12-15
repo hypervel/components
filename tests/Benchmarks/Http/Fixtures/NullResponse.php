@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Benchmarks\Http\Fixtures;
 
 use Stringable;
+use Swoole\Http\Cookie;
 use Swoole\Http\Response;
 
+use function is_string;
 use function strtolower;
 
 /**
@@ -26,6 +28,11 @@ class NullResponse extends Response
     public ?array $headers = null;
 
     /**
+     * @var array<string, string>
+     */
+    public array $cookies = [];
+
+    /**
      * Keep the status.
      */
     public function status(int $http_code, string $reason = ''): bool
@@ -42,6 +49,28 @@ class NullResponse extends Response
     {
         if ($this->headers !== null) {
             $this->headers[strtolower($key)] = $value;
+        }
+
+        return true;
+    }
+
+    /**
+     * Keep cookies sent by the response bridge during validation.
+     */
+    public function cookie(
+        Cookie|string $name_or_object,
+        string $value = '',
+        int $expires = 0,
+        string $path = '/',
+        string $domain = '',
+        bool $secure = false,
+        bool $httponly = false,
+        string $samesite = '',
+        string $priority = '',
+        bool $partitioned = false,
+    ): bool {
+        if ($this->headers !== null && is_string($name_or_object)) {
+            $this->cookies[$name_or_object] = $value;
         }
 
         return true;

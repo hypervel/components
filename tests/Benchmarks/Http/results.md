@@ -364,3 +364,44 @@ Compared with `56def2d18` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and
 Building a browser request took 30% less time. A 100-item JSON list took 41% less time and 2,608 fewer bytes at peak during construction. Sending a prepared JSON response with its default headers took 7% less time. Whole-request ranges overlapped in every case, including both chirps routes.
 
 Building bags on first read saved 18% on plain request construction in a prototype. Reading all seven bags and accessing headers and server variables ten times each made that case 7% slower overall. The kernel and middleware already read those two bags about ten times each on a plain GET, so the bridge keeps eager initialization.
+
+## Stateful Blade requests
+
+Compared with `85675f5ef` on PHP 8.5.13 and Swoole 6.3.1. CLI OPcache was on with file update protection and JIT off. Each comparison used seven alternating pairs of fresh processes on one CPU, with three 40 ms samples per process. Both trees used the same [HTTP harness](README.md). Validation and first compilation ran before timing, with the compiled form cached by OPcache.
+
+On a returning visitor’s GET, cookie decryption and encryption accounted for 21% of baseline CPU samples, Blade rendering for 17% and `Request::url()` for 7%. The request reads a saved session, renders a form and writes the session and both cookies. The array driver removes external storage waits.
+
+| Request | Before (µs) | After (µs) | Ranges before / after (µs) | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| Web form | 270.3 | 256.8 | 266.1–298.2 / 248.8–264.9 | −720 |
+| Web form, trees swapped | 279.7 | 252.0 | 269.6–305.0 / 245.0–264.1 | −720 |
+| Plain | 59.3 | 59.7 | 57.5–60.4 / 56.9–63.1 | 0 |
+| Browser | 62.2 | 63.4 | 60.7–64.5 / 61.4–66.1 | 0 |
+| JSON POST | 66.1 | 68.1 | 65.0–67.5 / 65.9–72.2 | 0 |
+| CORS | 61.5 | 61.8 | 59.9–66.8 / 59.8–65.5 | 0 |
+| Chirps page | 697.1 | 681.0 | 691.5–745.0 / 673.1–743.4 | −256 |
+| Single chirp | 370.6 | 370.3 | 363.1–378.0 / 358.5–399.1 | 0 |
+
+The web form took 5–10% less time. All other request ranges overlapped in both orders.
+
+Temporary `MicroBenchmark` cases used a two-parameter query, two encrypted cookies and a session handler without storage I/O. The first URL includes request construction with a transport-provided path. Repeated lookups use the same request.
+
+| Operation | Before (ns) | After (ns) | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: |
+| First URL | 8,346 | 3,570 | −768 |
+| Repeated URL | 1,257 | 853 | −104 |
+| Full URL | 1,620 | 990 | −104 |
+| Full URL behind a trusted proxy | 3,133 | 2,403 | −64 |
+| URL with a constant `getUri()` override | 137 | 153 | 0 |
+| Base URL with a front controller, including construction | 4,138 | 4,299 | 0 |
+| Host / port | 199 / 248 | 147 / 197 | −32 / 0 |
+| Header by `Host` / `User_Agent` | 124 / 128 | 92 / 138 | 0 / 0 |
+| Decrypt AES-256-CBC / AES-256-GCM | 5,117 / 3,466 | 4,684 / 3,020 | 0 / 0 |
+| Decrypt with the second previous CBC key | 8,962 | 8,344 | 0 |
+| Cookie middleware, no cookies | 644 | 286 | −328 |
+| Cookie middleware, two in and two out | 39,247 | 34,428 | 0 |
+| Age two empty flash lists | 950 | 337 | −784 |
+| Start, set previous URL and route, save with 100 extra fields | 7,002 | 5,788 | −4,568 |
+| Flash a value and age twice | 5,648 | 5,718 | 0 |
+
+The subclass check costs about 16 ns on a trivial override. Header names with underscores still need translation after the underscore check. Reading both HTTP authentication fields together took 377 → 398 ns. Front-controller and active flash ranges overlapped. A property hook that copied cipher metadata to the encrypter left those fields uninitialized in subclasses with their own property initialization. Keeping IV lengths in the cipher table preserves live cipher and key selection.
