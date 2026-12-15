@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Benchmarks;
 
 use Closure;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 use function array_diff;
 use function array_keys;
@@ -63,7 +65,7 @@ final class MicroBenchmark
         $operations = self::integerOption($options, 'operations', null);
         $results = [];
 
-        run(function () use ($scenarios, $names, $samples, $sampleNanoseconds, $operations, &$results): void {
+        self::runInCoroutine(static function () use ($scenarios, $names, $samples, $sampleNanoseconds, $operations, &$results): void {
             foreach ($names as $name) {
                 $results[$name] = self::measure($scenarios[$name], $samples, $sampleNanoseconds, $operations);
             }
@@ -94,6 +96,31 @@ final class MicroBenchmark
                 $result['max_ns'],
                 $result['bytes'],
             );
+        }
+    }
+
+    /**
+     * Run a benchmark callback and rethrow failures outside Swoole so the caller can clean up.
+     *
+     * @param Closure(): mixed $callback
+     */
+    public static function runInCoroutine(Closure $callback): void
+    {
+        $failure = null;
+        $completed = run(static function () use ($callback, &$failure): void {
+            try {
+                $callback();
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+
+        if (! $completed) {
+            throw new RuntimeException('The benchmark coroutine did not complete.');
         }
     }
 

@@ -25,8 +25,6 @@ use Swoole\Coroutine;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Runtime;
 
-use function Hypervel\Coroutine\run;
-
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
 
 Bootstrapper::bootstrap();
@@ -191,13 +189,12 @@ try {
         };
     }
 
-    // Validate outside the coroutine so exceptions still reach the database cleanup.
     foreach ($requests as $name => [, $accepts]) {
         $response->status = 0;
         $response->content = '';
         $response->headers = [];
         $response->cookies = [];
-        run(static fn () => $scenarios[$name](1));
+        MicroBenchmark::runInCoroutine(static fn () => $scenarios[$name](1));
 
         if ($response->status !== 200 || ! $accepts($response)) {
             throw new RuntimeException("{$name} returned {$response->status}: " . substr($response->content, 0, 300));
