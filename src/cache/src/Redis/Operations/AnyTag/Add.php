@@ -8,6 +8,7 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
 use function max;
 use function time;
 
@@ -57,6 +58,8 @@ class Add
      */
     private function executeCluster(string $key, mixed $value, ?int $seconds, array $tags): bool
     {
+        $tags = array_map(strval(...), $tags);
+
         return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags) {
             $prefix = $this->context->prefix();
 
@@ -75,24 +78,20 @@ class Add
                 return false;
             }
 
-            // If successfully added, add to tags
-            // Note: RedisCluster does not support pipeline(), so we execute sequentially.
-            // This means we lose atomicity for the tag updates, but that's the trade-off for clusters.
-
-            // Store reverse index of tags for this key
+            // A previous value can expire before its reverse index.
             $tagsKey = $this->context->reverseIndexKey($key);
+            $multi = $connection->multi();
+            $multi->del($tagsKey);
 
-            if (! empty($tags)) {
-                // Use multi() for reverse index updates (same slot)
-                $multi = $connection->multi();
+            if ($tags !== []) {
                 $multi->sadd($tagsKey, ...$tags);
 
                 if ($seconds !== null) {
                     $multi->expire($tagsKey, $seconds);
                 }
-
-                $multi->exec();
             }
+
+            $multi->exec();
 
             // Add each tag reference, applying field expiration only to expiring items.
             // Then update the tag registry.
@@ -103,8 +102,6 @@ class Add
 
             // 1. Update Tag Hashes (Cross-slot, must be sequential)
             foreach ($tags as $tag) {
-                $tag = (string) $tag;
-
                 if ($seconds === null) {
                     $connection->hSet($this->context->tagHashKey($tag), $key, StoreContext::TAG_FIELD_VALUE);
                 } else {
@@ -118,7 +115,7 @@ class Add
 
                 foreach ($tags as $tag) {
                     $zaddArgs[] = $expiry;
-                    $zaddArgs[] = (string) $tag;
+                    $zaddArgs[] = $tag;
                 }
 
                 // Update Registry: ZADD with GT (Greater Than) to only extend expiry
@@ -203,7 +200,8 @@ class Add
                 return false
             end
 
-            -- 2. Add to Tags Reverse Index
+            -- Replace any reverse index left by a previous value.
+            redis.call('DEL', tagsKey)
             local newTagsList = {}
             for i = 8, #ARGV do
                 table.insert(newTagsList, ARGV[i])

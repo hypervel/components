@@ -23,6 +23,37 @@ use function time;
  */
 class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
 {
+    public function testAnyModeCountersPreserveLargeIntegersAndTheExactDeadline(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $cache = Cache::tags(['counts']);
+        $redis = $this->redis();
+        $large = 9007199254740993;
+
+        $this->assertSame($large, $cache->increment('votes', $large));
+        $this->assertSame(-$large, $cache->decrement('debt', $large));
+        $this->assertSame((string) -$large, Cache::get('debt'));
+
+        Cache::touch('votes', 60);
+        $key = $this->getCachePrefix() . 'votes';
+        $expiresAt = $redis->pexpiretime($key);
+        $this->assertSame($large - 1, $cache->decrement('votes'));
+        $this->assertSame($large, $cache->increment('votes'));
+        $this->assertSame($expiresAt, $redis->pexpiretime($this->anyModeReverseIndexKey('votes')));
+        $this->assertSame([$expiresAt], $redis->hpexpiretime($this->anyModeTagKey('counts'), ['votes']));
+    }
+
+    public function testAnyModeAddReplacesThePreviousValuesExpiringReverseIndex(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        Cache::tags(['old'])->put('item', 'old', 60);
+        $this->redis()->del($this->getCachePrefix() . 'item');
+
+        $this->assertTrue(Cache::tags(['new'])->add('item', 'replacement'));
+        $this->assertSame(['new'], $this->getAnyModeReverseIndex('item'));
+        $this->assertSame(-1, $this->redis()->ttl($this->anyModeReverseIndexKey('item')));
+    }
+
     // =========================================================================
     // ALL MODE - TAG STRUCTURE VERIFICATION
     // =========================================================================

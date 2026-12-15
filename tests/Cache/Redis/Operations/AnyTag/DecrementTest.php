@@ -26,7 +26,7 @@ class DecrementTest extends RedisCacheTestCase
         $result = $redis->anyTagOps()->decrement()->execute('counter', 5, ['stats']);
         $this->assertSame(5, $result);
         $this->assertStringContainsString('DECRBY', $script);
-        $this->assertStringContainsString('TTL', $script);
+        $this->assertStringContainsString('PEXPIRETIME', $script);
         $this->assertStringContainsString((string) StoreContext::MAX_EXPIRY, $script);
         $this->assertCount(2, $keys);
     }
@@ -37,7 +37,7 @@ class DecrementTest extends RedisCacheTestCase
 
         $client->expects('multi')->times(2)->returns($client);
         $client->expects('decrBy')->with('prefix:counter', 5)->returns($client);
-        $client->expects('ttl')->with('prefix:counter')->returns($client);
+        $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->times(2)->returns([5, -1], []);
         $client->expects('smembers')->with('prefix:counter:_any:tags')->returns([]);
         $client->expects('del')->with('prefix:counter:_any:tags')->returns($client);
@@ -58,7 +58,7 @@ class DecrementTest extends RedisCacheTestCase
 
         $client->expects('multi')->returns($client);
         $client->expects('decrBy')->with('prefix:counter', 5)->returns($client);
-        $client->expects('ttl')->with('prefix:counter')->returns($client);
+        $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns(false);
         $client->expects('smembers')->never();
         $client->expects('sadd')->never();
@@ -74,7 +74,7 @@ class DecrementTest extends RedisCacheTestCase
 
         $client->expects('multi')->returns($client);
         $client->expects('decrBy')->with('prefix:counter', 5)->returns($client);
-        $client->expects('ttl')->with('prefix:counter')->returns($client);
+        $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns([false, -1]);
         $client->expects('smembers')->never();
         $client->expects('sadd')->never();
