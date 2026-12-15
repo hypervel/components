@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Broadcasting;
 
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Tenancy\TenancyManager;
 
 use function array_map;
@@ -70,20 +71,12 @@ class TenantChannelPrefixer
     }
 
     /**
-     * Return the canonical registration pattern for a tenant channel.
-     */
-    public function pattern(string $channel): string
-    {
-        return self::MARKER . $channel;
-    }
-
-    /**
      * Authorize and canonicalize an incoming channel.
      */
-    public function authorize(string $channel): ?string
+    public function authorize(string $channel): ?AuthorizedChannel
     {
         if (! str_starts_with($channel, self::MARKER)) {
-            return $channel;
+            return new AuthorizedChannel($channel, global: true);
         }
 
         $segments = explode('.', $channel, 3);
@@ -99,6 +92,6 @@ class TenantChannelPrefixer
             return null;
         }
 
-        return self::MARKER . $segments[2];
+        return new AuthorizedChannel($segments[2], global: false);
     }
 }

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Broadcasting;
 
 use Exception;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Routing\BindingRegistrar;
 use Hypervel\Database\Capsule\Manager as Capsule;
@@ -24,6 +26,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Workbench\App\Models\User;
 
 use function array_map;
+use function str_starts_with;
+use function substr;
 
 class BroadcasterTest extends TestCase
 {
@@ -370,7 +374,7 @@ class BroadcasterTest extends TestCase
     {
         $request = Double::for(Request::class, override: true)->strict();
         $user = new DummyUser;
-        $request->expects('user')->times(2)->with('members')->returns($user);
+        $request->expects('user')->times(1)->with('members')->returns($user);
 
         $calls = 0;
         $receivedUser = null;
@@ -535,6 +539,7 @@ class BroadcasterTest extends TestCase
     public function testFlushStateClearsChannelsOptionsFormatterAndAuthorizer(): void
     {
         $this->broadcaster->channel('orders', static fn (): bool => true, ['guards' => ['web']]);
+        $this->broadcaster->channel('status', static fn (): bool => true, ['global' => true, 'guards' => ['admin']]);
         Broadcaster::formatChannelsUsing(
             static fn (array $channels): array => ['formatted.' . $channels[0]],
         );
@@ -545,13 +550,85 @@ class BroadcasterTest extends TestCase
         Broadcaster::flushState();
 
         $this->assertSame([], $this->broadcaster->getChannels()->all());
+        $this->assertSame([], Broadcaster::scopedChannels());
+        $this->assertSame([], Broadcaster::globalChannels());
         $this->assertSame([], $this->broadcaster->retrieveChannelOptions('orders'));
+        $this->assertSame([], $this->broadcaster->retrieveChannelOptions('status'));
         $this->assertSame(['orders'], $this->broadcaster->formatOutgoingChannels(['orders']));
 
         $request = Double::for(Request::class, override: true)->strict();
         $request->expects('user')->with(Argument::none())->returns(new DummyUser);
         $this->broadcaster->channel('orders', static fn (): bool => true);
         $this->assertTrue($this->broadcaster->verifyAccess($request->instance(), 'orders'));
+    }
+
+    public function testAuthorizedChannelSelectsOnlyTheMatchingScopeAndResolvesItsGuard(): void
+    {
+        $tenantUser = new DummyUser;
+        $globalUser = new DummyUser;
+        $receivedUsers = [];
+
+        Broadcaster::authorizeChannelsUsing(static function (Request $request, string $channel): ?AuthorizedChannel {
+            if (str_starts_with($channel, 'tenant.')) {
+                return new AuthorizedChannel(substr($channel, 7), global: false);
+            }
+
+            return new AuthorizedChannel($channel, global: true);
+        });
+
+        $this->broadcaster->channel(
+            'orders.{order}',
+            static function (DummyUser $user, string $order) use (&$receivedUsers): bool {
+                $receivedUsers[] = ['tenant', $user, $order];
+
+                return true;
+            },
+            ['guards' => ['tenant-web']],
+        );
+        $this->broadcaster->channel(
+            'orders.{order}',
+            static function (DummyUser $user, string $order) use (&$receivedUsers): bool {
+                $receivedUsers[] = ['global', $user, $order];
+
+                return true;
+            },
+            ['global' => true, 'guards' => ['admin']],
+        );
+
+        $request = $this->requestResolvingUsers([
+            'tenant-web' => $tenantUser,
+            'admin' => $globalUser,
+        ]);
+
+        $this->assertTrue($this->broadcaster->verifyAccess($request, 'tenant.orders.5', guarded: true));
+        $this->assertTrue($this->broadcaster->verifyAccess($request, 'orders.5', guarded: true));
+        $this->assertSame([
+            ['tenant', $tenantUser, '5'],
+            ['global', $globalUser, '5'],
+        ], $receivedUsers);
+
+        $this->assertSame(['orders.{order}'], $this->broadcaster->getChannels()->keys()->all());
+        $this->assertArrayHasKey('orders.{order}', Broadcaster::scopedChannels());
+        $this->assertArrayHasKey('orders.{order}', Broadcaster::globalChannels());
+    }
+
+    public function testGlobalChannelStillMatchesWithoutScopedAuthorizerAndNormalizesHasBroadcastChannel(): void
+    {
+        $user = new DummyUser;
+        $request = $this->requestResolvingUsers(['' => $user]);
+
+        $this->broadcaster->channel(
+            BroadcasterTestHasBroadcastChannelStub::class,
+            static fn (DummyUser $authenticatedUser, string $id): bool => $authenticatedUser === $user && $id === '9',
+            ['global' => true],
+        );
+        $this->broadcaster->channel(
+            new BroadcasterTestSecondHasBroadcastChannelStub,
+            static fn (DummyUser $authenticatedUser, string $id): bool => $authenticatedUser === $user && $id === '7',
+        );
+
+        $this->assertTrue($this->broadcaster->verifyAccess($request, 'other-models.7', guarded: true));
+        $this->assertTrue($this->broadcaster->verifyAccess($request, 'broadcast-models.9', guarded: true));
     }
 
     public function testChannelFormatterIsSharedAcrossBroadcasterInstances(): void
@@ -866,5 +943,31 @@ class DummyUser implements Authenticatable
     public function getRememberTokenName(): string
     {
         return 'remember_token';
+    }
+}
+
+class BroadcasterTestHasBroadcastChannelStub implements HasBroadcastChannel
+{
+    public function broadcastChannelRoute(): string
+    {
+        return 'broadcast-models.{id}';
+    }
+
+    public function broadcastChannel(): string
+    {
+        return 'broadcast-models.1';
+    }
+}
+
+class BroadcasterTestSecondHasBroadcastChannelStub implements HasBroadcastChannel
+{
+    public function broadcastChannelRoute(): string
+    {
+        return 'other-models.{id}';
+    }
+
+    public function broadcastChannel(): string
+    {
+        return 'other-models.1';
     }
 }

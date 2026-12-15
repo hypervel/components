@@ -62,6 +62,20 @@ abstract class Broadcaster implements BroadcasterContract
     protected static array $channelOptions = [];
 
     /**
+     * The registered global channel authenticators.
+     *
+     * @var array<string, callable|string>
+     */
+    protected static array $globalChannels = [];
+
+    /**
+     * The registered global channel options.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    protected static array $globalChannelOptions = [];
+
+    /**
      * The callback used to format outgoing channel values.
      */
     protected static ?Closure $channelFormatter = null;
@@ -69,7 +83,7 @@ abstract class Broadcaster implements BroadcasterContract
     /**
      * The callback used to authorize incoming channel names.
      *
-     * @var null|Closure(Request, string): ?string
+     * @var null|Closure(Request, string): (null|AuthorizedChannel|string)
      */
     protected static ?Closure $channelAuthorizer = null;
 
@@ -126,9 +140,15 @@ abstract class Broadcaster implements BroadcasterContract
             $channel = (new $channel)->broadcastChannelRoute();
         }
 
-        static::$channels[$channel] = $callback;
+        if (($options['global'] ?? false) === true) {
+            static::$globalChannels[$channel] = $callback;
 
-        static::$channelOptions[$channel] = $options;
+            static::$globalChannelOptions[$channel] = $options;
+        } else {
+            static::$channels[$channel] = $callback;
+
+            static::$channelOptions[$channel] = $options;
+        }
 
         return $this;
     }
@@ -175,31 +195,53 @@ abstract class Broadcaster implements BroadcasterContract
         string $channel,
         bool $guarded = false,
     ): mixed {
+        $global = null;
+
         if (static::$channelAuthorizer !== null) {
-            $channel = (static::$channelAuthorizer)($request, $channel)
+            $authorized = (static::$channelAuthorizer)($request, $channel)
                 ?? throw new AccessDeniedHttpException;
+
+            if ($authorized instanceof AuthorizedChannel) {
+                $channel = $authorized->channel;
+                $global = $authorized->global;
+            } else {
+                $channel = $authorized;
+            }
         }
 
-        if ($guarded && ! $this->retrieveUser($request, $channel)) {
-            throw new AccessDeniedHttpException;
-        }
+        $scopes = match ($global) {
+            false => [[static::$channels, static::$channelOptions]],
+            true => [[static::$globalChannels, static::$globalChannelOptions]],
+            null => [
+                [static::$channels, static::$channelOptions],
+                [static::$globalChannels, static::$globalChannelOptions],
+            ],
+        };
 
-        foreach (static::$channels as $pattern => $callback) {
-            if (! $this->channelNameMatchesPattern($channel, $pattern)) {
-                continue;
-            }
+        foreach ($scopes as [$channels, $optionsByPattern]) {
+            foreach ($channels as $pattern => $callback) {
+                if (! $this->channelNameMatchesPattern($channel, $pattern)) {
+                    continue;
+                }
 
-            $parameters = $this->extractAuthParameters($pattern, $channel, $callback);
+                $user = $this->resolveUserForOptions($request, $optionsByPattern[$pattern]);
 
-            $handler = $this->normalizeChannelHandlerToCallable($callback);
+                if ($guarded && ! $user) {
+                    throw new AccessDeniedHttpException;
+                }
 
-            $result = $handler($this->retrieveUser($request, $channel), ...$parameters);
+                $parameters = $this->extractAuthParameters($pattern, $channel, $callback);
 
-            if ($result === false) {
-                throw new AccessDeniedHttpException;
-            }
-            if ($result) {
-                return $this->validAuthenticationResponseForChannel($request, $result, $channel);
+                $handler = $this->normalizeChannelHandlerToCallable($callback);
+
+                $result = $handler($user, ...$parameters);
+
+                if ($result === false) {
+                    throw new AccessDeniedHttpException;
+                }
+                if ($result) {
+                    return $this->validAuthenticationResponseForChannel($request, $result, $channel, $user);
+                }
             }
         }
 
@@ -213,6 +255,7 @@ abstract class Broadcaster implements BroadcasterContract
         Request $request,
         mixed $result,
         string $channel,
+        mixed $user = null,
     ): mixed {
         return $this->validAuthenticationResponse($request, $result);
     }
@@ -391,8 +434,16 @@ abstract class Broadcaster implements BroadcasterContract
      */
     protected function retrieveUser(Request $request, string $channel): mixed
     {
-        $options = $this->retrieveChannelOptions($channel);
+        return $this->resolveUserForOptions($request, $this->retrieveChannelOptions($channel));
+    }
 
+    /**
+     * Retrieve the authenticated user using the guards from the given channel options.
+     *
+     * @param array<string, mixed> $options
+     */
+    protected function resolveUserForOptions(Request $request, array $options): mixed
+    {
         $guards = $options['guards'] ?? null;
 
         if (is_null($guards)) {
@@ -415,12 +466,14 @@ abstract class Broadcaster implements BroadcasterContract
      */
     protected function retrieveChannelOptions(string $channel): array
     {
-        foreach (static::$channelOptions as $pattern => $options) {
-            if (! $this->channelNameMatchesPattern($channel, $pattern)) {
-                continue;
-            }
+        foreach ([static::$channelOptions, static::$globalChannelOptions] as $channelOptions) {
+            foreach ($channelOptions as $pattern => $options) {
+                if (! $this->channelNameMatchesPattern($channel, $pattern)) {
+                    continue;
+                }
 
-            return $options;
+                return $options;
+            }
         }
 
         return [];
@@ -441,7 +494,27 @@ abstract class Broadcaster implements BroadcasterContract
      */
     public function getChannels(): Collection
     {
-        return new Collection(static::$channels);
+        return new Collection(static::$channels + static::$globalChannels);
+    }
+
+    /**
+     * Get the channels registered without the global option.
+     *
+     * @return array<string, callable|string>
+     */
+    public static function scopedChannels(): array
+    {
+        return static::$channels;
+    }
+
+    /**
+     * Get the channels registered with the global option.
+     *
+     * @return array<string, callable|string>
+     */
+    public static function globalChannels(): array
+    {
+        return static::$globalChannels;
     }
 
     /**
@@ -451,6 +524,8 @@ abstract class Broadcaster implements BroadcasterContract
     {
         static::$channels = [];
         static::$channelOptions = [];
+        static::$globalChannels = [];
+        static::$globalChannelOptions = [];
         static::$channelFormatter = null;
         static::$channelAuthorizer = null;
     }

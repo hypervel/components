@@ -46,6 +46,27 @@ class ChannelListCommandTest extends TestCase
             ->expectsOutputToContain('Showing [3] private channels')
             ->assertSuccessful();
     }
+
+    public function testItMarksGlobalChannelsAndRendersBothRowsOnPatternCollisionIncludingSameCallback(): void
+    {
+        Broadcast::channel('orders.{order}', fn (): bool => true);
+        Broadcast::channel('orders.{order}', fn (): bool => true, ['global' => true]);
+        Broadcast::channel('updates', ChannelListTestInvokableAuthorizer::class);
+        Broadcast::channel('updates', ChannelListTestInvokableAuthorizer::class, ['global' => true]);
+        Broadcast::channel('status', ChannelListTestAuthorizer::class, ['global' => true]);
+
+        $this->assertSame(
+            ['orders.{order}', 'updates', 'status'],
+            Broadcast::getChannels()->keys()->all(),
+        );
+
+        $this->artisan('channel:list')
+            ->expectsOutputToContain('orders.{order}')
+            ->expectsOutputToContain('global')
+            ->expectsOutputToContain('status')
+            ->expectsOutputToContain('Showing [5] private channels')
+            ->assertSuccessful();
+    }
 }
 
 class ChannelListTestAuthorizer
