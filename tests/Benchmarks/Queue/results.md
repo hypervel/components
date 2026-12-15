@@ -1,5 +1,50 @@
 # Queue measurements
 
+## Queue middleware and bus dispatch
+
+PHP 8.5.13 with CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes, each using three 40 ms samples. The [dispatch benchmark](README.md#dispatch) includes decoding the job in the queue cases. Neither HTTP control dispatches a command.
+
+### Queue middleware
+
+Compared with `0e5d8d7d7`, keeping the bus unchanged. Jobs without middleware skip the pipeline. Both paths use the same lock cleanup.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `queue-plain` | 7,262.0 | 5,758.3 | 7,035.3–7,920.8 / 5,483.3–6,155.3 | 0 |
+| `queue-declared` | 8,158.2 | 7,571.3 | 7,987.9–8,619.4 / 7,487.9–8,240.6 | 0 |
+| `queue-attached` | 8,298.1 | 7,827.5 | 8,153.9–8,744.4 / 7,469.5–8,344.0 | 0 |
+| `queue-both` | 8,883.5 | 8,415.1 | 8,763.5–9,156.3 / 8,308.1–9,160.5 | 0 |
+| `request-plain` | 58,984.3 | 60,462.4 | 57,965.5–60,821.6 / 58,928.4–63,984.8 | 0 |
+| `request-chirps-page` | 692,774.9 | 698,470.7 | 685,451.8–744,321.5 / 681,038.9–750,744.8 | 0 |
+
+The full queued call without middleware took 21% less time. With middleware the medians improved by 5–7%, with overlapping ranges.
+
+### Bus dispatch
+
+The queue change is present on both sides. A self-handling command reuses the prepared pipes. A mapped or explicit handler is resolved for each dispatch. Separate probes used a dispatcher subclass, a pipe that stops dispatch and a handler object in place of the benchmark’s closure.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `bus-self` | 2,192.9 | 1,459.3 | 2,149.5–2,493.4 / 1,430.2–1,627.1 | -1408 |
+| `bus-handler` | 787.1 | 247.8 | 776.2–920.8 / 245.7–267.1 | -1872 |
+| `bus-pipe` | 2,953.2 | 1,766.2 | 2,902.1–3,174.3 / 1,733.4–1,857.5 | -2456 |
+| `bus-handler-pipe` | 1,295.6 | 1,377.1 | 1,269.3–1,404.6 / 1,342.8–1,497.5 | 0 |
+| `bus-three` | 3,854.4 | 2,143.7 | 3,758.0–4,533.1 / 2,095.5–2,342.5 | -4232 |
+| `bus-first` | 3,457.3 | 3,432.4 | 3,378.8–3,545.2 / 3,417.1–3,779.4 | +344 |
+| `queue-plain` | 5,828.1 | 4,737.7 | 5,619.1–6,264.4 / 4,552.9–5,058.7 | 0 |
+| `queue-declared` | 7,614.5 | 6,935.3 | 7,529.6–7,934.8 / 6,830.6–7,230.3 | 0 |
+| `queue-attached` | 7,824.8 | 7,050.6 | 7,657.5–8,204.0 / 6,921.0–7,375.9 | 0 |
+| `queue-both` | 8,610.2 | 7,780.4 | 8,455.6–8,822.4 / 7,627.3–8,142.4 | 0 |
+| Dispatcher subclass | 2,193.7 | 2,174.0 | 2,148.3–2,274.2 / 2,133.3–2,264.8 | -8 |
+| Pipe stops dispatch | 1,119.2 | 297.3 | 1,111.6–1,130.0 / 293.4–319.7 | -2832 |
+| Handler object and one pipe | 1,278.6 | 1,284.8 | 1,263.6–1,338.9 / 1,270.2–1,293.2 | 0 |
+| `request-plain` | 59,484.5 | 59,175.1 | 59,146.5–62,979.3 / 58,242.1–63,175.6 | 0 |
+| `request-chirps-page` | 695,072.8 | 704,315.1 | 681,540.9–722,146.8 / 685,772.2–739,956.7 | 0 |
+
+Self-handling commands took 34% less time without pipes and 40–44% less with one or three pipes. A separate handler with one pipe appeared 6% slower. Swapping the trees gave 1,309 → 1,319 ns, with overlapping ranges. The first dispatch and HTTP controls also overlapped.
+
+The previous dispatcher retained the last command even after an exception or a short circuit. The stock pipeline now releases it in all three cases. The prepared chain retained 2,280 bytes for one pipe and 3,800 for three. Neither grew over 5,000 further commands.
+
 ## Redis polling
 
 The base Redis queue now migrates due jobs and reserves the next job in one script. A warm poll sends the script hash. Redis receives the script itself on a cache miss. Subclasses retain the separate calls so Horizon can finish dispatching each migration event before reservation. A failed listener leaves the job ready for another poll.
