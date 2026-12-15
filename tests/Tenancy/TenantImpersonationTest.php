@@ -56,6 +56,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function basename;
@@ -812,6 +813,41 @@ class TenantImpersonationTest extends TestCase
         }
         $this->assertNull($service->current());
         $this->assertNotSame($previousSession, $request->session()->getId());
+    }
+
+    public function testFailedLoginPreservesCancellationWhenCleanupThrows(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $domain = $this->servingDomain($tenant, 'tenant.example.com');
+        $this->establish($tenant, $this->customerRole(), $domain);
+        $request = $this->requestWithSession('https://tenant.example.com');
+        $user = $this->user([$tenant->id], (string) Str::uuid7());
+        $token = bin2hex(random_bytes(32));
+        ImpersonationToken::factory()->create([
+            'token_hash' => hash('sha256', $token),
+            'tenant_id' => $tenant->id,
+            'target_host' => $domain->hostname,
+            'target_guard' => 'web',
+            'target_provider' => 'users',
+            'user_id' => $user->id,
+        ]);
+
+        $cancellation = new CanceledException('Login canceled.');
+        $guard = Double::for(StatefulGuard::class)->strict();
+        $guard->expects('login')->throws($cancellation);
+        $guard->expects('logoutCurrentDevice')->throws(new RuntimeException('Logout listener failed.'));
+        $users = Double::for(UserProvider::class)->strict();
+        $users->expects('retrieveById')->with($user->id)->returns($user);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('web', 'users')->returns(compact('guard', 'users') + ['provider' => 'users']);
+        $service = $this->service($guards, $this->roleRegistry(), Double::for(SurfaceMatcher::class)->strict(), Double::for(TenantOriginGenerator::class)->strict());
+
+        try {
+            $service->consume($request, $token);
+            $this->fail('Expected cancellation to propagate.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
     }
 
     /**

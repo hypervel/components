@@ -12,6 +12,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
@@ -363,7 +364,12 @@ class TenantImpersonation
         try {
             $target['guard']->login($user);
         } catch (Throwable $exception) {
-            TenantSession::terminate($session, static fn (): StatefulGuard => $target['guard']);
+            try {
+                TenantSession::terminate($session, static fn (): StatefulGuard => $target['guard']);
+            } catch (Throwable $cleanup) {
+                throw Coroutine::preferCancellation($exception, $cleanup);
+            }
+
             throw $exception;
         }
 

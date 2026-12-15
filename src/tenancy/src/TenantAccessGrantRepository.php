@@ -7,7 +7,6 @@ namespace Hypervel\Tenancy;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Database\Query\JoinClause;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\Paginator;
@@ -103,7 +102,8 @@ class TenantAccessGrantRepository
             return $empty;
         }
 
-        $grantsTable = $this->newGrantModel()->getTable();
+        $grantModel = $this->newGrantModel();
+        $grantsTable = $grantModel->getTable();
         $subjectType = $subject->getMorphClass();
 
         return $this->tenancy->withoutTenantScope(
@@ -111,6 +111,7 @@ class TenantAccessGrantRepository
                 $tenantModel,
                 $tenantsTable,
                 $tenantKeyName,
+                $grantModel,
                 $grantsTable,
                 $subjectType,
                 $subjectId,
@@ -118,20 +119,21 @@ class TenantAccessGrantRepository
                 $cursorName,
                 $cursor,
             ): CursorPaginator {
+                $grantQuery = $grantModel->newQuery()
+                    ->select("{$grantsTable}.tenant_id")
+                    ->where("{$grantsTable}.subject_type", $subjectType)
+                    ->where("{$grantsTable}.subject_id", $subjectId)
+                    ->where("{$grantsTable}.is_active", true);
+
                 /** @var CursorPaginator<int, Tenant, Collection<int, Tenant>> */
                 return $tenantModel->newQuery()
-                    ->join($grantsTable, static function (JoinClause $join) use (
+                    ->joinSub(
+                        $grantQuery,
                         $grantsTable,
-                        $tenantsTable,
-                        $tenantKeyName,
-                        $subjectType,
-                        $subjectId,
-                    ): void {
-                        $join->on("{$grantsTable}.tenant_id", '=', "{$tenantsTable}.{$tenantKeyName}")
-                            ->where("{$grantsTable}.subject_type", '=', $subjectType)
-                            ->where("{$grantsTable}.subject_id", '=', $subjectId)
-                            ->where("{$grantsTable}.is_active", '=', true);
-                    })
+                        "{$grantsTable}.tenant_id",
+                        '=',
+                        "{$tenantsTable}.{$tenantKeyName}",
+                    )
                     ->where("{$tenantsTable}.{$tenantKeyName}", '!=', Tenant::LANDLORD_KEY)
                     ->where("{$tenantsTable}.status", TenantStatus::Active->value)
                     ->orderBy("{$tenantsTable}.name")

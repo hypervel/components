@@ -12,6 +12,7 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -835,6 +836,25 @@ class TenantAccessGrantTest extends TestCase
         $this->assertFalse($empty->hasMorePages());
     }
 
+    public function testAccessibleTenantsHonorsCustomGrantModelGlobalScopes(): void
+    {
+        $allowed = $this->tenant('alpha');
+        $filtered = $this->tenant('beta');
+        $subject = GrantSubject::create(['name' => 'Scoped User']);
+
+        $subject->grantTenantAccess($allowed, 'member');
+        $subject->grantTenantAccess($filtered, 'restricted');
+
+        config()->set('tenancy.access_grants.model', ScopedTenantAccessGrant::class);
+
+        $this->assertTrue($subject->belongsToTenant($allowed));
+        $this->assertFalse($subject->belongsToTenant($filtered));
+        $this->assertSame(
+            [$allowed->id],
+            array_map(static fn (Tenant $tenant): string => $tenant->id, $subject->accessibleTenants()->items()),
+        );
+    }
+
     /**
      * Rebuild the stock access-grants table under a specific morph key type within the test transaction.
      */
@@ -1135,6 +1155,18 @@ class ConcurrentGrantManager extends TenantAccessGrantManager
 class MissingTableTenantAccessGrant extends TenantAccessGrant
 {
     protected ?string $table = 'missing_tenant_access_grants';
+}
+
+class ScopedTenantAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'tenant_access_grants';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('exclude_restricted', static function (Builder $builder): void {
+            $builder->where('grant_type', '!=', 'restricted');
+        });
+    }
 }
 
 class GrantTransactionRollback extends RuntimeException
