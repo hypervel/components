@@ -196,7 +196,7 @@ php artisan vendor:publish --tag=mcp-config
 
 Your application's own origin is allowed even when `app.url` is local, but other origins on your machine are not. Add a frontend that calls the server directly from another local port to this list, such as `http://localhost:5173`. To allow every origin, use `'*'`.
 
-Set `app.url` to your application's trusted public URL. When Tenancy is enabled, an MCP route on a tenant or landlord domain also allows that domain's own origin. Origin validation does not replace authentication or your application's CORS configuration. These settings belong to the application; end users do not need to change their browsers or CLI clients.
+Set `app.url` to your application's trusted public URL. When Tenancy is enabled, an MCP route in a tenant or landlord route group also allows the origin of the tenant or landlord domain it is served on. Origin validation does not replace authentication or your application's CORS configuration. These settings belong to the application; end users do not need to change their browsers or CLI clients.
 
 <a name="local-servers"></a>
 ### Local Servers

@@ -912,7 +912,7 @@ declared directly on a route.
 If no serving domain exists for a domain-resolved role, URL generation fails
 with a message explaining the missing role and safe configuration remedy. For a
 path-resolved role, `tenant_route()` builds the URL from the configured
-`app.url` origin (plus any role port), fills the route's tenant path parameter,
+`app.url` host (plus any role or `app.url` port), fills the route's tenant path parameter,
 and rejects routes missing that placeholder or passing a conflicting tenant
 parameter.
 
@@ -1377,11 +1377,12 @@ public function broadcastOn(): array
 ```
 
 The default `/broadcasting/auth` and `/broadcasting/user-auth` routes resolve
-the tenant from the request's domain and verify tenant sessions, while allowing
-central hosts to authorize global channels. Path-tenancy apps call
-`Broadcast::routes()` inside their tenant route group. If you pass your own
-route attributes to `Broadcast::routes()` or `Broadcast::userRoutes()`, include
-`tenancy.resolve-domain:optional` and `tenancy.session` in the middleware list.
+the tenant from the request's domain, verify tenant sessions, and check tenant
+access, while allowing central hosts to authorize global channels. Path-tenancy
+apps call `Broadcast::routes()` inside their tenant route group. If you pass
+your own route attributes to `Broadcast::routes()` or `Broadcast::userRoutes()`,
+include `tenancy.resolve-domain:optional`, `tenancy.session`, and
+`tenancy.access:optional` in the middleware list.
 
 Before authenticating a channel, the package validates and removes its tenant
 prefix. A channel belonging to another tenant is rejected before its name

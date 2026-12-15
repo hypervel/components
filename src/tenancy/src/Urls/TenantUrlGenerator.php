@@ -25,11 +25,12 @@ use Stringable;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 use function array_key_exists;
-use function in_array;
 use function is_int;
 use function is_string;
 use function ltrim;
 use function parse_url;
+use function preg_match;
+use function preg_quote;
 use function rtrim;
 use function strtolower;
 
@@ -103,7 +104,7 @@ class TenantUrlGenerator
                 'tenancy.resolvers.path.parameter',
             );
 
-            if (! in_array($parameter, $routeDefinition->parameterNames(), true)) {
+            if (! $this->routeHasPathParameter($routeDefinition, $parameter)) {
                 throw TenantUrlUnavailableException::missingPathParameter(
                     $route,
                     $role->name,
@@ -228,7 +229,7 @@ class TenantUrlGenerator
             'tenancy.resolvers.path.parameter',
         );
 
-        if (! in_array($parameter, $route->parameterNames(), true)) {
+        if (! $this->routeHasPathParameter($route, $parameter)) {
             return $parameters;
         }
 
@@ -265,6 +266,14 @@ class TenantUrlGenerator
         $parameters[$parameter] = $expected;
 
         return $parameters;
+    }
+
+    /**
+     * Determine whether the route URI declares the tenant path placeholder.
+     */
+    protected function routeHasPathParameter(Route $route, string $parameter): bool
+    {
+        return preg_match('/\{' . preg_quote($parameter, '/') . '\??\}/', $route->uri()) === 1;
     }
 
     /**

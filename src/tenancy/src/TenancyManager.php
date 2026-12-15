@@ -122,8 +122,8 @@ class TenancyManager
         /** @var Registrar $router */
         $router = $this->app->make('router');
 
-        $router->options('{path?}', HandleTenantCorsPreflight::class)
-            ->where('path', '.*');
+        $router->options('{tenancyCorsPlaceholder?}', HandleTenantCorsPreflight::class)
+            ->where('tenancyCorsPlaceholder', '.*');
     }
 
     /**

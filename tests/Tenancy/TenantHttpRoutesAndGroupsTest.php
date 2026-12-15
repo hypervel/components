@@ -574,7 +574,7 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $this->get("http://admin.platform.test/_tenancy/handoff/{$token}")
             ->assertNotFound();
 
-        $this->assertNull(SessionHandoffToken::query()->first()?->consumed_at);
+        $this->assertNull(SessionHandoffToken::query()->firstOrFail()->consumed_at);
     }
 
     public function testCorsRoutesSupportPreflightAndActualRequestsWithCachedRoutes(): void

@@ -91,6 +91,9 @@ class TenantUrlGeneratorTest extends TestCase
         $router->domain('wrong.example.test')
             ->get('/{tenant}/path-wrong-domain', fn () => '')
             ->name('tenant.path-wrong-domain');
+        $router->domain('{tenant}.example.test')
+            ->get('/domain-placeholder', fn () => '')
+            ->name('tenant.domain-placeholder');
     }
 
     /**
@@ -435,6 +438,24 @@ class TenantUrlGeneratorTest extends TestCase
         $this->expectExceptionMessage("Tenant [{$acme->id}] has no serving domain for role [app]");
 
         tenant_route($acme, 'app', 'tenant.dashboard');
+    }
+
+    public function testDomainOnlyTenantPlaceholderIsRejectedForPathRolesAndPreservedForDomainRoles(): void
+    {
+        $this->app->make('config')->set('app.url', 'https://acme.example.test');
+        $acme = $this->tenant('acme');
+        $this->domain($acme, 'shop.example.test');
+
+        $this->assertThrows(
+            static fn () => tenant_route($acme, 'path_app', 'tenant.domain-placeholder'),
+            TenantUrlUnavailableException::class,
+            'does not declare tenant path parameter [{tenant}]',
+        );
+
+        $this->assertSame(
+            'https://shop.example.test/domain-placeholder',
+            tenant_route($acme, 'app', 'tenant.domain-placeholder', ['tenant' => 'shop']),
+        );
     }
 
     /**
