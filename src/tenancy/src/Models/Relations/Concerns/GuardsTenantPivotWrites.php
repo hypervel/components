@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Models\Relations\Concerns;
 
+use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Query\JoinClause;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Support\TenantColumn;
@@ -67,6 +70,42 @@ trait GuardsTenantPivotWrites
         $this->ensureWritable();
 
         return parent::detach($ids, $touch);
+    }
+
+    /**
+     * Set the join clause for the relation query with the captured tenant scope.
+     *
+     * Placing the tenant predicate in the join ON keeps caller top-level orWhere clauses from bypassing it.
+     *
+     * @param null|Builder<Model> $query
+     * @return $this
+     */
+    protected function performJoin(?Builder $query = null): static
+    {
+        $query = $query ?: $this->query;
+
+        $query->join($this->table, function (JoinClause $join): void {
+            $join->on(
+                $this->getQualifiedRelatedKeyName(),
+                '=',
+                $this->getQualifiedRelatedPivotKeyName(),
+            )->where($this->qualifyPivotColumn('tenant_id'), '=', $this->tenantKey);
+        });
+
+        return $this;
+    }
+
+    /**
+     * Prepend the captured tenant ownership group outside caller pivot filters.
+     *
+     * @return list<list<array{string, array<int, mixed>}>>
+     */
+    protected function pivotConstraintGroups(): array
+    {
+        return [
+            [['where', ['tenant_id', '=', $this->tenantKey]]],
+            ...parent::pivotConstraintGroups(),
+        ];
     }
 
     /**

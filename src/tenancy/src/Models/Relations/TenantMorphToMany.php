@@ -60,6 +60,7 @@ class TenantMorphToMany extends MorphToMany
             $inverse,
         );
 
-        $this->withPivotValue('tenant_id', $tenantKey);
+        // Avoid withPivotValue(): it appends a where beside caller pivot filters where orWherePivot() can bypass it.
+        $this->pivotValues['tenant_id'] = $tenantKey;
     }
 }

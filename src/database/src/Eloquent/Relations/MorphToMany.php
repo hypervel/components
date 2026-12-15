@@ -148,8 +148,8 @@ class MorphToMany extends BelongsToMany
             ->setMorphType($this->morphType)
             ->setMorphClass($this->morphClass);
 
-        if ($this->hasPivotConstraints()) {
-            $pivot->setPivotConstraints($this->pivotConstraints);
+        if (($groups = $this->pivotConstraintGroups()) !== []) {
+            $pivot->setPivotConstraints($groups);
         }
 
         return $pivot;

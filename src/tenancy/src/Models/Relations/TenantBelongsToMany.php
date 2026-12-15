@@ -46,6 +46,7 @@ class TenantBelongsToMany extends BelongsToMany
 
         parent::__construct($query, $parent, $table, $foreignPivotKey, $relatedPivotKey, $parentKey, $relatedKey, $relationName);
 
-        $this->withPivotValue('tenant_id', $tenantKey);
+        // Avoid withPivotValue(): it appends a where beside caller pivot filters where orWherePivot() can bypass it.
+        $this->pivotValues['tenant_id'] = $tenantKey;
     }
 }

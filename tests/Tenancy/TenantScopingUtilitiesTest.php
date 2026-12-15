@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy\TenantScopingUtilitiesTest;
 
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -388,7 +390,7 @@ class TenantScopingUtilitiesTest extends TestCase
             $this->assertContains($tenantA->id, $queries[0]['bindings']);
             $this->assertContains($parentA->getMorphClass(), $queries[0]['bindings']);
 
-            // Ownership override on attach or update is rejected.
+            // Ownership override on update is rejected.
             try {
                 $parentA->tags()->updateExistingPivot($tagA1->id, ['tenant_id' => $tenantB->id]);
                 $this->fail('Expected ownership override to throw.');
@@ -509,11 +511,105 @@ class TenantScopingUtilitiesTest extends TestCase
         });
 
         $parents = $tenancy->withoutTenantScope(
-            static fn () => PivotParent::query()->with('allRelatedRecords')->get()->keyBy('id'),
+            static fn (): Collection => PivotParent::query()->with('allRelatedRecords')->get()->keyBy('id'),
         );
 
         $this->assertSame([$relatedA->id], $parents[$parentA->id]->allRelatedRecords->pluck('id')->all());
         $this->assertSame([$relatedB->id], $parents[$parentB->id]->allRelatedRecords->pluck('id')->all());
+    }
+
+    public function testTenantPivotOrWherePivotCannotCrossTenantsOnSharedParents(): void
+    {
+        $tenantA = $this->tenant('acme');
+        $tenantB = $this->tenant('beta');
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $user = GlobalPivotUser::create(['name' => 'Shared User']);
+        [$relatedA, $tagA] = $tenancy->forTenant($tenantA, static fn (): array => [
+            PivotRelated::create(['name' => 'Related A']),
+            PivotTag::create(['name' => 'Tag A']),
+        ]);
+        [$relatedB, $tagB] = $tenancy->forTenant($tenantB, static fn (): array => [
+            PivotRelated::create(['name' => 'Related B']),
+            PivotTag::create(['name' => 'Tag B']),
+        ]);
+
+        $tenancy->forTenant($tenantA, static function () use ($user, $relatedA, $tagA): void {
+            $user->relatedRecords()->attach($relatedA->id, ['role' => 'special']);
+            $user->tags()->attach($tagA->id, ['note' => 'special']);
+        });
+        $tenancy->forTenant($tenantB, static function () use ($user, $relatedB, $tagB): void {
+            $user->relatedRecords()->attach($relatedB->id, ['role' => 'special']);
+            $user->tags()->attach($tagB->id, ['note' => 'special']);
+        });
+        // Add foreign-tenant rows sharing the exact same parent and related IDs to exercise compound-key custom pivot deletes.
+        DB::table('tenant_scoping_global_user_related')->insert([
+            'tenant_id' => $tenantB->id,
+            'user_id' => $user->id,
+            'related_id' => $relatedA->id,
+            'role' => 'special',
+        ]);
+        DB::table('tenant_scoping_global_taggables')->insert([
+            'tenant_id' => $tenantB->id,
+            'tag_id' => $tagA->id,
+            'subject_id' => $user->id,
+            'subject_type' => $user->getMorphClass(),
+            'note' => 'special',
+        ]);
+
+        $tenancy->forTenant($tenantA, function () use ($user, $relatedA, $tagA): void {
+            $this->assertSame(
+                [$relatedA->id],
+                $user->relatedRecords()->wherePivot('role', 'missing')->orWherePivot('role', 'special')->pluck('tenant_scoping_related.id')->all(),
+            );
+            $this->assertSame(
+                [$tagA->id],
+                $user->tags()->wherePivot('note', 'missing')->orWherePivot('note', 'special')->pluck('tenant_scoping_tags.id')->all(),
+            );
+
+            $this->assertSame(
+                1,
+                $user->relatedRecords()->wherePivot('role', 'missing')->orWherePivot('role', 'special')
+                    ->updateExistingPivot($relatedA->id, ['role' => 'updated']),
+            );
+            $this->assertSame(
+                1,
+                $user->tags()->wherePivot('note', 'missing')->orWherePivot('note', 'special')
+                    ->updateExistingPivot($tagA->id, ['note' => 'updated']),
+            );
+
+            $this->assertSame(
+                1,
+                $user->relatedRecords()->wherePivot('role', 'updated')->orWherePivot('role', 'special')->detach(),
+            );
+            $this->assertSame(
+                1,
+                $user->tags()->using(CustomGlobalMorphPivot::class)
+                    ->wherePivot('note', 'updated')
+                    ->orWherePivot('note', 'special')
+                    ->detach($tagA->id),
+            );
+        });
+
+        $this->assertSame(0, DB::table('tenant_scoping_global_user_related')->where('tenant_id', $tenantA->id)->count());
+        $this->assertSame(
+            'special',
+            DB::table('tenant_scoping_global_user_related')
+                ->where('tenant_id', $tenantB->id)
+                ->where('related_id', $relatedA->id)
+                ->value('role'),
+        );
+        $this->assertSame(2, DB::table('tenant_scoping_global_user_related')->where('tenant_id', $tenantB->id)->count());
+
+        $this->assertSame(0, DB::table('tenant_scoping_global_taggables')->where('tenant_id', $tenantA->id)->count());
+        $this->assertSame(
+            'special',
+            DB::table('tenant_scoping_global_taggables')
+                ->where('tenant_id', $tenantB->id)
+                ->where('tag_id', $tagA->id)
+                ->value('note'),
+        );
+        $this->assertSame(2, DB::table('tenant_scoping_global_taggables')->where('tenant_id', $tenantB->id)->count());
     }
 
     /**
@@ -733,4 +829,8 @@ class PivotRelated extends Model
      * @var list<string>
      */
     protected array $fillable = ['name'];
+}
+
+class CustomGlobalMorphPivot extends MorphPivot
+{
 }

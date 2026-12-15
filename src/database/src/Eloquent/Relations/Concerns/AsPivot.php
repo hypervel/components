@@ -50,9 +50,9 @@ trait AsPivot
     protected string $relatedKey;
 
     /**
-     * The relation-owned predicates that identify this pivot row.
+     * The relation-owned predicate groups that identify this pivot row.
      *
-     * @var null|list<array{string, array<int, mixed>}>
+     * @var null|list<list<array{string, array<int, mixed>}>>
      */
     protected ?array $pivotConstraints = null;
 
@@ -199,11 +199,15 @@ trait AsPivot
             return $query;
         }
 
-        return $query->where(function (Builder $query): void {
-            foreach ($this->pivotConstraints as [$method, $arguments]) {
-                $query->{$method}(...$arguments);
-            }
-        });
+        foreach ($this->pivotConstraints as $group) {
+            $query->where(static function (Builder $query) use ($group): void {
+                foreach ($group as [$method, $arguments]) {
+                    $query->{$method}(...$arguments);
+                }
+            });
+        }
+
+        return $query;
     }
 
     /**
@@ -315,9 +319,9 @@ trait AsPivot
     }
 
     /**
-     * Set the relation-owned predicates for the pivot model.
+     * Set the relation-owned predicate groups for the pivot model.
      *
-     * @param list<array{string, array<int, mixed>}> $constraints
+     * @param list<list<array{string, array<int, mixed>}>> $constraints
      * @return $this
      */
     public function setPivotConstraints(array $constraints): static
