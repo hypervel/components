@@ -41,6 +41,11 @@ class Dispatcher implements QueueingDispatcher
     protected Pipeline $pipeline;
 
     /**
+     * The prepared pipeline for commands that handle themselves.
+     */
+    private ?Closure $commandPipeline = null;
+
+    /**
      * The pipes to send commands through before dispatching.
      *
      * @var array<array-key, callable|object|string>
@@ -66,7 +71,10 @@ class Dispatcher implements QueueingDispatcher
         protected Container $container,
         protected ?Closure $queueResolver = null,
     ) {
-        $this->pipeline = new Pipeline($container);
+        // Subclasses can configure the pipeline directly. The base dispatcher only needs it after pipeThrough().
+        if (static::class !== self::class) {
+            $this->pipeline = new Pipeline($container);
+        }
     }
 
     /**
@@ -108,24 +116,54 @@ class Dispatcher implements QueueingDispatcher
             $command->setJob(new SyncJob($this->container, json_encode([]), 'sync', 'sync'));
         }
 
-        if ($handler || $handler = $this->getCommandHandler($command)) {
-            $callback = function ($command) use ($handler) {
-                $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
+        $handler = $handler ?: $this->getCommandHandler($command);
 
-                return $handler->{$method}($command);
-            };
-        } else {
-            $callback = function ($command) {
-                $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
+        if (static::class === self::class) {
+            if ($this->pipes === []) {
+                return $handler
+                    ? self::invokeHandler($handler, $command)
+                    : self::invokeCommand($this->container, $command);
+            }
 
-                return $this->container->call([$command, $method]);
-            };
+            if (! $handler) {
+                $container = $this->container;
+                $pipeline = $this->commandPipeline ??= $this->pipeline->toClosure(
+                    static fn (mixed $command): mixed => self::invokeCommand($container, $command)
+                );
+
+                return $pipeline($command);
+            }
         }
 
-        return $this->pipeline
-            ->send($command)
-            ->through($this->pipes)
-            ->then($callback);
+        $callback = $handler
+            ? static fn (mixed $command): mixed => self::invokeHandler($handler, $command)
+            : fn (mixed $command): mixed => self::invokeCommand($this->container, $command);
+
+        if ($this->pipeline::class !== Pipeline::class) {
+            return $this->pipeline->send($command)->through($this->pipes)->then($callback);
+        }
+
+        return $this->pipeline->through($this->pipes)->toClosure($callback)($command);
+    }
+
+    /**
+     * Dispatch the command to its resolved handler.
+     */
+    private static function invokeHandler(mixed $handler, mixed $command): mixed
+    {
+        $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
+
+        return $handler->{$method}($command);
+    }
+
+    /**
+     * Invoke a self-handling command with its dependencies.
+     */
+    private static function invokeCommand(Container $container, mixed $command): mixed
+    {
+        $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
+
+        return $container->call([$command, $method]);
     }
 
     /**
@@ -319,6 +357,11 @@ class Dispatcher implements QueueingDispatcher
     public function pipeThrough(array $pipes): static
     {
         $this->pipes = $pipes;
+
+        if (static::class === self::class) {
+            $this->pipeline = (new Pipeline($this->container))->through($pipes);
+            $this->commandPipeline = null;
+        }
 
         return $this;
     }
