@@ -20,7 +20,7 @@ use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Http\Request;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Support\StrCache;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
 use UnitEnum;
 
@@ -190,7 +190,7 @@ class AuthServiceProvider extends ServiceProvider
             return [$ability, $this->validateQueryAlias($explicitAlias)];
         }
 
-        $normalizedAbility = trim(StrCache::snake((string) preg_replace(
+        $normalizedAbility = trim(Str::snake((string) preg_replace(
             '/[^A-Za-z0-9_]+/',
             '_',
             $ability,
