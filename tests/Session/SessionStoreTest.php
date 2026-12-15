@@ -561,6 +561,23 @@ class SessionStoreTest extends TestCase
         $this->assertNull($session->get('foo'));
     }
 
+    public function testLiteralFlashKeysTakePrecedenceOverEmptyNestedLists(): void
+    {
+        $session = $this->getSession();
+        $session->getHandler()->expects('read')->returns(serialize([
+            'expired' => 'old',
+            '_flash' => ['old' => [], 'new' => []],
+            '_flash.old' => ['expired'],
+            '_flash.new' => ['status'],
+        ]));
+
+        $session->start();
+        $session->ageFlashData();
+
+        $this->assertFalse($session->has('expired'));
+        $this->assertSame(['status'], $session->get('_flash')['old']);
+    }
+
     public function testDataFlashingNow(): void
     {
         $session = $this->getSession();
