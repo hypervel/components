@@ -7,10 +7,13 @@ namespace Hypervel\Cache;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\DateFactory;
+use Hypervel\Support\Facades\Date;
 use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 
-use function Hypervel\Support\now;
+use function microtime;
+use function round;
 use function serialize;
 use function unserialize;
 
@@ -385,7 +388,13 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     protected function currentPreciseTimestamp(): float
     {
-        return now()->getPreciseTimestamp(3) / 1000;
+        $factory = Date::getFacadeRoot();
+
+        if ($factory::class === DateFactory::class && DateFactory::usesDefault() && ! CarbonImmutable::hasTestNow()) {
+            return round(microtime(true), 3);
+        }
+
+        return $factory->now()->getPreciseTimestamp(3) / 1000;
     }
 
     /**
