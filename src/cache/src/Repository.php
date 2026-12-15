@@ -44,7 +44,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Macroable;
@@ -186,19 +185,19 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function many(array $keys): array
     {
-        $resolvedKeys = (new Collection($keys))
-            ->map(fn ($value, $key) => is_string($key) ? $key : (string) enum_value($value))
-            ->values()
-            ->all();
+        $resolvedKeys = [];
 
-        // manyRaw() fires RetrievingManyKeys + per-key CacheHit/CacheMissed events and
-        // routes through the RawReadable raw-read path for wrapper stores — so a cached
-        // sentinel is correctly classified as CacheHit rather than CacheMissed.
-        $values = $this->manyRaw($resolvedKeys);
+        foreach ($keys as $key => $value) {
+            $resolvedKeys[] = is_string($key) ? $key : (string) ($value instanceof UnitEnum ? enum_value($value) : $value);
+        }
 
-        return (new Collection($values))
-            ->map(fn ($value, $key) => $this->handleManyResult($keys, (string) $key, $value))
-            ->all();
+        $results = [];
+
+        foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
+            $results[$key] = $this->handleManyResult($keys, (string) $key, $value);
+        }
+
+        return $results;
     }
 
     /**
@@ -217,10 +216,19 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
                 : (string) $key;
         }
 
-        return array_map(
-            fn ($value) => $value ?? value($default),
-            $this->many($resolvedKeys)
-        );
+        $values = $this->many($resolvedKeys);
+
+        if ($default === null) {
+            return $values;
+        }
+
+        $results = [];
+
+        foreach ($values as $key => $value) {
+            $results[$key] = $value ?? value($default);
+        }
+
+        return $results;
     }
 
     /**
@@ -1520,7 +1528,15 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             $this->event(new RetrievingManyKeys($this->getName(), $keys));
         }
 
-        $itemKeys = array_map(fn (string $key): string => $this->itemKey($key), $keys);
+        $itemKeys = $keys;
+
+        if (static::class !== self::class) {
+            $itemKeys = [];
+
+            foreach ($keys as $index => $key) {
+                $itemKeys[$index] = $this->itemKey($key);
+            }
+        }
 
         $rawReadable = $this->store instanceof RawReadable;
 
