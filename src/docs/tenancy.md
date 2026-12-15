@@ -1727,8 +1727,8 @@ addressed.
 
 An auto-incrementing column outside every primary and unique index, such as a
 routing counter on a UUID-keyed table, is exported and imported like any other
-value. Import does not advance the destination's sequence, so if you order by
-such a column across moves, adjust it in a table transformer.
+value. On PostgreSQL, import does not advance the column's sequence, so if you
+order by such a column across moves, adjust it in a table transformer.
 
 Framework infrastructure tables default to global only when they do not have a
 `tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
