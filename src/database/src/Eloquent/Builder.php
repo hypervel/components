@@ -1064,6 +1064,14 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Read the results of this query as serialized arrays.
+     */
+    public function asArray(): ArrayReader
+    {
+        return new ArrayReader(clone $this);
+    }
+
+    /**
      * Execute the query as a "select" statement.
      *
      * @param array<array-key, Expression|string>|string $columns
@@ -1071,11 +1079,21 @@ class Builder implements BuilderContract
      */
     public function get(array|string $columns = ['*']): BaseCollection
     {
-        $builder = $this->applyScopes();
+        return $this->getAfterScopes($this->applyScopes(), $columns);
+    }
 
+    /**
+     * Fetch models from the scoped query and run the original builder's callbacks.
+     *
+     * @param self<TModel> $builder
+     * @param array<array-key, Expression|string>|string $columns
+     * @return Collection<int, TModel>
+     */
+    private function getAfterScopes(self $builder, array|string $columns): BaseCollection
+    {
         // Joining before an offset can look up related rows for every skipped parent.
         if ($builder->joinedRelations !== [] && ! $builder->query->offset
-            && $builder->canHydrateJoinedRows() && JoinedRelationLoader::supportsQuery($builder)
+            && $builder->canReadAttributeRows() && JoinedRelationLoader::supportsQuery($builder)
         ) {
             $models = $builder->getJoinedModels($columns);
         } elseif (count($models = $builder->getModels($columns)) > 0) {
@@ -1085,6 +1103,109 @@ class Builder implements BuilderContract
         return $this->applyAfterQueryCallbacks(
             $builder->getModel()->newCollection($models)
         );
+    }
+
+    /**
+     * Read chunks for array conversion while paging by the number of rows fetched.
+     *
+     * @internal
+     *
+     * @param callable(ArrayBatch|BaseCollection<int, TModel>, int): mixed $callback
+     */
+    public function chunkForArrayReader(int $count, callable $callback): bool
+    {
+        return $this->chunkUsing($count, $callback, static fn (self $query) => $query->getForArrayReader());
+    }
+
+    /**
+     * Fetch a batch of attributes, keeping models when the query or its results need them.
+     *
+     * @internal
+     *
+     * @param array<array-key, Expression|string>|string $columns
+     * @return ArrayBatch|BaseCollection<int, TModel>
+     */
+    public function getForArrayReader(array|string $columns = ['*']): ArrayBatch|BaseCollection
+    {
+        $builder = $this->applyScopes();
+
+        if ($this->afterQueryCallbacks !== [] || $builder->afterQueryCallbacks !== []
+            || $builder->joinedRelations !== [] || ! $builder->canReadAttributeRows()) {
+            return $this->getAfterScopes($builder, $columns);
+        }
+
+        $rows = $builder->query->getForModels($columns);
+        $batch = $rows === [] ? null : $builder->model->newArrayBatch($rows, $builder->query->getConnection()->getWritableName());
+
+        if ($batch === null) {
+            $models = $builder->hydrate($rows)->all();
+
+            if ($models !== []) {
+                $models = $builder->eagerLoadRelations($models);
+            }
+        } else {
+            $models = $builder->loadArrayRelations($batch);
+
+            if ($models === null) {
+                return $batch;
+            }
+        }
+
+        return $this->applyAfterQueryCallbacks($builder->model->newCollection($models));
+    }
+
+    /**
+     * Load in declaration order so a constraint can depend on an earlier query.
+     *
+     * @return null|array<int, TModel> models if a relation required hydration
+     */
+    private function loadArrayRelations(ArrayBatch $batch): ?array
+    {
+        $models = null;
+
+        foreach ($this->eagerLoad as $name => $constraints) {
+            if (str_contains($name, '.')) {
+                continue;
+            }
+
+            if ($models !== null) {
+                $models = $this->eagerLoadRelation($models, $name, $constraints);
+
+                continue;
+            }
+
+            $relation = $this->getRelation($name);
+            $keys = null;
+
+            if ($relation::class === BelongsTo::class && ($keys = $relation->constrainArrayBatch($batch)) !== null) {
+                $constraints($relation);
+                $owners = $relation->matchArrayKeys($keys);
+
+                if ($owners !== null) {
+                    $batch->relations[$name] = $owners;
+
+                    continue;
+                }
+            }
+
+            // Resume from this relation. Replaying factories or constraints could issue queries twice.
+            $models = $this->hydrate($batch->rows)->all();
+
+            foreach ($batch->relations as $loaded => $matches) {
+                foreach ($models as $index => $model) {
+                    $model->setRelation($loaded, $matches[$index]);
+                }
+            }
+
+            if ($keys === null) {
+                $relation->addEagerConstraints($models);
+                $constraints($relation);
+            }
+
+            $models = $relation->match($relation->initRelation($models, $name), $relation->getEager(), $name);
+        }
+
+        return $models;
     }
 
     /**
@@ -1115,9 +1236,9 @@ class Builder implements BuilderContract
     /**
      * Determine whether the standard query and model hydration paths are in use.
      */
-    private function canHydrateJoinedRows(): bool
+    private function canReadAttributeRows(): bool
     {
-        return static::class === self::class && $this->query->supportsJoinedLoading() && $this->canHydrateArrayRows();
+        return static::class === self::class && $this->query->supportsAttributeRows() && $this->canHydrateArrayRows();
     }
 
     /**
@@ -1136,7 +1257,7 @@ class Builder implements BuilderContract
             $relation = $this->getRelation($name);
             $loader = new JoinedRelationLoader($relation, $name, $selection);
 
-            if ($relation->getQuery()->canHydrateJoinedRows()) {
+            if ($relation->getQuery()->canReadAttributeRows()) {
                 ($this->eagerLoad[$name])($relation);
                 $loader->join($query, count($loaders));
             }

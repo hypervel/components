@@ -1381,3 +1381,40 @@ Compared with `4c2218f2b` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians
 | Preserve sparse numeric keys | 313.3 | 300.3 | 309.1–318.7 / 296.1–325.5 | 0 |
 
 Resolving 100 resources took 11% less time. The single-model and hydration controls overlapped. Recursive filtering keeps the order of subclass calls and preserves key precedence. In a separate comparison, combining the two list merges into one three-argument call took 23.18 µs for 20 merges, up from 20.03 µs.
+
+## Reading serialized arrays
+
+Compared `get()->toArray()` with `asArray()->get()->all()` on the same queries. The final three micro cases keep their existing calls on both sides. The HTTP controller added `asArray()` before `paginate(50)` and `find($id)`. Both requests produced identical SQL, bindings and response bodies.
+
+Baseline `fa95396b4`, PHP 8.5.13, CLI OPcache on, JIT off. Medians and ranges from seven alternating pairs of fresh processes with three 40 ms samples per case. These are warm reads. The first conversion goes through models so accessor discovery sees the stored row.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| 1 row | 68,420.2 | 62,719.8 | 65,168.0–71,000.9 / 61,249.9–63,610.5 | +2616 |
+| 50 rows | 156,011.5 | 123,591.9 | 151,538.0–156,992.9 / 120,592.0–133,721.2 | -33744 |
+| 200 rows | 417,211.9 | 294,031.0 | 405,998.1–426,875.2 / 287,323.7–303,230.4 | -148944 |
+| 1 row with author | 169,431.4 | 157,494.7 | 165,075.2–179,214.0 / 152,979.8–161,598.3 | +1128 |
+| 50 rows with authors | 359,216.7 | 296,031.0 | 354,777.8–382,872.1 / 292,543.3–379,367.0 | -48360 |
+| 200 rows with authors | 773,327.8 | 550,527.3 | 764,503.8–782,477.2 / 529,843.8–616,750.2 | -213048 |
+| 50 rows with a retrieved listener | 207,536.0 | 217,075.0 | 205,362.5–215,725.5 / 213,105.8–221,174.5 | +3432 |
+| Ordinary model query, 1 row | 52,187.3 | 51,311.3 | 49,756.2–57,688.5 / 49,868.4–55,352.1 | 0 |
+| Ordinary model query, 100 rows | 131,641.8 | 130,016.5 | 127,947.6–142,397.6 / 128,077.6–135,578.9 | 0 |
+| Match 50 parents to 10 authors | 20,985.3 | 21,187.3 | 20,596.3–21,308.8 / 20,565.9–21,481.6 | 0 |
+| Page request | 695,480.4 | 631,233.8 | 680,346.8–770,430.5 / 618,438.0–643,344.5 | -59040 |
+| Detail request | 363,239.5 | 367,333.0 | 356,453.4–369,111.2 / 363,200.0–405,914.7 | +1392 |
+
+The 200-row read with authors used 213 KB less peak heap and took 29% less time. The page request took 9% less time. The detail request still builds a model and the ranges overlap.
+
+A `retrieved` listener needs models. The reader added about 10 µs for 50 rows in that case, including the cost of copying the query and wrapping the arrays in a collection. A version that always called the ordinary model query still added about 6 µs. Plain `get()` avoids those costs.
+
+### Chirper with array reads
+
+The same controller change on MySQL 8.4, one worker, one application CPU, gzip enabled and JIT off. Each side ran three trials with 40 clients at capacity and 50 requests per second for latency. All trials passed the response and database freshness checks without failed requests or dropped iterations.
+
+| Metric | Before, median (range) | After, median (range) |
+| --- | ---: | ---: |
+| Requests/s at capacity | 1,098.3 (1,096.1–1,120.8) | 1,207.6 (1,201.4–1,212.6) |
+| Application CPU ms/request at capacity | 0.910 (0.892–0.912) | 0.827 (0.824–0.832) |
+| Fixed-rate p95 latency, ms | 4.11 (4.05–4.17) | 3.98 (3.95–4.02) |
+
+Throughput rose 10% and application CPU per request fell 9%. This comparison requires opting into array reads. Four out of five requests fetch a page of 50 chirps with their authors.

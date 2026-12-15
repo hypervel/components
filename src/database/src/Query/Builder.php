@@ -3953,11 +3953,11 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Determine whether a joined eager load can split raw rows before hydration.
+     * Determine whether Eloquent can read the query's attribute arrays before hydration.
      *
      * @internal
      */
-    public function supportsJoinedLoading(): bool
+    public function supportsAttributeRows(): bool
     {
         return static::class === self::class
             && $this->beforeQueryCallbacks === []

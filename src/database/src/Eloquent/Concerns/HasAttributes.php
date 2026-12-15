@@ -34,6 +34,7 @@ use Hypervel\Database\Eloquent\Casts\Json;
 use Hypervel\Database\Eloquent\InvalidCastException;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\Eloquent\SerializationPlan;
@@ -69,6 +70,7 @@ use ValueError;
 use function abs;
 use function array_combine;
 use function array_diff_key;
+use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
@@ -705,6 +707,88 @@ trait HasAttributes
     }
 
     /**
+     * Serialize rows that share one plan, visibility list and set of timestamp columns.
+     *
+     * @internal
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, array<int, ?Model>> $relations
+     * @return array<int, array<string, mixed>>
+     */
+    public function serializeAttributeRows(array $rows, SerializationPlan $plan, array $relations, ?SerializationPass $pass): array
+    {
+        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
+        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+        $dates = $plan->dates;
+
+        if ($dates !== [] && (! $this->timestamps || static::isIgnoringTimestamps(static::class))) {
+            $dates = array_filter($dates, static fn (?string $cast): bool => $cast !== null);
+        }
+
+        $direct = null;
+        $converted = [];
+
+        foreach ($rows as $index => $row) {
+            if ($visible !== []) {
+                $row = array_intersect_key($row, $visible);
+            }
+
+            if ($hidden !== []) {
+                $row = array_diff_key($row, $hidden);
+            }
+
+            foreach ($dates as $key => $cast) {
+                if (! isset($row[$key])) {
+                    continue;
+                }
+
+                $value = $row[$key];
+
+                // Resolve the connection's format only when the batch contains a stored date.
+                if ($direct !== false && is_string($value)
+                    && ($serialized = static::serializeStoredDate($value)) !== null
+                    && ($direct ??= $this->serializesStoredDatesDirectly())) {
+                    $row[$key] = $serialized;
+
+                    continue;
+                }
+
+                $date = $this->asDateTime($value);
+                $row[$key] = $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
+            }
+
+            foreach ($plan->scalars as $key => $cast) {
+                if (! isset($row[$key])) {
+                    continue;
+                }
+
+                $value = $row[$key];
+
+                if ($cast === SerializationPlan::INTEGER) {
+                    if (! is_int($value)) {
+                        $row[$key] = (int) $value;
+                    }
+                } elseif ($cast === SerializationPlan::BOOLEAN) {
+                    if (! is_bool($value)) {
+                        $row[$key] = (bool) $value;
+                    }
+                } elseif (! is_string($value)) {
+                    $row[$key] = (string) $value;
+                }
+            }
+
+            foreach ($relations as $name => $owners) {
+                $this->relations[$name] = $owners[$index];
+            }
+
+            // Model::toArray() renumbers numeric attributes even when there are no relations.
+            $converted[$index] = array_merge($row, $relations === [] ? [] : $this->relationsToArrayWithin($pass));
+        }
+
+        return $converted;
+    }
+
+    /**
      * Convert the model's attributes to an array with its class's serialization plan.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
@@ -1200,7 +1284,7 @@ trait HasAttributes
     {
         $attributes = [];
 
-        // Only serializeModels() supplies a pass, after checking for custom relation and visibility methods.
+        // Batch serializers supply a pass after checking for custom relation and visibility methods.
         $relations = $pass !== null && $this->visible === [] && $this->hidden === []
             ? $this->relations
             : $this->getArrayableRelations();

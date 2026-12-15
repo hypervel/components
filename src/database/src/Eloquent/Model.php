@@ -98,6 +98,7 @@ use function json_encode;
 use function method_exists;
 use function preg_match;
 use function preg_replace;
+use function property_exists;
 use function spl_object_id;
 use function sprintf;
 use function str_contains;
@@ -405,6 +406,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var array<class-string, bool>
      */
     protected static array $clonesNewInstances = [];
+
+    /** @var array<class-string, bool> */
+    private static array $supportsArrayBatches = [];
 
     /**
      * Whether only runtime casts need checking before copying a prototype built from recorded state.
@@ -836,6 +840,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$bootedCallbacks = [];
         static::$initialStates = [];
         static::$clonesNewInstances = [];
+        self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
         static::$classAttributes = [];
@@ -1194,6 +1199,61 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         return $model;
+    }
+
+    /**
+     * Prepare one model for the batch when no row needs its own instance.
+     *
+     * @internal
+     *
+     * @param array<int, array<string, mixed>> $rows
+     */
+    public function newArrayBatch(array $rows, ?string $connection): ?ArrayBatch
+    {
+        $class = static::class;
+
+        // Discovering accessors can read the current row. Let the first real model compile the plan.
+        $plan = static::$serializationPlans[$class] ?? false;
+
+        if (! $plan || ! $plan->inheritsAttributesToArray || ! $plan->comparesCastProperties || $plan->mutated !== []
+            || $plan->timestamps === null || ! $plan->sharesDateFormats || ! $plan->inheritsConnectionName) {
+            return null;
+        }
+
+        if (! (self::$supportsArrayBatches[$class] ??= static::canCloneNewInstances()
+            && static::canRecordInitialState() && static::inheritsModelMethods([
+                ...self::RECURSION_GUARD_METHODS, 'newCollection', 'resolveCollectionFromAttribute', 'setRawAttributes',
+                'setConnection', 'setTable', 'getTable', 'mergeCasts', 'ignoresModelEvent', 'toArray', 'relationsToArray',
+                'getArrayableRelations', 'setRelation', '__get', 'getAttribute', 'readsAttributeDirectly', 'serializeStoredDate',
+            ])) || (static::$resolvedCollectionClasses[$class] ?? null) !== Collection::class
+            || Model::isAutomaticallyEagerLoadingRelationships()) {
+            return null;
+        }
+
+        $prototype = $this->newInstance([], true);
+
+        if (! $prototype->ignoresModelEvent('retrieved') || $prototype->appends !== [] || $prototype->relations !== []) {
+            return null;
+        }
+
+        $prototype->setConnection($connection ?? $this->getConnectionName());
+
+        if ($plan->casts !== ($casts = $prototype->getCasts())) {
+            $plan = $plan->forCasts($casts);
+        }
+
+        return $plan->remainingCasts === [] ? new ArrayBatch($prototype, $plan, $rows) : null;
+    }
+
+    /**
+     * Determine whether a stored key can be read without a model's property or attribute hooks.
+     *
+     * @internal
+     */
+    public function canReadArrayKey(string $key): bool
+    {
+        return ! property_exists($this, $key)
+            && (static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key));
     }
 
     /**
@@ -3695,6 +3755,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$resolvesDefaultConnections = [];
         static::$initialStates = [];
         static::$clonesNewInstances = [];
+        self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$defaultRowHydration = [];
         static::$defaultEventFiring = [];

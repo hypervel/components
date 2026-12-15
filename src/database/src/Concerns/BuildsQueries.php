@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Concerns;
 
+use Closure;
+use Countable;
 use Generator;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
@@ -54,6 +56,19 @@ trait BuildsQueries
      */
     public function chunk(int $count, callable $callback): bool
     {
+        return $this->chunkUsing($count, $callback, static fn (self $query) => $query->get());
+    }
+
+    /**
+     * Page through the query using the given reader.
+     *
+     * @template TChunk of Countable
+     *
+     * @param callable(TChunk, int): mixed $callback
+     * @param Closure(self): TChunk $read
+     */
+    private function chunkUsing(int $count, callable $callback, Closure $read): bool
+    {
         if ($count < 1) {
             throw new InvalidArgumentException('The chunk size should be at least 1');
         }
@@ -76,7 +91,7 @@ trait BuildsQueries
                 break;
             }
 
-            $results = $clone->offset($offset)->limit($limit)->get();
+            $results = $read($clone->offset($offset)->limit($limit));
 
             $countResults = $results->count();
 

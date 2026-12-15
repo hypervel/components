@@ -84,7 +84,7 @@ class JoinedRelationLoader
         if ($source->getConnection() !== $query->getConnection() || $source->useWritePdo !== $query->useWritePdo
             || $source->columns !== $this->columns || $source->orders !== null
             || $source->limit !== null || $source->offset !== null
-            || ! $source->supportsJoinedLoading() || ! self::supportsQuery($this->builder)
+            || ! $source->supportsAttributeRows() || ! self::supportsQuery($this->builder)
         ) {
             throw new InvalidArgumentException("Joined relationship [{$this->name}] must use the same connection and may only filter the selected rows.");
         }

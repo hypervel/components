@@ -9,6 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\Eloquent\ArrayReader;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -309,6 +310,14 @@ abstract class Relation implements BuilderContract
         }
 
         return $result->first();
+    }
+
+    /**
+     * Read arrays through this relationship, including its pivot or through keys.
+     */
+    public function asArray(): ArrayReader
+    {
+        return new ArrayReader(clone $this);
     }
 
     /**

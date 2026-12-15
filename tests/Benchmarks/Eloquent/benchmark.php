@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -193,6 +194,33 @@ try {
         }
     });
 
+    $reads = [];
+
+    foreach (['plain', 'author', 'listener'] as $shape) {
+        foreach ($shape === 'listener' ? [50] : [1, 50, 200] as $count) {
+            $queryForRead = static function () use ($shape, $count): Builder {
+                $query = $shape === 'listener' ? ObservedChirp::query() : Chirp::query();
+
+                if ($shape === 'author') {
+                    $query->with('author');
+                }
+
+                return $query->orderByDesc('id')->limit($count);
+            };
+
+            $reads["query-model-{$shape}-{$count}"] = $withoutSqliteHook(static function (int $operations) use ($queryForRead): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $queryForRead()->get()->toArray();
+                }
+            });
+            $reads["query-array-{$shape}-{$count}"] = $withoutSqliteHook(static function (int $operations) use ($queryForRead): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $queryForRead()->asArray()->get()->all();
+                }
+            });
+        }
+    }
+
     $cursor = static fn (bool $callback): Closure => $withoutSqliteHook(static function (int $operations) use ($callback): void {
         for ($index = 0; $index < $operations; ++$index) {
             $builder = Chirp::query()->limit(100);
@@ -350,6 +378,7 @@ try {
         'query-joined-1' => $withAuthor(true, 1),
         'query-joined-50' => $withAuthor(true, 50),
         'query-joined-offset' => $withAuthor(true, 50, 50),
+        ...$reads,
         'cursor-100' => $cursor(false),
         'cursor-callback-100' => $cursor(true),
         // One row is built on its own, as find() and first() do.
