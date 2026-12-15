@@ -862,8 +862,14 @@ class PropsResolver
      */
     protected function parseHeader(string $key): ?array
     {
+        $header = $this->request->header($key);
+
+        if ($header === null || $header === '') {
+            return null;
+        }
+
         $values = array_filter(
-            explode(',', $this->request->header($key, '')),
+            explode(',', $header),
             fn (string $value): bool => $value !== '',
         );
 

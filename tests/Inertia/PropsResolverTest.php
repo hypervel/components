@@ -637,6 +637,16 @@ class PropsResolverTest extends TestCase
         $this->assertArrayNotHasKey('mergeProps', $page);
     }
 
+    public function testNullResetHeaderLeavesMergeMetadataIntact(): void
+    {
+        $request = $this->makePartialRequest('posts');
+        $request->headers->set('X-Inertia-Reset', [null]);
+
+        $page = $this->makePage($request, ['posts' => new MergeProp([['id' => 1]])]);
+
+        $this->assertSame(['posts'], $page['mergeProps']);
+    }
+
     public function testPartialAndResetHeadersPreserveAZeroPropPath(): void
     {
         $request = $this->makePartialRequest('0');
