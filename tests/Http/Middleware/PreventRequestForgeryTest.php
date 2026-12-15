@@ -11,10 +11,12 @@ use Hypervel\Http\Exceptions\OriginMismatchException;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Session\ArraySessionHandler;
+use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Session\Store;
 use Hypervel\Session\TokenMismatchException;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Cookie;
 
 use function str_repeat;
 
@@ -196,6 +198,43 @@ class PreventRequestForgeryTest extends TestCase
         ];
     }
 
+    public function testNewCookieUsesStartSessionCookieConfigResolverWhileStayingReadableByJavaScript(): void
+    {
+        StartSession::configureSessionCookieUsing(static function (Request $request, array $cookie): array {
+            return [
+                ...$cookie,
+                'path' => '/app',
+                'domain' => '.tenant.test',
+                'secure' => true,
+                'http_only' => true,
+                'same_site' => 'strict',
+                'partitioned' => true,
+            ];
+        });
+
+        $middleware = $this->createMiddleware();
+        $request = $this->createRequest();
+
+        $cookie = $middleware->createXsrfCookie($request, [
+            'lifetime' => 120,
+            'path' => '/',
+            'domain' => 'default.test',
+            'secure' => false,
+            'http_only' => true,
+            'same_site' => 'lax',
+            'partitioned' => false,
+        ]);
+
+        $this->assertSame('XSRF-TOKEN', $cookie->getName());
+        $this->assertSame('test-token', $cookie->getValue());
+        $this->assertSame('/app', $cookie->getPath());
+        $this->assertSame('.tenant.test', $cookie->getDomain());
+        $this->assertTrue($cookie->isSecure());
+        $this->assertFalse($cookie->isHttpOnly());
+        $this->assertSame('strict', $cookie->getSameSite());
+        $this->assertTrue($cookie->isPartitioned());
+    }
+
     /**
      * Create a request with the given headers and token.
      */
@@ -255,5 +294,15 @@ class PreventRequestForgeryTestStub extends PreventRequestForgery
     protected function runningUnitTests(): bool
     {
         return false;
+    }
+
+    /**
+     * Expose XSRF cookie construction for unit testing.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function createXsrfCookie(Request $request, array $config): Cookie
+    {
+        return $this->newCookie($request, $config);
     }
 }
