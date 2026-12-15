@@ -114,3 +114,33 @@ Compared with `ff7aecb8c` plus the missing-runtime fix on PHP 8.5.13 and Redis 8
 A separate `Worker::daemon()` probe consumed 2,400 preloaded jobs with empty handlers, one at a time. It used Horizon's listeners, the local Redis socket and the worker-array store for interruption checks. Each run verified the handler count, empty queue, both throughput counters and timer cleanup. Median throughput rose from 1,086 to 1,155 jobs/s across seven pairs. The ranges overlapped (1,039–1,120 / 1,098–1,211).
 
 With the trees and starting order reversed, seven pairs of 4,000 jobs reached 1,092 → 1,185 jobs/s (1,055–1,129 / 1,169–1,221). The paired metrics call took 119.4 → 62.7 µs locally and 164.1 → 81.2 µs on Cluster. The single increment and subclass ranges overlapped in both comparisons.
+
+## Horizon job status and queue scripts
+
+Compared with `0250c3f5c` on PHP 8.5.13 and Redis 8.12.2, with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three samples of 500 operations each. The standalone server used a Unix socket and the three-node Cluster used loopback TCP. The table shows median times and the highest observed peak heap above the starting level.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| `horizon-status`, push and complete | 186.7 → 146.5 | 176.8–202.4 / 137.4–166.5 | 9,832 → 9,592 |
+| Cluster, push and complete | 713.2 → 182.5 | 697.1–776.3 / 175.8–192.3 | 5,664 → 7,872 |
+| `horizon-empty` | 203.1 → 193.7 | 198.3–218.3 / 185.1–218.4 | 5,504 → 1,752 |
+| Cluster, empty | 261.9 → 252.3 | 253.2–272.5 / 244.5–287.0 | 5,744 → 2,000 |
+| `horizon-ready` | 214.9 → 213.7 | 206.6–288.8 / 203.3–232.7 | 5,504 → 1,752 |
+| Cluster, ready | 282.6 → 262.2 | 270.7–300.8 / 258.9–290.1 | 5,744 → 2,160 |
+
+Horizon now calculates minute offsets from the current timestamp and shares a deadline across a batch. On Cluster, one cached script updates the hash and sorted sets together. Passing the fields through Lua adds about 2 KiB of temporary PHP heap for the small job above. On standalone Redis, the script took 83 µs to record a push against 71 µs for a pipeline with the same clock change, so standalone keeps the pipeline.
+
+Separate repository probes used three 40 ms samples per process over seven pairs.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Count recent jobs | 70.6 → 50.6 | 69.6–87.8 / 49.7–58.3 | 4,552 → 1,376 |
+| Trim recent jobs | 136.7 → 59.8 | 124.3–151.1 / 58.2–64.4 | 9,576 → 5,736 |
+| Set expiration on 25 monitored jobs | 351.9 → 97.3 | 343.2–384.4 / 88.9–110.7 | 10,120 → 6,320 |
+| Cluster, record a failure | 516.2 → 108.3 | 492.7–611.9 / 98.5–135.6 | 12,472 → 11,424 |
+| Cluster, push through a subclass | 366.8 → 320.9 | 350.1–420.4 / 314.5–415.4 | 5,664 → 5,384 |
+| Cluster, push with 256 KiB of data | 461.2 → 394.3 | 421.6–516.2 / 386.2–489.6 | 267,688 → 267,528 |
+
+Cluster uses a transaction for subclasses and for writes over 64 KiB of field values. Both fallback ranges overlapped. In a separate comparison with the same clock on both sides, a 64 KiB payload took 382 µs by transaction and 219 µs by script. By 256 KiB the cost of copying data through Lua outweighed the saved round trips (431 vs. 550 µs).
+
+Polling ranges overlapped. Reusing the migration, reservation and release scripts reduced the amount sent to Redis. In a standalone `Worker::daemon()` run with 2,000 preloaded jobs, Redis received three full scripts during consumption, down from 6,001. Each run checked the empty handlers ran once per job, the queue drained, both Horizon counters matched and no timers remained. Median throughput across seven pairs rose from 1,190 to 1,254 jobs/s (1,137–1,204 / 1,207–1,282).

@@ -716,14 +716,10 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function migrateExpiredJobs(string $from, string $to): array
     {
-        return $this->getConnection()->ensureNotQueueing()->eval(
+        return $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::migrateExpiredJobs(),
-            3,
-            $from,
-            $to,
-            $to . ':notify',
-            $this->currentTime(),
-            $this->migrationBatchSize,
+            [$from, $to, $to . ':notify'],
+            [$this->currentTime(), $this->migrationBatchSize],
         );
     }
 
@@ -734,13 +730,10 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     protected function retrieveNextJob(string $queue, bool $block = true): array
     {
-        $nextJob = $this->getConnection()->ensureNotQueueing()->eval(
+        $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::pop(),
-            3,
-            $queue,
-            $queue . ':reserved',
-            $queue . ':notify',
-            $this->availableAt($this->retryAfter),
+            [$queue, $queue . ':reserved', $queue . ':notify'],
+            [$this->availableAt($this->retryAfter)],
         );
 
         return $this->resolvePopResult($queue, $nextJob, $block);
@@ -782,13 +775,10 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     {
         $queue = $this->getQueueRedisKey($queue);
 
-        $this->getConnection()->eval(
+        $this->getConnection()->evalWithShaCache(
             LuaScripts::release(),
-            2,
-            $queue . ':delayed',
-            $queue . ':reserved',
-            $job->getReservedJob(),
-            $this->availableAt($delay),
+            [$queue . ':delayed', $queue . ':reserved'],
+            [$job->getReservedJob(), $this->availableAt($delay)],
         );
     }
 

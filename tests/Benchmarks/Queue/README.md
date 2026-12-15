@@ -18,9 +18,9 @@ The `queue-*` cases call `CallQueuedHandler::call()` with a serialized command a
 
 The `bus-*` cases call `dispatchNow()` with a self-handling command or a separate handler. `bus-pipe` and `bus-three` reuse a dispatcher with one or three forwarding pipes. `bus-first` creates a dispatcher and installs one pipe on every operation.
 
-## Redis polling
+## Redis polling and Horizon
 
-Set `QUEUE_BENCHMARK_REDIS_SOCKET` to the Unix socket of a disposable Redis instance. Each process uses fresh queue names. Keep the total ready polls below 4,096 per case, including the warmup and memory probe.
+Set `QUEUE_BENCHMARK_REDIS_SOCKET` to the Unix socket of a disposable Redis instance. For a disposable Redis Cluster, set `QUEUE_BENCHMARK_REDIS_CLUSTER` to a comma-separated list of `host:port` seeds instead. Each process uses fresh queue names. Keep the total ready polls below 4,096 per case, including the warmup and memory probe.
 
 ```shell
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Queue/redis.php --operations=500 --samples=3
@@ -28,4 +28,4 @@ php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=d
 
 Each polling operation calls `pop()`. The ready cases reserve a different job each time. The empty cases poll without blocking. `no-retry` polls an empty queue with retries disabled. `expired` reserves the same job again with a zero retry delay. The Horizon polls include its migration listener and Redis job repository.
 
-The separate `horizon-metrics` case starts a timer and runs Horizon's metrics listener for a successful job. It checks both job and queue counts after each sample.
+The `horizon-status` case records a push and completion for the same job ID and checks the final status and pending count after each sample. The `horizon-metrics` case starts a timer and runs Horizon's metrics listener for a successful job. It checks both job and queue counts after each sample.
