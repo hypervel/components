@@ -68,7 +68,11 @@ class TenantExporterTest extends TestCase
     {
         $tenant = $this->createArchivedTenant();
         $path = TenantArchivePath::from('exports/interrupted');
-        TenantPurgeRecord::create(['target_tenant_id' => $tenant->getTenantKey(), 'table_stats' => []]);
+        TenantPurgeRecord::create([
+            'target_tenant_id' => $tenant->getTenantKey(),
+            'table_stats' => [],
+            'completed_cleaners' => [],
+        ]);
         $this->exporter()->preflightExport($tenant->getTenantKey(), 'tenancy-export', $path);
 
         DB::table('tenants')->where('id', $tenant->getTenantKey())->update(['purge_eligible_at' => now()]);

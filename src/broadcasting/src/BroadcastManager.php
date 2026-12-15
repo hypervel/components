@@ -257,18 +257,25 @@ class BroadcastManager implements BroadcastingFactoryContract
         $queue ??= $this->getAttributeValue($event, QueueAttribute::class, 'queue')
             ?? $this->resolveQueueFromQueueRoute($event);
 
+        $connection = $synchronousMercure
+            ? 'sync'
+            : ($event->connection
+                ?? $this->getAttributeValue($event, ConnectionAttribute::class, 'connection')
+                ?? $this->resolveConnectionFromQueueRoute($event, $queue));
+
+        if ($connection instanceof UnitEnum) {
+            $connection = (string) enum_value($connection);
+        }
+
         $broadcastEvent = $event instanceof ShouldBeUnique
             ? new UniqueBroadcastEvent($event instanceof UnitEnum ? $event : clone $event)
             : new BroadcastEvent($event instanceof UnitEnum ? $event : clone $event);
+        $broadcastEvent->connection = $connection;
 
         $push = $synchronousMercure
             ? fn () => $this->dispatchSynchronousBroadcast($broadcastEvent)
             : fn () => $this->app->make(Queue::class)
-                ->connection(
-                    $event->connection
-                        ?? $this->getAttributeValue($event, ConnectionAttribute::class, 'connection')
-                        ?? $this->resolveConnectionFromQueueRoute($event, $queue)
-                )
+                ->connection($connection)
                 ->pushOn($queue, $broadcastEvent);
 
         if ($event instanceof ShouldBeUnique) {

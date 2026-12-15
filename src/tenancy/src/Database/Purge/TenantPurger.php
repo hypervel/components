@@ -11,6 +11,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
@@ -156,8 +157,8 @@ class TenantPurger
         [$tenant, $record] = $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash);
 
         if ($initial) {
-            if ($ordinaryPurge) {
-                $cleanup = $this->cleanExternalState($tenant);
+            if ($record !== null) {
+                $cleanup = $this->cleanExternalState($tenant, $record);
 
                 if ($cleanup !== null) {
                     return $cleanup;
@@ -239,34 +240,77 @@ class TenantPurger
     }
 
     /**
-     * Advance every registered external-state cleaner once.
+     * Advance pending external-state cleaners once, checkpointing each completed class.
      *
      * @return null|PurgeDeliveryResult null when every cleaner completed,
      *                                  otherwise the unfinished delivery
      */
     protected function cleanExternalState(
         Tenant $tenant,
+        TenantPurgeRecord $record,
     ): ?PurgeDeliveryResult {
-        foreach ($this->preflight->externalStateCleaners() as $cleaner) {
-            $result = $this->tenancy->forTenant(
-                $tenant,
-                fn (): TenantExternalStateCleanupResult => $this->tenancy
-                    ->withExternalStateCleanup(
-                        fn (): TenantExternalStateCleanupResult => $cleaner
-                            ->clean($tenant),
-                    ),
-            );
+        $completed = $record->completed_cleaners;
+        $completedSet = array_fill_keys($completed, true);
 
-            if (! $result->completed) {
-                return new PurgeDeliveryResult(
-                    completed: false,
-                    initialStageCompleted: false,
-                    blockedBy: $result->blocked ? $cleaner::class : null,
+        /** @var array<class-string<TenantExternalStateCleaner>, list<TenantExternalStateCleaner>> $pendingByClass */
+        $pendingByClass = [];
+
+        foreach ($this->preflight->externalStateCleaners() as $cleaner) {
+            $class = $cleaner::class;
+
+            if (isset($completedSet[$class])) {
+                continue;
+            }
+
+            $pendingByClass[$class][] = $cleaner;
+        }
+
+        if ($pendingByClass === []) {
+            return null;
+        }
+
+        $allCompleted = true;
+        $firstBlockedBy = null;
+
+        foreach ($pendingByClass as $class => $cleaners) {
+            $classCompleted = true;
+
+            foreach ($cleaners as $cleaner) {
+                $result = $this->tenancy->forTenant(
+                    $tenant,
+                    fn (): TenantExternalStateCleanupResult => $this->tenancy
+                        ->withExternalStateCleanup(
+                            fn (): TenantExternalStateCleanupResult => $cleaner
+                                ->clean($tenant),
+                        ),
                 );
+
+                if (! $result->completed) {
+                    $classCompleted = false;
+                    $allCompleted = false;
+
+                    if ($result->blocked && $firstBlockedBy === null) {
+                        $firstBlockedBy = $class;
+                    }
+                }
+            }
+
+            if ($classCompleted) {
+                $completed[] = $class;
+                $record->completed_cleaners = $completed;
+                ModelPersistence::save($record);
             }
         }
 
-        return null;
+        if ($allCompleted) {
+            return null;
+        }
+
+        return new PurgeDeliveryResult(
+            completed: false,
+            initialStageCompleted: false,
+            blockedBy: $firstBlockedBy,
+        );
     }
 
     /**
@@ -348,7 +392,7 @@ class TenantPurger
             $record = $ordinaryPurge
                 ? TenantPurgeRecord::on($connection->getName())->firstOrNew(
                     ['id' => $operationUuid, 'target_tenant_id' => $locked->getTenantKey()],
-                    ['table_stats' => []],
+                    ['table_stats' => [], 'completed_cleaners' => []],
                 )
                 : null;
 
