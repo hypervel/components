@@ -69,7 +69,12 @@ class Add
             return (bool) $connection->evalWithShaCache(
                 $this->addWithTagsScript(),
                 [$prefix . $key, ...array_map(fn (string $tagId): string => $prefix . $tagId, $tagIds)],
-                [$this->serialization->serializeForLua($connection, $value), $seconds, $this->context->expirationScore($seconds), $key],
+                [
+                    $this->serialization->serializeForLua($connection, $value),
+                    $seconds,
+                    $this->context->expirationScore($seconds),
+                    ...$this->context->packTagMembers($connection, [$key]),
+                ],
             );
         });
     }

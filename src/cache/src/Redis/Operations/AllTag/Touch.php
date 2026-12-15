@@ -90,7 +90,7 @@ class Touch
             $args = [
                 $seconds,
                 $this->context->expirationScore($seconds),
-                $key,
+                ...$this->context->packTagMembers($connection, [$key]),
             ];
 
             return (bool) $connection->evalWithShaCache($this->touchTaggedScript(), $keys, $args);
@@ -104,7 +104,7 @@ class Touch
      * KEYS[2...] - Prefixed tag ZSET keys
      * ARGV[1] - TTL in seconds
      * ARGV[2] - New expiry score
-     * ARGV[3] - Raw namespaced key (ZSET member)
+     * ARGV[3] - Encoded namespaced key (ZSET member)
      */
     protected function touchTaggedScript(): string
     {

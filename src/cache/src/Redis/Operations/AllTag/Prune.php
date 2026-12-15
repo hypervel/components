@@ -132,7 +132,7 @@ class Prune
                 $pageRemoved = $connection->evalWithShaCache(
                     $this->removeOrphanedMembersScript(),
                     $keys,
-                    $memberKeys,
+                    $this->context->packTagMembers($connection, $memberKeys),
                 );
 
                 $removed += is_int($pageRemoved) ? $pageRemoved : 0;

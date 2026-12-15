@@ -92,6 +92,19 @@ class StoreContext
     }
 
     /**
+     * Match the native ZADD member encoding when a Lua script updates a sorted set.
+     *
+     * @param array<int, string> $members
+     * @return array<int, string>
+     */
+    public function packTagMembers(RedisConnection $connection, array $members): array
+    {
+        return $connection->serialized() || $connection->compressed()
+            ? $connection->pack($members)
+            : $members;
+    }
+
+    /**
      * Get the connection name.
      */
     public function connectionName(): string

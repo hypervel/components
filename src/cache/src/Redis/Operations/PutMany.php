@@ -93,24 +93,17 @@ class PutMany
     {
         return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds) {
             $prefix = $this->context->prefix();
-            $seconds = max(1, $seconds);
-
-            // Build keys and values arrays
-            // KEYS: All the cache keys
-            // ARGV[1]: TTL in seconds
-            // ARGV[2..N+1]: Serialized values (matching order of KEYS)
             $keys = [];
-            $args = [$seconds]; // First arg is TTL
 
             foreach ($values as $key => $value) {
                 $keys[] = $prefix . $key;
-                // Use serialization helper for Lua arguments
-                $args[] = $this->serialization->serializeForLua($connection, $value);
             }
 
-            $result = $connection->evalWithShaCache($this->setMultipleKeysScript(), $keys, $args);
-
-            return (bool) $result;
+            return (bool) $connection->evalWithShaCache(
+                $this->setMultipleKeysScript(),
+                $keys,
+                [max(1, $seconds), ...$this->serialization->serializeManyForLua($connection, $values)],
+            );
         });
     }
 

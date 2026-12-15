@@ -6,7 +6,6 @@ namespace Hypervel\Cache\Redis\Support;
 
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Redis\RedisConnection;
-use Redis;
 
 use function array_key_exists;
 use function count;
@@ -77,12 +76,32 @@ class Serialization
 
         $serialized = $this->phpSerialize($value);
 
-        if ($connection->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
+        if ($connection->compressed()) {
             // Lua arguments need native packing for compression. Preserve numeric types for pack_ignore_numbers.
             return $connection->pack([$serialized])[0];
         }
 
-        return is_numeric($serialized) ? (string) $serialized : $serialized;
+        return (string) $serialized;
+    }
+
+    /**
+     * Pack a batch of Lua arguments in key order using the current connection's options.
+     *
+     * @param array<array-key, mixed> $values
+     * @return list<string>
+     */
+    public function serializeManyForLua(RedisConnection $connection, array $values): array
+    {
+        $native = $connection->serialized();
+        $pack = $native || $connection->compressed();
+        $arguments = [];
+
+        foreach ($values as $value) {
+            $prepared = $native ? $this->prepareNativeValue($value) : $this->phpSerialize($value);
+            $arguments[] = $pack ? $prepared : (string) $prepared;
+        }
+
+        return $pack ? $connection->pack($arguments) : $arguments;
     }
 
     /**
