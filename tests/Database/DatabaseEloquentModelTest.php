@@ -4890,9 +4890,24 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertNull($model->getAttribute(''));
     }
 
+    public function testSeparatorOnlyNamesDoNotInvokeTheAttributeMethodsAsMutators(): void
+    {
+        $model = new class extends Model {};
+        $model->setRawAttributes(['id' => 7, '_' => 'id']);
+
+        $this->assertFalse($model->hasAttribute('-'));
+        $this->assertNull($model->getAttribute('-'));
+        $this->assertSame('id', $model->getAttribute('_'));
+        $model->setAttribute('_', 'updated');
+        $this->assertSame('updated', $model->getAttribute('_'));
+    }
+
     public function testAnEmptyAttributeNameIsNeverRead(): void
     {
         $model = new class extends Model {};
+        $model->setRelation('', 'loaded');
+        $this->assertNull($model->getAttribute(''));
+
         $model->setRawAttributes(['' => 'stored']);
         $model->exists = true;
 
