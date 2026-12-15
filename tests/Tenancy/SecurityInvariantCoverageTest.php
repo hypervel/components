@@ -42,6 +42,7 @@ class SecurityInvariantCoverageTest extends TestCase
         'grpc-metadata-tenancy',
         'handoff-token-discipline',
         'nested-set-tree-partition',
+        'validation-tenant-scoping',
     ];
 
     /**

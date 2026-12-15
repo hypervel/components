@@ -599,7 +599,8 @@ class TenantFilesystemTest extends TestCase
             $resolver,
         );
         $sharedRoot = $this->tempDir . '/shared';
-        $customRoot = $this->tempDir . '/custom';
+        $firstCustomRoot = $this->tempDir . '/custom-first';
+        $secondCustomRoot = $this->tempDir . '/custom-second';
         $filesystems = $this->configureDisks([
             'base' => $this->localConfig($sharedRoot),
             'tenant-shared' => [
@@ -612,7 +613,8 @@ class TenantFilesystemTest extends TestCase
                 'config' => TenantFilesystemConfigResolver::class,
             ],
         ]);
-        $tenant = $this->tenant('first', $customRoot);
+        $tenant = $this->tenant('first', $firstCustomRoot);
+        $other = $this->tenant('second', $secondCustomRoot);
         $tenancy = $this->app->make(TenancyManager::class);
         $shared = $filesystems->disk('tenant-shared');
         $custom = $filesystems->disk('tenant-custom');
@@ -620,8 +622,15 @@ class TenantFilesystemTest extends TestCase
         $tenancy->forTenant(
             $tenant,
             function () use ($shared, $custom): void {
-                $shared->put('file.txt', 'shared');
-                $custom->put('file.txt', 'custom');
+                $shared->put('file.txt', 'shared-first');
+                $custom->put('file.txt', 'custom-first');
+            },
+        );
+        $tenancy->forTenant(
+            $other,
+            function () use ($shared, $custom): void {
+                $shared->put('file.txt', 'shared-second');
+                $custom->put('file.txt', 'custom-second');
             },
         );
 
@@ -633,7 +642,15 @@ class TenantFilesystemTest extends TestCase
             $sharedRoot . '/' . $tenant->getTenantKey(),
         );
         $this->assertDirectoryDoesNotExist(
-            $customRoot . '/' . $tenant->getTenantKey(),
+            $firstCustomRoot . '/' . $tenant->getTenantKey(),
+        );
+        $this->assertSame(
+            'shared-second',
+            file_get_contents($sharedRoot . '/' . $other->getTenantKey() . '/file.txt'),
+        );
+        $this->assertSame(
+            'custom-second',
+            file_get_contents($secondCustomRoot . '/' . $other->getTenantKey() . '/file.txt'),
         );
         $this->assertSame(
             $shared,

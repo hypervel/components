@@ -34,6 +34,7 @@ use Hypervel\Tenancy\TenancyManager;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
+use stdClass;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 use function base64_encode;
@@ -350,6 +351,8 @@ class TenantBroadcastingTest extends TestCase
             ["t1.{$tenant->id}", $tenant],
             ["t1.{$tenant->id}.", $tenant],
             ["t1.{$tenant->id}.orders.5", null],
+            ['orders.5', $tenant],
+            ['orders.5', null],
         ];
 
         foreach ($cases as [$channel, $currentTenant]) {
@@ -417,10 +420,16 @@ class TenantBroadcastingTest extends TestCase
             ],
         ], json_decode($presence->getContent(), true, 512, JSON_THROW_ON_ERROR));
 
-        // Foreign tenant channel is denied on active tenant host.
+        // Foreign tenant channel and tenant-prefixed access to a global-only channel are denied on active tenant host.
         $this->actingAs($user)
             ->post('http://acme.example.test/broadcasting/auth', [
                 'channel_name' => "private-t1.{$other->id}.orders.5",
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "private-t1.{$acme->id}.status",
             ])
             ->assertForbidden();
 
@@ -538,6 +547,16 @@ class TenantBroadcastingTest extends TestCase
 
         $this->assertThrows(
             fn () => $this->broadcaster()->verifyAccess($request->instance(), "t1.{$acme->id}.admin.orders.5", guarded: true),
+            AccessDeniedHttpException::class,
+        );
+        $this->assertFalse($callbackCalled);
+
+        // Users lacking HasTenantAccess also fail closed cleanly before model binding or callbacks.
+        $nonTenantUserRequest = Double::for(Request::class, override: true)->strict();
+        $nonTenantUserRequest->expects('user')->times(1)->with('admin')->returns(new stdClass);
+
+        $this->assertThrows(
+            fn () => $this->broadcaster()->verifyAccess($nonTenantUserRequest->instance(), "t1.{$acme->id}.admin.orders.5", guarded: true),
             AccessDeniedHttpException::class,
         );
         $this->assertFalse($callbackCalled);
