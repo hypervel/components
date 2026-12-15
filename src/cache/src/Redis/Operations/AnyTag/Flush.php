@@ -8,13 +8,14 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_map;
+use function array_unique;
 use function count;
 
 /**
  * Flush scanned tag members without deleting concurrently added memberships.
  *
- * Skips reading reverse index and cross-tag cleanup. Orphaned hash fields
- * are left for the scheduled cleanup command to remove later.
+ * A hash can still list a key after another tag flushed it. Only the current
+ * reverse index can confirm that a reused key belongs to this tag.
  */
 class Flush
 {
@@ -42,7 +43,7 @@ class Flush
             return true;
         }
 
-        $tags = array_map(strval(...), $tags);
+        $tags = array_unique(array_map(strval(...), $tags));
         $isCluster = $this->context->isCluster();
 
         // Flush one tag at a time so each chunk is only removed from the tag it was scanned
@@ -56,13 +57,13 @@ class Flush
                 $buffer[] = $key;
 
                 if (count($buffer) === self::CHUNK_SIZE) {
-                    $this->flushChunk($buffer, $tagKey, $isCluster);
+                    $this->flushChunk($buffer, $tag, $tagKey, $isCluster);
                     $buffer = [];
                 }
             }
 
             if ($buffer !== []) {
-                $this->flushChunk($buffer, $tagKey, $isCluster);
+                $this->flushChunk($buffer, $tag, $tagKey, $isCluster);
             }
         }
 
@@ -76,22 +77,28 @@ class Flush
     /**
      * Delete a bounded chunk of values and their scanned memberships.
      *
-     * @param array<int, int|string> $keys Cache keys without the store prefix
+     * @param list<string> $keys Cache keys without the store prefix
      */
-    private function flushChunk(array $keys, string $tagKey, bool $isCluster): void
+    private function flushChunk(array $keys, string $tag, string $tagKey, bool $isCluster): void
     {
-        $keys = array_map(strval(...), $keys);
-        $prefix = $this->context->prefix();
         $reverseIndexKeys = array_map($this->context->reverseIndexKey(...), $keys);
-        $valueKeys = array_map(fn (string $key): string => $prefix . $key, $keys);
+        $valueKeys = $this->context->prefixedKeys($keys);
 
-        $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tagKey, $reverseIndexKeys, $valueKeys, $isCluster): void {
+        $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tag, $tagKey, $reverseIndexKeys, $valueKeys, $isCluster): void {
             if ($isCluster) {
                 // Remove memberships before values so racing writers leave only
                 // orphaned metadata for Prune, never unindexed live values.
                 $connection->hdel($tagKey, ...$keys);
-                $connection->del(...$reverseIndexKeys);
-                $connection->unlink(...$valueKeys);
+                foreach ($reverseIndexKeys as $i => $index) {
+                    if (! $connection->sismember($index, $tag)) {
+                        unset($reverseIndexKeys[$i], $valueKeys[$i]);
+                    }
+                }
+
+                if ($reverseIndexKeys !== []) {
+                    $connection->del(...$reverseIndexKeys);
+                    $connection->unlink(...$valueKeys);
+                }
 
                 return;
             }
@@ -99,7 +106,7 @@ class Flush
             $connection->evalWithShaCache(
                 $this->flushChunkScript(),
                 [$tagKey, ...$reverseIndexKeys, ...$valueKeys],
-                [count($keys), ...$keys],
+                [$tag, ...$keys],
             );
         });
     }
@@ -110,11 +117,20 @@ class Flush
     protected function flushChunkScript(): string
     {
         return <<<'LUA'
-            local keyCount = tonumber(ARGV[1])
+            local n = #ARGV - 1
+            local indexes, values = {}, {}
+            for i = 2, #ARGV do
+                if redis.call('SISMEMBER', KEYS[i], ARGV[1]) == 1 then
+                    indexes[#indexes + 1] = KEYS[i]
+                    values[#values + 1] = KEYS[n + i]
+                end
+            end
 
-            redis.call('HDEL', KEYS[1], unpack(ARGV, 2, #ARGV))
-            redis.call('DEL', unpack(KEYS, 2, keyCount + 1))
-            redis.call('UNLINK', unpack(KEYS, keyCount + 2, #KEYS))
+            redis.call('HDEL', KEYS[1], unpack(ARGV, 2))
+            if #indexes > 0 then
+                redis.call('DEL', unpack(indexes))
+                redis.call('UNLINK', unpack(values))
+            end
 
             return 1
             LUA;

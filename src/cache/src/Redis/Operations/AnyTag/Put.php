@@ -9,6 +9,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_diff;
+use function array_map;
+use function is_array;
 use function max;
 use function time;
 
@@ -69,12 +71,18 @@ class Put
      */
     private function executeCluster(string $key, mixed $value, int $seconds, array $tags): bool
     {
+        $tags = array_map(strval(...), $tags);
+
         return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags) {
             $prefix = $this->context->prefix();
 
             // Get old tags to handle replacement correctly (remove from old, add to new)
             $tagsKey = $this->context->reverseIndexKey($key);
             $oldTags = $connection->smembers($tagsKey);
+
+            if (! is_array($oldTags)) {
+                return false;
+            }
 
             // Store the actual cache value
             $connection->setex(
@@ -115,8 +123,6 @@ class Put
             // tagHashKey) and is re-applied by readers (Flush/Prune).
             // Avoids duplicating the prefix in every field.
             foreach ($tags as $tag) {
-                $tag = (string) $tag;
-
                 // Use HSETEX to set field and expiration atomically in one command
                 $connection->hsetex(
                     $this->context->tagHashKey($tag),
@@ -131,7 +137,7 @@ class Put
 
                 foreach ($tags as $tag) {
                     $zaddArgs[] = $expiry;
-                    $zaddArgs[] = (string) $tag;
+                    $zaddArgs[] = $tag;
                 }
 
                 // Update Registry: ZADD with GT (Greater Than) to only extend expiry

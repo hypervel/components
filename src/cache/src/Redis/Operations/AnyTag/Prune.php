@@ -8,6 +8,7 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_keys;
+use function array_map;
 use function count;
 use function is_array;
 use function is_int;
@@ -79,8 +80,10 @@ class Prune
             $expiredCount = $connection->zRemRangeByScore($registryKey, '-inf', (string) $now);
             $stats['expired_tags_removed'] = is_int($expiredCount) ? $expiredCount : 0;
 
-            // Step 2: Get active tags from registry
-            $tags = $connection->zRange($registryKey, 0, -1);
+            // Standalone scripts store raw tag names, including names that look like JSON.
+            $tags = $connection->withoutSerializationOrCompression(
+                static fn () => $connection->zRange($registryKey, 0, -1)
+            );
 
             if (empty($tags) || ! is_array($tags)) {
                 return $stats;
@@ -88,8 +91,9 @@ class Prune
 
             // Step 3: Process each tag hash
             foreach ($tags as $tag) {
+                $tag = (string) $tag;
                 $tagHash = $this->context->tagHashKey($tag);
-                $result = $this->cleanupTagHashUsingLua($connection, (string) $tag, $tagHash, $prefix, $scanCount);
+                $result = $this->cleanupTagHashUsingLua($connection, $tag, $tagHash, $prefix, $scanCount);
 
                 ++$stats['hashes_scanned'];
                 $stats['fields_checked'] += $result['checked'];
@@ -140,8 +144,9 @@ class Prune
 
             // Step 3: Process each tag hash
             foreach ($tags as $tag) {
+                $tag = (string) $tag;
                 $tagHash = $this->context->tagHashKey($tag);
-                $result = $this->cleanupTagHashCluster($connection, (string) $tag, $tagHash, $prefix, $scanCount);
+                $result = $this->cleanupTagHashCluster($connection, $tag, $tagHash, $prefix, $scanCount);
 
                 ++$stats['hashes_scanned'];
                 $stats['fields_checked'] += $result['checked'];
@@ -189,20 +194,21 @@ class Prune
                 continue;
             }
 
-            $fieldKeys = array_keys($fields);
+            $fieldKeys = array_map(strval(...), array_keys($fields));
             $checked += count($fieldKeys);
 
             $keys = [$tagHash];
 
             foreach ($fieldKeys as $key) {
                 $keys[] = $prefix . $key;
+                $keys[] = $this->context->reverseIndexKey($key);
             }
 
             /** @var int $pageRemoved */
             $pageRemoved = $connection->evalWithShaCache(
                 $this->removeOrphanedFieldsScript(),
                 $keys,
-                $fieldKeys,
+                [$tag, ...$fieldKeys],
             );
 
             $removed += $pageRemoved;
@@ -249,12 +255,13 @@ class Prune
                 continue;
             }
 
-            $fieldKeys = array_keys($fields);
+            $fieldKeys = array_map(strval(...), array_keys($fields));
             $checked += count($fieldKeys);
             $orphanedFields = [];
 
             foreach ($fieldKeys as $key) {
-                if (! $this->keyExists($connection, $prefix . $key)) {
+                if (! $this->keyExists($connection, $prefix . $key)
+                    || ! $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
                     $orphanedFields[] = $key;
                 }
             }
@@ -298,7 +305,7 @@ class Prune
     }
 
     /**
-     * Remove fields only while their corresponding cache keys are absent.
+     * Remove fields whose value is missing or no longer belongs to the tag.
      */
     protected function removeOrphanedFieldsScript(): string
     {
@@ -306,9 +313,9 @@ class Prune
             local tagHash = KEYS[1]
             local removed = 0
 
-            for i = 2, #KEYS do
-                if redis.call('EXISTS', KEYS[i]) == 0 then
-                    removed = removed + redis.call('HDEL', tagHash, ARGV[i - 1])
+            for i = 2, #KEYS, 2 do
+                if redis.call('EXISTS', KEYS[i]) == 0 or redis.call('SISMEMBER', KEYS[i + 1], ARGV[1]) == 0 then
+                    removed = removed + redis.call('HDEL', tagHash, ARGV[i / 2 + 1])
                 end
             end
 

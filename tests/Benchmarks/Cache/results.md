@@ -69,3 +69,38 @@ End-to-end medians from seven alternating pairs with three 40 ms samples per pro
 | `native-100` strings | 128.5 → 123.0 | 123.2–134.4 / 114.3–128.2 | 31,592 → 31,568 |
 
 With eight coroutines each reading 150 batches of 100 arrays, throughput with one slot was 6,942 → 7,310 batches/s and with eight slots 7,182 → 7,719. Ranges overlapped over ten alternating pairs. The reliable benefit is shorter connection use for batches.
+
+## Redis tag membership and batch writes
+
+Compared with `c8a976887` on PHP 8.5.13, CLI OPcache on, JIT off. A separate probe used seven alternating pairs of fresh processes with three 40 ms samples per case. Standalone Redis used a local Unix socket. The three-node Cluster used loopback TCP. Compare each setup with its own baseline.
+
+Each batch held 100 small arrays with an ID, title and two categories unless marked otherwise. Tagged operations used two shared tags in `any` mode unless marked `all`. A cycle flushed both tags and repopulated them. The table measures valid memberships. Earlier code could list or delete unrelated values after key reuse.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Tagged single put | 80.0 → 81.8 | 78.9–103.7 / 78.9–98.3 | 6,512 → 6,512 |
+| Tagged batch of one | 112.7 → 86.6 | 109.9–116.0 / 85.9–121.3 | 9,376 → 7,560 |
+| Tagged batch | 1,036.6 → 1,011.3 | 1,021.0–1,067.9 / 982.7–1,177.0 | 114,384 → 87,432 |
+| Plain batch | 327.7 → 264.8 | 323.8–344.5 / 255.2–286.6 | 50,816 → 50,816 |
+| Plain batch of one | 55.9 → 63.6 | 55.5–62.9 / 54.4–72.2 | 2,088 → 2,088 |
+| List values | 399.0 → 535.6 | 378.7–444.4 / 523.9–602.3 | 143,984 → 158,840 |
+| List keys | 231.2 → 401.5 | 224.7–270.7 / 395.6–514.1 | 25,728 → 36,312 |
+| First value | 210.5 → 401.2 | 204.8–235.8 / 340.8–424.7 | 48,520 → 67,632 |
+| Prune | 676.0 → 877.4 | 603.0–739.5 / 855.9–1,060.2 | 36,048 → 58,096 |
+| Flush and refill | 1,602.8 → 1,797.6 | 1,576.3–1,866.0 / 1,669.7–1,999.7 | 84,728 → 87,432 |
+| Flush and refill (`all`) | 1,158.5 → 1,165.6 | 1,131.2–1,261.9 / 1,140.7–1,315.2 | 87,640 → 87,640 |
+| Increment | 71.2 → 70.1 | 67.7–88.8 / 68.4–96.9 | 6,376 → 3,656 |
+| Cluster, List values | 6,016.5 → 12,544.1 | 5,755.6–6,883.7 / 11,248.8–14,362.4 | 143,184 → 158,040 |
+| Cluster, List keys | 344.3 → 6,367.6 | 307.9–395.5 / 6,181.1–7,905.9 | 24,928 → 30,080 |
+| Cluster, Prune | 13,102.4 → 24,994.5 | 12,095.8–14,389.9 / 23,451.1–29,269.4 | 17,240 → 19,184 |
+| Cluster, Flush and refill | 65,108.3 → 65,912.8 | 59,690.9–67,222.4 / 62,341.7–70,792.9 | 40,096 → 37,056 |
+| Cluster, Tagged batch | 38,916.1 → 38,713.8 | 38,210.7–45,255.3 / 36,849.6–46,471.1 | 64,152 → 61,056 |
+| Cluster, Increment | 651.3 → 631.5 | 590.2–767.4 / 597.3–730.6 | 2,768 → 3,024 |
+| Native PHP, Plain batch | 314.7 → 275.9 | 303.8–318.3 / 265.3–289.3 | 50,816 → 50,816 |
+| Native PHP, Plain batch of one | 58.8 → 56.8 | 55.0–71.2 / 55.1–71.1 | 2,592 → 2,592 |
+| LZF, Plain batch | 932.0 → 873.7 | 920.0–994.6 / 824.6–942.7 | 50,816 → 50,816 |
+| LZF, Plain batch of one | 63.4 → 61.4 | 62.5–80.1 / 60.4–66.6 | 2,736 → 2,736 |
+
+Plain batches read the connection settings once. A tagged batch uses one cached script per 1,000 items on standalone Redis. With the order reversed and 125 ms samples, a tagged batch of one took 117.7 → 89.7 µs. Plain batches of one took 56.9 → 54.9 µs with overlapping ranges.
+
+The reverse index confirms current membership before listing, deleting or pruning. Standalone Redis checks a whole chunk in one script. Cluster requires separate checks across slots. A local comparison of 100 values took 81 µs for an unchecked MGET, 186 µs with a scripted check and 3,458 µs with sequential checks. The checks affect tag operations only. Cluster cannot make changes across slots atomic.

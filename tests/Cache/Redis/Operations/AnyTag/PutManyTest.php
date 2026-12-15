@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
 
+use function array_slice;
 use function serialize;
 use function time;
 
@@ -19,39 +20,17 @@ class PutManyTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
 
-        // Standard mode uses pipeline() not multi()
-        $connection->client()->expects('pipeline')->times(2)->returns($connection->client());
-
-        // First pipeline for getting old tags (smembers)
-        $connection->client()->expects('smembers')->times(2)->returns($connection->client());
-        $connection->client()->expects('exec')->times(2)->returns([[], []], []);
-
-        // Second pipeline for setex, reverse index updates, and tag hashes
-        $connection->client()->expects('setex')->times(2)->returns($connection->client());
-        $connection->client()->expects('del')->times(2)->returns($connection->client());
-        $connection->client()->expects('sadd')->times(2)->returns($connection->client());
-        $connection->client()->expects('expire')->times(2)->returns($connection->client());
-
-        $connection->client()->expects('hsetex')
+        $connection->expects('evalWithShaCache')
             ->with(
-                'prefix:_any:tag:users:entries',
-                ['foo' => '1', 'baz' => '1'],
-                ['EX' => 60],
+                Argument::type('string'),
+                ['prefix:0', 'prefix:01', 'prefix:0:_any:tags', 'prefix:01:_any:tags'],
+                Argument::capture($args),
             )
-            ->returns($connection->client());
-        $connection->client()->expects('hSet')->never();
-        $connection->client()->expects('hexpire')->never();
+            ->returns(1);
 
-        // zadd for registry
-        $connection->client()->allows('zadd')->returns($connection->client());
-
-        $redis = $this->createStore($connection);
-        $redis->setTagMode('any');
-        $result = $redis->anyTagOps()->putMany()->execute([
-            'foo' => 'bar',
-            'baz' => 'qux',
-        ], 60, ['users']);
-        $this->assertTrue($result);
+        $store = $this->createStore($connection, tagMode: 'any');
+        $this->assertTrue($store->anyTagOps()->putMany()->execute(['0' => 'bar', '01' => 'qux'], 60, ['users', 'users']));
+        $this->assertSame(['0', '01', serialize('bar'), serialize('qux'), 'users'], array_slice($args, 5));
     }
 
     public function testPutManyUsesOneBatchedHsetexPerTagInClusterMode(): void
@@ -89,24 +68,23 @@ class PutManyTest extends RedisCacheTestCase
         $connection = $this->mockConnection();
         $startedAt = time();
 
-        $connection->client()->expects('pipeline')->times(2)->returns($connection->client());
-        $connection->client()->expects('smembers')->with('prefix:foo:_any:tags')->returns($connection->client());
-        $connection->client()->expects('exec')->times(2)->returns([[]], []);
-        $connection->client()->expects('setex')->with('prefix:foo', 1, serialize('bar'))->returns($connection->client());
-        $connection->client()->expects('del')->with('prefix:foo:_any:tags')->returns($connection->client());
-        $connection->client()->expects('sadd')->with('prefix:foo:_any:tags', 'users')->returns($connection->client());
-        $connection->client()->expects('expire')->with('prefix:foo:_any:tags', 1)->returns($connection->client());
-        $connection->client()->expects('hsetex')
-            ->with('prefix:_any:tag:users:entries', ['foo' => '1'], ['EX' => 1])
-            ->returns($connection->client());
-        $connection->client()->expects('zadd')
-            ->with('prefix:_any:tag:registry', ['GT'], Argument::capture($expiresAt), 'users')
-            ->returns($connection->client());
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), Argument::any(), Argument::capture($args))
+            ->returns(0);
 
-        $redis = $this->createStore($connection, tagMode: 'any');
+        $store = $this->createStore($connection, tagMode: 'any');
+        $this->assertFalse($store->anyTagOps()->putMany()->execute(['foo' => 'bar'], -60, ['users']));
+        $this->assertSame(1, $args[0]);
+        $this->assertGreaterThan($startedAt, $args[4]);
+    }
 
-        $this->assertTrue($redis->anyTagOps()->putMany()->execute(['foo' => 'bar'], -60, ['users']));
-        $this->assertIsInt($expiresAt);
-        $this->assertGreaterThan($startedAt, $expiresAt);
+    public function testClusterReadsAllReverseIndexesBeforeWritingTheChunk(): void
+    {
+        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('smembers')->with('prefix:12:_any:tags')->returns([]);
+        $client->expects('smembers')->with('prefix:bad:_any:tags')->returns(false);
+        $client->expects('setex')->never();
+
+        $this->assertFalse($store->tags(['users'])->putMany(['12' => 'first', 'bad' => 'second'], 60));
     }
 }

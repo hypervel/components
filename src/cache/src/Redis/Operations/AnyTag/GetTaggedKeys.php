@@ -105,7 +105,7 @@ class GetTaggedKeys
 
             // HSCAN returns key-value pairs, we only need keys.
             foreach (array_keys($fields) as $key) {
-                yield $key;
+                yield (string) $key;
             }
         } while ($iterator !== 0);
     }

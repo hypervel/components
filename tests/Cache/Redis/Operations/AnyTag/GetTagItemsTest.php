@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
+use JMac\Testing\Matching\Argument;
 
 use function iterator_to_array;
 use function serialize;
@@ -26,9 +27,8 @@ class GetTagItemsTest extends RedisCacheTestCase
             ->with('prefix:_any:tag:users:entries')
             ->returns(['foo', 'bar']);
 
-        // MGET to fetch values
-        $connection->client()->expects('mget')
-            ->with(['prefix:foo', 'prefix:bar'])
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:foo:_any:tags', 'prefix:bar:_any:tags', 'prefix:foo', 'prefix:bar'], ['users', 2])
             ->returns([serialize('value1'), serialize('value2')]);
 
         $redis = $this->createStore($connection);
@@ -50,8 +50,8 @@ class GetTagItemsTest extends RedisCacheTestCase
             ->returns(['foo', 'bar', 'baz']);
 
         // bar doesn't exist (returns null)
-        $connection->client()->expects('mget')
-            ->with(['prefix:foo', 'prefix:bar', 'prefix:baz'])
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:foo:_any:tags', 'prefix:bar:_any:tags', 'prefix:baz:_any:tags', 'prefix:foo', 'prefix:bar', 'prefix:baz'], ['users', 3])
             ->returns([serialize('value1'), null, serialize('value3')]);
 
         $redis = $this->createStore($connection);
@@ -81,12 +81,11 @@ class GetTagItemsTest extends RedisCacheTestCase
             ->with('prefix:_any:tag:posts:entries')
             ->returns(['bar', 'baz']);
 
-        // MGET called twice (batches of keys from each tag)
-        $connection->client()->expects('mget')
-            ->with(['prefix:foo', 'prefix:bar'])
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:foo:_any:tags', 'prefix:bar:_any:tags', 'prefix:foo', 'prefix:bar'], ['users', 2])
             ->returns([serialize('v1'), serialize('v2')]);
-        $connection->client()->expects('mget')
-            ->with(['prefix:baz']) // bar already seen, only baz
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:baz:_any:tags', 'prefix:baz'], ['posts', 1]) // bar already seen, only baz
             ->returns([serialize('v3')]);
 
         $redis = $this->createStore($connection);

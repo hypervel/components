@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function iterator_to_array;
 use function sort;
 
 /**
@@ -162,6 +163,52 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
     // =========================================================================
     // LAZY FLUSH BEHAVIOR - ORPHAN CREATION
     // =========================================================================
+
+    public function testAnyModeBatchRejectsAnUnreadableReverseIndexBeforeWriting(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $tagged = Cache::tags(['batch']);
+        $tagged->put('first', 'original', 60);
+        $this->redis()->set($this->anyModeReverseIndexKey('second'), 'not a set');
+
+        $this->assertFalse($tagged->putMany(['first' => 'changed', 'second' => 'new'], 60));
+        $this->assertSame('original', Cache::get('first'));
+        $this->assertNull(Cache::get('second'));
+    }
+
+    public function testAnyModeStaleMembershipCannotExposeOrDeleteAReusedKey(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $stale = Cache::tags(['stale']);
+        Cache::tags(['shared', 'stale'])->putMany(['plain' => 'old', '12' => 'old'], 60);
+        Cache::tags(['shared'])->flush();
+        Cache::put('plain', 'untagged', 60);
+        Cache::tags(['current'])->put('12', 'replacement', 60);
+
+        $this->assertSame([], iterator_to_array($stale->items()));
+        $this->assertSame([], iterator_to_array($stale->getTags()->entries()));
+        $union = Cache::tags(['stale', 'current']);
+        $this->assertSame(['12' => 'replacement'], iterator_to_array($union->items()));
+        $this->assertSame(['12'], iterator_to_array($union->getTags()->entries()));
+
+        $stale->flush();
+        $this->assertSame(['plain' => 'untagged', '12' => 'replacement'], Cache::many(['plain', '12']));
+        Cache::tags(['current'])->flush();
+        $this->assertNull(Cache::get('12'));
+    }
+
+    public function testAnyModePruneRemovesStaleMembershipForALiveReplacement(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        Cache::tags(['shared', 'stale'])->forever('12', 'old');
+        Cache::tags(['shared'])->flush();
+        Cache::tags(['current'])->forever('12', 'new');
+
+        $this->store()->flushStaleTags();
+
+        $this->assertFalse($this->anyModeTagHasEntry('stale', '12'));
+        $this->assertTrue($this->anyModeTagHasEntry('current', '12'));
+    }
 
     public function testAnyModeFlushLeavesOrphansInSharedTags(): void
     {

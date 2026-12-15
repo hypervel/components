@@ -66,6 +66,10 @@ class AnyTagSetTest extends RedisCacheTestCase
             ->with('prefix:_any:tag:users:entries')
             ->returns(['key1', 'key2', 'key3']);
 
+        $this->connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key3:_any:tags'], ['users', 3])
+            ->returns([1, 1, 1]);
+
         $entries = $tagSet->entries();
 
         $this->assertInstanceOf(Generator::class, $entries);
@@ -91,6 +95,13 @@ class AnyTagSetTest extends RedisCacheTestCase
         $this->connection->client()->expects('hkeys')
             ->with('prefix:_any:tag:posts:entries')
             ->returns(['key2', 'key3']);
+
+        $this->connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1:_any:tags', 'prefix:key2:_any:tags'], ['users', 2])
+            ->returns([1, false]);
+        $this->connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key2:_any:tags', 'prefix:key3:_any:tags'], ['posts', 2])
+            ->returns([1, 1]);
 
         $entries = $tagSet->entries();
 
@@ -138,7 +149,7 @@ class AnyTagSetTest extends RedisCacheTestCase
             ->returns(['key1', 'key2']);
 
         $this->connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], [2, 'key1', 'key2'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], ['users', 'key1', 'key2'])
             ->returns(1);
         $this->connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -160,7 +171,7 @@ class AnyTagSetTest extends RedisCacheTestCase
             ->returns(['key1']);
 
         $this->connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key1'], [1, 'key1'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key1'], ['users', 'key1'])
             ->returns(1);
         $this->connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -191,10 +202,10 @@ class AnyTagSetTest extends RedisCacheTestCase
             ->returns(['key2']);
 
         $this->connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key1'], [1, 'key1'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key1'], ['users', 'key1'])
             ->returns(1);
         $this->connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:posts:entries', 'prefix:key2:_any:tags', 'prefix:key2'], [1, 'key2'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:posts:entries', 'prefix:key2:_any:tags', 'prefix:key2'], ['posts', 'key2'])
             ->returns(1);
         $this->connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries', 'prefix:_any:tag:posts:entries'], ['users', 'posts'])

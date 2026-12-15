@@ -278,15 +278,9 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
 
-        $connection->client()->allows('pipeline')->returns($connection->client());
-        $connection->client()->allows('smembers')->returns($connection->client());
-        $connection->client()->allows('exec')->returns([[], []]);
-        $connection->client()->allows('setex')->returns($connection->client());
-        $connection->client()->allows('del')->returns($connection->client());
-        $connection->client()->allows('sadd')->returns($connection->client());
-        $connection->client()->allows('expire')->returns($connection->client());
-        $connection->client()->allows('hsetex')->returns($connection->client());
-        $connection->client()->allows('zadd')->returns($connection->client());
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1', 'prefix:key2', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags'], Argument::any())
+            ->returns(1);
 
         $store = $this->createStore($connection);
         $result = $store->setTagMode('any')->tags(['users'])->put(['key1' => 'value1', 'key2' => 'value2'], 60);
@@ -298,15 +292,9 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
 
-        $connection->client()->allows('pipeline')->returns($connection->client());
-        $connection->client()->allows('smembers')->returns($connection->client());
-        $connection->client()->allows('exec')->returns([[], []]);
-        $connection->client()->allows('setex')->returns($connection->client());
-        $connection->client()->allows('del')->returns($connection->client());
-        $connection->client()->allows('sadd')->returns($connection->client());
-        $connection->client()->allows('expire')->returns($connection->client());
-        $connection->client()->allows('hsetex')->returns($connection->client());
-        $connection->client()->allows('zadd')->returns($connection->client());
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1', 'prefix:key2', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags'], Argument::any())
+            ->returns(1);
 
         $store = $this->createStore($connection);
         $result = $store->setTagMode('any')->tags(['users'])->putMany(['key1' => 'value1', 'key2' => 'value2'], 120);
@@ -347,15 +335,9 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
 
-        $connection->client()->allows('pipeline')->returns($connection->client());
-        $connection->client()->allows('smembers')->returns($connection->client());
-        $connection->client()->allows('exec')->returns([[], []]);
-        $connection->client()->allows('setex')->returns($connection->client());
-        $connection->client()->allows('del')->returns($connection->client());
-        $connection->client()->allows('sadd')->returns($connection->client());
-        $connection->client()->allows('expire')->returns($connection->client());
-        $connection->client()->allows('hsetex')->returns($connection->client());
-        $connection->client()->allows('zadd')->returns($connection->client());
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1', 'prefix:key2', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags'], Argument::any())
+            ->returns(1);
 
         $store = $this->createStore($connection);
         $cache = $store->setTagMode('any')->tags(['users']);
@@ -503,7 +485,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(['key1', 'key2']);
 
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], [2, 'key1', 'key2'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], ['users', 'key1', 'key2'])
             ->returns(1);
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -526,7 +508,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->with('prefix:_any:tag:users:entries')
             ->returns(['key1', 'key2']);
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], [2, 'key1', 'key2'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], ['users', 'key1', 'key2'])
             ->returns(1);
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -1287,9 +1269,8 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->with('prefix:_any:tag:users:entries')
             ->returns(['key1', 'key2']);
 
-        // Get values for found keys (mget receives array)
-        $connection->client()->expects('mget')
-            ->with(['prefix:key1', 'prefix:key2'])
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], ['users', 2])
             ->returns([serialize('value1'), serialize('value2')]);
 
         $store = $this->createStore($connection);

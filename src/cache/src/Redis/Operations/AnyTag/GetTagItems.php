@@ -7,8 +7,13 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Generator;
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Redis\RedisConnection;
 
+use function array_fill;
+use function array_map;
+use function array_unique;
 use function count;
+use function is_string;
 
 /**
  * Get all items (keys and values) for the given tags.
@@ -38,46 +43,131 @@ class GetTagItems
      */
     public function execute(array $tags): Generator
     {
-        $seenKeys = [];
+        return $this->matching($tags, withValues: true);
+    }
 
-        foreach ($tags as $tag) {
-            $keys = $this->getTaggedKeys->execute((string) $tag);
-            $keyBuffer = [];
+    /**
+     * List current members without fetching or restoring their values.
+     *
+     * @param array<int, int|string> $tags
+     * @return Generator<int, string>
+     */
+    public function keys(array $tags): Generator
+    {
+        foreach ($this->matching($tags, withValues: false) as $key => $value) {
+            yield $key;
+        }
+    }
 
-            foreach ($keys as $key) {
-                if (isset($seenKeys[$key])) {
+    /**
+     * Yield each current member once across all tags.
+     *
+     * A stale field in one tag must not hide a valid membership in another.
+     *
+     * @param array<int, int|string> $tags
+     * @return Generator<string, mixed>
+     */
+    private function matching(array $tags, bool $withValues): Generator
+    {
+        $seen = [];
+
+        foreach (array_unique($tags) as $tag) {
+            $tag = (string) $tag;
+            $buffer = [];
+
+            foreach ($this->getTaggedKeys->execute($tag) as $key) {
+                $previous = $seen[$key] ?? null;
+                if ($previous === true || $previous === $tag) {
                     continue;
                 }
 
-                $seenKeys[$key] = true;
-                $keyBuffer[] = $key;
+                $seen[$key] = $tag;
+                $buffer[] = $key;
 
-                if (count($keyBuffer) >= self::CHUNK_SIZE) {
-                    yield from $this->fetchValues($keyBuffer);
-                    $keyBuffer = [];
+                if (count($buffer) === self::CHUNK_SIZE) {
+                    yield from $this->fetch($tag, $buffer, $withValues, $seen);
+                    $buffer = [];
                 }
             }
 
-            if (! empty($keyBuffer)) {
-                yield from $this->fetchValues($keyBuffer);
+            if ($buffer !== []) {
+                yield from $this->fetch($tag, $buffer, $withValues, $seen);
             }
         }
     }
 
     /**
-     * Fetch values for a list of keys.
+     * Check a batch of memberships and release the connection before yielding.
      *
-     * @param list<string> $keys Array of cache keys (without prefix)
-     * @return Generator<string, mixed, void, void> Yields key => value pairs
+     * @param list<string> $keys
+     * @param array<array-key, string|true> $seen
+     * @return Generator<string, mixed>
      */
-    private function fetchValues(array $keys): Generator
+    private function fetch(string $tag, array $keys, bool $withValues, array &$seen): Generator
     {
-        [$values, $nativeSerializer] = $this->context->readMany($keys);
+        $indexes = array_map($this->context->reverseIndexKey(...), $keys);
+        $valueKeys = $withValues ? $this->context->prefixedKeys($keys) : [];
+
+        [$values, $native] = $this->context->withConnection(function (RedisConnection $connection) use ($indexes, $tag, $valueKeys) {
+            $native = $valueKeys !== [] && $connection->serialized();
+
+            if ($this->context->isCluster()) {
+                $values = $valueKeys === [] ? array_fill(0, count($indexes), true) : $connection->mget($valueKeys);
+
+                foreach ($indexes as $i => $index) {
+                    if ($values[$i] !== false && $values[$i] !== null && ! $connection->sismember($index, $tag)) {
+                        $values[$i] = false;
+                    }
+                }
+            } else {
+                $values = $connection->evalWithShaCache(
+                    $this->membersScript(),
+                    [...$indexes, ...$valueKeys],
+                    [$tag, count($indexes)],
+                );
+
+                // Lua replies bypass PhpRedis's normal MGET decoding.
+                if ($valueKeys !== [] && ($native || $connection->compressed())) {
+                    $client = $connection->client();
+                    foreach ($values as $i => $value) {
+                        if (is_string($value)) {
+                            $values[$i] = $client->_unpack($value);
+                        }
+                    }
+                }
+            }
+
+            return [$values, $native];
+        });
 
         foreach ($values as $index => $value) {
             if ($value !== false && $value !== null) {
-                yield $keys[$index] => $this->serialization->unserialize($value, $nativeSerializer);
+                $key = $keys[$index];
+                $seen[$key] = true;
+                yield $key => $withValues ? $this->serialization->unserialize($value, $native) : true;
             }
         }
+    }
+
+    /**
+     * Test membership and read each value in the same Redis operation.
+     */
+    private function membersScript(): string
+    {
+        return <<<'LUA'
+            local n = tonumber(ARGV[2])
+            local withValues = #KEYS > n
+            local result = withValues and redis.call('MGET', unpack(KEYS, n + 1)) or {}
+
+            for i = 1, n do
+                if result[i] ~= false and redis.call('SISMEMBER', KEYS[i], ARGV[1]) == 0 then
+                    result[i] = false
+                elseif not withValues then
+                    result[i] = true
+                end
+            end
+
+            return result
+            LUA;
     }
 }

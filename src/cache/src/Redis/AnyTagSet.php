@@ -54,16 +54,7 @@ class AnyTagSet extends TagSet
      */
     public function entries(): Generator
     {
-        $seen = [];
-
-        foreach ($this->names as $name) {
-            foreach ($this->getRedisStore()->anyTagOps()->getTaggedKeys()->execute($name) as $key) {
-                if (! isset($seen[$key])) {
-                    $seen[$key] = true;
-                    yield $key;
-                }
-            }
-        }
+        yield from $this->getRedisStore()->anyTagOps()->getTagItems()->keys($this->names);
     }
 
     /**
