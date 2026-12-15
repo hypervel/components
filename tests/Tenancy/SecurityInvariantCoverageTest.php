@@ -55,6 +55,8 @@ class SecurityInvariantCoverageTest extends TestCase
         foreach ([
             __DIR__,
             __DIR__ . '/../Integration/Tenancy',
+            __DIR__ . '/../Jwt',
+            __DIR__ . '/../Sanctum',
         ] as $directory) {
             $files = new RecursiveIteratorIterator(
                 new RecursiveDirectoryIterator(
