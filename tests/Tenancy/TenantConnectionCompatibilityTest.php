@@ -9,6 +9,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
 use Hypervel\Tenancy\Models\Tenant;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -240,6 +241,42 @@ class TenantConnectionCompatibilityTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception);
         }
+    }
+
+    public function testItNormalizesConnectionRoleSuffixes(): void
+    {
+        $configuration = [
+            'driver' => 'pgsql',
+            'host' => 'database.internal',
+            'port' => 5432,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check::write'));
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check::read'));
+        $this->assertSame([], $this->checker()->errors('Workflow', 'tenant-check::write'));
+        $this->assertThrows(
+            fn (): array => $this->checker()->errors('Workflow', 'tenant-check::read'),
+            InvalidArgumentException::class,
+        );
+    }
+
+    public function testWriteOverridesWinOverParentUrlInConfiguredComparison(): void
+    {
+        $this->configureConnections(
+            ['driver' => 'sqlite', 'database' => '/tmp/shared-url-check.sqlite', 'prefix' => ''],
+            [
+                'url' => 'sqlite:///tmp/different-url-check.sqlite',
+                'read' => ['database' => '/tmp/replica-url-check.sqlite'],
+                'write' => ['database' => '/tmp/shared-url-check.sqlite'],
+                'prefix' => '',
+            ],
+        );
+
+        $this->assertTrue($this->checker()->sharesDatabase('workflow-check'));
+        $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
     }
 
     /**

@@ -624,8 +624,8 @@ that column.
 Automatic SQL scoping applies to `DatabasePresenceVerifier` and its subclasses.
 Independent implementations of `PresenceVerifierInterface` own their own
 scoping; if a custom verifier backs onto SQL, inject
-`Hypervel\Tenancy\Validation\TenantPresenceConditions` and merge the conditions
-returned by `resolve($query)`.
+`Hypervel\Tenancy\Validation\TenantPresenceConditions` and merge any non-null
+conditions returned by `resolve($query)`.
 
 <a name="tenant-resolution"></a>
 ## Tenant Resolution

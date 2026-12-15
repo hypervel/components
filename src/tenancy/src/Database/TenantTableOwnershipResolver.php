@@ -8,6 +8,8 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 
 use function in_array;
+use function preg_split;
+use function stripos;
 
 class TenantTableOwnershipResolver
 {
@@ -47,7 +49,9 @@ class TenantTableOwnershipResolver
      */
     public function isTenantOwned(?string $connection, string $table): bool
     {
-        $effectiveConnection = $connection ?? $this->database->getDefaultConnection();
+        $effectiveConnection = ($connection === null || $connection === '')
+            ? $this->database->getDefaultConnection()
+            : $connection;
 
         if ($effectiveConnection === null) {
             return false;
@@ -65,7 +69,10 @@ class TenantTableOwnershipResolver
         }
 
         $schema = $this->database->connection($effectiveConnection)->getSchemaBuilder();
-        [$explicitSchema, $logicalTable] = $schema->parseSchemaAndTable($table);
+        $target = stripos($table, ' as ') !== false
+            ? preg_split('/\s+as\s+/i', $table, 2)[0]
+            : $table;
+        [$explicitSchema, $logicalTable] = $schema->parseSchemaAndTable($target);
 
         if ($explicitSchema !== null
             && $explicitSchema !== ($this->currentSchemas[$effectiveConnection] ??= $schema->getCurrentSchemaName())) {

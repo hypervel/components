@@ -28,6 +28,8 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Validation\DatabaseCondition;
+use Hypervel\Validation\DatabaseConditionOperator;
 use Hypervel\Validation\DatabaseConditions;
 use Hypervel\Validation\DatabasePresenceVerifier;
 use Hypervel\Validation\PresenceQuery;
@@ -294,8 +296,8 @@ class TenantValidationRulesTest extends TestCase
                 'name' => [
                     Rule::unique('tenant_validation_records', 'name')->where(
                         static fn (QueryBuilder $query) => $query
-                            ->where('kind', 'archived')
-                            ->orWhere('kind', 'other'),
+                            ->where('kind', 'other')
+                            ->orWhere('kind', 'archived'),
                     ),
                 ],
             ],
@@ -486,6 +488,7 @@ class TenantValidationRulesTest extends TestCase
         touch($attachedDb);
 
         $config = $this->app->make(ConfigRepository::class);
+        $originalDefault = $config->string('database.default');
         $config->set([
             'database.default' => 'tenant_file',
             'database.connections.tenant_file' => [
@@ -548,11 +551,25 @@ class TenantValidationRulesTest extends TestCase
                 Validator::make(['slug' => 'beta'], ['slug' => 'exists:different_prefix.projects,slug'])->passes(),
             );
 
-            // Prefixed tenant connection and its same-prefix alias both scope to tenant A.
             $tenancy = $this->app->make(TenancyManager::class);
+            $this->assertThrows(
+                static fn (): bool => Validator::make(['slug' => 'beta'], ['slug' => 'exists:projects as p,p.slug'])->passes(),
+                TenantContextMissingException::class,
+            );
+
+            // Prefixed tenant connection, role suffixes, empty connection name, aliases, and table aliases all scope to tenant A.
             $tenancy->forTenant($tenantA, function (): void {
                 $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:tenant_file.projects,slug'])->passes());
                 $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:tenant_file.projects,slug'])->fails());
+                $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:tenant_file::write.projects,slug'])->passes());
+                $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:tenant_file::write.projects,slug'])->fails());
+                $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:tenant_file::read.projects,slug'])->passes());
+                $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:tenant_file::read.projects,slug'])->fails());
+                $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:.projects,slug'])->passes());
+                $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:.projects,slug'])->fails());
+                $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:projects as p,p.slug'])->passes());
+                $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:projects as p,p.slug'])->fails());
+                $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'unique:projects as p,p.slug'])->passes());
                 $this->assertTrue(Validator::make(['slug' => 'alpha'], ['slug' => 'exists:tenant_alias.projects,slug'])->passes());
                 $this->assertTrue(Validator::make(['slug' => 'beta'], ['slug' => 'exists:tenant_alias.projects,slug'])->fails());
 
@@ -587,11 +604,17 @@ class TenantValidationRulesTest extends TestCase
             });
 
             $resolver = $this->app->make(TenantTableOwnershipResolver::class);
-            $this->expectException(InvalidArgumentException::class);
-            $resolver->isTenantOwned('tenant_file', 'a.b.c');
+            $this->assertThrows(
+                static fn (): bool => $resolver->isTenantOwned('tenant_file', 'a.b.c'),
+                InvalidArgumentException::class,
+            );
         } finally {
-            foreach (['tenant_file', 'tenant_alias', 'different_prefix', 'unrelated'] as $connection) {
-                DB::purge($connection);
+            try {
+                foreach (['tenant_file', 'tenant_file::write', 'tenant_file::read', 'tenant_alias', 'different_prefix', 'unrelated'] as $connection) {
+                    DB::purge($connection);
+                }
+            } finally {
+                $config->set('database.default', $originalDefault);
             }
         }
     }
@@ -669,6 +692,19 @@ class TenantValidationRulesTest extends TestCase
             $this->assertTrue($validator->errors()->has('duplicate'));
             $this->assertFalse($validator->errors()->has('available'));
             $this->assertTrue($validator->errors()->has('foreign'));
+        });
+
+        // Registering an app presence condition resolver composes with Tenancy's scoping.
+        $this->record($tenant, 'archived-own', 'archived');
+        Validator::resolvePresenceConditionsUsing(
+            static fn (PresenceQuery $query): DatabaseConditions => new DatabaseConditions(
+                new DatabaseCondition('kind', DatabaseConditionOperator::Equals, 'active'),
+            ),
+        );
+        $tenancy->forTenant($tenant, function (): void {
+            $this->assertTrue(Validator::make(['name' => 'alpha'], ['name' => 'exists:tenant_validation_records,name'])->passes());
+            $this->assertTrue(Validator::make(['name' => 'archived-own'], ['name' => 'exists:tenant_validation_records,name'])->fails());
+            $this->assertTrue(Validator::make(['name' => 'beta'], ['name' => 'exists:tenant_validation_records,name'])->fails());
         });
     }
 

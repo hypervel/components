@@ -8,13 +8,13 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
 use UnexpectedValueException;
 
 use function array_filter;
-use function array_map;
 use function array_merge;
 use function array_values;
 use function in_array;
@@ -40,6 +40,7 @@ class TenantConnectionCompatibility
      */
     public function sharesDatabase(string $connection): bool
     {
+        $connection = ConnectionName::parse($connection)->base;
         $tenantConnection = $this->tenantConnectionName();
 
         if ($connection === $tenantConnection) {
@@ -71,6 +72,7 @@ class TenantConnectionCompatibility
      */
     public function errors(string $label, string $connection): array
     {
+        $connection = ConnectionName::withoutWriteType($connection) ?? $connection;
         $tenantConnection = $this->tenantConnectionName();
 
         if ($connection === $tenantConnection) {
@@ -115,12 +117,8 @@ class TenantConnectionCompatibility
         string $connection,
         string $tenantConnection,
     ): array {
-        $candidates = $this->parsedCandidates(
-            $this->writeCandidates($connection),
-        );
-        $tenantCandidates = $this->parsedCandidates(
-            $this->writeCandidates($tenantConnection),
-        );
+        $candidates = $this->writeCandidates($connection);
+        $tenantCandidates = $this->writeCandidates($tenantConnection);
         $locations = $this->locationIdentities(
             $connection,
             $candidates,
@@ -156,8 +154,9 @@ class TenantConnectionCompatibility
      */
     protected function writeCandidates(string $connection): array
     {
-        $configured = $this->config->array(
-            "database.connections.{$connection}",
+        $parser = new ConfigurationUrlParser;
+        $configured = $parser->parseConfiguration(
+            $this->config->array("database.connections.{$connection}"),
         );
 
         if (! isset($configured['read'])) {
@@ -171,27 +170,10 @@ class TenantConnectionCompatibility
         foreach ($writes as $candidate) {
             $merged = array_merge($configured, $candidate);
             unset($merged['read'], $merged['write']);
-            $candidates[] = $merged;
+            $candidates[] = $parser->parseConfiguration($merged);
         }
 
         return $candidates;
-    }
-
-    /**
-     * Parse database URLs in every effective candidate.
-     *
-     * @param list<array<string, mixed>> $candidates
-     * @return list<array<string, mixed>>
-     */
-    protected function parsedCandidates(array $candidates): array
-    {
-        $parser = new ConfigurationUrlParser;
-
-        return array_map(
-            static fn (array $candidate): array => $parser
-                ->parseConfiguration($candidate),
-            $candidates,
-        );
     }
 
     /**

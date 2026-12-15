@@ -1801,7 +1801,7 @@ class RlsManagerTest extends TestCase
 
         try {
             // Active tenant A: ordinary exists/unique and batched wildcard checks scope to tenant A.
-            $this->tenancy->forTenant($tenantA, function () use ($runtime, $aliasConnection): void {
+            $this->tenancy->forTenant($tenantA, function () use ($runtime, $aliasConnection, $tenantAId): void {
                 $this->assertTrue(Validator::make(['value' => 'alpha'], ['value' => 'exists:protected_records,value'])->passes());
                 $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'exists:protected_records,value'])->fails());
                 $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'unique:protected_records,value'])->passes());
@@ -1831,6 +1831,8 @@ class RlsManagerTest extends TestCase
                     )->passes(),
                 );
                 $this->assertCount(1, $alias->getQueryLog());
+                $this->assertStringContainsString('tenant_id', $alias->getQueryLog()[0]['query']);
+                $this->assertContains($tenantAId, $alias->getQueryLog()[0]['bindings']);
 
                 // RLS-exempt tenant_domains is still scoped under tenant A.
                 $this->assertTrue(Validator::make(['domain' => 'b.example.com'], ['domain' => 'unique:tenant_domains,domain'])->passes());
@@ -1892,14 +1894,19 @@ class RlsManagerTest extends TestCase
                 [$tenantBId, 'beta'],
             );
             try {
-                $this->tenancy->forTenant($tenantA, function () use ($otherSchema): void {
+                $this->tenancy->forTenant($tenantA, function () use ($runtime, $otherSchema, $tenantAId): void {
                     RlsOtherSchemaRecord::$dynamicTable = "{$this->schema}.protected_records";
                     $this->assertTrue(
                         Validator::make(['value' => 'alpha'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->passes(),
                     );
+                    $runtime->flushQueryLog();
+                    $runtime->enableQueryLog();
                     $this->assertTrue(
                         Validator::make(['value' => 'beta'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->fails(),
                     );
+                    $this->assertCount(1, $runtime->getQueryLog());
+                    $this->assertStringContainsString('tenant_id', $runtime->getQueryLog()[0]['query']);
+                    $this->assertContains($tenantAId, $runtime->getQueryLog()[0]['bindings']);
 
                     RlsOtherSchemaRecord::$dynamicTable = "{$otherSchema}.protected_records";
                     $this->assertTrue(
