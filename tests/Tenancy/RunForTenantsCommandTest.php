@@ -198,12 +198,13 @@ class RunForTenantsCommandTest extends TestCase
         $kernel = $this->app->make(Kernel::class);
         $seen = [];
         $kernel->command('tenancy:test-quiet', function () use ($manager, &$seen): int {
+            Prompt::fallbackWhen(true);
             $seen[] = [
                 'tenant' => $manager->tenantKey(),
                 'verbosity' => $this->output->getVerbosity(),
                 'decorated' => $this->output->isDecorated(),
+                'fallback' => Prompt::shouldFallback(),
             ];
-            Prompt::fallbackWhen(true);
 
             return 0;
         });
@@ -211,7 +212,9 @@ class RunForTenantsCommandTest extends TestCase
         $this->app->instance(TenantRepository::class, $repository);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
+        Prompt::fallbackUsing(static fn (): mixed => null);
         Prompt::fallbackWhen(false);
+        $this->assertFalse(Prompt::shouldFallback());
 
         $application = new Application(
             $this->app,
@@ -231,11 +234,13 @@ class RunForTenantsCommandTest extends TestCase
                 'tenant' => $first->getTenantKey(),
                 'verbosity' => OutputInterface::VERBOSITY_QUIET,
                 'decorated' => false,
+                'fallback' => true,
             ],
             [
                 'tenant' => $second->getTenantKey(),
                 'verbosity' => OutputInterface::VERBOSITY_QUIET,
                 'decorated' => false,
+                'fallback' => true,
             ],
         ], $seen);
         $this->assertSame(OutputInterface::VERBOSITY_NORMAL, $output->getVerbosity());

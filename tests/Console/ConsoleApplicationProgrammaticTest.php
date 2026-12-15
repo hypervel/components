@@ -151,6 +151,22 @@ class ConsoleApplicationProgrammaticTest extends TestCase
         $this->assertFalse($decoded['interactive']);
     }
 
+    public function testCallInputResolvesCommandAfterLeadingGlobalOptionWithSeparateValue(): void
+    {
+        [$application] = $this->createConsoleApplication();
+        $output = new BufferedOutput;
+
+        $code = $this->withoutShellVerbosity(static fn (): int => $application->callInput(
+            new ArgvInput(['artisan', '--env', 'testing', 'test:programmatic-parity', 'after-env']),
+            $output,
+        ));
+
+        $this->assertSame(ProgrammaticParityCommand::EXIT_CODE, $code);
+
+        $decoded = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('after-env', $decoded['argument']);
+    }
+
     public function testCallInputThrowsWhenCommandIsMissing(): void
     {
         [$application] = $this->createConsoleApplication();

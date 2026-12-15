@@ -256,6 +256,12 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     public function callInput(InputInterface $input, ?OutputInterface $outputBuffer = null): int
     {
+        try {
+            $input->bind($this->getDefinition());
+        } catch (ExceptionInterface) {
+            // Command-specific options are validated once the command is known.
+        }
+
         $command = $this->getCommandName($input);
 
         if ($command === null || ! $this->has($command)) {
