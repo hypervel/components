@@ -109,4 +109,12 @@ class TenantContextMissingException extends TenancyException
     {
         return new self('No tenant context is available for this tenant-required gRPC client. Resolve a tenant or wrap the call in Tenancy::forTenant().');
     }
+
+    /**
+     * Create an exception for database presence validation.
+     */
+    public static function forValidation(string $table): self
+    {
+        return new self("No tenant context is available for presence validation on [{$table}]. Resolve a tenant, wrap the call in Tenancy::forTenant(), or perform deliberate global validation inside Tenancy::withoutTenantScope().");
+    }
 }

@@ -129,12 +129,11 @@ use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
-use Hypervel\Tenancy\Rules\ExistsForTenant;
-use Hypervel\Tenancy\Rules\UniqueForTenant;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
-use Hypervel\Validation\Rule;
+use Hypervel\Tenancy\Validation\TenantPresenceConditions;
+use Hypervel\Validation\Factory as ValidationFactory;
 
 use function basename;
 use function dirname;
@@ -317,7 +316,7 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $this->registerBroadcasting($channels);
         $this->registerQueueContext($jobs, $events);
-        $this->registerValidationRules($tenancy);
+        $this->registerValidationPresenceConditions();
         $this->registerAuthCacheKeyResolver($tenancy);
         $rateLimiter->resolveKeyScopeUsing(
             // Every named, non-global limiter partitions by tenant, so the
@@ -745,32 +744,19 @@ class TenancyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register tenant-aware validation rule factories.
+     * Register tenant scoping for SQL validation presence queries.
      */
-    protected function registerValidationRules(
-        TenancyManager $tenancy,
-    ): void {
-        Rule::macro(
-            'uniqueForTenant',
-            fn (
-                string $table,
-                string $column = 'NULL',
-            ): UniqueForTenant => new UniqueForTenant(
-                $tenancy,
-                $table,
-                $column,
-            ),
-        );
-        Rule::macro(
-            'existsForTenant',
-            fn (
-                string $table,
-                string $column = 'NULL',
-            ): ExistsForTenant => new ExistsForTenant(
-                $tenancy,
-                $table,
-                $column,
-            ),
+    protected function registerValidationPresenceConditions(): void
+    {
+        $this->callAfterResolving(
+            'validator',
+            function (ValidationFactory $validator): void {
+                $conditions = $this->app->make(TenantPresenceConditions::class);
+
+                $validator->resolvePresenceConditionsUsing(
+                    $conditions->resolve(...),
+                );
+            },
         );
     }
 

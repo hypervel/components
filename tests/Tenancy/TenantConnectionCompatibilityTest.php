@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 class TenantConnectionCompatibilityTest extends TestCase
@@ -207,6 +208,38 @@ class TenantConnectionCompatibilityTest extends TestCase
             'The Workflow and tenant connections use different PostgreSQL schemas.',
             'The Workflow and tenant connections use different table prefixes.',
         ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    public function testSharesDatabasePropagatesLiveInspectionFailuresInsteadOfTreatingThemAsGlobal(): void
+    {
+        $configuration = [
+            'driver' => 'pgsql',
+            'host' => 'database.internal',
+            'port' => 5432,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+
+        $this->assertTrue($this->checker()->sharesDatabase('tenant-check'));
+
+        $differentDatabase = $configuration;
+        $differentDatabase['database'] = 'analytics';
+        config()->set('database.connections.analytics-check', $differentDatabase);
+        $this->assertFalse($this->checker()->sharesDatabase('analytics-check'));
+
+        $failure = new RuntimeException('connection refused');
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('connection')
+            ->with('workflow-check')
+            ->throws($failure);
+
+        try {
+            $this->checker($database)->sharesDatabase('workflow-check');
+            $this->fail('Expected live inspection failure to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
     }
 
     /**

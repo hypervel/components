@@ -571,7 +571,11 @@ $rows = DB::table('projects')
 <a name="validation"></a>
 ### Validation
 
-The package adds tenant-aware variants of Hypervel's presence rules:
+When Tenancy is enabled, standard database `unique` and `exists` rules—whether
+written as strings, fluent `Rule` builders, or model class names—scope
+automatically to the current tenant for any table with a `tenant_id` column on
+the tenant database connection, including RLS-exempt owned tables such as
+`tenant_domains`:
 
 ```php
 use Hypervel\Validation\Rule;
@@ -579,22 +583,49 @@ use Hypervel\Validation\Rule;
 $rules = [
     'slug' => [
         'required',
-        Rule::uniqueForTenant('projects', 'slug')->ignore($project),
+        Rule::unique('projects', 'slug')->ignore($project),
     ],
     'project_id' => [
         'required',
-        Rule::existsForTenant('projects', 'id'),
+        'exists:projects,id',
     ],
 ];
 ```
 
-These rules add the tenant predicate before application constraints and fail
-when no tenant is current. To validate for a customer from a landlord request
-or a command, run the validation inside that customer's context:
+Global tables, the `tenants` root table, and tables on unrelated connections or
+other schemas keep their normal unscoped behavior. Validating a tenant-owned
+table without an active tenant throws `TenantContextMissingException`, including
+for `unique` checks, so a missing tenant never allows a duplicate value through.
+
+To validate for a customer from a landlord request or command, run validation
+inside that tenant's context:
 
 ```php
 Tenancy::forTenant($tenant, fn () => Validator::make($data, $rules)->validate());
 ```
+
+When an administrative action intentionally needs a global check across tenants,
+such as validating a new domain against `tenant_domains.domain`, wrap only that
+check in `Tenancy::withoutTenantScope()` and let the database unique index
+resolve concurrent races:
+
+```php
+Tenancy::withoutTenantScope(fn () => Validator::make(
+    ['domain' => $domain],
+    ['domain' => ['required', 'unique:tenant_domains,domain']],
+)->validate());
+```
+
+`Tenancy::withoutTenant()` only clears the current tenant and still throws on
+tenant-owned tables. Tenancy remembers which tables have a `tenant_id` column
+for the life of each worker, so reload your workers after adding or removing
+that column.
+
+Automatic SQL scoping applies to `DatabasePresenceVerifier` and its subclasses.
+Independent implementations of `PresenceVerifierInterface` own their own
+scoping; if a custom verifier backs onto SQL, inject
+`Hypervel\Tenancy\Validation\TenantPresenceConditions` and merge the conditions
+returned by `resolve($query)`.
 
 <a name="tenant-resolution"></a>
 ## Tenant Resolution

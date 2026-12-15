@@ -36,6 +36,34 @@ class TenantConnectionCompatibility
     }
 
     /**
+     * Determine whether the given connection shares the tenant connection's physical database, schema, and prefix.
+     */
+    public function sharesDatabase(string $connection): bool
+    {
+        $tenantConnection = $this->tenantConnectionName();
+
+        if ($connection === $tenantConnection) {
+            return true;
+        }
+
+        [$driver, $mismatch] = $this->compareConfiguredLocations(
+            $connection,
+            $tenantConnection,
+        );
+
+        if ($mismatch !== null) {
+            return false;
+        }
+
+        return $this->liveIdentityErrors(
+            $connection,
+            $connection,
+            $tenantConnection,
+            $driver,
+        ) === [];
+    }
+
+    /**
      * Return every error that keeps an engine connection from sharing the tenant connection's database.
      *
      * @param string $label The engine name used in the messages
@@ -49,6 +77,44 @@ class TenantConnectionCompatibility
             return [];
         }
 
+        [$driver, $mismatch] = $this->compareConfiguredLocations(
+            $connection,
+            $tenantConnection,
+        );
+
+        if ($mismatch !== null) {
+            return [
+                "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] differ in [{$mismatch}].",
+            ];
+        }
+
+        try {
+            return $this->liveIdentityErrors(
+                $label,
+                $connection,
+                $tenantConnection,
+                $driver,
+            );
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            return [
+                "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
+            ];
+        }
+    }
+
+    /**
+     * Compare configured write locations for a connection against the tenant connection.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    protected function compareConfiguredLocations(
+        string $connection,
+        string $tenantConnection,
+    ): array {
         $candidates = $this->parsedCandidates(
             $this->writeCandidates($connection),
         );
@@ -63,33 +129,11 @@ class TenantConnectionCompatibility
             $tenantConnection,
             $tenantCandidates,
         );
-        $mismatch = $this->locationMismatchProperty(
-            $locations,
-            $tenantLocations,
-        );
 
-        if ($mismatch !== null) {
-            return [
-                "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] differ in [{$mismatch}].",
-            ];
-        }
-
-        try {
-            return $this->liveIdentityErrors(
-                $label,
-                $connection,
-                $tenantConnection,
-                $candidates[0]['driver'],
-            );
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return [
-                "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
-            ];
-        }
+        return [
+            (string) ($candidates[0]['driver'] ?? ''),
+            $this->locationMismatchProperty($locations, $tenantLocations),
+        ];
     }
 
     /**
