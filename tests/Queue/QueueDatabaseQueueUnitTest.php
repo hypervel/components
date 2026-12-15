@@ -344,8 +344,8 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $first = new DatabaseBulkOwnedJob;
         $second = new DatabaseBulkOwnedJob;
         $cache = Double::for(CacheRepository::class)->strict();
-        DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
-        DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
+        DispatchLockContext::registerDebounce($first, $cache, null, 'first', 'owner-1');
+        DispatchLockContext::registerDebounce($second, $cache, null, 'second', 'owner-2');
 
         $resolver->expects('connection')->with(null)->returns($connection = Double::for(PdoConnection::class)->strict());
         $connection->expects('maxBindings')->returns(6);
@@ -385,8 +385,8 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $first = new DatabaseBulkOwnedJob;
         $second = new DatabaseBulkOwnedJob;
         $cache = Double::for(CacheRepository::class)->strict();
-        DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
-        DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
+        DispatchLockContext::registerDebounce($first, $cache, null, 'first', 'owner-1');
+        DispatchLockContext::registerDebounce($second, $cache, null, 'second', 'owner-2');
         $exception = new RuntimeException('Listener failed.');
         $notified = [];
 

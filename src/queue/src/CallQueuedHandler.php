@@ -27,10 +27,10 @@ use Hypervel\Events\CallQueuedListener;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Events\JobDebounced;
+use Hypervel\Queue\Jobs\JobContext;
 use RuntimeException;
 use Throwable;
 
-use function array_map;
 use function array_merge;
 use function is_a;
 use function is_null;
@@ -78,7 +78,7 @@ class CallQueuedHandler
             return;
         }
 
-        if ($this->commandShouldBeDebounced($command)) {
+        if ($this->commandShouldBeDebounced($command, $job)) {
             $this->deleteDebouncedJob($job, $command);
 
             return;
@@ -170,7 +170,7 @@ class CallQueuedHandler
                 }
 
                 if (($command->debounceOwner ?? '') !== '') {
-                    (new DebounceLock($this->container->make(Cache::class)))->releaseMaxWait($command);
+                    $this->releaseDebounceMaxWait($command, $job);
                 }
 
                 return $this->dispatcher->dispatchNow(
@@ -259,9 +259,9 @@ class CallQueuedHandler
 
         // Jobs without Queueable carry ownership in their payload. Ambient
         // context may have been replaced by a nested synchronous dispatch.
-        $owner = $job->payload()['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner'] ?? null;
+        $owner = JobContext::hidden($job->payload(), 'laravel_unique_job_lock_owner');
 
-        return $owner === null ? '' : unserialize($owner, ['allowed_classes' => false]);
+        return is_string($owner) ? $owner : '';
     }
 
     /**
@@ -271,19 +271,74 @@ class CallQueuedHandler
      */
     protected function ensureUniqueJobLockIsReleased(mixed $command, bool $onlyOwned = false, ?Job $job = null): void
     {
-        if ($this->commandShouldBeUnique($command)) {
-            (new UniqueLock($this->container->make(Cache::class)))->release(
-                $command,
-                $onlyOwned,
-                $job === null ? '' : $this->getUniqueJobLockOwner($job, $command),
-            );
+        if (! $this->commandShouldBeUnique($command)) {
+            return;
         }
+
+        if ($job !== null) {
+            $payload = $job->payload();
+            $key = JobContext::hidden($payload, 'laravel_unique_job_key');
+
+            if (is_string($key) && $key !== '') {
+                $owner = $this->getUniqueJobLockOwner($job, $command);
+
+                if ($owner === '' && $onlyOwned) {
+                    return;
+                }
+
+                $store = JobContext::hidden($payload, 'laravel_unique_job_cache_store');
+                $cache = $this->resolveRecordedLockCache($store, $command, 'uniqueVia');
+
+                UniqueLock::releaseOwned($cache, $key, $owner);
+
+                return;
+            }
+        }
+
+        (new UniqueLock($this->container->make(Cache::class), $job?->getConnectionName()))->release(
+            $command,
+            $onlyOwned,
+            $job === null ? '' : $this->getUniqueJobLockOwner($job, $command),
+        );
+    }
+
+    /**
+     * Resolve the cache repository and key recorded for a debounced job payload, if present.
+     *
+     * @return null|array{Cache, string}
+     */
+    protected function resolveRecordedDebounceLock(mixed $command, Job $job): ?array
+    {
+        $payload = $job->payload();
+        $key = JobContext::hidden($payload, 'hypervel_debounced_job_key');
+
+        if (! is_string($key) || $key === '') {
+            return null;
+        }
+
+        $store = JobContext::hidden($payload, 'hypervel_debounced_job_cache_store');
+
+        return [$this->resolveRecordedLockCache($store, $command, 'debounceVia'), $key];
+    }
+
+    /**
+     * Resolve the cache repository for a recorded dispatch lock, preserving custom unnamed stores.
+     */
+    private function resolveRecordedLockCache(bool|float|int|string|null $store, mixed $command, string $viaMethod): Cache
+    {
+        if (is_string($store) && $store !== '' && $this->container->bound(CacheFactory::class)) {
+            return $this->container->make(CacheFactory::class)->store($store);
+        }
+
+        return method_exists($command, $viaMethod)
+            ? ($command->{$viaMethod}() ?? $this->container->make(Cache::class))
+            : $this->container->make(Cache::class);
     }
 
     /**
      * Determine if the debounced command was superseded by a newer dispatch.
      */
-    protected function commandShouldBeDebounced(mixed $command): bool
+    protected function commandShouldBeDebounced(mixed $command, ?Job $job = null): bool
     {
         $owner = $command->debounceOwner ?? '';
 
@@ -291,8 +346,12 @@ class CallQueuedHandler
             return false;
         }
 
-        $lock = new DebounceLock($this->container->make(Cache::class));
-        $currentOwner = $lock->getCurrentOwner($command);
+        $recorded = $job === null ? null : $this->resolveRecordedDebounceLock($command, $job);
+
+        /** @var null|string $currentOwner */
+        $currentOwner = $recorded !== null
+            ? $recorded[0]->get($recorded[1])
+            : (new DebounceLock($this->container->make(Cache::class), $job?->getConnectionName()))->getCurrentOwner($command);
 
         // Fail open if the lock was evicted or expired before execution.
         if ($currentOwner === null) {
@@ -300,6 +359,22 @@ class CallQueuedHandler
         }
 
         return $currentOwner !== $owner;
+    }
+
+    /**
+     * Release the maximum debounce wait timestamp for the given command.
+     */
+    protected function releaseDebounceMaxWait(mixed $command, Job $job): void
+    {
+        $recorded = $this->resolveRecordedDebounceLock($command, $job);
+
+        if ($recorded !== null) {
+            DebounceLock::releaseMaxWaitKey($recorded[0], $recorded[1]);
+
+            return;
+        }
+
+        (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
     }
 
     /**
@@ -392,14 +467,9 @@ class CallQueuedHandler
 
         // The payload identifies this job's lock even when the ambient context belongs to
         // another job, such as in the worker's timeout monitor.
-        $hidden = $payload['illuminate:log:context']['hidden'] ?? [];
-
-        [$store, $key, $owner] = array_map(
-            static fn (string $name): mixed => isset($hidden[$name])
-                ? unserialize($hidden[$name], ['allowed_classes' => false])
-                : null,
-            ['laravel_unique_job_cache_store', 'laravel_unique_job_key', 'laravel_unique_job_lock_owner'],
-        );
+        $store = JobContext::hidden($payload, 'laravel_unique_job_cache_store');
+        $key = JobContext::hidden($payload, 'laravel_unique_job_key');
+        $owner = JobContext::hidden($payload, 'laravel_unique_job_lock_owner');
 
         if (! is_string($store) || $store === ''
             || ! is_string($key) || $key === ''

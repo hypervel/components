@@ -71,6 +71,7 @@
     - [Testing Job Batches](#testing-job-batches)
     - [Testing Job / Queue Interactions](#testing-job-queue-interactions)
 - [Job Events](#job-events)
+- [Extending Job Context and Lock Scoping](#extending-job-context-and-lock-scoping)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -996,6 +997,19 @@ public function middleware(): array
 {
     return [
         (new WithoutOverlapping("status:{$this->provider}"))->withPrefix('podcasts:'),
+    ];
+}
+```
+
+When a package such as Tenancy scopes job locks automatically, you may call the `globally` method to share the overlap lock across all scopes without changing the job's own execution context:
+
+```php
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+public function middleware(): array
+{
+    return [
+        (new WithoutOverlapping('shared-provider-quota'))->globally(),
     ];
 }
 ```
@@ -4269,6 +4283,48 @@ When an interrupting signal is delivered to running jobs, Hypervel dispatches a 
 Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
 
 When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
+
+<a name="extending-job-context-and-lock-scoping"></a>
+## Extending Job Context and Lock Scoping
+
+Packages that manage per-execution context across queued jobs can register boot-time hooks on the `Queue` facade instead of wiring individual job event listeners.
+
+Use `Queue::establishJobContextUsing` in a service provider's `boot` method to establish execution context before `JobProcessing` fires (and before log context or queued models are hydrated). Return a closure to restore the previous context after `JobAttempted`, or `null` when no restoration is needed. Restorers run innermost first, even if setup or job execution throws:
+
+```php
+use Closure;
+use Hypervel\Contracts\Queue\Job;
+use Hypervel\Queue\Jobs\JobContext;
+use Hypervel\Support\Facades\Queue;
+
+Queue::establishJobContextUsing(function (Job $job): ?Closure {
+    $accountId = JobContext::value($job->payload(), 'account_id');
+
+    if (! is_string($accountId)) {
+        return null;
+    }
+
+    $previous = AccountContext::swap($accountId);
+
+    return static function () use ($previous): void {
+        AccountContext::restore($previous);
+    };
+});
+```
+
+Use `Queue::resolveJobLockScopeUsing` to partition unique, debounce, and `WithoutOverlapping` lock keys by the current scope. The resolver receives the job object and its resolved queue connection (or `null` when using the default connection) and returns a scope string or `null` for an unscoped global lock:
+
+```php
+use Hypervel\Support\Facades\Queue;
+
+Queue::resolveJobLockScopeUsing(function (object $job, ?string $connection): ?string {
+    if ($connection === 'central') {
+        return null;
+    }
+
+    return AccountContext::currentId();
+});
+```
 
 <a name="credits"></a>
 ## Credits

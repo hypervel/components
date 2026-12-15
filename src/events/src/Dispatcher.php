@@ -1062,8 +1062,28 @@ class Dispatcher implements DispatcherContract
             throw new LogicException('A debounced listener cannot also implement ShouldBeUnique.');
         }
 
+        $connectionName = method_exists($listener, 'viaConnection')
+            ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
+            : $this->getAttributeValue($listener, Connection::class, 'connection');
+
+        if ($connectionName instanceof UnitEnum) {
+            $connectionName = (string) enum_value($connectionName);
+        }
+
+        $queue = method_exists($listener, 'viaQueue')
+            ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
+            : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
+
+        $queue ??= $this->resolveQueueFromQueueRoute($listener);
+
+        if ($queue instanceof UnitEnum) {
+            $queue = (string) enum_value($queue);
+        }
+
+        $resolvedConnection = $connectionName ?? $this->resolveConnectionFromQueueRoute($listener, $queue);
+
         if ($job->shouldBeUnique
-            && ! (new UniqueLock($this->container->make(Cache::class)))->acquireForDispatch($job)) {
+            && ! (new UniqueLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch($job)) {
             $isUniqueJobSkipped = ($arguments[0] ?? null) instanceof UniqueJobSkipped
                 || (($arguments[0] ?? null) === UniqueJobSkipped::class
                     && is_array($arguments[1] ?? null)
@@ -1079,34 +1099,14 @@ class Dispatcher implements DispatcherContract
         $ownsDispatchLocks = $job->shouldBeUnique || $debounceFor !== null;
 
         try {
-            $connectionName = method_exists($listener, 'viaConnection')
-                ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
-                : $this->getAttributeValue($listener, Connection::class, 'connection');
-
-            if ($connectionName instanceof UnitEnum) {
-                $connectionName = (string) enum_value($connectionName);
-            }
-
-            $queue = method_exists($listener, 'viaQueue')
-                ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
-                : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
-
             $delay = method_exists($listener, 'withDelay')
                 ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
-            $queue ??= $this->resolveQueueFromQueueRoute($listener);
-
-            if ($queue instanceof UnitEnum) {
-                $queue = (string) enum_value($queue);
-            }
-
-            $connection = $this->resolveQueue()->connection(
-                $connectionName ?? $this->resolveConnectionFromQueueRoute($listener, $queue)
-            );
+            $connection = $this->resolveQueue()->connection($resolvedConnection);
 
             if ($debounceFor !== null) {
-                $debounce = (new DebounceLock($this->container->make(Cache::class)))->acquireForDispatch(
+                $debounce = (new DebounceLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch(
                     $job,
                     $debounceFor,
                     $this->getAttributeInstance($listener, DebounceFor::class)?->maxWait,

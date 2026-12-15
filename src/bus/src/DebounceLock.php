@@ -7,12 +7,14 @@ namespace Hypervel\Bus;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Attributes\DebounceFor;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use Throwable;
 
 use function hash;
+use function is_object;
 use function max;
 use function method_exists;
 
@@ -24,7 +26,8 @@ class DebounceLock
      * Create a new debounce lock manager instance.
      */
     public function __construct(
-        protected Cache $cache
+        protected Cache $cache,
+        protected ?string $connection = null,
     ) {
     }
 
@@ -50,6 +53,7 @@ class DebounceLock
     public function acquireForDispatch(object $job, ?int $debounceFor = null, ?int $maxWait = null): array
     {
         [$cache, $key, $ttl, $maxWait] = $this->resolveLockValues($job, $debounceFor, $maxWait);
+        $cacheStore = $cache->getName();
         $releaseContext = DispatchLockContext::captureReleaseContext();
         $result = $this->acquireResolvedLock($cache, $key, $ttl, $maxWait);
 
@@ -57,7 +61,7 @@ class DebounceLock
             $job->debounceOwner = $result['owner'];
         }
 
-        DispatchLockContext::registerDebounce($job, $cache, $key, $result['owner'], $releaseContext);
+        DispatchLockContext::registerDebounce($job, $cache, $cacheStore, $key, $result['owner'], $releaseContext);
 
         return $result;
     }
@@ -74,7 +78,7 @@ class DebounceLock
 
         return [
             $cache,
-            static::getKey($job),
+            static::getKeyForConnection($job, $this->connection),
             $ttl,
             $maxWait ?? $this->getMaxDebounceWait($job),
         ];
@@ -142,7 +146,7 @@ class DebounceLock
     public function getCurrentOwner(mixed $job): ?string
     {
         /** @var null|string $owner */
-        $owner = $this->resolveCache($job)->get(static::getKey($job));
+        $owner = $this->resolveCache($job)->get(static::getKeyForConnection($job, $this->connection));
 
         return $owner;
     }
@@ -154,7 +158,7 @@ class DebounceLock
     {
         $cache = $this->resolveCache($job);
 
-        static::releaseOwned($cache, static::getKey($job), $owner);
+        static::releaseOwned($cache, static::getKeyForConnection($job, $this->connection), $owner);
     }
 
     /**
@@ -162,7 +166,17 @@ class DebounceLock
      */
     public function releaseMaxWait(mixed $job): void
     {
-        $this->resolveCache($job)->forget(static::getKey($job) . ':first_dispatched_at');
+        static::releaseMaxWaitKey($this->resolveCache($job), static::getKeyForConnection($job, $this->connection));
+    }
+
+    /**
+     * Remove the maximum wait timestamp for an already-resolved debounce key.
+     *
+     * @internal
+     */
+    public static function releaseMaxWaitKey(Cache $cache, string $key): void
+    {
+        $cache->forget($key . ':first_dispatched_at');
     }
 
     /**
@@ -223,6 +237,14 @@ class DebounceLock
      */
     public static function getKey(mixed $job): string
     {
+        return static::getKeyForConnection($job, null);
+    }
+
+    /**
+     * Generate the cache key for the given job and resolved queue connection.
+     */
+    public static function getKeyForConnection(mixed $job, ?string $connection): string
+    {
         $debounceId = method_exists($job, 'debounceId')
             ? $job->debounceId()
             : ($job->debounceId ?? '');
@@ -231,8 +253,14 @@ class DebounceLock
             ? hash('xxh128', $job->displayName())
             : $job::class;
 
+        $scope = is_object($job)
+            ? Queue::resolveJobLockScope($job, $connection)
+            : null;
+
         // IMPORTANT: Uses Laravel's prefix for cross-framework queue interoperability.
-        return 'laravel_debounced_job:' . $jobName . ':' . $debounceId;
+        return 'laravel_debounced_job:'
+            . ($scope !== null ? $scope . ':' : '')
+            . $jobName . ':' . $debounceId;
     }
 
     /**

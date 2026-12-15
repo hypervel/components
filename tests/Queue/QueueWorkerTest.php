@@ -66,6 +66,7 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Queue\MaxAttemptsExceededException;
 use Hypervel\Queue\Middleware\ThrottlesExceptions;
+use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Queue\Worker;
@@ -3547,6 +3548,156 @@ class QueueWorkerTest extends TestCase
         $this->events->received('hasListeners')->with(JobReleasedAfterException::class)->times(1);
         $this->events->received('hasListeners')->with(JobAttempted::class)->times(1);
         $this->events->received('dispatch')->never();
+    }
+
+    public function testProcessEntersJobContextBeforeJobProcessingRestoresAfterJobAttemptedAndPropagatesRestorerFailure(): void
+    {
+        $events = new EventsDispatcher;
+        $order = [];
+        $events->listen(JobProcessing::class, static function () use (&$order): void {
+            $order[] = 'processing';
+        });
+        $events->listen(JobAttempted::class, static function () use (&$order): void {
+            $order[] = 'attempted';
+        });
+
+        $restorerFailure = null;
+        BaseQueue::establishJobContextUsing(static function () use (&$order, &$restorerFailure): Closure {
+            $order[] = 'enter';
+
+            return static function () use (&$order, &$restorerFailure): void {
+                $order[] = 'restore';
+
+                if ($restorerFailure !== null) {
+                    throw $restorerFailure;
+                }
+            };
+        });
+
+        $worker = new Worker(
+            new WorkerFakeManager('default', new WorkerFakeConnection('default', [])),
+            $events,
+            $this->exceptionHandler,
+            static fn (): bool => false,
+        );
+
+        $job = new WorkerFakeJob(static function () use (&$order): void {
+            $order[] = 'fire';
+        });
+        $worker->process('default', $job, new WorkerOptions);
+
+        $this->assertSame(['enter', 'processing', 'fire', 'attempted', 'restore'], $order);
+
+        $order = [];
+        $restorerFailure = new RuntimeException('Restorer failed.');
+
+        try {
+            $worker->process('default', new WorkerFakeJob(static function () use (&$order): void {
+                $order[] = 'fire';
+            }), new WorkerOptions);
+            $this->fail('Expected the sole restorer failure to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($restorerFailure, $exception);
+        }
+
+        $this->assertSame(['enter', 'processing', 'fire', 'attempted', 'restore'], $order);
+    }
+
+    public function testEstablishesAndRestoresJobContextInnermostFirstIncludingPartialSetup(): void
+    {
+        $events = [];
+        $setupFailure = new RuntimeException('Fourth hook failed.');
+
+        BaseQueue::establishJobContextUsing(static function () use (&$events) {
+            $events[] = 'enter:1';
+
+            return static function () use (&$events): void {
+                $events[] = 'exit:1';
+            };
+        });
+        BaseQueue::establishJobContextUsing(static function () use (&$events): null {
+            $events[] = 'enter:2-no-restorer';
+
+            return null;
+        });
+        BaseQueue::establishJobContextUsing(static function () use (&$events) {
+            $events[] = 'enter:3';
+
+            return static function () use (&$events): void {
+                $events[] = 'exit:3';
+            };
+        });
+        BaseQueue::establishJobContextUsing(static function () use (&$events, $setupFailure): never {
+            $events[] = 'enter:4-throws';
+
+            throw $setupFailure;
+        });
+
+        $job = Double::for(Job::class)->strict();
+        $restorers = [];
+        $primary = null;
+
+        try {
+            BaseQueue::establishJobContext($job, $restorers);
+            $this->fail('Expected fourth hook to throw.');
+        } catch (RuntimeException $exception) {
+            $primary = $exception;
+        } finally {
+            $cleanupFailure = BaseQueue::restoreJobContext($restorers, $primary, static function (): void {
+                throw new RuntimeException('Should not report when cleanup succeeds.');
+            });
+            $this->assertNull($cleanupFailure);
+        }
+
+        $this->assertSame($setupFailure, $primary);
+        $this->assertSame([
+            'enter:1',
+            'enter:2-no-restorer',
+            'enter:3',
+            'enter:4-throws',
+            'exit:3',
+            'exit:1',
+        ], $events);
+    }
+
+    public function testRestoreJobContextFailureAndCancellationPrecedence(): void
+    {
+        $primary = new RuntimeException('Primary failure.');
+        $cleanupOne = new RuntimeException('Cleanup 1 failed.');
+        $cleanupTwo = new RuntimeException('Cleanup 2 failed.');
+        $reported = [];
+        $report = static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        };
+
+        $restorers = [
+            static fn (): never => throw $cleanupOne,
+            static fn (): never => throw $cleanupTwo,
+        ];
+        $this->assertNull(BaseQueue::restoreJobContext($restorers, $primary, $report));
+        $this->assertSame([$cleanupTwo, $cleanupOne], $reported);
+
+        $reported = [];
+        $returned = BaseQueue::restoreJobContext($restorers, null, $report);
+        $this->assertSame($cleanupTwo, $returned);
+        $this->assertSame([$cleanupOne], $reported);
+
+        $reported = [];
+        $cancellation = new CanceledException('Canceled during cleanup.');
+        $returned = BaseQueue::restoreJobContext([
+            static fn (): never => throw $cancellation,
+        ], $primary, $report);
+        $this->assertSame($cancellation, $returned);
+        $this->assertSame([$primary], $reported);
+
+        $reported = [];
+        $primaryCancellation = new CanceledException('Primary cancellation.');
+        $secondaryCancellation = new CanceledException('Secondary cancellation.');
+        $returned = BaseQueue::restoreJobContext([
+            static fn (): never => throw $secondaryCancellation,
+        ], $primaryCancellation, $report);
+        $this->assertNull($returned);
+        $this->assertSame([], $reported);
     }
 
     /**

@@ -609,7 +609,7 @@ class QueueSyncQueueTest extends TestCase
         $container->instance('db.transactions', $transactionManager);
 
         $job = new SyncQueueAfterCommitDebouncedJob;
-        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), 'debounce-key', 'owner');
+        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), null, 'debounce-key', 'owner');
 
         $sync->setContainer($container);
         $sync->push($job);

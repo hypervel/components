@@ -52,7 +52,7 @@ class DispatchLockContextTest extends TestCase
         $debounce->expects('forget')->with('debounce:first_dispatched_at')->returns(true);
         $job = new DispatchLockContextJob('cleanup');
         DispatchLockContext::registerUnique($job, $unique, null, 'unique', '');
-        DispatchLockContext::registerDebounce($job, $debounce, 'debounce', 'owner');
+        DispatchLockContext::registerDebounce($job, $debounce, null, 'debounce', 'owner');
         $caught = null;
 
         try {

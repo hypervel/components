@@ -261,46 +261,64 @@ class SyncQueue extends Queue
     {
         $queueJob = $this->resolveJob($payload, $queue);
         $cancellation = null;
+        $restorers = [];
+        $primaryFailure = null;
 
         try {
-            $this->raiseBeforeJobEvent($queueJob);
-
-            $startedAt = hrtime(true);
-
             try {
-                $queueJob->fire();
-            } finally {
-                $duration = round((hrtime(true) - $startedAt) / 1e6, 2);
-            }
+                Queue::establishJobContext($queueJob, $restorers);
 
-            $this->raiseAfterJobEvent($queueJob, $duration);
-        } catch (Throwable $e) {
-            if (Coroutine::causedByCancellation($e)) {
-                $cancellation = $e;
+                $this->raiseBeforeJobEvent($queueJob);
 
-                throw $e;
-            }
+                $startedAt = hrtime(true);
 
-            $exceptionOccurred = $e;
-
-            try {
-                $this->handleException($queueJob, $e);
-            } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    $cancellation = $exception;
+                try {
+                    $queueJob->fire();
+                } finally {
+                    $duration = round((hrtime(true) - $startedAt) / 1e6, 2);
                 }
 
-                throw $exception;
-            }
-        } finally {
-            if ($cancellation === null) {
-                $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? null, $duration ?? null);
-            } else {
-                // Telemetry that JobProcessing began must end; the unwinding cancellation keeps precedence.
+                $this->raiseAfterJobEvent($queueJob, $duration);
+            } catch (Throwable $e) {
+                if (Coroutine::causedByCancellation($e)) {
+                    $cancellation = $e;
+
+                    throw $e;
+                }
+
+                $exceptionOccurred = $e;
+
                 try {
-                    $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? $cancellation, $duration ?? null, canceled: true);
+                    $this->handleException($queueJob, $e);
                 } catch (Throwable $exception) {
-                    FailureReporter::report($exception);
+                    if (Coroutine::causedByCancellation($exception)) {
+                        $cancellation = $exception;
+                    }
+
+                    throw $exception;
+                }
+            } finally {
+                if ($cancellation === null) {
+                    $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? null, $duration ?? null);
+                } else {
+                    // Telemetry that JobProcessing began must end; the unwinding cancellation keeps precedence.
+                    try {
+                        $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? $cancellation, $duration ?? null, canceled: true);
+                    } catch (Throwable $exception) {
+                        FailureReporter::report($exception);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            $primaryFailure = $e;
+
+            throw $e;
+        } finally {
+            if ($restorers !== []) {
+                $cleanupFailure = Queue::restoreJobContext($restorers, $primaryFailure, $this->reportSecondaryFailure(...));
+
+                if ($cleanupFailure !== null) {
+                    throw $cleanupFailure;
                 }
             }
         }

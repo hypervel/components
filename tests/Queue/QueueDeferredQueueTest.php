@@ -247,7 +247,7 @@ class QueueDeferredQueueTest extends TestCase
         $container->instance('db.transactions', $transactionManager);
 
         $job = new DeferredQueueAfterCommitDebouncedJob;
-        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), 'debounce-key', 'owner');
+        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), null, 'debounce-key', 'owner');
 
         $deferred->setContainer($container);
         run(fn () => $deferred->push($job));
@@ -433,7 +433,7 @@ class QueueDeferredQueueTest extends TestCase
         $transactionManager->expects('addCallbackForRollback')->returns(null);
         $container->instance('db.transactions', $transactionManager);
         $job = new DeferredQueueAfterCommitDebouncedJob;
-        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), 'debounce-key', 'owner');
+        DispatchLockContext::registerDebounce($job, $container->make(Cache::class), null, 'debounce-key', 'owner');
         $deferred->setContainer($container);
 
         run(fn () => $deferred->later(5, $job));

@@ -536,7 +536,7 @@ class FailoverQueueTest extends TestCase
         $debounceKey = DebounceLock::getKey($job);
 
         DispatchLockContext::registerUnique($job, $cache, null, $uniqueKey, '');
-        DispatchLockContext::registerDebounce($job, $cache, $debounceKey, $job->debounceOwner);
+        DispatchLockContext::registerDebounce($job, $cache, null, $debounceKey, $job->debounceOwner);
 
         $cache->expects('lock')->with($uniqueKey)->returns($lock);
         $lock->expects('forceRelease')->throws($failure);

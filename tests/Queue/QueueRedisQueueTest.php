@@ -271,8 +271,8 @@ class QueueRedisQueueTest extends TestCase
         $first = new RedisBulkOwnedJob;
         $second = new RedisBulkOwnedJob;
         $cache = Double::for(CacheRepository::class)->strict();
-        DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
-        DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
+        DispatchLockContext::registerDebounce($first, $cache, null, 'first', 'owner-1');
+        DispatchLockContext::registerDebounce($second, $cache, null, 'second', 'owner-2');
 
         $queue->bulk([$first, $second]);
 
@@ -295,8 +295,8 @@ class QueueRedisQueueTest extends TestCase
         $first = new RedisBulkOwnedJob;
         $second = new RedisBulkOwnedJob;
         $cache = Double::for(CacheRepository::class)->strict();
-        DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
-        DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
+        DispatchLockContext::registerDebounce($first, $cache, null, 'first', 'owner-1');
+        DispatchLockContext::registerDebounce($second, $cache, null, 'second', 'owner-2');
         $exception = new RuntimeException('Listener failed.');
         $notified = [];
 
@@ -331,8 +331,8 @@ class QueueRedisQueueTest extends TestCase
         $first = new RedisBulkOwnedJob;
         $second = new RedisBulkOwnedJob;
         $cache = Double::for(CacheRepository::class)->strict();
-        DispatchLockContext::registerDebounce($first, $cache, 'first', 'owner-1');
-        DispatchLockContext::registerDebounce($second, $cache, 'second', 'owner-2');
+        DispatchLockContext::registerDebounce($first, $cache, null, 'first', 'owner-1');
+        DispatchLockContext::registerDebounce($second, $cache, null, 'second', 'owner-2');
         $caught = null;
 
         try {
@@ -367,7 +367,7 @@ class QueueRedisQueueTest extends TestCase
         $queue = new RedisQueue($redis, 'default', 'default');
         $queue->setContainer($container);
         $deferred = new RedisBulkAfterCommitJob;
-        DispatchLockContext::registerDebounce($deferred, Double::for(CacheRepository::class)->strict(), 'deferred', 'owner');
+        DispatchLockContext::registerDebounce($deferred, Double::for(CacheRepository::class)->strict(), null, 'deferred', 'owner');
 
         $queue->bulk(['immediate', $deferred]);
 

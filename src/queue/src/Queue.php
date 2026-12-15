@@ -15,6 +15,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
+use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
@@ -50,6 +51,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use ReflectionMethod;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
@@ -121,6 +123,20 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      * @var callable[]
      */
     protected static array $createPayloadCallbacks = [];
+
+    /**
+     * The callbacks that establish per-attempt job execution context.
+     *
+     * @var list<Closure(JobContract): ?Closure>
+     */
+    protected static array $jobContextCallbacks = [];
+
+    /**
+     * The callback used to resolve a lock scope for queued jobs.
+     *
+     * @var null|Closure(object, ?string): ?string
+     */
+    protected static ?Closure $jobLockScopeResolver = null;
 
     /**
      * Push a new job onto the queue.
@@ -489,26 +505,40 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             $payload['data']['batchPositionId'] = $job->batchPositionId;
         }
 
-        $uniqueJobMetadata = DispatchLockContext::peekPayloadMetadata($job);
+        // Hidden lock metadata only reaches the payload through payload hooks, so skip
+        // initializing Context when no hooks are registered.
+        if (static::$createPayloadCallbacks !== []) {
+            $lockMetadata = DispatchLockContext::peekPayloadMetadata($job);
+            $hasInheritedLockMetadata = ContextRepository::hasInstance()
+                && (ContextRepository::getInstance()->hasHidden('laravel_unique_job_key')
+                    || ContextRepository::getInstance()->hasHidden('hypervel_debounced_job_key'));
 
-        $payload = $uniqueJobMetadata === null && (! ContextRepository::hasInstance() || ! ContextRepository::getInstance()->hasHidden('laravel_unique_job_key'))
-            ? $this->withCreatePayloadHooks($queue, $payload)
-            : Context::scope(
-                function () use ($uniqueJobMetadata, $queue, $payload): array {
-                    if ($uniqueJobMetadata === null) {
+            $payload = $lockMetadata === null && ! $hasInheritedLockMetadata
+                ? $this->withCreatePayloadHooks($queue, $payload)
+                : Context::scope(
+                    function () use ($lockMetadata, $queue, $payload): array {
                         // A child without its own lock must not inherit its parent's
-                        // ownership and release that lock during missing-model cleanup.
-                        Context::forgetHidden([
-                            'laravel_unique_job_cache_store',
-                            'laravel_unique_job_key',
-                            'laravel_unique_job_lock_owner',
-                        ]);
-                    }
+                        // ownership and release or check that lock.
+                        if (! isset($lockMetadata['laravel_unique_job_key'])) {
+                            Context::forgetHidden([
+                                'laravel_unique_job_cache_store',
+                                'laravel_unique_job_key',
+                                'laravel_unique_job_lock_owner',
+                            ]);
+                        }
 
-                    return $this->withCreatePayloadHooks($queue, $payload);
-                },
-                hidden: $uniqueJobMetadata ?? [],
-            );
+                        if (! isset($lockMetadata['hypervel_debounced_job_key'])) {
+                            Context::forgetHidden([
+                                'hypervel_debounced_job_cache_store',
+                                'hypervel_debounced_job_key',
+                            ]);
+                        }
+
+                        return $this->withCreatePayloadHooks($queue, $payload);
+                    },
+                    hidden: $lockMetadata ?? [],
+                );
+        }
 
         try {
             $command = $this->jobShouldBeEncrypted($job) && $this->container->has(Encrypter::class)
@@ -647,6 +677,125 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
         } else {
             static::$createPayloadCallbacks[] = $callback;
         }
+    }
+
+    /**
+     * Register a callback that establishes execution context before a job attempt runs.
+     *
+     * The callback persists in a static property for the worker lifetime and runs
+     * before JobProcessing on every job attempt across all coroutines. Return a
+     * closure to restore the previous execution context after the attempt, or null
+     * when no restoration is needed. Passing null clears the registry.
+     *
+     * @param null|Closure(JobContract): ?Closure $callback
+     */
+    #[BootOnly]
+    public static function establishJobContextUsing(?Closure $callback): void
+    {
+        if ($callback === null) {
+            static::$jobContextCallbacks = [];
+        } else {
+            static::$jobContextCallbacks[] = $callback;
+        }
+    }
+
+    /**
+     * Establish execution context for a job attempt, recording each acquired restorer.
+     *
+     * @internal
+     *
+     * @param list<Closure> $restorers
+     */
+    public static function establishJobContext(JobContract $job, array &$restorers): void
+    {
+        foreach (static::$jobContextCallbacks as $callback) {
+            $restorer = $callback($job);
+
+            if ($restorer !== null) {
+                $restorers[] = $restorer;
+            }
+        }
+    }
+
+    /**
+     * Restore execution context acquired for a job attempt, innermost first.
+     *
+     * @internal
+     *
+     * @param list<Closure> $restorers
+     * @param Closure(Throwable): void $reportFailure
+     */
+    public static function restoreJobContext(array $restorers, ?Throwable $primaryFailure, Closure $reportFailure): ?Throwable
+    {
+        $failure = $primaryFailure;
+
+        for ($index = count($restorers) - 1; $index >= 0; --$index) {
+            try {
+                $restorers[$index]();
+            } catch (Throwable $exception) {
+                $selected = Coroutine::preferCancellation($failure, $exception);
+                $displaced = $selected === $exception ? $failure : $exception;
+
+                // @phpstan-ignore hypervel.cancellation.exactType (a bare cancellation displaced by another cancellation needs no reporting)
+                if ($displaced !== null && $displaced !== $selected && ! $displaced instanceof CanceledException) {
+                    $reportFailure($displaced);
+                }
+
+                $failure = $selected;
+            }
+        }
+
+        return $failure === $primaryFailure ? null : $failure;
+    }
+
+    /**
+     * Register a callback used to scope unique, debounce, and overlap job locks.
+     *
+     * The resolver persists in a static property for the worker lifetime and runs
+     * for every scoped lock key across all coroutines. Passing null clears it.
+     *
+     * @param null|Closure(object, ?string): ?string $resolver
+     */
+    #[BootOnly]
+    public static function resolveJobLockScopeUsing(?Closure $resolver): void
+    {
+        static::$jobLockScopeResolver = $resolver;
+    }
+
+    /**
+     * Resolve the lock scope for a job and its intended connection, if registered.
+     *
+     * @internal
+     */
+    public static function resolveJobLockScope(object $job, ?string $resolvedConnection = null): ?string
+    {
+        if (static::$jobLockScopeResolver === null) {
+            return null;
+        }
+
+        return (static::$jobLockScopeResolver)(
+            $job,
+            $resolvedConnection ?? static::resolveJobConnection($job),
+        );
+    }
+
+    /**
+     * Resolve the intended connection for a queued job object from its own config or queue routes.
+     *
+     * @internal
+     */
+    public static function resolveJobConnection(object $job): ?string
+    {
+        if (isset($job->job) && $job->job instanceof JobContract) {
+            return $job->job->getConnectionName();
+        }
+
+        $container = GlobalContainer::getInstance();
+        $routes = $container->bound('queue.routes')
+            ? $container->make('queue.routes')
+            : $container->make(QueueRoutes::class);
+
+        return $routes->resolveConnection($job);
     }
 
     /**
@@ -1329,5 +1478,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     public static function flushState(): void
     {
         static::$createPayloadCallbacks = [];
+        static::$jobContextCallbacks = [];
+        static::$jobLockScopeResolver = null;
     }
 }
