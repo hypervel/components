@@ -39,6 +39,7 @@ use function array_keys;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function is_string;
+use function rtrim;
 use function sort;
 use function ucfirst;
 use function usleep;
@@ -123,6 +124,37 @@ class TenantFilesystemTest extends TestCase
                 $root . '/' . $tenant->getTenantKey() . '/file.txt',
             ),
         );
+    }
+
+    /**
+     * Assert the shipped default tenant disk writes under storage/app/tenants,
+     * isolated from the framework local and public disks.
+     */
+    public function testDefaultTenantDiskIsIsolatedFromLocalAndPublicDisks(): void
+    {
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $tenant = $this->tenant('isolated');
+        $tenantKey = $tenant->getTenantKey();
+        $tenantDir = storage_path('app/tenants/' . $tenantKey);
+
+        try {
+            $this->app->make(TenancyManager::class)->forTenant(
+                $tenant,
+                static fn (): bool|string => $filesystems->disk('tenant')->put('secret.txt', 'tenant-data'),
+            );
+
+            $tenantFile = $tenantDir . '/secret.txt';
+            $this->assertFileExists($tenantFile);
+            $this->assertSame('tenant-data', file_get_contents($tenantFile));
+
+            foreach (['local', 'public'] as $disk) {
+                $root = rtrim(config()->string("filesystems.disks.{$disk}.root"), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+                $this->assertStringStartsNotWith($root, $tenantFile);
+            }
+        } finally {
+            (new Filesystem)->deleteDirectory($tenantDir);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Unit;
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -13,6 +14,8 @@ use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\SchemaAggregator;
 use Hypervel\PHPStan\Properties\SchemaConnection;
 use Hypervel\PHPStan\Properties\SchemaTable;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\Database\Fixtures\Models\EloquentModelUsingIntegerKeyType;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingBlueprintMacros;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingSchema;
@@ -36,6 +39,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionProperty;
+use stdClass;
 
 use function array_keys;
 use function array_map;
@@ -1880,6 +1884,12 @@ class SchemaAggregatorTest extends PHPStanTestCase
             ['billing.model' => Author::class],
             null,
         ];
+        yield 'config boolean with unused assignment' => [
+            'extends Migration',
+            'public function shouldRun(): bool { $ignored = Config::set("billing.enabled", false); return Config::boolean("billing.enabled"); }',
+            ['billing.enabled' => true],
+            null,
+        ];
         yield 'inherited guard' => ['extends BillingMigration', '', ['billing.enabled' => false], false];
         yield 'plain object' => ['', 'public function shouldRun(): bool { return false; }', [], true];
         yield 'unknown parent' => ['extends UnresolvedMigration', 'public function shouldRun(): bool { return false; }', [], null];
@@ -2248,6 +2258,212 @@ class SchemaAggregatorTest extends PHPStanTestCase
             PHP, aggregator: $aggregator, file: $blueprintRenameFile);
 
         $this->assertSame($createFile, $this->table($aggregator, 'archived_invoices')->createdInFile);
+    }
+
+    #[Test]
+    public function itEvaluatesTenancyBindingGlobalDeclarationsAndLocalBooleansInBranchesAndShouldRun(): void
+    {
+        $migration = <<<'PHP'
+            $usesTenancy = \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class);
+            $isTenant = $usesTenancy && ! \Hypervel\Container\Container::getInstance()
+                ->make(\Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar::class)
+                ->declaresGlobal(config('app.notifications_table', 'notifications'));
+
+            Schema::create('notifications', function (Blueprint $table) use ($isTenant): void {
+                $table->uuid('id')->primary();
+
+                if ($isTenant) {
+                    $table->uuid('tenant_id');
+                }
+            });
+            PHP;
+
+        // 1. Tenancy unbound -> tenant_id is excluded deterministically (short-circuit false && ...).
+        $unboundAggregator = $this->withTenancyContainer(false, [], fn (): SchemaAggregator => $this->aggregate($migration));
+        $this->assertSame(['id' => ['string', false]], $this->columns($unboundAggregator, 'notifications'));
+
+        // 2. Tenancy bound, table not global -> tenant_id is added deterministically.
+        $boundAggregator = $this->withTenancyContainer(true, [], fn (): SchemaAggregator => $this->aggregate($migration));
+        $this->assertSame(
+            ['id' => ['string', false], 'tenant_id' => ['string', false]],
+            $this->columns($boundAggregator, 'notifications'),
+        );
+
+        // 3. Tenancy bound, configured table declared global -> tenant_id is omitted deterministically.
+        $globalAggregator = $this->withTenancyContainer(
+            true,
+            ['custom_notifications'],
+            fn (): SchemaAggregator => $this->withConfig(
+                ['app.notifications_table' => 'custom_notifications'],
+                fn (): SchemaAggregator => $this->aggregate($migration),
+            ),
+        );
+        $this->assertSame(['id' => ['string', false]], $this->columns($globalAggregator, 'notifications'));
+
+        // 4. Multi-statement shouldRun() with tenancy bound + declaresGlobal().
+        $guardedMembers = <<<'PHP'
+            public function shouldRun(): bool
+            {
+                $usesTenancy = \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class);
+                $isTenant = $usesTenancy && ! \Hypervel\Container\Container::getInstance()
+                    ->make(\Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar::class)
+                    ->declaresGlobal('audit_events');
+
+                return $isTenant;
+            }
+            PHP;
+        $guardedBody = <<<'PHP'
+            Schema::create('audit_events', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+            });
+            PHP;
+
+        $skippedWhenUnbound = $this->withTenancyContainer(false, [], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
+        $this->assertNull($this->columns($skippedWhenUnbound, 'audit_events'));
+
+        $skippedWhenGlobal = $this->withTenancyContainer(true, ['audit_events'], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
+        $this->assertNull($this->columns($skippedWhenGlobal, 'audit_events'));
+
+        $ranWhenTenant = $this->withTenancyContainer(true, [], fn (): SchemaAggregator => $this->aggregate($guardedBody, members: $guardedMembers));
+        $this->assertSame(['id' => ['string', false]], $this->columns($ranWhenTenant, 'audit_events'));
+    }
+
+    #[Test]
+    public function itEnforcesClosureCaptureAndSingleAssignmentSafetyForLocalBooleans(): void
+    {
+        $aggregator = $this->withTenancyContainer(true, [], fn (): SchemaAggregator => $this->aggregate(<<<'PHP'
+            $usesTenancy = \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class);
+
+            // Missing use ($usesTenancy) must NOT read outer variable.
+            Schema::create('uncaptured', function (Blueprint $table): void {
+                $table->id();
+                if ($usesTenancy) {
+                    $table->uuid('tenant_id');
+                }
+            });
+
+            // Reassigned variable is disqualified (merged conservatively).
+            $reassigned = true;
+            $reassigned = false;
+            Schema::create('reassigned', function (Blueprint $table) use ($reassigned): void {
+                $table->id();
+                if ($reassigned) {
+                    $table->uuid('tenant_id');
+                }
+            });
+
+            // Aliased by reference is disqualified (merged conservatively).
+            $aliased = true;
+            $alias = &$aliased;
+            $alias = false;
+            Schema::create('aliased', function (Blueprint $table) use ($aliased): void {
+                $table->id();
+                if ($aliased) {
+                    $table->uuid('tenant_id');
+                }
+            });
+
+            // Read before assignment is disqualified.
+            if ($late) {
+                Schema::create('late_branch', function (Blueprint $table): void {
+                    $table->id();
+                });
+            }
+            $late = false;
+
+            // Nested $table->after() closure follows closure capture rules.
+            Schema::create('after_table', function (Blueprint $table) use ($usesTenancy): void {
+                $table->id();
+                $table->after('id', function (Blueprint $t) use ($usesTenancy): void {
+                    if ($usesTenancy) {
+                        $t->uuid('tenant_id');
+                    }
+                });
+                $table->after('id', function (Blueprint $t): void {
+                    if ($usesTenancy) {
+                        $t->string('uncaptured_after');
+                    }
+                });
+            });
+
+            // Arrow function inherits outer boolean into nested closure capture.
+            Schema::withoutForeignKeyConstraints(fn () => Schema::create('arrow_table', function (Blueprint $table) use ($usesTenancy): void {
+                $table->id();
+                if ($usesTenancy) {
+                    $table->uuid('tenant_id');
+                }
+            }));
+
+            // Unknown container abstract and leading-backslash string literal stay conservative (both branches merged).
+            Schema::create('other_bound', function (Blueprint $table): void {
+                $table->id();
+                if (\Hypervel\Container\Container::getInstance()->bound(\stdClass::class)) {
+                    $table->string('extra');
+                }
+                if (\Hypervel\Container\Container::getInstance()->bound('\Hypervel\Tenancy\TenancyManager')) {
+                    $table->string('leading_backslash');
+                }
+            });
+            PHP));
+
+        // Uncaptured, reassigned, and unknown bound() stay conservative (column type null/unknown).
+        $idType = 'int<0, max>|numeric-string';
+        $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'uncaptured'));
+        $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'reassigned'));
+        $this->assertSame(['id' => [$idType, false], 'tenant_id' => [null, true]], $this->columns($aggregator, 'aliased'));
+        $this->assertSame(
+            ['id' => [$idType, false], 'extra' => [null, true], 'leading_backslash' => [null, true]],
+            $this->columns($aggregator, 'other_bound'),
+        );
+        $this->assertSame(
+            ['id' => [$idType, false], 'tenant_id' => ['string', false], 'uncaptured_after' => [null, true]],
+            $this->columns($aggregator, 'after_table'),
+        );
+        $this->assertSame(['id' => [$idType, false], 'tenant_id' => ['string', false]], $this->columns($aggregator, 'arrow_table'));
+        $this->assertFalse($this->table($aggregator, 'late_branch')->complete);
+    }
+
+    /**
+     * Run a callback with TenancyManager and TenantTablePolicyRegistrar temporarily bound or unbound.
+     *
+     * @template TReturn
+     * @param list<string> $globalTables
+     * @param callable(): TReturn $callback
+     * @return TReturn
+     */
+    private function withTenancyContainer(bool $bound, array $globalTables, callable $callback): mixed
+    {
+        $container = Container::getInstance();
+        $hadManager = $container->bound(TenancyManager::class);
+        $hadRegistrar = $container->bound(TenantTablePolicyRegistrar::class);
+        $previousManager = $hadManager ? $container->make(TenancyManager::class) : null;
+        $previousRegistrar = $hadRegistrar ? $container->make(TenantTablePolicyRegistrar::class) : null;
+
+        try {
+            return $this->withConfig(['tenancy.schema.global_tables' => $globalTables], static function () use ($container, $bound, $callback): mixed {
+                if ($bound) {
+                    $container->instance(TenancyManager::class, new stdClass);
+                    $container->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($container->make('config')));
+                } else {
+                    $container->forgetInstance(TenancyManager::class);
+                    $container->forgetInstance(TenantTablePolicyRegistrar::class);
+                }
+
+                return $callback();
+            });
+        } finally {
+            if ($hadManager) {
+                $container->instance(TenancyManager::class, $previousManager);
+            } else {
+                $container->forgetInstance(TenancyManager::class);
+            }
+
+            if ($hadRegistrar) {
+                $container->instance(TenantTablePolicyRegistrar::class, $previousRegistrar);
+            } else {
+                $container->forgetInstance(TenantTablePolicyRegistrar::class);
+            }
+        }
     }
 
     /** @return string[] */

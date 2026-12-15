@@ -851,8 +851,14 @@ class ConfigurationValidator
                 || ! is_string($store)
                 || $this->config->nullableString("cache.stores.{$store}.driver", null) !== 'tenant'
             ) {
+                $hint = ($broker['driver'] ?? null) === 'cache'
+                    && $store === 'tenant'
+                    && $this->config->nullableArray('cache.stores.tenant', null) === null
+                        ? " The default [tenant] cache store requires a configured Redis cache store (cache.stores.redis with driver 'redis'), or define cache.stores.tenant explicitly over a supported backing store."
+                        : " Configure the broker with ['driver' => 'cache', 'store' => 'tenant'] (or another store using the [tenant] driver).";
+
                 throw MisconfigurationException::because(
-                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver with a tenant-scoped cache store.",
+                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver with a tenant-scoped cache store.{$hint}",
                 );
             }
         }

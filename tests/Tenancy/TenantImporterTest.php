@@ -1038,7 +1038,10 @@ class TenantImporterTest extends TestCase
 
     public function testRestartedImportFinishesDiscardBeforeRebuildingTheShell(): void
     {
-        config(['tenancy.redis.purge_connections' => []]);
+        config([
+            'tenancy.redis.purge_connections' => [],
+            'cache.stores.tenant' => ['driver' => 'tenant', 'store' => 'array'],
+        ]);
         $tenant = $this->createArchivedTenant();
         $path = TenantArchivePath::from('imports/restarted-discard');
         $manifest = $this->export($tenant, $path);

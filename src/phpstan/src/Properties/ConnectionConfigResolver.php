@@ -18,6 +18,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 
 use function array_combine;
+use function array_filter;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -31,6 +32,7 @@ use function is_array;
 use function is_bool;
 use function is_string;
 use function serialize;
+use function sort;
 
 /**
  * Resolves the configuration facts of the booted application's database connections.
@@ -45,6 +47,10 @@ class ConnectionConfigResolver
 {
     use HasContainer;
     use ParsesSearchPath;
+
+    public const string TENANCY_MANAGER = 'Hypervel\Tenancy\TenancyManager';
+
+    public const string TENANCY_TABLE_POLICY_REGISTRAR = 'Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar';
 
     /** The PDO options that change the values a query fetches. */
     private const array FETCH_OPTIONS = [
@@ -204,6 +210,32 @@ class ConnectionConfigResolver
     }
 
     /**
+     * Determine whether the tenancy manager is bound in the booted application container.
+     */
+    public function isTenancyBound(): bool
+    {
+        return $this->getContainer()->bound(self::TENANCY_MANAGER);
+    }
+
+    /**
+     * Determine whether a table is explicitly declared as global by tenancy configuration or policy registration.
+     *
+     * Returns null when tenancy is not installed in the booted application container.
+     */
+    public function declaresGlobalTable(string $table): ?bool
+    {
+        if (! $this->isTenancyBound()) {
+            return null;
+        }
+
+        $this->config('tenancy.schema.global_tables');
+
+        return (bool) $this->getContainer()
+            ->make(self::TENANCY_TABLE_POLICY_REGISTRAR)
+            ->declaresGlobal($table);
+    }
+
+    /**
      * Get the config keys read so far.
      *
      * @return list<string>
@@ -223,8 +255,9 @@ class ConnectionConfigResolver
     public function getSchemaConfiguration(): array
     {
         $names = $this->getConnectionNames();
+        $tenancyBound = $this->isTenancyBound();
 
-        return [
+        $configuration = [
             'default' => $this->getDefaultConnectionName(),
             'connections' => array_combine($names, array_map(function (string $name): ?array {
                 $connection = $this->connection($name);
@@ -241,7 +274,23 @@ class ConnectionConfigResolver
             }, $names)),
             'morphKeyType' => Builder::$defaultMorphKeyType,
             'migrationConnections' => $this->migrationConnections,
+            'tenancyBound' => $tenancyBound,
         ];
+
+        if ($tenancyBound) {
+            $configured = $this->config('tenancy.schema.global_tables');
+            $registered = $this->getContainer()
+                ->make(self::TENANCY_TABLE_POLICY_REGISTRAR)
+                ->globalTables();
+            $declared = array_values(array_unique(array_filter(
+                [...(is_array($configured) ? $configured : []), ...(is_array($registered) ? $registered : [])],
+                is_string(...),
+            )));
+            sort($declared);
+            $configuration['declaredGlobalTables'] = $declared;
+        }
+
+        return $configuration;
     }
 
     /**
