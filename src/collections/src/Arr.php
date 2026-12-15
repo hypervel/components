@@ -1012,8 +1012,14 @@ class Arr
 
         try {
             $items = array_map($callback, $array, $keys);
-        } catch (ArgumentCountError) {
-            // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
+        } catch (ArgumentCountError $exception) {
+            if (! is_unary_internal_callable($callback)) {
+                throw $exception;
+            }
+
+            unset($exception, $keys);
+
+            // @phpstan-ignore argument.type (a unary internal callback takes only the value)
             return array_map($callback, $array);
         }
 

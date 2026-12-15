@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use BackedEnum;
+use Closure;
 use ReflectionEnum;
+use ReflectionFunction;
 use Stringable;
 use UnitEnum;
 use ValueError;
@@ -24,6 +26,18 @@ use function is_subclass_of;
 use function sprintf;
 use function trim;
 use function var_export;
+
+/**
+ * Determine whether a native callback rejects the key passed by array_map.
+ *
+ * @internal
+ */
+function is_unary_internal_callable(callable $callback): bool
+{
+    $function = new ReflectionFunction(Closure::fromCallable($callback));
+
+    return $function->isInternal() && ! $function->isVariadic() && $function->getNumberOfParameters() === 1;
+}
 
 /**
  * Attempt to create a backed enum from the given value.

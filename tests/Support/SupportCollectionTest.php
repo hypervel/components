@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use ArgumentCountError;
 use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
@@ -3302,6 +3303,26 @@ class SupportCollectionTest extends TestCase
         $data = new $collection([['name' => 'taylor', 'email' => 'foo'], ['name' => 'dayle', 'email' => 'bar']]);
         $this->assertSame('taylor-foodayle-bar', $data->implode(fn ($user) => $user['name'] . '-' . $user['email']));
         $this->assertSame('taylor-foo,dayle-bar', $data->implode(fn ($user) => $user['name'] . '-' . $user['email'], ','));
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testImplodeDoesNotRetryACallbackThatThrowsAnArgumentCountError(string $collection): void
+    {
+        $items = (new $collection(['a', 'b']))->keyBy(static fn () => 0);
+        $error = new ArgumentCountError('Failed inside the callback.');
+        $calls = 0;
+
+        $this->expectExceptionObject($error);
+
+        try {
+            $items->implode(static function () use (&$calls, $error) {
+                ++$calls;
+
+                throw $error;
+            });
+        } finally {
+            $this->assertSame(1, $calls);
+        }
     }
 
     #[DataProvider('collectionClassProvider')]
