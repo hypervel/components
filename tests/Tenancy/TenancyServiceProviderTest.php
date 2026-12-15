@@ -87,6 +87,7 @@ use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
 use Hypervel\Tenancy\Http\Middleware\HandleTenantCors;
 use Hypervel\Tenancy\Http\Middleware\RequireTenant;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
+use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromDomain;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
@@ -525,6 +526,7 @@ class TenancyServiceProviderTest extends TestCase
             'tenancy.maintenance' => CheckTenantMaintenance::class,
             'tenancy.require' => RequireTenant::class,
             'tenancy.resolve' => ResolveTenant::class,
+            'tenancy.resolve-domain' => ResolveTenantFromDomain::class,
             'tenancy.resolve-token' => ResolveTenantFromToken::class,
             'tenancy.roles' => RestrictToDomainRoles::class,
             'tenancy.session' => VerifyTenantSession::class,
@@ -602,7 +604,9 @@ class TenancyServiceProviderTest extends TestCase
         $kernel->expects('addToMiddlewarePriorityBefore')
             ->with(AuthenticatesRequests::class, AllowCredentialTenant::class);
         $kernel->expects('addToMiddlewarePriorityAfter')
-            ->with(ResolveTenant::class, HandleTenantCors::class);
+            ->with(ResolveTenant::class, ResolveTenantFromDomain::class);
+        $kernel->expects('addToMiddlewarePriorityAfter')
+            ->with(ResolveTenantFromDomain::class, HandleTenantCors::class);
         $kernel->expects('addToMiddlewarePriorityAfter')
             ->with(
                 AuthenticatesRequests::class,

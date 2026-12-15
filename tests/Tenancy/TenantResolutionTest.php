@@ -23,6 +23,7 @@ use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Facades\Tenancy;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
@@ -36,7 +37,6 @@ use Swoole\Server as SwooleServer;
 
 use function array_any;
 use function array_keys;
-use function dirname;
 use function str_contains;
 use function strstr;
 use function strtoupper;
@@ -251,8 +251,7 @@ class TenantResolutionTest extends TestCase
                 'tenancy.cors',
             ])
             ->group(function () use ($router): void {
-                require dirname(__DIR__, 2)
-                    . '/src/tenancy/routes/tenant-cors.php';
+                Tenancy::corsRoutes();
 
                 $router->post('/cors', fn () => 'tenant response');
             });

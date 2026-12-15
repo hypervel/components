@@ -6,8 +6,10 @@ namespace Hypervel\Tests\Tenancy;
 
 use Closure;
 use Hypervel\Console\Application;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel;
+use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -40,6 +42,7 @@ class RunForTenantsCommandTest extends TestCase
         $manager = new TenancyManager(
             $repository,
             Double::for(Repository::class)->strict(),
+            new Container,
         );
         $caller = $this->tenant(
             '018f89b4-8c37-7af8-a207-cc7ca9781511',
@@ -133,6 +136,7 @@ class RunForTenantsCommandTest extends TestCase
         $manager = new TenancyManager(
             $repository,
             Double::for(Repository::class)->strict(),
+            new Container,
         );
         $target = $this->tenant(
             '018f89b4-8c37-7af8-a207-cc7ca9781512',
@@ -177,16 +181,17 @@ class RunForTenantsCommandTest extends TestCase
         $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781521', 'acme');
         $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781522', 'beta');
         $repository = Double::for(TenantRepository::class)->strict();
-        $manager = new class($repository, Double::for(Repository::class)->strict(), [$first, $second]) extends TenancyManager {
+        $manager = new class($repository, Double::for(Repository::class)->strict(), $this->app, [$first, $second]) extends TenancyManager {
             /**
              * @param list<Model&TenantContract> $batchTenants
              */
             public function __construct(
                 TenantRepository $repository,
                 Repository $config,
+                ContainerContract $app,
                 private array $batchTenants,
             ) {
-                parent::__construct($repository, $config);
+                parent::__construct($repository, $config, $app);
             }
 
             public function runForEach(Builder|iterable|null $tenants, Closure $callback, bool $includeLandlord = false): TenantBatchResult

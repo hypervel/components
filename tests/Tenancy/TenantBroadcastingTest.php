@@ -4,31 +4,76 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Auth\Authenticatable;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\BroadcastManager;
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Broadcasting\PresenceChannel;
 use Hypervel\Broadcasting\PrivateChannel;
+use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
+use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Broadcasting\GlobalChannel;
+use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
+use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function base64_encode;
+use function json_decode;
+use function str_repeat;
 use function ucfirst;
 
 class TenantBroadcastingTest extends TestCase
 {
     use RefreshDatabase;
     use VerifiesDoubles;
+
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+
+        $app->make('config')->set([
+            'app.key' => 'base64:' . base64_encode(str_repeat('b', 32)),
+            'broadcasting.default' => 'redis',
+            'auth.providers.users.model' => TenantBroadcastingAuthUser::class,
+            'tenancy.surfaces.central' => ['central.test', 'localhost'],
+            'tenancy.roles.members' => [
+                'guard' => 'web',
+                'requires_tenant' => true,
+                'session' => 'isolated',
+                'resolver' => 'path',
+                'port' => null,
+                'on_unresolved' => 'abort',
+                'canonical_default' => 'serve',
+            ],
+        ]);
+    }
+
+    protected function setUpInCoroutine(): void
+    {
+        Schema::create('broadcast_test_users', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('email')->unique();
+            $table->timestamps();
+        });
+    }
 
     /**
      * Assert every outgoing channel shape carries the current tenant key.
@@ -142,7 +187,7 @@ class TenantBroadcastingTest extends TestCase
     }
 
     /**
-     * Assert tenant channel registration preserves guards and model binding.
+     * Assert standard Broadcast::channel() registration is tenant-scoped by default and preserves guards and model binding.
      */
     #[Group('tenancy-security-invariant-channel-authorization')]
     public function testTenantChannelAuthorizesThroughItsCanonicalPattern(): void
@@ -152,7 +197,7 @@ class TenantBroadcastingTest extends TestCase
         $user = new TenantBroadcastingUser;
         $boundOrder = null;
 
-        tenant_channel(
+        Broadcast::channel(
             'orders.{order}',
             function (
                 TenantBroadcastingUser $authenticatedUser,
@@ -167,7 +212,7 @@ class TenantBroadcastingTest extends TestCase
 
         $request = Double::for(Request::class, override: true)->strict();
         $request->expects('user')
-            ->times(2)
+            ->times(1)
             ->with('members')
             ->returns($user);
         $request->expects('user')->never()->with();
@@ -182,7 +227,7 @@ class TenantBroadcastingTest extends TestCase
             ),
         );
         $this->assertTrue(
-            $broadcaster->getChannels()->has('t1.orders.{order}'),
+            $broadcaster->getChannels()->has('orders.{order}'),
         );
         $this->assertInstanceOf(
             TenantBroadcastingOrder::class,
@@ -203,7 +248,7 @@ class TenantBroadcastingTest extends TestCase
         $tenantCalls = 0;
         $globalCalls = 0;
 
-        tenant_channel(
+        Broadcast::channel(
             'orders.{order}',
             function () use (&$tenantCalls): bool {
                 ++$tenantCalls;
@@ -211,13 +256,14 @@ class TenantBroadcastingTest extends TestCase
                 return true;
             },
         );
-        global_channel(
+        Broadcast::channel(
             'orders.{order}',
             function () use (&$globalCalls): bool {
                 ++$globalCalls;
 
                 return true;
             },
+            ['global' => true],
         );
 
         $request = Double::for(Request::class, override: true)->strict();
@@ -244,6 +290,38 @@ class TenantBroadcastingTest extends TestCase
         $this->assertSame(1, $globalCalls);
     }
 
+    public function testHasBroadcastChannelClassStringsAndInstancesFollowDefaultAndGlobalScopes(): void
+    {
+        $tenant = $this->tenant('acme');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $user = new TenantBroadcastingUser;
+
+        Broadcast::channel(
+            TenantBroadcastModel::class,
+            static fn (TenantBroadcastingUser $authenticated, string $id): bool => $authenticated === $user && $id === '5',
+        );
+        Broadcast::channel(
+            new TenantBroadcastModel,
+            static fn (TenantBroadcastingUser $authenticated, string $id): bool => $authenticated === $user && $id === '9',
+            ['global' => true],
+        );
+
+        $request = Double::for(Request::class, override: true)->strict();
+        $request->expects('user')->times(2)->with()->returns($user);
+
+        $broadcaster = $this->broadcaster();
+
+        $this->assertTrue($broadcaster->verifyAccess($request->instance(), "t1.{$tenant->id}.broadcast-orders.5", guarded: true));
+        $this->assertTrue($broadcaster->verifyAccess($request->instance(), 'broadcast-orders.9', guarded: true));
+
+        $deniedRequest = Double::for(Request::class, override: true)->strict();
+        $deniedRequest->expects('user')->times(1)->with()->returns($user);
+        $this->assertThrows(
+            static fn () => $broadcaster->verifyAccess($deniedRequest->instance(), 'broadcast-orders.5', guarded: true),
+            AccessDeniedHttpException::class,
+        );
+    }
+
     /**
      * Assert malformed, missing, and foreign tenant segments fail before user code.
      */
@@ -255,7 +333,7 @@ class TenantBroadcastingTest extends TestCase
         $tenancy = $this->app->make(TenancyManager::class);
         $callbackCalls = 0;
 
-        tenant_channel(
+        Broadcast::channel(
             'orders.{order}',
             function () use (&$callbackCalls): bool {
                 ++$callbackCalls;
@@ -295,6 +373,108 @@ class TenantBroadcastingTest extends TestCase
         $this->assertSame(0, $callbackCalls);
     }
 
+    public function testDefaultBroadcastRoutesResolveTenantHostsRejectSuspendedHostsAndAllowCentralHosts(): void
+    {
+        $acme = $this->tenant('acme');
+        $other = $this->tenant('other');
+        $suspended = $this->tenant('suspended');
+        $this->servingDomain($acme, 'acme.example.test', 'app');
+        $this->servingDomain($suspended, 'suspended.example.test', 'app');
+        $this->app->make(SuspendTenant::class)->handle($suspended);
+
+        $user = TenantBroadcastingAuthUser::create(['email' => 'alice@example.test']);
+        $user->grantTenantAccess($acme);
+
+        Broadcast::routes();
+        Broadcast::userRoutes();
+        Broadcast::channel('orders.{order}', static fn (TenantBroadcastingAuthUser $authenticated, string $order): bool => $authenticated->id === $user->id && $order === '5');
+        Broadcast::channel('team.{team}', static fn (TenantBroadcastingAuthUser $authenticated, string $team): array => ['id' => $authenticated->id, 'team' => $team]);
+        Broadcast::channel('status', static fn (TenantBroadcastingAuthUser $authenticated): bool => $authenticated->id === $user->id, ['global' => true]);
+
+        $userAuthRoute = $this->app->make(Router::class)->getRoutes()->match(Request::create('/broadcasting/user-auth', 'POST'));
+        $this->assertSame(
+            ['web', 'tenancy.resolve-domain:optional', 'tenancy.session'],
+            $userAuthRoute->middleware(),
+        );
+
+        // Active tenant host authorizes tenant private and presence Echo wire names.
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "private-t1.{$acme->id}.orders.5",
+            ])
+            ->assertOk();
+
+        $presence = $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "presence-t1.{$acme->id}.team.7",
+            ])
+            ->assertOk();
+        $this->assertSame([
+            'channel_data' => [
+                'user_id' => $user->id,
+                'user_info' => ['id' => $user->id, 'team' => '7'],
+            ],
+        ], json_decode($presence->getContent(), true, 512, JSON_THROW_ON_ERROR));
+
+        // Foreign tenant channel is denied on active tenant host.
+        $this->actingAs($user)
+            ->post('http://acme.example.test/broadcasting/auth', [
+                'channel_name' => "private-t1.{$other->id}.orders.5",
+            ])
+            ->assertForbidden();
+
+        // Suspended tenant domain 404s instead of falling through as a central request!
+        $this->actingAs($user)
+            ->post('http://suspended.example.test/broadcasting/auth', [
+                'channel_name' => 'private-status',
+            ])
+            ->assertNotFound();
+
+        // Localhost and unknown registrable host pass as central and authorize global channels only.
+        foreach (['localhost', 'central.test', 'unknown.example.test'] as $host) {
+            $this->actingAs($user)
+                ->post("http://{$host}/broadcasting/auth", [
+                    'channel_name' => 'private-status',
+                ])
+                ->assertOk();
+
+            $this->actingAs($user)
+                ->post("http://{$host}/broadcasting/auth", [
+                    'channel_name' => "private-t1.{$acme->id}.orders.5",
+                ])
+                ->assertForbidden();
+        }
+    }
+
+    public function testBroadcastRoutesRespectExplicitAttributesAndPathGroupMounts(): void
+    {
+        $acme = $this->tenant('acme');
+        $user = TenantBroadcastingAuthUser::create(['email' => 'bob@example.test']);
+        $user->grantTenantAccess($acme);
+
+        $router = $this->app->make(Router::class);
+
+        // Explicit attributes bypass default tenancy middleware.
+        Broadcast::routes(['prefix' => 'explicit', 'middleware' => ['web']]);
+        $explicitRoute = $router->getRoutes()->match(Request::create('/explicit/broadcasting/auth', 'POST'));
+        $this->assertNotContains('tenancy.resolve-domain:optional', $explicitRoute->middleware());
+
+        // Path-group mount preserves path-resolved tenant without being overwritten by optional host resolution.
+        $router->prefix('{tenant}')
+            ->middleware('tenant.members')
+            ->group(static function (): void {
+                Broadcast::routes();
+            });
+
+        Broadcast::channel('orders.{order}', static fn (TenantBroadcastingAuthUser $authenticated, string $order): bool => $authenticated->id === $user->id && $order === '5');
+
+        $this->actingAs($user)
+            ->post('http://central.test/acme/broadcasting/auth', [
+                'channel_name' => "private-t1.{$acme->id}.orders.5",
+            ])
+            ->assertOk();
+    }
+
     /**
      * Return an inspectable broadcaster.
      */
@@ -314,6 +494,20 @@ class TenantBroadcastingTest extends TestCase
             'status' => TenantStatus::Active,
             'settings' => [],
         ]);
+    }
+
+    protected function servingDomain(Tenant $tenant, string $hostname, string $role): TenantDomain
+    {
+        return $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            static fn (): TenantDomain => TenantDomain::factory()
+                ->verified()
+                ->validated()
+                ->activated()
+                ->primary()
+                ->type($role)
+                ->create(['domain' => $hostname]),
+        );
     }
 }
 
@@ -431,4 +625,27 @@ class TenantQueuedBroadcast implements ShouldBroadcast
     {
         return new PrivateChannel('orders.5');
     }
+}
+
+class TenantBroadcastModel implements HasBroadcastChannel
+{
+    public function broadcastChannelRoute(): string
+    {
+        return 'broadcast-orders.{id}';
+    }
+
+    public function broadcastChannel(): string
+    {
+        return 'broadcast-orders.1';
+    }
+}
+
+class TenantBroadcastingAuthUser extends Model implements AuthenticatableContract, HasTenantAccess
+{
+    use Authenticatable;
+    use HasTenantAccessGrants;
+
+    protected ?string $table = 'broadcast_test_users';
+
+    protected array $guarded = [];
 }

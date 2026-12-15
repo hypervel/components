@@ -70,6 +70,7 @@ class TenantHttpMiddlewareTest extends TestCase
         $tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
             Double::for(Repository::class)->strict(),
+            Container::getInstance(),
         );
         $expected = new stdClass;
 
@@ -682,6 +683,22 @@ class TenantHttpMiddlewareTest extends TestCase
         } catch (HttpException $exception) {
             $this->assertSame(404, $exception->getStatusCode());
         }
+    }
+
+    public function testOptionalAccessCheckPassesWithoutTenantContext(): void
+    {
+        $tenancy = Double::for(TenancyManager::class)->strict();
+        $tenancy->expects('tenant')->returns(null);
+        $config = Double::for(Repository::class)->strict();
+        $middleware = new VerifyTenantAccess($tenancy, $config);
+
+        $response = $middleware->handle(
+            Request::create('/'),
+            fn (): Response => new Response('next'),
+            'optional',
+        );
+
+        $this->assertSame('next', $response->getContent());
     }
 
     /**

@@ -6,7 +6,9 @@ namespace Hypervel\Tenancy;
 
 use Closure;
 use Hypervel\Auth\EloquentUserProvider;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
+use Hypervel\Broadcasting\BroadcastManager;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
@@ -111,6 +113,7 @@ use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
 use Hypervel\Tenancy\Http\Middleware\HandleTenantCors;
 use Hypervel\Tenancy\Http\Middleware\RequireTenant;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
+use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromDomain;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
@@ -128,6 +131,7 @@ use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
+use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
@@ -266,8 +270,12 @@ class TenancyServiceProvider extends ServiceProvider
         Router $router,
         KernelContract $kernel,
     ): void {
-        $this->app->booted(function (): void {
+        $this->app->booted(function () use ($router): void {
             $this->app->make(ConfigurationValidator::class)->validate();
+            $this->registerRoleMiddlewareGroups(
+                $router,
+                $this->app->make(DomainRoleRegistry::class),
+            );
 
             if ($this->app->make(ConfigRepository::class)->boolean('tenancy.rls.enabled')) {
                 PdoConnection::configureSessionUsing(
@@ -306,6 +314,11 @@ class TenancyServiceProvider extends ServiceProvider
         );
         TenancyBlueprints::register();
         $this->registerMiddleware($router, $kernel);
+
+        if (TenancyManager::shouldRegisterRoutes()) {
+            $tenancy->routes();
+        }
+
         $this->registerSessionCookieConfiguration($tenancy, $config);
         $this->registerTrustedHostResolver($surfaces, $domains, $tenants);
         $this->registerUrlResolvers(
@@ -708,7 +721,11 @@ class TenancyServiceProvider extends ServiceProvider
             static fn (
                 Request $request,
                 string $channel,
-            ): ?string => $prefixer->authorize($channel),
+            ): ?AuthorizedChannel => $prefixer->authorize($channel),
+        );
+        BroadcastManager::appendDefaultRouteMiddleware(
+            'tenancy.resolve-domain:optional',
+            'tenancy.session',
         );
     }
 
@@ -898,6 +915,10 @@ class TenancyServiceProvider extends ServiceProvider
     ): void {
         $router->aliasMiddleware('tenancy.resolve', ResolveTenant::class);
         $router->aliasMiddleware(
+            'tenancy.resolve-domain',
+            ResolveTenantFromDomain::class,
+        );
+        $router->aliasMiddleware(
             'tenancy.resolve-token',
             ResolveTenantFromToken::class,
         );
@@ -931,6 +952,10 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $kernel->addToMiddlewarePriorityAfter(
             ResolveTenant::class,
+            ResolveTenantFromDomain::class,
+        );
+        $kernel->addToMiddlewarePriorityAfter(
+            ResolveTenantFromDomain::class,
             HandleTenantCors::class,
         );
         $kernel->addToMiddlewarePriorityBefore(
@@ -957,5 +982,40 @@ class TenancyServiceProvider extends ServiceProvider
             VerifyTenantAccess::class,
             CheckTenantMaintenance::class,
         );
+    }
+
+    /**
+     * Register one HTTP middleware group per configured tenant role.
+     */
+    protected function registerRoleMiddlewareGroups(
+        Router $router,
+        DomainRoleRegistry $roles,
+    ): void {
+        foreach ($roles->all() as $role) {
+            $middleware = ["tenancy.resolve:{$role->name}"];
+
+            if ($role->resolver === 'path') {
+                $middleware[] = 'tenancy.cors';
+            }
+
+            if ($role->resolver === 'token') {
+                $middleware[] = 'tenancy.resolve-token';
+            }
+
+            if ($roles->bindsTenantSession($role)) {
+                $middleware[] = 'tenancy.session';
+            }
+
+            if ($role->requiresTenant) {
+                $middleware[] = 'tenancy.require';
+                $middleware[] = 'tenancy.access';
+            } else {
+                $middleware[] = 'tenancy.access:optional';
+            }
+
+            $middleware[] = 'tenancy.maintenance';
+
+            $router->middlewareGroup("tenant.{$role->name}", $middleware);
+        }
     }
 }
