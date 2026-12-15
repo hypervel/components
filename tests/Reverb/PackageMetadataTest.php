@@ -38,6 +38,7 @@ class PackageMetadataTest extends TestCase
             'hypervel/coordinator',
             'hypervel/core',
             'hypervel/coroutine',
+            'hypervel/database',
             'hypervel/filesystem',
             'hypervel/foundation',
             'hypervel/http',

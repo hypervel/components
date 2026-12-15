@@ -575,6 +575,7 @@ class RedisProxy implements ConnectionContract
                 }
 
                 $callback($message->payload, $message->channel);
+                unset($message);
 
                 // The callback may have queried the database before the next wait.
                 ConnectionResolver::releaseIdleConnections();

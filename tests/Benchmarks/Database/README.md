@@ -47,3 +47,13 @@ Each scenario warms the pool, then reports repeated samples. Collection runs onl
 For comparisons, invoke one measured sample per process and alternate baseline/current order within each scenario for at least ten pairs. Report median and spread. Enable CLI opcache for both, and use identical JIT and GC settings; the report includes those settings. The warmup precedes the measured sample in each process.
 
 Use `--requests`, `--samples`, `--concurrency`, `--queries`, `--wait-us` and `--pool-size` to vary workload. Keep raw reports outside the repository. Do not use throughput thresholds as CI assertions or add production GC calls to improve benchmark results.
+
+## Reverb subscriber
+
+Run the same comparison protocol with one or 100 buffered messages per operation. The Pusher handler calls a listener that counts messages or runs one SQLite query per message against a single pooled connection. Each operation includes filling and draining the channel. Closing it before delivery ends the loop when the buffer empties, without timing Redis traffic or a network wait.
+
+```shell
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Database/subscriber.php --samples=1 --sample-ms=120 --json
+```
+
+The benchmark disables the SQLite coroutine hook for the in-memory queries and checks the number of deliveries. Use `RedisPubSubProviderTest` to check session ownership while the subscriber waits.

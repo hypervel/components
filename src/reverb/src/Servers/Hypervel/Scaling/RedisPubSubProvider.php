@@ -8,12 +8,15 @@ use Closure;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\Subscriber\Subscriber;
 use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
+use Swoole\Coroutine as SwooleCoroutine;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function json_encode;
@@ -120,8 +123,8 @@ class RedisPubSubProvider implements PubSubProvider
                 $subscribedChannel = $subscriber->prefix . $this->channel;
                 $subscriber->subscribe($this->channel);
 
-                if (! $this->shouldRetry()) {
-                    continue;
+                if (! $this->shouldRetry() || $workerExit->isClosing()) {
+                    break;
                 }
 
                 $this->subscriber = $subscriber;
@@ -130,13 +133,24 @@ class RedisPubSubProvider implements PubSubProvider
                 Log::info('Redis connection established');
                 $this->consumeMessages($subscriber, $subscribedChannel);
             } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
                 $this->reportConnectionFailure($exception);
+                unset($exception);
             } finally {
                 $this->clearSubscriber($subscriber);
                 $this->closeSubscriber($subscriber);
             }
 
-            if ($this->shouldRetry() && $this->waitBeforeRetry()) {
+            if (! $this->shouldRetry() || $workerExit->isClosing()) {
+                break;
+            }
+
+            $this->releaseIdleDatabaseConnections();
+
+            if ($this->waitBeforeRetry()) {
                 break;
             }
         }
@@ -150,9 +164,21 @@ class RedisPubSubProvider implements PubSubProvider
         $channel = $subscriber->channel();
 
         while (true) {
+            // Drop the previous payload before a wait that may last the rest of the worker's life.
+            unset($message);
+
+            // Reuse the session while draining a burst of buffered messages.
+            if ($channel->isEmpty()) {
+                $this->releaseIdleDatabaseConnections();
+            }
+
             $message = $channel->pop();
 
             if ($message === false) {
+                if ($channel->wasCanceled()) {
+                    throw new CanceledException('The Reverb subscriber message wait was canceled.');
+                }
+
                 break;
             }
 
@@ -163,8 +189,29 @@ class RedisPubSubProvider implements PubSubProvider
             try {
                 $this->messageHandler->handle($message->payload);
             } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
                 FailureReporter::report($exception);
+                unset($exception);
             }
+        }
+    }
+
+    /**
+     * Return idle sessions without reconnecting a healthy Redis subscriber on a database error.
+     */
+    protected function releaseIdleDatabaseConnections(): void
+    {
+        try {
+            ConnectionResolver::releaseIdleConnections();
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            FailureReporter::report($exception);
         }
     }
 
@@ -217,7 +264,7 @@ class RedisPubSubProvider implements PubSubProvider
      */
     protected function waitBeforeRetry(): bool
     {
-        return CoordinatorManager::until(Constants::WORKER_EXIT)->yield(1);
+        return CoordinatorManager::until(Constants::WORKER_EXIT)->yield(1) || SwooleCoroutine::isCanceled();
     }
 
     /**

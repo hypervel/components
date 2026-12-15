@@ -17,8 +17,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-
-use function count;
+use WeakReference;
 
 class SubscriberConnectionReleaseTest extends TestCase
 {
@@ -43,10 +42,20 @@ class SubscriberConnectionReleaseTest extends TestCase
             $observed[] = $this->app->make(DatabasePoolManager::class)->pool('subscriber')->getBorrowedCount();
         };
         $channel = Double::for(Channel::class)->strict();
-        $channel->expects('pop')->times(2)->resolves(static function () use (&$observed, $observe): Message|false {
+        $previous = null;
+        $channel->expects('pop')->times(2)->resolves(function () use (&$previous, $observe): Message|false {
             $observe();
 
-            return count($observed) === 2 ? new Message('updates', 'payload') : false;
+            if ($previous !== null) {
+                $this->assertNull($previous->get());
+
+                return false;
+            }
+
+            $message = new Message('updates', 'payload');
+            $previous = WeakReference::create($message);
+
+            return $message;
         });
         $channel->expects('wasCanceled')->returns(false);
         $subscriber = Double::for(Subscriber::class)->strict();
