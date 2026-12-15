@@ -1716,12 +1716,19 @@ tables with auto-incrementing primary keys. Archive exports are stricter: by
 default, exports identify rows by their UUID `id`. A table without an `id`
 column uses its primary key, including composite keys on assignment tables.
 Every column in that key must be stable and non-null, and you may specify a
-different unique key in the table policy. Exported tables may not contain any
-auto-incrementing column—even when a policy declares an alternate `portableKey`—
-because import writes the original column values directly and could collide at
-the destination or leave sequences behind. Replace the column with a
-non-incrementing portable identity (updating referencing keys) or exclude the
-table from export with its dependencies addressed.
+different unique key in the table policy. Exported tables may not have an
+auto-incrementing column in a primary or unique index, even when a policy
+declares an alternate `portableKey`, because import writes the stored values
+and they could collide at the destination. PostgreSQL `GENERATED ALWAYS AS IDENTITY`
+columns are rejected as well, since PostgreSQL refuses explicit values for
+them. Replace the column with a non-incrementing portable identity (updating
+referencing keys) or exclude the table from export with its dependencies
+addressed.
+
+An auto-incrementing column outside every primary and unique index, such as a
+routing counter on a UUID-keyed table, is exported and imported like any other
+value. Import does not advance the destination's sequence, so if you order by
+such a column across moves, adjust it in a table transformer.
 
 Framework infrastructure tables default to global only when they do not have a
 `tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
