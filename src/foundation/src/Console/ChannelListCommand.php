@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Closure;
+use Hypervel\Broadcasting\Broadcasters\Broadcaster as BaseBroadcaster;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -12,6 +13,8 @@ use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Terminal;
 
+use function array_intersect_key;
+use function array_key_exists;
 use function call_user_func;
 use function is_array;
 use function is_null;
@@ -72,16 +75,45 @@ class ChannelListCommand extends Command
      */
     protected function forCli(Collection $channels): array
     {
-        $maxChannelName = $channels->keys()->max(function ($channelName) {
-            return mb_strlen($channelName);
-        });
+        // Differs from upstream Laravel because Hypervel broadcasters separate
+        // global registrations from default (scoped) registrations.
+        $scopedChannels = BaseBroadcaster::scopedChannels();
+        $globalChannels = BaseBroadcaster::globalChannels();
+        $hasGlobal = $globalChannels !== [];
+
+        /** @var list<array{name: string, callback: callable|string, global: bool}> $rows */
+        $rows = [];
+
+        foreach ($channels as $channelName => $callback) {
+            $rows[] = [
+                'name' => $channelName,
+                'callback' => $callback,
+                'global' => ! array_key_exists($channelName, $scopedChannels)
+                    && array_key_exists($channelName, $globalChannels),
+            ];
+        }
+
+        foreach (array_intersect_key($globalChannels, $scopedChannels) as $channelName => $callback) {
+            $rows[] = [
+                'name' => $channelName,
+                'callback' => $callback,
+                'global' => true,
+            ];
+        }
+
+        $rowCollection = new Collection($rows);
+
+        $maxChannelName = $rowCollection->max(static fn (array $row): int => mb_strlen($row['name']));
 
         $terminalWidth = static::getTerminalWidth();
 
-        $channelCount = $this->determineChannelCountOutput($channels, $terminalWidth);
+        $channelCount = $this->determineChannelCountOutput($rowCollection, $terminalWidth);
 
         /** @var Collection<int|string, string> $lines Widen from non-falsy-string for intentional blank-line formatting */
-        $lines = $channels->map(function ($channel, $channelName) use ($maxChannelName, $terminalWidth) {
+        $lines = $rowCollection->map(static function (array $row) use ($maxChannelName, $terminalWidth, $hasGlobal): string {
+            $channelName = $row['name'];
+            $channel = $row['callback'];
+
             $resolver = match (true) {
                 is_string($channel) => $channel,
                 $channel instanceof Closure => 'Closure',
@@ -91,18 +123,20 @@ class ChannelListCommand extends Command
             };
 
             $spaces = str_repeat(' ', max($maxChannelName + 6 - mb_strlen($channelName), 0));
+            $scope = $hasGlobal ? ($row['global'] ? 'global  ' : '        ') : '';
 
             $dots = str_repeat('.', max(
-                $terminalWidth - mb_strlen($channelName . $spaces . $resolver) - 6,
+                $terminalWidth - mb_strlen($channelName . $spaces . $scope . $resolver) - 6,
                 0
             ));
 
             $dots = empty($dots) ? $dots : " {$dots}";
 
             return sprintf(
-                '  <fg=blue;options=bold>%s</> %s<fg=white>%s</><fg=#6C7280>%s</>',
+                '  <fg=blue;options=bold>%s</> %s<fg=#6C7280>%s</><fg=white>%s</><fg=#6C7280>%s</>',
                 $channelName,
                 $spaces,
+                $scope,
                 $resolver,
                 $dots,
             );
@@ -119,7 +153,7 @@ class ChannelListCommand extends Command
     /**
      * Determine and return the output for displaying the number of registered channels in the CLI output.
      *
-     * @param Collection<string, callable|string> $channels
+     * @param Collection<array-key, mixed> $channels
      */
     protected function determineChannelCountOutput(Collection $channels, int $terminalWidth): string
     {

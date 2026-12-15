@@ -37,6 +37,7 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\TenantResolverRegistry;
 use InvalidArgumentException;
 use ReflectionClass;
+use UnitEnum;
 use ValueError;
 
 use function array_any;
@@ -49,6 +50,7 @@ use function array_unique;
 use function class_exists;
 use function count;
 use function filter_var;
+use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_a;
@@ -107,6 +109,7 @@ class ConfigurationValidator
         $this->validateTenantDisks();
         $this->validateRedisPurgeConnections();
         $this->validateDataOperationLockStore();
+        $this->validateFailoverQueueConnections();
         $this->validateRls();
         $this->validateSchedules();
     }
@@ -1150,6 +1153,43 @@ class ConfigurationValidator
             throw MisconfigurationException::because(
                 "data_operations.lock_store [{$name}] must create refreshable locks.",
             );
+        }
+    }
+
+    /**
+     * Validate failover queue connections agree with their target connections on central policy.
+     */
+    protected function validateFailoverQueueConnections(): void
+    {
+        $connections = $this->config->array('queue.connections', []);
+        $defaultConnection = $this->config->nullableString('queue.default', null);
+
+        foreach ($connections as $name => $connection) {
+            if (
+                ! is_string($name)
+                || ! is_array($connection)
+                || ($connection['driver'] ?? null) !== 'failover'
+                || ! is_array($connection['connections'] ?? null)
+            ) {
+                continue;
+            }
+
+            $expected = $this->config->boolean("queue.connections.{$name}.central", false);
+
+            foreach ($connection['connections'] as $target) {
+                $target = $target instanceof UnitEnum ? (string) enum_value($target) : $target;
+                $target = $target === null || $target === '' ? $defaultConnection : $target;
+
+                if (! is_string($target) || ! is_array($connections[$target] ?? null)) {
+                    continue;
+                }
+
+                if ($this->config->boolean("queue.connections.{$target}.central", false) !== $expected) {
+                    throw MisconfigurationException::because(
+                        "failover queue connection [{$name}] and target connection [{$target}] must have the same [central] setting so job context and locks use the same tenancy policy.",
+                    );
+                }
+            }
         }
     }
 

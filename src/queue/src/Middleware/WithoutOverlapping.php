@@ -8,12 +8,14 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
 use function hash;
 use function Hypervel\Support\enum_value;
 use function is_null;
+use function is_object;
 use function method_exists;
 
 class WithoutOverlapping
@@ -41,6 +43,11 @@ class WithoutOverlapping
      * Share the key across different jobs.
      */
     public bool $shareKey = false;
+
+    /**
+     * Bypass job lock scoping so the overlap lock applies globally.
+     */
+    public bool $global = false;
 
     /**
      * The cache store that should hold the lock.
@@ -147,6 +154,18 @@ class WithoutOverlapping
     }
 
     /**
+     * Indicate that the overlap lock should not be scoped by the registered lock scope resolver.
+     *
+     * @return $this
+     */
+    public function globally(): static
+    {
+        $this->global = true;
+
+        return $this;
+    }
+
+    /**
      * Specify the cache store that should hold the lock.
      *
      * @return $this
@@ -163,14 +182,20 @@ class WithoutOverlapping
      */
     public function getLockKey(mixed $job): string
     {
+        $scope = ! $this->global && is_object($job)
+            ? Queue::resolveJobLockScope($job)
+            : null;
+
+        $scopedPrefix = $this->prefix . ($scope !== null ? $scope . ':' : '');
+
         if ($this->shareKey) {
-            return $this->prefix . $this->key;
+            return $scopedPrefix . $this->key;
         }
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
             : $job::class;
 
-        return $this->prefix . $jobName . ':' . $this->key;
+        return $scopedPrefix . $jobName . ':' . $this->key;
     }
 }

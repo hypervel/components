@@ -218,7 +218,7 @@ class InstallCommand extends Command
 
         if ($resolver === 'path') {
             $this->line(
-                'Include the package tenant-cors.php routes inside each path-resolved tenant route group.',
+                'Call Tenancy::corsRoutes() inside each path-resolved tenant route group when cross-origin preflight requests are needed.',
             );
         }
 
@@ -232,7 +232,7 @@ class InstallCommand extends Command
             'Run a dedicated data-operation worker (`php artisan queue:work tenancy-data --queue=tenancy-data`) for tenant purge, export, and import, and run the application scheduler for domain checks and token pruning.',
         );
         $this->line(
-            'Include the package handoff.php routes inside each tenant surface that accepts session handoffs, and impersonation.php routes where impersonation is used.',
+            'Session handoff and impersonation routes register automatically via Tenancy::routes(); call Tenancy::ignoreRoutes() in AppServiceProvider::register() if you want to mount them manually.',
         );
         $this->line(
             'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',

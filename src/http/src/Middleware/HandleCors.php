@@ -8,6 +8,7 @@ use Closure;
 use Fruitcake\Cors\CorsService;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Http\Middleware\Concerns\MatchesRequestPaths;
+use Hypervel\Http\Middleware\Concerns\RespondsWithCors;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +19,7 @@ use function is_string;
 class HandleCors
 {
     use MatchesRequestPaths;
+    use RespondsWithCors;
 
     /**
      * The container instance.
@@ -88,19 +90,12 @@ class HandleCors
             ? $this->defaultCors
             : new CorsService($config);
 
-        $response = $cors->isPreflightRequest($request)
-            ? $cors->handlePreflightRequest($request)
-            : $cors->addActualRequestHeaders($next($request), $request);
-
-        if ($request->getMethod() === 'OPTIONS') {
-            $cors->varyHeader($response, 'Access-Control-Request-Method');
-        }
-
-        if (static::$configResolver !== null) {
-            $cors->varyHeader($response, 'Origin');
-        }
-
-        return $response;
+        return $this->respondWithCors(
+            $cors,
+            $request,
+            $next,
+            varyOrigin: static::$configResolver !== null,
+        );
     }
 
     /**

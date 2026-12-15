@@ -1740,6 +1740,26 @@ class BroadcastManagerTest extends TestCase
         $this->assertArrayNotHasKey('pool', $received);
     }
 
+    public function testFlushStateClearsDefaultRouteMiddlewareAndBroadcasterState(): void
+    {
+        Broadcast::appendDefaultRouteMiddleware('tenancy.example');
+        Broadcast::channel('orders.{order}', static fn (): bool => true);
+        Broadcast::channel('status', static fn (): bool => true, ['global' => true]);
+        BaseBroadcaster::formatChannelsUsing(static fn (array $channels): array => $channels);
+        BaseBroadcaster::authorizeChannelsUsing(static fn (Request $request, string $channel): string => $channel);
+
+        Broadcast::flushState();
+
+        $this->assertSame([], Broadcast::getChannels()->all());
+        $this->assertSame([], BaseBroadcaster::scopedChannels());
+        $this->assertSame([], BaseBroadcaster::globalChannels());
+        $this->assertNull(BaseBroadcaster::channelFormatter());
+
+        Broadcast::routes();
+        $route = $this->app->make(Router::class)->getRoutes()->match(Request::create('/broadcasting/auth', 'POST'));
+        $this->assertSame(['web'], $route->middleware());
+    }
+
     /**
      * Create a Mercure manager that uses the real dispatch path without a queue worker.
      */

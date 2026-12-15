@@ -32,7 +32,8 @@ class DomainResolver implements TenantResolver
                 $request->getHost(),
             );
         } catch (InvalidDomainException) {
-            return ResolverResult::invalid();
+            // A host without a registrable domain cannot be a tenant domain.
+            return ResolverResult::notApplicable();
         }
 
         if ($this->surfaces->isLandlordRegistrableDomain(
@@ -43,9 +44,14 @@ class DomainResolver implements TenantResolver
 
         $record = $this->repository->findByHostname($domain->hostname);
 
-        if ($record === null
-            || $record->tenantKey === Tenant::LANDLORD_KEY
-            || $record->role === DomainRole::LANDLORD_NAME) {
+        if ($record === null) {
+            return ResolverResult::notApplicable();
+        }
+
+        if (
+            $record->tenantKey === Tenant::LANDLORD_KEY
+            || $record->role === DomainRole::LANDLORD_NAME
+        ) {
             return ResolverResult::invalid();
         }
 
