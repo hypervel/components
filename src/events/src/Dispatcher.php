@@ -249,11 +249,11 @@ class Dispatcher implements DispatcherContract
                 $this->listeners[$event][] = $listener;
                 unset($this->preparedListeners[$event]);
 
-                // Track interface keys so hasListeners() and getListeners() know
-                // whether interface resolution is worth entering. This autoloads
-                // intentionally: listener keys are usually passed as ::class strings,
-                // and class-string interface listeners need classification now.
-                if (interface_exists($event)) {
+                // Autoload interfaces at registration. Only the exact names returned by
+                // class_implements() can match, even though interface_exists() ignores case.
+                if (interface_exists($event)
+                    && ! isset($this->interfaceListeners[$event])
+                    && (new ReflectionClass($event))->getName() === $event) {
                     $this->interfaceListeners[$event] = true;
                 }
             }

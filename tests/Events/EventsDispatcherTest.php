@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Events\EventsDispatcherTest;
 
+use ArrayObject;
 use Closure;
 use Error;
 use Exception;
@@ -604,6 +605,17 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertTrue($d->hasListeners(AnotherEvent::class));
         $this->assertNotEmpty($d->getListeners(AnotherEvent::class));
+    }
+
+    public function testStringEventWithDifferentCaseFromAnInterfaceOnlyMatchesItsExactName(): void
+    {
+        $dispatcher = new Dispatcher;
+        $dispatcher->listen('countable', static fn () => 'exact');
+
+        $this->assertSame(['exact'], $dispatcher->dispatch('countable'));
+        $this->assertFalse($dispatcher->hasListeners(ArrayObject::class));
+        $this->assertTrue($dispatcher->ignores(ArrayObject::class));
+        $this->assertSame([], $dispatcher->dispatch(new ArrayObject));
     }
 
     public function testInterfaceListenerLookupAutoloadsEventClasses(): void
