@@ -4312,7 +4312,7 @@ Queue::establishJobContextUsing(function (Job $job): ?Closure {
 });
 ```
 
-Use `Queue::resolveJobLockScopeUsing` to partition unique, debounce, and `WithoutOverlapping` lock keys by the current scope. The resolver receives the job object and its resolved queue connection (or `null` when using the default connection) and returns a scope string or `null` for an unscoped global lock:
+Use `Queue::resolveJobLockScopeUsing` to partition unique, debounce, and `WithoutOverlapping` lock keys by the current scope. The resolver receives the job and its queue connection, and returns a scope string or `null` for a global lock. A job on the default connection is passed `null` when it is dispatched and the connection's name when it runs, so treat both the same:
 
 ```php
 use Hypervel\Support\Facades\Queue;

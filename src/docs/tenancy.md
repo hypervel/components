@@ -1242,6 +1242,8 @@ use the correct tenant while the job is running.
 The captured UUID is stored with the job and added to log context as
 `tenancy.tenant_key` while it runs. The `NotTenantAware` contract removes only
 the tenant value, leaving other context and queue metadata unchanged.
+`TenantContextRestored` is dispatched before the job's log context is hydrated;
+to add tenant details to a queued job's log context, use `Context::hydrated()`.
 
 A job dispatched without tenant context remains tenantless. Implement
 `TenantRequired` when the job must always have a tenant:
