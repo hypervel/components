@@ -11,6 +11,7 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\OnPipeMessage;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\RateLimiter\KeyResolver;
 use Hypervel\RateLimiter\Limiter;
 use Hypervel\RateLimiter\WorkerArrayStore;
@@ -392,26 +393,36 @@ class ReverbServiceProvider extends ServiceProvider
 
             $this->app->make(DeferredWebhookManager::class)->setDraining(true);
 
-            Coroutine::create(function (): void {
-                try {
-                    $this->drainConnections();
-                } catch (Throwable $throwable) {
-                    $this->reportShutdownFailure($throwable);
-                }
-
-                try {
-                    $this->disconnectScalingSubscriber();
-                } catch (Throwable $throwable) {
-                    $this->reportShutdownFailure($throwable);
-                }
-
-                try {
-                    $this->scheduleWebhookFlushes();
-                } catch (Throwable $throwable) {
-                    $this->reportShutdownFailure($throwable);
-                }
-            });
+            try {
+                Coroutine::create($this->runShutdownPhases(...));
+            } catch (CoroutineCreateException $throwable) {
+                $this->reportShutdownFailure($throwable);
+            }
         });
+    }
+
+    /**
+     * Run the ordered worker shutdown cleanup phases.
+     */
+    protected function runShutdownPhases(): void
+    {
+        try {
+            $this->drainConnections();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
+
+        try {
+            $this->disconnectScalingSubscriber();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
+
+        try {
+            $this->scheduleWebhookFlushes();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
     }
 
     /**

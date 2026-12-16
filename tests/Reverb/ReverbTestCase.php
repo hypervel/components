@@ -241,7 +241,7 @@ class ReverbTestCase extends TestCase
     /**
      * Register an established connection lifecycle.
      */
-    protected function addToWebSocketHandler(int $fd, ConnectionContract $connection): void
+    protected function addToWebSocketHandler(int $fd, ConnectionContract $connection): ConnectionLifecycle
     {
         $connection->markEstablished();
         $lifecycle = new ConnectionLifecycle($fd);
@@ -251,6 +251,8 @@ class ReverbTestCase extends TestCase
         $connections = $reflection->getValue();
         $connections[$fd] = $lifecycle;
         $reflection->setValue(null, $connections);
+
+        return $lifecycle;
     }
 
     /**

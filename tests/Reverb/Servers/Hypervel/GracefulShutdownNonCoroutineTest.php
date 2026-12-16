@@ -5,13 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coordinator\Constants;
+use Hypervel\Coordinator\CoordinatorManager;
+use Hypervel\Core\Bootstrap\WorkerExitCallback;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
+use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
+use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Swoole\Coroutine as SwooleCoroutine;
+use Swoole\Event;
 use Swoole\Server;
 use Swoole\WebSocket\Server as WebSocketServer;
 
@@ -21,8 +30,6 @@ class GracefulShutdownNonCoroutineTest extends ReverbTestCase
 
     public function testOnWorkerExitDrainsActiveConnectionLifecycleOutsideCoroutine(): void
     {
-        $this->assertFalse(Coroutine::inCoroutine());
-
         $exceptions = Double::for(ExceptionHandler::class)->strict();
         $exceptions->expects('report')->never();
         $this->app->instance(ExceptionHandler::class, $exceptions);
@@ -34,27 +41,47 @@ class GracefulShutdownNonCoroutineTest extends ReverbTestCase
         $connection->markConnectionSlotAcquired();
         $this->app->make(SharedState::class)->acquireConnectionSlot($connection->app()->id(), 10);
 
-        $this->runInCoroutine(function () use ($connection): void {
-            $this->addToWebSocketHandler(1, $connection);
+        $ownerId = Coroutine::create(function () use ($connection): void {
+            $lifecycle = $this->addToWebSocketHandler(1, $connection);
+            $lifecycle->run(static function (): void {
+                EngineCoroutine::yield();
+            });
         });
 
-        $this->assertFalse(Coroutine::inCoroutine());
+        try {
+            $this->triggerWorkerExitOutsideCoroutine();
 
-        $events = $this->app->make('events');
-        $laterListenerRan = false;
-        $events->listen(OnWorkerExit::class, static function () use (&$laterListenerRan): void {
-            $laterListenerRan = true;
-        });
+            $this->assertEmpty(WebSocketHandler::connections());
+            $this->assertTrue($connection->hasAcquiredConnectionSlot());
+        } finally {
+            EngineCoroutine::resumeById($ownerId);
+            Event::wait();
+        }
 
-        $server = Double::for(Server::class)->strict();
-        $server->taskworker = false;
-
-        $events->dispatch(new OnWorkerExit($server, 0));
-
-        $this->assertTrue($this->app->make(DeferredWebhookManager::class)->isDraining());
-        $this->assertTrue($laterListenerRan);
-        $this->assertEmpty(WebSocketHandler::connections());
         $this->assertFalse($connection->hasAcquiredConnectionSlot());
+    }
+
+    #[RunInSeparateProcess]
+    public function testOnWorkerExitReportsCoroutineCreationFailureAndRunsLaterListeners(): void
+    {
+        SwooleCoroutine::set(['max_coroutine' => 1]);
+
+        $exceptions = Double::for(ExceptionHandler::class)->strict();
+        $exceptions->expects('report')->with(Argument::type(CoroutineCreateException::class));
+        $this->app->instance(ExceptionHandler::class, $exceptions);
+
+        $occupantId = Coroutine::create(static function (): void {
+            EngineCoroutine::yield();
+        });
+
+        try {
+            $this->assertSame(1, SwooleCoroutine::stats()['coroutine_num']);
+
+            $this->triggerWorkerExitOutsideCoroutine();
+        } finally {
+            EngineCoroutine::resumeById($occupantId);
+            Event::wait();
+        }
     }
 
     public function testTaskWorkerExitDoesNotDrainOutsideCoroutine(): void
@@ -83,5 +110,30 @@ class GracefulShutdownNonCoroutineTest extends ReverbTestCase
                 WebSocketHandler::takeConnection(1);
             });
         }
+    }
+
+    /**
+     * Trigger the real worker exit callback outside a coroutine and verify shared shutdown state.
+     */
+    private function triggerWorkerExitOutsideCoroutine(): void
+    {
+        $events = $this->app->make('events');
+        $laterListenerRan = false;
+        $events->listen(OnWorkerExit::class, static function () use (&$laterListenerRan): void {
+            $laterListenerRan = true;
+        });
+
+        $server = Double::for(Server::class)->strict();
+        $server->taskworker = false;
+
+        $coordinator = CoordinatorManager::until(Constants::WORKER_EXIT);
+
+        $this->assertFalse(Coroutine::inCoroutine());
+
+        (new WorkerExitCallback($events))->onWorkerExit($server, 0);
+
+        $this->assertTrue($coordinator->isClosing());
+        $this->assertTrue($this->app->make(DeferredWebhookManager::class)->isDraining());
+        $this->assertTrue($laterListenerRan);
     }
 }
