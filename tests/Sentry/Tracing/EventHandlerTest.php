@@ -13,6 +13,7 @@ use Hypervel\Database\Events\TransactionBeginning;
 use Hypervel\Database\Events\TransactionCommitted;
 use Hypervel\Database\Events\TransactionRolledBack;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Events\PreparingResponse;
 use Hypervel\Routing\Events\ResponsePrepared;
@@ -32,6 +33,7 @@ use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_filter;
 use function array_map;
 use function array_unique;
 use function array_values;
@@ -258,6 +260,35 @@ class EventHandlerTest extends TestCase
         $handler = new EventHandler(config()->array('sentry.tracing'));
 
         $handler->queryExecuted(new QueryExecuted('select 1', [], 1.0, $connection));
+    }
+
+    public function testPretendedQueriesDoNotRecordDatabaseSpans(): void
+    {
+        $events = new Dispatcher;
+        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler->subscribe($events);
+
+        $transaction = $this->startTransaction();
+        $connection = $this->connection('pretend');
+        $connection->setEventDispatcher($events);
+
+        $events->defer(static function () use ($connection): void {
+            $connection->pretend(static function (Connection $connection): void {
+                $connection->statement('drop table "users"');
+
+                $connection->withoutPretending(static function () use ($connection): void {
+                    $connection->select('select 1');
+                });
+            });
+        });
+
+        $recorded = array_values(array_filter(
+            $transaction->getSpanRecorder()->getSpans(),
+            static fn (Span $span): bool => $span->getOp() === 'db.sql.query',
+        ));
+
+        $this->assertCount(1, $recorded);
+        $this->assertSame('select 1', $recorded[0]->getDescription());
     }
 
     #[TestWith([false], 'direct cancellation')]

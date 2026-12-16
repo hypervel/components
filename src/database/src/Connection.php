@@ -551,20 +551,28 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function pretend(Closure $callback): array
     {
-        return $this->withFreshQueryLog(function () use ($callback) {
-            $this->pretending = true;
+        // Unlike Laravel, preserve prior pretend state and the outer preview log across nested calls.
+        $previousPretending = $this->pretending;
+        $outerQueryLog = $previousPretending ? $this->queryLog : null;
 
-            try {
+        try {
+            return $this->withFreshQueryLog(function () use ($callback) {
+                $this->pretending = true;
+
                 // Basically to make the database connection "pretend", we will just return
                 // the default values for all the query methods, then we will return an
                 // array of queries that were "executed" within the Closure callback.
                 $callback($this);
 
                 return $this->queryLog;
-            } finally {
-                $this->pretending = false;
+            });
+        } finally {
+            $this->pretending = $previousPretending;
+
+            if ($outerQueryLog !== null) {
+                $this->queryLog = $outerQueryLog;
             }
-        });
+        }
     }
 
     /**
@@ -906,7 +914,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $readWriteType = $this->latestReadWriteTypeUsed();
 
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
-            $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType);
+            $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType, $this->pretending);
             $event->transactionLevel = $this->transactions;
 
             if ($hasQueryExecutedListeners && $events !== null) {

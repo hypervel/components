@@ -6,6 +6,7 @@ use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Passport\Enums\TenancyMode;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -24,6 +25,10 @@ return new class extends Migration {
      */
     public function up(): void
     {
+        if (DB::pretending() && ! $this->shouldRun()) {
+            return;
+        }
+
         Schema::create('oauth_client_tenant', function (Blueprint $table): void {
             $table->tenantUuid(indexed: false);
             $table->foreignUuid('client_id')->index()->constrained('oauth_clients')->restrictOnDelete();
