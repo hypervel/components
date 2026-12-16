@@ -62,8 +62,7 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
         $chunkSize = $this->config->integer('tenancy.data_operations.chunk_size');
         $tenantKey = $tenant->getTenantKey();
 
-        // Cleaners have no cursor, and selecting through a join would compare passkeys.user_id
-        // with owner keys of another storage type in mixed-key layouts.
+        // Cleaners have no cursor, and owner models may live on a different connection than passkeys.
         foreach ($ownerClasses as $ownerClass) {
             /** @var Model $owner */
             $owner = new $ownerClass;
@@ -76,11 +75,7 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
                 ->where('tenant_id', $tenantKey)
                 ->select([$ownerKeyName])
                 ->chunkById($chunkSize, static function (Collection $owners) use ($passkeyConnection, $passkeyTable, $morphClass, $ownerKeyName): void {
-                    // Bind owner keys as strings so MySQL/MariaDB compare a string user_id column exactly rather than as doubles.
-                    $ownerIds = $owners
-                        ->pluck($ownerKeyName)
-                        ->map(static fn (mixed $ownerId): string => (string) $ownerId)
-                        ->all();
+                    $ownerIds = $owners->pluck($ownerKeyName)->all();
 
                     $passkeyConnection
                         ->table($passkeyTable)
