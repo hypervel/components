@@ -7,6 +7,7 @@ namespace Hypervel\Fortify;
 use Closure;
 use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository as Config;
@@ -63,6 +64,12 @@ class Fortify
 
     /** @var array<string, Closure(Request): (null|string)> */
     private static array $redirectUsingCallbacks = [];
+
+    /** @var null|Closure(Authenticatable): bool */
+    private static ?Closure $restrictLoginUsing = null;
+
+    /** @var null|Closure(): ?string */
+    private static ?Closure $currentTenantKeyResolver = null;
 
     /**
      * Get the username used for authentication.
@@ -273,6 +280,63 @@ class Fortify
     }
 
     /**
+     * Register an internal callback to restrict authenticated users before establishing a session.
+     *
+     * The callback persists in static state for the worker lifetime and affects every subsequent authentication flow.
+     *
+     * @internal
+     *
+     * @param null|(Closure(Authenticatable): bool) $callback
+     */
+    #[BootOnly]
+    public static function restrictLoginUsing(?Closure $callback): void
+    {
+        self::$restrictLoginUsing = $callback;
+    }
+
+    /**
+     * Determine if an internal login restriction callback is registered.
+     */
+    public static function hasLoginRestriction(): bool
+    {
+        return self::$restrictLoginUsing instanceof Closure;
+    }
+
+    /**
+     * Determine if the authenticated user is allowed to establish a session in the current context.
+     */
+    public static function allowsLogin(Authenticatable $user): bool
+    {
+        return ! self::$restrictLoginUsing instanceof Closure
+            || (self::$restrictLoginUsing)($user);
+    }
+
+    /**
+     * Register an internal callback to resolve the current tenant key for two-factor challenges.
+     *
+     * The callback persists in static state for the worker lifetime and affects every subsequent two-factor challenge.
+     *
+     * @internal
+     *
+     * @param null|(Closure(): ?string) $callback
+     */
+    #[BootOnly]
+    public static function resolveCurrentTenantKeyUsing(?Closure $callback): void
+    {
+        self::$currentTenantKeyResolver = $callback;
+    }
+
+    /**
+     * Resolve the current tenant key for two-factor challenge scoping.
+     */
+    public static function currentTenantKey(): ?string
+    {
+        return self::$currentTenantKeyResolver instanceof Closure
+            ? (self::$currentTenantKeyResolver)()
+            : null;
+    }
+
+    /**
      * Register a class / callback that should be used to redirect users for two factor authentication.
      *
      * The scoped binding configuration persists for the worker lifetime and affects future requests.
@@ -477,5 +541,7 @@ class Fortify
         self::$registersRoutes = self::DEFAULT_REGISTERS_ROUTES;
         self::$encrypter = null;
         self::$redirectUsingCallbacks = [];
+        self::$restrictLoginUsing = null;
+        self::$currentTenantKeyResolver = null;
     }
 }

@@ -12,6 +12,7 @@ use Hypervel\Oidc\Contracts\OidcSettingsResolver;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Oidc\UserResolver;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Passport\Passport;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
@@ -20,14 +21,8 @@ use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Oidc\Concerns\TenantBoundOidcClientSession;
-use Hypervel\Tenancy\Integrations\Passport\Concerns\TenantBoundPassportClient;
-use ReflectionClass;
 
-use function array_values;
-use function basename;
 use function class_exists;
-use function dirname;
-use function glob;
 
 class OidcIntegration
 {
@@ -86,27 +81,20 @@ class OidcIntegration
             exportExcluded: true,
             purge: PurgeStrategy::Raw,
         ));
-    }
 
-    /**
-     * Select identity extensions and the session schema for the configured client layout.
-     *
-     * @return list<string>
-     */
-    public function migrationPaths(): array
-    {
-        $oidc = dirname((new ReflectionClass(OidcServiceProvider::class))->getFileName(), 2) . '/database/migrations';
-        $clients = isset(class_uses_recursive(Passport::clientModel())[TenantBoundPassportClient::class])
-            ? 'tenant-clients' : 'shared-clients';
+        if ($this->config->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Shared) {
+            $client = Passport::client();
 
-        $paths = [];
-
-        foreach ([$oidc, dirname(__DIR__, 3) . '/database/oidc/' . $clients] as $directory) {
-            foreach (glob($directory . '/*.php') as $file) {
-                $paths[basename($file)] = $file;
-            }
+            $this->tablePolicies->registerGlobalReference(
+                self::class,
+                [
+                    'table' => $model->getTable(),
+                    'columns' => ['client_id'],
+                    'foreign_table' => $client->getTable(),
+                    'foreign_columns' => [$client->getKeyName()],
+                ],
+                optional: true,
+            );
         }
-
-        return array_values($paths);
     }
 }

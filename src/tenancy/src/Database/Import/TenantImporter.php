@@ -16,6 +16,7 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -40,11 +41,9 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantAccessGrantRepository;
 use Hypervel\Tenancy\TenantRepository;
 use LogicException;
 use Throwable;
@@ -66,7 +65,6 @@ use function hash_equals;
 use function implode;
 use function in_array;
 use function is_array;
-use function is_int;
 use function is_string;
 use function iterator_to_array;
 use function json_encode;
@@ -87,7 +85,7 @@ class TenantImporter
         protected TenantPurger $purger,
         protected TenancyManager $tenancy,
         protected TenantRepository $repository,
-        protected TenantAccessGrantRepository $grants,
+        protected TenantAccessCache $accessCache,
         protected Dispatcher $events,
         protected ExceptionHandler $exceptions,
     ) {
@@ -570,7 +568,7 @@ class TenantImporter
                     }
 
                     if ($accessKeys !== []) {
-                        $this->grants->forgetMany($accessKeys);
+                        $this->accessCache->forget($accessKeys);
                     }
                 },
                 previous: $previous,
@@ -1096,7 +1094,7 @@ class TenantImporter
         $cacheKeys = [];
         $accessKeys = [];
         $isDomainTable = $node->table === $this->domainTable();
-        $isGrantTable = $node->table === $this->grantTable();
+        $accessInvalidator = $this->accessCache->tableInvalidator($node->table);
         $isRootTable = $node->table === $this->rootTable();
         $deferred = $node->deferredColumns();
 
@@ -1123,13 +1121,12 @@ class TenantImporter
                 );
             }
 
-            // Bulk inserts bypass grant observers, so evict cached access decisions for restored and replayed rows.
-            if ($isGrantTable) {
-                $subjectType = $row['canonical']['subject_type'] ?? null;
-                $subjectId = $row['canonical']['subject_id'] ?? null;
+            // Bulk inserts bypass observers, so evict cached access decisions for restored and replayed rows.
+            if ($accessInvalidator !== null) {
+                $accessKey = ($accessInvalidator['cacheKey'])($tenantKey, $row['canonical']);
 
-                if (is_string($subjectType) && (is_string($subjectId) || is_int($subjectId))) {
-                    $accessKeys[] = $this->grants->subjectCacheKey($tenantKey, $subjectType, $subjectId);
+                if ($accessKey !== null) {
+                    $accessKeys[] = $accessKey;
                 }
             }
 
@@ -2124,16 +2121,5 @@ class TenantImporter
     protected function domainTable(): string
     {
         return (new TenantDomain)->getTable();
-    }
-
-    /**
-     * Return the configured tenant access-grant table.
-     */
-    protected function grantTable(): string
-    {
-        /** @var class-string<TenantAccessGrant> $class */
-        $class = $this->config->string('tenancy.access_grants.model');
-
-        return (new $class)->getTable();
     }
 }

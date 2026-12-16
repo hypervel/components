@@ -18,6 +18,7 @@ use Hypervel\Database\QueryException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
@@ -665,6 +666,7 @@ class RlsManagerTest extends TestCase
             $preflight,
             $externalState,
             $repository,
+            $this->app->make(TenantAccessCache::class),
             $this->tenancy,
             $this->app->make(Dispatcher::class),
             $this->app->make(ExceptionHandler::class),

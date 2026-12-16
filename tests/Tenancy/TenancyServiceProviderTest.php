@@ -92,7 +92,6 @@ use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
-use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
 use Hypervel\Tenancy\Resolution\DomainRole;
@@ -330,12 +329,7 @@ class TenancyServiceProviderTest extends TestCase
         );
 
         $this->assertSame(
-            [
-                dirname(__DIR__, 2)
-                . '/src/tenancy/database/publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php' => database_path(
-                    'migrations/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
-                ),
-            ],
+            [],
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-sanctum-migrations',
@@ -522,7 +516,6 @@ class TenancyServiceProviderTest extends TestCase
             'tenancy.access' => VerifyTenantAccess::class,
             'tenancy.bypass' => BypassTenancy::class,
             'tenancy.cors' => HandleTenantCors::class,
-            'tenancy.credential-tenant' => AllowCredentialTenant::class,
             'tenancy.maintenance' => CheckTenantMaintenance::class,
             'tenancy.require' => RequireTenant::class,
             'tenancy.resolve' => ResolveTenant::class,
@@ -601,8 +594,6 @@ class TenancyServiceProviderTest extends TestCase
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('addToMiddlewarePriorityBefore')
             ->with(StartSession::class, ResolveTenant::class);
-        $kernel->expects('addToMiddlewarePriorityBefore')
-            ->with(AuthenticatesRequests::class, AllowCredentialTenant::class);
         $kernel->expects('addToMiddlewarePriorityAfter')
             ->with(ResolveTenant::class, ResolveTenantFromDomain::class);
         $kernel->expects('addToMiddlewarePriorityAfter')

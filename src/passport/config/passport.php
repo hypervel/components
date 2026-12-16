@@ -245,4 +245,22 @@ return [
         'ttl' => (int) env('PASSPORT_CACHE_TTL', 300),
         'prefix' => env('PASSPORT_CACHE_PREFIX', 'passport'),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Multi-Tenancy
+    |--------------------------------------------------------------------------
+    |
+    | When hypervel/tenancy is enabled, "clients" selects whether each OAuth
+    | client belongs to one tenant ("tenant") or is registered globally and
+    | granted access to tenants ("shared"). "servers" selects one authorization
+    | server for every tenant ("shared") or a separate server per tenant, which
+    | requires the database key store ("tenant").
+    |
+    */
+
+    'tenancy' => [
+        'clients' => env('PASSPORT_TENANCY_CLIENTS', 'tenant'),
+        'servers' => env('PASSPORT_TENANCY_SERVERS', 'shared'),
+    ],
 ];

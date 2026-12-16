@@ -164,7 +164,7 @@ class JwtManager extends Manager implements ManagerContract
         $newToken = $this->encode($claims);
 
         if ($this->blacklistEnabled) {
-            $this->invalidate($token, $forceForever);
+            $this->invalidatePayload($payload, $forceForever);
         }
 
         return $newToken;
@@ -197,7 +197,16 @@ class JwtManager extends Manager implements ManagerContract
             throw new JwtException('You must have the blacklist enabled to invalidate a token.');
         }
 
-        $payload = $this->decode($token, false, false);
+        return $this->invalidatePayload($this->decode($token, false, false), $forceForever);
+    }
+
+    /**
+     * Add an already-decoded payload to the blacklist.
+     *
+     * @param array<string, mixed> $payload
+     */
+    protected function invalidatePayload(array $payload, bool $forceForever = false): bool
+    {
         $persisted = $forceForever
             ? $this->blacklist()->addForever($payload)
             : $this->blacklist()->add($payload);
