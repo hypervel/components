@@ -79,6 +79,27 @@ class EloquentMorphEagerLoadingTest extends DatabaseTestCase
         $this->assertInstanceOf(Video::class, $comments[1]->getRelation('commentable'));
     }
 
+    public function testMorphLoadsPreserveNumericNamesAndSharedConstraints(): void
+    {
+        Post::resolveRelationUsing('0', static fn (Post $post) => $post->user());
+        Post::resolveRelationUsing('1', static fn (Post $post) => $post->user());
+
+        $comment = Comment::query()->where('commentable_type', Post::class)
+            ->with(['commentable' => static function (MorphTo $relation): void {
+                $relation->with('0', static fn (BelongsTo $user) => $user->whereKey(-1));
+                $relation->morphWith([Post::class => [
+                    'user',
+                    '1' => static fn (BelongsTo $user) => $user->whereKey(-1),
+                    '0',
+                ]]);
+            }])->firstOrFail();
+
+        $post = $comment->getRelation('commentable');
+        $this->assertInstanceOf(User::class, $post->getRelation('user'));
+        $this->assertNull($post->getRelation('0'));
+        $this->assertNull($post->getRelation('1'));
+    }
+
     public function testWithMorphLoadingWithMorphMap(): void
     {
         Relation::morphMap(['post' => Post::class]);

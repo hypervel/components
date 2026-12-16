@@ -178,6 +178,35 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         $this->assertSame(array_column($queries, 'bindings'), array_column(DB::getQueryLog(), 'bindings'));
     }
 
+    public function testNumericDynamicRelationsKeepTheirNamesAcrossEagerLoads(): void
+    {
+        Book::resolveRelationUsing('0', static fn (Book $book) => $book->primaryAuthor());
+        Book::resolveRelationUsing('123', static fn (Book $book) => $book->editor());
+
+        $book = Book::query()->with('0')->with(['123' => ['books']])->findOrFail(1);
+        $this->assertSame('Ann', $book->getRelation('0')->name);
+        $this->assertCount(2, $book->getRelation('123')->getRelation('books'));
+        $loads = $book->newQuery()->withoutEagerLoad(['0'])->getEagerLoads();
+        $this->assertSame([123], array_keys($loads));
+
+        $author = $book->getRelation('0');
+        $book->loadMissing('0.books');
+        $this->assertSame($author, $book->getRelation('0'));
+        $this->assertCount(2, $author->getRelation('books'));
+
+        $book->setRelation('123', null)->setRelation('456', 'local')->refresh();
+        $this->assertSame('Ann', $book->getRelation('123')->name);
+        $this->assertSame('local', $book->getRelation('456'));
+
+        $joined = Book::withJoined('primaryAuthor:id,name')->with('123', null)->findOrFail(1);
+        $this->assertSame('Ann', $joined->getRelation('123')->name);
+
+        $query = Book::with('123', 'reviews')->orderBy('id');
+        $expected = $query->get()->toArray();
+        $this->assertSame('Ann', $expected[0][0]['name']);
+        $this->assertSame($expected, $query->asArray()->get()->all());
+    }
+
     public function testNestedJoinedAndNonBelongsToRelationsKeepTheirOutput(): void
     {
         foreach ([

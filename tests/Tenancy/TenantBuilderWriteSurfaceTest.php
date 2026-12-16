@@ -69,7 +69,7 @@ METHODS;
 __call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyScopeCallback applyScopes
 asArray baseSole chunk chunkById chunkByIdDesc chunkForArrayReader chunkMap clone cloneWithout cloneWithoutBindings create createOrFirst
 createQuietly cursor cursorPaginate decrement decrementEach delete doesntHave doesntHaveMorph
-each eachById eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
+each eachById eagerLoadArguments eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
 find findMany findOr findOrFail findOrNew findSole first firstOr
 firstOrCreate firstOrFail firstOrNew firstWhere flushState forceCreate forceCreateQuietly forceDelete
 fromQuery get getEagerLoads getForArrayReader getGlobalMacro getLimit getMacro getModel getModels

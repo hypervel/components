@@ -42,7 +42,6 @@ use UnitEnum;
 
 use function array_diff;
 use function array_diff_key;
-use function array_filter;
 use function array_first;
 use function array_flip;
 use function array_intersect_key;
@@ -50,7 +49,6 @@ use function array_key_exists;
 use function array_key_first;
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function array_replace;
 use function array_slice;
 use function array_unique;
@@ -128,7 +126,7 @@ class Builder implements BuilderContract
     /**
      * The relationships that should be eager loaded.
      *
-     * @var array<string, Closure>
+     * @var array<array-key, Closure>
      */
     protected array $eagerLoad = [];
 
@@ -1164,6 +1162,8 @@ class Builder implements BuilderContract
         $models = null;
 
         foreach ($this->eagerLoad as $name => $constraints) {
+            $name = (string) $name;
+
             if (str_contains($name, '.')) {
                 continue;
             }
@@ -1193,7 +1193,7 @@ class Builder implements BuilderContract
 
             foreach ($batch->relations as $loaded => $matches) {
                 foreach ($models as $index => $model) {
-                    $model->setRelation($loaded, $matches[$index]);
+                    $model->setRelation((string) $loaded, $matches[$index]);
                 }
             }
 
@@ -1278,6 +1278,8 @@ class Builder implements BuilderContract
         $models = $this->hydrate($rows)->all();
 
         foreach ($this->eagerLoad as $name => $constraints) {
+            $name = (string) $name;
+
             if (isset($loaders[$name])) {
                 $models = $loaders[$name]->match($models, $constraints);
             } elseif (! str_contains($name, '.')) {
@@ -1336,6 +1338,8 @@ class Builder implements BuilderContract
     public function eagerLoadRelations(array $models): array
     {
         foreach ($this->eagerLoad as $name => $constraints) {
+            $name = (string) $name;
+
             // For nested eager loads we'll skip loading them here and they will be set as an
             // eager load on the query to retrieve the relation so that they will be eager
             // loaded on that query, because that is where they get hydrated as models.
@@ -1407,7 +1411,7 @@ class Builder implements BuilderContract
     /**
      * Get the deeply nested relations for a given top-level relation.
      *
-     * @return array<string, Closure>
+     * @return array<array-key, Closure>
      */
     protected function relationsNestedUnder(string $relation): array
     {
@@ -1417,6 +1421,8 @@ class Builder implements BuilderContract
         // the given top-level relationship. We will just check for any relations
         // that start with the given top relations and adds them to our arrays.
         foreach ($this->eagerLoad as $name => $constraints) {
+            $name = (string) $name;
+
             if ($this->isNestedUnder($relation, $name)) {
                 $nested[substr($name, strlen($relation . '.'))] = $constraints;
             }
@@ -2215,20 +2221,46 @@ class Builder implements BuilderContract
     public function with(array|string $relations, Closure|string|null $callback = null): static
     {
         if ($callback instanceof Closure) {
-            $eagerLoad = $this->parseWithRelations([$relations => $callback]);
-        } else {
-            $eagerLoad = $this->parseWithRelations(is_string($relations) ? array_filter(func_get_args()) : $relations);
+            $relations = [$relations => $callback];
+        } elseif (is_string($relations)) {
+            $relations = self::eagerLoadArguments(func_get_args());
         }
 
-        $this->mergeEagerLoads($eagerLoad);
+        $this->mergeEagerLoads($this->parseWithRelations($relations));
 
         return $this;
     }
 
     /**
+     * Normalize positional eager loads before a callback's position can become a relationship name.
+     *
+     * @internal
+     * @param list<mixed> $arguments
+     * @return array<array-key, mixed>
+     */
+    public static function eagerLoadArguments(array $arguments): array
+    {
+        if (is_array($arguments[0] ?? null)) {
+            return $arguments[0];
+        }
+
+        if (is_string($arguments[0] ?? null) && ($arguments[1] ?? null) instanceof Closure) {
+            return [$arguments[0] => $arguments[1]];
+        }
+
+        foreach ($arguments as $index => $name) {
+            if ($name === null || $name === '') {
+                unset($arguments[$index]);
+            }
+        }
+
+        return $arguments;
+    }
+
+    /**
      * Replace eager loads and discard any join preference for the replaced constraints.
      *
-     * @param array<string, Closure> $relations
+     * @param array<array-key, Closure> $relations
      */
     private function mergeEagerLoads(array $relations): void
     {
@@ -2236,7 +2268,8 @@ class Builder implements BuilderContract
             return;
         }
 
-        $this->eagerLoad = array_merge($this->eagerLoad, $relations);
+        // PHP stores numeric relationship names as integer keys. Merging would renumber them.
+        $this->eagerLoad = array_replace($this->eagerLoad, $relations);
 
         if ($this->joinedRelations !== []) {
             $this->joinedRelations = array_diff_key($this->joinedRelations, $relations);
@@ -2341,7 +2374,7 @@ class Builder implements BuilderContract
      * Parse a list of relations into individuals.
      *
      * @param array<array-key, mixed> $relations
-     * @return array<string, Closure>
+     * @return array<array-key, Closure>
      */
     protected function parseWithRelations(array $relations): array
     {
@@ -2355,7 +2388,7 @@ class Builder implements BuilderContract
             // We need to separate out any nested includes, which allows the developers
             // to load deep relationships using "dots" without stating each level of
             // the relationship with its own key in the array of eager-load names.
-            $results = $this->addNestedWiths($name, $results);
+            $results = $this->addNestedWiths((string) $name, $results);
 
             $results[$name] = $constraints;
         }
@@ -2367,7 +2400,7 @@ class Builder implements BuilderContract
      * Prepare nested with relationships.
      *
      * @param array<array-key, mixed> $relations
-     * @return array<string, Closure>
+     * @return array<array-key, Closure>
      */
     protected function prepareNestedWithRelationships(array $relations, string $prefix = ''): array
     {
@@ -2381,13 +2414,13 @@ class Builder implements BuilderContract
         // syntax, we shall loop over the nested relations and prepend each key of
         // this array while flattening into the traditional dot notation format.
         foreach ($relations as $key => $value) {
-            if (! is_string($key) || ! is_array($value)) {
+            if (! is_array($value)) {
                 continue;
             }
 
-            [$attribute, $attributeSelectConstraint] = $this->parseNameAndAttributeSelectionConstraint($key);
+            [$attribute, $attributeSelectConstraint] = $this->parseNameAndAttributeSelectionConstraint((string) $key);
 
-            $preparedRelationships = array_merge(
+            $preparedRelationships = array_replace(
                 $preparedRelationships,
                 ["{$prefix}{$attribute}" => $attributeSelectConstraint],
                 $this->prepareNestedWithRelationships($value, "{$prefix}{$attribute}"),
@@ -2468,8 +2501,8 @@ class Builder implements BuilderContract
     /**
      * Parse the nested relationships in a relation.
      *
-     * @param array<string, Closure> $results
-     * @return array<string, Closure>
+     * @param array<array-key, Closure> $results
+     * @return array<array-key, Closure>
      */
     protected function addNestedWiths(string $name, array $results): array
     {
@@ -2586,7 +2619,7 @@ class Builder implements BuilderContract
     /**
      * Get the relationships being eagerly loaded.
      *
-     * @return array<string, Closure>
+     * @return array<array-key, Closure>
      */
     public function getEagerLoads(): array
     {
@@ -2596,7 +2629,7 @@ class Builder implements BuilderContract
     /**
      * Set the relationships being eagerly loaded.
      *
-     * @param array<string, Closure> $eagerLoad
+     * @param array<array-key, Closure> $eagerLoad
      * @return $this
      */
     public function setEagerLoads(array $eagerLoad): static
@@ -2619,8 +2652,15 @@ class Builder implements BuilderContract
         $this->without($relations);
 
         $loaded = array_diff(array_keys($this->model->getRelations()), $relations, array_keys($this->eagerLoad));
+        $remaining = [];
 
-        return $loaded === [] ? $this : $this->with(array_filter($loaded, is_string(...)));
+        foreach ($loaded as $name) {
+            if (is_string($name) || $this->model->isRelation((string) $name)) {
+                $remaining[] = (string) $name;
+            }
+        }
+
+        return $remaining === [] ? $this : $this->with($remaining);
     }
 
     /**

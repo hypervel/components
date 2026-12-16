@@ -16,7 +16,7 @@ use function count;
  */
 class ArrayBatch implements Countable
 {
-    /** @var array<string, array<int, ?Model>> */
+    /** @var array<array-key, array<int, ?Model>> */
     public array $relations = [];
 
     /**
