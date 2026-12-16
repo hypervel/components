@@ -7,13 +7,10 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Process;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function dirname;
-use function Hypervel\Support\artisan_binary;
-use function Hypervel\Support\php_binary;
 use function octdec;
 use function preg_match;
 use function str_contains;
@@ -162,13 +159,11 @@ class ApiInstallCommand extends Command
         );
 
         if (! $migrationPublished) {
-            Process::run([
-                php_binary(),
-                artisan_binary(),
+            $this->runInstallationCommand([
                 'vendor:publish',
                 '--provider',
                 'Hypervel\Sanctum\SanctumServiceProvider',
-            ])->throw();
+            ]);
         }
     }
 

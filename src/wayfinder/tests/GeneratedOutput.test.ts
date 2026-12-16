@@ -26,13 +26,13 @@ test("emits tuple optionals only for contiguous optional suffixes", () => {
     );
 
     expect(optionalController).toContain(
-        `[one?: ${scalar} | null, two?: ${scalar} | null, three?: ${scalar} | null]`,
+        `[one?: ${scalar} | null | undefined, two?: ${scalar} | null | undefined, three?: ${scalar} | null | undefined]`,
     );
     expect(optionalController).toContain(
-        `[required: ${scalar}, one?: ${scalar} | null, two?: ${scalar} | null]`,
+        `[required: ${scalar}, one?: ${scalar} | null | undefined, two?: ${scalar} | null | undefined]`,
     );
     expect(urlDefaultsController).toContain(
-        `[locale: ${scalar} | null, timezone: ${scalar}]`,
+        `[locale: ${scalar} | null | undefined, timezone: ${scalar}]`,
     );
 });
 

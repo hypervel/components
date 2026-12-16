@@ -6,11 +6,8 @@ namespace Hypervel\Tests\Reverb\Jobs;
 
 use Hypervel\Reverb\Jobs\PingInactiveConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
-use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
-use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
-use ReflectionProperty;
 use RuntimeException;
 
 use function time;
@@ -22,7 +19,6 @@ class PingInactiveConnectionsTest extends ReverbTestCase
         $connections = static::factory(5);
         $connections = collect($connections)->each(function ($connection, int $index): void {
             $connection->setLastSeenAt(time() - 60 * 10);
-            $connection->connection()->markEstablished();
             $this->addToWebSocketHandler($index + 1, $connection->connection());
         });
 
@@ -54,7 +50,6 @@ class PingInactiveConnectionsTest extends ReverbTestCase
 
         foreach ([$failing, $healthy] as $index => $connection) {
             $connection->setLastSeenAt(time() - 600);
-            $connection->markEstablished();
             $this->addToWebSocketHandler($index + 1, $connection);
         }
 
@@ -67,19 +62,5 @@ class PingInactiveConnectionsTest extends ReverbTestCase
 
         $healthy->assertReceived(['event' => 'pusher:ping']);
         $healthy->assertHasBeenPinged();
-    }
-
-    /**
-     * Add a connection to the WebSocket handler registry.
-     */
-    private function addToWebSocketHandler(int $fd, \Hypervel\Reverb\Contracts\Connection $connection): void
-    {
-        $lifecycle = new ConnectionLifecycle($fd);
-        $lifecycle->attach($connection);
-
-        $property = new ReflectionProperty(WebSocketHandler::class, 'connections');
-        $connections = $property->getValue();
-        $connections[$fd] = $lifecycle;
-        $property->setValue(null, $connections);
     }
 }
