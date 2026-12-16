@@ -197,16 +197,12 @@ class CurlStreamingBody implements StreamInterface
         }
 
         try {
-            if ($this->pending === '' && $this->buffer->eof() && $this->easy !== null) {
+            if ($this->pending === '' && $this->easy !== null && $this->buffer->eof()) {
                 $deadline = $this->readTimeout > 0 ? hrtime(true) / 1e9 + $this->readTimeout : null;
-                $this->buffer->resume();
+                $ready = $this->buffer->resume();
                 $released = false;
 
-                while ($this->buffer->eof()) {
-                    if ($this->advance() !== null || ! $this->buffer->eof()) {
-                        break;
-                    }
-
+                while (! $ready && $this->advance() === null && $this->buffer->eof()) {
                     if (! $released) {
                         // Sessions taken since the previous read must not wait on the provider.
                         ConnectionResolver::releaseIdleConnections();
@@ -218,8 +214,17 @@ class CurlStreamingBody implements StreamInterface
             }
 
             if ($this->pending === '') {
-                // Drain once so small reads do not copy the entire remaining receive buffer.
-                $this->pending = $this->buffer->getContents();
+                $chunk = $this->buffer->getContents();
+                $chunkLength = strlen($chunk);
+
+                if ($chunkLength <= $length) {
+                    $this->position += $chunkLength;
+
+                    return $chunk;
+                }
+
+                // Keep the remainder by offset so small reads don't copy it each time.
+                $this->pending = $chunk;
             }
 
             $chunk = substr($this->pending, $this->pendingOffset, $length);

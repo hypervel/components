@@ -851,6 +851,8 @@ class CurlStreamingHandlerTest extends TestCase
             $this->assertSame($payload, $received . $body->getContents());
             $this->assertSame(strlen($payload), $body->tell());
             $this->assertTrue($body->eof());
+            $this->assertSame('', $body->read(8192));
+            $this->assertSame(strlen($payload), $body->tell());
         } finally {
             $response->close();
         }
