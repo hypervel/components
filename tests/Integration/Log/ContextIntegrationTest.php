@@ -13,6 +13,7 @@ use Hypervel\Log\Context\Repository;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
@@ -104,18 +105,14 @@ class ContextIntegrationTest extends TestCase
         $this->assertSame(55, Repository::getInstance()->get('number'));
     }
 
-    public function testItThrowsOnIncompleteClasses(): void
+    #[TestWith(['data', 'App\MyContextClass', 'O:18:"App\MyContextClass":1:{s:5:"token";s:14:"public-api-key";}'])]
+    #[TestWith(['hidden', 'App\HiddenContextItem', 'O:21:"App\HiddenContextItem":1:{s:5:"token";s:14:"hidden-api-key";}'])]
+    public function testItThrowsOnIncompleteClasses(string $bucket, string $class, string $serialized): void
     {
-        $dehydrated = [
-            'data' => [
-                'model' => 'O:18:"App\MyContextClass":0:{}',
-            ],
-            'hidden' => [],
-        ];
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Value is incomplete class: ' . $class);
 
-        $this->expectExceptionObject(new RuntimeException('Value is incomplete class: {"__PHP_Incomplete_Class_Name":"App\\\MyContextClass"}'));
-
-        Repository::getInstance()->hydrate($dehydrated);
+        Repository::getInstance()->hydrate([$bucket => ['item' => $serialized]]);
     }
 
     public function testItThrowsGenericUnserializeExceptions(): void

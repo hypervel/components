@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Oidc\Concerns;
+namespace Hypervel\Oidc\Integrations\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;

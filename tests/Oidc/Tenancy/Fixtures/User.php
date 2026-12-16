@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy\Fixtures\Oidc;
+namespace Hypervel\Tests\Oidc\Tenancy\Fixtures;
 
 use Hypervel\Oidc\Concerns\HasOidcIdentity;
 use Hypervel\Oidc\Contracts\OidcAuthenticatable;
