@@ -26,6 +26,7 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Process\Exception\ProcessFailedException as SymfonyProcessFailedException;
 
 use function array_filter;
 use function array_slice;
@@ -421,7 +422,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         // Create resources/js/app.jsx (the second candidate — app.tsx does NOT exist).
         $appJsxPath = $this->app->resourcePath('js/app.jsx');
-        file_put_contents($appJsxPath, 'import React from "react";' . PHP_EOL);
+        $imports = 'import React from "react";' . PHP_EOL . 'import { useEcho } from "@laravel/echo-react";' . PHP_EOL;
+        file_put_contents($appJsxPath, $imports);
         $this->createdFiles[] = $appJsxPath;
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
@@ -429,13 +431,16 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             ->assertSuccessful();
 
         $appJsxContent = file_get_contents($appJsxPath);
-        $this->assertStringContainsString("import { configureEcho } from '@laravel/echo-react'", $appJsxContent);
+        $this->assertStringStartsWith($imports . "import { configureEcho } from '@laravel/echo-react'", $appJsxContent);
         $this->assertStringContainsString("broadcaster: 'reverb'", $appJsxContent);
-        // Should be inserted after the existing import.
-        $this->assertStringContainsString('import React from "react";', $appJsxContent);
 
         // Framework-specific path should NOT create echo.js.
         $this->assertFileDoesNotExist($this->app->resourcePath('js/echo.js'));
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
+            ->assertSuccessful();
+
+        $this->assertSame($appJsxContent, file_get_contents($appJsxPath));
     }
 
     public function testInstallsReverbPackageAndRunsInstall(): void
@@ -447,7 +452,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         // --reverb WITHOUT --without-reverb: triggers the Reverb install prompt.
         $this->withoutInstalledReverb(function (): void {
-            $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
+            $this->artisan('install:broadcasting', ['--reverb' => true, '--env' => 'staging', '--without-node' => true])
                 ->expectsConfirmation('Would you like to install Hypervel Reverb?', 'yes')
                 ->assertSuccessful();
         });
@@ -461,9 +466,32 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         // Verify reverb:install was run via the Process facade.
         Process::assertRan(function (PendingProcess $process): bool {
             return is_array($process->command)
-                && array_slice($process->command, 2) === ['reverb:install', ...($process->tty ? [] : ['--no-interaction'])]
+                && array_slice($process->command, 2) === [
+                    'reverb:install',
+                    '--env=staging',
+                    ...($process->tty ? [] : ['--no-interaction']),
+                ]
                 && $process->timeout === null;
         });
+    }
+
+    public function testInstalledReverbSkipsComposerAndRunsReverbInstall(): void
+    {
+        Process::fake();
+
+        $envPath = $this->app->basePath('.env');
+        $initialEnv = file_get_contents($envPath);
+        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
+        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
+            ->assertSuccessful();
+
+        $this->assertSame([], TestableBroadcastingInstallCommand::$composerRequireCalls);
+        $this->assertSame($initialEnv, file_get_contents($envPath));
+        Process::assertRan(static fn (PendingProcess $process): bool => is_array($process->command)
+            && array_slice($process->command, 2) === ['reverb:install', ...($process->tty ? [] : ['--no-interaction'])]
+            && $process->timeout === null);
     }
 
     public function testSkipsNodeDepsWithFlag(): void
@@ -482,6 +510,11 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
+        file_put_contents(
+            $this->app->basePath('.env'),
+            'APP_NAME=Hypervel' . PHP_EOL . 'BROADCAST_CONNECTION=log' . PHP_EOL . PHP_EOL . 'VITE_APP_NAME="${APP_NAME}"' . PHP_EOL
+        );
+
         $this->createdFiles[] = $this->app->basePath('routes/channels.php');
         $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
@@ -492,12 +525,21 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             ->expectsQuestion('Pusher App Cluster', 'eu')
             ->assertSuccessful();
 
-        $envContent = file_get_contents($this->app->basePath('.env'));
+        $envContent = (string) file_get_contents($this->app->basePath('.env'));
         // Hyphens in values trigger quoting in Env::writeVariables.
         $this->assertStringContainsString('PUSHER_APP_ID="my-app-id"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_KEY="my-key"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_SECRET="my-secret"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_CLUSTER=eu', $envContent);
+
+        $variables = Dotenv::parse($envContent);
+        $this->assertSame('Hypervel', $variables['VITE_APP_NAME']);
+        $this->assertSame('', $variables['PUSHER_HOST']);
+        $this->assertSame('my-key', $variables['VITE_PUSHER_APP_KEY']);
+        $this->assertSame('eu', $variables['VITE_PUSHER_APP_CLUSTER']);
+        $this->assertSame('', $variables['VITE_PUSHER_HOST']);
+        $this->assertSame('443', $variables['VITE_PUSHER_PORT']);
+        $this->assertSame('https', $variables['VITE_PUSHER_SCHEME']);
     }
 
     public function testWritesAblyVariablesToTheSelectedEnvironmentFile(): void
@@ -758,6 +800,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake(static fn () => Process::result(exitCode: 1));
 
+        $envPath = $this->app->basePath('.env');
+        $initialEnv = file_get_contents($envPath);
         $channelsPath = $this->app->basePath('routes/channels.php');
         $echoPath = $this->app->resourcePath('js/echo.js');
         $this->createdFiles[] = $channelsPath;
@@ -772,6 +816,71 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         }
 
         $this->assertStringNotContainsString('Reverb installed successfully.', $tester->getDisplay());
+        $this->assertSame($initialEnv, file_get_contents($envPath));
+        $this->assertFileDoesNotExist($echoPath);
+    }
+
+    #[TestWith(['--mercure'])]
+    #[TestWith(['--reverb'])]
+    public function testFailedComposerInstallationPreservesSelectedEnvironmentFile(string $driverOption): void
+    {
+        Process::fake();
+
+        $this->app->loadEnvironmentFrom('.env.failing');
+        $environmentFile = $this->app->environmentFilePath();
+        $this->createdFiles[] = $environmentFile;
+        $initialEnv = 'BROADCAST_CONNECTION=log' . PHP_EOL;
+        file_put_contents($environmentFile, $initialEnv);
+
+        $echoPath = $this->app->resourcePath('js/echo.js');
+        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
+        $this->createdFiles[] = $echoPath;
+
+        $directory = ParallelTesting::tempDir('BroadcastingInstallCommandComposerFailure');
+        $files = new Filesystem;
+        $files->ensureDirectoryExists($directory);
+        $composer = $directory . '/composer.php';
+        $files->put($composer, '<?php fwrite(STDERR, "composer failed\n"); exit(23);');
+
+        $tester = $this->commandTester(new BroadcastingInstallCommandWithFakeConfig);
+        if ($driverOption === '--reverb') {
+            $tester->setInputs(['yes']);
+        }
+
+        try {
+            $this->withoutInstalledReverb(fn () => $tester->execute([
+                $driverOption => true,
+                '--without-node' => true,
+                '--composer' => $composer,
+            ]));
+            $this->fail('Expected Composer installation to fail.');
+        } catch (SymfonyProcessFailedException $exception) {
+            $this->assertSame(23, $exception->getProcess()->getExitCode());
+        } finally {
+            $files->deleteDirectory($directory);
+        }
+
+        $this->assertSame($initialEnv, file_get_contents($environmentFile));
+        $this->assertFileDoesNotExist($echoPath);
+        Process::assertNothingRan();
+    }
+
+    public function testDecliningReverbInstallationStillSelectsReverbDriver(): void
+    {
+        Process::fake();
+
+        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
+        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
+
+        $this->withoutInstalledReverb(function (): void {
+            $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
+                ->expectsConfirmation('Would you like to install Hypervel Reverb?', 'no')
+                ->assertSuccessful();
+        });
+
+        $this->assertSame([], TestableBroadcastingInstallCommand::$composerRequireCalls);
+        $this->assertStringContainsString('BROADCAST_CONNECTION=reverb', file_get_contents($this->app->basePath('.env')));
+        Process::assertNothingRan();
     }
 
     #[DataProvider('packageManagerCommands')]
