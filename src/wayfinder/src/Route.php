@@ -29,8 +29,6 @@ use function rtrim;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
-use function strlen;
-use function substr;
 use function trim;
 use function unserialize;
 
@@ -57,7 +55,8 @@ class Route
     public function __construct(
         private BaseRoute $base,
         Collection $paramDefaults,
-        private ?string $forcedScheme
+        private ?string $forcedScheme,
+        private ControllerPathResolver $pathResolver = new ControllerPathResolver,
     ) {
         $this->paramDefaults = $this->resolveParameterDefaults($paramDefaults);
     }
@@ -287,7 +286,7 @@ class Route
         $controller = $this->controller();
 
         if ($controller === '\Closure') {
-            $path = $this->relativePath((new ReflectionClosure($this->closure()))->getFileName());
+            $path = $this->pathResolver->resolve((new ReflectionClosure($this->closure()))->getFileName());
 
             if (str_contains($path, 'laravel-serializable-closure')) {
                 return '[serialized-closure]';
@@ -300,7 +299,13 @@ class Route
             return '[unknown]';
         }
 
-        return $this->relativePath((new ReflectionClass($controller))->getFileName());
+        $reflection = new ReflectionClass($controller);
+        $method = $this->method();
+        $fileName = $reflection->hasMethod($method)
+            ? ($reflection->getMethod($method)->getFileName() ?: $reflection->getFileName())
+            : $reflection->getFileName();
+
+        return $this->pathResolver->resolve((string) $fileName);
     }
 
     /**
@@ -415,18 +420,6 @@ class Route
         }
 
         return $this->parsedRoot = parse_url($url) ?: [];
-    }
-
-    /**
-     * Convert an absolute file path to a path relative to the application base.
-     */
-    private function relativePath(string $path): string
-    {
-        $base = rtrim(base_path(), '/');
-
-        return str_starts_with($path, $base . '/')
-            ? substr($path, strlen($base) + 1)
-            : $path;
     }
 
     /**
