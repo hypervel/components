@@ -462,6 +462,35 @@ class TimerTest extends TestCase
         $this->assertSame(['num' => 0, 'round' => 0], Timer::stats());
     }
 
+    public function testTickReportsThrowingCleanupAndStopsWhenItsCallbackIsCancelled(): void
+    {
+        $cleanup = new RuntimeException('cleanup failed');
+        $logger = Double::for(LoggerInterface::class)->strict();
+        $logged = new Channel(1);
+        $logger->expects('error')->resolves(static function (string $message) use ($logged): void {
+            $logged->push($message);
+        });
+        $calls = 0;
+
+        (new Timer($logger))->tick(0.001, static function () use (&$calls, $cleanup): string {
+            if (++$calls > 1) {
+                return Timer::STOP;
+            }
+
+            try {
+                throw new CanceledException;
+            } finally {
+                throw $cleanup;
+            }
+        }, uniqid());
+
+        $message = $logged->pop(1.0);
+        $this->assertSame((string) $cleanup, $message);
+        usleep(10_000);
+        $this->assertSame(1, $calls);
+        $this->assertSame(['num' => 0, 'round' => 0], Timer::stats());
+    }
+
     public function testTickClearedFromItsCallbackDoesNotWaitAnotherInterval(): void
     {
         $timer = new Timer;

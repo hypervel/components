@@ -134,22 +134,26 @@ class Timer
 
                     try {
                         // Finish each callback's deferred cleanup before starting the next tick.
-                        $result = $this->waiter->wait(static function () use ($closure, $isClosing): mixed {
+                        $result = $this->waiter->wait(function () use ($closure, $isClosing): mixed {
                             try {
                                 return $closure($isClosing);
                             } catch (CanceledException) {
                                 // Waiter reports a canceled child as a failure; a canceled callback stops the timer instead.
+                                return self::STOP;
+                            } catch (Throwable $exception) {
+                                if (! FrameworkCoroutine::causedByCancellation($exception)) {
+                                    throw $exception;
+                                }
+
+                                $this->reportFailure($exception);
+
                                 return self::STOP;
                             }
                         });
                     } catch (CanceledException) {
                         break;
                     } catch (Throwable $exception) {
-                        if ($this->logger !== null) {
-                            $this->logger->error((string) $exception);
-                        } else {
-                            error_log((string) $exception);
-                        }
+                        $this->reportFailure($exception);
                     }
 
                     if ($result === self::STOP || $isClosing) {
@@ -182,6 +186,18 @@ class Timer
         }
 
         return $id;
+    }
+
+    /**
+     * Report a failed tick to the configured logger or the PHP error log.
+     */
+    private function reportFailure(Throwable $exception): void
+    {
+        if ($this->logger !== null) {
+            $this->logger->error((string) $exception);
+        } else {
+            error_log((string) $exception);
+        }
     }
 
     /**
