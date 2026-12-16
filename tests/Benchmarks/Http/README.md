@@ -29,6 +29,7 @@ The script builds each Swoole request by parsing raw bytes, as a connection deli
 | `request-web` | A returning visitor’s GET through the `web` group with encrypted session and XSRF cookies, an array-backed session and a Blade form that renders the visitor’s name, current URL and CSRF token |
 | `request-chirps-page` | The public chirps workload's page request: a controller action in the `api` group that returns `Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON |
 | `request-resources` | Return the latest 50 chirps with their authors through `JsonResource::collection()` |
+| `request-json-api` | Return the latest 50 chirps as JSON:API resources with only their text field, author identifiers and ten included authors |
 | `request-chirp` | The workload's single-chirp request: a controller action with a route parameter that returns `Chirp::with('author')->find($id)` |
 | `request-direct`, `request-bound` | Fetch the same chirp without its author, using `findOrFail` in the controller or implicit model binding in the `api` group |
 | `request-links` | Generate 20 links to the named chirp route and return them as JSON without querying the database |

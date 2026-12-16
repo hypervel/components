@@ -6,7 +6,6 @@ namespace Hypervel\Http\Resources\JsonApi;
 
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Override;
 
 use function array_key_exists;
@@ -17,7 +16,6 @@ use function implode;
 use function is_null;
 use function is_string;
 use function max;
-use function str_contains;
 
 class JsonApiRequest extends Request
 {
@@ -71,9 +69,10 @@ class JsonApiRequest extends Request
      */
     public function sparseFields(string $key): array
     {
-        $this->cachedSparseFields ??= (new Collection($this->array('fields')))
-            ->transform(fn ($fieldsets) => ! is_string($fieldsets) || $fieldsets === '' ? [] : explode(',', $fieldsets))
-            ->all();
+        $this->cachedSparseFields ??= array_map(
+            static fn ($fields) => is_string($fields) && $fields !== '' ? explode(',', $fields) : [],
+            $this->array('fields')
+        );
 
         return $this->cachedSparseFields[$key] ?? [];
     }
@@ -98,21 +97,15 @@ class JsonApiRequest extends Request
     public function sparseIncluded(?string $key = null): ?array
     {
         if (is_null($this->cachedSparseIncluded)) {
-            $included = is_string($included = $this->input('include')) ? $included : '';
+            $included = $this->input('include');
+            $this->cachedSparseIncluded = [];
 
-            $this->cachedSparseIncluded = (new Collection($included === '' ? [] : explode(',', $included)))
-                ->transform(function ($item) {
-                    $with = null;
-
-                    if (str_contains($item, '.')) {
-                        [$relation, $with] = explode('.', $item, 2);
-                    } else {
-                        $relation = $item;
-                    }
-
-                    return ['relation' => $relation, 'with' => $with];
-                })->mapToGroups(fn ($item) => [$item['relation'] => $item['with']])
-                ->toArray();
+            if (is_string($included) && $included !== '') {
+                foreach (explode(',', $included) as $item) {
+                    $path = explode('.', $item, 2);
+                    $this->cachedSparseIncluded[$path[0]][] = $path[1] ?? null;
+                }
+            }
         }
 
         if (is_null($key)) {
@@ -120,17 +113,21 @@ class JsonApiRequest extends Request
             return array_map(strval(...), array_keys($this->cachedSparseIncluded));
         }
 
-        return transform($this->cachedSparseIncluded[$key] ?? null, function ($value) {
-            return Collection::wrap($value)
-                ->transform(function ($item) {
-                    if (! is_string($item) || $item === '') {
-                        return null;
-                    }
+        $nested = [];
+        $depth = max(0, JsonApiResource::$maxRelationshipDepth - 1);
 
-                    $item = implode('.', Arr::take(explode('.', $item), max(0, JsonApiResource::$maxRelationshipDepth - 1)));
+        foreach ($this->cachedSparseIncluded[$key] ?? [] as $index => $item) {
+            if ($item === null || $item === '') {
+                continue;
+            }
 
-                    return $item !== '' ? $item : null;
-                })->filter(static fn ($item) => $item !== null)->all();
-        }) ?? [];
+            $path = implode('.', Arr::take(explode('.', $item), $depth));
+
+            if ($path !== '') {
+                $nested[$index] = $path;
+            }
+        }
+
+        return $nested;
     }
 }

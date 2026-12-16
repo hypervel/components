@@ -21,7 +21,6 @@ use Hypervel\Http\Resources\MissingValue;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
-use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Stringable;
 use JsonSerializable;
 use LogicException;
@@ -135,12 +134,12 @@ trait ResolvesJsonApiElements
         return [
             'id' => $this->resolveResourceIdentifier($request),
             'type' => $resourceType,
-            ...(new Collection([
+            ...array_map(static fn ($value) => (object) $value, array_filter([
                 'attributes' => $this->resolveResourceAttributes($request, $resourceType),
                 'relationships' => $this->resolveResourceRelationshipIdentifiers($request),
                 'links' => $this->resolveResourceLinks($request),
                 'meta' => $this->resolveResourceMetaInformation($request),
-            ]))->filter()->map(fn ($value) => (object) $value),
+            ])),
         ];
     }
 
@@ -217,13 +216,25 @@ trait ResolvesJsonApiElements
 
         $sparseFieldset = $usesSparseFieldset ? $request->sparseFields($resourceType) : [];
 
-        $data = (new Collection($this->filter($data)))
-            ->mapWithKeys(fn ($value, $key) => is_int($key) && is_string($value) ? [$value => $this->resource->{$value}] : [$key => $value])
-            ->when($usesSparseFieldset, fn ($attributes) => $attributes->only($sparseFieldset))
-            ->transform(fn ($value) => value($value, $request))
-            ->all();
+        $attributes = [];
 
-        return $this->filter($data);
+        foreach ($this->filter($data) as $key => $value) {
+            if (is_int($key) && is_string($value)) {
+                $attributes[$value] = $this->resource->{$value};
+            } else {
+                $attributes[$key] = $value;
+            }
+        }
+
+        if ($usesSparseFieldset) {
+            $attributes = Arr::only($attributes, $sparseFieldset);
+        }
+
+        foreach ($attributes as $key => $value) {
+            $attributes[$key] = value($value, $request);
+        }
+
+        return $this->filter($attributes);
     }
 
     /**
@@ -241,8 +252,10 @@ trait ResolvesJsonApiElements
 
         $this->compileResourceRelationships($request);
 
-        return (new Collection($this->filter($this->loadedRelationshipIdentifiers)))
-            ->map(fn ($relation) => $relation ?? ['data' => null])->all();
+        return array_map(
+            static fn ($relation) => $relation ?? ['data' => null],
+            $this->filter($this->loadedRelationshipIdentifiers)
+        );
     }
 
     /**
@@ -256,22 +269,26 @@ trait ResolvesJsonApiElements
 
         $resourceRelationships = $this->getResourceRelationships($request);
 
+        if ($resourceRelationships->isEmpty()) {
+            $this->loadedRelationshipsMap = $this->loadedRelationshipIdentifiers = [];
+
+            return;
+        }
+
         $this->resource->loadMissing(array_map(strval(...), $resourceRelationships->keys()->all()));
 
         $this->loadedRelationshipsMap = [];
+        $identifiers = [];
 
-        $this->loadedRelationshipIdentifiers = (new LazyCollection(function () use ($request, $resourceRelationships) {
-            foreach ($resourceRelationships as $relationName => $relationResolver) {
-                $relatedModels = $relationResolver->handle($this->resource);
+        foreach ($resourceRelationships as $resolver) {
+            $related = $resolver->handle($this->resource);
 
-                yield from $this->compileResourceRelationshipUsingResolver(
-                    $request,
-                    $this->resource,
-                    $relationResolver,
-                    $relatedModels,
-                );
+            foreach ($this->compileResourceRelationshipUsingResolver($request, $this->resource, $resolver, $related) as $name => $identifier) {
+                $identifiers[$name] = $identifier;
             }
-        }))->all();
+        }
+
+        $this->loadedRelationshipIdentifiers = $identifiers;
     }
 
     /**
@@ -483,14 +500,17 @@ trait ResolvesJsonApiElements
                 return;
             }
 
+            $resourceRelationships = $relatedResource->relationshipResolvers(
+                $request,
+                array_map(static fn ($relationship) => explode('.', $relationship, 2)[0], $requestedRelationships)
+            );
+
+            if ($resourceRelationships === []) {
+                return;
+            }
+
             $relatedModels = new EloquentCollection($relatedModels->all());
-
-            $resourceRelationships = (new Collection($relatedResource->toRelationships($request)))
-                ->map(fn ($value, $key) => is_int($key) && is_string($value) ? new RelationResolver($value) : new RelationResolver((string) $key, $value))
-                ->keyBy(fn ($relationResolver) => $relationResolver->relationName)
-                ->only(array_map(fn ($relationship) => explode('.', $relationship, 2)[0], $requestedRelationships));
-
-            $relatedModels->loadMissing(array_map(strval(...), $resourceRelationships->keys()->all()));
+            $relatedModels->loadMissing(array_map(strval(...), array_keys($resourceRelationships)));
 
             foreach ($resourceRelationships as $relationResolver) {
                 $relationName = $relationResolver->relationName;
@@ -564,10 +584,36 @@ trait ResolvesJsonApiElements
      */
     protected function getResourceRelationships(JsonApiRequest $request): Collection
     {
-        return (new Collection($this->toRelationships($request)))
-            ->transform(fn ($value, $key) => is_int($key) && is_string($value) ? new RelationResolver($value) : new RelationResolver((string) $key, $value))
-            ->mapWithKeys(fn ($relationResolver) => [$relationResolver->relationName => $relationResolver])
-            ->only($this->requestedResourceRelationships($request));
+        return new Collection($this->relationshipResolvers($request));
+    }
+
+    /**
+     * Resolve requested relationships in declaration order.
+     *
+     * @param null|array<int, string> $requested
+     * @return array<array-key, RelationResolver>
+     */
+    private function relationshipResolvers(JsonApiRequest $request, ?array $requested = null): array
+    {
+        $declared = Arr::from($this->toRelationships($request));
+        $requested = array_fill_keys($requested ?? $this->requestedResourceRelationships($request), true);
+        $relationships = [];
+
+        foreach ($declared as $name => $value) {
+            if (is_int($name) && is_string($value)) {
+                $name = $value;
+                $value = null;
+            }
+
+            if (isset($requested[$name])) {
+                $relationships[$name] = new RelationResolver((string) $name, $value);
+            } elseif (is_string($value)) {
+                // A missing resource class is a configuration error even when the client omits the relationship.
+                RelationResolver::validateResourceClass((string) $name, $value);
+            }
+        }
+
+        return $relationships;
     }
 
     /**

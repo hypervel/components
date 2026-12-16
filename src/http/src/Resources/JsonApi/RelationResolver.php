@@ -40,19 +40,27 @@ class RelationResolver
      */
     public function __construct(public string $relationName, Closure|string|null $resolver = null)
     {
-        $this->relationResolver = match (true) {
-            $resolver instanceof Closure => $resolver,
-            default => fn ($resource) => $resource->getRelation($this->relationName),
-        };
+        $this->relationResolver = $resolver instanceof Closure
+            ? $resolver
+            : static fn ($resource) => $resource->getRelation($relationName);
 
         if (is_string($resolver)) {
-            if (! class_exists($resolver)) {
-                throw new InvalidArgumentException(
-                    "Resource class [{$resolver}] for relationship [{$this->relationName}] does not exist."
-                );
-            }
-
+            self::validateResourceClass($relationName, $resolver);
             $this->relationResourceClass = $resolver;
+        }
+    }
+
+    /**
+     * Check that the configured resource class exists.
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function validateResourceClass(string $relationName, string $resourceClass): void
+    {
+        if (! class_exists($resourceClass)) {
+            throw new InvalidArgumentException(
+                "Resource class [{$resourceClass}] for relationship [{$relationName}] does not exist."
+            );
         }
     }
 
@@ -63,7 +71,7 @@ class RelationResolver
      */
     public function handle(mixed $resource): Collection|JsonApiResource|Model|null
     {
-        $resolved = value($this->relationResolver, $resource);
+        $resolved = ($this->relationResolver)($resource);
 
         // Preserve supplied resources; rebuilding them from models loses constructor state.
         if ($resolved instanceof AnonymousResourceCollection) {

@@ -29,6 +29,7 @@ use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
@@ -158,6 +159,9 @@ try {
         $router->get('/v1/resources', static fn () => JsonResource::collection(
             Chirp::query()->with('author')->orderByDesc('id')->limit(50)->get()
         ));
+        $router->get('/v1/json-api', static fn () => ChirpResource::collection(
+            Chirp::query()->orderByDesc('id')->limit(50)->get()
+        ));
         $router->get('/v1/links', static fn (): array => array_map(
             static fn (int $id): string => route('chirps.show', $id),
             range(1, 20)
@@ -268,6 +272,17 @@ try {
                 $rows = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR)['data'];
 
                 return count($rows) === 50 && $rows[0]['id'] === 200 && $rows[0]['author']['username'] === 'author10';
+            },
+        ],
+        'request-json-api' => [
+            $parse("GET /api/v1/json-api?include=author&fields[chirps]=text HTTP/1.1\r\n" . $client),
+            static function (NullResponse $response): bool {
+                $page = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR);
+
+                return count($page['data']) === 50 && count($page['included']) === 10
+                    && $page['data'][0]['attributes'] === ['text' => 'Chirp 200']
+                    && $page['data'][0]['relationships']['author']['data']['id'] === '10'
+                    && $page['included'][0]['attributes']['username'] === 'author10';
             },
         ],
         'request-chirp' => [

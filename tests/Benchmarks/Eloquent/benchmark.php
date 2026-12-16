@@ -14,6 +14,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\MergeValue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -21,6 +22,7 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CustomizedInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\DefaultedChirp;
@@ -368,6 +370,18 @@ try {
         };
     };
 
+    $jsonApi = static function (int $count, string $url = '/') use ($chirps): Closure {
+        $request = JsonApiRequest::create($url);
+
+        return static function (int $operations) use ($request, $chirps, $count): void {
+            $models = $chirps($count, true);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                ChirpResource::collection($models)->resolve($request);
+            }
+        };
+    };
+
     $named = ['id' => 1];
     $list = ['a'];
 
@@ -527,6 +541,10 @@ try {
             static fn (int $id): array => ['id' => $id, 'text' => "Chirp {$id}"],
             range(1, 100)
         ))),
+        'json-api-1' => $jsonApi(1),
+        'json-api-100' => $jsonApi(100),
+        'json-api-sparse-100' => $jsonApi(100, '/?fields[chirps]=text'),
+        'json-api-author-100' => $jsonApi(100, '/?include=author'),
         'resource-wrap-100' => static function (int $operations) use ($chirps): void {
             $models = $chirps(100, true);
 

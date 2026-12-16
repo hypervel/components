@@ -11,6 +11,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
@@ -121,10 +122,11 @@ class JsonApiResource extends JsonResource
     #[Override]
     public function toArray(Request $request): array|Arrayable|JsonSerializable
     {
-        $relationshipNames = (new Collection($this->toRelationships($request)))
-            ->map(fn ($value, $key) => is_int($key) && is_string($value) ? $value : (string) $key)
-            ->all();
-        $excluded = ['id', 'type', ...$relationshipNames];
+        $excluded = ['id', 'type'];
+
+        foreach (Arr::from($this->toRelationships($request)) as $key => $value) {
+            $excluded[] = is_int($key) && is_string($value) ? $value : (string) $key;
+        }
 
         if ($this->resource instanceof Model) {
             // Filter before traversing relations without changing the shared model's visibility.

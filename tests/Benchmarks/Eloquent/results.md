@@ -1422,6 +1422,26 @@ Compared `c8674ec52` plus the uninitialized key flag and test cleanup fixes on b
 
 Resolving one two-field row took 25% less time and 100 took 6% less. The ranges overlapped for wrapping, model-backed resources, the subclass and the complete HTTP request. Separate output checks matched for eight collections, including custom fields and nested authors.
 
+## JSON:API resources
+
+Compare `37da5e33e` plus the numeric name and query selection fixes with direct array assembly. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from seven alternating pairs of fresh processes, each measuring three 40 ms samples per case. The micro cases wrap fresh resources around models with authors loaded. The HTTP case includes the queries and response encoding.
+
+| Operation | Before, µs (range) | After, µs (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| `json-api-1` | 47.4 (46.6–48.2) | 32.1 (31.8–35.4) | 6,392 → 5,384 |
+| `json-api-100` | 3,271 (3,179–3,282) | 2,035 (2,005–2,169) | 243,272 → 133,760 |
+| `json-api-sparse-100` | 3,336 (3,282–3,545) | 2,035 (2,011–2,198) | 232,184 → 122,672 |
+| `json-api-author-100` | 6,389 (6,270–6,508) | 4,779 (4,630–5,130) | 507,808 → 398,088 |
+| `request-json-api` | 7,258 (7,171–7,515) | 5,560 (5,457–5,665) | 398,152 → 340,552 |
+
+The complete request took 23% less time. Eight response bodies matched byte for byte across one and 100 rows, with and without field selection and author inclusion. A separate five-pair check on cloned requests with fields and nested includes took 13.21 → 4.67 µs. Repeating those selections on a warm request took 2.20 → 0.71 µs.
+
+Compared with building a resolver for every declaration, selecting one of ten names took 3.03 → 1.06 µs and selecting all ten took 3.56 → 3.49 µs with overlapping ranges. Selecting one of ten explicit resource classes took 3.37 → 1.36 µs, including validation of all ten classes.
+
+Capturing just the relationship name in the default resolver removed a cycle. With automatic garbage collection disabled, resolving 20 collections of 100 rows left 8,000 objects for the collector before and none after. Sharing one converted request across items in a direct `resolve()` call let one resource's changes affect the next, so each keeps its own conversion.
+
+For ordinary JSON resources, comparing the entire change with `37da5e33e` gave overlapping ranges for 100 rows (45.0 → 45.4 µs) and the HTTP request (732 → 747 µs). One nested resource took 405 → 425 ns. Skipping key preservation checks on intact lists brought 20 list merges from 20.28 to 16.71 µs.
+
 ## Reading serialized arrays
 
 Compared `get()->toArray()` with `asArray()->get()->all()` on the same queries. The final three micro cases keep their existing calls on both sides. The HTTP controller added `asArray()` before `paginate(50)` and `find($id)`. Both requests produced identical SQL, bindings and response bodies.
