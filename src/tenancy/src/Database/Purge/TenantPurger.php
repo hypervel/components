@@ -11,6 +11,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
@@ -43,6 +44,7 @@ class TenantPurger
         protected DataOperationPreflight $preflight,
         protected TenantExternalStatePurger $externalState,
         protected TenantRepository $repository,
+        protected TenantAccessCache $accessCache,
         protected TenancyManager $tenancy,
         protected Dispatcher $events,
         protected ExceptionHandler $exceptions,
@@ -465,11 +467,47 @@ class TenantPurger
         TenantTableNode $node,
         string $tenantKey,
     ): int {
-        return $this->connection()
-            ->table($node->table)
+        $invalidator = $this->accessCache->tableInvalidator($node->table);
+        $rawPurgeColumn = $invalidator['rawPurgeColumn'] ?? null;
+
+        if ($invalidator === null || $rawPurgeColumn === null) {
+            return $this->connection()
+                ->table($node->table)
+                ->where('tenant_id', $tenantKey)
+                ->limit($this->chunkSize())
+                ->delete();
+        }
+
+        $connection = $this->connection();
+        $values = $connection->table($node->table)
+            ->useWritePdo()
             ->where('tenant_id', $tenantKey)
+            ->orderBy($rawPurgeColumn)
             ->limit($this->chunkSize())
+            ->pluck($rawPurgeColumn)
+            ->all();
+
+        if ($values === []) {
+            return 0;
+        }
+
+        $deleted = $connection->table($node->table)
+            ->where('tenant_id', $tenantKey)
+            ->whereIn($rawPurgeColumn, $values)
             ->delete();
+
+        $keys = [];
+        foreach ($values as $value) {
+            $key = ($invalidator['cacheKey'])($tenantKey, [$rawPurgeColumn => $value]);
+
+            if ($key !== null) {
+                $keys[] = $key;
+            }
+        }
+
+        $this->accessCache->forgetAfterCommit($connection, $keys);
+
+        return $deleted;
     }
 
     /**
