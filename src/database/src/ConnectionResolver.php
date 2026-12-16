@@ -13,6 +13,7 @@ use Hypervel\Database\Pool\ConnectionLease;
 use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
+use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 use UnitEnum;
 
@@ -292,7 +293,10 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     public static function releaseIdleConnections(): void
     {
-        $leaseState = CoroutineContext::get(ConnectionLeaseState::CONTEXT_KEY);
+        $context = SwooleCoroutine::getContext();
+        $leaseState = $context !== null
+            ? ($context[ConnectionLeaseState::CONTEXT_KEY] ?? null)
+            : CoroutineContext::getFromNonCoroutine(ConnectionLeaseState::CONTEXT_KEY);
 
         if (! $leaseState instanceof ConnectionLeaseState || $leaseState->leases === []) {
             return;
