@@ -120,8 +120,6 @@ use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
-use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant;
-use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
 use Hypervel\Tenancy\Models\Tenant;
@@ -245,7 +243,6 @@ class TenancyServiceProvider extends ServiceProvider
      */
     public function boot(
         GrpcIntegration $grpc,
-        PassportIntegration $passport,
         CacheManager $cache,
         FilesystemManager $filesystems,
         TenantFilesystemDriver $tenantFilesystems,
@@ -300,7 +297,6 @@ class TenancyServiceProvider extends ServiceProvider
         });
 
         $grpc->boot();
-        $passport->boot();
         $this->registerCacheDriver($cache, $tenancy);
         $this->registerFilesystemDriver(
             $filesystems,
@@ -902,7 +898,6 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $router->aliasMiddleware('tenancy.require', RequireTenant::class);
         $router->aliasMiddleware('tenancy.bypass', BypassTenancy::class);
-        $router->aliasMiddleware('tenancy.credential-tenant', AllowCredentialTenant::class);
         $router->aliasMiddleware(
             'tenancy.session',
             VerifyTenantSession::class,
@@ -935,10 +930,6 @@ class TenancyServiceProvider extends ServiceProvider
         $kernel->addToMiddlewarePriorityAfter(
             ResolveTenantFromDomain::class,
             HandleTenantCors::class,
-        );
-        $kernel->addToMiddlewarePriorityBefore(
-            AuthenticatesRequests::class,
-            AllowCredentialTenant::class,
         );
         $kernel->addToMiddlewarePriorityAfter(
             AuthenticatesRequests::class,

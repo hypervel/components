@@ -81,7 +81,6 @@
         "hypervel/grpc": "Required for tenant-aware gRPC clients and server middleware.",
         "hypervel/nested-set": "Required for tenant-partitioned nested set trees.",
         "hypervel/oidc": "Required for tenant-aware OpenID Connect identity and relying-party logout.",
-        "hypervel/passport": "Required for tenant-bound OAuth credentials and per-tenant authorization servers.",
         "hypervel/permission": "Required for tenant-partitioned roles and permissions.",
         "hypervel/saloon": "Required for tenant-owned connected OAuth accounts.",
         "hypervel/scout": "Required for tenant-isolated search indexes and credentials.",
