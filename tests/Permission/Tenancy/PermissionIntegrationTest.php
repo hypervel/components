@@ -887,7 +887,6 @@ class PermissionIntegrationTest extends TestCase
             $pivotException->getMessage(),
         );
 
-        // Reset to clean non-team schema and verify a completed upgrade retries cleanly after eviction failure.
         $createMigration->down();
         config()->set('permission.teams', false);
         $createMigration->up();

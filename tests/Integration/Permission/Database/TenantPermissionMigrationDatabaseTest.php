@@ -9,6 +9,7 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\QueryException;
@@ -45,7 +46,10 @@ use function bin2hex;
 use function dirname;
 use function glob;
 use function is_file;
+use function preg_match;
 use function random_bytes;
+use function str_contains;
+use function str_starts_with;
 use function unlink;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql', 'sqlite'])]
@@ -282,8 +286,34 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                     $this->assertCount(1, $created);
                     $generatedPath = $created[0];
 
-                    (require $generatedPath)->up();
+                    $teamsMigration = require $generatedPath;
+                    $connection = $this->app->make(DatabaseManager::class)->connection($runConnection);
+                    $grammar = $connection->getSchemaGrammar();
+                    $rolesTable = $grammar->wrapTable($tableNames['roles']);
+                    $teamColumn = $grammar->wrap($columnNames['team_foreign_key']);
+
+                    $previewQueries = $connection->pretend(static fn () => $teamsMigration->up());
+                    $this->assertPreviewSkipsTenantCatalogScan($connection, $previewQueries);
+                    $this->assertTrue(array_any(
+                        array_column($previewQueries, 'query'),
+                        static fn (string $sql): bool => str_starts_with($sql, "alter table {$rolesTable} add ") && str_contains($sql, $teamColumn),
+                    ));
+
+                    $this->assertNotNull($cache->get($firstCatalogKey));
+                    $this->assertNotNull($cache->get($secondCatalogKey));
+                    $this->assertNotNull($cache->get($firstTokenKey));
+                    $this->assertNotNull($cache->get($secondTokenKey));
+                    $this->assertFalse(Schema::hasColumn($tableNames['roles'], $columnNames['team_foreign_key']));
+
+                    $teamsMigration->up();
                     Role::flushGuardableColumns();
+
+                    $postUpgradePreview = $connection->pretend(static fn () => $teamsMigration->up());
+                    $this->assertPreviewSkipsTenantCatalogScan($connection, $postUpgradePreview);
+                    $this->assertFalse(array_any(
+                        array_column($postUpgradePreview, 'query'),
+                        static fn (string $sql): bool => preg_match('/^\s*(?:alter|create|drop)\s+/i', $sql) === 1,
+                    ));
                 } finally {
                     if ($generatedPath !== null && is_file($generatedPath)) {
                         unlink($generatedPath);
@@ -314,7 +344,7 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                 $tenancy->forTenant($first, function () use ($user, $teamKey): void {
                     setPermissionsTeamId(1);
                     $this->assertTrue($user->hasRole('manager'));
-                    $this->assertTrue($user->hasPermissionTo('projects.manage'));
+                    $this->assertSame(['projects.manage'], $user->getAllPermissions()->pluck('name')->all());
 
                     $teamOneRole = Role::create(['name' => 'lead']);
                     $this->assertSame(1, $teamOneRole->{$teamKey});
@@ -323,6 +353,12 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                     $teamTwoRole = Role::create(['name' => 'lead']);
                     $this->assertSame(2, $teamTwoRole->{$teamKey});
                     $this->assertNotSame($teamOneRole->getKey(), $teamTwoRole->getKey());
+                });
+
+                $tenancy->forTenant($second, function () use ($user): void {
+                    setPermissionsTeamId(1);
+                    $this->assertTrue($user->hasRole('manager'));
+                    $this->assertSame(['reports.read'], $user->getAllPermissions()->pluck('name')->all());
                 });
 
                 $connection = $this->app->make(DatabaseManager::class)->connection($runConnection);
@@ -371,55 +407,85 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
         yield 'custom tables and columns' => self::customLayout();
     }
 
-    #[RequiresDatabase(['pgsql', 'sqlite'])]
-    public function testFreshPermissionMigrationRollsBackTransactionalDdlWhenCacheEvictionFails(): void
+    public function testFreshPermissionMigrationEvictsBeforeDdlAndRecoversAfterCacheRepair(): void
     {
-        $this->withIsolatedTenantSchema(function (string $runConnection, string $driver): void {
-            $tenant = Tenant::factory()->create(['slug' => 'rollback-' . bin2hex(random_bytes(3))]);
+        $this->withIsolatedTenantSchema(function (string $runConnection): void {
+            $tenant = Tenant::factory()->create(['slug' => 'recover-' . bin2hex(random_bytes(3))]);
+            $store = new class extends ArrayStore {
+                public bool $failForget = true;
 
-            Cache::extend('failing-permission-migration', static fn (): CacheRepository => new CacheRepository(new class extends ArrayStore {
                 public function forget(string $key): bool
                 {
-                    return false;
+                    if ($this->failForget) {
+                        return false;
+                    }
+
+                    return parent::forget($key);
                 }
-            }));
+            };
+
+            Cache::extend('recoverable-permission-migration', static fn (): CacheRepository => new CacheRepository($store, ['store' => 'recoverable-permission-migration']));
 
             $config = $this->app->make(ConfigRepository::class);
             $config->set([
-                'cache.stores.failing-permission-migration' => ['driver' => 'failing-permission-migration'],
-                'permission.cache.store' => 'failing-permission-migration',
+                'cache.stores.recoverable-permission-migration' => ['driver' => 'recoverable-permission-migration'],
+                'permission.cache.store' => 'recoverable-permission-migration',
             ]);
 
             $registrar = $this->app->make(PermissionRegistrar::class);
             $registrar->initializeCache();
 
             $catalogKey = $this->app->make(TenancyManager::class)->forTenant($tenant, static fn (): string => $registrar->getCacheKey());
-            Cache::store('failing-permission-migration')->put($catalogKey, ['stale' => true], 60);
+            Cache::store('recoverable-permission-migration')->put($catalogKey, ['stale' => true], 60);
 
             $permissionMigration = require dirname(__DIR__, 4) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php';
-            $connection = $this->app->make(DatabaseManager::class)->connection($runConnection);
-
-            $this->assertTrue($permissionMigration->withinTransaction);
-
-            if ($driver === 'pgsql') {
-                $this->assertTrue($connection->getSchemaGrammar()->supportsSchemaTransactions());
-            }
-
-            $caught = null;
 
             try {
-                $connection->transaction(static function () use ($permissionMigration): void {
+                $connection = $this->app->make(DatabaseManager::class)->connection($runConnection);
+                $rolesTable = $connection->getSchemaGrammar()->wrapTable('roles');
+
+                $previewQueries = $connection->pretend(static fn () => $permissionMigration->up());
+                $this->assertPreviewSkipsTenantCatalogScan($connection, $previewQueries);
+                $this->assertTrue(array_any(
+                    array_column($previewQueries, 'query'),
+                    static fn (string $sql): bool => str_starts_with($sql, "create table {$rolesTable} ("),
+                ));
+                $this->assertNotNull(Cache::store('recoverable-permission-migration')->get($catalogKey));
+
+                foreach (self::defaultLayout()[0] as $tableName) {
+                    $this->assertFalse(Schema::hasTable($tableName));
+                }
+
+                $caught = null;
+
+                try {
                     $permissionMigration->up();
-                });
-            } catch (RuntimeException $exception) {
-                $caught = $exception;
-            }
+                } catch (RuntimeException $exception) {
+                    $caught = $exception;
+                }
 
-            $this->assertInstanceOf(RuntimeException::class, $caught);
-            $this->assertStringContainsString('Unable to evict permission cache key', $caught->getMessage());
+                $this->assertInstanceOf(RuntimeException::class, $caught);
+                $this->assertStringContainsString('Unable to evict permission cache key', $caught->getMessage());
+                $this->assertStringContainsString('[recoverable-permission-migration]', $caught->getMessage());
 
-            foreach (self::defaultLayout()[0] as $tableName) {
-                $this->assertFalse(Schema::hasTable($tableName), "Expected transactional DDL rollback to drop [{$tableName}].");
+                foreach (self::defaultLayout()[0] as $tableName) {
+                    $this->assertFalse(Schema::hasTable($tableName), "Expected pre-DDL eviction failure to leave [{$tableName}] uncreated.");
+                }
+
+                // Recover the same backend with the stale key still present and retry.
+                $store->failForget = false;
+                $this->assertNotNull(Cache::store('recoverable-permission-migration')->get($catalogKey));
+
+                $permissionMigration->up();
+
+                foreach (self::defaultLayout()[0] as $tableName) {
+                    $this->assertTrue(Schema::hasTable($tableName), "Expected retry after cache recovery to create [{$tableName}].");
+                }
+
+                $this->assertNull(Cache::store('recoverable-permission-migration')->get($catalogKey));
+            } finally {
+                $store->failForget = false;
+                $permissionMigration->down();
             }
         }, 'p_');
     }
@@ -470,6 +536,22 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                 'team_foreign_key' => 'custom_team_id',
             ],
         ];
+    }
+
+    /**
+     * Assert a pretend preview did not query the tenants catalog for cache eviction.
+     *
+     * @param list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}> $queries
+     */
+    private function assertPreviewSkipsTenantCatalogScan(Connection $connection, array $queries): void
+    {
+        $tenantsTable = \strtolower($connection->getQueryGrammar()->wrapTable('tenants'));
+
+        // A simulated tenants SELECT returns no rows, so warm keys alone cannot prove eviction was skipped.
+        $this->assertFalse(array_any(
+            array_column($queries, 'query'),
+            static fn (string $sql): bool => str_contains(\strtolower($sql), "from {$tenantsTable}"),
+        ));
     }
 
     /**

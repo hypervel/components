@@ -1310,6 +1310,13 @@ class SchemaAggregator
             return false;
         }
 
+        if ($this->isFacadeCall($expr, DB::class, 'withoutpretending')
+            && count($expr->getRawArgs()) === 1
+            && ($callback = $this->getArgument($expr, 0, 'callback')) instanceof PhpParser\Node\Expr\ArrowFunction
+            && $callback->params === []) {
+            return $this->evaluateBooleanExpression($callback->expr, $booleans, $scope, $migrationConnection);
+        }
+
         if ($scope === null) {
             return null;
         }

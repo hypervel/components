@@ -886,10 +886,50 @@ class PermissionRegistrar
             return;
         }
 
-        $cache = $this->configuredCacheRepository();
+        $this->evictCacheKeys($this->configuredCacheRepository(), $keys);
+    }
 
+    /**
+     * Evict the configured catalog and assignment-token keys using fresh configuration.
+     *
+     * @internal
+     */
+    public function evictConfiguredCaches(): void
+    {
+        $this->clearAllPermissionRuntimeState();
+
+        $configuredStore = $this->config->string('permission.cache.store', 'default');
+        $storeName = $configuredStore !== 'default' ? $configuredStore : null;
+        $keys = [
+            $this->config->string('permission.cache.keys.roles', self::ROLE_CATALOG_CACHE_KEY),
+            $this->config->string('permission.cache.keys.model_token', self::MODEL_CACHE_TOKEN_KEY),
+        ];
+
+        /** @var CacheFactory $cacheManager */
+        $cacheManager = $this->app->make('cache');
+        $memoized = $cacheManager->memo($storeName)->getStore();
+
+        if ($memoized instanceof MemoizedStore) {
+            foreach ($keys as $key) {
+                $memoized->forgetMemoized($key);
+            }
+        }
+
+        $this->evictCacheKeys($cacheManager->store($storeName), $keys, $configuredStore);
+    }
+
+    /**
+     * Evict a list of keys from a backing cache repository and confirm none survive.
+     *
+     * @param list<string> $keys
+     */
+    protected function evictCacheKeys(
+        Repository $cache,
+        array $keys,
+        ?string $storeLabel = null,
+    ): void {
         if (! $cache->deleteMultiple($keys)) {
-            $this->ensureKeysEvicted($cache, $keys);
+            $this->ensureKeysEvicted($cache, $keys, $storeLabel);
         }
     }
 
@@ -898,14 +938,17 @@ class PermissionRegistrar
      *
      * @param list<string> $keys
      */
-    protected function ensureKeysEvicted(Repository $cache, array $keys): void
-    {
+    protected function ensureKeysEvicted(
+        Repository $cache,
+        array $keys,
+        ?string $storeLabel = null,
+    ): void {
         foreach ($cache->many($keys) as $key => $value) {
             if ($value !== null) {
                 throw new RuntimeException(sprintf(
                     'Unable to evict permission cache key [%s] from store [%s].',
                     $key,
-                    $this->cacheStoreName ?? 'default',
+                    $cache->getName() ?? $storeLabel ?? $this->cacheStoreName ?? 'default',
                 ));
             }
         }
@@ -935,10 +978,18 @@ class PermissionRegistrar
         $settlement = $this->afterCommitOnce(
             $cacheKey,
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
-                $this->cacheRepository()->forever(
+                $cache = $this->cacheRepository();
+
+                if (! $cache->forever(
                     $cacheKey,
                     $this->newModelAssignmentCacheToken(),
-                );
+                )) {
+                    throw new RuntimeException(sprintf(
+                        'Unable to rotate permission assignment cache token [%s] in store [%s].',
+                        $cacheKey,
+                        $cache->getName() ?? $this->cacheStoreName ?? 'default',
+                    ));
+                }
             },
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
                 // A surviving outer mutation needs a fresh namespace after this savepoint's view is discarded.

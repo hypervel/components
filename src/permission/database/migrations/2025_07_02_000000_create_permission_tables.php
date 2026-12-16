@@ -7,6 +7,7 @@ use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\PermissionRegistrar;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -32,6 +33,15 @@ return new class extends Migration {
         throw_if($teams && $teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
 
         $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+
+        // Evict before creating tables so a cache failure leaves no committed tables behind on non-transactional DDL engines.
+        if (! DB::pretending()) {
+            if ($usesTenancy) {
+                app(TenancyIntegration::class)->evictAllTenantCaches();
+            } else {
+                app(PermissionRegistrar::class)->evictConfiguredCaches();
+            }
+        }
 
         Schema::create($tableNames['permissions'], static function (Blueprint $table) use ($usesTenancy): void {
             if ($usesTenancy) {
@@ -217,20 +227,6 @@ return new class extends Migration {
                 $table->primary([$pivotPermission, $pivotRole], 'role_has_permissions_permission_id_role_id_primary');
             }
         });
-
-        if ($usesTenancy) {
-            app(TenancyIntegration::class)->evictAllTenantCaches();
-
-            return;
-        }
-
-        $cacheStore = config()->string('permission.cache.store', 'default');
-        $cache = app('cache')->store($cacheStore !== 'default' ? $cacheStore : null);
-
-        $cache->forget(config()->string('permission.cache.keys.roles', PermissionRegistrar::ROLE_CATALOG_CACHE_KEY));
-
-        // A new assignment token stops models whose keys are reused from reading the old tables' cached assignments.
-        $cache->forget(config()->string('permission.cache.keys.model_token', PermissionRegistrar::MODEL_CACHE_TOKEN_KEY));
     }
 
     /**
