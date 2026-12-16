@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_get_contents;
 use function file_put_contents;
 use function implode;
 
@@ -52,6 +54,45 @@ class EnvFileTest extends TestCase
         Env::writeVariables(['APP_NAME' => 'name_with_underscore'], $this->envPath, overwrite: true);
 
         $this->assertSame('APP_NAME="name_with_underscore"', file_get_contents($this->envPath));
+    }
+
+    public function testWriteVariablesPlacesReferencesAfterLaterDefinitions(): void
+    {
+        file_put_contents($this->envPath, implode(PHP_EOL, [
+            'APP_NAME=Hypervel',
+            'REVERB_PORT=8080',
+            'REVERB_HOST=old.example.test',
+            '',
+            'VITE_APP_NAME="${APP_NAME}"',
+            'export VITE_REVERB_URL=',
+            '',
+            'REVERB_HOST=ws.example.test',
+            'SOCKET_URL="${VITE_REVERB_URL}/app"',
+        ]));
+
+        Env::writeVariables([
+            'VITE_COPY' => '${APP_NAME}',
+            'VITE_LITERAL' => 'say "hi" ${REVERB_HOST}',
+            'VITE_REVERB_URL' => 'wss://${REVERB_HOST}:${REVERB_PORT}',
+        ], $this->envPath);
+
+        $contents = (string) file_get_contents($this->envPath);
+        $this->assertStringContainsString(implode(PHP_EOL, [
+            'VITE_APP_NAME="${APP_NAME}"',
+            'VITE_COPY="${APP_NAME}"',
+            'VITE_LITERAL=\'say "hi" ${REVERB_HOST}\'',
+        ]), $contents);
+        $this->assertStringContainsString(implode(PHP_EOL, [
+            'REVERB_HOST=ws.example.test',
+            'export VITE_REVERB_URL="wss://${REVERB_HOST}:${REVERB_PORT}"',
+            'SOCKET_URL="${VITE_REVERB_URL}/app"',
+        ]), $contents);
+
+        $parsed = Dotenv::parse($contents);
+        $this->assertSame('Hypervel', $parsed['VITE_COPY']);
+        $this->assertSame('say "hi" ${REVERB_HOST}', $parsed['VITE_LITERAL']);
+        $this->assertSame('wss://ws.example.test:8080', $parsed['VITE_REVERB_URL']);
+        $this->assertSame('wss://ws.example.test:8080/app', $parsed['SOCKET_URL']);
     }
 
     #[DataProvider('existingAssignmentProvider')]

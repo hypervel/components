@@ -45,8 +45,8 @@
         "hypervel/support": "^0.4",
         "nesbot/carbon": "^3.15.3@dev",
         "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "^8.1.11",
-        "symfony/http-kernel": "^8.1.11"
+        "symfony/http-foundation": "~8.1.15 || ^8.2.2",
+        "symfony/http-kernel": "~8.1.15 || ^8.2.2"
     },
     "minimum-stability": "dev",
     "autoload": {

@@ -1,7 +1,7 @@
 @if ($parameters->isNotEmpty())
 {!! $args !!}{!! when($parameters->every->optional, '?') !!}: {
     @foreach ($parameters as $parameter)
-        {{ $parameter->name }}{!! when($parameter->optional, '?') !!}: {!! $parameter->types !!}{!! when($parameter->optional, ' | null') !!}
+        {{ $parameter->name }}{!! when($parameter->optional, '?') !!}: {!! $parameter->types !!}{!! when($parameter->optional, ' | null | undefined') !!}
         @if ($parameter->key)
             | { {!! $parameter->keyName() !!}: {!! $parameter->types !!} }
         @endif,
@@ -13,7 +13,7 @@
         {{ $parameter->safeName() }}{!! when(
             $parameters->slice($loop->index)->every->optional,
             '?',
-        ) !!}: {!! $parameter->types !!}{!! when($parameter->optional, ' | null') !!}
+        ) !!}: {!! $parameter->types !!}{!! when($parameter->optional, ' | null | undefined') !!}
         @if ($parameter->key)
             | { {!! $parameter->keyName() !!}: {!! $parameter->types !!} }
          @endif

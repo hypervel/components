@@ -14,8 +14,22 @@ test("will detect model binding", () => {
 });
 
 test("treats null as an omission without dereferencing bound parameters", () => {
+    expect(show.url()).toBe("/users/42");
+    expect(show.url([])).toBe("/users/42");
+    expect(show.url([undefined])).toBe("/users/42");
+    expect(show.url({ user: undefined })).toBe("/users/42");
+    expect(show.url(0)).toBe("/users/0");
+    expect(show.url([0])).toBe("/users/0");
+    expect(show.url({ user: 0 })).toBe("/users/0");
     expect(show.url(null)).toBe("/users/42");
+    expect(show.url([null])).toBe("/users/42");
     expect(show.url({ user: null })).toBe("/users/42");
+    expect(optional.url([])).toBe("/optional-users");
+    expect(optional.url([undefined, undefined])).toBe("/optional-users");
+    expect(optional.url([0, false])).toBe("/optional-users/0/0");
+    expect(optional.url([{ id: 7 }, "active"])).toBe(
+        "/optional-users/7/active",
+    );
     expect(optional.url({ user: null })).toBe("/optional-users");
 
     expect(() => active.url(null as never)).toThrow(

@@ -190,63 +190,65 @@ Below you will find many of Hypervel's facades and their underlying classes. Thi
 
 | Facade | Class | Service Container Binding |
 | --- | --- | --- |
-| App | [Hypervel\Foundation\Application](https://api.hypervel.org/docs/{{version}}/Hypervel/Foundation/Application.html) | `app` |
-| Artisan | [Hypervel\Contracts\Console\Kernel](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Console/Kernel.html) | &nbsp; |
-| Auth (Instance) | [Hypervel\Contracts\Auth\Guard](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Auth/Guard.html) | `auth.driver` |
-| Auth | [Hypervel\Auth\AuthManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Auth/AuthManager.html) | `auth` |
-| Blade | [Hypervel\View\Compilers\BladeCompiler](https://api.hypervel.org/docs/{{version}}/Hypervel/View/Compilers/BladeCompiler.html) | `blade.compiler` |
-| Broadcast (Instance) | [Hypervel\Contracts\Broadcasting\Broadcaster](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Broadcasting/Broadcaster.html) | &nbsp; |
-| Broadcast | [Hypervel\Contracts\Broadcasting\Factory](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Broadcasting/Factory.html) | &nbsp; |
-| Bus | [Hypervel\Contracts\Bus\Dispatcher](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Bus/Dispatcher.html) | &nbsp; |
-| Cache (Instance) | [Hypervel\Cache\Repository](https://api.hypervel.org/docs/{{version}}/Hypervel/Cache/Repository.html) | `cache.store` |
-| Cache | [Hypervel\Cache\CacheManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Cache/CacheManager.html) | `cache` |
-| Concurrency | [Hypervel\Concurrency\ConcurrencyManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Concurrency/ConcurrencyManager.html) | &nbsp; |
-| Config | [Hypervel\Config\Repository](https://api.hypervel.org/docs/{{version}}/Hypervel/Config/Repository.html) | `config` |
-| Context | [Hypervel\Log\Context\Repository](https://api.hypervel.org/docs/{{version}}/Hypervel/Log/Context/Repository.html) | &nbsp; |
-| Cookie | [Hypervel\Cookie\CookieJar](https://api.hypervel.org/docs/{{version}}/Hypervel/Cookie/CookieJar.html) | `cookie` |
-| Crypt | [Hypervel\Encryption\Encrypter](https://api.hypervel.org/docs/{{version}}/Hypervel/Encryption/Encrypter.html) | `encrypter` |
-| Date | [Hypervel\Support\DateFactory](https://api.hypervel.org/docs/{{version}}/Hypervel/Support/DateFactory.html) | `date` |
-| DB (Instance) | [Hypervel\Database\Connection](https://api.hypervel.org/docs/{{version}}/Hypervel/Database/Connection.html) | `db.connection` |
-| DB | [Hypervel\Database\DatabaseManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Database/DatabaseManager.html) | `db` |
-| Event | [Hypervel\Events\Dispatcher](https://api.hypervel.org/docs/{{version}}/Hypervel/Events/Dispatcher.html) | `events` |
-| Exceptions (Instance) | [Hypervel\Contracts\Debug\ExceptionHandler](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Debug/ExceptionHandler.html) | &nbsp; |
-| Exceptions | [Hypervel\Foundation\Exceptions\Handler](https://api.hypervel.org/docs/{{version}}/Hypervel/Foundation/Exceptions/Handler.html) | &nbsp; |
-| File | [Hypervel\Filesystem\Filesystem](https://api.hypervel.org/docs/{{version}}/Hypervel/Filesystem/Filesystem.html) | `files` |
-| Gate | [Hypervel\Contracts\Auth\Access\Gate](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Auth/Access/Gate.html) | &nbsp; |
-| Hash | [Hypervel\Contracts\Hashing\Hasher](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Hashing/Hasher.html) | `hash` |
-| Http | [Hypervel\Http\Client\Factory](https://api.hypervel.org/docs/{{version}}/Hypervel/Http/Client/Factory.html) | &nbsp; |
-| Jwt | [Hypervel\Jwt\JwtManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Jwt/JwtManager.html) | `jwt` |
-| Lang | [Hypervel\Translation\Translator](https://api.hypervel.org/docs/{{version}}/Hypervel/Translation/Translator.html) | `translator` |
-| Log | [Hypervel\Log\LogManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Log/LogManager.html) | `log` |
-| Mail (Instance) | [Hypervel\Mail\Mailer](https://api.hypervel.org/docs/{{version}}/Hypervel/Mail/Mailer.html) | `mailer` |
-| Mail | [Hypervel\Mail\MailManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Mail/MailManager.html) | `mail.manager` |
-| Notification | [Hypervel\Notifications\ChannelManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Notifications/ChannelManager.html) | &nbsp; |
-| Password (Instance) | [Hypervel\Auth\Passwords\PasswordBroker](https://api.hypervel.org/docs/{{version}}/Hypervel/Auth/Passwords/PasswordBroker.html) | `auth.password.broker` |
-| Password | [Hypervel\Auth\Passwords\PasswordBrokerManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Auth/Passwords/PasswordBrokerManager.html) | `auth.password` |
-| Pipeline (Instance) | [Hypervel\Pipeline\Pipeline](https://api.hypervel.org/docs/{{version}}/Hypervel/Pipeline/Pipeline.html) | &nbsp; |
-| Process | [Hypervel\Process\Factory](https://api.hypervel.org/docs/{{version}}/Hypervel/Process/Factory.html) | &nbsp; |
-| Queue (Base Class) | [Hypervel\Queue\Queue](https://api.hypervel.org/docs/{{version}}/Hypervel/Queue/Queue.html) | &nbsp; |
-| Queue (Instance) | [Hypervel\Contracts\Queue\Queue](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Queue/Queue.html) | `queue.connection` |
-| Queue | [Hypervel\Queue\QueueManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Queue/QueueManager.html) | `queue` |
-| RateLimiter | [Hypervel\RateLimiter\RateLimiter](https://api.hypervel.org/docs/{{version}}/Hypervel/RateLimiter/RateLimiter.html) | &nbsp; |
-| Redirect | [Hypervel\Routing\Redirector](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Redirector.html) | `redirect` |
-| Redis (Instance) | [Hypervel\Redis\RedisProxy](https://api.hypervel.org/docs/{{version}}/Hypervel/Redis/RedisProxy.html) | `redis.connection` |
-| Redis | [Hypervel\Redis\RedisManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Redis/RedisManager.html) | `redis` |
-| Request | [Hypervel\Http\Request](https://api.hypervel.org/docs/{{version}}/Hypervel/Http/Request.html) | `request` |
-| Response (Instance) | [Hypervel\Http\Response](https://api.hypervel.org/docs/{{version}}/Hypervel/Http/Response.html) | &nbsp; |
-| Response | [Hypervel\Contracts\Routing\ResponseFactory](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Routing/ResponseFactory.html) | &nbsp; |
-| Route | [Hypervel\Routing\Router](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Router.html) | `router` |
-| Schedule | [Hypervel\Console\Scheduling\Schedule](https://api.hypervel.org/docs/{{version}}/Hypervel/Console/Scheduling/Schedule.html) | &nbsp; |
-| Schema | [Hypervel\Database\Schema\Builder](https://api.hypervel.org/docs/{{version}}/Hypervel/Database/Schema/Builder.html) | &nbsp; |
-| Session (Instance) | [Hypervel\Session\Store](https://api.hypervel.org/docs/{{version}}/Hypervel/Session/Store.html) | `session.store` |
-| Session | [Hypervel\Session\SessionManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Session/SessionManager.html) | `session` |
-| Storage (Instance) | [Hypervel\Contracts\Filesystem\Filesystem](https://api.hypervel.org/docs/{{version}}/Hypervel/Contracts/Filesystem/Filesystem.html) | `filesystem.disk` |
-| Storage | [Hypervel\Filesystem\FilesystemManager](https://api.hypervel.org/docs/{{version}}/Hypervel/Filesystem/FilesystemManager.html) | `filesystem` |
-| URL | [Hypervel\Routing\UrlGenerator](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/UrlGenerator.html) | `url` |
-| Validator (Instance) | [Hypervel\Validation\Validator](https://api.hypervel.org/docs/{{version}}/Hypervel/Validation/Validator.html) | &nbsp; |
-| Validator | [Hypervel\Validation\Factory](https://api.hypervel.org/docs/{{version}}/Hypervel/Validation/Factory.html) | `validator` |
-| View (Instance) | [Hypervel\View\View](https://api.hypervel.org/docs/{{version}}/Hypervel/View/View.html) | &nbsp; |
-| View | [Hypervel\View\Factory](https://api.hypervel.org/docs/{{version}}/Hypervel/View/Factory.html) | `view` |
-| Vite | [Hypervel\Foundation\Vite](https://api.hypervel.org/docs/{{version}}/Hypervel/Foundation/Vite.html) | &nbsp; |
+| App | [Hypervel\Foundation\Application](https://api.hypervel.org/{{version}}/Hypervel/Foundation/Application.html) | `app` |
+| Artisan | [Hypervel\Contracts\Console\Kernel](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Console/Kernel.html) | &nbsp; |
+| Auth (Instance) | [Hypervel\Contracts\Auth\Guard](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Auth/Guard.html) | `auth.driver` |
+| Auth | [Hypervel\Auth\AuthManager](https://api.hypervel.org/{{version}}/Hypervel/Auth/AuthManager.html) | `auth` |
+| Blade | [Hypervel\View\Compilers\BladeCompiler](https://api.hypervel.org/{{version}}/Hypervel/View/Compilers/BladeCompiler.html) | `blade.compiler` |
+| Broadcast (Instance) | [Hypervel\Contracts\Broadcasting\Broadcaster](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Broadcasting/Broadcaster.html) | &nbsp; |
+| Broadcast | [Hypervel\Contracts\Broadcasting\Factory](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Broadcasting/Factory.html) | &nbsp; |
+| Bus | [Hypervel\Contracts\Bus\Dispatcher](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Bus/Dispatcher.html) | &nbsp; |
+| Cache (Instance) | [Hypervel\Cache\Repository](https://api.hypervel.org/{{version}}/Hypervel/Cache/Repository.html) | `cache.store` |
+| Cache | [Hypervel\Cache\CacheManager](https://api.hypervel.org/{{version}}/Hypervel/Cache/CacheManager.html) | `cache` |
+| Concurrency | [Hypervel\Concurrency\ConcurrencyManager](https://api.hypervel.org/{{version}}/Hypervel/Concurrency/ConcurrencyManager.html) | &nbsp; |
+| Config | [Hypervel\Config\Repository](https://api.hypervel.org/{{version}}/Hypervel/Config/Repository.html) | `config` |
+| Context | [Hypervel\Log\Context\Repository](https://api.hypervel.org/{{version}}/Hypervel/Log/Context/Repository.html) | &nbsp; |
+| Cookie | [Hypervel\Cookie\CookieJar](https://api.hypervel.org/{{version}}/Hypervel/Cookie/CookieJar.html) | `cookie` |
+| Crypt | [Hypervel\Encryption\Encrypter](https://api.hypervel.org/{{version}}/Hypervel/Encryption/Encrypter.html) | `encrypter` |
+| Date | [Hypervel\Support\DateFactory](https://api.hypervel.org/{{version}}/Hypervel/Support/DateFactory.html) | `date` |
+| DB (Instance) | [Hypervel\Database\Connection](https://api.hypervel.org/{{version}}/Hypervel/Database/Connection.html) | `db.connection` |
+| DB | [Hypervel\Database\DatabaseManager](https://api.hypervel.org/{{version}}/Hypervel/Database/DatabaseManager.html) | `db` |
+| Event | [Hypervel\Events\Dispatcher](https://api.hypervel.org/{{version}}/Hypervel/Events/Dispatcher.html) | `events` |
+| Exceptions (Instance) | [Hypervel\Contracts\Debug\ExceptionHandler](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Debug/ExceptionHandler.html) | &nbsp; |
+| Exceptions | [Hypervel\Foundation\Exceptions\Handler](https://api.hypervel.org/{{version}}/Hypervel/Foundation/Exceptions/Handler.html) | &nbsp; |
+| File | [Hypervel\Filesystem\Filesystem](https://api.hypervel.org/{{version}}/Hypervel/Filesystem/Filesystem.html) | `files` |
+| Gate | [Hypervel\Contracts\Auth\Access\Gate](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Auth/Access/Gate.html) | &nbsp; |
+| Hash (Instance) | [Hypervel\Contracts\Hashing\Hasher](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Hashing/Hasher.html) | `hash.driver` |
+| Hash | [Hypervel\Hashing\HashManager](https://api.hypervel.org/{{version}}/Hypervel/Hashing/HashManager.html) | `hash` |
+| Http | [Hypervel\Http\Client\Factory](https://api.hypervel.org/{{version}}/Hypervel/Http/Client/Factory.html) | &nbsp; |
+| Jwt | [Hypervel\Jwt\JwtManager](https://api.hypervel.org/{{version}}/Hypervel/Jwt/JwtManager.html) | `jwt` |
+| Lang | [Hypervel\Translation\Translator](https://api.hypervel.org/{{version}}/Hypervel/Translation/Translator.html) | `translator` |
+| Log | [Hypervel\Log\LogManager](https://api.hypervel.org/{{version}}/Hypervel/Log/LogManager.html) | `log` |
+| Mail (Instance) | [Hypervel\Mail\Mailer](https://api.hypervel.org/{{version}}/Hypervel/Mail/Mailer.html) | `mailer` |
+| Mail | [Hypervel\Mail\MailManager](https://api.hypervel.org/{{version}}/Hypervel/Mail/MailManager.html) | `mail.manager` |
+| Notification | [Hypervel\Notifications\ChannelManager](https://api.hypervel.org/{{version}}/Hypervel/Notifications/ChannelManager.html) | &nbsp; |
+| Password (Instance) | [Hypervel\Auth\Passwords\PasswordBroker](https://api.hypervel.org/{{version}}/Hypervel/Auth/Passwords/PasswordBroker.html) | `auth.password.broker` |
+| Password | [Hypervel\Auth\Passwords\PasswordBrokerManager](https://api.hypervel.org/{{version}}/Hypervel/Auth/Passwords/PasswordBrokerManager.html) | `auth.password` |
+| Pipeline | [Hypervel\Pipeline\Pipeline](https://api.hypervel.org/{{version}}/Hypervel/Pipeline/Pipeline.html) | `pipeline` |
+| Process | [Hypervel\Process\Factory](https://api.hypervel.org/{{version}}/Hypervel/Process/Factory.html) | &nbsp; |
+| Queue (Base Class) | [Hypervel\Queue\Queue](https://api.hypervel.org/{{version}}/Hypervel/Queue/Queue.html) | &nbsp; |
+| Queue (Instance) | [Hypervel\Contracts\Queue\Queue](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Queue/Queue.html) | `queue.connection` |
+| Queue | [Hypervel\Queue\QueueManager](https://api.hypervel.org/{{version}}/Hypervel/Queue/QueueManager.html) | `queue` |
+| RateLimiter | [Hypervel\RateLimiter\RateLimiter](https://api.hypervel.org/{{version}}/Hypervel/RateLimiter/RateLimiter.html) | &nbsp; |
+| Redirect | [Hypervel\Routing\Redirector](https://api.hypervel.org/{{version}}/Hypervel/Routing/Redirector.html) | `redirect` |
+| Redis (Instance) | [Hypervel\Redis\RedisProxy](https://api.hypervel.org/{{version}}/Hypervel/Redis/RedisProxy.html) | `redis.connection` |
+| Redis | [Hypervel\Redis\RedisManager](https://api.hypervel.org/{{version}}/Hypervel/Redis/RedisManager.html) | `redis` |
+| Request | [Hypervel\Http\Request](https://api.hypervel.org/{{version}}/Hypervel/Http/Request.html) | `request` |
+| Response (Instance) | [Hypervel\Http\Response](https://api.hypervel.org/{{version}}/Hypervel/Http/Response.html) | &nbsp; |
+| Response | [Hypervel\Contracts\Routing\ResponseFactory](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Routing/ResponseFactory.html) | &nbsp; |
+| Route | [Hypervel\Routing\Router](https://api.hypervel.org/{{version}}/Hypervel/Routing/Router.html) | `router` |
+| Schedule | [Hypervel\Console\Scheduling\Schedule](https://api.hypervel.org/{{version}}/Hypervel/Console/Scheduling/Schedule.html) | &nbsp; |
+| Schema (Instance) | [Hypervel\Database\Schema\Builder](https://api.hypervel.org/{{version}}/Hypervel/Database/Schema/Builder.html) | &nbsp; |
+| Schema | [Hypervel\Database\Schema\SchemaProxy](https://api.hypervel.org/{{version}}/Hypervel/Database/Schema/SchemaProxy.html) | `db.schema` |
+| Session (Instance) | [Hypervel\Session\Store](https://api.hypervel.org/{{version}}/Hypervel/Session/Store.html) | `session.store` |
+| Session | [Hypervel\Session\SessionManager](https://api.hypervel.org/{{version}}/Hypervel/Session/SessionManager.html) | `session` |
+| Storage (Instance) | [Hypervel\Contracts\Filesystem\Filesystem](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Filesystem/Filesystem.html) | `filesystem.disk` |
+| Storage | [Hypervel\Filesystem\FilesystemManager](https://api.hypervel.org/{{version}}/Hypervel/Filesystem/FilesystemManager.html) | `filesystem` |
+| URL | [Hypervel\Routing\UrlGenerator](https://api.hypervel.org/{{version}}/Hypervel/Routing/UrlGenerator.html) | `url` |
+| Validator (Instance) | [Hypervel\Validation\Validator](https://api.hypervel.org/{{version}}/Hypervel/Validation/Validator.html) | &nbsp; |
+| Validator | [Hypervel\Validation\Factory](https://api.hypervel.org/{{version}}/Hypervel/Validation/Factory.html) | `validator` |
+| View (Instance) | [Hypervel\View\View](https://api.hypervel.org/{{version}}/Hypervel/View/View.html) | &nbsp; |
+| View | [Hypervel\View\Factory](https://api.hypervel.org/{{version}}/Hypervel/View/Factory.html) | `view` |
+| Vite | [Hypervel\Foundation\Vite](https://api.hypervel.org/{{version}}/Hypervel/Foundation/Vite.html) | &nbsp; |
 
 </div>
