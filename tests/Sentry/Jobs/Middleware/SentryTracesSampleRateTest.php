@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Sentry\Jobs\Middleware;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Jobs\SyncJob;
@@ -78,6 +79,19 @@ class SentryTracesSampleRateTest extends TestCase
         $this->finishJob();
 
         $this->assertFalse($transaction->getSampled());
+    }
+
+    #[DefineEnvironment('withTracingEnabled')]
+    public function testForkCannotResampleTheParentJob(): void
+    {
+        $transaction = $this->startJobTransaction();
+        $child = Coroutine::fork(function (): void {
+            (new SentryTracesSampleRate(0.0))->handle(new stdClass, $this->nextMiddleware());
+        });
+        Coroutine::join([$child], 1.0);
+        $this->finishJob();
+
+        $this->assertTrue($transaction->getSampled());
     }
 
     #[DefineEnvironment('withTracingEnabled')]
