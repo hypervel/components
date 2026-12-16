@@ -205,6 +205,9 @@ class Mailable implements MailableContract, Renderable
      */
     public static $viewDataCallback;
 
+    /** @var array<class-string, list<ReflectionProperty>> */
+    private static array $viewDataProperties = [];
+
     /**
      * Send the message using the given mailer.
      */
@@ -391,9 +394,23 @@ class Mailable implements MailableContract, Renderable
             $data = array_merge($data, call_user_func(static::$viewDataCallback, $this));
         }
 
-        foreach ((new ReflectionClass($this))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isInitialized($this) && $property->getDeclaringClass()->getName() !== self::class) {
-                $data[$property->getName()] = $property->getValue($this);
+        $class = static::class;
+
+        if (! isset(self::$viewDataProperties[$class])) {
+            $properties = [];
+
+            foreach ((new ReflectionClass($class))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+                if ($property->class !== self::class) {
+                    $properties[] = $property;
+                }
+            }
+
+            self::$viewDataProperties[$class] = $properties;
+        }
+
+        foreach (self::$viewDataProperties[$class] as $property) {
+            if ($property->isInitialized($this)) {
+                $data[$property->name] = $property->getValue($this);
             }
         }
 
@@ -1837,6 +1854,7 @@ class Mailable implements MailableContract, Renderable
     public static function flushState(): void
     {
         static::$viewDataCallback = null;
+        self::$viewDataProperties = [];
         static::flushMacros();
     }
 

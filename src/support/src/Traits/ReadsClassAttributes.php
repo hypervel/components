@@ -19,19 +19,15 @@ trait ReadsClassAttributes
      */
     protected function getAttributeValue(object $target, string $attributeClass, ?string $property = null, mixed $default = null): mixed
     {
-        $reflection = ClassMetadataCache::reflectClass($target);
-
-        $defaultProperties = ClassMetadataCache::defaultProperties($target);
-
         if ($property !== null
             && isset($target->{$property})
-            && $target->{$property} !== ($defaultProperties[$property] ?? null)
+            && $target->{$property} !== (ClassMetadataCache::defaultProperties($target)[$property] ?? null)
         ) {
             return $target->{$property};
         }
 
         if ($instance = $this->getAttributeInstance($target, $attributeClass, $attributeDeclaringClass)) {
-            if ($this->propertyOverridesAttribute($target, $reflection, $property, $attributeDeclaringClass)) {
+            if ($this->propertyOverridesAttribute($target, ClassMetadataCache::reflectClass($target), $property, $attributeDeclaringClass)) {
                 return $target->{$property};
             }
 

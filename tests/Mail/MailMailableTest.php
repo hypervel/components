@@ -587,6 +587,27 @@ class MailMailableTest extends TestCase
         $this->assertSame($expected, $mailable->buildViewData());
     }
 
+    public function testViewDataReadsInitializedPropertiesFromEachMessage(): void
+    {
+        $first = new class extends Mailable {
+            public string $recipient;
+
+            public string $greeting {
+                get => 'Hello ' . ($this->recipient ?? 'guest');
+            }
+        };
+        $second = clone $first;
+        Mailable::buildViewDataUsing(static fn () => ['recipient' => 'fallback']);
+
+        $this->assertSame('Hello guest', $first->buildViewData()['greeting']);
+
+        $second->recipient = 'Dana';
+        $data = $second->buildViewData();
+        $this->assertSame('Dana', $data['recipient']);
+        $this->assertSame('Hello Dana', $data['greeting']);
+        $this->assertSame('fallback', $first->buildViewData()['recipient']);
+    }
+
     public function testMailableAssertionsRenderHtmlableText(): void
     {
         $mailable = new class extends Mailable {

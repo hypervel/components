@@ -6,9 +6,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Benchmarks\Events;
 
 use Closure;
+use Hypervel\Broadcasting\BroadcastEvent;
 use Hypervel\Container\Container;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
+use RuntimeException;
 
 use function dirname;
 
@@ -31,6 +33,33 @@ class OrderListener
     }
 }
 
+class OrderBroadcast extends BroadcastEvent
+{
+    /**
+     * Prepare the outgoing fields without contacting a broadcaster.
+     */
+    public function payload(): array
+    {
+        return $this->getPayloadFromEvent($this->event);
+    }
+}
+
+$order = new class {
+    public int $id = 42;
+
+    public int $total = 300;
+
+    public string $currency = 'USD';
+
+    public string $note;
+
+    private string $internal = 'paid';
+};
+
+if ((new OrderBroadcast($order))->payload() !== ['id' => 42, 'total' => 300, 'currency' => 'USD']) {
+    throw new RuntimeException('Unexpected broadcast payload.');
+}
+
 $container = new Container;
 $container->instance(OrderListener::class, new OrderListener);
 
@@ -41,6 +70,11 @@ $dispatch = static fn (Dispatcher $events): Closure => static function (int $ope
 };
 
 $scenarios = [
+    'broadcast' => static function (int $operations) use ($order): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (new OrderBroadcast($order))->payload();
+        }
+    },
     'unhandled' => $dispatch(new Dispatcher($container)),
     'first-dispatch' => static function (int $operations) use ($container): void {
         for ($index = 0; $index < $operations; ++$index) {

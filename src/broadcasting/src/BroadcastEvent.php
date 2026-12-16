@@ -17,8 +17,7 @@ use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Support\Arr;
-use ReflectionClass;
-use ReflectionProperty;
+use Hypervel\Support\ClassMetadataCache;
 use Throwable;
 use UnitEnum;
 
@@ -136,12 +135,12 @@ class BroadcastEvent implements ShouldQueue
 
         $payload = [];
 
-        foreach ((new ReflectionClass($event))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if (! $property->isInitialized($event)) {
+        foreach (ClassMetadataCache::properties($event) as $property) {
+            if (! $property->isPublic() || ! $property->isInitialized($event)) {
                 continue;
             }
 
-            $payload[$property->getName()] = $this->formatProperty($property->getValue($event));
+            $payload[$property->name] = $this->formatProperty($property->getValue($event));
         }
 
         unset($payload['broadcastQueue']);
