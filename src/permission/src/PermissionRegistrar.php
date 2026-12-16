@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission;
 
+use ArrayObject;
 use Closure;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
@@ -116,6 +117,8 @@ class PermissionRegistrar
     protected const string DIRTY_CACHE_TOKENS_CONTEXT_KEY = '__permission.dirty_cache_tokens';
 
     protected const string DIRTY_CACHE_VALUES_CONTEXT_KEY = '__permission.dirty_cache_values';
+
+    private const string CACHE_REVISION_CONTEXT_KEY = '__permission.cache_revision';
 
     protected static ?string $partitionColumn = null;
 
@@ -513,15 +516,15 @@ class PermissionRegistrar
         string $sourceIdentity,
         Closure $read,
     ): mixed {
-        $values = CoroutineContext::get(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, []);
+        $values = CoroutineContext::get(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, [])[$cacheKey] ?? [];
 
-        if (array_key_exists($sourceIdentity, $values[$cacheKey] ?? [])) {
-            return $values[$cacheKey][$sourceIdentity];
+        if (array_key_exists($sourceIdentity, $values)) {
+            return $values[$sourceIdentity];
         }
 
+        $revision = $this->cacheRevision();
         $value = $read();
-        $values[$cacheKey][$sourceIdentity] = $value;
-        CoroutineContext::set(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, $values);
+        $this->publishRuntimeValue(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, $cacheKey, $revision, $value, $sourceIdentity);
 
         return $value;
     }
@@ -690,9 +693,7 @@ class PermissionRegistrar
      */
     private function clearDirtyCacheValues(string $cacheKey): void
     {
-        $values = CoroutineContext::get(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, []);
-        unset($values[$cacheKey]);
-        CoroutineContext::set(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, $values);
+        $this->forgetRuntimeCacheItem(self::DIRTY_CACHE_VALUES_CONTEXT_KEY, $cacheKey);
     }
 
     /**
@@ -798,12 +799,14 @@ class PermissionRegistrar
         $settlement = $this->afterCommitOnce(
             $cacheKey,
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
+                $this->advanceCacheRevision();
                 $this->cacheRepository()->forever(
                     $cacheKey,
                     $this->newModelAssignmentCacheToken(),
                 );
             },
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
+                $this->advanceCacheRevision();
                 // A surviving outer mutation needs a fresh namespace after this savepoint's view is discarded.
                 if ($this->settlementTokenMatches($cacheKey, $settlement->connectionName, $settlement)) {
                     $settlement->provisionalToken = $this->newModelAssignmentCacheToken();
@@ -812,6 +815,7 @@ class PermissionRegistrar
         );
 
         if ($settlement->deferred) {
+            $this->advanceCacheRevision();
             $settlement->provisionalToken = $this->newModelAssignmentCacheToken();
         }
     }
@@ -918,17 +922,7 @@ class PermissionRegistrar
      */
     public function rememberModelViaRolePermissions(Model $model, Closure $callback): BaseCollection
     {
-        $key = $this->modelRuntimeCacheKey($model);
-        $items = CoroutineContext::get(self::MODEL_VIA_ROLE_PERMISSIONS_CONTEXT_KEY, []);
-
-        if (isset($items[$key])) {
-            return $items[$key];
-        }
-
-        $items[$key] = $callback();
-        CoroutineContext::set(self::MODEL_VIA_ROLE_PERMISSIONS_CONTEXT_KEY, $items);
-
-        return $items[$key];
+        return $this->rememberRuntimeCollection(self::MODEL_VIA_ROLE_PERMISSIONS_CONTEXT_KEY, $this->modelRuntimeCacheKey($model), $callback);
     }
 
     /**
@@ -938,17 +932,28 @@ class PermissionRegistrar
      */
     public function rememberModelDirectPermissions(Model $model, Closure $callback): BaseCollection
     {
-        $key = $this->modelRuntimeCacheKey($model);
-        $items = CoroutineContext::get(self::MODEL_DIRECT_PERMISSIONS_CONTEXT_KEY, []);
+        return $this->rememberRuntimeCollection(self::MODEL_DIRECT_PERMISSIONS_CONTEXT_KEY, $this->modelRuntimeCacheKey($model), $callback);
+    }
 
-        if (isset($items[$key])) {
-            return $items[$key];
+    /**
+     * Remember a collection in the current coroutine.
+     *
+     * @template TCollection of BaseCollection
+     * @param Closure(): TCollection $load
+     * @return TCollection
+     */
+    private function rememberRuntimeCollection(string $contextKey, string $key, Closure $load): BaseCollection
+    {
+        $collection = CoroutineContext::get($contextKey, [])[$key] ?? null;
+        if ($collection !== null) {
+            return $collection;
         }
 
-        $items[$key] = $callback();
-        CoroutineContext::set(self::MODEL_DIRECT_PERMISSIONS_CONTEXT_KEY, $items);
+        $revision = $this->cacheRevision();
+        $collection = $load();
+        $this->publishRuntimeValue($contextKey, $key, $revision, $collection);
 
-        return $items[$key];
+        return $collection;
     }
 
     /**
@@ -960,21 +965,18 @@ class PermissionRegistrar
     public function rememberModelRoleAssignments(Model $model, Closure $callback): array
     {
         $key = $this->modelRuntimeCacheKey($model);
-        $items = CoroutineContext::get(self::MODEL_ROLE_ASSIGNMENTS_CONTEXT_KEY, []);
+        $assignments = CoroutineContext::get(self::MODEL_ROLE_ASSIGNMENTS_CONTEXT_KEY, [])[$key] ?? null;
 
-        if (isset($items[$key])) {
-            return $items[$key];
+        if ($assignments !== null) {
+            return $assignments;
         }
 
+        $revision = $this->cacheRevision();
         $cacheKey = $this->modelCacheKey($this->modelRolesCacheKeyPrefix, $model);
+        $assignments = $this->rememberSharedOrDirtyValue($cacheKey, $callback);
+        $this->publishRuntimeValue(self::MODEL_ROLE_ASSIGNMENTS_CONTEXT_KEY, $key, $revision, $assignments);
 
-        $items[$key] = $this->rememberSharedOrDirtyValue(
-            $cacheKey,
-            $callback,
-        );
-        CoroutineContext::set(self::MODEL_ROLE_ASSIGNMENTS_CONTEXT_KEY, $items);
-
-        return $items[$key];
+        return $assignments;
     }
 
     /**
@@ -1114,6 +1116,7 @@ class PermissionRegistrar
         }
 
         if (! static::partitioningEnabled()) {
+            $this->advanceCacheRevision();
             CoroutineContext::forget(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY);
 
             return;
@@ -1159,16 +1162,17 @@ class PermissionRegistrar
         }
 
         $key = $this->wildcardPermissionIndexKey($record);
-        $indexes = CoroutineContext::get(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, []);
+        $indexes = CoroutineContext::get(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, [])[$key] ?? null;
 
-        if (isset($indexes[$key])) {
-            return $indexes[$key];
+        if ($indexes !== null) {
+            return $indexes;
         }
 
-        $indexes[$key] = $this->buildWildcardPermissionIndexes($record);
-        CoroutineContext::set(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, $indexes);
+        $revision = $this->cacheRevision();
+        $indexes = $this->buildWildcardPermissionIndexes($record);
+        $this->publishRuntimeValue(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, $key, $revision, $indexes);
 
-        return $indexes[$key];
+        return $indexes;
     }
 
     /**
@@ -1196,11 +1200,64 @@ class PermissionRegistrar
     }
 
     /**
+     * Get the current coroutine's permission cache revision.
+     */
+    private function cacheRevision(): int
+    {
+        return CoroutineContext::get(self::CACHE_REVISION_CONTEXT_KEY, 0);
+    }
+
+    /**
+     * Prevent reads already in progress from repopulating an invalidated cache.
+     */
+    private function advanceCacheRevision(): void
+    {
+        CoroutineContext::set(self::CACHE_REVISION_CONTEXT_KEY, $this->cacheRevision() + 1);
+    }
+
+    /**
+     * Publish only the entry we loaded. Observers can change other entries during a read.
+     */
+    private function publishRuntimeValue(string $contextKey, string $key, int $revision, mixed $value, ?string $sourceIdentity = null): void
+    {
+        if ($revision !== $this->cacheRevision()) {
+            return;
+        }
+
+        $context = CoroutineContext::getContainer();
+        if ($sourceIdentity !== null) {
+            $values = $context[$contextKey][$key] ?? [];
+            $values[$sourceIdentity] = $value;
+            $value = $values;
+        }
+
+        if ($context instanceof ArrayObject) {
+            $context[$contextKey][$key] = $value;
+        } else {
+            $items = $context[$contextKey] ?? [];
+            $items[$key] = $value;
+            CoroutineContext::set($contextKey, $items);
+        }
+    }
+
+    /**
      * Forget one item from a coroutine-local permission cache.
      */
     protected function forgetRuntimeCacheItem(string $contextKey, string $itemKey): void
     {
-        $items = CoroutineContext::get($contextKey, []);
+        $this->advanceCacheRevision();
+        $context = CoroutineContext::getContainer();
+        if (! isset($context[$contextKey])) {
+            return;
+        }
+
+        if ($context instanceof ArrayObject) {
+            unset($context[$contextKey][$itemKey]);
+
+            return;
+        }
+
+        $items = $context[$contextKey];
         unset($items[$itemKey]);
         CoroutineContext::set($contextKey, $items);
     }
@@ -1212,8 +1269,9 @@ class PermissionRegistrar
         string $contextKey,
         ?PermissionPartition $partition,
     ): void {
-        $items = CoroutineContext::get($contextKey, []);
+        $this->advanceCacheRevision();
         $prefix = $this->partitionRuntimePrefix($partition) . ':';
+        $items = CoroutineContext::get($contextKey, []);
 
         foreach (array_keys($items) as $itemKey) {
             if (is_string($itemKey) && str_starts_with($itemKey, $prefix)) {
@@ -1237,6 +1295,7 @@ class PermissionRegistrar
      */
     protected function clearAllPermissionRuntimeState(): void
     {
+        $this->advanceCacheRevision();
         CoroutineContext::forget(self::PERMISSION_CATALOG_CONTEXT_KEY);
         CoroutineContext::forget(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY);
         CoroutineContext::forget(self::MODEL_VIA_ROLE_PERMISSIONS_CONTEXT_KEY);
@@ -1256,9 +1315,7 @@ class PermissionRegistrar
             return;
         }
 
-        $catalogs = CoroutineContext::get(self::PERMISSION_CATALOG_CONTEXT_KEY, []);
-        unset($catalogs[$this->partitionedCacheKey($this->cacheKey, $partition)]);
-        CoroutineContext::set(self::PERMISSION_CATALOG_CONTEXT_KEY, $catalogs);
+        $this->forgetRuntimeCacheItem(self::PERMISSION_CATALOG_CONTEXT_KEY, $this->partitionedCacheKey($this->cacheKey, $partition));
 
         $this->forgetRuntimeCacheItemsForPartition(
             self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY,
@@ -1379,13 +1436,14 @@ class PermissionRegistrar
     private function permissionCatalog(): array
     {
         $contextKey = $this->getCacheKey();
-        $catalogs = CoroutineContext::get(self::PERMISSION_CATALOG_CONTEXT_KEY, []);
+        $catalog = CoroutineContext::get(self::PERMISSION_CATALOG_CONTEXT_KEY, [])[$contextKey] ?? null;
 
-        if (isset($catalogs[$contextKey]) && is_array($catalogs[$contextKey])) {
+        if (is_array($catalog)) {
             /** @var PermissionCatalog */
-            return $catalogs[$contextKey];
+            return $catalog;
         }
 
+        $revision = $this->cacheRevision();
         /** @var array{permissions: array<int, array<string, mixed>>, roles: array<int, array<string, mixed>>, hasDeniedRolePermissions: bool} $payload */
         $payload = $this->rememberSharedOrDirtyValue(
             $contextKey,
@@ -1401,8 +1459,7 @@ class PermissionRegistrar
             'hasDeniedRolePermissions' => (bool) $payload['hasDeniedRolePermissions'],
         ];
 
-        $catalogs[$contextKey] = $catalog;
-        CoroutineContext::set(self::PERMISSION_CATALOG_CONTEXT_KEY, $catalogs);
+        $this->publishRuntimeValue(self::PERMISSION_CATALOG_CONTEXT_KEY, $contextKey, $revision, $catalog);
 
         return $catalog;
     }
@@ -1503,16 +1560,8 @@ class PermissionRegistrar
             $type,
             PermissionPartition::encodeCacheSegment($modelClass),
         ]);
-        $catalogs = CoroutineContext::get(self::MODEL_CLASS_CATALOG_CONTEXT_KEY, []);
 
-        if (isset($catalogs[$key])) {
-            return $catalogs[$key];
-        }
-
-        $catalogs[$key] = $load();
-        CoroutineContext::set(self::MODEL_CLASS_CATALOG_CONTEXT_KEY, $catalogs);
-
-        return $catalogs[$key];
+        return $this->rememberRuntimeCollection(self::MODEL_CLASS_CATALOG_CONTEXT_KEY, $key, $load);
     }
 
     /**

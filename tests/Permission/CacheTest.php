@@ -8,9 +8,13 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\Role as RoleContract;
+use Hypervel\Permission\Models\Permission;
+use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
+use PHPUnit\Framework\Attributes\TestWith;
 use WeakReference;
 
 use function array_keys;
@@ -253,6 +257,51 @@ class CacheTest extends TestCase
 
         $this->assertSame([], $user->getPermissionsViaRoles()->all());
         $this->assertSame([], CoroutineContext::get(PermissionRegistrar::MODEL_VIA_ROLE_PERMISSIONS_CONTEXT_KEY, []));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLoadingAnotherUserCannotRestoreARevokedPermission(bool $transaction): void
+    {
+        if ($transaction) {
+            DB::beginTransaction();
+        }
+
+        try {
+            $other = User::create(['email' => 'other@example.com']);
+            $other->givePermissionTo('edit-news');
+            $this->testUser->givePermissionTo('edit-articles');
+            $this->assertTrue($this->testUser->hasDirectPermission('edit-articles'));
+
+            $revoked = false;
+            Permission::retrieved(function (Permission $permission) use (&$revoked): void {
+                if (! $revoked && $permission->name === 'edit-news') {
+                    $revoked = true;
+                    $this->testUser->revokePermissionTo('edit-articles');
+                }
+            });
+
+            $this->assertTrue($other->hasDirectPermission('edit-news'));
+            $this->assertFalse($this->testUser->hasDirectPermission('edit-articles'));
+            $this->app->make(PermissionRegistrar::class)->clearPermissionsCollection();
+            $this->assertFalse($this->testUser->hasDirectPermission('edit-articles'));
+        } finally {
+            if ($transaction) {
+                DB::rollBack();
+            }
+        }
+    }
+
+    public function testRoleRemovedDuringRetrievalIsNotRemembered(): void
+    {
+        $this->testUser->assignRole('testRole');
+        $this->app->make(PermissionRegistrar::class)->getRoles();
+        Role::retrieved(function (): void {
+            $this->testUser->removeRole('testRole');
+        });
+
+        $this->testUser->hasRole('testRole');
+        $this->assertFalse($this->testUser->hasRole('testRole'));
     }
 
     public function testDirectPermissionMutationsInvalidateWarmModelPermissionCache(): void
