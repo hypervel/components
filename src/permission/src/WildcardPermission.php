@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission;
 
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Wildcard;
 use Hypervel\Permission\Exceptions\WildcardPermissionNotProperlyFormatted;
@@ -57,10 +58,12 @@ class WildcardPermission implements Wildcard
         $index = [];
 
         foreach ($permissions as $permission) {
-            $index[$permission->guard_name] = $this->buildIndex(
-                $index[$permission->guard_name] ?? [],
-                explode(static::PART_DELIMITER, $permission->name),
-                $permission->name,
+            $guard = Guard::getRoleOrPermissionGuard($permission);
+            $name = $permission->getAttribute('name') ?? throw new MissingAttributeException($permission, 'name');
+            $index[$guard] = $this->buildIndex(
+                $index[$guard] ?? [],
+                explode(static::PART_DELIMITER, $name),
+                $name,
             );
         }
 

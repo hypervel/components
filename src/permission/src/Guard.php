@@ -8,7 +8,10 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Permission\Models\Permission;
+use Hypervel\Permission\Models\Role;
 use Hypervel\Support\Collection;
 use ReflectionClass;
 
@@ -68,6 +71,29 @@ class Guard
         }
 
         return self::getConfigAuthGuards($class);
+    }
+
+    /**
+     * Read the guard that owns a role or permission, including standalone models.
+     *
+     * @internal
+     * @throws MissingAttributeException
+     */
+    public static function getRoleOrPermissionGuard(Model $model): string
+    {
+        if ($model instanceof Role || $model instanceof Permission) {
+            return $model->guardName();
+        }
+
+        if (! array_key_exists('guard_name', $model->getAttributes())) {
+            if ($model->exists) {
+                throw new MissingAttributeException($model, 'guard_name');
+            }
+
+            return static::getDefaultName($model::class);
+        }
+
+        return $model->getAttribute('guard_name');
     }
 
     /**
@@ -191,7 +217,7 @@ class Guard
         $provider = self::config()->nullableString("auth.guards.{$guard}.provider", null);
 
         if ($provider === null || $provider === '') {
-            return self::$modelsForGuards[$guard] = null;
+            return null;
         }
 
         return self::$modelsForGuards[$guard] = static::getProviderModel($provider);
@@ -217,7 +243,7 @@ class Guard
         $possibleGuards = static::getNames($class);
 
         // Return the current default guard if it matches one of those that have been checked
-        if ($possibleGuards->contains($default)) {
+        if ($possibleGuards->containsStrict($default)) {
             return $default;
         }
 
@@ -231,7 +257,7 @@ class Guard
      */
     public static function getPassportClient(?string $guard): ?Authorizable
     {
-        $guards = (new Collection(self::guards()))->where('driver', 'passport');
+        $guards = (new Collection(self::guards()))->whereStrict('driver', 'passport');
 
         if (! $guards->count()) {
             return null;
@@ -251,7 +277,7 @@ class Guard
             return $client;
         }
 
-        if (self::getNames($client)->contains($guard)) {
+        if (self::getNames($client)->containsStrict($guard)) {
             return $client;
         }
 

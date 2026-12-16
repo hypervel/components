@@ -858,6 +858,22 @@ class HasRolesTest extends TestCase
         $this->assertSame([$user->getKey()], User::role('emptyGuardFallbackRole', '')->pluck('id')->all());
     }
 
+    public function testRoleChecksDistinguishNumericGuardNames(): void
+    {
+        $this->testUser->setAttribute('guard_name', '01');
+        $role = app(Role::class)->create(['name' => 'editor', 'guard_name' => '01']);
+        $this->testUser->assignRole($role);
+
+        foreach ([$role->name, $role->getKey(), $role, $this->testUser->roles] as $input) {
+            $this->assertTrue($this->testUser->hasRole($input, '01'));
+            $this->assertFalse($this->testUser->hasRole($input, '1'));
+        }
+        $this->assertFalse($this->testUser->hasAllRoles(['editor'], '1'));
+
+        $this->expectException(GuardDoesNotMatch::class);
+        $this->testUser->assignRole(app(Role::class)->create(['name' => 'other', 'guard_name' => '1']));
+    }
+
     public function testRoleChecksHonorAZeroNamedGuard(): void
     {
         config()->set('auth.guards.0', [
@@ -1026,6 +1042,20 @@ class HasRolesTest extends TestCase
             'matching guard' => ['web', true],
             'different guard' => ['admin', false],
         ];
+    }
+
+    public function testExactRolesMustMatchEachAssignmentOnce(): void
+    {
+        $this->testUser->assignRole('testRole', 'testRole2');
+        $this->assertFalse($this->testUser->hasExactRoles(['testRole', 'testRole']));
+        $this->assertFalse($this->testUser->hasExactRoles([$this->testUserRole, 'testRole']));
+
+        $other = app(Role::class)->create(['name' => 'testRole', 'guard_name' => 'api']);
+        $this->testUser->syncRoles($this->testUserRole, $other);
+        $this->assertTrue($this->testUser->hasExactRoles(['testRole', 'testRole']));
+        $this->assertTrue($this->testUser->hasExactRoles(['testRole', $this->testUserRole]));
+        $this->assertFalse($this->testUser->hasExactRoles([$this->testUserRole, $this->testUserRole]));
+        $this->assertFalse($this->testUser->hasExactRoles([$this->testUserRole, 'testRole'], 'web'));
     }
 
     public function testRoleModelsDoNotMatchASameNamedRoleFromAnotherGuard(): void

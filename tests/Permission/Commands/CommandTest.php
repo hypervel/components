@@ -120,6 +120,8 @@ class CommandTest extends TestCase
 
     public function testItCanShowPermissionTables(): void
     {
+        Permission::create(['name' => 'first', 'guard_name' => '01']);
+        Permission::create(['name' => 'second', 'guard_name' => '1']);
         Role::where('name', 'testRole2')->delete();
         Role::create(['name' => 'testRole_2']);
 
@@ -129,6 +131,8 @@ class CommandTest extends TestCase
 
         $this->assertStringContainsString('Guard: web', $output);
         $this->assertStringContainsString('Guard: admin', $output);
+        $this->assertStringContainsString('Guard: 01', $output);
+        $this->assertStringContainsString('Guard: 1', $output);
 
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|/', $output);
         $this->assertMatchesRegularExpression('/\|\s+edit-articles\s+\|\s+·\s+\|\s+·\s+\|/', $output);

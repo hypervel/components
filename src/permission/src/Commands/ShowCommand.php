@@ -47,7 +47,7 @@ class ShowCommand extends Command
             $guards = $permissionClass::query()
                 ->pluck('guard_name')
                 ->merge($roleClass::query()->pluck('guard_name'))
-                ->unique();
+                ->uniqueStrict();
         }
 
         foreach ($guards as $guard) {

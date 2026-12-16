@@ -570,7 +570,9 @@ if ($user->hasPermissionTo($permission->id, 'admin')) {
 }
 ```
 
-You may pass a permission name, ID, enum, or `Permission` model, with an optional guard name as the second argument. Integers and UUID or ULID strings are looked up by key; other strings are permission names. The `hasPermissionTo` method throws a `PermissionDoesNotExist` exception when no matching permission exists, while `checkPermissionTo` returns `false` instead.
+You may pass a permission name, ID, enum, or `Permission` model. Integers and UUID or ULID strings are looked up by key. Other strings are permission names. The optional second argument selects the guard for the lookup. When you pass a `Permission` model, its own guard applies to both grants and denials.
+
+If you select specific columns when loading roles or permissions, include the primary key, `name`, and `guard_name`. A check that needs an omitted column can throw a `MissingAttributeException`. If a lookup finds no matching permission, `hasPermissionTo` throws a `PermissionDoesNotExist` exception and `checkPermissionTo` returns `false`.
 
 A direct permission is assigned to the model itself rather than through one of its roles. For example, if the `writer` role may edit articles and the user is also given permission to delete articles, only the second is a direct permission:
 

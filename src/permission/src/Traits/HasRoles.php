@@ -28,6 +28,7 @@ use function array_diff_key;
 use function array_filter;
 use function array_map;
 use function array_values;
+use function count;
 use function explode;
 use function Hypervel\Support\enum_value;
 use function in_array;
@@ -755,30 +756,20 @@ trait HasRoles
         // An enum names a role, even when its value is an integer or a UUID.
         if ($roles instanceof UnitEnum) {
             $roles = (string) enum_value($roles);
-        } elseif (is_int($roles) || PermissionRegistrar::isUid($roles)) {
-            $key = Guard::getModelKeyName($this->getRoleClass());
+        } elseif ($roles instanceof Role || is_int($roles) || PermissionRegistrar::isUid($roles)) {
+            if ($roles instanceof Role) {
+                /** @var Model&Role $roles */
+                $this->ensureRoleMatchesPartition($roles, $this->permissionRegistrar()->resolvePartition());
+                $key = (string) $this->requireModelKey($roles);
+            } else {
+                $key = (string) $roles;
+            }
 
-            return $guard !== null && $guard !== ''
-                ? $roleCollection->where('guard_name', $guard)->contains($key, $roles)
-                : $roleCollection->contains($key, $roles);
-        }
+            if ($guard !== null && $guard !== '') {
+                $roleCollection = $roleCollection->whereStrict('guard_name', $guard);
+            }
 
-        if (is_string($roles)) {
-            $roleNames = $guard !== null && $guard !== ''
-                ? $roleCollection->where('guard_name', $guard)->pluck('name')
-                : $roleCollection->pluck('name');
-
-            return $roleNames->contains(fn ($name): bool => (string) enum_value($name) === $roles);
-        }
-
-        if ($roles instanceof Role) {
-            $this->ensureRoleMatchesPartition(
-                $roles,
-                $this->permissionRegistrar()->resolvePartition(),
-            );
-
-            return ($guard !== null && $guard !== '' ? $roleCollection->where('guard_name', $guard) : $roleCollection)
-                ->contains($roles->getKeyName(), $roles->getKey());
+            return $roleCollection->contains(fn (Model $role): bool => (string) $this->requireModelKey($role) === $key);
         }
 
         if (is_array($roles)) {
@@ -791,10 +782,18 @@ trait HasRoles
             return false;
         }
 
+        if (is_string($roles)) {
+            $roleNames = $guard !== null && $guard !== ''
+                ? $roleCollection->whereStrict('guard_name', $guard)->pluck('name')
+                : $roleCollection->pluck('name');
+
+            return $roleNames->contains(fn ($name): bool => (string) enum_value($name) === $roles);
+        }
+
         $this->ensureRoleCollectionMatchesPartition($roles);
 
         return $roles->intersect(
-            $guard !== null && $guard !== '' ? $roleCollection->where('guard_name', $guard) : $roleCollection
+            $guard !== null && $guard !== '' ? $roleCollection->whereStrict('guard_name', $guard) : $roleCollection
         )->isNotEmpty();
     }
 
@@ -813,41 +812,50 @@ trait HasRoles
      */
     public function hasAllRoles(array|Collection|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
-        $roleCollection = $this->getCachedRoles();
-
         if (is_string($roles) && str_contains($roles, '|')) {
             $roles = $this->convertPipeToArray($roles);
         }
 
         // Enums reach the name comparison below unconverted. Converting one here would
         // send a UUID value to hasRole() as a string, which it looks up as a role key.
-        if (is_string($roles)) {
+        if (is_string($roles) || $roles instanceof Role) {
             return $this->hasRole($roles, $guard);
         }
 
-        if ($roles instanceof Role) {
-            return $this->hasRole($roles, $guard);
+        if ($roles instanceof UnitEnum) {
+            $roles = [$roles];
         }
 
-        $roles = collect()->make($roles);
         $this->ensureRoleCollectionMatchesPartition($roles);
 
-        // Role models match by key and guard, as in hasRole(), so a same-named role from another guard does not.
-        [$models, $roles] = $roles->partition(fn ($role) => $role instanceof Role);
-
-        if ($models->contains(fn (Role $role): bool => ! $this->hasRole($role, $guard))) {
-            return false;
+        $names = [];
+        foreach ($roles as $role) {
+            if ($role instanceof Role) {
+                if (! $this->hasRole($role, $guard)) {
+                    return false;
+                }
+            } else {
+                $names[(string) enum_value($role)] = true;
+            }
         }
 
-        $roles = $roles->map(fn ($role) => enum_value($role));
+        if ($names === []) {
+            return true;
+        }
 
-        $roleNames = $guard !== null && $guard !== ''
-            ? $roleCollection->where('guard_name', $guard)->pluck('name')
-            : $this->getRoleNames();
+        if ($guard !== null && $guard !== '') {
+            foreach ($this->getCachedRoles() as $role) {
+                if ($role->guard_name === $guard) {
+                    unset($names[(string) enum_value($role->name)]);
+                }
+            }
+        } else {
+            foreach ($this->getRoleNames() as $name) {
+                unset($names[(string) enum_value($name)]);
+            }
+        }
 
-        $roleNames = $roleNames->transform(fn ($roleName) => enum_value($roleName));
-
-        return $roles->intersect($roleNames)->count() === $roles->count();
+        return $names === [];
     }
 
     /**
@@ -861,18 +869,59 @@ trait HasRoles
             $roles = $this->convertPipeToArray($roles);
         }
 
-        if (is_string($roles)) {
+        if (is_string($roles) || $roles instanceof Role || $roles instanceof UnitEnum) {
             $roles = [$roles];
         }
 
-        if ($roles instanceof Role) {
-            $roles = [$roles];
-        }
-
-        $roles = collect()->make($roles);
         $this->ensureRoleCollectionMatchesPartition($roles);
 
-        return $roleCollection->count() === $roles->count() && $this->hasAllRoles($roles, $guard);
+        $count = count($roles);
+        if ($roleCollection->count() !== $count || ! $this->hasAllRoles($roles, $guard)) {
+            return false;
+        }
+
+        if ($count <= 1) {
+            return true;
+        }
+
+        // A role model and a name can both match the same assignment. Match each assignment only once.
+        $keys = $names = [];
+        foreach ($roles as $role) {
+            if ($role instanceof Role) {
+                /** @var Model&Role $role */
+                $key = $this->requireModelKey($role);
+                if (isset($keys[$key])) {
+                    return false;
+                }
+                $keys[$key] = true;
+            } else {
+                $name = (string) enum_value($role);
+                $names[$name] = ($names[$name] ?? 0) + 1;
+            }
+        }
+
+        foreach ($roleCollection as $role) {
+            if ($guard !== null && $guard !== '' && $role->guard_name !== $guard) {
+                return false;
+            }
+
+            if ($keys !== []) {
+                $key = $this->requireModelKey($role);
+                if (isset($keys[$key])) {
+                    unset($keys[$key]);
+                    continue;
+                }
+            }
+
+            $name = (string) enum_value($role->name);
+            if (($names[$name] ?? 0) === 0) {
+                return false;
+            }
+
+            --$names[$name];
+        }
+
+        return true;
     }
 
     /**
@@ -958,17 +1007,15 @@ trait HasRoles
     /**
      * Ensure supplied Role models belong to the current permission partition.
      */
-    private function ensureRoleCollectionMatchesPartition(Collection $roles): void
+    private function ensureRoleCollectionMatchesPartition(array|Collection $roles): void
     {
-        if (! PermissionRegistrar::partitioningEnabled()
-            || ! $roles->contains(fn ($role): bool => $role instanceof Role)) {
+        if (! PermissionRegistrar::partitioningEnabled()) {
             return;
         }
 
-        $partition = $this->permissionRegistrar()->resolvePartition();
-
         foreach ($roles as $role) {
             if ($role instanceof Role) {
+                $partition ??= $this->permissionRegistrar()->resolvePartition();
                 $this->ensureRoleMatchesPartition($role, $partition);
             }
         }
