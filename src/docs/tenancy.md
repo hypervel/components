@@ -2257,9 +2257,12 @@ Use the individual `tenancy.resolve:app` and `tenancy.cors` aliases instead of
 the `tenant.app` role group (Fortify appends `tenancy.session` and protects
 authenticated management routes with `tenancy.access:optional`, while leaving
 `POST /logout` accessible and omitting maintenance checks). During a
-path-resolved request, Fortify's redirects keep the active tenant prefix. If
-your application needs separate central authentication routes alongside tenant
-routes, call `Fortify::ignoreRoutes()` and register each route group explicitly.
+path-resolved request, Fortify's named-route redirects keep the active tenant
+prefix; literal paths configured under `fortify.redirects.*` are returned
+unchanged and need the prefix written in (or a `Fortify::redirectUsing()`
+callback). If your application needs separate central authentication routes
+alongside tenant routes, call `Fortify::ignoreRoutes()` and register each route
+group explicitly.
 
 <a name="passkeys"></a>
 ### Passkeys
@@ -2280,7 +2283,9 @@ expose a route prefix option, path-based tenancy applications using Passkeys
 without Fortify should call `Passkeys::ignoreRoutes()` during boot and register
 the passkey endpoints under `Route::prefix('{tenant}')->middleware(['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session'])`
 (rather than `tenant.app`, which adds access and maintenance checks to login
-routes), adding `tenancy.access` on the authenticated management routes.
+routes), adding `tenancy.access` on the authenticated management routes. If you
+configure a custom `passkeys.guard`, also include `auth.guard:{guard}` and pass
+that guard to `tenancy.session:{guard}`.
 
 The `passkeys` table stays global. During a tenant purge, Passkeys
 automatically removes credentials owned by `TenantScoped` passkey users

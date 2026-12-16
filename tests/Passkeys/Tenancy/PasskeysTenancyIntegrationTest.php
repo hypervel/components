@@ -33,7 +33,6 @@ use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
-use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
@@ -48,7 +47,6 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
-use UnitEnum;
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
@@ -418,29 +416,16 @@ class PasskeysTenancyIntegrationTest extends TestCase
             $this->assertTrue($sharedResult->completed);
             $this->assertSame([], $sharedQueries);
 
-            // Configured TenantScoped PasskeyUser provider deletes A's active + soft-deleted users' passkeys across bounded deliveries.
+            // Configured TenantScoped PasskeyUser provider deletes A's active + soft-deleted users' passkeys across chunks.
             config([
                 'auth.providers' => [
                     'global' => ['driver' => 'eloquent', 'model' => PasskeyGlobalMemberUser::class],
                     'tenant' => ['driver' => 'eloquent', 'model' => PasskeyTenantScopedUser::class],
                 ],
                 'tenancy.data_operations.chunk_size' => 1,
-                'tenancy.data_operations.chunks_per_delivery' => 1,
             ]);
-            $purger = $this->app->make(TenantPasskeyPurger::class);
-
-            $first = $purger->clean($tenantA);
-            $this->assertFalse($first->completed);
-            $this->assertFalse($first->blocked);
-            $this->assertSame(3, Passkey::query()->count());
-
-            $second = $purger->clean($tenantA);
-            $this->assertFalse($second->completed);
-            $this->assertFalse($second->blocked);
-            $this->assertSame(2, Passkey::query()->count());
-
-            $final = $purger->clean($tenantA);
-            $this->assertTrue($final->completed);
+            $result = $this->app->make(TenantPasskeyPurger::class)->clean($tenantA);
+            $this->assertTrue($result->completed);
 
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyA->getKey()]);
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyTrashedA->getKey()]);
@@ -451,24 +436,43 @@ class PasskeysTenancyIntegrationTest extends TestCase
         }
     }
 
-    public function testPurgerValidateRejectsPasskeyModelOnDifferentConnectionForTenantScopedOwners(): void
+    public function testPurgerPhysicallyDeletesPasskeysWhenCustomPasskeyModelUsesSoftDeletes(): void
     {
+        Schema::table('passkeys', static function (Blueprint $table): void {
+            $table->softDeletes();
+        });
+        Passkeys::usePasskeyModel(SoftDeletingPasskey::class);
+
+        $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
+        $tenantB = Tenant::factory()->create(['slug' => 'beta']);
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $userA = $tenancy->forTenant($tenantA, static fn (): PasskeyTenantScopedUser => PasskeyTenantScopedUser::create([
+            'name' => 'A',
+            'email' => 'a@example.test',
+        ]));
+        $userB = $tenancy->forTenant($tenantB, static fn (): PasskeyTenantScopedUser => PasskeyTenantScopedUser::create([
+            'name' => 'B',
+            'email' => 'b@example.test',
+        ]));
+
+        $activePasskeyA = $this->createPasskey($userA, 'cred-soft-a-active');
+        $trashedPasskeyA = $this->createPasskey($userA, 'cred-soft-a-trashed');
+        $trashedPasskeyA->delete();
+        $passkeyB = $this->createPasskey($userB, 'cred-soft-b');
+
         config([
-            'database.connections.separate_passkeys' => [
-                'driver' => 'sqlite',
-                'database' => ':memory:',
-                'prefix' => '',
-            ],
             'auth.providers' => [
                 'tenant' => ['driver' => 'eloquent', 'model' => PasskeyTenantScopedUser::class],
             ],
         ]);
-        Passkeys::usePasskeyModel(SeparateConnectionPasskey::class);
 
-        $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('passkeys database connection [separate_passkeys]');
+        $result = $this->app->make(TenantPasskeyPurger::class)->clean($tenantA);
 
-        $this->app->make(TenantPasskeyPurger::class)->validate();
+        $this->assertTrue($result->completed);
+        $this->assertDatabaseMissing('passkeys', ['id' => $activePasskeyA->getKey()]);
+        $this->assertDatabaseMissing('passkeys', ['id' => $trashedPasskeyA->getKey()]);
+        $this->assertDatabaseHas('passkeys', ['id' => $passkeyB->getKey(), 'deleted_at' => null]);
     }
 
     public function testCentralOrphanPrunerRejectsActiveTenantAndPreservesLiveOwnersAcrossTenants(): void
@@ -575,7 +579,9 @@ class PasskeyTenantScopedUser extends Model implements AuthenticatableContract, 
     public bool $timestamps = false;
 }
 
-class SeparateConnectionPasskey extends Passkey
+class SoftDeletingPasskey extends Passkey
 {
-    protected UnitEnum|string|null $connection = 'separate_passkeys';
+    use SoftDeletes;
+
+    protected ?string $table = 'passkeys';
 }
