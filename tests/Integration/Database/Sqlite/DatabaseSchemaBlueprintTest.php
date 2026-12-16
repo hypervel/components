@@ -1691,6 +1691,62 @@ SQL);
         });
     }
 
+    public function testNestedPretendPreservesOuterPreviewAndBlocksLiveWrites(): void
+    {
+        $connection = DB::connection();
+
+        Schema::create('articles', static function (Blueprint $table): void {
+            $table->string('slug');
+        });
+        $connection->table('articles')->insert(['slug' => 'original']);
+
+        $innerQueries = [];
+        $failure = new RuntimeException('inner preview failed');
+        $caught = null;
+
+        $outerQueries = $connection->pretend(function () use ($connection, &$innerQueries, $failure, &$caught): void {
+            Schema::table('articles', static function (Blueprint $table): void {
+                $table->string('before_col')->nullable();
+            });
+
+            $innerQueries = $connection->pretend(static function () use ($connection): void {
+                $connection->table('articles')->insert(['slug' => 'inner']);
+            });
+
+            $this->assertTrue($connection->pretending());
+
+            try {
+                $connection->pretend(static function () use ($connection, $failure): never {
+                    $connection->table('articles')->insert(['slug' => 'failed']);
+
+                    throw $failure;
+                });
+                $this->fail('Expected nested pretend callback to throw.');
+            } catch (RuntimeException $exception) {
+                $caught = $exception;
+            }
+
+            $this->assertTrue($connection->pretending());
+
+            Schema::table('articles', static function (Blueprint $table): void {
+                $table->string('after_col')->nullable();
+            });
+            $connection->table('articles')->insert(['slug' => 'after']);
+        });
+
+        $this->assertFalse($connection->pretending());
+        $this->assertSame($failure, $caught);
+        $this->assertSame(['insert into "articles" ("slug") values (\'inner\')'], array_column($innerQueries, 'query'));
+        $this->assertSame([
+            'alter table "articles" add column "before_col" varchar',
+            'alter table "articles" add column "after_col" varchar',
+            'insert into "articles" ("slug") values (\'after\')',
+        ], array_column($outerQueries, 'query'));
+        $this->assertFalse(Schema::hasColumn('articles', 'before_col'));
+        $this->assertFalse(Schema::hasColumn('articles', 'after_col'));
+        $this->assertSame(['original'], $connection->table('articles')->pluck('slug')->all());
+    }
+
     protected function getBlueprint(
         string $grammar,
         string $table,
