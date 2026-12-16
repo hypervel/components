@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Http\Client\Guzzle;
 
 use Aws\Credentials\CredentialProvider;
 use Aws\Credentials\Credentials;
+use Aws\Exception\CredentialsException;
 use Generator;
 use GuzzleHttp\Handler\ContextualCurlMultiHandler;
 use GuzzleHttp\Handler\CurlMultiHandler;
@@ -105,7 +106,11 @@ class CoroutineStateTest extends TestCase
         try {
             $abandoned->wait();
             $this->fail('The abandoned credential lookup was not canceled.');
-        } catch (CancellationException) {
+        } catch (CancellationException|CredentialsException $exception) {
+            $this->assertTrue(
+                $exception instanceof CancellationException
+                || $exception->getPrevious() instanceof CancellationException,
+            );
         }
 
         $this->assertSame(['test-key'], parallel([static fn (): string => $provider()->wait()->getAccessKeyId()]));
