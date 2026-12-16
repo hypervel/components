@@ -56,6 +56,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function dirname;
+use function in_array;
 use function sprintf;
 use function str_replace;
 
@@ -2542,7 +2543,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
         $this->withTenancyBlueprintMacros(function (callable $runSources) use ($pennantSource, $saloonSource): void {
             $defaultConnection = config('database.default');
-            $intId = $defaultConnection === 'mysql' ? 'int<0, max>|numeric-string' : 'int';
+            $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
+            $intId = in_array($driver, ['mysql', 'mariadb'], true) ? 'int<0, max>|numeric-string' : 'int';
 
             // Pennant without Tenancy -> stock incrementing ID, no tenant_id (also exercises empty-string connection).
             $this->withConfig(['pennant.stores.database.connection' => ''], function () use ($runSources, $pennantSource, $defaultConnection, $intId): void {
@@ -2788,7 +2790,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
         $this->withTenancyBlueprintMacros(function (callable $runSources, Parser $parser) use ($permissionSource, $teamsUpgradeSource, $unrelatedTableSource): void {
             $defaultConnection = config('database.default');
-            $intId = $defaultConnection === 'mysql' ? 'int<0, max>|numeric-string' : 'int';
+            $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
+            $intId = in_array($driver, ['mysql', 'mariadb'], true) ? 'int<0, max>|numeric-string' : 'int';
             $permissionDefaults = require dirname(__DIR__, 3) . '/src/permission/config/permission.php';
 
             // Stock non-tenant Permission migration preserves unrelated table facts.

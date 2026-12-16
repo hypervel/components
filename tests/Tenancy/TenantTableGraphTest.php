@@ -1623,17 +1623,29 @@ class TenantTableGraphTest extends TestCase
             // Unrelated out-of-prefix tables — including a bare `tenants` table — must not impersonate the root or trigger warnings.
             $connection->statement('create table tenants (id integer primary key)');
             $connection->statement('create table oauth_clients (id integer primary key)');
+            // In-prefix candidate before the root exists proves missing root alone skips live policy resolution.
+            $connection->statement('create table graph_prefix_before_root (id integer primary key)');
 
             $config = $this->app->make(Repository::class);
+            $registrar = new TenantTablePolicyRegistrar($config);
+            $liveResolverCalls = 0;
+            $registrar->registerLivePolicyResolver('test', static function () use (&$liveResolverCalls): array {
+                ++$liveResolverCalls;
+
+                return [];
+            });
             $graph = new TenantTableGraph(
                 $database,
                 $config,
-                new TenantTablePolicyRegistrar($config),
+                $registrar,
                 $this->app,
                 new FrameworkGlobalTables($config),
             );
 
             $this->assertSame([], $graph->unclassifiedTables());
+            $this->assertSame(0, $liveResolverCalls);
+
+            $connection->statement('drop table graph_prefix_before_root');
 
             try {
                 $graph->tables();
@@ -1645,6 +1657,12 @@ class TenantTableGraphTest extends TestCase
             $schema->create('tenants', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
             });
+
+            // Root alone with no non-root candidates still skips live policy resolution.
+            $liveResolverCalls = 0;
+            $this->assertSame([], $graph->unclassifiedTables());
+            $this->assertSame(0, $liveResolverCalls);
+
             $schema->create('users', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
                 $table->foreignUuid('tenant_id')->index();
@@ -1657,18 +1675,28 @@ class TenantTableGraphTest extends TestCase
             $connection->statement('create table graph_prefix_a_records (id varchar primary key not null, tenant_id varchar not null, foreign key (tenant_id) references GRAPH_PREFIX_TENANTS(id))');
             $connection->statement('create index graph_prefix_a_records_tenant_idx on graph_prefix_a_records (tenant_id)');
 
+            // SQLite table declared with a differently cased ASCII prefix (`Graph_Prefix_`) is reachable under `graph_prefix_`.
+            $connection->statement('create table Graph_Prefix_mixed_records (id varchar primary key not null, tenant_id varchar not null, unique (tenant_id, id), foreign key (tenant_id) references graph_prefix_tenants(id))');
+            $connection->statement('create index graph_prefix_mixed_records_tenant_idx on Graph_Prefix_mixed_records (tenant_id)');
+            $connection->statement('create table graph_prefix_mixed_notes (id varchar primary key not null, tenant_id varchar not null, record_id varchar not null, foreign key (tenant_id, record_id) references Graph_Prefix_mixed_records(tenant_id, id))');
+            $connection->statement('create index graph_prefix_mixed_notes_tenant_idx on graph_prefix_mixed_notes (tenant_id)');
+            $connection->statement('create table Graph_Prefix_mixed_unclassified (id integer primary key)');
+
             // A bare shared table (`users`) alongside an identically named prefixed owned table (`graph_prefix_users`).
             config()->set('tenancy.schema.global_tables', ['audit_records']);
             $connection->statement('create table users (id integer primary key)');
             $connection->statement('create table graph_prefix_audit_records (id integer primary key, user_id integer references users(id))');
 
+            $this->assertSame(['mixed_unclassified'], $graph->unclassifiedTables());
+            $connection->statement('drop table Graph_Prefix_mixed_unclassified');
+
             $this->assertSame([], $graph->unclassifiedTables());
             $this->assertSame(
-                ['tenants', 'a_records', 'users'],
+                ['tenants', 'a_records', 'mixed_records', 'mixed_notes', 'users'],
                 array_column($graph->tables(), 'table'),
             );
             $this->assertSame(
-                ['tenants', 'a_records', 'users'],
+                ['tenants', 'a_records', 'mixed_records', 'mixed_notes', 'users'],
                 array_column($graph->archiveTables(), 'table'),
             );
 
@@ -1686,14 +1714,14 @@ class TenantTableGraphTest extends TestCase
                 config()->set('tenancy.schema.global_tables', ['audit_records']);
             }
 
-            // An out-of-prefix table with an inbound FK (including ON DELETE CASCADE and different SQLite casing) must be rejected.
-            $connection->statement('create table external_audit (id integer primary key, record_id text references GRAPH_PREFIX_A_RECORDS(id) on delete cascade)');
+            // An out-of-prefix table with an inbound FK (including ON DELETE CASCADE and differently cased declared prefix) must be rejected.
+            $connection->statement('create table external_audit (id integer primary key, record_id text references GRAPH_PREFIX_MIXED_RECORDS(id) on delete cascade)');
 
             try {
                 $graph->tables();
                 $this->fail('Expected inbound out-of-prefix foreign key into tenant-owned table to be rejected.');
             } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('external table [external_audit] references tenant-owned table [a_records]', $exception->getMessage());
+                $this->assertStringContainsString('external table [external_audit] references tenant-owned table [mixed_records]', $exception->getMessage());
             } finally {
                 $connection->statement('drop table external_audit');
             }
@@ -1711,6 +1739,26 @@ class TenantTableGraphTest extends TestCase
             config()->set('database.default', $defaultConnection);
             $database->purge('graph_prefixed');
         }
+    }
+
+    /**
+     * Assert numeric global table names do not trigger PHP integer array-key coercion errors.
+     */
+    public function testNumericGlobalTableNameIsInspectedWithoutIntKeyCoercion(): void
+    {
+        $this->createTable('42', static function (Blueprint $table): void {
+            $table->id();
+        });
+
+        $this->assertContains('42', $this->graph()->unclassifiedTables());
+
+        $this->policies()->registerGlobal('test', '42');
+
+        $globalTables = $this->policies()->globalTables();
+        $this->assertContains('42', $globalTables);
+        $this->assertContainsOnlyString($globalTables);
+        $this->assertNotContains('42', $this->graph()->unclassifiedTables());
+        $this->assertContains('tenants', array_column($this->graph()->tables(), 'table'));
     }
 
     /**

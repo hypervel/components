@@ -40,6 +40,7 @@ use function ksort;
 use function sort;
 use function str_starts_with;
 use function strlen;
+use function strncasecmp;
 use function strtolower;
 use function substr;
 use function trim;
@@ -150,25 +151,25 @@ class TenantTableGraph
             );
         }
 
+        $driver = $connection->getDriverName();
         $prefix = $connection->getTablePrefix();
         $root = $tenant->getTable();
-        $resolvedPolicies = $this->policies->resolveForInspection();
-        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
-        $weakGlobal = $this->frameworkGlobalTables->tables();
 
         $hasRoot = false;
-        $candidates = [];
+        $rawCandidates = [];
 
         foreach ($schema->getTables($currentSchema) as $physicalTable) {
             if ($physicalTable['partition_of'] !== null) {
                 continue;
             }
 
-            if ($prefix !== '' && ! str_starts_with($physicalTable['name'], $prefix)) {
+            $physicalName = $this->normalizePhysicalTablePrefix($physicalTable['name'], $prefix, $driver);
+
+            if ($prefix !== '' && ! str_starts_with($physicalName, $prefix)) {
                 continue;
             }
 
-            $table = $this->logicalTable($physicalTable['name'], $prefix);
+            $table = $this->logicalTable($physicalName, $prefix);
 
             if ($table === $root) {
                 $hasRoot = true;
@@ -176,14 +177,27 @@ class TenantTableGraph
                 continue;
             }
 
-            if (isset($explicitGlobal[$table]) || isset($weakGlobal[$table])) {
+            $rawCandidates[$physicalName] = $table;
+        }
+
+        if (! $hasRoot || $rawCandidates === []) {
+            return [];
+        }
+
+        $resolvedPolicies = $this->policies->resolveForInspection();
+        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
+        $weakGlobal = $this->frameworkGlobalTables->tables();
+        $candidates = [];
+
+        foreach ($rawCandidates as $physicalTable => $logicalTable) {
+            if (isset($explicitGlobal[$logicalTable]) || isset($weakGlobal[$logicalTable])) {
                 continue;
             }
 
-            $candidates[$physicalTable['name']] = $table;
+            $candidates[$physicalTable] = $logicalTable;
         }
 
-        if (! $hasRoot || $candidates === []) {
+        if ($candidates === []) {
             return [];
         }
 
@@ -365,10 +379,12 @@ class TenantTableGraph
         }
 
         foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            $physicalName = $this->normalizePhysicalTablePrefix($physicalTable['name'], $prefix, $driver);
+
             if ($driver === 'sqlite') {
                 // Build the ASCII case-folding map before inspecting any FKs so earlier tables
                 // referencing alphabetically later tables resolve to their declared physical names.
-                $declaredPhysicalTables[strtolower($physicalTable['name'])] = $physicalTable['name'];
+                $declaredPhysicalTables[strtolower($physicalTable['name'])] = $physicalName;
             }
 
             // A partition's rows are reached, purged and exported through its parent's node.
@@ -376,7 +392,7 @@ class TenantTableGraph
                 continue;
             }
 
-            if ($prefix !== '' && ! str_starts_with($physicalTable['name'], $prefix)) {
+            if ($prefix !== '' && ! str_starts_with($physicalName, $prefix)) {
                 if ($driver === 'sqlite') {
                     $outOfPrefixTables[$physicalTable['name']] = true;
                 }
@@ -384,14 +400,14 @@ class TenantTableGraph
                 continue;
             }
 
-            $inPrefixTables[$physicalTable['name']] = true;
+            $inPrefixTables[$physicalName] = $physicalName;
         }
 
         $nonLocalForeignKeys = $driver === 'pgsql'
             ? $this->postgresNonLocalForeignKeys($connection, $currentSchema)
             : [];
 
-        foreach (array_keys($inPrefixTables) as $physicalName) {
+        foreach ($inPrefixTables as $physicalName) {
             $table = $this->logicalTable($physicalName, $prefix);
             $columns = $this->columns($schema, $table);
             $hasTenantColumn = isset($columns['tenant_id']);
@@ -1060,7 +1076,7 @@ class TenantTableGraph
      * Reject external inbound foreign keys and PostgreSQL partition-local foreign keys involving tenant-owned tables.
      *
      * @param array<string, true> $ownedTables
-     * @param array<string, true> $inPrefixTables
+     * @param array<string, string> $inPrefixTables
      * @param array<string, true> $outOfPrefixTables
      * @param array<string, string> $declaredPhysicalTables
      */
@@ -1156,7 +1172,7 @@ class TenantTableGraph
                     continue;
                 }
 
-                $foreignTable = $this->resolvePhysicalForeignTable($foreignTable, 'sqlite', $declaredPhysicalTables);
+                $foreignTable = $this->resolvePhysicalForeignTable($foreignTable, $prefix, 'sqlite', $declaredPhysicalTables);
             }
 
             if (! isset($ownedPhysicalTables[$foreignTable])) {
@@ -1556,6 +1572,7 @@ class TenantTableGraph
                 ? $foreignKey['foreign_table']
                 : $this->resolvePhysicalForeignTable(
                     $foreignKey['foreign_table'],
+                    $prefix,
                     $driver,
                     $declaredPhysicalTables,
                 );
@@ -1599,6 +1616,7 @@ class TenantTableGraph
      */
     protected function resolvePhysicalForeignTable(
         string $foreignTable,
+        string $prefix,
         string $driver,
         array $declaredPhysicalTables,
     ): string {
@@ -1606,7 +1624,8 @@ class TenantTableGraph
             return $foreignTable;
         }
 
-        return $declaredPhysicalTables[strtolower($foreignTable)] ?? $foreignTable;
+        return $declaredPhysicalTables[strtolower($foreignTable)]
+            ?? $this->normalizePhysicalTablePrefix($foreignTable, $prefix, $driver);
     }
 
     /**
@@ -2332,6 +2351,18 @@ class TenantTableGraph
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;
+    }
+
+    /**
+     * Normalize a SQLite physical table name's matching ASCII prefix to the configured spelling.
+     */
+    protected function normalizePhysicalTablePrefix(string $table, string $prefix, string $driver): string
+    {
+        if ($driver === 'sqlite' && $prefix !== '' && strncasecmp($table, $prefix, strlen($prefix)) === 0) {
+            return $prefix . substr($table, strlen($prefix));
+        }
+
+        return $table;
     }
 
     /**
