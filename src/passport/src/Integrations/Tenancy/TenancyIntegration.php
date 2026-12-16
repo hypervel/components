@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Passport\Integrations\Tenancy;
 
 use Closure;
+use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Http\Middleware\FrameGuard;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AccessToken;
 use Hypervel\Passport\AuthCode;
@@ -27,6 +31,7 @@ use Hypervel\Passport\Events\AuthorizationApproved;
 use Hypervel\Passport\Events\AuthorizationUserResolved;
 use Hypervel\Passport\Events\ClientMetadataValidated;
 use Hypervel\Passport\Exceptions\InvalidClientMetadataException;
+use Hypervel\Passport\Http\Controllers\DeviceCodeController;
 use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
 use Hypervel\Passport\Integrations\Tenancy\Concerns\ParsesPassportSettings;
 use Hypervel\Passport\Integrations\Tenancy\Concerns\SharedPassportClient;
@@ -36,6 +41,8 @@ use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportGrant;
 use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportPushedAuthorizationRequest;
 use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportSigningKey;
 use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportToken;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\AuthorizationController as SharedAuthorizationController;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\DeviceUserCodeController as SharedDeviceUserCodeController;
 use Hypervel\Passport\Integrations\Tenancy\Http\Middleware\AllowCredentialTenant;
 use Hypervel\Passport\Integrations\Tenancy\Jobs\ProvisionPassportKeys;
 use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
@@ -53,6 +60,7 @@ use Hypervel\Passport\PassportCache;
 use Hypervel\Passport\PushedAuthorizationRequest;
 use Hypervel\Passport\RefreshToken;
 use Hypervel\Passport\RefreshTokenFamily;
+use Hypervel\Passport\RouteRegistrar;
 use Hypervel\Passport\SigningKey;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Passport\Token;
@@ -89,6 +97,7 @@ use function count;
 use function implode;
 use function is_string;
 use function json_encode;
+use function trim;
 
 class TenancyIntegration
 {
@@ -167,6 +176,73 @@ class TenancyIntegration
                 Passport::usePushedAuthorizationRequestModel(TenantPushedAuthorizationRequest::class);
             }
         }
+    }
+
+    /**
+     * Register Passport's shared authorization server routes alongside path-resolved tenant flows.
+     */
+    public static function registerSharedServerRoutes(
+        string $role = 'oauth',
+        ?string $path = null,
+        ?string $tenantPrefix = null,
+    ): void {
+        $app = Container::getInstance();
+
+        if ($app instanceof CachesRoutes && $app->routesAreCached()) {
+            return;
+        }
+
+        $router = $app->make(Registrar::class);
+        $config = $app->make(Repository::class);
+        $routes = $app->make(RouteRegistrar::class);
+        $path = trim($path ?? $config->string('passport.path'), '/');
+        $tenantPrefix = trim($tenantPrefix ?? ('{' . $config->string('tenancy.resolvers.path.parameter') . '}'), '/');
+        $tenantPath = $path === '' ? $tenantPrefix : "{$tenantPrefix}/{$path}";
+        $allowRegistration = $config->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Shared;
+
+        $routes->forMetadata();
+
+        $router->group(['as' => 'passport.', 'prefix' => $path], static function () use ($router, $routes, $role, $allowRegistration): void {
+            $routes->forProtocol(
+                throttle: 'throttle:passport-central',
+                introspectMiddleware: ['tenancy.credential-tenant'],
+                registrationMiddleware: ['tenancy.credential-tenant'],
+                allowRegistration: $allowRegistration,
+            );
+
+            $router->get('/authorize', SharedAuthorizationController::class)
+                ->defaults('role', $role)
+                ->middleware(['web', FrameGuard::class])
+                ->name('authorizations.authorize');
+
+            $router->post('/authorize', SharedAuthorizationController::class)
+                ->defaults('role', $role)
+                ->name('authorizations.store');
+
+            if (Passport::$deviceCodeGrantEnabled) {
+                $router->get('/device', SharedDeviceUserCodeController::class)
+                    ->defaults('role', $role)
+                    ->middleware(['web', FrameGuard::class, 'throttle:passport-central'])
+                    ->name('device');
+            }
+        });
+
+        $router->group([
+            'prefix' => $tenantPath,
+            'middleware' => ["tenancy.resolve:{$role}", 'tenancy.require'],
+        ], static function () use ($router, $routes): void {
+            $routes->forAuthorizeEndpoint('tenancy.passport.authorizations.authorize');
+
+            if (Passport::$deviceCodeGrantEnabled) {
+                $router->post('/device/code', DeviceCodeController::class)
+                    ->middleware('throttle:passport')
+                    ->name('tenancy.passport.device.code');
+            }
+
+            $router->group(['as' => 'passport.'], static function () use ($routes): void {
+                $routes->forAuthorization();
+            });
+        });
     }
 
     /**

@@ -8,6 +8,7 @@ use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Auth\AuthManager;
+use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -27,8 +28,10 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Tenancy\TenancyManager;
 use League\OAuth2\Server\ResourceServer;
 use League\OAuth2\Server\ResponseTypes\ResponseTypeInterface;
+use LogicException;
 use Mockery;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -1373,6 +1376,35 @@ class Passport
     public static function ignoreRoutes(): void
     {
         static::$registersRoutes = false;
+    }
+
+    /**
+     * Register Passport's standard OAuth routes.
+     *
+     * @param null|array<int, mixed> $middleware
+     */
+    public static function routes(?string $path = null, ?array $middleware = null): void
+    {
+        Container::getInstance()->make(RouteRegistrar::class)->register($path, $middleware);
+    }
+
+    /**
+     * Register Passport's shared authorization server routes for path-resolved tenant browser flows.
+     */
+    public static function sharedServerRoutes(
+        string $role = 'oauth',
+        ?string $path = null,
+        ?string $tenantPrefix = null,
+    ): void {
+        if (! Container::getInstance()->bound(TenancyManager::class)) {
+            throw new LogicException('Passport shared server routes require Tenancy to be enabled.');
+        }
+
+        TenancyIntegration::registerSharedServerRoutes(
+            role: $role,
+            path: $path,
+            tenantPrefix: $tenantPrefix,
+        );
     }
 
     /**

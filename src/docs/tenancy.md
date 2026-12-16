@@ -2428,100 +2428,39 @@ configured path value without requiring a serving domain. Pass those parameters
 to `route()` for the chosen authorization route, then append the protocol query
 with Passport's `RequestParameters::toQuery()` to preserve repeated resources.
 
-Call `Passport::ignoreRoutes()` in your provider's `register` method, then define
-application routes. This also disables Passport's default metadata route.
-These shared entry controllers keep login, approval and logout on the shared login
-host so they use the same browser cookies. Configure the `oauth` role with a path
-resolver and browser guard; your tenant applications may still use their own
-domains. The following example uses Passport's normal session, frame protection
-and throttle behavior:
+Call `Passport::ignoreRoutes()` in your provider's `register` method, then mount
+Passport's shared-server routes outside an automatic `web` group (for example in
+`withRouting`'s `then` callback). This keeps login, approval and logout on the
+shared login host so they use the same browser cookies, while registering
+Passport's metadata, central protocol endpoints (`throttle:passport-central` and
+`tenancy.credential-tenant`), shared entry controllers, and path-resolved tenant
+browser routes from Passport's own definitions with the configured
+`passport.guard`, session verification, `tenancy.access:optional` (omitted on
+account switch), frame protection and locking intact. Configure the `oauth` role
+with a path resolver and browser guard; your tenant applications may still use
+their own domains:
 
 ```php
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Passport\Http\Controllers\AuthorizationController;
-use Hypervel\Passport\Http\Controllers\DeviceCodeController;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Passport;
-use Hypervel\Support\Facades\Route;
-use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\AuthorizationController as SharedAuthorizationController;
-use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\DeviceUserCodeController;
 
-Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
-    ->where('issuerPath', '.*')->middleware(SetCacheHeaders::using('etag'))->name('passport.metadata');
-Route::get('/oauth/authorize', SharedAuthorizationController::class)
-    ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class])->name('passport.authorizations.authorize');
-Route::post('/oauth/authorize', SharedAuthorizationController::class)
-    ->defaults('role', 'oauth')->name('passport.authorizations.store');
-Route::get('/{tenant}/oauth/authorize', [AuthorizationController::class, 'authorize'])
-    ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web', FrameGuard::class])
-    ->block()->name('tenancy.passport.authorizations.authorize');
-
-if (Passport::$deviceCodeGrantEnabled) {
-    Route::get('/oauth/device', DeviceUserCodeController::class)
-        ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class, 'throttle:passport-central'])->name('passport.device');
-    Route::post('/{tenant}/oauth/device/code', DeviceCodeController::class)
-        ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'throttle:passport'])->name('tenancy.passport.device.code');
-}
-
-Route::namespace('Hypervel\\Passport\\Http\\Controllers')->name('passport.')->group(function () {
-    Route::get('/oauth/jwks', 'ServerMetadataController@jwks')
-        ->middleware(SetCacheHeaders::using('etag'))->name('jwks');
-    Route::post('/oauth/token', 'AccessTokenController@issueToken')
-        ->middleware('throttle:passport-central')->name('token');
-    Route::post('/oauth/par', 'PushedAuthorizationRequestController@store')
-        ->middleware('throttle:passport-central')->name('par');
-    Route::post('/oauth/revoke', 'TokenManagementController@revoke')
-        ->middleware('throttle:passport-central')->name('token.revoke');
-    Route::post('/oauth/introspect', 'TokenManagementController@introspect')
-        ->middleware('tenancy.credential-tenant')->name('token.introspect');
-
-    // Enable this shared endpoint when using shared client registrations.
-    if (Passport::$dynamicClientRegistrationEnabled) {
-        Route::post('/oauth/register', 'ClientRegistrationController@store')
-            ->middleware(['tenancy.credential-tenant', 'throttle:passport-central'])->name('clients.register');
-    }
-
-    if (Passport::$deviceCodeGrantEnabled) {
-        Route::post('/oauth/device/code', 'DeviceCodeController')
-            ->middleware('throttle:passport-central')->name('device.code');
-    }
-
-    Route::prefix('{tenant}/oauth')->middleware(['tenancy.resolve:oauth', 'tenancy.require'])->group(function () {
-        Route::get('/authorize/resume/{authorization}', 'AuthorizationController@resume')
-            ->middleware(['web', FrameGuard::class])->block()->name('authorizations.resume');
-
-        Route::middleware(['web', 'auth'])->group(function () {
-            Route::post('/token/refresh', 'TransientTokenController@refresh')->name('token.refresh');
-            Route::post('/authorize/consent', 'ApproveAuthorizationController@approve')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.approve');
-            Route::delete('/authorize/consent', 'DenyAuthorizationController@deny')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.deny');
-            Route::post('/authorize/account/continue', 'AuthorizationController@continueAsCurrentAccount')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.account.continue');
-            Route::post('/authorize/account/switch', 'AuthorizationController@switchAccount')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.account.switch');
-
-            if (Passport::$deviceCodeGrantEnabled) {
-                Route::get('/device/authorize', 'DeviceAuthorizationController')
-                    ->middleware([FrameGuard::class, 'throttle:passport'])->block()->name('device.authorizations.authorize');
-                Route::post('/device/authorize', 'ApproveDeviceAuthorizationController')
-                    ->middleware(FrameGuard::class)->block()->name('device.authorizations.approve');
-                Route::delete('/device/authorize', 'DenyDeviceAuthorizationController')
-                    ->middleware(FrameGuard::class)->block()->name('device.authorizations.deny');
-            }
-        });
-    });
-});
+Passport::sharedServerRoutes(role: 'oauth');
 ```
 
-Set `passport.guard` to null for this role-selected setup. Login and confirmation
-routes must resolve the same tenant, and your application supplies Passport's
-login, confirmation, account-selection and consent UI. Use a server-side session
-store and shared lock-capable `session.block_store`. Path resolution supplies
-the tenant URL default, so resume and decision links stay with each interaction.
-An application that already resolves tenants before OAuth processing may keep
-the stock routes.
+`sharedServerRoutes()` uses `passport.path` and your configured
+`tenancy.resolvers.path.parameter` by default, and registers the central
+`passport.clients.register` endpoint only when dynamic client registration is
+enabled in shared-client mode. Pass `path` or `tenantPrefix` to override those
+prefixes.
+
+Set `passport.guard` to `null` when the role selects the browser guard (the
+shipped default is `'web'`), or configure an explicit `passport.guard` so
+session verification and authentication target that guard. Login and
+confirmation routes must resolve the same tenant, and your application supplies
+Passport's login, confirmation, account-selection and consent UI. Use a
+server-side session store and shared lock-capable `session.block_store`. Path
+resolution supplies the tenant URL default, so resume and decision links stay
+with each interaction. An application that already resolves tenants before OAuth
+processing may keep the stock routes.
 
 The shared entry adds an authorization redirect. For PAR it also reads the saved
 request without consuming it; only the selected tenant's authorization route
@@ -2698,28 +2637,37 @@ Passport's rotation schedule, arrange key maintenance through your own scheduler
 ### OpenID Connect
 
 Install `hypervel/oidc` to add identity tokens, UserInfo and relying-party
-logout to the [Passport integration](#passport). Configure that integration's
-models, client layout and server mode first. OIDC uses the same credentials,
-issuer, signing keys and cache; it does not introduce another tenant registry.
-See [OpenID Connect](/docs/{{version}}/oidc) for authentication, claims and logout configuration.
+logout to the [Passport integration](#passport). Configure Passport's client
+layout and server mode first. OIDC uses the same credentials, issuer, signing
+keys and cache; it does not introduce another tenant registry. See
+[OpenID Connect](/docs/{{version}}/oidc) for authentication, claims and logout
+configuration.
 
 #### Models and Migrations
 
-Your UUID user model implements OIDC's `OidcAuthenticatable` contract and may use
-`HasOidcIdentity`, alongside its existing `HasTenantAccess` implementation.
-Add `HasOidcClientMetadata` to the configured Passport client model, and
-`HasOidcContext` to the auth-code, device-code, access-token, refresh-token and
-refresh-family models. These concerns live in `Hypervel\Oidc\Concerns`
-and compose with their existing tenant ownership concerns.
+OIDC automatically selects its combined stock tenant-aware models from
+`Hypervel\Oidc\Integrations\Tenancy\Models` (`TenantClient` or `SharedClient`,
+`TenantAuthCode`, `TenantDeviceCode`, `TenantToken`, `TenantRefreshToken`,
+`TenantRefreshTokenFamily`, and `TenantClientSession`) whenever Passport and
+OIDC are still using their stock defaults, regardless of provider registration
+order. You do not need to define boilerplate subclasses unless your application
+customizes those models.
 
-Configure a relying-party session model:
+Your user model implements OIDC's `OidcAuthenticatable` contract and may use
+`HasOidcIdentity`, alongside its existing `HasTenantAccess` implementation.
+When supplying custom models, add `HasOidcClientMetadata` to your client model,
+add `HasOidcContext` to your auth-code, device-code, access-token,
+refresh-token and refresh-family models (both concerns live in
+`Hypervel\Oidc\Concerns` and compose with Passport's tenant concerns), and
+extend `ClientSession` with `TenantBoundOidcClientSession` if you customize
+relying-party sessions:
 
 ```php
 namespace App\Models\OAuth;
 
 use Hypervel\Oidc\ClientSession as BaseClientSession;
+use Hypervel\Oidc\Integrations\Tenancy\Concerns\TenantBoundOidcClientSession;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Oidc\Concerns\TenantBoundOidcClientSession;
 
 class ClientSession extends BaseClientSession implements HasTenantAccess
 {
@@ -2727,14 +2675,14 @@ class ClientSession extends BaseClientSession implements HasTenantAccess
 }
 ```
 
-Register it during provider boot with
+Register custom session models during provider boot with
 `Oidc::useClientSessionModel(App\Models\OAuth\ClientSession::class)`, importing
 `Hypervel\Oidc\Oidc`. Do not add ordinary `TenantScoped` to this model:
 central logout and credential processing must be able to find recorded ownership.
 The model must use `database.default` so participation and credential writes
 commit together.
 
-Publish the normal OIDC configuration and migrations after configuring the models:
+Publish and run the normal OIDC configuration and migrations:
 
 ```shell
 php artisan vendor:publish --tag=oidc-config
@@ -2774,37 +2722,31 @@ these middleware lists in the corresponding configuration files:
 ```
 
 These lists apply to protocol routes; keep browser-only session, authentication
-and CSRF middleware out of them.
+and CSRF middleware out of them. When Tenancy is enabled, OIDC's stock browser
+logout routes (`oidc.logout` and `oidc.logout.confirm`) automatically attach
+`tenancy.session` (or `tenancy.session:{guard}` when `passport.guard` is
+configured) to verify bound sessions, while intentionally omitting
+`tenancy.access` so non-members or revoked users can still sign out.
 
 For path-based resolution, call `Oidc::ignoreRoutes()` in your application
-provider's `register()` method, then mount the named OIDC routes under the tenant
-path. For example, register these routes outside an automatic `web` group so the
-protocol POST endpoints do not inherit CSRF middleware:
+provider's `register()` method, leave `oidc.middleware` empty (or pass
+`middleware: []`), and mount OIDC's package-owned routes under the tenant path
+outside an automatic `web` group so the protocol POST endpoints do not inherit
+CSRF middleware:
 
 ```php
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Oidc\Http\Controllers\DiscoveryController;
-use Hypervel\Oidc\Http\Controllers\LogoutController;
-use Hypervel\Oidc\Http\Controllers\UserInfoController;
+use Hypervel\Oidc\Oidc;
 use Hypervel\Support\Facades\Route;
 
-Route::prefix('{tenant}')->middleware(['tenancy.resolve:oauth', 'tenancy.require'])->group(function () {
-    Route::get('/.well-known/openid-configuration', DiscoveryController::class)
-        ->middleware(SetCacheHeaders::using('etag'))->name('oidc.discovery.path');
-
-    Route::prefix('oidc')->name('oidc.')->group(function () {
-        Route::match(['GET', 'POST'], '/userinfo', UserInfoController::class)->name('userinfo');
-        Route::post('/logout', [LogoutController::class, 'store'])->name('logout.store');
-
-        Route::middleware(['web', FrameGuard::class])->group(function () {
-            Route::get('/logout', [LogoutController::class, 'show'])->block()->name('logout');
-            Route::post('/logout/confirm', [LogoutController::class, 'confirm'])->block()->name('logout.confirm');
-        });
+Route::prefix('{tenant}')
+    ->middleware(['tenancy.resolve:oauth', 'tenancy.require'])
+    ->group(function () {
+        Oidc::routes();
     });
-});
 ```
 
+`Oidc::routes()` keeps the same discovery, UserInfo, logout locking, frame
+protection, and guard-aware `tenancy.session` middleware as the stock routes.
 Use the resolver's tenant parameter name. Discovery must be served at the selected
 issuer's canonical URL. Keep each issuer's canonical UserInfo URL in that server's
 resource catalog when using resource indicators.

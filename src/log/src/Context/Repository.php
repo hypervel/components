@@ -32,7 +32,7 @@ use function array_replace;
 use function function_exists;
 use function in_array;
 use function is_array;
-use function json_encode;
+use function is_string;
 use function serialize;
 use function unserialize;
 
@@ -674,7 +674,10 @@ class Repository implements ReplicableContext
             try {
                 return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value) {
                     if ($value instanceof __PHP_Incomplete_Class) {
-                        throw new RuntimeException('Value is incomplete class: ' . json_encode($value));
+                        // Report only the missing class name so hidden context properties are not written to logs.
+                        $class = ((array) $value)['__PHP_Incomplete_Class_Name'] ?? null;
+
+                        throw new RuntimeException('Value is incomplete class: ' . (is_string($class) && $class !== '' ? $class : 'unknown'));
                     }
                 });
             } catch (Throwable $exception) {
