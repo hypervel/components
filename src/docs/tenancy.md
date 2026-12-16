@@ -57,6 +57,7 @@
     - [Passport](#passport)
     - [OpenID Connect](#openid-connect)
     - [Permission](#permission)
+    - [Pennant](#pennant)
     - [Nested Set](#nested-set)
     - [Telescope and Sentry](#telescope-and-sentry)
     - [gRPC](#grpc)
@@ -100,7 +101,7 @@ The package automatically applies the current tenant to the following areas:
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts, Permission rows, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -140,16 +141,12 @@ configure a custom access-grants model with a different table name, Tenancy
 skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
-Sanctum's stock migration creates a tenant-aware `personal_access_tokens` table
-automatically when Tenancy is enabled. Publish and run Sanctum's migration
-normally (`php artisan vendor:publish --tag=sanctum-migrations`), without a
-separate tenancy replacement migration.
-
-Passport applications also use replacement migrations. Configure the application
-models and server mode before publishing them, as described under
-[Passport](#passport).
-
-For Saloon connected accounts, publish the [tenant-aware account migration](#saloon).
+Stock migrations for Sanctum, Passport, OpenID Connect, Permission, and Pennant
+automatically create tenant-aware schemas when Tenancy is enabled—publish and
+run them normally without replacement migrations. For Passport, configure
+`passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
+[Passport](#passport)). For Saloon connected accounts, generate the account
+migration with `php artisan make:oauth-accounts-table` (see [Saloon](#saloon)).
 For database notifications, follow the [notifications setup](#database-notifications).
 After publishing the migrations your application needs, migrate and check the schema:
 
@@ -2008,21 +2005,26 @@ because those integrations only add diagnostic information.
 <a name="saloon"></a>
 ### Saloon
 
-Saloon's connected OAuth accounts automatically belong to the current tenant.
-The integration supplies an account model with `TenantScoped`, including tenant
-checks for cached authentication and token renewal. Using an account without a
-tenant, or reusing its authenticator under another tenant, throws an exception.
-Query bypass does not bypass these credential checks.
+Saloon automatically scopes both connected OAuth accounts and cached HTTP
+responses to the current tenant.
 
-If your application stores connected accounts, publish the tenant-aware migration
-instead of Saloon's account migration:
+Connected OAuth accounts use Saloon's tenant-aware account model with
+`TenantScoped`, including tenant checks for cached authentication and token
+renewal. Using an account without a tenant, or reusing its authenticator under
+another tenant, throws an exception. Query bypass does not bypass these
+credential checks.
+
+If your application stores connected accounts, generate and run Saloon's account
+migration normally:
 
 ```shell
-php artisan vendor:publish --tag=tenancy-saloon-migrations
+php artisan make:oauth-accounts-table
 php artisan migrate
 ```
 
-The table uses UUID account and owner keys, a non-null `tenant_id`, and
+When Tenancy is enabled, the migration creates `oauth_accounts` with a UUID
+account key, a non-null `tenant_id`, a polymorphic owner matching your
+application's configured morph key type (integer, UUID, or ULID), and
 tenant-prefixed owner and provider indexes. For an existing account table, write
 a migration that assigns each account to its known tenant before requiring
 `tenant_id`. The integration does not infer ownership.
@@ -2047,17 +2049,17 @@ $request->authenticate($oauth->accountAuthenticator($account));
 Here, `$oauth` is your OAuth connector. The relation fills `tenant_id`.
 Saloon encrypts the saved credentials and invalidates their cache after committed
 changes. Enable `saloon.oauth_accounts.cache.enabled` and select a shared cache
-and lock store, such as Redis, through `saloon.oauth_accounts`. Do not select a `tenant`
-or `stack` store for these accounts: Saloon already includes tenant ownership in
-its keys and requires shared invalidation and locking. Warm authentication does
-not query the account table.
+and lock store, such as Redis, through `saloon.oauth_accounts`. Do not select a `tenant`,
+`stack`, or `failover` store for these accounts: Saloon already includes tenant
+ownership in its keys and requires shared invalidation and locking. Warm
+authentication does not query the account table.
 
-To customize the model, extend the integration's model and select your class
+To customize the model, extend Saloon's tenant account model and select your class
 during application boot, before using accounts:
 
 ```php
+use Hypervel\Saloon\Integrations\Tenancy\Models\OAuthAccount as TenantOAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
-use Hypervel\Tenancy\Integrations\Saloon\Models\OAuthAccount as TenantOAuthAccount;
 
 class OAuthAccount extends TenantOAuthAccount
 {
@@ -2078,7 +2080,7 @@ Platform-owned accounts belong to the landlord tenant. Keep the whole operation,
 including authentication, inside its context:
 
 ```php
-$tenancy->forTenant($tenancy->landlord(), function () use ($connector, $request) {
+$tenancy->forLandlord(function () use ($connector, $request) {
     return $connector->send($request);
 });
 ```
@@ -2087,8 +2089,18 @@ The previous tenant is restored even if the operation throws. Cached
 client-credentials grants do not need an account table or a tenant key: Saloon
 separates them by their grant credentials, so intentionally shared platform
 credentials can reuse one token. Keep merchant headers and other per-call values
-on the request or its connector. See [Saloon's OAuth documentation](/docs/{{version}}/saloon#connected-oauth-accounts)
-for provider setup, token caching, and renewal behavior.
+on the request or its connector.
+
+Cached Saloon responses automatically include the active tenant in their cache
+key across default keys, custom `cacheKey()` keys, reads, writes, invalidation,
+and `clearCache()`, alongside any scope returned by
+`Saloon::resolveCacheScopeUsing()`. Central requests outside tenant context
+remain unscoped. To share genuinely common provider responses across tenants
+while keeping any application cache scope intact, override
+`sharesCacheAcrossTenants()` on the cacheable request or connector as shown in
+[Saloon's caching documentation](/docs/{{version}}/saloon#cache-scopes). See
+[Saloon's OAuth documentation](/docs/{{version}}/saloon#connected-oauth-accounts)
+for connected-account setup and configuration details.
 
 <a name="sanctum"></a>
 ### Sanctum
@@ -2790,22 +2802,47 @@ tokens; no additional OIDC rotation schedule is needed.
 <a name="permission"></a>
 ### Permission
 
-When Hypervel Permission is installed, the package configures Permission's row
-partition to use a required `tenant_id`. This is separate from Permission's
-optional teams feature.
+When Hypervel Permission is enabled, Permission automatically configures its
+row partition to use a required `tenant_id` (separate from Permission's optional
+teams feature) and uses UUID primary keys on its stock `Role` and `Permission`
+models.
 
-Start with Permission's [partitioned schema](/docs/{{version}}/permission#partitioned-schema),
-using `tenant_id` for the partition. Give the Role and Permission models
-UUID keys with `HasUuids`. In their tables use `tenantUuid()` and a unique
-`(tenant_id, id)` index. Use `sameTenantForeign()` for assignment references.
-Keep the tenant in each assignment primary key and include the team column on
-model assignments when teams are enabled. For assignments to global models,
-declare the subject in `tenancy.schema.global_morphs`.
+Permission's stock migration creates the five-table tenant-partitioned schema
+automatically, with UUID primary keys, composite same-tenant foreign keys,
+tenant-leading unique keys, and `model_id` matching your application's
+configured morph key type (integer, UUID, or ULID). For assignments to global
+models that must survive tenant export and import, declare the subject in
+`tenancy.schema.global_morphs`. If you enable teams later,
+`php artisan permission:setup-teams` generates a tenant-aware upgrade migration
+that preserves custom table and column names and invalidates affected partition
+caches after commit.
 
-Do not add `TenantScoped` to these models. Permission already applies its
-partition to queries, relationships, pivot tables, caches, and optional teams.
-Without tenant context, Permission throws its unresolved-partition exception
+Do not add `TenantScoped` to role or permission models. Permission already
+applies its partition to queries, relationships, pivot tables, caches, and
+optional teams, and rejects mutations on archived tenants and import shells
+while leaving reads and cache hits free of extra database work. Custom role and
+permission models must extend the package's `Role` and `Permission` models. Raw and bulk database escape hatches remain under caller control and must check
+`Tenancy::ensureTenantWriteAllowed('roles')` (passing the target table or model
+name) alongside maintaining partition values and clearing affected caches.
+Without tenant context, Permission throws `PermissionPartitionNotResolved`
 instead of returning global roles.
+
+Do not configure `permission.cache.store` with the `tenant` cache driver
+(including inside a `stack` or `failover` store). Permission already separates
+every cache entry by tenant partition, and tenant purge and import automatically
+invalidate the affected tenant's permission caches.
+
+Permission's maintenance commands (`permission:create-role`,
+`permission:create-permission`, `permission:assign-role`, `permission:show`, and
+`permission:cache-reset`) run against the active tenant—run them through
+`tenants:run` when targeting one or more tenants:
+
+```shell
+php artisan tenants:run --tenant=acme -- permission:cache-reset
+```
+
+The `permission:setup-teams` command only generates a migration and runs
+centrally without a tenant.
 
 For Passport machine routes, enable `permission.use_passport_client_credentials`
 and add `HasRoles` and `Authorizable` to the configured client model, as described
@@ -2813,13 +2850,50 @@ in [Passport Client Credentials](/docs/{{version}}/permission#passport-client-cr
 Resolve tenancy before Permission middleware or Gate checks, and protect machine
 routes with `EnsureClientIsResourceOwner`. A shared client may then receive
 different assignments in different tenants; the existing Permission partition
-also separates its cached assignments. No additional Passport partition is needed.
+also separates its cached assignments. All models assigned through Permission's
+assignment tables must share the same key type, so if your users have integer
+keys, use Passport scopes to authorize UUID machine clients rather than mixing
+subject key types.
 
-All assigned subjects, including users and Passport clients, must use UUID keys,
-with UUID assignment morph columns. Follow Permission's
-[UUID migration guidance](/docs/{{version}}/permission#uuid-and-ulid-keys).
-If your assigned users have integer keys, use Passport scopes to authorize
-machine clients instead of mixing subject key types in Permission's tables.
+<a name="pennant"></a>
+### Pennant
+
+When Hypervel Pennant is enabled, Pennant automatically partitions its `array`
+and `database` stores by `tenant_id` and blocks database writes—including
+first-time resolution of a known feature—on archived tenants and import shells.
+Any application guard registered with `Feature::guardWritesUsing()` continues to
+run alongside Tenancy's write check.
+
+Pennant's stock migration creates a tenant-partitioned `features` table with
+UUID primary keys, a non-null `tenant_id` with a tenant-leading unique index,
+and binary `name` and `scope` columns across SQLite, MySQL, MariaDB, and
+PostgreSQL so feature rows export and import cleanly between database drivers.
+
+Accessing a partitioned store without an active tenant throws
+`FeaturePartitionNotResolved`. For flags shared across all tenants, define a
+separate store with `'partitioned' => false` on its own table as shown in
+[Pennant's partitioning documentation](/docs/{{version}}/pennant#partitioning).
+Tenancy registers that table as global automatically when it lives on the tenant
+database. Two database stores on the same physical table cannot mix partitioned
+and unpartitioned layouts.
+
+Custom Pennant drivers registered with `Feature::extend()` must declare a
+boolean `'partitioned'` option (`true` or `false`) on every configured store
+using that driver so Tenancy knows whether the store requires tenant context.
+
+Do not configure a database store's shared `cache.store` with the `tenant` cache
+driver (including inside a `stack` or `failover` store). Pennant already
+partitions shared cache entries per tenant, and tenant purge and import
+automatically invalidate the affected tenant's in-memory and shared caches.
+
+Running `pennant:purge` on a partitioned store purges only the active tenant;
+use `tenants:run` to purge across tenants. Running `pennant:purge` on an
+explicitly unpartitioned store runs centrally without a tenant:
+
+```shell
+php artisan tenants:run --all-tenants -- pennant:purge new-api
+php artisan pennant:purge new-api --store=central
+```
 
 <a name="nested-set"></a>
 ### Nested Set

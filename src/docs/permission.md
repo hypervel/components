@@ -141,8 +141,8 @@ The migration reads its table and column names from the permission configuration
 
 - Customize the [table and column names](#table-and-column-names) in the configuration file.
 - Enable [teams](#teams) if you plan to use them, so the migration adds the team columns.
-- Change the key column types in the published migration if your models use [UUID or ULID keys](#uuid-and-ulid-keys).
-- Replace the migration with a [partitioned schema](#partitioned-schema) if you will use row partitioning.
+- Configure [UUID or ULID keys](#uuid-and-ulid-keys): when [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, roles and permissions use UUID keys automatically and subject keys follow `Schema::morphUsingUuids()` / `Schema::morphUsingUlids()`; for standalone applications, update the key column types in the published migration.
+- Replace the migration with a [partitioned schema](#partitioned-schema) if you will use standalone row partitioning without [Tenancy](/docs/{{version}}/tenancy#permission).
 
 The default migration makes `name` and `guard_name` unique together, so the same name may be used by different guards.
 
@@ -1230,7 +1230,7 @@ php artisan permission:assign-role writer 1 --team-id=1
 
 The `permission:cache-reset` command [clears the permission cache](#caching), and `permission:setup-teams` creates a migration that adds the [team](#teams) columns to existing tables.
 
-When row partitioning is enabled, the commands that read or write permission data run within the application's current partition and throw an exception when none is set, so set the [partition context](#partition-context) before running them. The `permission:setup-teams` command only creates a migration and does not need a partition.
+When row partitioning is enabled, the commands that read or write permission data run within the application's current partition and throw an exception when none is set, so set the [partition context](#partition-context) before running them (or run them through `tenants:run` when using [Tenancy](/docs/{{version}}/tenancy#permission)). The `permission:setup-teams` command only creates a migration and does not need a partition.
 
 <a name="row-partitioning"></a>
 ## Row Partitioning
@@ -1266,7 +1266,9 @@ The column must be a simple SQL identifier. The resolver may return an integer, 
 <a name="partitioned-schema"></a>
 ### Partitioned Schema
 
-The package's migration is not partitioned. If you use partitioning, replace it with your own migration that adds the same non-null partition column to all five tables:
+When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, Permission's stock migration and `permission:setup-teams` upgrade migration handle the tenant-partitioned schema automatically and give the stock `Role` and `Permission` models UUID primary keys.
+
+For standalone applications configuring their own row partitioning without Tenancy, the package's migration is not partitioned. Replace it with your own migration that adds the same non-null partition column to all five tables:
 
 - `roles`
 - `permissions`
@@ -1451,7 +1453,7 @@ The package's models and methods add the partition condition, write the partitio
 
 Lower-level database APIs skip some or all of this. When you use the query builder directly, save a generic pivot, call `toBase`, `getQuery`, or `newQueryWithoutScopes`, remove the partition scope, truncate a table, insert from a select, or force delete through a query, you must add the partition condition or value yourself, use a transaction where needed, and reset the cache of each affected partition.
 
-Eloquent's `insert`, `insertOrIgnore`, `insertGetId`, `upsert`, `fillAndInsert`, `fillAndInsertOrIgnore`, and `fillAndInsertGetId` methods bypass model saves, so they skip the partition checks. Query `update`, `increment`, and `decrement` calls keep the partition condition but skip cache clearing, and must not change the partition column. Reset the current partition's cache after any of these writes.
+Eloquent's `insert`, `insertOrIgnore`, `insertGetId`, `upsert`, `fillAndInsert`, `fillAndInsertOrIgnore`, and `fillAndInsertGetId` methods bypass model saves, so they skip the partition checks. Query `update`, `increment`, and `decrement` calls keep the partition condition but skip cache clearing, and must not change the partition column. Reset the current partition's cache after any of these writes. When using [Tenancy](/docs/{{version}}/tenancy#permission), these lower-level escape hatches also bypass the tenant write freeze, so check `Tenancy::ensureTenantWriteAllowed('roles')` (passing the table or model name) before mutating permission tables directly.
 
 <a name="teams"></a>
 ## Teams
@@ -1836,7 +1838,9 @@ The `deleteQuietly` method skips model events, including the package's checks an
 <a name="uuid-and-ulid-keys"></a>
 ## UUID and ULID Keys
 
-The published migration uses integer keys. If your user models use UUIDs, change the morph key column in both the `model_has_roles` and `model_has_permissions` tables before running the migration. Use `ulid` instead of `uuid` for ULIDs:
+When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, the stock migration automatically creates UUID primary keys for `roles` and `permissions` and uses `$table->morphKey()` for subject IDs in `model_has_roles` and `model_has_permissions`, following `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` (or integer keys by default). The stock `Role` and `Permission` models also generate UUID primary keys automatically without editing the migration or adding `HasUuids`.
+
+For standalone applications without Tenancy, the published migration uses integer keys. If your user models use UUIDs, change the morph key column in both the `model_has_roles` and `model_has_permissions` tables before running the migration. Use `ulid` instead of `uuid` for ULIDs:
 
 ```php
 // Before...
@@ -1850,7 +1854,7 @@ You may also rename the morph key column, for example to `model_uuid`, using the
 
 All models receiving assignments must use the same key type as these morph columns. A string morph column does not support mixing integer user IDs and UUID client IDs: PostgreSQL rejects the resulting column comparisons, and MySQL and MariaDB may lose indexed lookups when comparing integers to strings.
 
-If your role or permission models use UUIDs, [extend the package's models](#custom-models) and add the `HasUuids` trait:
+For standalone applications whose role or permission models use UUIDs, [extend the package's models](#custom-models) and add the `HasUuids` trait:
 
 ```php
 use Hypervel\Database\Eloquent\Concerns\HasUuids;

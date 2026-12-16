@@ -258,7 +258,7 @@ trait Searchable
      */
     public static function search(?string $query = '', ?Closure $callback = null): Builder
     {
-        // @phpstan-ignore staticProperty.notFound (models may define the documented custom builder property)
+        // @phpstan-ignore staticProperty.notFound (models may define the documented custom builder property), property.staticAccess (virtual DB columns or unknown schemas appear as instance properties)
         $builder = static::$scoutBuilder ?? Builder::class;
 
         return Container::getInstance()->makeWith($builder, [

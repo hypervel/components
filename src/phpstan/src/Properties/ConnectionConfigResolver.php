@@ -28,6 +28,7 @@ use function array_map;
 use function array_replace;
 use function array_unique;
 use function array_values;
+use function class_exists;
 use function count;
 use function Hypervel\Support\enum_try_from;
 use function in_array;
@@ -57,6 +58,8 @@ class ConnectionConfigResolver
 
     public const string TENANCY_TABLE_POLICY_REGISTRAR = 'Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar';
 
+    public const string PENNANT_TENANCY_INTEGRATION = 'Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration';
+
     /** The PDO options that change the values a query fetches. */
     private const array FETCH_OPTIONS = [
         PDO::ATTR_CASE => true,
@@ -81,6 +84,9 @@ class ConnectionConfigResolver
 
     /** @var array<string, array{service: class-string, result: array{bool, ?string}}> each mapped migration class used, with the service and result of its callback */
     private array $resolvedConnections = [];
+
+    /** @var array<string, array{table: string, connection: ?string, result: ?bool}> each static Pennant table layout decision read during aggregation */
+    private array $pennantTableLayouts = [];
 
     /**
      * Create a connection configuration resolver.
@@ -283,6 +289,51 @@ class ConnectionConfigResolver
         return (bool) $this->getContainer()
             ->make(self::TENANCY_TABLE_POLICY_REGISTRAR)
             ->declaresGlobal($table);
+    }
+
+    /**
+     * Statically determine whether a Pennant migration targeting the given table and connection uses the tenant layout.
+     *
+     * Returns null when tenancy or Pennant's tenancy integration cannot be resolved, when a non-SQLite
+     * alias requires a live database check, or when the table layout is contradictory.
+     */
+    public function usesTenantPennantTableLayout(string $table, ?string $targetConnection): ?bool
+    {
+        if (! $this->isTenancyBound()) {
+            return false;
+        }
+
+        $this->config('pennant.stores');
+        $this->config('tenancy.schema.global_tables');
+        $this->config('database.default');
+        $this->config('database.connections');
+
+        $container = $this->getContainer();
+
+        if (! $container->bound(self::PENNANT_TENANCY_INTEGRATION) && ! class_exists(self::PENNANT_TENANCY_INTEGRATION)) {
+            $result = null;
+        } else {
+            $result = $container->make(self::PENNANT_TENANCY_INTEGRATION)
+                ->resolveStaticTableLayout($table, $targetConnection);
+        }
+
+        $this->pennantTableLayouts["{$table}\0" . ($targetConnection ?? '')] = [
+            'table' => $table,
+            'connection' => $targetConnection,
+            'result' => $result,
+        ];
+
+        return $result;
+    }
+
+    /**
+     * Get the static Pennant table layout decisions read during aggregation.
+     *
+     * @return array<string, array{table: string, connection: ?string, result: ?bool}>
+     */
+    public function getPennantTableLayouts(): array
+    {
+        return $this->pennantTableLayouts;
     }
 
     /**

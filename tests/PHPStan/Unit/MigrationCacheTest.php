@@ -7,9 +7,11 @@ namespace Hypervel\Tests\PHPStan\Unit;
 use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\MigrationCache;
@@ -20,6 +22,8 @@ use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtensionWithInputs;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
+use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
@@ -500,6 +504,83 @@ class MigrationCacheTest extends PHPStanTestCase
         $this->config->set('passport.key_store', 'database');
         $remember();
         $this->assertSame(2, $aggregations);
+    }
+
+    public function testPennantTableLayoutChangesIncludingDeferredAliasesInvalidateTheCache(): void
+    {
+        $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
+        $this->config->set([
+            'database.default' => 'mysql_primary',
+            'database.connections' => [
+                'mysql_primary' => $mysqlConfig,
+                'mysql_alias' => $mysqlConfig,
+            ],
+            'tenancy.tenant_model' => Tenant::class,
+            'tenancy.schema.global_tables' => [],
+            'pennant.stores' => [
+                'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+            ],
+        ]);
+
+        $aggregations = 0;
+        $previousContainer = Container::getInstance();
+
+        $remember = function () use (&$aggregations, $previousContainer): ConnectionConfigResolver {
+            $app = new Application;
+
+            try {
+                $tenancyManager = Double::for(TenancyManager::class)->strict();
+                $databaseManager = Double::for(DatabaseManager::class)->strict();
+
+                $app->instance('config', $this->config);
+                $app->instance(TenancyManager::class, $tenancyManager);
+                $app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->config));
+                $app->instance(TenantConnectionCompatibility::class, new TenantConnectionCompatibility($databaseManager, $this->config));
+
+                $resolver = new ConnectionConfigResolver([]);
+                $resolver->setContainer($app);
+
+                (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                    [],
+                    [],
+                    [],
+                    static function () use ($resolver, &$aggregations): array {
+                        ++$aggregations;
+                        $resolver->usesTenantPennantTableLayout('features', 'mysql_primary');
+
+                        return self::schema([]);
+                    },
+                );
+
+                return $resolver;
+            } finally {
+                Container::setInstance($previousContainer);
+            }
+        };
+
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        // Cache hit still records Pennant and Tenancy config keys as consumed dependencies.
+        $hitResolver = $remember();
+        $this->assertSame(1, $aggregations);
+        $this->assertContains('pennant.stores', $hitResolver->getConsumedKeys());
+        $this->assertContains('tenancy.schema.global_tables', $hitResolver->getConsumedKeys());
+
+        // Adding a deferred MySQL alias global store switches the layout from true to null and invalidates the cache.
+        $this->config->set('pennant.stores.alias_global', [
+            'driver' => 'database',
+            'connection' => 'mysql_alias',
+            'table' => 'features',
+            'partitioned' => false,
+        ]);
+        $remember();
+        $this->assertSame(2, $aggregations);
+
+        // Changing the alias host makes it external (back to true) and invalidates the cache again.
+        $this->config->set('database.connections.mysql_alias.host', 'other.internal');
+        $remember();
+        $this->assertSame(3, $aggregations);
     }
 
     /**

@@ -5,17 +5,25 @@ declare(strict_types=1);
 namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Container\Container;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\NestedSet\NestedSet;
 use Hypervel\Passport\Enums\KeyStore;
+use Hypervel\Pennant\FeatureManager;
+use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration as PennantTenancyIntegration;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\SchemaAggregator;
 use Hypervel\PHPStan\Properties\SchemaConnection;
 use Hypervel\PHPStan\Properties\SchemaTable;
+use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
+use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\PHPStan\TenancyBlueprintMacros;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\Database\Fixtures\Models\EloquentModelUsingIntegerKeyType;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingBlueprintMacros;
@@ -33,6 +41,9 @@ use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\KeyedByUuid;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\Person;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\SentinelMigration;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\TypedConstants;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPStan\DependencyInjection\Container as PHPStanContainer;
 use PHPStan\Parser\Parser;
 use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Testing\PHPStanTestCase;
@@ -40,16 +51,20 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionProperty;
-use stdClass;
 
+use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function dirname;
+use function sprintf;
+use function str_replace;
 
 class SchemaAggregatorTest extends PHPStanTestCase
 {
     use CreatesMigrationHelpers;
     use OverridesConfig;
     use ReadsSchemaFacts;
+    use VerifiesDoubles;
 
     #[Test]
     #[DataProvider('tableConstants')]
@@ -2510,6 +2525,417 @@ class SchemaAggregatorTest extends PHPStanTestCase
         });
     }
 
+    #[Test]
+    public function itEvaluatesConditionalPennantAndSaloonMigrationsAndTracksConfigCacheInputs(): void
+    {
+        $pennantSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php');
+        $saloonSource = str_replace(
+            '{{table}}',
+            'oauth_accounts',
+            (string) file_get_contents(dirname(__DIR__, 3) . '/src/saloon/src/Console/Commands/stubs/oauth-accounts.stub'),
+        );
+
+        $this->withTenancyBlueprintMacros(function (callable $runSources) use ($pennantSource, $saloonSource): void {
+            $defaultConnection = config('database.default');
+            $intId = $defaultConnection === 'mysql' ? 'int<0, max>|numeric-string' : 'int';
+
+            // Pennant without Tenancy -> stock incrementing ID, no tenant_id (also exercises empty-string connection).
+            $this->withConfig(['pennant.stores.database.connection' => ''], function () use ($runSources, $pennantSource, $defaultConnection, $intId): void {
+                $unboundPennant = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$pennantSource]));
+                $unboundColumns = $this->columns($unboundPennant, 'features', $defaultConnection);
+                $this->assertNotNull($unboundColumns);
+                $this->assertSame([$intId, false], $unboundColumns['id']);
+                $this->assertArrayNotHasKey('tenant_id', $unboundColumns);
+            });
+
+            // Pennant with explicit named connection routes the table to that connection.
+            $this->withConfig(['pennant.stores.database.connection' => 'sqlite'], function () use ($runSources, $pennantSource): void {
+                $sqlitePennant = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$pennantSource]));
+                $sqliteColumns = $this->columns($sqlitePennant, 'features', 'sqlite');
+                $this->assertNotNull($sqliteColumns);
+                $this->assertSame(['int', false], $sqliteColumns['id']);
+            });
+
+            // Pennant with Tenancy enabled -> resolves layout offline through Pennant's TenancyIntegration.
+            $this->withTenancyContainer(true, [], function () use ($runSources, $pennantSource, $defaultConnection, $intId): void {
+                // Default partitioned store -> UUID primary key and tenant_id.
+                $this->withConfig(['pennant.stores' => ['database' => ['driver' => 'database', 'table' => 'features']]], function () use ($runSources, $pennantSource, $defaultConnection): void {
+                    $resolver = null;
+                    $aggregator = $runSources([$pennantSource], $resolver);
+                    $columns = $this->columns($aggregator, 'features', $defaultConnection);
+                    $this->assertNotNull($columns);
+                    $this->assertSame(['string', false], $columns['id']);
+                    $this->assertSame(['string', false], $columns['tenant_id']);
+                    $this->assertArrayHasKey('pennant.stores.database.connection', $resolver->getConfiguredNames());
+                    $this->assertSame(
+                        ['table' => 'features', 'connection' => $defaultConnection, 'result' => true],
+                        $resolver->getPennantTableLayouts()["features\0{$defaultConnection}"] ?? null,
+                    );
+                });
+
+                // Unpartitioned default store on 'features' selects the stock non-tenant schema.
+                $this->withConfig(['pennant.stores' => ['database' => ['driver' => 'database', 'table' => 'features', 'partitioned' => false]]], function () use ($runSources, $pennantSource, $defaultConnection, $intId): void {
+                    $aggregator = $runSources([$pennantSource]);
+                    $columns = $this->columns($aggregator, 'features', $defaultConnection);
+                    $this->assertNotNull($columns);
+                    $this->assertSame([$intId, false], $columns['id']);
+                    $this->assertArrayNotHasKey('tenant_id', $columns);
+                });
+
+                // Renamed default store + central global store on 'features' selects the global schema.
+                $this->withConfig([
+                    'pennant.stores' => [
+                        'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+                        'central' => ['driver' => 'database', 'connection' => null, 'table' => 'features', 'partitioned' => false],
+                    ],
+                ], function () use ($runSources, $pennantSource, $defaultConnection, $intId): void {
+                    $aggregator = $runSources([$pennantSource]);
+                    $columns = $this->columns($aggregator, 'features', $defaultConnection);
+                    $this->assertNotNull($columns);
+                    $this->assertSame([$intId, false], $columns['id']);
+                    $this->assertArrayNotHasKey('tenant_id', $columns);
+                });
+
+                // External migration target builds global schema on that external connection without tenant_id.
+                $this->withConfig([
+                    'database.connections.external_pennant' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+                    'pennant.stores' => [
+                        'database' => ['driver' => 'database', 'connection' => 'external_pennant', 'table' => 'external_flags', 'partitioned' => false],
+                        'external_features' => ['driver' => 'database', 'connection' => 'external_pennant', 'table' => 'features', 'partitioned' => false],
+                    ],
+                ], function () use ($runSources, $pennantSource): void {
+                    $aggregator = $runSources([$pennantSource]);
+                    $columns = $this->columns($aggregator, 'features', 'external_pennant');
+                    $this->assertNotNull($columns);
+                    $this->assertSame(['int', false], $columns['id']);
+                    $this->assertArrayNotHasKey('tenant_id', $columns);
+                });
+
+                // SQLite alias sharing the tenant file resolves statically to the global schema offline.
+                $sharedSqlite = 'file:phpstan-pennant-alias?mode=memory&cache=shared';
+                $this->withConfig([
+                    'database.default' => 'sqlite_primary',
+                    'database.connections.sqlite_primary' => ['driver' => 'sqlite', 'database' => $sharedSqlite, 'prefix' => ''],
+                    'database.connections.sqlite_alias' => ['driver' => 'sqlite', 'database' => $sharedSqlite, 'prefix' => ''],
+                    'pennant.stores' => [
+                        'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+                        'alias_global' => ['driver' => 'database', 'connection' => 'sqlite_alias', 'table' => 'features', 'partitioned' => false],
+                    ],
+                ], function () use ($runSources, $pennantSource): void {
+                    $aggregator = $runSources([$pennantSource]);
+                    $columns = $this->columns($aggregator, 'features', 'sqlite_primary');
+                    $this->assertNotNull($columns);
+                    $this->assertSame(['int', false], $columns['id']);
+                    $this->assertArrayNotHasKey('tenant_id', $columns);
+                });
+
+                // Non-SQLite deferred alias cannot be confirmed offline, so analysis joins both layouts conservatively without querying the DB.
+                $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
+                $this->withConfig([
+                    'database.default' => 'mysql_primary',
+                    'database.connections.mysql_primary' => $mysqlConfig,
+                    'database.connections.mysql_alias' => $mysqlConfig,
+                    'pennant.stores' => [
+                        'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+                        'alias_global' => ['driver' => 'database', 'connection' => 'mysql_alias', 'table' => 'features', 'partitioned' => false],
+                    ],
+                ], function () use ($runSources, $pennantSource): void {
+                    $resolver = null;
+                    $aggregator = $runSources([$pennantSource], $resolver);
+                    $columns = $this->columns($aggregator, 'features', 'mysql_primary');
+                    $this->assertNotNull($columns);
+                    $this->assertSame([null, true], $columns['id']);
+                    $this->assertSame([null, true], $columns['tenant_id']);
+                    $this->assertSame(['string', false], $columns['value']);
+                    $this->assertSame(
+                        ['table' => 'features', 'connection' => 'mysql_primary', 'result' => null],
+                        $resolver->getPennantTableLayouts()["features\0mysql_primary"] ?? null,
+                    );
+                });
+
+                // Stock pooled tenant default routing migrations to a direct port (6432 -> 5432) infers tenant vs direct-global layouts offline.
+                $this->withConfig([
+                    'database.default' => 'pgsql-pooled',
+                    'database.connections.pgsql-pooled' => [
+                        'driver' => 'pgsql',
+                        'host' => '127.0.0.1',
+                        'port' => 6432,
+                        'database' => 'app',
+                        'prefix' => '',
+                        'migrations_connection' => 'pgsql',
+                    ],
+                    'database.connections.pgsql' => [
+                        'driver' => 'pgsql',
+                        'host' => '127.0.0.1',
+                        'port' => 5432,
+                        'database' => 'app',
+                        'prefix' => '',
+                    ],
+                    'pennant.stores' => [
+                        'database' => ['driver' => 'database', 'table' => 'features'],
+                    ],
+                ], function () use ($runSources, $pennantSource): void {
+                    $aggregator = $runSources([$pennantSource]);
+                    $columns = $this->columns($aggregator, 'features', 'pgsql');
+                    $this->assertNotNull($columns);
+                    $this->assertSame(['string', false], $columns['id']);
+                    $this->assertSame(['string', false], $columns['tenant_id']);
+
+                    $this->withConfig([
+                        'pennant.stores' => [
+                            'database' => ['driver' => 'database', 'connection' => 'pgsql', 'table' => 'features', 'partitioned' => false],
+                        ],
+                    ], function () use ($runSources, $pennantSource): void {
+                        $globalAggregator = $runSources([$pennantSource]);
+                        $globalColumns = $this->columns($globalAggregator, 'features', 'pgsql');
+                        $this->assertNotNull($globalColumns);
+                        $this->assertSame(['int', false], $globalColumns['id']);
+                        $this->assertArrayNotHasKey('tenant_id', $globalColumns);
+                    });
+                });
+            });
+
+            // Saloon conditional stub without vs with Tenancy.
+            $unboundSaloon = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$saloonSource]));
+            $unboundSaloonCols = $this->columns($unboundSaloon, 'oauth_accounts', $defaultConnection);
+            $this->assertNotNull($unboundSaloonCols);
+            $this->assertArrayNotHasKey('tenant_id', $unboundSaloonCols);
+            $this->assertSame(['string', false], $unboundSaloonCols['owner_type']);
+
+            $boundSaloon = $this->withTenancyContainer(true, [], static fn (): SchemaAggregator => $runSources([$saloonSource]));
+            $boundSaloonCols = $this->columns($boundSaloon, 'oauth_accounts', $defaultConnection);
+            $this->assertNotNull($boundSaloonCols);
+            $this->assertSame(['string', false], $boundSaloonCols['tenant_id']);
+            $this->assertSame(['string', false], $boundSaloonCols['owner_type']);
+            $this->assertArrayHasKey('owner_id', $boundSaloonCols);
+        });
+    }
+
+    #[Test]
+    public function itEvaluatesPermissionMigrationsAndStaysConservativeOnMutatedConnectionOrConfigVars(): void
+    {
+        $permissionSource = (string) file_get_contents(
+            dirname(__DIR__, 3) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php',
+        );
+        $teamsUpgradeSource = (string) file_get_contents(
+            dirname(__DIR__, 3) . '/src/permission/database/migrations/add_teams_fields.php.stub',
+        );
+        $unrelatedTableSource = <<<'PHP'
+            <?php
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    Schema::create('unrelated_items', function (Blueprint $table): void {
+                        $table->id();
+                        $table->string('title');
+                    });
+                }
+            };
+            PHP;
+
+        $this->withTenancyBlueprintMacros(function (callable $runSources, Parser $parser) use ($permissionSource, $teamsUpgradeSource, $unrelatedTableSource): void {
+            $defaultConnection = config('database.default');
+            $intId = $defaultConnection === 'mysql' ? 'int<0, max>|numeric-string' : 'int';
+            $permissionDefaults = require dirname(__DIR__, 3) . '/src/permission/config/permission.php';
+
+            // Stock non-tenant Permission migration preserves unrelated table facts.
+            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $unrelatedTableSource, $permissionSource, $defaultConnection, $intId): void {
+                $aggregator = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$unrelatedTableSource, $permissionSource]));
+
+                $roles = $this->columns($aggregator, 'roles', $defaultConnection);
+                $this->assertNotNull($roles);
+                $this->assertSame([$intId, false], $roles['id']);
+                $this->assertArrayNotHasKey('tenant_id', $roles);
+
+                $modelHasRoles = $this->columns($aggregator, 'model_has_roles', $defaultConnection);
+                $this->assertNotNull($modelHasRoles);
+                $this->assertArrayHasKey('role_id', $modelHasRoles);
+                $this->assertArrayHasKey('model_id', $modelHasRoles);
+
+                $unrelated = $this->columns($aggregator, 'unrelated_items', $defaultConnection);
+                $this->assertNotNull($unrelated);
+                $this->assertSame(['string', false], $unrelated['title']);
+            });
+
+            // Tenant Permission migration with renamed table and custom column names tracks config inputs.
+            $customPermission = $permissionDefaults;
+            $customPermission['teams'] = true;
+            $customPermission['table_names']['roles'] = 'custom_roles';
+            $customPermission['column_names']['role_pivot_key'] = 'custom_role_id';
+            $customPermission['column_names']['model_morph_key'] = 'subject_id';
+            $customPermission['column_names']['team_foreign_key'] = 'org_id';
+
+            $this->withConfig(['permission' => $customPermission], function () use ($runSources, $unrelatedTableSource, $permissionSource, $defaultConnection): void {
+                $resolver = null;
+                $aggregator = $this->withTenancyContainer(true, [], static function () use ($runSources, $unrelatedTableSource, $permissionSource, &$resolver): SchemaAggregator {
+                    return $runSources([$unrelatedTableSource, $permissionSource], $resolver);
+                });
+
+                $roles = $this->columns($aggregator, 'custom_roles', $defaultConnection);
+                $this->assertNotNull($roles);
+                $this->assertSame(['string', false], $roles['id']);
+                $this->assertSame(['string', false], $roles['tenant_id']);
+                $this->assertSame(['int', true], $roles['org_id']);
+
+                $modelHasRoles = $this->columns($aggregator, 'model_has_roles', $defaultConnection);
+                $this->assertNotNull($modelHasRoles);
+                $this->assertSame(['string', false], $modelHasRoles['tenant_id']);
+                $this->assertSame(['string', false], $modelHasRoles['custom_role_id']);
+                $this->assertArrayHasKey('subject_id', $modelHasRoles);
+                $this->assertArrayHasKey('org_id', $modelHasRoles);
+
+                $unrelated = $this->columns($aggregator, 'unrelated_items', $defaultConnection);
+                $this->assertNotNull($unrelated);
+                $this->assertSame(['string', false], $unrelated['title']);
+
+                $configuredNames = $resolver->getConfiguredNames();
+                $this->assertArrayHasKey('permission.table_names.roles', $configuredNames);
+                $this->assertArrayHasKey('permission.column_names.role_pivot_key', $configuredNames);
+                $this->assertArrayHasKey('permission.column_names.model_morph_key', $configuredNames);
+                $this->assertArrayHasKey('permission.column_names.team_foreign_key', $configuredNames);
+            });
+
+            // Teams upgrade stub adds team_id directly to an existing non-team tenant baseline.
+            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection): void {
+                $this->withTenancyContainer(true, [], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection): void {
+                    $aggregator = $runSources([$permissionSource]);
+                    $this->assertArrayNotHasKey('team_id', $this->columns($aggregator, 'roles', $defaultConnection));
+                    $this->assertArrayNotHasKey('team_id', $this->columns($aggregator, 'model_has_roles', $defaultConnection));
+                    $this->assertArrayNotHasKey('team_id', $this->columns($aggregator, 'model_has_permissions', $defaultConnection));
+
+                    $this->withConfig(['permission.teams' => true], static function () use ($aggregator, $parser, $teamsUpgradeSource): void {
+                        $aggregator->addStatements($parser->parseString($teamsUpgradeSource));
+                    });
+
+                    $roles = $this->columns($aggregator, 'roles', $defaultConnection);
+                    $this->assertNotNull($roles);
+                    $this->assertSame(['int', true], $roles['team_id']);
+                    $this->assertSame(['string', false], $roles['tenant_id']);
+                    $this->assertSame(['int', false], $this->columns($aggregator, 'model_has_roles', $defaultConnection)['team_id']);
+                    $this->assertSame(['int', false], $this->columns($aggregator, 'model_has_permissions', $defaultConnection)['team_id']);
+                });
+            });
+
+            // Mutated local variables in getConnection() and unsupported/mutated config-array patterns stay conservative.
+            $mutatedConnectionGetter = <<<'PHP'
+                <?php
+
+                use Hypervel\Database\Migrations\Migration;
+                use Hypervel\Database\Schema\Blueprint;
+                use Hypervel\Support\Facades\Schema;
+
+                return new class extends Migration {
+                    public function getConnection(): ?string
+                    {
+                        $connection = 'sqlite';
+                        $other = $connection = 'mysql';
+
+                        return $connection;
+                    }
+
+                    public function up(): void
+                    {
+                        Schema::create('mutated_conn_table', function (Blueprint $table): void {
+                            $table->id();
+                        });
+                    }
+                };
+                PHP;
+
+            $mutatedAggregator = $runSources([$mutatedConnectionGetter]);
+            $this->assertNull($this->columns($mutatedAggregator, 'mutated_conn_table', 'sqlite'));
+
+            $wrapUp = static fn (string $body): string => sprintf(
+                <<<'PHP'
+                    <?php
+                    use Hypervel\Database\Migrations\Migration;
+                    use Hypervel\Database\Schema\Blueprint;
+                    use Hypervel\Support\Facades\Schema;
+                    return new class extends Migration {
+                        public function up(): void {
+                            %s
+                        }
+                    };
+                    PHP,
+                $body,
+            );
+
+            $conservativeConfigCases = [
+                'direct element mutation' => [
+                    "\$tables = config()->array('permission.table_names'); \$tables['roles'] = 'mutated_roles'; Schema::create(\$tables['roles'], function (Blueprint \$table): void { \$table->id(); });",
+                    ['roles', 'mutated_roles'],
+                ],
+                'destructuring assignment mutation' => [
+                    "\$tables = config()->array('permission.table_names'); [\$tables['roles']] = ['destructured_roles']; Schema::create(\$tables['roles'], function (Blueprint \$table): void { \$table->id(); });",
+                    ['roles', 'destructured_roles'],
+                ],
+                'non-empty array default on missing config key' => [
+                    "\$tables = config()->array('missing.table_names', ['roles' => 'custom_roles']); \$roleTable = \$tables['roles'] ?? 'roles'; Schema::create(\$roleTable, function (Blueprint \$table): void { \$table->id(); });",
+                    ['roles', 'custom_roles'],
+                ],
+                'dotted literal subscript' => [
+                    "\$tables = config()->array('permission'); Schema::create(\$tables['table_names.roles'], function (Blueprint \$table): void { \$table->id(); });",
+                    ['roles'],
+                ],
+            ];
+
+            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $wrapUp, $conservativeConfigCases, $defaultConnection): void {
+                foreach ($conservativeConfigCases as $label => [$body, $tables]) {
+                    $aggregator = $runSources([$wrapUp($body)]);
+
+                    foreach ($tables as $table) {
+                        $this->assertNull($this->columns($aggregator, $table, $defaultConnection), "Expected conservative result for [{$label}] on [{$table}].");
+                    }
+                }
+            });
+        });
+    }
+
+    /**
+     * Register Tenancy Blueprint macros temporarily and invoke a callback with a source runner and parser.
+     *
+     * @param callable(callable(list<string>, ?ConnectionConfigResolver=): SchemaAggregator, Parser): void $callback
+     */
+    private function withTenancyBlueprintMacros(callable $callback): void
+    {
+        $macrosProperty = new ReflectionProperty(Blueprint::class, 'macros');
+        $originalMacros = $macrosProperty->getValue(null);
+
+        try {
+            TenancyBlueprints::register();
+            $parser = $this->getParser();
+            $extensions = Double::for(PHPStanContainer::class)->strict();
+            $extensions->allows('getServicesByTag')->with(BlueprintMacroExtension::TAG)->returns([new TenancyBlueprintMacros]);
+            $blueprintMacros = $this->createMigrationHelper(extensions: $extensions)->getBlueprintMacros();
+
+            $runSources = function (array $sources, ?ConnectionConfigResolver &$resolver = null) use ($parser, $blueprintMacros): SchemaAggregator {
+                $resolver = new ConnectionConfigResolver([]);
+                $aggregator = new SchemaAggregator(
+                    $this->createReflectionProvider(),
+                    self::getContainer()->getByType(InitializerExprTypeResolver::class),
+                    $resolver,
+                    $parser,
+                    $blueprintMacros,
+                );
+
+                foreach ($sources as $source) {
+                    $aggregator->addStatements($parser->parseString($source));
+                }
+
+                return $aggregator;
+            };
+
+            $callback($runSources, $parser);
+        } finally {
+            $macrosProperty->setValue(null, $originalMacros);
+        }
+    }
+
     /**
      * Run a callback with TenancyManager and TenantTablePolicyRegistrar temporarily bound or unbound.
      *
@@ -2521,34 +2947,49 @@ class SchemaAggregatorTest extends PHPStanTestCase
     private function withTenancyContainer(bool $bound, array $globalTables, callable $callback): mixed
     {
         $container = Container::getInstance();
-        $hadManager = $container->bound(TenancyManager::class);
-        $hadRegistrar = $container->bound(TenantTablePolicyRegistrar::class);
-        $previousManager = $hadManager ? $container->make(TenancyManager::class) : null;
-        $previousRegistrar = $hadRegistrar ? $container->make(TenantTablePolicyRegistrar::class) : null;
+        $keys = [
+            TenancyManager::class,
+            TenantTablePolicyRegistrar::class,
+            TenantConnectionCompatibility::class,
+            FeatureManager::class,
+            PennantTenancyIntegration::class,
+        ];
+        $previous = [];
+
+        foreach ($keys as $key) {
+            if ($container->bound($key)) {
+                $previous[$key] = $container->make($key);
+            }
+        }
 
         try {
-            return $this->withConfig(['tenancy.schema.global_tables' => $globalTables], static function () use ($container, $bound, $callback): mixed {
+            return $this->withConfig([
+                'tenancy.schema.global_tables' => $globalTables,
+                'tenancy.tenant_model' => Tenant::class,
+            ], static function () use ($container, $bound, $keys, $callback): mixed {
+                foreach ($keys as $key) {
+                    $container->forgetInstance($key);
+                }
+
                 if ($bound) {
-                    $container->instance(TenancyManager::class, new stdClass);
-                    $container->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($container->make('config')));
-                } else {
-                    $container->forgetInstance(TenancyManager::class);
-                    $container->forgetInstance(TenantTablePolicyRegistrar::class);
+                    $tenancyManager = Double::for(TenancyManager::class)->strict();
+                    $databaseManager = Double::for(DatabaseManager::class)->strict();
+                    $config = $container->make('config');
+
+                    $container->instance(TenancyManager::class, $tenancyManager);
+                    $container->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($config));
+                    $container->instance(TenantConnectionCompatibility::class, new TenantConnectionCompatibility($databaseManager, $config));
                 }
 
                 return $callback();
             });
         } finally {
-            if ($hadManager) {
-                $container->instance(TenancyManager::class, $previousManager);
-            } else {
-                $container->forgetInstance(TenancyManager::class);
-            }
+            foreach ($keys as $key) {
+                $container->forgetInstance($key);
 
-            if ($hadRegistrar) {
-                $container->instance(TenantTablePolicyRegistrar::class, $previousRegistrar);
-            } else {
-                $container->forgetInstance(TenantTablePolicyRegistrar::class);
+                if (array_key_exists($key, $previous)) {
+                    $container->instance($key, $previous[$key]);
+                }
             }
         }
     }

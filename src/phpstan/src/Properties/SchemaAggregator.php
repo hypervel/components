@@ -35,6 +35,7 @@ use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_pop;
 use function array_reverse;
 use function array_slice;
 use function array_values;
@@ -66,7 +67,7 @@ use function strtolower;
  * @phpstan-import-type BlueprintMacro from MigrationHelper
  * @phpstan-type TableScope array{connection: ConnectionConfig, key: string, before: ?SchemaTable, variable: string, creating: bool}
  * @phpstan-type BuilderVariables array{builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>}
- * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>, booleans: array<string, bool>}
+ * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>, booleans: array<string, bool>, strings: array<string, string>, configArrays: array<string, string>}
  *
  * @see https://github.com/psalm/psalm-plugin-laravel/blob/master/src/Handlers/Eloquent/Schema/SchemaAggregator.php
  */
@@ -321,7 +322,7 @@ class SchemaAggregator
         }
 
         $before = $shouldRun === null ? $this->snapshot() : null;
-        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => [], 'booleans' => []];
+        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => [], 'booleans' => [], 'strings' => [], 'configArrays' => []];
         $this->applyBody($up[0]->stmts, $this->getFunctionScope($up[0], $scope));
 
         if ($before !== null) {
@@ -514,16 +515,6 @@ class SchemaAggregator
     }
 
     /**
-     * Get the expression returned by a single-statement migration getter.
-     */
-    private function returnedExpression(PhpParser\Node\Stmt\ClassMethod $method): ?PhpParser\Node\Expr
-    {
-        $statements = $method->stmts ?? [];
-
-        return count($statements) === 1 && $statements[0] instanceof PhpParser\Node\Stmt\Return_ ? $statements[0]->expr : null;
-    }
-
-    /**
      * Apply a whole body, joining the outcomes that returned early with the one that reached its end.
      *
      * @param PhpParser\Node\Stmt[] $stmts
@@ -581,8 +572,7 @@ class SchemaAggregator
         $result = $declaring === null ? null : $this->connectionConfigResolver->resolveMigrationConnection($declaring);
 
         if ($result === null) {
-            $expression = $this->returnedExpression($method);
-            $result = $expression === null ? [false, null] : $this->evaluateConnectionName($expression, $class, false);
+            $result = $this->evaluateConnectionGetterBody($method, $class);
         }
 
         // A string return type throws on null rather than selecting the default connection.
@@ -773,11 +763,82 @@ class SchemaAggregator
     }
 
     /**
+     * Evaluate a getConnection() body consisting of a single return statement, or one local
+     * assignment followed by strict empty-string-to-null normalization.
+     *
+     * @return array{bool, ?string}
+     */
+    private function evaluateConnectionGetterBody(PhpParser\Node\Stmt\ClassMethod $method, PhpParser\Node\Stmt\Class_ $class): array
+    {
+        $statements = $method->stmts ?? [];
+
+        if (count($statements) === 1) {
+            return $statements[0] instanceof PhpParser\Node\Stmt\Return_ && $statements[0]->expr !== null
+                ? $this->evaluateConnectionName($statements[0]->expr, $class, false)
+                : [false, null];
+        }
+
+        if (count($statements) !== 2
+            || ! $statements[0] instanceof PhpParser\Node\Stmt\Expression
+            || ! $statements[0]->expr instanceof PhpParser\Node\Expr\Assign
+            || ! $statements[0]->expr->var instanceof PhpParser\Node\Expr\Variable
+            || ! is_string($statements[0]->expr->var->name)
+            || ! $statements[1] instanceof PhpParser\Node\Stmt\Return_
+            || ! $statements[1]->expr instanceof PhpParser\Node\Expr\Ternary) {
+            return [false, null];
+        }
+
+        $variable = $statements[0]->expr->var->name;
+
+        if (! $this->isEmptyStringToNullNormalization($statements[1]->expr, $variable)) {
+            return [false, null];
+        }
+
+        [$known, $value] = $this->evaluateConnectionName($statements[0]->expr->expr, $class, false);
+
+        if (! $known) {
+            return [false, null];
+        }
+
+        return [true, $value === '' ? null : $value];
+    }
+
+    /**
+     * Determine whether a ternary expression strictly normalizes an empty string variable to null.
+     */
+    private function isEmptyStringToNullNormalization(PhpParser\Node\Expr\Ternary $ternary, string $variable): bool
+    {
+        if ($ternary->if === null) {
+            return false;
+        }
+
+        $isVariable = static fn (PhpParser\Node\Expr $expr): bool => $expr instanceof PhpParser\Node\Expr\Variable
+            && $expr->name === $variable;
+        $isEmptyString = static fn (PhpParser\Node\Expr $expr): bool => $expr instanceof PhpParser\Node\Scalar\String_
+            && $expr->value === '';
+
+        if ($ternary->cond instanceof PhpParser\Node\Expr\BinaryOp\Identical) {
+            $matches = ($isVariable($ternary->cond->left) && $isEmptyString($ternary->cond->right))
+                || ($isEmptyString($ternary->cond->left) && $isVariable($ternary->cond->right));
+
+            return $matches && $this->isNullLiteral($ternary->if) && $isVariable($ternary->else);
+        }
+
+        if ($ternary->cond instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
+            $matches = ($isVariable($ternary->cond->left) && $isEmptyString($ternary->cond->right))
+                || ($isEmptyString($ternary->cond->left) && $isVariable($ternary->cond->right));
+
+            return $matches && $isVariable($ternary->if) && $this->isNullLiteral($ternary->else);
+        }
+
+        return false;
+    }
+
+    /**
      * Evaluate a connection name expression: whether its value is known, and the value.
      *
      * Only string and null literals, the migration's connection property and getConnection(), config
-     * reads with a literal key and an evaluated default, and null coalescing of these are evaluated.
-     * Coalescing evaluates its right side only when the left one is null, as it runs.
+     * reads with a literal key and an evaluated default, and null coalescing over them are evaluated.
      *
      * @param bool $method whether getConnection() can be evaluated, which is not the case inside it
      * @return array{bool, ?string}
@@ -1149,22 +1210,26 @@ class SchemaAggregator
      * @param array<string, bool> $booleans
      * @param ?Scope $scope
      */
-    private function evaluateBooleanExpression(PhpParser\Node\Expr $expr, array $booleans, ?array $scope = null): ?bool
-    {
+    private function evaluateBooleanExpression(
+        PhpParser\Node\Expr $expr,
+        array $booleans,
+        ?array $scope = null,
+        ?ConnectionConfig $migrationConnection = null,
+    ): ?bool {
         if ($expr instanceof PhpParser\Node\Expr\BooleanNot) {
-            $decision = $this->evaluateBooleanExpression($expr->expr, $booleans, $scope);
+            $decision = $this->evaluateBooleanExpression($expr->expr, $booleans, $scope, $migrationConnection);
 
             return $decision === null ? null : ! $decision;
         }
 
         if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanAnd) {
-            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope, $migrationConnection);
 
             if ($left === false) {
                 return false;
             }
 
-            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope, $migrationConnection);
 
             if ($right === false) {
                 return false;
@@ -1174,13 +1239,13 @@ class SchemaAggregator
         }
 
         if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanOr) {
-            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope, $migrationConnection);
 
             if ($left === true) {
                 return true;
             }
 
-            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope, $migrationConnection);
 
             if ($right === true) {
                 return true;
@@ -1194,7 +1259,7 @@ class SchemaAggregator
                 $expected = $this->resolveBoolean($constant);
 
                 if ($expected !== null) {
-                    $decision = $this->evaluateBooleanExpression($guard, $booleans, $scope);
+                    $decision = $this->evaluateBooleanExpression($guard, $booleans, $scope, $migrationConnection);
 
                     if ($decision === null) {
                         return null;
@@ -1235,7 +1300,7 @@ class SchemaAggregator
             return $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
         }
 
-        $tenancyDecision = $this->evaluateTenancyCondition($expr);
+        $tenancyDecision = $this->evaluateTenancyCondition($expr, $migrationConnection ?? $scope['connection'] ?? null);
 
         if ($tenancyDecision !== null) {
             return $tenancyDecision;
@@ -1253,8 +1318,8 @@ class SchemaAggregator
 
         return $this->decideGuard(
             $call['connection'],
-            $this->getNameArgument($call['call'], 0, 'table'),
-            $call['method'] === 'hascolumn' ? $this->getNameArgument($call['call'], 1, 'column') : null,
+            $this->getNameArgument($call['call'], 0, 'table', scope: $scope),
+            $call['method'] === 'hascolumn' ? $this->getNameArgument($call['call'], 1, 'column', scope: $scope) : null,
             $call['method'] === 'hascolumn',
             $scope['table'],
         );
@@ -1324,7 +1389,7 @@ class SchemaAggregator
     /**
      * Evaluate supported tenancy boot-time container checks, or return null when unrecognized or indeterminate.
      */
-    private function evaluateTenancyCondition(PhpParser\Node\Expr $expr): ?bool
+    private function evaluateTenancyCondition(PhpParser\Node\Expr $expr, ?ConnectionConfig $migrationConnection): ?bool
     {
         if (! $expr instanceof PhpParser\Node\Expr\MethodCall
             || $expr->isFirstClassCallable()
@@ -1342,11 +1407,40 @@ class SchemaAggregator
                 : null;
         }
 
-        if ($method === 'declaresglobal' && $this->isTenancyPolicyRegistrarExpr($expr->var)) {
+        if ($method === 'declaresglobal'
+            && $this->isContainerMakeExpr($expr->var, ConnectionConfigResolver::TENANCY_TABLE_POLICY_REGISTRAR)) {
             $tableArg = $this->getArgument($expr, 0, 'table');
             $table = $tableArg === null ? null : $this->resolveConfiguredString($tableArg);
 
             return $table === null ? null : $this->connectionConfigResolver->declaresGlobalTable($table);
+        }
+
+        if ($method === 'usestenanttablelayout'
+            && $this->isContainerMakeExpr($expr->var, ConnectionConfigResolver::PENNANT_TENANCY_INTEGRATION)) {
+            $tableArg = $this->getArgument($expr, 0, 'table');
+            $table = $tableArg === null ? null : $this->resolveConfiguredString($tableArg);
+
+            if ($table === null) {
+                return null;
+            }
+
+            $connectionArg = $this->getArgument($expr, 1, 'targetConnection');
+
+            if ($connectionArg === null || $this->isNullLiteral($connectionArg) || $this->isSchemaConnectionNameExpr($connectionArg)) {
+                if ($migrationConnection === null) {
+                    return null;
+                }
+
+                $targetConnection = $migrationConnection->owner;
+            } else {
+                $targetConnection = $this->resolveConfiguredString($connectionArg);
+
+                if ($targetConnection === null) {
+                    return null;
+                }
+            }
+
+            return $this->connectionConfigResolver->usesTenantPennantTableLayout($table, $targetConnection);
         }
 
         return null;
@@ -1366,9 +1460,9 @@ class SchemaAggregator
     }
 
     /**
-     * Determine whether an expression resolves the tenancy table policy registrar from the container.
+     * Determine whether an expression resolves the given abstract from the global container.
      */
-    private function isTenancyPolicyRegistrarExpr(PhpParser\Node\Expr $expr): bool
+    private function isContainerMakeExpr(PhpParser\Node\Expr $expr, string $abstract): bool
     {
         if (! $expr instanceof PhpParser\Node\Expr\MethodCall
             || $expr->isFirstClassCallable()
@@ -1379,8 +1473,25 @@ class SchemaAggregator
             return false;
         }
 
-        return $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract'))
-            === ConnectionConfigResolver::TENANCY_TABLE_POLICY_REGISTRAR;
+        return $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract')) === $abstract;
+    }
+
+    /**
+     * Determine whether an expression is Schema::getConnection()->getName().
+     */
+    private function isSchemaConnectionNameExpr(PhpParser\Node\Expr $expr): bool
+    {
+        return $expr instanceof PhpParser\Node\Expr\MethodCall
+            && ! $expr->isFirstClassCallable()
+            && $expr->getArgs() === []
+            && $expr->name instanceof PhpParser\Node\Identifier
+            && $expr->name->toLowerString() === 'getname'
+            && $expr->var instanceof PhpParser\Node\Expr\StaticCall
+            && ! $expr->var->isFirstClassCallable()
+            && $expr->var->getArgs() === []
+            && $expr->var->name instanceof PhpParser\Node\Identifier
+            && $expr->var->name->toLowerString() === 'getconnection'
+            && $this->isClass($expr->var->class, Schema::class);
     }
 
     /**
@@ -1539,7 +1650,7 @@ class SchemaAggregator
                     return;
                 case 'drop':
                 case 'dropifexists':
-                    $this->dropTable($call['call'], $call['connection']);
+                    $this->dropTable($call['call'], $call['connection'], $scope);
 
                     return;
                 case 'rename':
@@ -1607,7 +1718,7 @@ class SchemaAggregator
     private function applyConditionalTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, string $method, array $scope): void
     {
         $decision = str_contains($method, 'column')
-            ? $this->decideGuard($connection, $this->getNameArgument($call, 0, 'table'), $this->getNameArgument($call, 1, 'column'), true)
+            ? $this->decideGuard($connection, $this->getNameArgument($call, 0, 'table', scope: $scope), $this->getNameArgument($call, 1, 'column', scope: $scope), true)
             : null;
 
         if ($decision !== null && str_contains($method, 'doesnt')) {
@@ -1868,14 +1979,16 @@ class SchemaAggregator
         }
 
         $booleans = $scope['booleans'];
+        $strings = $scope['strings'];
+        $configArrays = $scope['configArrays'];
 
         foreach ($callback->params as $param) {
             if ($param->var instanceof PhpParser\Node\Expr\Variable && is_string($param->var->name)) {
-                unset($booleans[$param->var->name]);
+                unset($booleans[$param->var->name], $strings[$param->var->name], $configArrays[$param->var->name]);
             }
         }
 
-        return ['booleans' => $booleans] + $scope;
+        return ['booleans' => $booleans, 'strings' => $strings, 'configArrays' => $configArrays] + $scope;
     }
 
     /**
@@ -1990,12 +2103,21 @@ class SchemaAggregator
             }
         }
 
+        $analysis = $this->analyzeSingleAssignments($function);
         $booleans = $this->getBooleanVariables(
             $function,
             $function instanceof PhpParser\Node\Expr\Closure ? $scope['booleans'] : [],
+            $analysis,
+            $scope['connection'],
+        );
+        $names = $this->getNameVariables(
+            $function,
+            $function instanceof PhpParser\Node\Expr\Closure ? $scope['strings'] : [],
+            $function instanceof PhpParser\Node\Expr\Closure ? $scope['configArrays'] : [],
+            $analysis,
         );
 
-        return ['booleans' => $booleans] + $variables + $scope;
+        return ['booleans' => $booleans, 'strings' => $names['strings'], 'configArrays' => $names['configArrays']] + $variables + $scope;
     }
 
     /**
@@ -2006,56 +2128,29 @@ class SchemaAggregator
      * every other appearance comes after that assignment in a strictly read-only boolean position.
      *
      * @param array<string, bool> $outerBooleans
+     * @param ?array{
+     *     assigns: array<string, array{int, PhpParser\Node\Expr}>,
+     *     assignLhsIds: array<int, true>,
+     *     captured: array<string, true>,
+     *     disqualified: array<string, true>,
+     *     allowed: array<int, true>,
+     *     firstParam: ?string,
+     * } $analysis
      * @return array<string, bool>
      */
-    private function getBooleanVariables(PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function, array $outerBooleans): array
-    {
+    private function getBooleanVariables(
+        PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function,
+        array $outerBooleans,
+        ?array $analysis = null,
+        ?ConnectionConfig $migrationConnection = null,
+    ): array {
         $stmts = $function->stmts ?? [];
-        $disqualified = [];
-        $captured = [];
-
-        foreach ($function->params as $param) {
-            if ($param->var instanceof PhpParser\Node\Expr\Variable && is_string($param->var->name)) {
-                $disqualified[$param->var->name] = true;
-            }
-        }
-
-        if ($function instanceof PhpParser\Node\Expr\Closure) {
-            foreach ($function->uses as $use) {
-                if (! is_string($use->var->name)) {
-                    continue;
-                }
-
-                if ($use->byRef) {
-                    $disqualified[$use->var->name] = true;
-                } else {
-                    $captured[$use->var->name] = true;
-                }
-            }
-        }
-
-        /** @var array<string, array{int, PhpParser\Node\Expr}> $assigns */
-        $assigns = [];
-        $allowed = [];
-
-        foreach ($stmts as $index => $stmt) {
-            if ($stmt instanceof PhpParser\Node\Stmt\Expression
-                && $stmt->expr instanceof PhpParser\Node\Expr\Assign
-                && $stmt->expr->var instanceof PhpParser\Node\Expr\Variable
-                && is_string($stmt->expr->var->name)) {
-                $name = $stmt->expr->var->name;
-
-                if (isset($assigns[$name]) || isset($captured[$name])) {
-                    $disqualified[$name] = true;
-
-                    continue;
-                }
-
-                $assigns[$name] = [$index, $stmt->expr->expr];
-                $allowed[spl_object_id($stmt->expr->var)] = true;
-                $allowed[spl_object_id($stmt->expr->expr)] = true;
-            }
-        }
+        [
+            'assigns' => $assigns,
+            'captured' => $captured,
+            'disqualified' => $disqualified,
+            'allowed' => $allowed,
+        ] = $analysis ?? $this->analyzeSingleAssignments($function);
 
         $finder = new NodeFinder;
         $nodes = $finder->find($stmts, static fn (PhpParser\Node $node): bool => $node instanceof PhpParser\Node\Expr\Variable
@@ -2136,7 +2231,7 @@ class SchemaAggregator
                 continue;
             }
 
-            $value = $this->evaluateBooleanExpression($expr, $booleans);
+            $value = $this->evaluateBooleanExpression($expr, $booleans, migrationConnection: $migrationConnection);
 
             if ($value !== null) {
                 $booleans[$name] = $value;
@@ -2144,6 +2239,434 @@ class SchemaAggregator
         }
 
         return $booleans;
+    }
+
+    /**
+     * Collect single top-level assignments, by-value captures, and disqualified names for a function scope.
+     *
+     * @return array{
+     *     assigns: array<string, array{int, PhpParser\Node\Expr}>,
+     *     assignLhsIds: array<int, true>,
+     *     captured: array<string, true>,
+     *     disqualified: array<string, true>,
+     *     allowed: array<int, true>,
+     *     firstParam: ?string,
+     * }
+     */
+    private function analyzeSingleAssignments(PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function): array
+    {
+        $stmts = $function->stmts ?? [];
+        $disqualified = [];
+        $captured = [];
+        $firstParam = null;
+
+        foreach ($function->params as $index => $param) {
+            if ($param->var instanceof PhpParser\Node\Expr\Variable && is_string($param->var->name)) {
+                if ($index === 0) {
+                    $firstParam = $param->var->name;
+                }
+
+                $disqualified[$param->var->name] = true;
+            }
+        }
+
+        if ($function instanceof PhpParser\Node\Expr\Closure) {
+            foreach ($function->uses as $use) {
+                if (! is_string($use->var->name)) {
+                    continue;
+                }
+
+                if ($use->byRef) {
+                    $disqualified[$use->var->name] = true;
+                } else {
+                    $captured[$use->var->name] = true;
+                }
+            }
+        }
+
+        /** @var array<string, array{int, PhpParser\Node\Expr}> $assigns */
+        $assigns = [];
+        $assignLhsIds = [];
+        $allowed = [];
+
+        foreach ($stmts as $index => $stmt) {
+            if ($stmt instanceof PhpParser\Node\Stmt\Expression
+                && $stmt->expr instanceof PhpParser\Node\Expr\Assign
+                && $stmt->expr->var instanceof PhpParser\Node\Expr\Variable
+                && is_string($stmt->expr->var->name)) {
+                $name = $stmt->expr->var->name;
+
+                if (isset($assigns[$name]) || isset($captured[$name])) {
+                    $disqualified[$name] = true;
+
+                    continue;
+                }
+
+                $lhsId = spl_object_id($stmt->expr->var);
+                $assigns[$name] = [$index, $stmt->expr->expr];
+                $assignLhsIds[$lhsId] = true;
+                $allowed[$lhsId] = true;
+                $allowed[spl_object_id($stmt->expr->expr)] = true;
+            }
+        }
+
+        return [
+            'assigns' => $assigns,
+            'assignLhsIds' => $assignLhsIds,
+            'captured' => $captured,
+            'disqualified' => $disqualified,
+            'allowed' => $allowed,
+            'firstParam' => $firstParam,
+        ];
+    }
+
+    /**
+     * Get the local variables of a function that hold configured array prefixes or resolved string names.
+     *
+     * Supports the narrow config-array + literal-subscript and default forms used by stock package
+     * migrations while leaving reassigned, mutated, or escaping variables conservative.
+     *
+     * @param array<string, string> $outerStrings
+     * @param array<string, string> $outerConfigArrays
+     * @param array{
+     *     assigns: array<string, array{int, PhpParser\Node\Expr}>,
+     *     assignLhsIds: array<int, true>,
+     *     captured: array<string, true>,
+     *     disqualified: array<string, true>,
+     *     allowed: array<int, true>,
+     *     firstParam: ?string,
+     * } $analysis
+     * @return array{strings: array<string, string>, configArrays: array<string, string>}
+     */
+    private function getNameVariables(
+        PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function,
+        array $outerStrings,
+        array $outerConfigArrays,
+        array $analysis,
+    ): array {
+        $stmts = $function->stmts ?? [];
+        [
+            'assigns' => $assigns,
+            'assignLhsIds' => $assignLhsIds,
+            'captured' => $captured,
+            'disqualified' => $disqualified,
+            'allowed' => $allowed,
+            'firstParam' => $firstParam,
+        ] = $analysis;
+
+        // Skip AST traversal entirely when neither outer captures nor local config-array reads exist.
+        $hasCandidate = false;
+
+        foreach ($captured as $name => $_) {
+            if (! isset($disqualified[$name])
+                && (array_key_exists($name, $outerStrings) || array_key_exists($name, $outerConfigArrays))) {
+                $hasCandidate = true;
+
+                break;
+            }
+        }
+
+        if (! $hasCandidate) {
+            foreach ($assigns as $name => [, $expr]) {
+                if (! isset($disqualified[$name]) && $this->resolveConfigArrayKey($expr) !== null) {
+                    $hasCandidate = true;
+
+                    break;
+                }
+            }
+        }
+
+        if (! $hasCandidate) {
+            return ['strings' => [], 'configArrays' => []];
+        }
+
+        $nodes = [];
+        $stmtIndices = [];
+
+        foreach ($stmts as $index => $stmt) {
+            foreach ($this->collectDirectNodes([$stmt]) as $node) {
+                $nodes[] = $node;
+
+                if ($node instanceof PhpParser\Node\Expr\Variable) {
+                    $stmtIndices[spl_object_id($node)] = $index;
+                }
+            }
+        }
+
+        $isBlueprintOrSchemaChain = function (PhpParser\Node\Expr $expr) use ($firstParam): bool {
+            while ($expr instanceof PhpParser\Node\Expr\MethodCall) {
+                $expr = $expr->var;
+            }
+
+            return ($firstParam !== null && $expr instanceof PhpParser\Node\Expr\Variable && $expr->name === $firstParam)
+                || ($expr instanceof PhpParser\Node\Expr\StaticCall && $this->isClass($expr->class, Schema::class));
+        };
+
+        foreach ($nodes as $node) {
+            if ($node instanceof PhpParser\Node\Expr\BinaryOp\Identical
+                || $node instanceof PhpParser\Node\Expr\BinaryOp\NotIdentical) {
+                $this->markSafeNameRead($node->left, $allowed);
+                $this->markSafeNameRead($node->right, $allowed);
+            } elseif ($node instanceof PhpParser\Node\ClosureUse && ! $node->byRef) {
+                $allowed[spl_object_id($node->var)] = true;
+            } elseif (($node instanceof PhpParser\Node\Expr\FuncCall
+                    && $node->name instanceof PhpParser\Node\Name
+                    && in_array($node->name->toLowerString(), ['array_key_exists', 'throw_if'], true))
+                || ($node instanceof PhpParser\Node\Expr\StaticCall && $this->isClass($node->class, Schema::class))
+                || ($node instanceof PhpParser\Node\Expr\MethodCall && $isBlueprintOrSchemaChain($node->var))) {
+                if (! $node->isFirstClassCallable()) {
+                    foreach ($node->getArgs() as $arg) {
+                        if (! $arg->byRef) {
+                            $this->markSafeNameRead($arg->value, $allowed);
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach ($assigns as [, $expr]) {
+            $this->markSafeNameRead($expr, $allowed);
+        }
+
+        foreach ($nodes as $node) {
+            $nodeId = spl_object_id($node);
+
+            if ($node instanceof PhpParser\Node\Expr\ArrayDimFetch && $node->var instanceof PhpParser\Node\Expr\Variable && is_string($node->var->name)) {
+                if (! isset($allowed[$nodeId])) {
+                    $disqualified[$node->var->name] = true;
+                }
+
+                continue;
+            }
+
+            if (! $node instanceof PhpParser\Node\Expr\Variable) {
+                continue;
+            }
+
+            if (! is_string($node->name)) {
+                return ['strings' => [], 'configArrays' => []];
+            }
+
+            if (! isset($allowed[$nodeId])) {
+                $disqualified[$node->name] = true;
+            } elseif (! isset($assignLhsIds[$nodeId])
+                && isset($assigns[$node->name])
+                && $stmtIndices[$nodeId] <= $assigns[$node->name][0]) {
+                $disqualified[$node->name] = true;
+            }
+        }
+
+        $strings = [];
+        $configArrays = [];
+
+        foreach ($captured as $name => $_) {
+            if (isset($disqualified[$name])) {
+                continue;
+            }
+
+            if (array_key_exists($name, $outerStrings)) {
+                $strings[$name] = $outerStrings[$name];
+            }
+
+            if (array_key_exists($name, $outerConfigArrays)) {
+                $configArrays[$name] = $outerConfigArrays[$name];
+            }
+        }
+
+        foreach ($assigns as $name => [, $expr]) {
+            if (isset($disqualified[$name])) {
+                continue;
+            }
+
+            if (($configKey = $this->resolveConfigArrayKey($expr)) !== null) {
+                $configArrays[$name] = $configKey;
+
+                continue;
+            }
+
+            $resolved = $this->evaluateConfigNameExpression($expr, $configArrays);
+
+            if ($resolved !== null) {
+                $strings[$name] = $resolved;
+            }
+        }
+
+        return ['strings' => $strings, 'configArrays' => $configArrays];
+    }
+
+    /**
+     * Mark expression nodes in proven read-only value positions as safe for name-variable tracking.
+     *
+     * @param array<int, true> $allowed
+     */
+    private function markSafeNameRead(PhpParser\Node\Expr $expr, array &$allowed): void
+    {
+        $allowed[spl_object_id($expr)] = true;
+
+        if ($expr instanceof PhpParser\Node\Expr\ArrayDimFetch && $expr->dim instanceof PhpParser\Node\Scalar\String_) {
+            $allowed[spl_object_id($expr->var)] = true;
+        } elseif ($expr instanceof PhpParser\Node\Expr\Array_) {
+            foreach ($expr->items as $item) {
+                if (! $item->byRef && ! $item->unpack) {
+                    $this->markSafeNameRead($item->value, $allowed);
+                }
+            }
+        } elseif ($expr instanceof PhpParser\Node\Expr\BinaryOp\Coalesce) {
+            $this->markSafeNameRead($expr->left, $allowed);
+            $this->markSafeNameRead($expr->right, $allowed);
+        } elseif ($expr instanceof PhpParser\Node\Expr\Ternary) {
+            if ($expr->if !== null) {
+                $this->markSafeNameRead($expr->if, $allowed);
+            }
+
+            $this->markSafeNameRead($expr->else, $allowed);
+        }
+    }
+
+    /**
+     * Return the config prefix read by a supported `config()->array()` / `nullableArray()` call,
+     * rejecting non-null, non-empty defaults that would mask missing keys.
+     */
+    private function resolveConfigArrayKey(PhpParser\Node\Expr $expr): ?string
+    {
+        $read = $this->getConfigRead($expr);
+
+        if ($read === null || ! in_array($read[0], ['array', 'nullablearray'], true)) {
+            return null;
+        }
+
+        $default = $read[2];
+
+        if ($default !== null
+            && ! $this->isNullLiteral($default)
+            && ! ($default instanceof PhpParser\Node\Expr\Array_ && $default->items === [])) {
+            return null;
+        }
+
+        return $read[1];
+    }
+
+    /**
+     * Resolve a tracked config-array literal subscript (`$array['key']`) to its dot-notation config key.
+     *
+     * Keys containing dots cannot be flattened unambiguously into dot notation and remain unknown.
+     *
+     * @param array<string, string> $configArrays
+     */
+    private function configSubscriptKey(PhpParser\Node\Expr $node, array $configArrays): ?string
+    {
+        if (! $node instanceof PhpParser\Node\Expr\ArrayDimFetch
+            || ! $node->var instanceof PhpParser\Node\Expr\Variable
+            || ! is_string($node->var->name)
+            || ! isset($configArrays[$node->var->name])
+            || ! $node->dim instanceof PhpParser\Node\Scalar\String_
+            || str_contains($node->dim->value, '.')) {
+            return null;
+        }
+
+        return $configArrays[$node->var->name] . '.' . $node->dim->value;
+    }
+
+    /**
+     * Evaluate a narrow config-array subscript or default expression to a string name.
+     *
+     * @param array<string, string> $configArrays
+     */
+    private function evaluateConfigNameExpression(PhpParser\Node\Expr $expr, array $configArrays): ?string
+    {
+        if (($key = $this->configSubscriptKey($expr, $configArrays)) !== null) {
+            [$present, $value] = $this->connectionConfigResolver->getConfiguredName($key);
+
+            return $present && is_string($value) ? $value : null;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\BinaryOp\Coalesce && ($key = $this->configSubscriptKey($expr->left, $configArrays)) !== null) {
+            [$present, $value] = $this->connectionConfigResolver->getConfiguredName($key);
+
+            if ($present && is_string($value)) {
+                return $value;
+            }
+
+            return ! $present || $value === null ? $this->resolveName($expr->right) : null;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\Ternary
+            && $expr->if !== null
+            && $expr->cond instanceof PhpParser\Node\Expr\FuncCall
+            && $expr->cond->name instanceof PhpParser\Node\Name
+            && $expr->cond->name->toLowerString() === 'array_key_exists'
+            && ! $expr->cond->isFirstClassCallable()) {
+            $keyArg = $this->getArgument($expr->cond, 0, 'key');
+            $arrayArg = $this->getArgument($expr->cond, 1, 'array');
+
+            if ($keyArg instanceof PhpParser\Node\Scalar\String_
+                && ! str_contains($keyArg->value, '.')
+                && $arrayArg instanceof PhpParser\Node\Expr\Variable
+                && is_string($arrayArg->name)
+                && isset($configArrays[$arrayArg->name])) {
+                $expectedKey = $configArrays[$arrayArg->name] . '.' . $keyArg->value;
+
+                if ($this->configSubscriptKey($expr->if, $configArrays) === $expectedKey) {
+                    [$present, $value] = $this->connectionConfigResolver->getConfiguredName($expectedKey);
+
+                    if ($present) {
+                        return is_string($value) ? $value : null;
+                    }
+
+                    return $this->resolveName($expr->else);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Collect AST nodes belonging directly to a function body, stopping at nested classes and functions
+     * while still recording nested closure captures (`use ($var)` / `use (&$var)`).
+     *
+     * @param list<PhpParser\Node> $roots
+     * @return list<PhpParser\Node>
+     */
+    private function collectDirectNodes(array $roots): array
+    {
+        $collected = [];
+        $stack = $roots;
+
+        while ($stack !== []) {
+            $node = array_pop($stack);
+
+            if ($node instanceof PhpParser\Node\Expr\Closure) {
+                foreach ($node->uses as $use) {
+                    $collected[] = $use;
+                    $collected[] = $use->var;
+                }
+
+                continue;
+            }
+
+            if ($node instanceof PhpParser\Node\FunctionLike || $node instanceof PhpParser\Node\Stmt\ClassLike) {
+                continue;
+            }
+
+            $collected[] = $node;
+
+            foreach ($node->getSubNodeNames() as $subName) {
+                $sub = $node->{$subName};
+
+                if ($sub instanceof PhpParser\Node) {
+                    $stack[] = $sub;
+                } elseif (is_array($sub)) {
+                    foreach ($sub as $item) {
+                        if ($item instanceof PhpParser\Node) {
+                            $stack[] = $item;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $collected;
     }
 
     /**
@@ -2338,7 +2861,7 @@ class SchemaAggregator
                     $this->forgetConnection($connection);
                 }
             } else {
-                $tableName = $this->getNameArgument($call, ...self::TABLE_SCHEMA_METHODS[$method]);
+                $tableName = $this->getNameArgument($call, ...self::TABLE_SCHEMA_METHODS[$method], scope: $scope);
 
                 if ($tableName === null) {
                     $this->owner($connection)->forget();
@@ -2573,7 +3096,7 @@ class SchemaAggregator
     private function alterTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, bool $creating, array $scope, int $callbackPosition = 1, ?string $tableName = null): void
     {
         $owner = $this->owner($connection);
-        $tableName ??= $this->getNameArgument($call, 0, 'table');
+        $tableName ??= $this->getNameArgument($call, 0, 'table', scope: $scope);
 
         if ($tableName === null) {
             $owner->forget();
@@ -2753,10 +3276,10 @@ class SchemaAggregator
                 $typeArgument = $parameters['type'] ?? $this->getArgument($call, 0, 'type');
                 $nameArgument = $parameters['name'] ?? $this->getArgument($call, 1, 'name');
                 $type = $typeArgument === null ? null : $this->resolveName($typeArgument, $table);
-                $name = $nameArgument === null ? null : $this->resolveName($nameArgument, $table);
+                $name = $nameArgument === null ? null : $this->resolveName($nameArgument, $table, $scope);
             } else {
                 $type = self::COLUMN_METHODS[$method];
-                $name = $this->getNameArgument($call, 0, 'column', self::DEFAULT_COLUMN_NAMES[$method] ?? null, $table);
+                $name = $this->getNameArgument($call, 0, 'column', self::DEFAULT_COLUMN_NAMES[$method] ?? null, $table, $scope);
             }
 
             $type = $type === null ? null : strtolower($type);
@@ -2817,7 +3340,7 @@ class SchemaAggregator
 
                 return true;
             case 'morphkey':
-                $name = $this->getNameArgument($call, 0, 'column', table: $table);
+                $name = $this->getNameArgument($call, 0, 'column', table: $table, scope: $scope);
 
                 if ($name === null) {
                     return $this->addUnnamedColumn($table, isset($modifiers['change']));
@@ -2942,7 +3465,7 @@ class SchemaAggregator
                 break;
             default:
                 if ($call->name instanceof PhpParser\Node\Identifier && isset($this->blueprintMacros[$call->name->toString()])) {
-                    return $this->applyBlueprintMacro($call->name->toString(), $call, $table, $modifiers, $tableScope);
+                    return $this->applyBlueprintMacro($call->name->toString(), $call, $table, $modifiers, $scope);
                 }
 
                 $columns = match ($method) {
@@ -3050,7 +3573,7 @@ class SchemaAggregator
      * Apply a described macro, or return false when its effects or chained calls make the table unknown.
      *
      * @param array<string, PhpParser\Node\Expr\MethodCall> $modifiers
-     * @param TableScope $scope
+     * @param Scope $scope
      */
     private function applyBlueprintMacro(string $name, PhpParser\Node\Expr\MethodCall $call, SchemaTable $table, array $modifiers, array $scope): bool
     {
@@ -3062,10 +3585,12 @@ class SchemaAggregator
             return false;
         }
 
-        $connection = $scope['connection'];
+        /** @var TableScope $tableScope */
+        $tableScope = $scope['table'];
+        $connection = $tableScope['connection'];
         $description = new BlueprintMacroCall(
-            $scope['creating'],
-            fn (int $position, string $parameter, ?string $default): ?string => $this->getNameArgument($call, $position, $parameter, $default, $table),
+            $tableScope['creating'],
+            fn (int $position, string $parameter, ?string $default): ?string => $this->getNameArgument($call, $position, $parameter, $default, $table, $scope),
             function (string $column) use ($table, $connection): ?bool {
                 $stored = $this->resolveColumnName($connection, $table, $column);
 
@@ -3271,15 +3796,29 @@ class SchemaAggregator
     }
 
     /**
-     * Get the constant string an expression names: a literal, or a class constant with a string value.
+     * Get the constant string an expression names: a literal, class constant, or tracked config-name expression.
      *
      * A constant's files are sources of the table's column facts when a table is given, and of every
      * fact otherwise.
+     *
+     * @param null|Scope $scope
      */
-    private function resolveName(PhpParser\Node\Expr $value, ?SchemaTable $table = null): ?string
+    private function resolveName(PhpParser\Node\Expr $value, ?SchemaTable $table = null, ?array $scope = null): ?string
     {
         if ($value instanceof PhpParser\Node\Scalar\String_) {
             return $value->value;
+        }
+
+        if ($scope !== null) {
+            if ($value instanceof PhpParser\Node\Expr\Variable && is_string($value->name)) {
+                return $scope['strings'][$value->name] ?? null;
+            }
+
+            if (($key = $this->configSubscriptKey($value, $scope['configArrays'])) !== null) {
+                [$present, $configured] = $this->connectionConfigResolver->getConfiguredName($key);
+
+                return $present && is_string($configured) ? $configured : null;
+            }
         }
 
         if (
@@ -3333,11 +3872,13 @@ class SchemaAggregator
 
     /**
      * Apply Schema::drop() or dropIfExists().
+     *
+     * @param Scope $scope
      */
-    private function dropTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection): void
+    private function dropTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, array $scope): void
     {
         $owner = $this->owner($connection);
-        $tableName = $this->getNameArgument($call, 0, 'table');
+        $tableName = $this->getNameArgument($call, 0, 'table', scope: $scope);
 
         if ($tableName === null) {
             $owner->forget();
@@ -3448,12 +3989,14 @@ class SchemaAggregator
 
     /**
      * Get the constant name a call passes for a parameter, the default when it passes none, or null when it is not constant.
+     *
+     * @param null|Scope $scope
      */
-    private function getNameArgument(PhpParser\Node\Expr\CallLike $call, int $position, string $parameter, ?string $default = null, ?SchemaTable $table = null): ?string
+    private function getNameArgument(PhpParser\Node\Expr\CallLike $call, int $position, string $parameter, ?string $default = null, ?SchemaTable $table = null, ?array $scope = null): ?string
     {
         $argument = $this->getArgument($call, $position, $parameter);
 
-        return $argument === null ? $default : $this->resolveName($argument, $table);
+        return $argument === null ? $default : $this->resolveName($argument, $table, $scope);
     }
 
     /**
