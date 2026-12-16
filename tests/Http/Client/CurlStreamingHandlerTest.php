@@ -18,6 +18,7 @@ use Hypervel\Engine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\CurlStreamingHandler;
+use Hypervel\Http\Client\CurlStreamingSink;
 use Hypervel\Http\Client\Events\ConnectionFailed;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\RequestException;
@@ -34,6 +35,7 @@ use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Socket;
 use WeakReference;
 
+use function curl_exec;
 use function curl_init;
 use function curl_multi_add_handle;
 use function curl_multi_close;
@@ -797,6 +799,34 @@ class CurlStreamingHandlerTest extends TestCase
             ]);
         } finally {
             $server->close();
+        }
+    }
+
+    public function testEmptyWriteDoesNotPauseAnActiveStreamingSink(): void
+    {
+        $server = LoopbackHttpServer::start();
+        $handle = curl_init('http://127.0.0.1:' . $server->port);
+        $sink = new CurlStreamingSink;
+        $sink->setHandle($handle);
+
+        try {
+            curl_setopt_array($handle, [
+                CURLOPT_PROXY => '',
+                CURLOPT_TIMEOUT => 2,
+                CURLOPT_HEADERFUNCTION => static function (CurlHandle $handle, string $header) use ($sink): int {
+                    if ($header === "\r\n") {
+                        $sink->write('');
+                    }
+
+                    return strlen($header);
+                },
+                CURLOPT_WRITEFUNCTION => static fn (CurlHandle $handle, string $chunk): int => $sink->write($chunk),
+            ]);
+
+            $this->assertTrue(curl_exec($handle));
+            $this->assertSame('OK', $sink->getContents());
+        } finally {
+            $sink->setHandle(null);
         }
     }
 

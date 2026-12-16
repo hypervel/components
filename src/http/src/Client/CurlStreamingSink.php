@@ -51,6 +51,10 @@ class CurlStreamingSink implements StreamInterface, Transient
      */
     public function write(string $string): int
     {
+        if ($string === '') {
+            return 0;
+        }
+
         if ($this->stream->write($string) === 0 && $this->handle !== null) {
             $this->paused = true;
 
