@@ -13,6 +13,9 @@ interface BindingRegistrar
     /**
      * Add a new route parameter binder.
      *
+     * URL segments are strings. For an omitted segment, the binder receives
+     * the configured route default in its original type.
+     *
      * When called on a worker-shared registrar, the binder persists for the
      * worker lifetime and runs on every subsequent route parameter resolution.
      *
@@ -23,6 +26,9 @@ interface BindingRegistrar
 
     /**
      * Register a model binder for a wildcard.
+     *
+     * A null route default skips model lookup. Other defaults reach the
+     * model and any missing-model callback in their original type.
      *
      * When called on a worker-shared registrar, the model binder persists for
      * the worker lifetime and runs on every subsequent route parameter resolution.

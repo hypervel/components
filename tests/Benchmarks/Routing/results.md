@@ -81,3 +81,35 @@ The server already compiles routes before serving requests. All compiled matchin
 | Plain | 59.34 (58.04–76.03) | 58.29 (57.52–58.90) |
 | One chirp | 365.31 (358.68–373.64) | 362.36 (357.92–382.06) |
 | Chirps page | 693.14 (671.37–747.21) | 685.90 (667.94–749.02) |
+
+## Parameter binding
+
+Compared with `04dcc2201` on PHP 8.5.13 with CLI OPcache on, file update protection at zero and JIT off. The two independently installed worktrees alternated on one CPU for seven pairs of fresh processes. Each process took three 40 ms samples.
+
+The router calls the implicit resolver directly unless the application supplies a callback. It remembers the parameter names and classes for each action. Each request supplies the values, parent and model instances.
+
+`bindings.php` starts with the values from a compiled match and binds them without a database. Times are median nanoseconds per call. Heap columns show additional peak bytes per call.
+
+| Scenario | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| No parameters | 890 | 665 | 800 | 376 |
+| Scalar | 1,590 | 1,310 | 808 | 808 |
+| One entry | 2,975 | 2,299 | 808 | 808 |
+| One entry, cold | 5,032 | 5,164 | 800 | 96 |
+| Parent and scoped child | 5,695 | 4,632 | 1,216 | 808 |
+| String-backed enum | 2,414 | 1,817 | 904 | 808 |
+
+All warm ranges separated. Binding one entry took 2,947–3,136 ns before and 2,272–2,526 ns after. Clearing the cache on every call gave overlapping ranges. A separate controller check with a custom callback also overlapped at 1,587 → 1,603 ns.
+
+The name maps cost more space for actions with bindings. With 501 distinct closures still alive and the separate signature cache warm, clearing just the implicit binding cache freed 264,968 → 317,072 bytes for one `UrlRoutable` or enum parameter per action, 345,128 → 505,448 bytes for both and 184,808 → 128,696 bytes for scalar parameters. Requests with different values reuse the same entry for an action.
+
+The [HTTP benchmark](../Http/README.md) compares the same record fetched in the controller or by implicit binding. Times are microseconds per request. All ranges overlapped.
+
+| Request | Before | After |
+| --- | ---: | ---: |
+| Direct lookup | 233.45 (231.52–247.49) | 234.49 (227.72–249.99) |
+| Implicit binding | 249.87 (248.47–254.52) | 246.55 (238.69–255.64) |
+| One chirp with author | 364.63 (359.32–407.46) | 362.07 (351.99–374.30) |
+| Chirps page | 677.98 (671.28–688.01) | 671.48 (659.04–724.28) |
+| Web | 252.84 (250.92–256.59) | 252.15 (246.34–254.22) |
+| Plain | 60.05 (57.41–66.79) | 58.02 (57.06–62.42) |

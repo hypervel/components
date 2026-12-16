@@ -43,7 +43,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasGroupStack()
  * @method static bool hasMacro(string $name)
  * @method static bool hasMiddlewareGroup(string $name)
- * @method static mixed input(string $key, string|null $default = null)
+ * @method static mixed input(string $key, mixed $default = null)
  * @method static bool is(mixed ...$patterns)
  * @method static void macro(string $name, callable|object $macro)
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)

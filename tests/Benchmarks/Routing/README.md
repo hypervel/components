@@ -21,3 +21,7 @@ The first, middle and last cases bind the same ID at different positions. The mi
 ```shell
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Routing/matching.php --scenarios=domains-live-first,domains-compiled-first
 ```
+
+## Parameter binding
+
+Run `bindings.php` with the same PHP settings to time parameter binding after a compiled match. Each iteration starts with the original values and runs explicit and implicit binding. The `entry` and `scoped` cases use a `UrlRoutable` object to isolate the cost of binding without a database. The `cold` case clears the implicit binding cache before each call. For a real Eloquent lookup, compare `request-direct` and `request-bound` in the [HTTP benchmark](../Http/README.md).

@@ -11,6 +11,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Routing\BindingRegistrar;
 use Hypervel\Contracts\Routing\Registrar as RegistrarContract;
+use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Contracts\Support\Responsable;
@@ -1031,18 +1032,22 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Substitute the implicit route bindings for the given route.
      *
-     * @throws ModelNotFoundException<Model>
+     * @throws ModelNotFoundException<UrlRoutable>
      * @throws BackedEnumCaseNotFoundException
      */
     public function substituteImplicitBindings(Route $route): mixed
     {
-        $default = fn () => ImplicitRouteBinding::resolveForRoute($this->container, $route);
+        if ($this->implicitBindingCallback === null) {
+            ImplicitRouteBinding::resolveForRoute($this->container, $route);
+
+            return null;
+        }
 
         return call_user_func(
-            $this->implicitBindingCallback ?? $default,
+            $this->implicitBindingCallback,
             $this->container,
             $route,
-            $default
+            fn () => ImplicitRouteBinding::resolveForRoute($this->container, $route)
         );
     }
 
@@ -1067,7 +1072,7 @@ class Router implements BindingRegistrar, RegistrarContract
      *
      * @throws ModelNotFoundException<Model>
      */
-    protected function performBinding(string $key, string $value, Route $route): mixed
+    protected function performBinding(string $key, mixed $value, Route $route): mixed
     {
         return call_user_func($this->binders[$key], $value, $route);
     }
@@ -1332,7 +1337,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Get a route parameter for the current route.
      */
-    public function input(string $key, ?string $default = null): mixed
+    public function input(string $key, mixed $default = null): mixed
     {
         return $this->current()->parameter($key, $default);
     }

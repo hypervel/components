@@ -53,6 +53,8 @@ try {
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show']);
+        $router->get('/v1/direct/{id}', [ChirpController::class, 'find']);
+        $router->get('/v1/bound/{chirp}', [ChirpController::class, 'bound']);
     });
 
     $server = new Server($application);
@@ -81,6 +83,11 @@ try {
     }
 
     $plainBody = '{"ok":true,"id":1,"name":"hello"}';
+    $isChirp = static function (NullResponse $response): bool {
+        $chirp = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR);
+
+        return $chirp['id'] === 150 && $chirp['text'] === 'Chirp 150' && ! isset($chirp['author']);
+    };
 
     $session = $application->make('session')->driver();
     $sessionName = $session->getName();
@@ -150,6 +157,8 @@ try {
             $parse("GET /api/v1/chirps/150 HTTP/1.1\r\n" . $client),
             static fn (NullResponse $response): bool => (json_decode($response->content, true)['author']['username'] ?? null) === 'author10',
         ],
+        'request-direct' => [$parse("GET /api/v1/direct/150 HTTP/1.1\r\n" . $client), $isChirp],
+        'request-bound' => [$parse("GET /api/v1/bound/150 HTTP/1.1\r\n" . $client), $isChirp],
     ];
 
     $response = new NullResponse;

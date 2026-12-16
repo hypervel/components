@@ -1114,6 +1114,30 @@ class RoutingRouteTest extends TestCase
         $this->assertSame('TAYLOR', $router->dispatch(Request::create('foo/taylor', 'GET'))->getContent());
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testBindingsPreserveOptionalParameterDefaults(bool $compiled): void
+    {
+        $router = $this->getRouter();
+        $router->bind('page', static fn (int|string $page): int => (int) $page + 1);
+        $router->model('user', RouteModelBindingStub::class);
+        $router->get('reports/{page?}/{user?}', static fn (int $page): string => (string) $page)
+            ->middleware(SubstituteBindings::class)
+            ->defaults('page', 7)
+            ->defaults('user', null);
+
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $router->dispatch(Request::create('/reports'));
+        $this->assertSame(7, $router->current()->originalParameter('page'));
+        $this->assertSame(8, $router->input('page'));
+        $this->assertNull($router->input('user', 'missing'));
+        $this->assertSame(17, $router->current()->originalParameter('absent', 17));
+        $this->assertSame(17, $router->input('absent', static fn (): int => 17));
+    }
+
     public function testRouteClassBinding(): void
     {
         $router = $this->getRouter();

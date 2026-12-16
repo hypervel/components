@@ -124,6 +124,17 @@ class ImplicitRouteBindingTest extends RoutingTestCase
         ImplicitRouteBinding::resolveForRoute($container, $route);
     }
 
+    public function testInvalidEnumDefaultReportsTheAttemptedValue(): void
+    {
+        $route = (new Route('GET', 'test/{category?}', static fn (CategoryBackedEnum $category) => $category))
+            ->defaults('category', 7)
+            ->bind(Request::create('/test'));
+
+        $this->expectExceptionObject(new BackedEnumCaseNotFoundException(CategoryBackedEnum::class, '7'));
+
+        ImplicitRouteBinding::resolveForRoute(Container::getInstance(), $route);
+    }
+
     public function testItCanResolveTheImplicitModelRouteBindingsForTheGivenRoute(): void
     {
         $this->expectNotToPerformAssertions();
@@ -251,8 +262,7 @@ class ImplicitRouteBindingTest extends RoutingTestCase
         $this->assertInstanceOf(WeakMap::class, $cache);
         $this->assertCount(2, $cache);
         $this->assertSame([[], []], $cache[$closureWithNoParameters]);
-        $this->assertNotEmpty($cache[$closureWithEnumParameter][1]);
-        $this->assertSame('category', $cache[$closureWithEnumParameter][1][0]->getName());
+        $this->assertSame(['category' => CategoryBackedEnum::class], $cache[$closureWithEnumParameter][1]);
     }
 
     protected function seedImplicitBindingSignatureCache(

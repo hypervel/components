@@ -703,7 +703,7 @@ class Route
     /**
      * Get original value of a given parameter from the route.
      */
-    public function originalParameter(string $name, ?string $default = null): ?string
+    public function originalParameter(string $name, mixed $default = null): mixed
     {
         return Arr::get($this->originalParameters(), $name, $default);
     }
@@ -878,13 +878,14 @@ class Route
     public function parentOfParameter(string $parameter): mixed
     {
         $parameters = $this->parameters();
-        $key = array_search($parameter, array_keys($parameters));
+        $keys = array_keys($parameters);
+        $key = array_search($parameter, $keys);
 
         if ($key === 0 || $key === false) {
             return null;
         }
 
-        return array_values($parameters)[$key - 1];
+        return $parameters[$keys[$key - 1]];
     }
 
     /**
