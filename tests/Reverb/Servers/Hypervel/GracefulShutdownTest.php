@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Reverb\Application;
-use Hypervel\Reverb\Connection as ReverbConnection;
-use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Protocols\Pusher\Server as PusherServer;
 use Hypervel\Reverb\ReverbServiceProvider;
 use Hypervel\Reverb\Servers\Hypervel\Connection as WebSocketConnection;
-use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
@@ -28,12 +24,10 @@ use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
-use Hypervel\WebSocketServer\Sender;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
-use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Server;
@@ -42,7 +36,6 @@ use Throwable;
 
 use function array_replace;
 use function ini_set;
-use function rand;
 use function substr_count;
 use function usleep;
 
@@ -412,53 +405,6 @@ class GracefulShutdownTest extends ReverbTestCase
 
         $wsConnection = new WebSocketConnection($this->createSender($server), 99);
         $wsConnection->close(code: 1001, reason: 'Server restarting');
-    }
-
-    // ── Helpers ───────────────────────────────────────────────────────
-
-    /**
-     * Create a Reverb connection with a controlled native transport.
-     */
-    protected function createReverbConnection(?Sender $sender = null, ?int $fd = null): ReverbConnection
-    {
-        if ($sender === null) {
-            $server = Double::for(WebSocketServer::class)->strict();
-            $server->allows('push')->returns(true);
-            $server->allows('disconnect')->returns(true);
-            $sender = $this->createSender($server);
-        }
-
-        $wsConnection = new WebSocketConnection($sender, $fd ?? rand(1, 99999));
-        $app = $this->app->make(ApplicationProvider::class)->all()->first();
-
-        return new ReverbConnection($wsConnection, $app, null);
-    }
-
-    /**
-     * Create a real sender backed by an isolated native server.
-     */
-    protected function createSender(WebSocketServer $server): Sender
-    {
-        $server->allows('connection_info')->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
-        $container = new Container;
-        $container->instance(Server::class, $server);
-
-        return new Sender($container);
-    }
-
-    /**
-     * Register an established connection lifecycle.
-     */
-    protected function addToWebSocketHandler(int $fd, ReverbConnection $connection): void
-    {
-        $connection->markEstablished();
-        $lifecycle = new ConnectionLifecycle($fd);
-        $lifecycle->attach($connection);
-
-        $reflection = new ReflectionProperty(WebSocketHandler::class, 'connections');
-        $connections = $reflection->getValue();
-        $connections[$fd] = $lifecycle;
-        $reflection->setValue(null, $connections);
     }
 }
 

@@ -1128,7 +1128,7 @@ $name = Route::currentRouteName(); // string
 $action = Route::currentRouteAction(); // string
 ```
 
-You may refer to the API documentation for both the [underlying class of the Route facade](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Router.html) and [Route instance](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Route.html) to review all of the methods that are available on the router and route classes.
+You may refer to the API documentation for both the [underlying class of the Route facade](https://api.hypervel.org/{{version}}/Hypervel/Routing/Router.html) and [Route instance](https://api.hypervel.org/{{version}}/Hypervel/Routing/Route.html) to review all of the methods that are available on the router and route classes.
 
 <a name="cors"></a>
 ## Cross-Origin Resource Sharing (CORS)

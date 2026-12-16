@@ -9,7 +9,21 @@ import { setUrlDefaults } from "./.generated/wayfinder";
 describe("onlyDefault", async () => {
     test("url", () => {
         expect(onlyDefaults.url()).toBe("/with-defaults/en");
+        expect(onlyDefaults.url([])).toBe("/with-defaults/en");
+        expect(onlyDefaults.url([undefined])).toBe("/with-defaults/en");
+        expect(onlyDefaults.url({ locale: undefined })).toBe(
+            "/with-defaults/en",
+        );
+        expect(onlyDefaults.url(null)).toBe("/with-defaults/en");
+        expect(onlyDefaults.url("es")).toBe("/with-defaults/es");
+        expect(onlyDefaults.url(["es"])).toBe("/with-defaults/es");
         expect(onlyDefaults.url({ locale: "es" })).toBe("/with-defaults/es");
+        expect(onlyDefaults.url(0)).toBe("/with-defaults/0");
+        expect(onlyDefaults.url([0])).toBe("/with-defaults/0");
+        expect(onlyDefaults.url({ locale: 0 })).toBe("/with-defaults/0");
+        expect(onlyDefaults.url(false)).toBe("/with-defaults/0");
+        expect(onlyDefaults.url([false])).toBe("/with-defaults/0");
+        expect(onlyDefaults.url({ locale: false })).toBe("/with-defaults/0");
     });
 
     test("default method", () => {
@@ -28,6 +42,12 @@ describe("onlyDefault", async () => {
 describe("mixedDefault", async () => {
     test("url", () => {
         expect(mixedDefaults.url({ timezone: "UTC" })).toBe(
+            "/with-defaults/en/also/UTC",
+        );
+        expect(mixedDefaults.url({ locale: undefined, timezone: "UTC" })).toBe(
+            "/with-defaults/en/also/UTC",
+        );
+        expect(mixedDefaults.url([undefined, "UTC"])).toBe(
             "/with-defaults/en/also/UTC",
         );
         expect(mixedDefaults.url({ timezone: "UTC", locale: "es" })).toBe(
