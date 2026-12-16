@@ -6,6 +6,7 @@ namespace Hypervel\Pennant\Drivers;
 
 use Closure;
 use Hypervel\Container\Container;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
@@ -18,9 +19,11 @@ use Hypervel\Pennant\Contracts\UsesDatabaseConnection;
 use Hypervel\Pennant\Events\UnknownFeatureResolved;
 use Hypervel\Pennant\Feature;
 use Hypervel\Pennant\FeaturePartition;
+use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Pdo\Mysql;
 use RuntimeException;
@@ -34,13 +37,16 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
+use function fclose;
 use function implode;
 use function in_array;
 use function intdiv;
+use function is_resource;
 use function json_decode;
 use function json_encode;
 use function sort;
 use function str_ends_with;
+use function stream_get_contents;
 use function strlen;
 
 class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes, Driver, UsesDatabaseConnection
@@ -78,6 +84,16 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      * @var null|(Closure(?FeaturePartition): void)
      */
     protected ?Closure $writeGuard;
+
+    /**
+     * The internal tenancy integration adapter.
+     */
+    protected ?TenancyIntegration $tenancy;
+
+    /**
+     * Whether the store uses the tenant schema layout (UUID primary keys and binary identifiers).
+     */
+    protected bool $usesTenantLayout;
 
     /**
      * The feature state resolvers.
@@ -133,6 +149,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         ?StoredValueCache $cache,
         array $featureStateResolvers,
         ?Closure $writeGuard = null,
+        ?TenancyIntegration $tenancy = null,
     ) {
         $this->db = $db;
         $this->connection = $connection;
@@ -141,6 +158,8 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $this->cache = $cache;
         $this->featureStateResolvers = $featureStateResolvers;
         $this->writeGuard = $writeGuard;
+        $this->tenancy = $tenancy;
+        $this->usesTenantLayout = $tenancy !== null && $partitionResolver !== null;
 
         $this->unknownFeatureValue = new stdClass;
     }
@@ -171,12 +190,13 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     public function stored(): array
     {
-        return $this->newPartitionQuery($this->partition())
+        $names = $this->newPartitionQuery($this->partition())
             ->select('name')
             ->distinct()
             ->get()
-            ->pluck('name')
-            ->all();
+            ->pluck('name');
+
+        return ($this->usesTenantLayout ? $names->map($this->normalizeIdentifier(...)) : $names)->all();
     }
 
     /**
@@ -230,10 +250,12 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $partition = $this->partition();
         $values = [];
         $tokens = null;
+        $cacheConnection = null;
 
         // Inside a transaction the database may hold uncommitted rows the cache must not see.
         if ($this->cache?->storesValues() && ! $this->db->hasApplicableTransaction($connection)) {
-            [$values, $tokens] = $this->cache->read($connection, $partition, $pairs);
+            $cacheConnection = $this->cacheConnectionName($connection);
+            [$values, $tokens] = $this->cache->read($cacheConnection, $partition, $pairs);
 
             foreach ($values as $feature => $scopes) {
                 $pairs[$feature] = array_diff_key($pairs[$feature], $scopes);
@@ -281,7 +303,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         }
 
         if ($tokens !== null && $stored !== []) {
-            $this->cache->publish($connection, $partition, $tokens, $stored);
+            $this->cache->publish($cacheConnection, $partition, $tokens, $stored);
         }
 
         return $values;
@@ -356,7 +378,9 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
                 ->select(['name', 'scope', 'value'])
                 ->where(function (Builder $query) use ($statement): void {
                     foreach ($statement as [$features, $scopes]) {
-                        $query->orWhere(fn (Builder $query) => $query->whereIn('name', $features)->whereIn('scope', $scopes));
+                        $boundFeatures = $this->usesTenantLayout ? array_map($this->bindIdentifier(...), $features) : $features;
+                        $boundScopes = $this->usesTenantLayout ? array_map($this->bindIdentifier(...), $scopes) : $scopes;
+                        $query->orWhere(fn (Builder $query) => $query->whereIn('name', $boundFeatures)->whereIn('scope', $boundScopes));
                     }
                 });
 
@@ -369,7 +393,9 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             }
 
             foreach ($query->get() as $record) {
-                $values[$record->name][$record->scope] = $record->value;
+                $name = $this->usesTenantLayout ? $this->normalizeIdentifier($record->name) : $record->name;
+                $scope = $this->usesTenantLayout ? $this->normalizeIdentifier($record->scope) : $record->scope;
+                $values[$name][$scope] = $record->value;
             }
         }
 
@@ -464,7 +490,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $this->writeGuard?->__invoke($partition);
 
         $this->newPartitionQuery($partition)
-            ->where('name', $feature)
+            ->where('name', $this->bindIdentifier($feature))
             ->update([
                 'value' => json_encode($value, flags: JSON_THROW_ON_ERROR),
                 static::UPDATED_AT => CarbonImmutable::now(),
@@ -605,12 +631,16 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
     protected function row(?FeaturePartition $partition, string $feature, string $scope, string $value, CarbonImmutable $now): array
     {
         $row = [
-            'name' => $feature,
-            'scope' => $scope,
+            'name' => $this->bindIdentifier($feature),
+            'scope' => $this->bindIdentifier($scope),
             'value' => $value,
             static::CREATED_AT => $now,
             static::UPDATED_AT => $now,
         ];
+
+        if ($this->usesTenantLayout) {
+            $row['id'] = (string) Str::uuid7();
+        }
 
         if ($partition !== null) {
             $row[$partition->column] = $partition->value;
@@ -639,8 +669,8 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $scope = Feature::serializeScope($scope);
 
         $this->newPartitionQuery($partition)
-            ->where('name', $feature)
-            ->where('scope', $scope)
+            ->where('name', $this->bindIdentifier($feature))
+            ->where('scope', $this->bindIdentifier($scope))
             ->delete();
 
         $this->invalidate($partition, [$scope]);
@@ -663,7 +693,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             $this->newPartitionQuery($partition)->delete();
         } else {
             $this->newPartitionQuery($partition)
-                ->whereIn('name', $features)
+                ->whereIn('name', $this->usesTenantLayout ? array_map($this->bindIdentifier(...), $features) : $features)
                 ->delete();
         }
 
@@ -689,11 +719,12 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             return;
         }
 
-        $connection = $this->connectionName();
+        $connection = $this->connection();
+        $cacheConnection = $this->cacheConnectionName();
 
-        $this->connection()->afterCommitOrNow(fn () => $scopes === null
-            ? $this->cache->rotatePartition($connection, $partition)
-            : $this->cache->rotateScopes($connection, $partition, $scopes));
+        $connection->afterCommitOrNow(fn () => $scopes === null
+            ? $this->cache->rotatePartition($cacheConnection, $partition)
+            : $this->cache->rotateScopes($cacheConnection, $partition, $scopes));
     }
 
     /**
@@ -711,6 +742,44 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         }
 
         return $connection;
+    }
+
+    /**
+     * Resolve and validate the connection name used to key shared cache entries.
+     */
+    private function cacheConnectionName(?string $connection = null): string
+    {
+        $connection ??= $this->connectionName();
+
+        if ($this->tenancy === null) {
+            return $connection;
+        }
+
+        return $this->tenancy->resolveDatabaseConnection($connection, $this->table, $this->usesTenantLayout);
+    }
+
+    /**
+     * Bind a feature name or serialized scope for SQL storage and lookups.
+     */
+    private function bindIdentifier(string $value): BinaryParameter|string
+    {
+        return $this->usesTenantLayout ? new BinaryParameter($value) : $value;
+    }
+
+    /**
+     * Normalize a fetched binary or string identifier column to a raw PHP string.
+     */
+    private function normalizeIdentifier(mixed $value): string
+    {
+        if (is_resource($value)) {
+            try {
+                return stream_get_contents($value, offset: 0);
+            } finally {
+                fclose($value);
+            }
+        }
+
+        return (string) $value;
     }
 
     /**
@@ -748,6 +817,9 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     protected function connection(): Connection
     {
-        return $this->db->connection($this->connectionName());
+        $connection = $this->connectionName();
+        $this->tenancy?->resolveDatabaseConnection($connection, $this->table, $this->usesTenantLayout);
+
+        return $this->db->connection($connection);
     }
 }
