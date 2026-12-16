@@ -19,6 +19,24 @@ use function array_merge;
 
 class ValidationRuleParserTest extends TestCase
 {
+    public function testCustomRuleParsingDoesNotReadOrChangeTheDefaultCache(): void
+    {
+        $parser = new class([]) extends ValidationRuleParser {
+            /**
+             * Use the custom rule name for every input.
+             */
+            protected static function normalizeRule(string $rule): string
+            {
+                return 'Custom';
+            }
+        };
+
+        $this->assertSame(['Integer', []], ValidationRuleParser::parse('int'));
+        $this->assertSame(['Custom', []], $parser::parse('int'));
+        $this->assertSame(['Custom', []], $parser::parse('bool'));
+        $this->assertSame(['Boolean', []], ValidationRuleParser::parse('bool'));
+    }
+
     public function testParameterizedRulesAreNotStringified(): void
     {
         $rule = new class implements ParameterizedRule {
@@ -469,13 +487,33 @@ class ValidationRuleParserTest extends TestCase
 
         $results = $parser->explode(['*' => $mixed ? ['nullable', $rule] : $rule]);
 
-        $expectedRules = $mixed ? ['array', 'nullable'] : ['array'];
+        $expectedRules = $mixed ? ['nullable', 'array'] : ['array'];
 
         $this->assertSame([$expectedRules, $expectedRules], $results->rules);
         $this->assertSame(['*' => $mixed ? ['0', '0', '1', '1'] : ['0', '1']], $results->implicitAttributes);
         $this->assertSame(
             [array_merge($expectedRules, ['required']), $expectedRules],
             $parser->mergeRules($results->rules, [0 => ['required']]),
+        );
+    }
+
+    public function testWildcardExpansionAcceptsDirectObjectsAndPipeSeparatedStrings(): void
+    {
+        $parser = new class(['items' => ['ab']]) extends ValidationRuleParser {
+            /**
+             * Expand the supplied rules for the items in this request.
+             */
+            public function expand(array|object|string $rules): array
+            {
+                return $this->explodeWildcardRules([], 'items.*', $rules);
+            }
+        };
+        $rule = Rule::forEach(static fn () => ['max:4']);
+
+        $this->assertSame(['items.0' => ['max:4']], $parser->expand($rule));
+        $this->assertSame(
+            ['items.0' => ['required', 'string', 'max:4', 'regex:/ab|cd/']],
+            $parser->expand(['required|string', $rule, ['regex:/ab|cd/']]),
         );
     }
 

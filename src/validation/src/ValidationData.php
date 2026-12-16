@@ -15,10 +15,11 @@ use function explode;
 use function is_array;
 use function preg_match;
 use function preg_quote;
-use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
+use function strpos;
+use function strrpos;
 use function substr;
 
 class ValidationData
@@ -244,7 +245,14 @@ class ValidationData
      */
     public static function getLeadingExplicitAttributePath(string $attribute): ?string
     {
-        return rtrim(explode('*', $attribute)[0], '.') ?: null;
+        $wildcard = strpos($attribute, '*');
+        if ($wildcard === false) {
+            return $attribute;
+        }
+
+        $separator = strrpos(substr($attribute, 0, $wildcard), '.');
+
+        return $separator === false ? null : substr($attribute, 0, $separator);
     }
 
     /**

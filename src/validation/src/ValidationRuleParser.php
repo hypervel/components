@@ -24,7 +24,6 @@ use stdClass;
 use Stringable;
 
 use function array_filter;
-use function array_key_exists;
 use function array_merge;
 use function array_merge_recursive;
 use function array_reverse;
@@ -219,7 +218,7 @@ class ValidationRuleParser
      */
     protected function explodeWildcardRules(array $results, string $attribute, array|object|string $rules): array
     {
-        $rulesList = (array) $rules;
+        $rulesList = Arr::wrap($rules);
 
         if ($this->containsCompilableRules($rulesList)) {
             return $this->explodeWildcardRulesCompilable($results, $attribute, $rules);
@@ -270,6 +269,7 @@ class ValidationRuleParser
             return $results;
         }
 
+        $groups = $this->groupWildcardRules($rules);
         $data = ValidationData::initializeAndGatherData($attribute, $this->data);
 
         // Reuse both data forms across nested compilation within this coroutine.
@@ -297,55 +297,25 @@ class ValidationRuleParser
 
         try {
             foreach ($keys as $key) {
-                foreach ((array) $rules as $rule) {
-                    if ($rule instanceof CompilableRules) {
-                        $rule = [$rule];
+                foreach ($groups as $group) {
+                    $this->implicitAttributes[$attribute][] = $key;
+
+                    if (! $group instanceof CompilableRules) {
+                        $this->mergeRulesForAttributeInto($results, $key, $group);
+
+                        continue;
                     }
 
-                    // For mixed arrays like ['nullable', Rule::forEach(...)], separate
-                    // CompilableRules from normal items. CompilableRules get per-key
-                    // compilation. Normal items are merged as a group,
-                    // preserving array-form rules like ['required_array_keys', 'foo'].
-                    if (is_array($rule)) {
-                        $compilableItems = [];
-                        $normalItems = [];
+                    $value = Arr::get($this->data, $key);
+                    $context = Arr::get($this->data, Str::beforeLast($key, '.'));
+                    $compiled = $group->compile($key, $value, $data, $context);
 
-                        foreach ($rule as $item) {
-                            if ($item instanceof CompilableRules) {
-                                $compilableItems[] = $item;
-                            } else {
-                                $normalItems[] = $item;
-                            }
-                        }
+                    if ($compiled->implicitAttributes !== []) {
+                        $compiledImplicitAttributes[] = $compiled->implicitAttributes;
+                    }
 
-                        foreach ($compilableItems as $compilable) {
-                            $value = Arr::get($this->data, $key);
-                            $context = Arr::get($this->data, Str::beforeLast($key, '.'));
-
-                            $compiled = $compilable->compile($key, $value, $data, $context);
-
-                            if ($compiled->implicitAttributes !== []) {
-                                $compiledImplicitAttributes[] = $compiled->implicitAttributes;
-                            }
-
-                            $this->implicitAttributes[$attribute][] = $key;
-
-                            foreach ($compiled->rules as $compiledAttribute => $compiledRules) {
-                                $compiledAttribute = (string) $compiledAttribute;
-
-                                $this->mergeRulesForAttributeInto($results, $compiledAttribute, $compiledRules);
-                            }
-                        }
-
-                        if ($normalItems !== []) {
-                            $this->implicitAttributes[$attribute][] = $key;
-
-                            $this->mergeRulesForAttributeInto($results, $key, $normalItems);
-                        }
-                    } else {
-                        $this->implicitAttributes[$attribute][] = $key;
-
-                        $this->mergeRulesForAttributeInto($results, $key, $rule);
+                    foreach ($compiled->rules as $compiledAttribute => $compiledRules) {
+                        $this->mergeRulesForAttributeInto($results, (string) $compiledAttribute, $compiledRules);
                     }
                 }
             }
@@ -366,6 +336,42 @@ class ValidationRuleParser
         }
 
         return $results;
+    }
+
+    /**
+     * Keep adjacent rules together without moving them across a per-item callback.
+     *
+     * @param array<array-key, mixed>|object|string $rules
+     * @return list<CompilableRules|list<mixed>>
+     */
+    private function groupWildcardRules(array|object|string $rules): array
+    {
+        $groups = [];
+        $ordinary = [];
+
+        foreach (Arr::wrap($rules) as $rule) {
+            $items = is_string($rule) ? explode('|', $rule) : Arr::wrap($rule);
+
+            foreach ($items as $item) {
+                if (! $item instanceof CompilableRules) {
+                    $ordinary[] = $item;
+                    continue;
+                }
+
+                if ($ordinary !== []) {
+                    $groups[] = $ordinary;
+                    $ordinary = [];
+                }
+
+                $groups[] = $item;
+            }
+        }
+
+        if ($ordinary !== []) {
+            $groups[] = $ordinary;
+        }
+
+        return $groups;
     }
 
     /**
@@ -475,14 +481,17 @@ class ValidationRuleParser
         if (is_array($rule)) {
             $rule = static::parseArrayRule($rule);
         } else {
-            if (is_string($rule) && array_key_exists($rule, self::$parseCache)) {
+            // A subclass can change how strings are parsed or normalized.
+            $cacheable = static::class === self::class && is_string($rule);
+
+            if ($cacheable && isset(self::$parseCache[$rule])) {
                 return self::$parseCache[$rule];
             }
 
             $parsed = static::parseStringRule($rule);
             $parsed[0] = static::normalizeRule($parsed[0]);
 
-            if (is_string($rule)) {
+            if ($cacheable) {
                 if (count(self::$parseCache) >= self::$parseCacheMaxSize) {
                     self::$parseCache = array_slice(self::$parseCache, (int) (self::$parseCacheMaxSize / 2), preserve_keys: true);
                 }

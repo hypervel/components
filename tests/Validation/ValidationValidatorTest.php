@@ -5243,6 +5243,26 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame(['foo.0', 'foo.1'], $v->errors()->keys());
     }
 
+    public function testPartialWildcardsSelectTheSameFieldsForDistinctAndInArray(): void
+    {
+        $validator = new Validator($this->getArrayTranslator(), [
+            'items' => ['premium' => ['sku' => 'A'], 'prime' => ['sku' => 'A'], 'other' => ['sku' => 'B']],
+            'selected' => 'A',
+            'unavailable' => 'B',
+        ], [
+            'items.pr*.sku' => 'distinct',
+            'selected' => 'in_array:items.pr*.sku',
+            'unavailable' => 'in_array:items.pr*.sku',
+        ]);
+
+        $this->assertFalse($validator->passes());
+        $this->assertSame([
+            'unavailable' => ['InArray' => ['items.pr*.sku']],
+            'items.premium.sku' => ['Distinct' => []],
+            'items.prime.sku' => ['Distinct' => []],
+        ], $validator->failed());
+    }
+
     public function testDistinctIncludesValuesAtEmptyKeys(): void
     {
         $validator = new Validator($this->getArrayTranslator(), [
@@ -10315,6 +10335,8 @@ class ValidationValidatorTest extends TestCase
     public function testGetLeadingExplicitAttributePath(): void
     {
         $this->assertNull(ValidationData::getLeadingExplicitAttributePath('*.email'));
+        $this->assertSame('0', ValidationData::getLeadingExplicitAttributePath('0.*'));
+        $this->assertSame('items.', ValidationData::getLeadingExplicitAttributePath('items..*'));
         $this->assertSame('foo', ValidationData::getLeadingExplicitAttributePath('foo.*'));
         $this->assertSame('foo.bar', ValidationData::getLeadingExplicitAttributePath('foo.bar.*.baz'));
         $this->assertSame('foo.bar.1', ValidationData::getLeadingExplicitAttributePath('foo.bar.1'));
