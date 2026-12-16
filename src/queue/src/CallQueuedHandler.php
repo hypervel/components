@@ -35,7 +35,6 @@ use function array_merge;
 use function is_a;
 use function is_null;
 use function is_string;
-use function json_encode;
 use function method_exists;
 use function str_starts_with;
 use function unserialize;
@@ -76,6 +75,13 @@ class CallQueuedHandler
         } catch (ModelNotFoundException $e) {
             $this->handleModelNotFound($job, $e);
             return;
+        }
+
+        if ($command instanceof __PHP_Incomplete_Class) {
+            // Report only the missing class name so queued job fields are not written to logs.
+            $class = ((array) $command)['__PHP_Incomplete_Class_Name'] ?? null;
+
+            throw new Exception('Job is incomplete class: ' . (is_string($class) && $class !== '' ? $class : 'unknown'));
         }
 
         if ($this->commandShouldBeDebounced($command, $job)) {
@@ -148,10 +154,6 @@ class CallQueuedHandler
      */
     protected function dispatchThroughMiddleware(Job $job, mixed $command): mixed
     {
-        if ($command instanceof __PHP_Incomplete_Class) {
-            throw new Exception('Job is incomplete class: ' . json_encode($command));
-        }
-
         $lockReleased = false;
 
         return (new Pipeline($this->container))
