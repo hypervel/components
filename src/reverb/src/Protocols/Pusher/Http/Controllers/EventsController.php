@@ -43,9 +43,6 @@ class EventsController extends Controller
         }
 
         $channels = Arr::wrap($payload['channels'] ?? $payload['channel'] ?? []);
-        if ($except = $payload['socket_id'] ?? null) {
-            $except = $context->channels->findConnection($except);
-        }
 
         EventDispatcher::dispatch(
             $context->application,
@@ -54,8 +51,7 @@ class EventsController extends Controller
                 'channels' => $channels,
                 'data' => $payload['data'],
             ],
-            $except ? $except->connection() : null,
-            $payload['socket_id'] ?? null,
+            socketId: $payload['socket_id'] ?? null,
         );
 
         if (isset($payload['info'])) {

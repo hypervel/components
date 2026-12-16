@@ -21,9 +21,9 @@ use Hypervel\Reverb\Contracts\Logger;
 use Hypervel\Reverb\Jobs\PingInactiveConnections;
 use Hypervel\Reverb\Jobs\PruneStaleConnections;
 use Hypervel\Reverb\Loggers\NullLogger;
-use Hypervel\Reverb\Protocols\Pusher\Channels\CacheChannel;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
+use Hypervel\Reverb\Protocols\Pusher\EventDispatcher;
 use Hypervel\Reverb\Protocols\Pusher\Http\Controllers\ChannelController;
 use Hypervel\Reverb\Protocols\Pusher\Http\Controllers\ChannelsController;
 use Hypervel\Reverb\Protocols\Pusher\Http\Controllers\ChannelUsersController;
@@ -272,17 +272,31 @@ class ReverbServiceProvider extends ServiceProvider
                 return;
             }
 
-            $timer = new Timer;
-
-            $timer->tick(60.0, function () {
-                $bus = $this->app->make(BusDispatcher::class);
-
-                $bus->dispatch(new PruneStaleConnections);
-                $bus->dispatch(new PingInactiveConnections);
-                $this->checkTableCapacity();
-                $this->scheduleWebhookFlushes();
-            });
+            (new Timer)->tick(60.0, $this->runPeriodicTasks(...));
         });
+    }
+
+    /**
+     * Keep a failed connection check from delaying unrelated maintenance.
+     */
+    private function runPeriodicTasks(): void
+    {
+        foreach ([
+            fn () => $this->app->make(BusDispatcher::class)->dispatch(new PruneStaleConnections),
+            fn () => $this->app->make(BusDispatcher::class)->dispatch(new PingInactiveConnections),
+            $this->checkTableCapacity(...),
+            $this->scheduleWebhookFlushes(...),
+        ] as $task) {
+            try {
+                $task();
+            } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
+                FailureReporter::report($exception);
+            }
+        }
     }
 
     /**
@@ -336,40 +350,10 @@ class ReverbServiceProvider extends ServiceProvider
 
             $message = $event->data;
             $application = $this->app->make(ApplicationProvider::class)->findById($message->appId);
-            $channels = $this->app->make(ChannelManager::class)->for($application);
-            $except = $message->exceptSocketId
-                ? $channels->findConnection($message->exceptSocketId)
-                : null;
-            $exception = null;
+            $payload = $message->payload;
+            $payload['channels'] = $message->channels;
 
-            foreach ($message->channels as $channelName) {
-                try {
-                    $channel = $channels->find($channelName);
-
-                    if (! $channel) {
-                        continue;
-                    }
-
-                    $payload = $message->payload;
-                    $payload['channel'] = $channel->name();
-
-                    if ($message->internal) {
-                        $channel->broadcastInternally($payload, $except?->connection());
-                    } else {
-                        $channel->broadcast($payload, $except?->connection());
-
-                        if ($channel instanceof CacheChannel) {
-                            $this->app->make(SharedState::class)->clearCacheMissLock($application->id(), $channel->name());
-                        }
-                    }
-                } catch (Throwable $throwable) {
-                    $exception = Coroutine::preferCancellation($exception, $throwable);
-                }
-            }
-
-            if ($exception !== null) {
-                throw $exception;
-            }
+            EventDispatcher::dispatchToChannels($application, $payload, $message->exceptSocketId, $message->internal);
         });
     }
 

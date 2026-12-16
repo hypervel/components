@@ -177,6 +177,17 @@ class EventsBatchControllerTest extends ReverbTestCase
         $response->assertStatus(422);
     }
 
+    public function testEachBatchItemRequiresItsOwnChannel(): void
+    {
+        $response = $this->signedPostRequest('batch_events', [
+            'channels' => ['test-channel'],
+            'batch' => [['name' => 'NewEvent', 'data' => '{}']],
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertArrayHasKey('batch.0.channel', $response->json());
+    }
+
     public function testValidatesMissingDataInBatchItem(): void
     {
         $response = $this->signedPostRequest('batch_events', ['batch' => [

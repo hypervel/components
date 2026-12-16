@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb;
 
+use Hypervel\Contracts\Bus\Dispatcher;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\Logger;
+use Hypervel\Reverb\Jobs\PingInactiveConnections;
+use Hypervel\Reverb\Jobs\PruneStaleConnections;
 use Hypervel\Reverb\Loggers\NullLogger;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
@@ -16,8 +20,11 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Support\Facades\Log;
 use JMac\Testing\Double;
+use JMac\Testing\Matching\Argument;
 use ReflectionMethod;
 use ReflectionProperty;
+use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Swoole\Table;
 use Throwable;
 
@@ -154,6 +161,29 @@ class ReverbServiceProviderTest extends ReverbTestCase
         (new ReverbServiceProvider($this->app))->register();
 
         $this->assertSame($logger, $this->app->make(Logger::class));
+    }
+
+    public function testMaintenanceContinuesAfterFailureUntilCancelled(): void
+    {
+        $failure = new RuntimeException('Pruning failed');
+        $cancellation = new CanceledException;
+        $bus = Double::for(Dispatcher::class)->strict();
+        $bus->expects('dispatch')->with(Argument::type(PruneStaleConnections::class))->throws($failure);
+        $bus->expects('dispatch')->with(Argument::type(PingInactiveConnections::class))->throws($cancellation);
+        $this->app->instance(Dispatcher::class, $bus);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($failure));
+        $this->app->instance(ExceptionHandler::class, $handler);
+
+        $provider = $this->app->getProvider(ReverbServiceProvider::class);
+        $caught = null;
+        try {
+            (new ReflectionMethod($provider, 'runPeriodicTasks'))->invoke($provider);
+        } catch (CanceledException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($cancellation, $caught);
     }
 
     public function testTableCapacityWarningsUseTheFrameworkLogger(): void
