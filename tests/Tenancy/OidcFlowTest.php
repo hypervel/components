@@ -14,8 +14,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Integrations\Oidc\Jobs\SendBackChannelLogout;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
+use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\TenantUser;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 
@@ -39,17 +39,17 @@ class OidcFlowTest extends OidcTestCase
     {
         Bus::fake();
         $tenancy = $this->app->make(TenancyManager::class);
-        $grants = $this->app->make(TenantAccessGrantManager::class);
         $tenants = [$this->tenant('first'), $this->tenant('second')];
         $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('Shared', ['https://rp.example/callback']);
         $client->forceFill(['backchannel_logout_uri' => 'https://rp.example/logout'])->save();
         $this->actingAs($user, 'web');
         $codes = [];
 
         foreach ($tenants as $tenant) {
-            $grants->grant($user, $tenant);
-            $grants->grant($client, $tenant);
+            $user->grantTenantAccess($tenant);
+            $client->grantTenantAccess($tenant);
             $tenancy->setTenant($tenant);
             $codes[] = $this->authorize($client);
         }
@@ -94,8 +94,9 @@ class OidcFlowTest extends OidcTestCase
         $owner = $this->tenant('owner');
         $tenancy->setTenant($owner);
         $user = TenantUser::create(['name' => 'Taylor', 'email' => 'staff@example.com', 'password' => 'unused']);
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('Shared', ['https://rp.example/callback']);
-        $this->app->make(TenantAccessGrantManager::class)->grant($client, $owner);
+        $client->grantTenantAccess($owner);
         $this->actingAs($user, 'web');
         $code = $this->authorize($client);
         $tenancy->forgetTenant();

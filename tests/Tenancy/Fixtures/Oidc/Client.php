@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy\Fixtures\Oidc;
 
 use Hypervel\Oidc\Concerns\HasOidcClientMetadata;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Client as PassportClient;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantClient as PassportClient;
 
 class Client extends PassportClient
 {

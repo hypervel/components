@@ -47,6 +47,7 @@
         "symfony/http-kernel": "^8.1.11"
     },
     "conflict": {
+        "rybakit/msgpack": ">=0.12",
         "web-token/jwt-library": "<4.3.1"
     },
     "suggest": {

@@ -6,7 +6,9 @@ namespace Hypervel\Passport\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Passport\Enums\KeyStore;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Passport\KeyGenerator;
+use Hypervel\Tenancy\TenancyManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'passport:install')]
@@ -30,9 +32,14 @@ class InstallCommand extends Command
      */
     public function handle(): void
     {
+        $usesTenancy = $this->getHypervel()->bound(TenancyManager::class);
+        $tenantServers = $usesTenancy
+            && config()->enum('passport.tenancy.servers', TenancyMode::class) === TenancyMode::Tenant;
+        $tenantClients = $usesTenancy
+            && config()->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Tenant;
         $keyStore = config()->enum('passport.key_store', KeyStore::class);
 
-        if ($keyStore === KeyStore::Files) {
+        if (! $tenantServers && $keyStore === KeyStore::Files) {
             $this->createKeys();
         }
 
@@ -45,22 +52,32 @@ class InstallCommand extends Command
                 $this->fail('Passport installation stopped because migrations did not complete.');
             }
 
-            if ($keyStore === KeyStore::Database) {
+            if ($tenantServers) {
+                $this->informAboutTenantServerKeys();
+            } elseif ($keyStore === KeyStore::Database) {
                 $this->createKeys();
             }
 
-            if ($this->components->confirm('Would you like to create the "personal access" grant client?', true)) {
+            if ($tenantClients) {
+                $this->informAboutTenantPersonalClients();
+            } elseif ($this->components->confirm('Would you like to create the "personal access" grant client?', true)) {
                 $this->call('passport:client', [
                     '--personal' => true,
                     '--name' => config()->string('app.name'),
                 ]);
             }
         } else {
-            if ($keyStore === KeyStore::Database) {
+            if ($tenantServers) {
+                $this->informAboutTenantServerKeys();
+            } elseif ($keyStore === KeyStore::Database) {
                 $this->components->info('Run passport:keys after migrating to create the signing keys.');
             }
 
-            $this->components->info('If you need personal access tokens, run passport:client --personal after migrating.');
+            if ($tenantClients) {
+                $this->informAboutTenantPersonalClients();
+            } else {
+                $this->components->info('If you need personal access tokens, run passport:client --personal after migrating.');
+            }
         }
     }
 
@@ -73,5 +90,25 @@ class InstallCommand extends Command
             '--force' => $this->option('force'),
             '--length' => $this->option('length'),
         ]);
+    }
+
+    /**
+     * Explain how signing keys are managed when each tenant runs its own server.
+     */
+    protected function informAboutTenantServerKeys(): void
+    {
+        $this->components->info(
+            'New and imported tenants provision Passport signing keys automatically. For existing tenants, run tenants:run --tenant=<key-or-slug> -- passport:keys (or --all-tenants).',
+        );
+    }
+
+    /**
+     * Explain how personal access clients are created when clients are tenant-owned.
+     */
+    protected function informAboutTenantPersonalClients(): void
+    {
+        $this->components->info(
+            'If a tenant needs personal access tokens, run tenants:run --tenant=<key-or-slug> -- passport:client --personal.',
+        );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Properties;
 
+use BackedEnum;
 use Hypervel\Database\Concerns\ParsesSearchPath;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
@@ -16,6 +17,7 @@ use InvalidArgumentException;
 use PDO;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use UnitEnum;
 
 use function array_combine;
 use function array_filter;
@@ -27,10 +29,13 @@ use function array_replace;
 use function array_unique;
 use function array_values;
 use function count;
+use function Hypervel\Support\enum_try_from;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_int;
 use function is_string;
+use function is_subclass_of;
 use function serialize;
 use function sort;
 
@@ -70,6 +75,9 @@ class ConnectionConfigResolver
 
     /** @var array<string, array{bool, ?bool}> each guard config key, with its presence and boolean value */
     private array $configuredBooleans = [];
+
+    /** @var array<string, array{key: string, enum: class-string, state: array{bool, ?string}}> each guard config enum read, with its key, enum class, presence and case name */
+    private array $configuredEnums = [];
 
     /** @var array<string, array{service: class-string, result: array{bool, ?string}}> each mapped migration class used, with the service and result of its callback */
     private array $resolvedConnections = [];
@@ -168,6 +176,48 @@ class ConnectionConfigResolver
     public function getConfiguredBooleans(): array
     {
         return $this->configuredBooleans;
+    }
+
+    /**
+     * Read a migration guard's enum config key, preserving the distinction between missing and invalid values.
+     *
+     * @param class-string $enumClass
+     * @return array{bool, ?string}
+     */
+    public function getConfiguredEnum(string $key, string $enumClass): array
+    {
+        $value = $this->config($key);
+        $present = $this->getContainer()->make('config')->has($key);
+        $caseName = null;
+
+        if ($value instanceof $enumClass && $value instanceof UnitEnum) {
+            $caseName = $value->name;
+        } elseif ((is_string($value) || is_int($value)) && is_subclass_of($enumClass, BackedEnum::class)) {
+            $case = enum_try_from($enumClass, $value);
+
+            if ($case !== null && $case->value === $value) {
+                $caseName = $case->name;
+            }
+        }
+
+        $state = [$present, $caseName];
+        $this->configuredEnums["{$key}\0{$enumClass}"] = [
+            'key' => $key,
+            'enum' => $enumClass,
+            'state' => $state,
+        ];
+
+        return $state;
+    }
+
+    /**
+     * Get the config enum values read by migration guards.
+     *
+     * @return array<string, array{key: string, enum: class-string, state: array{bool, ?string}}>
+     */
+    public function getConfiguredEnums(): array
+    {
+        return $this->configuredEnums;
     }
 
     /**

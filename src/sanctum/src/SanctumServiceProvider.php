@@ -18,9 +18,12 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Http\Request;
 use Hypervel\Sanctum\Console\Commands\PruneExpired;
 use Hypervel\Sanctum\Http\Controllers\CsrfCookieController;
+use Hypervel\Sanctum\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Sanctum\Integrations\Tenancy\TenantPersonalAccessToken;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -40,6 +43,21 @@ class SanctumServiceProvider extends ServiceProvider
             __DIR__ . '/../config/sanctum.php',
             'sanctum'
         );
+
+        $selectTenantModel = function (): void {
+            if (
+                $this->app->bound(TenancyManager::class)
+                && Sanctum::personalAccessTokenModel() === PersonalAccessToken::class
+            ) {
+                Sanctum::usePersonalAccessTokenModel(TenantPersonalAccessToken::class);
+            }
+        };
+
+        if ($this->app->isBooted()) {
+            $selectTenantModel();
+        } else {
+            $this->app->booting($selectTenantModel);
+        }
     }
 
     /**
@@ -112,6 +130,10 @@ class SanctumServiceProvider extends ServiceProvider
         $this->defineRoutes();
         $this->configureGuard();
         $this->configureMiddleware();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
     }
 
     /**
@@ -163,9 +185,14 @@ class SanctumServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::group(['prefix' => $config->string('sanctum.prefix')], function (): void {
+        $prefix = $config->string('sanctum.prefix');
+        $middleware = $this->app->bound(TenancyManager::class)
+            ? ['web', 'tenancy.resolve-domain:optional', 'tenancy.session']
+            : ['web'];
+
+        Route::group(['prefix' => $prefix], function () use ($middleware): void {
             Route::get('/csrf-cookie', [CsrfCookieController::class, 'show'])
-                ->middleware('web')
+                ->middleware($middleware)
                 ->name('sanctum.csrf-cookie');
         });
     }
@@ -251,7 +278,7 @@ class SanctumServiceProvider extends ServiceProvider
             __DIR__ . '/../config/sanctum.php' => config_path('sanctum.php'),
         ], 'sanctum-config');
 
-        $this->publishes([
+        $this->publishesMigrations([
             __DIR__ . '/../database/migrations' => database_path('migrations'),
         ], 'sanctum-migrations');
     }

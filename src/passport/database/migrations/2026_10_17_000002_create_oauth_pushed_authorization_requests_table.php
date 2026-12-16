@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -12,8 +15,17 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::create('oauth_pushed_authorization_requests', function (Blueprint $table): void {
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+        $tenantServers = $usesTenancy
+            && config()->enum('passport.tenancy.servers', TenancyMode::class) === TenancyMode::Tenant;
+
+        Schema::create('oauth_pushed_authorization_requests', function (Blueprint $table) use ($tenantServers): void {
             $table->char('id', 64)->primary();
+
+            if ($tenantServers) {
+                $table->tenantUuid();
+            }
+
             $table->foreignUuid('client_id')->nullable();
             $table->uuid('registration_id')->nullable();
             $table->jsonb('parameters');

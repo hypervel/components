@@ -20,6 +20,7 @@ use function array_map;
 use function count;
 use function dirname;
 use function glob;
+use function Hypervel\Filesystem\glob_quote;
 use function sort;
 use function strcmp;
 use function strlen;
@@ -56,7 +57,7 @@ class TenancyMigrationTest extends TestCase
 
     private const string NOTIFICATION_MIGRATION = '2026_07_23_000600_add_tenant_id_to_notifications_table.php';
 
-    private const string PERSONAL_ACCESS_TOKEN_MIGRATION = '2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php';
+    private const string SANCTUM_MIGRATION = '2023_08_03_000000_create_personal_access_tokens_table.php';
 
     /**
      * Assert installed tenant-owned tables have a tenant-leading index.
@@ -87,9 +88,9 @@ class TenancyMigrationTest extends TestCase
      */
     public function testRootMigrationSortsFirstAndSeedsLandlord(): void
     {
-        $files = array_map(basename(...), glob(dirname(__DIR__, 2) . '/src/tenancy/database/migrations/*.php') ?: []);
+        $files = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/src/tenancy/database/migrations') . '/*.php') ?: []);
         sort($files);
-        $skeletonFiles = array_map(basename(...), glob(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations/*.php') ?: []);
+        $skeletonFiles = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations') . '/*.php') ?: []);
         sort($skeletonFiles);
 
         $this->assertNotEmpty($skeletonFiles);
@@ -191,10 +192,9 @@ class TenancyMigrationTest extends TestCase
 
         try {
             foreach ([
-                self::NOTIFICATION_MIGRATION,
-                self::PERSONAL_ACCESS_TOKEN_MIGRATION,
-            ] as $file) {
-                $migration = $this->publishedMigration($file);
+                $this->publishedMigration(self::NOTIFICATION_MIGRATION),
+                $this->sanctumMigration(self::SANCTUM_MIGRATION),
+            ] as $migration) {
                 $migration->up();
                 $applied[] = $migration;
             }
@@ -302,6 +302,17 @@ class TenancyMigrationTest extends TestCase
     {
         $migration = require dirname(__DIR__, 2)
             . "/src/tenancy/database/publish/{$file}";
+
+        return $migration;
+    }
+
+    /**
+     * Load a Sanctum migration.
+     */
+    private function sanctumMigration(string $file): Migration
+    {
+        $migration = require dirname(__DIR__, 2)
+            . "/src/sanctum/database/migrations/{$file}";
 
         return $migration;
     }

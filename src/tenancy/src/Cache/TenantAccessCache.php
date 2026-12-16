@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Support\Attributes\BootOnly;
 
 use function array_diff_key;
 use function array_flip;
@@ -21,10 +22,46 @@ class TenantAccessCache
     public const string MEMO_CONTEXT_KEY = '__tenancy.access_cache';
 
     /**
+     * Table invalidators keyed by logical table name.
+     *
+     * @var array<string, array{cacheKey: Closure(string, array<string, mixed>): ?string, rawPurgeColumn: ?string}>
+     */
+    protected array $tableInvalidators = [];
+
+    /**
      * Create the tenant access cache.
      */
     public function __construct(protected TenancyCache $cache)
     {
+    }
+
+    /**
+     * Register cache-key extraction for bulk imports and raw purges of an access table.
+     *
+     * On the shared cache, registrations affect every later import and raw purge.
+     *
+     * @param Closure(string, array<string, mixed>): ?string $cacheKey
+     */
+    #[BootOnly(whenShared: true)]
+    public function registerTable(
+        string $table,
+        Closure $cacheKey,
+        ?string $rawPurgeColumn = null,
+    ): void {
+        $this->tableInvalidators[$table] = [
+            'cacheKey' => $cacheKey,
+            'rawPurgeColumn' => $rawPurgeColumn,
+        ];
+    }
+
+    /**
+     * Return the registered invalidator for a table, if any.
+     *
+     * @return null|array{cacheKey: Closure(string, array<string, mixed>): ?string, rawPurgeColumn: ?string}
+     */
+    public function tableInvalidator(string $table): ?array
+    {
+        return $this->tableInvalidators[$table] ?? null;
     }
 
     /**

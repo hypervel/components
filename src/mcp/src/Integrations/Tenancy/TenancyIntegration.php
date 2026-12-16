@@ -43,19 +43,11 @@ class TenancyIntegration
                     return null;
                 }
 
-                if ($resolution->domain !== null) {
-                    return $origins->generate($resolution->domain->hostname, $resolution->role);
-                }
+                $hostname = $surfaces->servingHostname($resolution);
 
-                if ($resolution->role->isLandlord()) {
-                    $hostname = $surfaces->landlordHostname();
-
-                    return $hostname !== null
-                        ? $origins->generate($hostname, $resolution->role)
-                        : null;
-                }
-
-                return null;
+                return $hostname !== null
+                    ? $origins->generate($hostname, $resolution->role)
+                    : null;
             },
         );
 
