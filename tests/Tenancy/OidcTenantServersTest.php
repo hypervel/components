@@ -12,7 +12,6 @@ use Hypervel\Oidc\Http\Controllers\LogoutController;
 use Hypervel\Oidc\Http\Controllers\UserInfoController;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Passport\ClientRepository;
-use Hypervel\Passport\Passport;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Route;
@@ -21,8 +20,6 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function base64_decode;
@@ -44,8 +41,6 @@ class OidcTenantServersTest extends OidcTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        Passport::useSigningKeyModel(SigningKey::class);
-        Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
         $app->make('config')->set([
             'app.force_https' => true,
             'passport.tenancy.servers' => 'tenant',

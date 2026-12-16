@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\Passport;
+use Hypervel\Tests\Passport\Tenancy\PassportTestCase;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\AuthCode;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\Client;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
