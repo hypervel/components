@@ -510,6 +510,11 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
+        file_put_contents(
+            $this->app->basePath('.env'),
+            'APP_NAME=Hypervel' . PHP_EOL . 'BROADCAST_CONNECTION=log' . PHP_EOL . PHP_EOL . 'VITE_APP_NAME="${APP_NAME}"' . PHP_EOL
+        );
+
         $this->createdFiles[] = $this->app->basePath('routes/channels.php');
         $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
@@ -520,12 +525,21 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             ->expectsQuestion('Pusher App Cluster', 'eu')
             ->assertSuccessful();
 
-        $envContent = file_get_contents($this->app->basePath('.env'));
+        $envContent = (string) file_get_contents($this->app->basePath('.env'));
         // Hyphens in values trigger quoting in Env::writeVariables.
         $this->assertStringContainsString('PUSHER_APP_ID="my-app-id"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_KEY="my-key"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_SECRET="my-secret"', $envContent);
         $this->assertStringContainsString('PUSHER_APP_CLUSTER=eu', $envContent);
+
+        $variables = Dotenv::parse($envContent);
+        $this->assertSame('Hypervel', $variables['VITE_APP_NAME']);
+        $this->assertSame('', $variables['PUSHER_HOST']);
+        $this->assertSame('my-key', $variables['VITE_PUSHER_APP_KEY']);
+        $this->assertSame('eu', $variables['VITE_PUSHER_APP_CLUSTER']);
+        $this->assertSame('', $variables['VITE_PUSHER_HOST']);
+        $this->assertSame('443', $variables['VITE_PUSHER_PORT']);
+        $this->assertSame('https', $variables['VITE_PUSHER_SCHEME']);
     }
 
     public function testWritesAblyVariablesToTheSelectedEnvironmentFile(): void

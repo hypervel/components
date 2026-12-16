@@ -98,7 +98,14 @@ class InstallCommandTest extends ReverbTestCase
         $defaultEnv = $this->envDirectory . '/.env';
         $stagingEnv = $this->envDirectory . '/.env.staging';
         file_put_contents($defaultEnv, 'BROADCAST_CONNECTION=log' . PHP_EOL);
-        file_put_contents($stagingEnv, '# BROADCAST_CONNECTION=log' . PHP_EOL . 'BROADCAST_CONNECTION=pusher' . PHP_EOL);
+        file_put_contents(
+            $stagingEnv,
+            'APP_NAME=Hypervel' . PHP_EOL
+            . '# BROADCAST_CONNECTION=log' . PHP_EOL
+            . 'BROADCAST_CONNECTION=pusher' . PHP_EOL
+            . PHP_EOL
+            . 'VITE_APP_NAME="${APP_NAME}"' . PHP_EOL
+        );
 
         $this->app->loadEnvironmentFrom('.env.staging');
 
@@ -113,5 +120,10 @@ class InstallCommandTest extends ReverbTestCase
         $variables = Dotenv::parse($stagingContents);
         $this->assertSame('reverb', $variables['BROADCAST_CONNECTION']);
         $this->assertMatchesRegularExpression('/^\d{6}$/', $variables['REVERB_APP_ID']);
+        $this->assertSame('Hypervel', $variables['VITE_APP_NAME']);
+        $this->assertSame($variables['REVERB_APP_KEY'], $variables['VITE_REVERB_APP_KEY']);
+        $this->assertSame($variables['REVERB_HOST'], $variables['VITE_REVERB_HOST']);
+        $this->assertSame($variables['REVERB_PORT'], $variables['VITE_REVERB_PORT']);
+        $this->assertSame($variables['REVERB_SCHEME'], $variables['VITE_REVERB_SCHEME']);
     }
 }

@@ -312,6 +312,7 @@ class BroadcastingInstallCommand extends Command
             'PUSHER_APP_ID' => $appId,
             'PUSHER_APP_KEY' => $key,
             'PUSHER_APP_SECRET' => $secret,
+            'PUSHER_HOST' => '',
             'PUSHER_APP_CLUSTER' => $cluster,
             'PUSHER_PORT' => 443,
             'PUSHER_SCHEME' => 'https',
