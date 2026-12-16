@@ -51,7 +51,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |
 | `collection-to-array-empty-children-100` | Every chirp holds an empty child collection |
 | `resource-fields`, `resource-merge-named-20`, `resource-merge-list-20` | Resolve a single resource with nested fields or 20 merges of named fields or list items |
-| `resource-collection-100` | Resolve a collection of 100 resources that return their model's array |
+| `resource-rows-1`, `resource-rows-100` | Resolve a collection of one or 100 two-field arrays |
+| `resource-wrap-100`, `resource-collection-100` | Wrap 100 chirps with eager-loaded authors in resources, or resolve the already wrapped collection |
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |

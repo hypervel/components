@@ -13,6 +13,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\JsonResponse;
+use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
@@ -27,6 +28,7 @@ use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
@@ -153,6 +155,9 @@ try {
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show'])->name('chirps.show');
+        $router->get('/v1/resources', static fn () => JsonResource::collection(
+            Chirp::query()->with('author')->orderByDesc('id')->limit(50)->get()
+        ));
         $router->get('/v1/links', static fn (): array => array_map(
             static fn (int $id): string => route('chirps.show', $id),
             range(1, 20)
@@ -255,6 +260,14 @@ try {
                 return ($page['current_page'] ?? null) === 2
                     && count($page['data']) === 50
                     && $page['data'][0]['author']['username'] === 'author10';
+            },
+        ],
+        'request-resources' => [
+            $parse("GET /api/v1/resources HTTP/1.1\r\n" . $client),
+            static function (NullResponse $response): bool {
+                $rows = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR)['data'];
+
+                return count($rows) === 50 && $rows[0]['id'] === 200 && $rows[0]['author']['username'] === 'author10';
             },
         ],
         'request-chirp' => [

@@ -349,8 +349,7 @@ try {
         }
     };
 
-    $resource = static function (array $fields): Closure {
-        $resource = new JsonResource($fields);
+    $resource = static function (JsonResource $resource): Closure {
         $request = Request::create('/');
 
         return static function (int $operations) use ($resource, $request): void {
@@ -507,9 +506,21 @@ try {
                 $collection->toArray();
             }
         },
-        'resource-fields' => $resource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false]),
-        'resource-merge-named-20' => $resource($named),
-        'resource-merge-list-20' => $resource($list),
+        'resource-fields' => $resource(new JsonResource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false])),
+        'resource-merge-named-20' => $resource(new JsonResource($named)),
+        'resource-merge-list-20' => $resource(new JsonResource($list)),
+        'resource-rows-1' => $resource(JsonResource::collection([['id' => 1, 'text' => 'Chirp 1']])),
+        'resource-rows-100' => $resource(JsonResource::collection(array_map(
+            static fn (int $id): array => ['id' => $id, 'text' => "Chirp {$id}"],
+            range(1, 100)
+        ))),
+        'resource-wrap-100' => static function (int $operations) use ($chirps): void {
+            $models = $chirps(100, true);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                JsonResource::collection($models);
+            }
+        },
         // Resources without a toArray() of their own return their model's array.
         'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
             [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];

@@ -1382,6 +1382,25 @@ Compared with `4c2218f2b` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians
 
 Resolving 100 resources took 11% less time. The single-model and hydration controls overlapped. Recursive filtering keeps the order of subclass calls and preserves key precedence. In a separate comparison, combining the two list merges into one three-argument call took 23.18 µs for 20 merges, up from 20.03 µs.
 
+## Mapping resource collections
+
+For a plain collection, `ResourceCollection::toArray()` maps the values directly, keeping their keys without building a separate key array or wrapping the results in another collection. Subclasses still control mapping. Each resource resolves before the next one starts, and the outer resource still filters the result.
+
+Compared `c8674ec52` plus the uninitialized key flag and test cleanup fixes on both sides. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Each row gives the median and range over seven alternating pairs of fresh processes on one pinned core, with three 40 ms samples per process. The empty, sparse and subclass cases used separate probes.
+
+| Operation | Before, µs (range) | After, µs (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| Empty collection | 1.08 (1.05–1.10) | 0.73 (0.70–0.77) | 1,960 → 1,648 |
+| `resource-rows-1` | 1.84 (1.79–1.87) | 1.38 (1.37–1.44) | 2,128 → 1,864 |
+| `resource-rows-100` | 47.95 (46.28–57.15) | 44.96 (44.54–46.15) | 7,152 → 5,232 |
+| 100 rows with sparse keys preserved | 49.10 (48.64–50.27) | 46.48 (45.80–47.68) | 17,912 → 16,496 |
+| 100 rows in a collection subclass | 47.87 (46.34–48.50) | 47.09 (46.45–50.32) | 7,152 |
+| `resource-wrap-100` | 14.94 (14.69–16.28) | 15.12 (14.78–16.60) | 17,480 |
+| `resource-collection-100` | 411.25 (393.31–421.06) | 417.06 (396.80–464.49) | 96,512 |
+| `request-resources` | 751.36 (740.14–822.72) | 754.40 (745.56–787.07) | 183,568 |
+
+Resolving one two-field row took 25% less time and 100 took 6% less. The ranges overlapped for wrapping, model-backed resources, the subclass and the complete HTTP request. Separate output checks matched for eight collections, including custom fields and nested authors.
+
 ## Reading serialized arrays
 
 Compared `get()->toArray()` with `asArray()->get()->all()` on the same queries. The final three micro cases keep their existing calls on both sides. The HTTP controller added `asArray()` before `paginate(50)` and `find($id)`. Both requests produced identical SQL, bindings and response bodies.
