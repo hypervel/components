@@ -76,7 +76,13 @@ class BlueprintState
         /** @var SQLiteBuilder $schema */
         $schema = $connection->getSchemaBuilder();
         $table = $blueprint->getTable();
-        $columnState = $schema->getColumnsForSchemaState($table);
+        [$columnState, $rawIndexes, $rawForeignKeys] = $connection->withoutPretending(
+            static fn (): array => [
+                $schema->getColumnsForSchemaState($table),
+                $schema->getIndexesForSchemaState($table),
+                $schema->getForeignKeysForSchemaState($table),
+            ],
+        );
         $this->tableSql = $columnState['sql'];
         /** @var SQLiteGrammar $grammar */
         $grammar = $blueprint->getGrammar();
@@ -107,7 +113,7 @@ class BlueprintState
             $columnCollations[$column->name] = $column->collation ?? 'BINARY';
         }
 
-        [$primary, $indexes] = (new Collection($schema->getIndexesForSchemaState($table)))->map(
+        [$primary, $indexes] = (new Collection($rawIndexes))->map(
             fn ($index) => new IndexDefinition([
                 'name' => match (true) {
                     $index['primary'] => 'primary',
@@ -138,7 +144,7 @@ class BlueprintState
         // Introspection returns already-prefixed physical table names. Quote them here and
         // keep them as expressions so the grammar neither reapplies the prefix nor emits
         // the identifier unquoted.
-        $this->foreignKeys = (new Collection($schema->getForeignKeysForSchemaState($table)))->map(fn ($foreignKey) => new ForeignKeyDefinition([
+        $this->foreignKeys = (new Collection($rawForeignKeys))->map(fn ($foreignKey) => new ForeignKeyDefinition([
             'columns' => $foreignKey['columns'],
             'on' => new Expression(
                 $grammar->wrapIdentifier($foreignKey['foreign_table']),
