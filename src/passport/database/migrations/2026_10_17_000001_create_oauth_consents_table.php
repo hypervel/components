@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -12,18 +14,36 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::create('oauth_consents', function (Blueprint $table): void {
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+
+        Schema::create('oauth_consents', function (Blueprint $table) use ($usesTenancy): void {
             $table->uuid('id')->primary();
+
+            if ($usesTenancy) {
+                $table->tenantUuid(indexed: false);
+            }
+
             $table->foreignUuid('client_id');
             $table->string('provider');
-            $table->foreignId('user_id');
+
+            if ($usesTenancy) {
+                $table->morphKey('user_id');
+            } else {
+                $table->foreignId('user_id');
+            }
+
             $table->jsonb('scopes')->nullable();
             $table->jsonb('permissions');
             $table->dateTime('remembered_until')->nullable();
             $table->timestamps();
 
-            $table->unique(['client_id', 'provider', 'user_id']);
-            $table->index(['provider', 'user_id']);
+            if ($usesTenancy) {
+                $table->unique(['tenant_id', 'client_id', 'provider', 'user_id'], 'oauth_consents_identity_unique');
+                $table->index(['tenant_id', 'provider', 'user_id']);
+            } else {
+                $table->unique(['client_id', 'provider', 'user_id']);
+                $table->index(['provider', 'user_id']);
+            }
         });
     }
 

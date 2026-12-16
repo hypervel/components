@@ -264,6 +264,7 @@
         "intervention/image": "<4.2 || >=5.0",
         "league/flysystem-ftp": "<3.13",
         "league/flysystem-sftp-v3": "<3.13",
+        "rybakit/msgpack": ">=0.12",
         "spatie/laravel-activitylog": "*",
         "web-token/jwt-library": "<4.3.1"
     },

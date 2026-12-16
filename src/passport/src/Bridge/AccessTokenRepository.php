@@ -149,6 +149,10 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
             $isValid = $callback($token, $isValid) && $isValid;
         }
 
+        if ($tenancy = Passport::tenancyIntegration()) {
+            $isValid = $tenancy->allowsAccessToken($token, $isValid);
+        }
+
         return ! $isValid || $client === null;
     }
 }

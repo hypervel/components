@@ -23,7 +23,7 @@ class OidcSettingsTest extends TestCase
     public function testSharedPolicyStaysGlobalWhileTenantServersUseTheirSnapshot(): void
     {
         $config = new Repository([
-            'tenancy' => ['passport' => ['servers' => 'shared']],
+            'passport' => ['tenancy' => ['servers' => 'shared']],
             'oidc' => ['id_token_lifetime' => 300, 'scope_claims' => ['email' => ['email']], 'pairwise_secret' => str_repeat('s', 32)],
         ]);
         $tenant = new Tenant(['settings' => ['oidc' => ['id_token_lifetime' => 60, 'scope_claims' => ['profile' => ['name']]]]]);
@@ -32,7 +32,7 @@ class OidcSettingsTest extends TestCase
         $resolver = new TenantOidcSettingsResolver($config, $tenancy);
         $this->assertSame(300, $resolver->resolve()->idTokenLifetime);
 
-        $config->set('tenancy.passport.servers', 'tenant');
+        $config->set('passport.tenancy.servers', 'tenant');
         $settings = $resolver->resolve();
         $this->assertSame(60, $settings->idTokenLifetime);
         $this->assertSame(['profile' => ['name']], $settings->scopeClaims);
@@ -49,7 +49,7 @@ class OidcSettingsTest extends TestCase
     public function testNumericScopeNamesRemainUsable(string $scope): void
     {
         $config = new Repository([
-            'tenancy' => ['passport' => ['servers' => 'tenant']],
+            'passport' => ['tenancy' => ['servers' => 'tenant']],
             'oidc' => ['id_token_lifetime' => 300, 'scope_claims' => [], 'pairwise_secret' => null],
         ]);
         $tenancy = Double::for(TenancyManager::class)->strict();
@@ -65,7 +65,7 @@ class OidcSettingsTest extends TestCase
     public function testInvalidTenantSettingsFailAtTheirConfigurationBoundary(mixed $settings): void
     {
         $config = new Repository([
-            'tenancy' => ['passport' => ['servers' => 'tenant']],
+            'passport' => ['tenancy' => ['servers' => 'tenant']],
             'oidc' => ['id_token_lifetime' => 300, 'scope_claims' => [], 'pairwise_secret' => null],
         ]);
         $tenancy = Double::for(TenancyManager::class)->strict();

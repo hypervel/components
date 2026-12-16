@@ -125,6 +125,7 @@ class PruneOrphanedPasskeys
         }
 
         $existingOwnerIds = $owner->newQueryWithoutScopes()
+            ->useWritePdo()
             ->whereIn($ownerKeyName, $ownerIds)
             ->pluck($ownerKeyName)
             ->map(static fn (mixed $identifier): string => (string) $identifier)

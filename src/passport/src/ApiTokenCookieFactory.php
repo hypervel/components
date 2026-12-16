@@ -99,8 +99,8 @@ class ApiTokenCookieFactory
             'provider' => $provider,
         ];
 
-        if ($callback = Passport::$cookieBindingCallback) {
-            $claims['bind'] = $callback($this->app->make('request'));
+        if (Passport::hasCookieBinding()) {
+            $claims['bind'] = Passport::cookieBinding($this->app->make('request'));
         }
 
         return JWT::encode($claims, $this->servers->cookieKey(), 'HS256');

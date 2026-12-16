@@ -8,6 +8,7 @@ Documentation: https://hypervel.org/docs/fortify
 - Fortify follows Hypervel's current default guard selected by `Auth::shouldUse()` or `auth.defaults.guard`, with optional `fortify.guard` route-group selection for built-in routes.
 - Fortify uses the password reset broker declared by the selected guard's `passwords` key instead of using a separate Fortify broker setting.
 - Fortify integrates with the standalone `hypervel/passkeys` package and keeps passkeys polymorphic across authenticatable model classes.
+- Fortify defaults `fortify.passkeys.relying_party_id` and `fortify.passkeys.allowed_origins` to `null` when their environment variables are unset and forwards them onto `passkeys.*` only when non-null, so unset Fortify defaults preserve explicit `passkeys.*` settings and let Passkeys resolve `app.url` (or tenant domains) at runtime.
 - Fortify uses the shared signed-in destination in place of `fortify.home`. Individual actions may override it with a configured path or a request-aware `Fortify::redirectUsing()` callback.
 - Fortify throttles two-factor challenge submissions by default.
 - Fortify scopes default login, email verification, and password confirmation throttling per guard (login uses `guard|user:id|ip` for resolved users and `guard|username:value|ip` otherwise; email verification and password confirmation default to the separate `fortify.verification` and `fortify.confirm-password` named limiters).

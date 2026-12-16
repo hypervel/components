@@ -550,6 +550,43 @@ class TenantHttpMiddlewareTest extends TestCase
         );
     }
 
+    public function testExplicitGuardParameterBindsAndRejectsThatGuardAcrossTenants(): void
+    {
+        $request = $this->requestWithSession();
+        $adminGuard = Double::for(StatefulGuard::class)->strict();
+        $adminGuard->expects('check')->times(2)->returns(false, true);
+
+        $this->sessionMiddleware(
+            tenantKey: 'tenant-a',
+            guard: $adminGuard,
+            guardName: 'admin',
+        )->handle($request, static fn (): Response => new Response('logged-in'), 'admin');
+
+        $this->assertSame('tenant-a', $request->session()->get('_tenancy.binding.v1.admin'));
+        $this->assertFalse($request->session()->has('_tenancy.binding.v1.web'));
+
+        $mismatchGuard = Double::for(StatefulGuard::class)->strict();
+        $mismatchGuard->expects('check')->returns(true);
+        $mismatchGuard->expects('logoutCurrentDevice');
+        $events = Double::for(Dispatcher::class)->strict();
+        $events->expects('dispatch')
+            ->with(Argument::satisfies(static fn (CrossTenantSessionAttempt $event): bool => $event->guard === 'admin'
+                && $event->boundTenantKey === 'tenant-a'
+                && $event->currentTenantKey === 'tenant-b'));
+
+        try {
+            $this->sessionMiddleware(
+                tenantKey: 'tenant-b',
+                guard: $mismatchGuard,
+                events: $events,
+                guardName: 'admin',
+            )->handle($request, static fn (): Response => new Response('never'), 'admin');
+            $this->fail('Expected cross-tenant session rejection for explicit guard.');
+        } catch (TenantMismatchException) {
+            // Expected.
+        }
+    }
+
     /**
      * Assert access verification fails closed without tenant context.
      */
@@ -1052,6 +1089,7 @@ class TenantHttpMiddlewareTest extends TestCase
         string $sessionMode = 'strict',
         ?Dispatcher $events = null,
         ?DomainRole $role = null,
+        ?string $guardName = null,
     ): VerifyTenantSession {
         $role ??= $this->role();
         $tenancy = Double::for(TenancyManager::class)->strict();
@@ -1060,7 +1098,7 @@ class TenantHttpMiddlewareTest extends TestCase
             ->returns($role);
         $auth = Double::for(AuthFactory::class)->strict();
         $auth->allows('guard')
-            ->with($role->guard)
+            ->with($guardName ?? $role->guard)
             ->returns($guard);
         $config = Double::for(Repository::class)->strict();
 

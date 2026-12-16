@@ -75,6 +75,22 @@ class SurfaceMatcher
     }
 
     /**
+     * Return the proved serving hostname for a completed HTTP resolution.
+     */
+    public function servingHostname(ResolutionOutcome $resolution): ?string
+    {
+        if ($resolution->domain !== null) {
+            return $resolution->domain->hostname;
+        }
+
+        if ($resolution->role->isLandlord()) {
+            return $this->landlordHostname();
+        }
+
+        return null;
+    }
+
+    /**
      * Get the configured landlord hostname.
      */
     public function landlordHostname(): ?string

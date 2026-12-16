@@ -11,6 +11,7 @@ use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Integrations\Oidc\TenantUserResolver;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
+use Hypervel\Tests\Passport\Tenancy\PassportTestCase;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;

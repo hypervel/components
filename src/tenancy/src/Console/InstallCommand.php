@@ -238,9 +238,6 @@ class InstallCommand extends Command
             'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
         );
         $this->line(
-            'If you use Sanctum, publish the [tenancy-sanctum-migrations] tag.',
-        );
-        $this->line(
             'If you store Saloon connected accounts, publish the [tenancy-saloon-migrations] tag instead of running make:oauth-accounts-table.',
         );
     }
