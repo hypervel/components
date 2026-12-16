@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Oidc\Jobs;
+namespace Hypervel\Oidc\Integrations\Tenancy\Jobs;
 
 use Hypervel\Oidc\Jobs\SendBackChannelLogout as OidcLogout;
 use Hypervel\Tenancy\Contracts\TenantRequired;
