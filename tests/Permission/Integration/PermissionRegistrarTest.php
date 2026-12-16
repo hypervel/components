@@ -295,6 +295,19 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame('api', $foundApiPermissionById->guard_name);
     }
 
+    public function testGuardAndNameAreSeparateIndexKeys(): void
+    {
+        DB::table('permissions')->insert([
+            ['name' => "x\0y", 'guard_name' => 'web'],
+            ['name' => 'y', 'guard_name' => "web\0x"],
+        ]);
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+
+        $this->assertSame("x\0y", $registrar->getPermissions(['guard_name' => 'web', 'name' => "x\0y"])->sole()->name);
+        $this->assertSame("web\0x", HypervelPermission::findByName('y', "web\0x")->guard_name);
+    }
+
     public function testPermissionCatalogIdLookupPreservesCatalogOrder(): void
     {
         $permissionClass = $this->app->make(PermissionContract::class);
@@ -721,6 +734,10 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame($storedKey + 1000, $permission->getKey());
 
         config(['testing.permission_key_offset' => 2000]);
+
+        $params = ['guard_name' => 'web', 'name' => ['edit-news', 'edit-articles', 'edit-news']];
+        $this->assertSame(['edit-articles', 'edit-news'], $registrar->getPermissions($params)->pluck('name')->all());
+        $this->assertSame($permission, $registrar->getPermissions($params, true)->sole());
 
         $this->assertSame($permission, KeyLookupPermission::findById($storedKey + 2000));
         $this->assertSame($permission, $registrar->getPermissions(['id' => $storedKey + 2000, 'name' => 'edit-articles'], true)->first());

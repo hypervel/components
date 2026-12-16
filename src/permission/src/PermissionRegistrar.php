@@ -47,13 +47,13 @@ use WeakReference;
 
 use function array_all;
 use function array_any;
-use function array_diff_key;
 use function array_flip;
 use function array_intersect;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_shift;
+use function array_slice;
 use function array_values;
 use function class_exists;
 use function count;
@@ -63,6 +63,7 @@ use function is_a;
 use function is_array;
 use function is_int;
 use function is_string;
+use function ksort;
 use function method_exists;
 use function preg_match;
 use function sprintf;
@@ -70,8 +71,16 @@ use function str_starts_with;
 use function strlen;
 use function strspn;
 use function trim;
-use function uasort;
 
+/**
+ * @phpstan-type ModelIndex array{
+ *     models: Collection<int, Model>,
+ *     byKey: array<array-key, int>,
+ *     names: null|array<array-key, array<array-key, int|list<int>>>,
+ *     keyLookups: bool
+ * }
+ * @phpstan-type PermissionCatalog array{permissions: ModelIndex, roles: ModelIndex, hasDeniedRolePermissions: bool}
+ */
 class PermissionRegistrar
 {
     public const string DEFAULT_ROLE_PIVOT_KEY = 'role_id';
@@ -1365,19 +1374,7 @@ class PermissionRegistrar
     /**
      * Get the hydrated permission catalog.
      *
-     * @return array{
-     *     permissions: Collection,
-     *     roles: Collection,
-     *     permissionByKey: array<string, Model>,
-     *     permissionByNameAndGuard: null|array<string, list<Model>>,
-     *     permissionOrderByKey: array<string, int>,
-     *     permissionKeyLookups: bool,
-     *     roleByKey: array<string, Model>,
-     *     roleByNameAndGuard: null|array<string, list<Model>>,
-     *     roleOrderByKey: array<string, int>,
-     *     roleKeyLookups: bool,
-     *     hasDeniedRolePermissions: bool
-     * }
+     * @return PermissionCatalog
      */
     private function permissionCatalog(): array
     {
@@ -1385,7 +1382,7 @@ class PermissionRegistrar
         $catalogs = CoroutineContext::get(self::PERMISSION_CATALOG_CONTEXT_KEY, []);
 
         if (isset($catalogs[$contextKey]) && is_array($catalogs[$contextKey])) {
-            /** @var array{permissions: Collection, roles: Collection, permissionByKey: array<string, Model>, permissionByNameAndGuard: null|array<string, list<Model>>, permissionOrderByKey: array<string, int>, permissionKeyLookups: bool, roleByKey: array<string, Model>, roleByNameAndGuard: null|array<string, list<Model>>, roleOrderByKey: array<string, int>, roleKeyLookups: bool, hasDeniedRolePermissions: bool} */
+            /** @var PermissionCatalog */
             return $catalogs[$contextKey];
         }
 
@@ -1395,22 +1392,12 @@ class PermissionRegistrar
             fn (): array => $this->getSerializedPermissionsForCache(),
         );
 
-        $roles = $this->getHydratedRoleCollection($payload['roles']);
-        $roleIndexes = $this->indexModels($roles);
-        $permissions = $this->getHydratedPermissionCollection($payload['permissions'], $roleIndexes['byKey']);
-        $permissionIndexes = $this->indexModels($permissions);
+        $roles = $this->indexModels($this->getHydratedRoleCollection($payload['roles']));
+        $permissions = $this->getHydratedPermissionCollection($payload['permissions'], $roles);
 
         $catalog = [
             'roles' => $roles,
-            'permissions' => $permissions,
-            'permissionByKey' => $permissionIndexes['byKey'],
-            'permissionByNameAndGuard' => $permissionIndexes['byNameAndGuard'],
-            'permissionOrderByKey' => $permissionIndexes['orderByKey'],
-            'permissionKeyLookups' => $permissionIndexes['keyLookups'],
-            'roleByKey' => $roleIndexes['byKey'],
-            'roleByNameAndGuard' => $roleIndexes['byNameAndGuard'],
-            'roleOrderByKey' => $roleIndexes['orderByKey'],
-            'roleKeyLookups' => $roleIndexes['keyLookups'],
+            'permissions' => $this->indexModels($permissions),
             'hasDeniedRolePermissions' => (bool) $payload['hasDeniedRolePermissions'],
         ];
 
@@ -1457,7 +1444,7 @@ class PermissionRegistrar
             return $indexed;
         }
 
-        return $this->filterModels($this->permissionCatalog()['permissions'], $params, $onlyOne);
+        return $this->filterModels($this->permissionCatalog()['permissions']['models'], $params, $onlyOne);
     }
 
     /**
@@ -1498,7 +1485,7 @@ class PermissionRegistrar
         }
 
         return $this->filterModels(
-            $this->teamScopedRoles($this->permissionCatalog()['roles']),
+            $this->teamScopedRoles($this->permissionCatalog()['roles']['models']),
             $params,
             $onlyOne,
         );
@@ -1580,73 +1567,84 @@ class PermissionRegistrar
             return null;
         }
 
-        $catalog = $this->permissionCatalog();
-        $keyName = $modelType === 'permission'
-            ? Guard::getModelKeyName($this->permissionClass)
-            : Guard::getModelKeyName($this->roleClass);
+        $isRole = $modelType === 'role';
+        $index = $this->permissionCatalog()[$isRole ? 'roles' : 'permissions'];
+        $keyName = Guard::getModelKeyName($isRole ? $this->roleClass : $this->permissionClass);
+        $models = $index['models']->all();
+        $hasGuard = array_key_exists('guard_name', $params);
+        $count = count($params);
 
-        /** @var array<string, Model> $byKey */
-        $byKey = $catalog[$modelType === 'permission' ? 'permissionByKey' : 'roleByKey'];
-        /** @var null|array<string, list<Model>> $byNameAndGuard */
-        $byNameAndGuard = $catalog[$modelType === 'permission' ? 'permissionByNameAndGuard' : 'roleByNameAndGuard'];
-        /** @var array<string, int> $orderByKey */
-        $orderByKey = $catalog[$modelType === 'permission' ? 'permissionOrderByKey' : 'roleOrderByKey'];
-        $keyLookups = $catalog[$modelType === 'permission' ? 'permissionKeyLookups' : 'roleKeyLookups'];
-
-        if (array_key_exists($keyName, $params) && count(array_diff_key($params, [$keyName => true, 'guard_name' => true])) === 0) {
+        if (array_key_exists($keyName, $params)
+            && ($count === 1 || ($count === 2 && $hasGuard && $keyName !== 'guard_name'))) {
             $ids = Arr::wrap($params[$keyName]);
 
-            if (! $keyLookups || ! self::indexableLookupValues($ids)) {
+            if (! $index['keyLookups'] || ! self::indexableLookupValues($ids)) {
                 return null;
             }
 
-            $guardNames = array_key_exists('guard_name', $params) ? Arr::wrap($params['guard_name']) : null;
             $matches = [];
 
             foreach ($ids as $id) {
-                $model = $byKey[(string) $id] ?? null;
+                $position = $index['byKey'][$id] ?? null;
 
-                if ($model === null) {
+                if ($position === null) {
                     continue;
                 }
 
-                if ($guardNames !== null && ! self::attributeMatches($model->getAttribute('guard_name'), $guardNames)) {
+                $model = $models[$position];
+
+                if ($hasGuard && ! self::attributeMatches($model->getAttribute('guard_name'), $params['guard_name'])) {
                     continue;
                 }
 
-                if ($modelType === 'role' && ! $this->roleMatchesCurrentTeam($model)) {
+                if ($isRole && ! $this->roleMatchesCurrentTeam($model)) {
                     continue;
                 }
 
-                $matches[(string) $model->getKey()] = $model;
+                $matches[$position] = $model;
             }
 
-            return $this->collectionFromIndexedModels($matches, $orderByKey, $onlyOne);
+            return $this->collectionFromIndexedModels($matches, $onlyOne);
         }
 
-        if (array_key_exists('name', $params) && array_key_exists('guard_name', $params) && count($params) === 2) {
+        if ($count === 2 && $hasGuard && array_key_exists('name', $params)) {
             $names = Arr::wrap($params['name']);
             $guards = Arr::wrap($params['guard_name']);
 
-            if ($byNameAndGuard === null || ! self::indexableLookupValues($names) || ! self::indexableLookupValues($guards)) {
+            if ($index['names'] === null || ! self::indexableLookupValues($names) || ! self::indexableLookupValues($guards)) {
                 return null;
             }
 
             $matches = [];
 
             foreach ($guards as $guardName) {
+                $positions = $index['names'][$guardName] ?? null;
+                if ($positions === null) {
+                    continue;
+                }
+
                 foreach ($names as $name) {
-                    foreach ($byNameAndGuard[$this->nameGuardIndexKey($name, $guardName)] ?? [] as $model) {
-                        if ($modelType === 'role' && ! $this->roleMatchesCurrentTeam($model)) {
-                            continue;
+                    $entry = $positions[$name] ?? null;
+                    if (is_int($entry)) {
+                        $model = $models[$entry];
+                        if (! $isRole || $this->roleMatchesCurrentTeam($model)) {
+                            $matches[$entry] = $model;
                         }
 
-                        $matches[(string) $model->getKey()] = $model;
+                        continue;
+                    }
+
+                    foreach ($entry ?? [] as $position) {
+                        $model = $models[$position];
+
+                        if (! $isRole || $this->roleMatchesCurrentTeam($model)) {
+                            $matches[$position] = $model;
+                        }
                     }
                 }
             }
 
-            return $this->collectionFromIndexedModels($matches, $orderByKey, $onlyOne);
+            return $this->collectionFromIndexedModels($matches, $onlyOne);
         }
 
         return null;
@@ -1670,17 +1668,15 @@ class PermissionRegistrar
     /**
      * Build a collection from indexed models in catalog order.
      *
-     * @param array<string, Model> $models
-     * @param array<string, int> $orderByKey
+     * @param array<int, Model> $models
      */
-    private function collectionFromIndexedModels(array $models, array $orderByKey, bool $onlyOne): Collection
+    private function collectionFromIndexedModels(array $models, bool $onlyOne): Collection
     {
-        uasort($models, fn (Model $a, Model $b): int => ($orderByKey[(string) $a->getKey()] ?? PHP_INT_MAX)
-            <=> ($orderByKey[(string) $b->getKey()] ?? PHP_INT_MAX));
+        if (count($models) > 1) {
+            ksort($models);
+        }
 
-        $collection = new Collection(array_values($models));
-
-        return $onlyOne ? $collection->take(1)->values() : $collection->values();
+        return new Collection($onlyOne ? array_slice($models, 0, 1) : array_values($models));
     }
 
     /**
@@ -2003,10 +1999,12 @@ class PermissionRegistrar
      * Get the hydrated permission collection.
      *
      * @param array<int, array<string, mixed>> $permissions
-     * @param array<string, Model> $rolesByKey
+     * @param ModelIndex $roleIndex
      */
-    private function getHydratedPermissionCollection(array $permissions, array $rolesByKey): Collection
+    private function getHydratedPermissionCollection(array $permissions, array $roleIndex): Collection
     {
+        $roleModels = $roleIndex['models']->all();
+        $rolePositions = $roleIndex['byKey'];
         $permissionInstance = $this->newCatalogModelPrototype($this->getPermissionClass());
         $context = new PermissionRelationContext($this->resolvePartition(), false, null);
 
@@ -2029,13 +2027,14 @@ class PermissionRegistrar
         }
 
         return Collection::make(array_map(
-            function (array $item) use ($permissionInstance, $rolesByKey, $context, $pivotInstance): Model {
+            function (array $item) use ($permissionInstance, $roleModels, $rolePositions, $context, $pivotInstance): Model {
                 $permission = (clone $permissionInstance)->setRawAttributes((array) $item['attributes'], true);
                 $roles = $this->getHydratedPermissionRoleCollection(
                     $permission,
                     (array) $item['roles'],
                     (array) $item['denied_roles'],
-                    $rolesByKey,
+                    $roleModels,
+                    $rolePositions,
                     $pivotInstance,
                     $context->partition,
                 );
@@ -2089,41 +2088,49 @@ class PermissionRegistrar
     }
 
     /**
-     * Index models by primary key, by name and guard, and by catalog position.
+     * Index catalog positions by primary key and by guard and name.
      *
      * Lookups use the key and name indexes only when reading those attributes returns their
      * stored values, so indexed and filtered lookups agree. The name index is built from raw
-     * attributes, so loading never runs name or guard accessors; positions and model identity
-     * use getKey(), as elsewhere in the catalog.
+     * attributes so loading never runs name or guard accessors. Positions keep the original
+     * order even when a key accessor later returns a different value.
      *
-     * @return array{byKey: array<string, Model>, byNameAndGuard: null|array<string, list<Model>>, orderByKey: array<string, int>, keyLookups: bool}
+     * @return ModelIndex
      */
     private function indexModels(Collection $models): array
     {
         $byKey = [];
-        $orderByKey = [];
-        $position = 0;
         $prototype = $models->first();
-        $byNameAndGuard = $prototype === null
+        $names = $prototype === null
             || (self::readsStoredValue($prototype, 'name') && self::readsStoredValue($prototype, 'guard_name'))
             ? []
             : null;
 
-        foreach ($models as $model) {
-            $key = (string) $model->getKey();
-            $byKey[$key] = $model;
-            $orderByKey[$key] = $position++;
+        foreach ($models as $position => $model) {
+            $byKey[(string) $model->getKey()] = $position;
 
-            if ($byNameAndGuard !== null) {
-                $attributes = $model->getAttributes();
-                $byNameAndGuard[$this->nameGuardIndexKey($attributes['name'], $attributes['guard_name'])][] = $model;
+            if ($names === null) {
+                continue;
+            }
+
+            $attributes = $model->getAttributes();
+            $guard = $attributes['guard_name'];
+            $name = $attributes['name'];
+
+            // Only repeated names, such as roles shared across teams, need a list.
+            if (! isset($names[$guard][$name])) {
+                $names[$guard][$name] = $position;
+            } elseif (is_int($names[$guard][$name])) {
+                $names[$guard][$name] = [$names[$guard][$name], $position];
+            } else {
+                $names[$guard][$name][] = $position;
             }
         }
 
         return [
+            'models' => $models,
             'byKey' => $byKey,
-            'byNameAndGuard' => $byNameAndGuard,
-            'orderByKey' => $orderByKey,
+            'names' => $names,
             'keyLookups' => $prototype === null
                 || self::readsStoredValue($prototype, $prototype->getKeyName(), $prototype->getKeyType()),
         ];
@@ -2146,16 +2153,13 @@ class PermissionRegistrar
      */
     private static function indexableLookupValues(array $values): bool
     {
-        return array_all($values, fn (mixed $value): bool => is_int($value) || is_string($value));
-    }
+        foreach ($values as $value) {
+            if (! is_int($value) && ! is_string($value)) {
+                return false;
+            }
+        }
 
-    /**
-     * Build the name and guard index key.
-     */
-    private function nameGuardIndexKey(int|string $name, int|string $guardName): string
-    {
-        // Null byte avoids collisions with names or guards containing ordinary separators.
-        return $guardName . "\0" . $name;
+        return true;
     }
 
     /**
@@ -2163,13 +2167,15 @@ class PermissionRegistrar
      *
      * @param array<int, int|string> $roleKeys
      * @param array<int, int|string> $deniedRoleKeys
-     * @param array<string, Model> $roleCatalog
+     * @param array<int, Model> $roleModels
+     * @param array<array-key, int> $rolePositions
      */
     private function getHydratedPermissionRoleCollection(
         Model $permission,
         array $roleKeys,
         array $deniedRoleKeys,
-        array $roleCatalog,
+        array $roleModels,
+        array $rolePositions,
         Pivot $pivotInstance,
         ?PermissionPartition $partition,
     ): Collection {
@@ -2187,9 +2193,9 @@ class PermissionRegistrar
         $roles = [];
 
         foreach ($roleKeys as $roleKey) {
-            $role = $roleCatalog[(string) $roleKey] ?? null;
+            $position = $rolePositions[$roleKey] ?? null;
 
-            if (! $role) {
+            if ($position === null) {
                 continue;
             }
 
@@ -2197,7 +2203,7 @@ class PermissionRegistrar
             $pivotAttributes[$this->pivotRole] = $roleKey;
             $pivotAttributes['is_denied'] = isset($denied[(string) $roleKey]);
 
-            $role = clone $role;
+            $role = clone $roleModels[$position];
             // The pivot keeps the prototype's parent, which only supplies timestamp column names, and no related
             // model, which nothing reads. Pointing them at this permission and role would make each request's
             // catalog cyclic, so only the garbage collector could free it.
