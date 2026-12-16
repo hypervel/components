@@ -90,21 +90,31 @@ class InstallCommandTest extends TestCase
         }
     }
 
-    #[TestWith(['files', 'passport:keys', ['passport:keys']])]
-    #[TestWith(['database', 'vendor:publish', ['vendor:publish']])]
-    #[TestWith(['database', 'migrate', ['vendor:publish', 'vendor:publish', 'migrate']])]
-    #[TestWith(['database', 'passport:keys', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys']])]
-    #[TestWith(['database', 'passport:client', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys', 'passport:client']])]
-    public function testFailedChildCommandsStopInstallationAndReturnFailure(string $store, string $failingCommand, array $expectedCalls): void
+    public function testFailedMigrationsStopDatabaseKeyAndClientInstallation(): void
     {
-        config(['passport.key_store' => $store]);
+        config(['passport.key_store' => 'database']);
         $command = new RecordingPassportInstallCommand;
-        $command->statuses[$failingCommand] = Command::FAILURE;
+        $command->statuses['migrate'] = Command::FAILURE;
         $tester = $this->tester($command);
         $tester->setInputs(['yes', 'yes']);
         $status = $tester->execute([]);
 
         $this->assertSame(Command::FAILURE, $status);
+        $this->assertSame(['vendor:publish', 'vendor:publish', 'migrate'], array_column($command->calls, 'command'));
+    }
+
+    #[TestWith(['files', ['passport:keys', 'vendor:publish', 'vendor:publish', 'migrate', 'passport:client']])]
+    #[TestWith(['database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys', 'passport:client']])]
+    public function testExistingSigningKeysDoNotStopInstallationRetries(string $store, array $expectedCalls): void
+    {
+        config(['passport.key_store' => $store]);
+        $command = new RecordingPassportInstallCommand;
+        $command->statuses['passport:keys'] = Command::FAILURE;
+        $tester = $this->tester($command);
+        $tester->setInputs(['yes', 'yes']);
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+
         $this->assertSame($expectedCalls, array_column($command->calls, 'command'));
     }
 

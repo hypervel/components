@@ -43,13 +43,8 @@ class InstallCommand extends Command
             $this->createKeys();
         }
 
-        if ($this->call('vendor:publish', ['--tag' => 'passport-config']) !== self::SUCCESS) {
-            $this->fail('Passport installation stopped because publishing Passport configuration failed.');
-        }
-
-        if ($this->call('vendor:publish', ['--tag' => 'passport-migrations']) !== self::SUCCESS) {
-            $this->fail('Passport installation stopped because publishing Passport migrations failed.');
-        }
+        $this->call('vendor:publish', ['--tag' => 'passport-config']);
+        $this->call('vendor:publish', ['--tag' => 'passport-migrations']);
 
         if (! $this->option('without-migration-prompt')
             && $this->components->confirm('Would you like to run all pending database migrations?', true)) {
@@ -66,12 +61,10 @@ class InstallCommand extends Command
             if ($tenantClients) {
                 $this->informAboutTenantPersonalClients();
             } elseif ($this->components->confirm('Would you like to create the "personal access" grant client?', true)) {
-                if ($this->call('passport:client', [
+                $this->call('passport:client', [
                     '--personal' => true,
                     '--name' => config()->string('app.name'),
-                ]) !== self::SUCCESS) {
-                    $this->fail('Passport installation stopped because creating the personal access client failed.');
-                }
+                ]);
             }
         } else {
             if ($tenantServers) {
@@ -93,12 +86,10 @@ class InstallCommand extends Command
      */
     protected function createKeys(): void
     {
-        if ($this->call('passport:keys', [
+        $this->call('passport:keys', [
             '--force' => $this->option('force'),
             '--length' => $this->option('length'),
-        ]) !== self::SUCCESS) {
-            $this->fail('Passport installation stopped because creating signing keys failed.');
-        }
+        ]);
     }
 
     /**

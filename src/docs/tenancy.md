@@ -2301,15 +2301,11 @@ The integration binds each OAuth credential to one tenant while retaining
 [Passport's APIs](/docs/{{version}}/passport). It supports one shared
 authorization server and separate authorization servers for each tenant.
 
-Choose the client ownership and authorization-server layout in `config/passport.php`:
+Choose the client ownership (`tenant` by default, or `shared`) and authorization-server layout (`shared` by default, or `tenant`) through environment variables or `config/passport.php`:
 
-```php
-use Hypervel\Passport\Enums\TenancyMode;
-
-'tenancy' => [
-    'clients' => TenancyMode::Tenant, // or TenancyMode::Shared
-    'servers' => TenancyMode::Shared, // or TenancyMode::Tenant
-],
+```ini
+PASSPORT_TENANCY_CLIENTS=shared
+PASSPORT_TENANCY_SERVERS=tenant
 ```
 
 With `shared`, tenants use the same signing keys, scopes, issuer, and token

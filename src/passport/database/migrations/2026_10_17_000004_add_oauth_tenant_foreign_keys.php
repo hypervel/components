@@ -57,10 +57,6 @@ return new class extends Migration {
                 static fn (array $foreignKey): bool => in_array($foreignKey['columns'], $columnSets, true),
             ));
 
-            if ($foreignKeys === []) {
-                continue;
-            }
-
             Schema::table($name, function (Blueprint $table) use ($foreignKeys): void {
                 foreach ($foreignKeys as $foreignKey) {
                     $table->dropForeign($foreignKey['columns'], $foreignKey['name']);
