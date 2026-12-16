@@ -56,11 +56,6 @@ class PruneStaleConnections
                     try {
                         // The onClose callback owns protocol and shared-state cleanup.
                         $connection->disconnect();
-                    } catch (Throwable $throwable) {
-                        $connectionFailure = Coroutine::preferCancellation($connectionFailure, $throwable);
-                    }
-
-                    try {
                         Log::info('Connection Pruned', $connection->id());
 
                         if (app('events')->hasListeners(ConnectionPruned::class)) {
@@ -92,8 +87,8 @@ class PruneStaleConnections
     {
         $fallback = null;
 
-        foreach ($channels->all() as $channel) {
-            $channelConnection = $channel->findById($connection->id());
+        foreach ($connection->channels() as $name) {
+            $channelConnection = $channels->find($name)?->findById($connection->id());
 
             if ($channelConnection?->data('user_id') !== null) {
                 return $channelConnection;

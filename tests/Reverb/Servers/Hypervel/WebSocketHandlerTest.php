@@ -16,7 +16,6 @@ use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Routing\Route;
 use Hypervel\Tests\Reverb\ReverbTestCase;
-use Hypervel\WebSocketServer\Sender;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use ReflectionClass;
@@ -49,7 +48,6 @@ class WebSocketHandlerTest extends ReverbTestCase
         $this->applicationProvider = $this->app->make(ApplicationProvider::class);
 
         $this->handler = new WebSocketHandler(
-            $this->app,
             $this->pusherServer,
             $this->applicationProvider,
         );
@@ -69,9 +67,6 @@ class WebSocketHandlerTest extends ReverbTestCase
     public function testOnOpenCreatesConnectionAndDelegatesToServer(): void
     {
         $this->setupRequestContext('reverb-key');
-
-        $sender = Double::for(Sender::class)->strict();
-        $this->app->instance(Sender::class, $sender);
 
         $this->pusherServer->expects('open')
             ->with(Argument::type(ReverbConnection::class))
@@ -101,7 +96,7 @@ class WebSocketHandlerTest extends ReverbTestCase
         $appProvider->allows('findByKey')->with('invalid-key')
             ->throws(new InvalidApplication('invalid-key'));
 
-        $handler = new WebSocketHandler($this->app, $this->pusherServer, $appProvider);
+        $handler = new WebSocketHandler($this->pusherServer, $appProvider);
 
         $swooleServer = Double::for(WebSocketServer::class)->strict();
         $swooleServer->expects('push')->with(
@@ -122,8 +117,6 @@ class WebSocketHandlerTest extends ReverbTestCase
     public function testOnOpenClosesAConnectionRejectedByTheProtocolServer(): void
     {
         $this->setupRequestContext('reverb-key');
-
-        $this->app->instance(Sender::class, Double::for(Sender::class)->strict());
 
         $this->pusherServer->expects('open');
         $this->pusherServer->expects('close');
@@ -166,8 +159,7 @@ class WebSocketHandlerTest extends ReverbTestCase
                 return $application;
             });
 
-        $handler = new WebSocketHandler($this->app, $this->pusherServer, $provider);
-        $this->app->instance(Sender::class, Double::for(Sender::class)->strict());
+        $handler = new WebSocketHandler($this->pusherServer, $provider);
         $this->pusherServer->expects('open')
             ->resolves(static function (ReverbConnection $connection): void {
                 $connection->markEstablished();
@@ -330,7 +322,7 @@ class WebSocketHandlerTest extends ReverbTestCase
         $app = $this->app->make(ApplicationProvider::class)->all()->first();
 
         $wsConnection = new Connection(
-            Double::for(Sender::class)->strict(),
+            Double::for(WebSocketServer::class)->strict(),
             $fd,
         );
 

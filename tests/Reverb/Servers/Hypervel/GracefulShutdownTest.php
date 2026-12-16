@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Core\Events\OnWorkerExit;
@@ -28,7 +27,6 @@ use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
-use Hypervel\WebSocketServer\Sender;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -110,8 +108,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $secondServer = Double::for(WebSocketServer::class)->strict();
         $secondServer->expects('disconnect')->with(2, 1001, 'Server restarting')->returns(true);
 
-        $this->addToWebSocketHandler(1, $this->createReverbConnection($this->createSender($firstServer), 1));
-        $this->addToWebSocketHandler(2, $this->createReverbConnection($this->createSender($secondServer), 2));
+        $this->addToWebSocketHandler(1, $this->createReverbConnection($firstServer, 1));
+        $this->addToWebSocketHandler(2, $this->createReverbConnection($secondServer, 2));
 
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
 
@@ -401,7 +399,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $server = Double::for(WebSocketServer::class)->strict();
         $server->expects('disconnect')->with(99)->returns(true);
 
-        $wsConnection = new WebSocketConnection($this->createSender($server), 99);
+        $server->expects('isEstablished')->with(99)->returns(true);
+        $wsConnection = new WebSocketConnection($server, 99);
         $wsConnection->close();
     }
 
@@ -410,7 +409,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $server = Double::for(WebSocketServer::class)->strict();
         $server->expects('disconnect')->with(99, 1001, 'Server restarting')->returns(true);
 
-        $wsConnection = new WebSocketConnection($this->createSender($server), 99);
+        $server->expects('isEstablished')->with(99)->returns(true);
+        $wsConnection = new WebSocketConnection($server, 99);
         $wsConnection->close(code: 1001, reason: 'Server restarting');
     }
 
@@ -419,31 +419,19 @@ class GracefulShutdownTest extends ReverbTestCase
     /**
      * Create a Reverb connection with a controlled native transport.
      */
-    protected function createReverbConnection(?Sender $sender = null, ?int $fd = null): ReverbConnection
+    protected function createReverbConnection(?WebSocketServer $server = null, ?int $fd = null): ReverbConnection
     {
-        if ($sender === null) {
+        if ($server === null) {
             $server = Double::for(WebSocketServer::class)->strict();
             $server->allows('push')->returns(true);
             $server->allows('disconnect')->returns(true);
-            $sender = $this->createSender($server);
         }
+        $server->allows('isEstablished')->returns(true);
 
-        $wsConnection = new WebSocketConnection($sender, $fd ?? rand(1, 99999));
+        $wsConnection = new WebSocketConnection($server, $fd ?? rand(1, 99999));
         $app = $this->app->make(ApplicationProvider::class)->all()->first();
 
         return new ReverbConnection($wsConnection, $app, null);
-    }
-
-    /**
-     * Create a real sender backed by an isolated native server.
-     */
-    protected function createSender(WebSocketServer $server): Sender
-    {
-        $server->allows('connection_info')->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
-        $container = new Container;
-        $container->instance(Server::class, $server);
-
-        return new Sender($container);
     }
 
     /**

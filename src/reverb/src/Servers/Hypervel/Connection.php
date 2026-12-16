@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Servers\Hypervel;
 
 use Hypervel\Reverb\Contracts\WebSocketConnection;
-use Hypervel\WebSocketServer\Sender;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
+use Swoole\WebSocket\Server;
 
 class Connection implements WebSocketConnection
 {
@@ -13,7 +14,7 @@ class Connection implements WebSocketConnection
      * Create a new connection instance.
      */
     public function __construct(
-        protected Sender $sender,
+        protected Server $server,
         protected int $fd,
     ) {
     }
@@ -31,7 +32,7 @@ class Connection implements WebSocketConnection
      */
     public function send(mixed $message): void
     {
-        $this->sender->push($this->fd, (string) $message);
+        $this->push((string) $message);
     }
 
     /**
@@ -39,7 +40,17 @@ class Connection implements WebSocketConnection
      */
     public function control(int $opcode): void
     {
-        $this->sender->push($this->fd, '', $opcode);
+        $this->push('', $opcode);
+    }
+
+    /**
+     * Send on the owning worker. A missing socket here has already closed.
+     */
+    private function push(string $message, int $opcode = WEBSOCKET_OPCODE_TEXT): void
+    {
+        if (! $this->server->isEstablished($this->fd) || ! $this->server->push($this->fd, $message, $opcode)) {
+            throw new WebSocketMessageException("Unable to send to WebSocket connection [{$this->fd}].");
+        }
     }
 
     /**
@@ -47,14 +58,22 @@ class Connection implements WebSocketConnection
      */
     public function close(mixed $message = null, ?int $code = null, ?string $reason = null): void
     {
-        if ($message !== null) {
-            $this->send($message);
+        try {
+            if ($message !== null) {
+                $this->send($message);
+            }
+        } finally {
+            $closed = true;
+
+            if ($this->server->isEstablished($this->fd)) {
+                $closed = $code === null
+                    ? $this->server->disconnect($this->fd)
+                    : $this->server->disconnect($this->fd, $code, $reason ?? '');
+            }
         }
 
-        if ($code !== null) {
-            $this->sender->disconnect($this->fd, $code, $reason ?? '');
-        } else {
-            $this->sender->disconnect($this->fd);
+        if (! $closed) {
+            throw new WebSocketMessageException("Unable to disconnect WebSocket connection [{$this->fd}].");
         }
     }
 }

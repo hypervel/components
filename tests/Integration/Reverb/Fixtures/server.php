@@ -246,7 +246,7 @@ $config->set('server.settings.' . \Swoole\Constant::OPTION_HTTP_COMPRESSION, fal
 // Responds with the worker ID of the worker that owns the connection.
 // Used by multi-worker tests to verify cross-worker distribution.
 $app->singleton(\Hypervel\Reverb\Servers\Hypervel\WebSocketHandler::class, function ($app) {
-    return new class($app->make(\Hypervel\Contracts\Container\Container::class), $app->make(\Hypervel\Reverb\Protocols\Pusher\Server::class), $app->make(ApplicationProvider::class)) extends \Hypervel\Reverb\Servers\Hypervel\WebSocketHandler {
+    return new class($app->make(\Hypervel\Reverb\Protocols\Pusher\Server::class), $app->make(ApplicationProvider::class)) extends WebSocketHandler {
         public function onMessage(\Swoole\WebSocket\Server $server, \Swoole\WebSocket\Frame $frame): void
         {
             if ($frame->opcode === WEBSOCKET_OPCODE_TEXT) {
