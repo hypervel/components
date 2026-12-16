@@ -6,6 +6,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Config;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 
 return new class extends Migration {
@@ -25,6 +26,10 @@ return new class extends Migration {
      */
     public function up(): void
     {
+        if (DB::pretending() && ! $this->shouldRun()) {
+            return;
+        }
+
         Schema::create('tenant_access_grants', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants');

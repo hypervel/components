@@ -43,6 +43,11 @@ class QueryExecuted
     public ?string $readWriteType;
 
     /**
+     * Whether the query was logged while the connection was pretending.
+     */
+    public bool $pretending;
+
+    /**
      * Create a new event instance.
      *
      * @param array<array-key, mixed> $bindings
@@ -53,7 +58,8 @@ class QueryExecuted
         array $bindings,
         ?float $time,
         Connection $connection,
-        ?string $readWriteType = null
+        ?string $readWriteType = null,
+        bool $pretending = false,
     ) {
         $this->sql = $sql;
         $this->time = $time;
@@ -61,6 +67,7 @@ class QueryExecuted
         $this->connection = $connection;
         $this->connectionName = $connection->getName();
         $this->readWriteType = $readWriteType;
+        $this->pretending = $pretending;
     }
 
     /**

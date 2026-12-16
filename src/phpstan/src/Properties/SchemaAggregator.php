@@ -1306,6 +1306,10 @@ class SchemaAggregator
             return $tenancyDecision;
         }
 
+        if ($this->isFacadeCall($expr, DB::class, 'pretending') && $expr->getRawArgs() === []) {
+            return false;
+        }
+
         if ($scope === null) {
             return null;
         }

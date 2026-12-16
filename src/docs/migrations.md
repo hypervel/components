@@ -229,6 +229,8 @@ If you would like to see the SQL statements that will be executed by the migrati
 php artisan migrate --pretend
 ```
 
+SQLite table rebuilds and index renames, and MySQL 5.7 column renames, read the current schema during `--pretend`. If the required table, index, or column does not exist yet, the preview includes a SQL comment explaining why it cannot show that operation.
+
 If you would like Hypervel to load a schema dump from a custom path before running outstanding migrations, you may provide the `--schema-path` option:
 
 ```shell

@@ -2462,6 +2462,10 @@ class SchemaAggregatorTest extends PHPStanTestCase
             }
             PHP;
         $guardedBody = <<<'PHP'
+            if (DB::pretending() && ! $this->shouldRun()) {
+                return;
+            }
+
             Schema::create('oauth_key_pivot', function (Blueprint $table): void {
                 $table->uuid('tenant_id');
             });
@@ -2480,6 +2484,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     ['id' => [$idType, false], 'tenant_id' => ['string', false], 'key_label' => ['string', false]],
                     $this->columns($aggregator, 'oauth_keys'),
                 );
+                $this->assertTrue($this->table($aggregator, 'oauth_key_pivot')->complete);
                 $this->assertSame(['tenant_id' => ['string', false]], $this->columns($aggregator, 'oauth_key_pivot'));
             });
 
