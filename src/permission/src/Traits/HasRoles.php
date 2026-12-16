@@ -409,7 +409,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
         $roles = $this->collectRoles($roles, $context->partition);
 
         if ($roles === []) {
@@ -626,7 +626,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
         $roles = $this->collectRoles($role, $context->partition);
 
         if ($roles === []) {
@@ -688,7 +688,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
         $roles = $this->collectRoles($roles, $context->partition);
 
         if (! $this->exists) {
@@ -891,6 +891,16 @@ trait HasRoles
     public function getRoleNames(): Collection
     {
         return $this->getCachedRoles()->pluck('name');
+    }
+
+    /**
+     * Get the assignment table targeted by role mutations on this model.
+     */
+    private function roleAssignmentTable(): string
+    {
+        return $this instanceof Permission
+            ? Config::roleHasPermissionsTable()
+            : Config::modelHasRolesTable();
     }
 
     /**

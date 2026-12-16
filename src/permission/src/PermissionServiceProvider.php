@@ -17,6 +17,7 @@ use Hypervel\Permission\Commands\ShowCommand;
 use Hypervel\Permission\Commands\UpgradeForTeamsCommand;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\Role as RoleContract;
+use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\Middleware\PermissionMiddleware;
 use Hypervel\Permission\Middleware\RoleMiddleware;
 use Hypervel\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -26,6 +27,8 @@ use Hypervel\Routing\RouteRegistrar;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\View\Compilers\BladeCompiler;
 
 use function array_map;
@@ -41,6 +44,23 @@ class PermissionServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/permission.php', 'permission');
+
+        $configured = false;
+        $configureTenancy = function () use (&$configured): void {
+            if ($configured || ! $this->app->bound(TenancyManager::class)) {
+                return;
+            }
+
+            $configured = true;
+            $this->app->make(TenancyIntegration::class)->register();
+        };
+
+        if ($this->app->isBooted()) {
+            $configureTenancy();
+        } else {
+            $this->app->registered($configureTenancy);
+            $this->app->booting($configureTenancy);
+        }
 
         $this->registerModelBindings();
 
@@ -65,6 +85,11 @@ class PermissionServiceProvider extends ServiceProvider
         $this->registerBladeExtensions();
         $this->registerGateHook();
         $this->registerAbout();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+            $this->app->tag([TenancyIntegration::class], TenantCacheInvalidator::TAG);
+        }
 
         // Laravel Octane reset listeners are not ported. Hypervel stores transient team
         // state in CoroutineContext and keeps permission cache freshness in the cache layer.

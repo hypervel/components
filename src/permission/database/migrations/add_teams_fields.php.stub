@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\PermissionRegistrar;
-use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -33,58 +35,119 @@ return new class extends Migration {
 
         throw_if($teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
 
-        if (! Schema::hasColumn($tableNames['roles'], $teamForeignKey)) {
-            Schema::table($tableNames['roles'], static function (Blueprint $table) use ($teamForeignKey): void {
-                $table->unsignedBigInteger($teamForeignKey)->nullable()->after('id');
-                $table->index($teamForeignKey, 'roles_team_foreign_key_index');
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+        $driver = Schema::getConnection()->getDriverName();
 
-                $table->dropUnique('roles_name_guard_name_unique');
-                $table->unique([$teamForeignKey, 'name', 'guard_name']);
+        if (! Schema::hasColumn($tableNames['roles'], $teamForeignKey)) {
+            Schema::table($tableNames['roles'], static function (Blueprint $table) use ($usesTenancy, $teamForeignKey): void {
+                $table->unsignedBigInteger($teamForeignKey)->nullable()->after('id');
+
+                if (! $usesTenancy) {
+                    $table->index($teamForeignKey, 'roles_team_foreign_key_index');
+                }
+
+                $table->dropUnique($usesTenancy ? Schema::qualifyIndexName('roles_tenant_name_guard_uq') : ['name', 'guard_name']);
+
+                if ($usesTenancy) {
+                    $table->tenantUnique([$teamForeignKey, 'name', 'guard_name'], Schema::qualifyIndexName('roles_tenant_team_name_guard_uq'));
+                } else {
+                    $table->unique([$teamForeignKey, 'name', 'guard_name']);
+                }
             });
         }
 
         if (! Schema::hasColumn($tableNames['model_has_permissions'], $teamForeignKey)) {
-            Schema::table($tableNames['model_has_permissions'], static function (Blueprint $table) use ($tableNames, $teamForeignKey, $modelMorphKey, $pivotPermission): void {
+            Schema::table($tableNames['model_has_permissions'], static function (Blueprint $table) use ($usesTenancy, $driver, $tableNames, $teamForeignKey, $modelMorphKey, $pivotPermission): void {
                 $table->unsignedBigInteger($teamForeignKey)->default(1);
-                $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->dropForeign([$pivotPermission]);
+                if ($usesTenancy) {
+                    $table->index(['tenant_id', $pivotPermission], Schema::qualifyIndexName('model_has_permissions_tenant_idx'));
+                } else {
+                    $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
+                }
+
+                if ($driver !== 'sqlite') {
+                    if ($usesTenancy) {
+                        $table->dropForeign(['tenant_id', $pivotPermission], Schema::qualifyIndexName('model_has_permissions_tenant_fk'));
+                    } else {
+                        $table->dropForeign([$pivotPermission]);
+                    }
                 }
 
                 $table->dropPrimary();
 
-                $table->primary([$teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type'], 'model_has_permissions_permission_model_type_primary');
+                $table->primary(
+                    $usesTenancy
+                        ? ['tenant_id', $teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type']
+                        : [$teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type'],
+                    'model_has_permissions_permission_model_type_primary',
+                );
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->foreign($pivotPermission)
-                        ->references('id')
-                        ->on($tableNames['permissions'])
-                        ->cascadeOnDelete();
+                if ($driver !== 'sqlite') {
+                    if ($usesTenancy) {
+                        $table->sameTenantForeign(
+                            $tableNames['permissions'],
+                            $pivotPermission,
+                            name: Schema::qualifyIndexName('model_has_permissions_tenant_fk'),
+                        )->cascadeOnDelete();
+                    } else {
+                        $table->foreign($pivotPermission)
+                            ->references('id')
+                            ->on($tableNames['permissions'])
+                            ->cascadeOnDelete();
+                    }
                 }
             });
         }
 
         if (! Schema::hasColumn($tableNames['model_has_roles'], $teamForeignKey)) {
-            Schema::table($tableNames['model_has_roles'], static function (Blueprint $table) use ($tableNames, $teamForeignKey, $modelMorphKey, $pivotRole): void {
+            Schema::table($tableNames['model_has_roles'], static function (Blueprint $table) use ($usesTenancy, $driver, $tableNames, $teamForeignKey, $modelMorphKey, $pivotRole): void {
                 $table->unsignedBigInteger($teamForeignKey)->default(1);
-                $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->dropForeign([$pivotRole]);
+                if ($usesTenancy) {
+                    $table->index(['tenant_id', $pivotRole], Schema::qualifyIndexName('model_has_roles_tenant_idx'));
+                } else {
+                    $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
+                }
+
+                if ($driver !== 'sqlite') {
+                    if ($usesTenancy) {
+                        $table->dropForeign(['tenant_id', $pivotRole], Schema::qualifyIndexName('model_has_roles_tenant_fk'));
+                    } else {
+                        $table->dropForeign([$pivotRole]);
+                    }
                 }
 
                 $table->dropPrimary();
 
-                $table->primary([$teamForeignKey, $pivotRole, $modelMorphKey, 'model_type'], 'model_has_roles_role_model_type_primary');
+                $table->primary(
+                    $usesTenancy
+                        ? ['tenant_id', $teamForeignKey, $pivotRole, $modelMorphKey, 'model_type']
+                        : [$teamForeignKey, $pivotRole, $modelMorphKey, 'model_type'],
+                    'model_has_roles_role_model_type_primary',
+                );
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->foreign($pivotRole)
-                        ->references('id')
-                        ->on($tableNames['roles'])
-                        ->cascadeOnDelete();
+                if ($driver !== 'sqlite') {
+                    if ($usesTenancy) {
+                        $table->sameTenantForeign(
+                            $tableNames['roles'],
+                            $pivotRole,
+                            name: Schema::qualifyIndexName('model_has_roles_tenant_fk'),
+                        )->cascadeOnDelete();
+                    } else {
+                        $table->foreign($pivotRole)
+                            ->references('id')
+                            ->on($tableNames['roles'])
+                            ->cascadeOnDelete();
+                    }
                 }
             });
+        }
+
+        if ($usesTenancy) {
+            app(TenancyIntegration::class)->evictAllTenantCaches(Schema::getConnection());
+
+            return;
         }
 
         $cacheStore = config()->string('permission.cache.store', 'default');

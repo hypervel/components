@@ -966,7 +966,7 @@ trait HasPermissions
         $model = $this;
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $permissions = $this->collectPermissions($permissions, $context->partition);
 
         if ($permissions === []) {
@@ -1460,7 +1460,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
 
         $allowedIds = $this->collectPermissions($allowed, $context->partition);
         $deniedIds = $this->collectPermissions($denied, $context->partition);
@@ -1521,7 +1521,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $storedPermission = $this->getStoredPermission($permission, $context->partition);
         $permissions = $this->collectPermissions($storedPermission, $context->partition);
 
@@ -1895,6 +1895,16 @@ trait HasPermissions
         }
 
         return $permissions;
+    }
+
+    /**
+     * Get the assignment table targeted by permission mutations on this model.
+     */
+    private function permissionAssignmentTable(): string
+    {
+        return $this instanceof Role
+            ? Config::roleHasPermissionsTable()
+            : Config::modelHasPermissionsTable();
     }
 
     /**

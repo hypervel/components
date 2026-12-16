@@ -12,13 +12,13 @@ use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
 use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Passport\Passport;
 use Hypervel\Permission\Middleware\PermissionMiddleware;
+use Hypervel\Permission\Models\Permission;
+use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Tenancy\Fixtures\TenancyPermission;
-use Hypervel\Tests\Tenancy\Fixtures\TenancyRole;
 
 use function dirname;
 
@@ -42,8 +42,6 @@ class PassportPermissionTest extends PassportTestCase
         $app->make('config')->set([
             'passport.tenancy.clients' => 'shared',
             'permission.use_passport_client_credentials' => true,
-            'permission.models.role' => TenancyRole::class,
-            'permission.models.permission' => TenancyPermission::class,
             'permission.cache.store' => 'file',
             'tenancy.cache.store' => 'file',
             'tenancy.urls.origin_role' => null,
@@ -65,7 +63,7 @@ class PassportPermissionTest extends PassportTestCase
     protected function setUpInCoroutine(): void
     {
         parent::setUpInCoroutine();
-        (require dirname(__DIR__, 2) . '/Tenancy/Fixtures/permission_migration.php')->up();
+        (require dirname(__DIR__, 3) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php')->up();
     }
 
     public function testSharedClientAssignmentsStayInTheirTenantAfterTokenResolution(): void
@@ -80,8 +78,8 @@ class PassportPermissionTest extends PassportTestCase
         foreach ([$first, $second] as $tenant) {
             $client->grantTenantAccess($tenant);
             $tenancy->setTenant($tenant);
-            $permission = TenancyPermission::create(['name' => 'read-reports', 'guard_name' => 'passport']);
-            $role = TenancyRole::create(['name' => 'report-reader', 'guard_name' => 'passport']);
+            $permission = Permission::create(['name' => 'read-reports', 'guard_name' => 'passport']);
+            $role = Role::create(['name' => 'report-reader', 'guard_name' => 'passport']);
             $role->givePermissionTo($permission);
 
             if ($tenant->is($first)) {
