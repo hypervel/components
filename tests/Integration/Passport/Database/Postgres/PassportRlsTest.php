@@ -38,7 +38,6 @@ class PassportRlsTest extends PassportDatabaseTestCase
         $prefix = $admin->getTablePrefix();
         $keysTable = '"' . $prefix . 'oauth_signing_keys"';
         $configuration = config()->array('database.connections.passport-test');
-        $configuration['url'] = null;
         $configuration['username'] = $role;
         $configuration['password'] = 'passport-test';
         $configuration['read'] = [];
@@ -131,7 +130,6 @@ class PassportRlsTest extends PassportDatabaseTestCase
         $prefix = $admin->getTablePrefix();
         $pivotTable = '"' . $prefix . 'oauth_client_tenant"';
         $configuration = config()->array('database.connections.passport-test');
-        $configuration['url'] = null;
         $configuration['username'] = $role;
         $configuration['password'] = 'passport-test';
         $configuration['read'] = [];

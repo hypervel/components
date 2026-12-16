@@ -403,7 +403,9 @@ class CacheTest extends TestCase
         $this->registrar->initializeCache();
 
         try {
-            // Outside a transaction, a false forever() result surfaces immediately.
+            $catalogKey = $this->registrar->getCacheKey();
+            $this->registrar->getCacheRepository()->put($catalogKey, ['stale-catalog'], 60);
+
             $caught = null;
 
             try {
@@ -415,6 +417,7 @@ class CacheTest extends TestCase
             $this->assertInstanceOf(RuntimeException::class, $caught);
             $this->assertStringContainsString('Unable to rotate permission assignment cache token', $caught->getMessage());
             $this->assertStringContainsString('[failing-token-rotation]', $caught->getMessage());
+            $this->assertNull($this->registrar->getCacheRepository()->get($catalogKey));
 
             // A committed transaction surfaces failed token rotation after commit.
             $caughtCommit = null;

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Passkeys\Database\Postgres;
 use Hypervel\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -53,9 +54,10 @@ class TenantPruneOrphanedPasskeysRlsTest extends TestCase
         $role = "passkeys_runtime_{$suffix}";
         $adminConnectionName = $database->getDefaultConnection();
         $runtimeConnectionName = "passkeys-runtime-{$suffix}";
-        $base = config()->array("database.connections.{$adminConnectionName}");
+        $base = (new ConfigurationUrlParser)->parseConfiguration(
+            config()->array("database.connections.{$adminConnectionName}"),
+        );
         $runtime = $base;
-        $runtime['url'] = null;
         $runtime['username'] = $role;
         $runtime['password'] = 'passkeys-test';
         $runtime['search_path'] = [$schemaName];

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Permission\Database\Postgres;
 
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\PdoConnection;
@@ -61,10 +62,11 @@ class PermissionTenancyRlsTest extends TestCase
         $adminConnectionName = $database->getDefaultConnection();
         $runtimeConnectionName = "permission-runtime-{$suffix}";
         $adminSchemaConnectionName = "permission-admin-{$suffix}";
-        $base = config()->array("database.connections.{$adminConnectionName}");
+        $base = (new ConfigurationUrlParser)->parseConfiguration(
+            config()->array("database.connections.{$adminConnectionName}"),
+        );
 
         $runtime = $base;
-        $runtime['url'] = null;
         $runtime['username'] = $role;
         $runtime['password'] = 'permission-test';
         $runtime['prefix'] = '';
@@ -180,14 +182,13 @@ class PermissionTenancyRlsTest extends TestCase
                 $this->assertSame(1, DB::table('model_has_permissions')->count());
             });
 
-            // Freezing the second tenant before save rolls back all queued writes across both RLS sessions.
+            // Freezing the second tenant rolls back A's queued role and direct permission when B's queued direct permission fails.
             $rollbackUser = new RlsPermissionUser(['name' => 'Rollback RLS User']);
             $tenancy->forTenant($tenantA, static function () use ($rollbackUser, $roleA, $permissionA): void {
                 $rollbackUser->assignRole($roleA);
                 $rollbackUser->givePermissionTo($permissionA);
             });
-            $tenancy->forTenant($tenantB, static function () use ($rollbackUser, $roleB, $permissionB): void {
-                $rollbackUser->assignRole($roleB);
+            $tenancy->forTenant($tenantB, static function () use ($rollbackUser, $permissionB): void {
                 $rollbackUser->givePermissionTo($permissionB);
             });
 

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Migrations\Migration;
@@ -122,8 +123,8 @@ class TenancyMigrationDatabaseTest extends TestCase
         $connectionName = $database->getDefaultConnection();
         $driver = $database->connection()->getDriverName();
         $runConnection = "tenancy_schema_{$driver}_" . bin2hex(random_bytes(4));
-        $configuration = $config->array(
-            "database.connections.{$connectionName}",
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$connectionName}"),
         );
         $tablePrefix = 't_' . bin2hex(random_bytes(3)) . '_';
         $this->assertSame(9, strlen($tablePrefix));
@@ -284,7 +285,9 @@ class TenancyMigrationDatabaseTest extends TestCase
         $defaultConnection = $database->getDefaultConnection();
         $driver = $database->connection()->getDriverName();
         $runConnection = "tenancy_unclassified_{$driver}_" . bin2hex(random_bytes(4));
-        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$defaultConnection}"),
+        );
         $tablePrefix = 'u_' . bin2hex(random_bytes(3)) . '_';
         $configuration['prefix'] = $tablePrefix;
         $configuration['prefix_indexes'] = true;
@@ -353,7 +356,9 @@ class TenancyMigrationDatabaseTest extends TestCase
         $tablePrefix = "g_{$suffix}_";
         $runConnection = "tenancy_graph_ext_{$driver}_{$suffix}";
 
-        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$defaultConnection}"),
+        );
         $configuration['prefix'] = $tablePrefix;
         $configuration['prefix_indexes'] = true;
 
@@ -471,7 +476,9 @@ class TenancyMigrationDatabaseTest extends TestCase
         $externalSchema = "ext_graph_{$suffix}";
         $runConnection = "tenancy_graph_pg_{$suffix}";
 
-        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$defaultConnection}"),
+        );
         $configuration['prefix'] = $tablePrefix;
         $configuration['prefix_indexes'] = true;
 

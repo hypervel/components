@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Throwable;
@@ -68,7 +69,9 @@ trait InteractsWithTenancyDatabases
         $sourceConnection = $connectionName ?? $database->getDefaultConnection();
         $driver = $database->connection($sourceConnection)->getDriverName();
         $runConnection = "{$prefix}schema_{$driver}_" . bin2hex(random_bytes(4));
-        $configuration = $config->array("database.connections.{$sourceConnection}");
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$sourceConnection}"),
+        );
         $configuration['prefix'] = $prefix . bin2hex(random_bytes(3)) . '_';
         $configuration['prefix_indexes'] = true;
         $config->set("database.connections.{$runConnection}", $configuration);

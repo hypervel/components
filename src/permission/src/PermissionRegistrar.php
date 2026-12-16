@@ -837,12 +837,13 @@ class PermissionRegistrar
     public function forgetCachedPermissionsFor(?PermissionPartition $partition): bool
     {
         $partition = $this->resolvedPartitionArgument($partition);
-        $this->rotateModelAssignmentCacheTokenAfterMutation($partition);
-
-        return $this->settleCacheMutation(
+        $forgotten = $this->settleCacheMutation(
             $this->partitionedCacheKey($this->cacheKey, $partition),
             fn () => $this->clearPermissionRuntimeStateFor($partition),
         );
+        $this->rotateModelAssignmentCacheTokenAfterMutation($partition);
+
+        return $forgotten;
     }
 
     /**
