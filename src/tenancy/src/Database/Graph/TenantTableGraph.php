@@ -164,6 +164,10 @@ class TenantTableGraph
                 continue;
             }
 
+            if ($prefix !== '' && ! str_starts_with($physicalTable['name'], $prefix)) {
+                continue;
+            }
+
             $table = $this->logicalTable($physicalTable['name'], $prefix);
 
             if ($table === $root) {
@@ -327,6 +331,10 @@ class TenantTableGraph
         foreach ($schema->getTables($currentSchema) as $physicalTable) {
             // A partition's rows are reached, purged and exported through its parent's node.
             if ($physicalTable['partition_of'] !== null) {
+                continue;
+            }
+
+            if ($prefix !== '' && ! str_starts_with($physicalTable['name'], $prefix)) {
                 continue;
             }
 
@@ -1324,16 +1332,26 @@ class TenantTableGraph
         string $prefix,
     ): array {
         return array_map(
-            fn (array $foreignKey): array => [
-                'columns' => $foreignKey['columns'],
-                'foreign_table' => $this->logicalTable(
-                    $foreignKey['foreign_table'],
-                    $prefix,
-                ),
-                'foreign_columns' => $foreignKey['foreign_columns'],
-                'on_update' => $foreignKey['on_update'],
-                'on_delete' => $foreignKey['on_delete'],
-            ],
+            function (array $foreignKey) use ($table, $prefix): array {
+                $foreignTable = $foreignKey['foreign_table'];
+
+                if ($prefix !== '' && ! str_starts_with($foreignTable, $prefix)) {
+                    throw MisconfigurationException::because(
+                        "table [{$table}] has a foreign key to out-of-prefix table [{$foreignTable}] outside connection prefix [{$prefix}].",
+                    );
+                }
+
+                return [
+                    'columns' => $foreignKey['columns'],
+                    'foreign_table' => $this->logicalTable(
+                        $foreignTable,
+                        $prefix,
+                    ),
+                    'foreign_columns' => $foreignKey['foreign_columns'],
+                    'on_update' => $foreignKey['on_update'],
+                    'on_delete' => $foreignKey['on_delete'],
+                ];
+            },
             $schema->getForeignKeys($table),
         );
     }

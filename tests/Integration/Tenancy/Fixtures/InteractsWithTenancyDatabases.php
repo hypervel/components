@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
+use Throwable;
 
 use function array_reverse;
 use function bin2hex;
@@ -63,8 +64,8 @@ trait InteractsWithTenancyDatabases
     ): void {
         $database = $this->app->make(DatabaseManager::class);
         $config = $this->app->make(ConfigRepository::class);
-        $originalDefault = $database->getDefaultConnection();
-        $sourceConnection = $connectionName ?? $originalDefault;
+        $originalConfigDefault = $config->string('database.default');
+        $sourceConnection = $connectionName ?? $database->getDefaultConnection();
         $driver = $database->connection($sourceConnection)->getDriverName();
         $runConnection = "{$prefix}schema_{$driver}_" . bin2hex(random_bytes(4));
         $configuration = $config->array("database.connections.{$sourceConnection}");
@@ -75,38 +76,57 @@ trait InteractsWithTenancyDatabases
 
         try {
             $config->set('database.default', $runConnection);
-            $database->setDefaultConnection($runConnection);
-            $connection = $database->connection($runConnection);
-            $this->assertTenancyDatabaseEngine($connection, $driver);
 
-            if ($driver === 'sqlite') {
-                $connection->getSchemaBuilder()->enableForeignKeyConstraints();
-            }
+            $database->usingConnection($runConnection, function () use ($database, $runConnection, $driver, $callback): void {
+                $connection = $database->connection($runConnection);
+                $this->assertTenancyDatabaseEngine($connection, $driver);
 
-            $tenancyRoot = dirname(__DIR__, 4) . '/src/tenancy/database/migrations';
-            $tenancyMigrations = [
-                require "{$tenancyRoot}/0000_00_00_000000_create_tenants_table.php",
-                require "{$tenancyRoot}/2026_07_23_000100_create_tenant_domains_table.php",
-                require "{$tenancyRoot}/2026_07_23_000200_create_session_handoff_tokens_table.php",
-                require "{$tenancyRoot}/2026_07_23_000300_create_impersonation_tokens_table.php",
-                require "{$tenancyRoot}/2026_07_23_000400_create_tenant_purge_records_table.php",
-                require "{$tenancyRoot}/2026_07_23_000500_create_tenant_access_grants_table.php",
-            ];
-
-            foreach ($tenancyMigrations as $migration) {
-                $migration->up();
-            }
-
-            try {
-                $callback($runConnection, $driver);
-            } finally {
-                foreach (array_reverse($tenancyMigrations) as $migration) {
-                    $migration->down();
+                if ($driver === 'sqlite') {
+                    $connection->getSchemaBuilder()->enableForeignKeyConstraints();
                 }
-            }
+
+                $tenancyRoot = dirname(__DIR__, 4) . '/src/tenancy/database/migrations';
+                $tenancyMigrations = [
+                    require "{$tenancyRoot}/0000_00_00_000000_create_tenants_table.php",
+                    require "{$tenancyRoot}/2026_07_23_000100_create_tenant_domains_table.php",
+                    require "{$tenancyRoot}/2026_07_23_000200_create_session_handoff_tokens_table.php",
+                    require "{$tenancyRoot}/2026_07_23_000300_create_impersonation_tokens_table.php",
+                    require "{$tenancyRoot}/2026_07_23_000400_create_tenant_purge_records_table.php",
+                    require "{$tenancyRoot}/2026_07_23_000500_create_tenant_access_grants_table.php",
+                ];
+
+                $startedMigrations = [];
+                $primaryFailure = null;
+
+                try {
+                    foreach ($tenancyMigrations as $migration) {
+                        $startedMigrations[] = $migration;
+                        $migration->up();
+                    }
+
+                    $callback($runConnection, $driver);
+                } catch (Throwable $throwable) {
+                    $primaryFailure = $throwable;
+
+                    throw $throwable;
+                } finally {
+                    $cleanupFailure = null;
+
+                    foreach (array_reverse($startedMigrations) as $migration) {
+                        try {
+                            $migration->down();
+                        } catch (Throwable $throwable) {
+                            $cleanupFailure ??= $throwable;
+                        }
+                    }
+
+                    if ($primaryFailure === null && $cleanupFailure !== null) {
+                        throw $cleanupFailure;
+                    }
+                }
+            });
         } finally {
-            $config->set('database.default', $originalDefault);
-            $database->setDefaultConnection($originalDefault);
+            $config->set('database.default', $originalConfigDefault);
             $database->purge($runConnection);
         }
     }

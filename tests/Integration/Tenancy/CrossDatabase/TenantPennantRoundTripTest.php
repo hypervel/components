@@ -128,9 +128,9 @@ class TenantPennantRoundTripTest extends TestCase
         try {
             $this->withIsolatedTenantSchema(function () use ($cases, $path, &$manifest, &$tenantId): void {
                 $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
-                $migration->up();
 
                 try {
+                    $migration->up();
                     $this->app->make(FeatureManager::class)->forgetDrivers();
                     $tenancy = $this->app->make(TenancyManager::class);
                     $tenant = Tenant::factory()->create(['slug' => 'src-' . bin2hex(random_bytes(3))]);
@@ -154,9 +154,9 @@ class TenantPennantRoundTripTest extends TestCase
 
             $this->withIsolatedTenantSchema(function () use ($cases, $manifest, $path, $tenantId, $source, $destination): void {
                 $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
-                $migration->up();
 
                 try {
+                    $migration->up();
                     $tenancy = $this->app->make(TenancyManager::class);
                     $manager = $this->app->make(FeatureManager::class);
                     $manager->forgetDrivers();

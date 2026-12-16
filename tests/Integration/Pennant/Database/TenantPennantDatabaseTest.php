@@ -314,37 +314,38 @@ class TenantPennantDatabaseTest extends TestCase
     {
         $this->withIsolatedTenantSchema(function (): void {
             $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
-            $migration->up();
-
-            $tenancy = $this->app->make(TenancyManager::class);
-            $this->app->make(FeatureManager::class)->forgetDrivers();
-
-            $first = Tenant::factory()->create(['slug' => 'alpha-' . bin2hex(random_bytes(3))]);
-            $second = Tenant::factory()->create(['slug' => 'beta-' . bin2hex(random_bytes(3))]);
-
-            // Maximal 4-byte UTF-8 string (Builder::$defaultStringLength * 4 bytes) verifies MySQL/MariaDB index width.
-            // Vary one identifier at a time for case, accents, spaces, and NUL bytes so the other column cannot hide a collision.
-            $maxMultibyte = str_repeat('😀', SchemaBuilder::$defaultStringLength);
-            $cases = [
-                ['Flag', 'fixed-scope', 'name-upper'],
-                ['flag', 'fixed-scope', 'name-lower'],
-                ['cafe', 'fixed-scope', 'name-ascii'],
-                ['café', 'fixed-scope', 'name-accented'],
-                ['flag ', 'fixed-scope', 'name-trailing-space'],
-                ["feat\0one", 'fixed-scope', 'name-nul-one'],
-                ["feat\0two", 'fixed-scope', 'name-nul-two'],
-                ['fixed-flag', 'Scope', 'scope-upper'],
-                ['fixed-flag', 'scope', 'scope-lower'],
-                ['fixed-flag', 'resume', 'scope-ascii'],
-                ['fixed-flag', 'résumé', 'scope-accented'],
-                ['fixed-flag', 'scope ', 'scope-trailing-space'],
-                ['fixed-flag', "scope\0one", 'scope-nul-one'],
-                ['fixed-flag', "scope\0two", 'scope-nul-two'],
-                [$maxMultibyte, $maxMultibyte, 'max-multibyte'],
-                ["\x80\xff\x00bin", "\xfe\x00\x81scope", 'raw-non-utf8'],
-            ];
 
             try {
+                $migration->up();
+
+                $tenancy = $this->app->make(TenancyManager::class);
+                $this->app->make(FeatureManager::class)->forgetDrivers();
+
+                $first = Tenant::factory()->create(['slug' => 'alpha-' . bin2hex(random_bytes(3))]);
+                $second = Tenant::factory()->create(['slug' => 'beta-' . bin2hex(random_bytes(3))]);
+
+                // Maximal 4-byte UTF-8 string (Builder::$defaultStringLength * 4 bytes) verifies MySQL/MariaDB index width.
+                // Vary one identifier at a time for case, accents, spaces, and NUL bytes so the other column cannot hide a collision.
+                $maxMultibyte = str_repeat('😀', SchemaBuilder::$defaultStringLength);
+                $cases = [
+                    ['Flag', 'fixed-scope', 'name-upper'],
+                    ['flag', 'fixed-scope', 'name-lower'],
+                    ['cafe', 'fixed-scope', 'name-ascii'],
+                    ['café', 'fixed-scope', 'name-accented'],
+                    ['flag ', 'fixed-scope', 'name-trailing-space'],
+                    ["feat\0one", 'fixed-scope', 'name-nul-one'],
+                    ["feat\0two", 'fixed-scope', 'name-nul-two'],
+                    ['fixed-flag', 'Scope', 'scope-upper'],
+                    ['fixed-flag', 'scope', 'scope-lower'],
+                    ['fixed-flag', 'resume', 'scope-ascii'],
+                    ['fixed-flag', 'résumé', 'scope-accented'],
+                    ['fixed-flag', 'scope ', 'scope-trailing-space'],
+                    ['fixed-flag', "scope\0one", 'scope-nul-one'],
+                    ['fixed-flag', "scope\0two", 'scope-nul-two'],
+                    [$maxMultibyte, $maxMultibyte, 'max-multibyte'],
+                    ["\x80\xff\x00bin", "\xfe\x00\x81scope", 'raw-non-utf8'],
+                ];
+
                 // Write every distinct identifier pair under Tenant A and colliding pairs under Tenant B.
                 $tenancy->forTenant($first, function () use ($cases): void {
                     foreach ($cases as [$name, $scope, $expected]) {

@@ -1617,9 +1617,31 @@ class TenantTableGraphTest extends TestCase
                 'tenancy.tenant_model' => GraphPrefixedTenant::class,
                 'tenancy.schema.global_tables' => [],
             ]);
-            $schema = $database
-                ->connection('graph_prefixed')
-                ->getSchemaBuilder();
+            $connection = $database->connection('graph_prefixed');
+            $schema = $connection->getSchemaBuilder();
+
+            // Unrelated out-of-prefix tables — including a bare `tenants` table — must not impersonate the root or trigger warnings.
+            $connection->statement('create table tenants (id integer primary key)');
+            $connection->statement('create table oauth_clients (id integer primary key)');
+
+            $config = $this->app->make(Repository::class);
+            $graph = new TenantTableGraph(
+                $database,
+                $config,
+                new TenantTablePolicyRegistrar($config),
+                $this->app,
+                new FrameworkGlobalTables($config),
+            );
+
+            $this->assertSame([], $graph->unclassifiedTables());
+
+            try {
+                $graph->tables();
+                $this->fail('Expected bare out-of-prefix tenants table not to satisfy the prefixed root.');
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString('tenant root table [tenants] does not exist', $exception->getMessage());
+            }
+
             $schema->create('tenants', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
             });
@@ -1631,21 +1653,25 @@ class TenantTableGraphTest extends TestCase
                     ->on('tenants');
             });
 
-            $config = $this->app->make(Repository::class);
-
+            $this->assertSame([], $graph->unclassifiedTables());
             $this->assertSame(
                 ['tenants', 'records'],
-                array_column(
-                    (new TenantTableGraph(
-                        $database,
-                        $config,
-                        new TenantTablePolicyRegistrar($config),
-                        $this->app,
-                        new FrameworkGlobalTables($config),
-                    ))->tables(),
-                    'table',
-                ),
+                array_column($graph->tables(), 'table'),
             );
+            $this->assertSame(
+                ['tenants', 'records'],
+                array_column($graph->archiveTables(), 'table'),
+            );
+
+            // An in-prefix table referencing an out-of-prefix table must fail rather than alias a logical name.
+            $connection->statement('create table graph_prefix_leaked (id text primary key, tenant_id text not null, foreign key (tenant_id) references tenants(id))');
+
+            try {
+                $graph->tables();
+                $this->fail('Expected out-of-prefix foreign key target to be rejected.');
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString('out-of-prefix table [tenants]', $exception->getMessage());
+            }
         } finally {
             config()->set('database.default', $defaultConnection);
             $database->purge('graph_prefixed');
