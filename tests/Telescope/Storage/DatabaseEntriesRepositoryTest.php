@@ -66,6 +66,24 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         $this->assertSame('missing-id', $failedUpdates->first()->uuid);
     }
 
+    public function testTagConflictsDoNotDiscardOtherTagsInTheSameChunk(): void
+    {
+        $repository = new DatabaseEntriesRepository('testing', 2);
+        $entry = IncomingEntry::make([])->type(EntryType::LOG)->batchId((string) Str::orderedUuid());
+        $entry->tags = ['keep', 'keep', 'first', 'second', 'third'];
+        $repository->store(collect([$entry]));
+
+        $update = EntryUpdate::make($entry->uuid, EntryType::LOG, [])
+            ->addTags(['keep', 'new'])
+            ->removeTags(['first', 'second', 'third']);
+        $repository->update(collect([$update]));
+
+        $this->assertSame(['keep', 'new'], DB::table('telescope_entries_tags')
+            ->where('entry_uuid', $entry->uuid)
+            ->orderBy('tag')
+            ->pluck('tag')->all());
+    }
+
     public function testUpdateSubstitutesInvalidUtf8(): void
     {
         $entry = EntryModelFactory::new()->create(['content' => ['existing' => true]]);

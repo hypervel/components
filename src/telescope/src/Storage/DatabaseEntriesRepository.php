@@ -9,7 +9,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Query\Builder;
-use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Json;
@@ -26,6 +25,7 @@ use Hypervel\Telescope\Telescope;
 use JsonException;
 use Throwable;
 
+use function array_chunk;
 use function array_intersect;
 use function array_map;
 use function array_merge;
@@ -159,23 +159,49 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             return;
         }
 
-        [$exceptions, $entries] = $entries->partition->isException();
+        $exceptions = [];
+        $ordinary = [];
 
-        $this->storeExceptions($exceptions);
+        foreach ($entries as $entry) {
+            if ($entry->isException()) {
+                $exceptions[] = $entry;
+            } else {
+                $ordinary[] = $entry;
+            }
+        }
+
+        if ($exceptions !== []) {
+            $this->storeExceptions(new Collection($exceptions));
+        }
+
+        if ($ordinary === []) {
+            return;
+        }
 
         $table = $this->table('telescope_entries');
+        $tags = [];
 
-        $entries->chunk($this->chunkSize)->each(function ($chunked) use ($table) {
-            $table->insert($chunked->map(function ($entry) {
+        foreach (array_chunk($ordinary, $this->chunkSize) as $chunk) {
+            $rows = [];
+
+            foreach ($chunk as $entry) {
                 /** @var array $content */
                 $content = $entry->content;
                 $entry->content = $this->encodeContent($content);
+                $rows[] = $entry->toArray();
 
-                return $entry->toArray();
-            })->all());
-        });
+                if ($entry->tags !== []) {
+                    $tags[$entry->uuid] = $entry->tags;
+                }
+            }
+            unset($content);
+            $table->insert($rows);
+            unset($rows);
+        }
 
-        $this->storeTags($entries->pluck('tags', 'uuid'));
+        if ($tags !== []) {
+            $this->storeTags(new Collection($tags));
+        }
     }
 
     /**
@@ -266,7 +292,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
         $toInsert = [];
 
         foreach ($results as $uuid => $tags) {
-            foreach ($tags as $tag) {
+            // PostgreSQL cannot update the same row twice in one upsert.
+            foreach (array_unique($tags) as $tag) {
                 $toInsert[] = [
                     'entry_uuid' => $uuid,
                     'tag' => $tag,
@@ -285,15 +312,11 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     }
 
     /**
-     * Insert a chunk of tags, ignoring unique constraint violations.
+     * Store a chunk of tags even when some already exist.
      */
     protected function insertChunkOfTags(array $tags): void
     {
-        try {
-            $this->table('telescope_entries_tags')->insert($tags);
-        } catch (UniqueConstraintViolationException) {
-            // Ignore tags that already exist...
-        }
+        $this->table('telescope_entries_tags')->upsert($tags, ['entry_uuid', 'tag'], ['entry_uuid']);
     }
 
     /**
@@ -338,26 +361,15 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     protected function updateTags(EntryUpdate $entry): void
     {
         if (! empty($entry->tagsChanges['added'])) {
-            try {
-                $this->table('telescope_entries_tags')->insert(
-                    Collection::make($entry->tagsChanges['added'])->map(function ($tag) use ($entry) {
-                        return [
-                            'entry_uuid' => $entry->uuid,
-                            'tag' => $tag,
-                        ];
-                    })->all()
-                );
-            } catch (UniqueConstraintViolationException) {
-                // Ignore tags that already exist...
-            }
+            $this->storeTags(Collection::make([$entry->uuid => $entry->tagsChanges['added']]));
         }
 
-        Collection::make($entry->tagsChanges['removed'])->each(function ($tag) use ($entry) {
-            $this->table('telescope_entries_tags')->where([
-                'entry_uuid' => $entry->uuid,
-                'tag' => $tag,
-            ])->delete();
-        });
+        foreach (array_chunk($entry->tagsChanges['removed'], $this->chunkSize) as $tags) {
+            $this->table('telescope_entries_tags')
+                ->where('entry_uuid', $entry->uuid)
+                ->whereIn('tag', $tags)
+                ->delete();
+        }
     }
 
     /**
