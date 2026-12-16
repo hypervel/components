@@ -113,3 +113,22 @@ The [HTTP benchmark](../Http/README.md) compares the same record fetched in the 
 | Chirps page | 677.98 (671.28–688.01) | 671.48 (659.04–724.28) |
 | Web | 252.84 (250.92–256.59) | 252.15 (246.34–254.22) |
 | Plain | 60.05 (57.41–66.79) | 58.02 (57.06–62.42) |
+
+### Eloquent integer route keys
+
+Compared with `4330cf154` using the same seven-pair setup. A temporary benchmark timed the key check and building the binding query without executing it. Eloquent now tries PHP's integer validator first and only retries if stripping leading zeros changed the string. Peak heap was unchanged in every case.
+
+| Operation | Before, ns | After, ns |
+| --- | ---: | ---: |
+| Check `150` as a string | 173 | 63 |
+| Check `00150` | 243 | 230 |
+| Check an oversized integer string | 186 | 122 |
+| Check `12a` | 71 | 123 |
+| Check an integer | 28 | 30 |
+| Build the query on an existing builder for `150` | 1,823 | 1,591 |
+| Build the query on the model for `150` | 4,675 | 4,426 |
+| Build the query on the model for `12a` | 4,191 | 4,336 |
+
+The ranges for `150` separated for validation (171–180 → 62–66 ns) and the builder (1,808–1,931 → 1,582–1,716 ns). Both model comparisons overlapped. Checking `is_numeric()` first rejected `12a` faster but added work for ordinary IDs and slowed padded IDs.
+
+Whole HTTP requests overlapped too. Implicit binding took 250.15 (243.79–279.45) → 247.06 (242.56–258.84) µs. The chirps workload looks up the record directly and skips this check.

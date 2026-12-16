@@ -96,7 +96,6 @@ use function is_string;
 use function is_subclass_of;
 use function json_encode;
 use function method_exists;
-use function preg_match;
 use function preg_replace;
 use function property_exists;
 use function spl_object_id;
@@ -3600,18 +3599,17 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected function isValidIntegerRouteKey(mixed $value): bool
     {
-        if (is_int($value)) {
+        if (! is_string($value)) {
+            return is_int($value);
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_INT) !== false) {
             return true;
         }
 
-        if (! is_string($value) || ! preg_match('/^\s*[+-]?\d+\s*$/', $value)) {
-            return false;
-        }
+        $normalized = preg_replace('/^(\s*[+-]?)0+(?=\d)/', '$1', $value);
 
-        return filter_var(
-            preg_replace('/^(\s*[+-]?)0+(?=\d)/', '$1', $value),
-            FILTER_VALIDATE_INT
-        ) !== false;
+        return $normalized !== $value && filter_var($normalized, FILTER_VALIDATE_INT) !== false;
     }
 
     /**
