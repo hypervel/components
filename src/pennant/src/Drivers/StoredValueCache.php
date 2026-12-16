@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Pennant\Drivers;
 
+use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionName;
@@ -176,7 +177,11 @@ class StoredValueCache
 
         foreach ($this->targets as [$cache, $ttl]) {
             try {
-                if (! $cache->put($tokens, $ttl)) {
+                $written = $cache instanceof CacheRepository
+                    ? $cache->putManyAcrossBackends($tokens, $ttl)
+                    : $cache->put($tokens, $ttl);
+
+                if (! $written) {
                     $exception ??= new RuntimeException('Unable to invalidate cached feature values. They may be stale until they expire.');
                 }
             } catch (Throwable $throwable) {

@@ -2867,7 +2867,9 @@ run alongside Tenancy's write check.
 Pennant's stock migration creates a tenant-partitioned `features` table with
 UUID primary keys, a non-null `tenant_id` with a tenant-leading unique index,
 and binary `name` and `scope` columns across SQLite, MySQL, MariaDB, and
-PostgreSQL so feature rows export and import cleanly between database drivers.
+PostgreSQL so feature rows export and import cleanly between database drivers,
+unless `features` is configured with `'partitioned' => false` or targeted at an
+external database.
 
 Accessing a partitioned store without an active tenant throws
 `FeaturePartitionNotResolved`. For flags shared across all tenants, define a

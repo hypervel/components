@@ -77,12 +77,14 @@ class PennantIntegrationTest extends TestCase
                 PennantServiceProvider::class,
                 IntermediatePennantGuardProvider::class,
                 TenancyServiceProvider::class,
+                LateRegisterPennantConsumerProvider::class,
             ]
             : [
                 DomainParserServiceProvider::class,
                 TenancyServiceProvider::class,
                 PennantServiceProvider::class,
                 IntermediatePennantGuardProvider::class,
+                LateRegisterPennantConsumerProvider::class,
             ];
     }
 
@@ -179,6 +181,26 @@ class PennantIntegrationTest extends TestCase
             $this->fail('Expected FeaturePartitionNotResolved on central stored() call.');
         } catch (FeaturePartitionNotResolved) {
             $this->addToAssertionCount(1);
+        }
+
+        $this->assertSame(
+            Feature::store('database'),
+            $this->app->make('late.register.pennant.consumer.store'),
+        );
+
+        // App write guard independently blocks writes in both provider registration orders.
+        IntermediatePennantGuardProvider::$blockStore = 'database';
+        try {
+            $tenancy->forTenant($first, function (): void {
+                try {
+                    Feature::for('user-order-check')->value('billing-v2');
+                    $this->fail('Expected app write guard to block first-time resolution in both provider orders.');
+                } catch (AppPennantGuardBlockedException $exception) {
+                    $this->assertSame('App write guard blocked store [database].', $exception->getMessage());
+                }
+            });
+        } finally {
+            IntermediatePennantGuardProvider::$blockStore = null;
         }
 
         // Tenant A and Tenant B store independent UUID-keyed rows for the same subject scope.
@@ -698,6 +720,12 @@ class PennantIntegrationTest extends TestCase
             $driver->newQueryCalls = 0;
 
             $this->assertSame(['forwarded'], $driver->stored());
+            $this->assertGreaterThan(0, $driver->connectionCalls);
+            $this->assertGreaterThan(0, $driver->newQueryCalls);
+
+            $driver->connectionCalls = 0;
+            $driver->newQueryCalls = 0;
+
             $driver->delete('forwarded', 'user-1');
             $this->assertGreaterThan(0, $driver->connectionCalls);
             $this->assertGreaterThan(0, $driver->newQueryCalls);
@@ -1074,6 +1102,67 @@ class PennantIntegrationTest extends TestCase
         }
     }
 
+    public function testNumericStoreNamesMixedDriverCasingAndDeferredPartitionedAliasLayoutDiscovery(): void
+    {
+        $integration = $this->app->make(TenancyIntegration::class);
+        $manager = $this->app->make(FeatureManager::class);
+
+        // Numeric store names and mixed-case built-in driver names are discovered consistently with runtime dispatch.
+        config([
+            'pennant.stores' => [
+                'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+                '123' => ['driver' => 'Database', 'table' => 'features', 'partitioned' => false],
+            ],
+        ]);
+        $manager->forgetDrivers();
+
+        $this->assertFalse($integration->usesTenantTableLayout('features'));
+        $this->assertFalse($integration->resolveStaticTableLayout('features'));
+
+        // Exact custom creator for 'database' still lets 'Database' dispatch to the built-in database driver.
+        $manager->extend('database', fn () => new CustomMemoryPennantDriver);
+        $this->assertFalse($integration->usesTenantTableLayout('features'));
+
+        // Unrelated broken cache TTL does not break layout inspection or healthy store discovery.
+        config([
+            'pennant.stores' => [
+                'database' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
+                'broken_other' => ['driver' => 'database', 'table' => 'other_features', 'cache' => ['store' => 'pennant-primary', 'ttl' => 0]],
+            ],
+        ]);
+        $manager = new FeatureManager($this->app);
+        $this->app->instance(FeatureManager::class, $manager);
+        $integration->register($manager);
+        $this->assertTrue($integration->resolveStaticTableLayout('features'));
+
+        // Static layout returns null when a global store on features competes with an unresolved partitioned Postgres alias.
+        $pgsqlConfig = [
+            'driver' => 'pgsql',
+            'host' => '127.0.0.1',
+            'port' => '5432',
+            'database' => 'app_db',
+            'username' => 'postgres',
+            'password' => '',
+            'prefix' => '',
+        ];
+        config([
+            'database.default' => 'pgsql_primary',
+            'database.connections.pgsql_primary' => $pgsqlConfig,
+            'database.connections.pgsql_alias' => $pgsqlConfig,
+            'pennant.stores' => [
+                'global_features' => ['driver' => 'database', 'connection' => 'pgsql_primary', 'table' => 'features', 'partitioned' => false],
+                'alias_partitioned' => ['driver' => 'database', 'connection' => 'pgsql_alias', 'table' => 'features', 'partitioned' => true],
+            ],
+        ]);
+        $manager->forgetDrivers();
+
+        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
+
+        // Moving the alias to another host resolves the conflict statically back to global (false).
+        config(['database.connections.pgsql_alias.host' => 'other.internal']);
+        $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
+    }
+
     /**
      * Create a persisted tenant.
      */
@@ -1094,6 +1183,19 @@ class IntermediatePennantGuardProvider extends ServiceProvider
                 throw new AppPennantGuardBlockedException("App write guard blocked store [{$store}].");
             }
         });
+    }
+}
+
+class LateRegisterPennantConsumerProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // Resolves a Pennant store during register() (before registered() callbacks fire)
+        // to prove Tenancy partitioning attaches in both provider orders without blocking boot.
+        $this->app->instance(
+            'late.register.pennant.consumer.store',
+            $this->app->make(FeatureManager::class)->store('database'),
+        );
     }
 }
 

@@ -25,23 +25,25 @@ class PennantServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/pennant.php', 'pennant');
 
-        $configured = false;
-        $configureTenancy = function () use (&$configured): void {
-            if ($configured || ! $this->app->bound(TenancyManager::class)) {
+        $configureManager = function (FeatureManager $manager): void {
+            if (! $this->app->bound(TenancyManager::class)) {
                 return;
             }
 
-            $configured = true;
-            $this->callAfterResolving(FeatureManager::class, function (FeatureManager $manager): void {
-                $this->app->make(TenancyIntegration::class)->register($manager);
-            });
+            $this->app->make(TenancyIntegration::class)->register($manager);
         };
 
-        if ($this->app->isBooted()) {
-            $configureTenancy();
-        } else {
-            $this->app->registered($configureTenancy);
-            $this->app->booting($configureTenancy);
+        $this->callAfterResolving(FeatureManager::class, $configureManager);
+
+        if (! $this->app->isBooted()) {
+            $ensureConfigured = function () use ($configureManager): void {
+                if ($this->app->resolved(FeatureManager::class)) {
+                    $configureManager($this->app->make(FeatureManager::class));
+                }
+            };
+
+            $this->app->registered($ensureConfigured);
+            $this->app->booting($ensureConfigured);
         }
     }
 

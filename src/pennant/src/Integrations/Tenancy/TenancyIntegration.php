@@ -29,7 +29,6 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function implode;
-use function in_array;
 use function is_bool;
 use function is_string;
 use function str_ends_with;
@@ -80,7 +79,9 @@ class TenancyIntegration implements TenantCacheInvalidator
     #[BootOnly]
     public function register(FeatureManager $manager): void
     {
-        $manager->useTenancyIntegration($this);
+        if ($manager->hasTenancyIntegration($this)) {
+            return;
+        }
 
         try {
             $manager->resolvePartitionUsing(
@@ -93,6 +94,8 @@ class TenancyIntegration implements TenantCacheInvalidator
                 $exception,
             );
         }
+
+        $manager->useTenancyIntegration($this);
     }
 
     /**
@@ -119,13 +122,14 @@ class TenancyIntegration implements TenantCacheInvalidator
         $this->forgetConfiguredLayouts();
 
         foreach ($manager->configuredStoreConfigs() as $storeName => $storeConfig) {
+            $storeName = (string) $storeName;
             $driver = $storeConfig['driver'] ?? null;
 
             if (! is_string($driver)) {
                 continue;
             }
 
-            if ($manager->hasCustomCreator($driver) || ! in_array($driver, ['array', 'database'], true)) {
+            if (! $manager->isBuiltInDriver($driver, 'array') && ! $manager->isBuiltInDriver($driver, 'database')) {
                 $this->ensureExplicitCustomStorePartitioning($storeName, $storeConfig);
             }
         }
@@ -133,11 +137,13 @@ class TenancyIntegration implements TenantCacheInvalidator
         $configuredStores = $manager->configuredDatabaseStores();
 
         foreach ($configuredStores as $storeName => $store) {
+            $storeName = (string) $storeName;
+
             if ($store['cache'] === null) {
                 continue;
             }
 
-            $configuredCacheStore = $store['cache'][0];
+            [$configuredCacheStore] = $manager->resolveCacheProfile($storeName, $store['cache']);
             $tenantCacheStores = $cache->getStoreNamesForDriver('tenant', $configuredCacheStore);
 
             if ($tenantCacheStores !== []) {
@@ -334,6 +340,8 @@ class TenancyIntegration implements TenantCacheInvalidator
         $tableCacheProfiles = [];
 
         foreach ($manager->configuredDatabaseStores() as $storeName => $store) {
+            $storeName = (string) $storeName;
+
             if (! $store['partitioned']) {
                 continue;
             }
@@ -344,7 +352,7 @@ class TenancyIntegration implements TenantCacheInvalidator
                 continue;
             }
 
-            $profile = $store['cache'];
+            $profile = $manager->resolveCacheProfile($storeName, $store['cache']);
             $tableCacheProfiles[$store['table']]["{$profile[0]}:{$profile[1]}"] = $profile;
         }
 
@@ -386,7 +394,7 @@ class TenancyIntegration implements TenantCacheInvalidator
     /**
      * Analyze configured database store layouts and cache partitioned/unpartitioned tables without probing the database.
      *
-     * @param array<string, array{table: string, connection: ?string, partitioned: bool, cache: ?array{string, int}}> $configuredStores
+     * @param array<int|string, array{table: string, connection: ?string, partitioned: bool, cache: ?array<string, mixed>}> $configuredStores
      * @return array{
      *     sameConnectionTables: array<string, bool>,
      *     deferredAliasStores: list<array{store: string, connection: string, base: string, table: string, partitioned: bool}>,
@@ -407,6 +415,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         $unpartitionedTables = [];
 
         foreach ($configuredStores as $storeName => $store) {
+            $storeName = (string) $storeName;
             $partitioned = $store['partitioned'];
             $table = $store['table'];
             $connection = $store['connection'];
@@ -557,7 +566,9 @@ class TenancyIntegration implements TenantCacheInvalidator
             }
 
             if ($storeSharesTenant === null) {
-                if (! $store['partitioned']) {
+                if ($store['partitioned']) {
+                    $hasPartitioned = true;
+                } else {
                     $hasUnknownGlobalAlias = true;
                 }
 

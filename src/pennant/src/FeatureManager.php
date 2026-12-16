@@ -6,6 +6,7 @@ namespace Hypervel\Pennant;
 
 use Closure;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pennant\Contracts\Driver;
@@ -19,6 +20,7 @@ use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -34,6 +36,7 @@ use function is_numeric;
 use function is_string;
 use function method_exists;
 use function preg_match;
+use function strtolower;
 use function ucfirst;
 
 /**
@@ -141,6 +144,15 @@ class FeatureManager
      */
     protected function resolve(string $name): Decorator
     {
+        if ($this->stores === []
+            && $this->tenancy === null
+            && $this->partitionResolver === null
+            && $this->container instanceof Application
+            && $this->container->bound(TenancyManager::class)
+            && $this->container->getProviders(PennantServiceProvider::class) !== []) {
+            $this->container->make(TenancyIntegration::class)->register($this);
+        }
+
         $config = $this->getConfig($name);
 
         if (is_null($config)) {
@@ -262,7 +274,7 @@ class FeatureManager
                 continue;
             }
 
-            $profile = $store['cache'];
+            $profile = $this->cacheProfile((string) $storeName, $store['cache']);
 
             $profiles["{$profile[0]}:{$profile[1]}"] = $profile;
         }
@@ -285,17 +297,14 @@ class FeatureManager
      *
      * @internal
      *
-     * @return array<string, array<string, mixed>>
+     * @return array<int|string, array<string, mixed>>
      */
     public function configuredStoreConfigs(): array
     {
         $configs = [];
 
         foreach (array_keys($this->container->make('config')->array('pennant.stores', [])) as $storeName) {
-            if (! is_string($storeName)) {
-                continue;
-            }
-
+            $storeName = (string) $storeName;
             $storeConfig = $this->getConfig($storeName);
 
             if ($storeConfig !== null) {
@@ -311,18 +320,17 @@ class FeatureManager
      *
      * @internal
      *
-     * @return array<string, array{table: string, connection: ?string, partitioned: bool, cache: ?array{string, int}}>
+     * @return array<int|string, array{table: string, connection: ?string, partitioned: bool, cache: ?array<string, mixed>}>
      */
     public function configuredDatabaseStores(): array
     {
-        if ($this->hasCustomCreator('database')) {
-            return [];
-        }
-
         $stores = [];
 
         foreach ($this->configuredStoreConfigs() as $storeName => $storeConfig) {
-            if (($storeConfig['driver'] ?? null) !== 'database') {
+            $storeName = (string) $storeName;
+            $driver = $storeConfig['driver'] ?? null;
+
+            if (! is_string($driver) || ! $this->isBuiltInDriver($driver, 'database')) {
                 continue;
             }
 
@@ -331,12 +339,25 @@ class FeatureManager
                 'connection' => $this->databaseConnection($storeConfig),
                 'partitioned' => $this->isPartitionedStore($storeName, $storeConfig),
                 'cache' => isset($storeConfig['cache']) && is_array($storeConfig['cache'])
-                    ? $this->cacheProfile($storeName, $storeConfig['cache'])
+                    ? $storeConfig['cache']
                     : null,
             ];
         }
 
         return $stores;
+    }
+
+    /**
+     * Resolve and validate a database store's cache store name and TTL through the manager's cacheProfile() hook.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $cache
+     * @return array{string, int}
+     */
+    public function resolveCacheProfile(string $name, array $cache): array
+    {
+        return $this->cacheProfile($name, $cache);
     }
 
     /**
@@ -550,13 +571,25 @@ class FeatureManager
     }
 
     /**
-     * Determine whether a custom driver creator is registered for the given driver name.
+     * Determine whether the given tenancy integration adapter is already attached.
      *
      * @internal
      */
-    public function hasCustomCreator(string $driver): bool
+    public function hasTenancyIntegration(TenancyIntegration $tenancy): bool
     {
-        return isset($this->customCreators[$driver]);
+        return $this->tenancy === $tenancy;
+    }
+
+    /**
+     * Determine whether a configured driver name dispatches to the given built-in driver.
+     *
+     * Custom creators match by exact driver name first, while built-in methods dispatch case-insensitively.
+     *
+     * @internal
+     */
+    public function isBuiltInDriver(string $driver, string $builtIn): bool
+    {
+        return ! isset($this->customCreators[$driver]) && strtolower($driver) === $builtIn;
     }
 
     /**
