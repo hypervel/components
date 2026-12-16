@@ -6,6 +6,7 @@ namespace Hypervel\Cache;
 
 use Closure;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RefreshableLock;
@@ -24,6 +25,7 @@ use function array_unique;
 use function count;
 use function hash;
 use function is_array;
+use function spl_object_id;
 use function sprintf;
 
 /**
@@ -31,6 +33,8 @@ use function sprintf;
  */
 class ModelCacheCoordinator
 {
+    private const string FILL_CONTEXT_KEY_PREFIX = '__cache.model_fill.';
+
     /**
      * The duration of a model cache fill lock.
      */
@@ -118,12 +122,21 @@ class ModelCacheCoordinator
         }
 
         $store = $cache->getStore();
-        $lock = $this->lock($store, $key);
+        $backend = $this->ensureSupportedStore($store);
+        $lock = $this->lock($backend, $key);
+        $contextKey = $this->fillContextKey($backend, $key);
         $acquired = false;
-        $result = $lock
-            ->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, &$acquired): mixed {
-                $acquired = true;
+        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, $contextKey, &$acquired): mixed {
+            $acquired = true;
 
+            // A nested fill can acquire this lock only after the earlier lease expires.
+            if ($previous = CoroutineContext::get($contextKey)) {
+                $previous->invalidated = true;
+            }
+
+            $fill = CoroutineContext::set($contextKey, new ModelCacheFill($lock));
+
+            try {
                 // A memoized read would repeat the miss above and hide a fill that
                 // finished before this lock was acquired.
                 $cached = $cache instanceof AuthoritativeRawReadable
@@ -131,7 +144,9 @@ class ModelCacheCoordinator
                     : $cache->get($key);
 
                 if ($this->isEnvelope($cached)) {
-                    $this->rememberEnvelope($store, $key, $cached);
+                    if (! $fill->invalidated) {
+                        $this->rememberEnvelope($store, $key, $cached);
+                    }
 
                     return $cached[self::ENVELOPE_VALUE_KEY];
                 }
@@ -142,26 +157,37 @@ class ModelCacheCoordinator
                     return null;
                 }
 
-                // A source read may outlive the lease. Only publish after atomically
-                // confirming ownership and re-arming the lock for the cache write.
-                if (! $lock->refresh()) {
+                $writer = $fill->writer($cache, $writeCache);
+                if ($writer === null) {
                     return $value;
                 }
 
                 $envelope = $this->envelope($value);
-                $writer = $writeCache === null ? $cache : $writeCache();
-                $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+
+                try {
+                    $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+                } finally {
+                    // WritingKey can invalidate before the write, and KeyWritten can throw after it.
+                    if ($fill->invalidated) {
+                        $this->invalidate($cache, $key);
+                    }
+                }
 
                 if (! $published && $this->throwOnFailedWrites) {
                     throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $writer->getName() ?? $writer->getStore()::class));
                 }
 
-                if ($published && $writeCache === null) {
+                if ($published && ! $fill->invalidated && $writeCache === null) {
                     $this->rememberEnvelope($store, $key, $envelope);
                 }
 
                 return $value;
-            });
+            } finally {
+                if (CoroutineContext::get($contextKey) === $fill) {
+                    CoroutineContext::forget($contextKey);
+                }
+            }
+        });
 
         return $acquired ? $result : $read();
     }
@@ -222,7 +248,18 @@ class ModelCacheCoordinator
      */
     public function invalidate(CacheRepository $cache, string $key): bool
     {
-        return $this->lock($cache->getStore(), $key)
+        $backend = $this->ensureSupportedStore($cache->getStore());
+        $fill = CoroutineContext::get($this->fillContextKey($backend, $key));
+
+        // An observer running inside a fill must not wait for its own lock.
+        if ($fill !== null) {
+            $fill->invalidated = true;
+            if ($fill->lock->refresh()) {
+                return $cache->forget($key);
+            }
+        }
+
+        return $this->lock($backend, $key)
             ->betweenBlockedAttemptsSleepFor(self::INVALIDATION_RETRY_MILLISECONDS)
             ->block(
                 self::INVALIDATION_WAIT_SECONDS,
@@ -308,19 +345,26 @@ class ModelCacheCoordinator
     /**
      * Get a refreshable model cache lock.
      */
-    private function lock(Store $store, string $key): RefreshableLock
+    private function lock(LockProvider $store, string $key): RefreshableLock
     {
-        $validatedStore = $this->ensureSupportedStore($store);
-        $lock = $validatedStore->lock($this->lockKey($key), self::FILL_LOCK_SECONDS);
+        $lock = $store->lock($this->lockKey($key), self::FILL_LOCK_SECONDS);
 
         if (! $lock instanceof RefreshableLock) {
             throw new UnsupportedModelCacheStoreException(sprintf(
                 'Model caching does not support cache store [%s] because it does not provide refreshable atomic locks.',
-                $validatedStore::class,
+                $store::class,
             ));
         }
 
         return $lock;
+    }
+
+    /**
+     * Identify a fill by its underlying store and cache key.
+     */
+    private function fillContextKey(LockProvider $store, string $key): string
+    {
+        return self::FILL_CONTEXT_KEY_PREFIX . spl_object_id($store) . '.' . $key;
     }
 
     /**

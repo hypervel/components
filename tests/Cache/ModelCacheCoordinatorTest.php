@@ -8,16 +8,20 @@ use Carbon\CarbonInterval;
 use Closure;
 use Hypervel\Cache\ArrayLock;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Events\KeyWritten;
+use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
 use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\Lock;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
+use Hypervel\Cache\ModelCacheFill;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Lock as LockContract;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\LockTimeoutException;
@@ -26,6 +30,7 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Engine\Channel;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\Cache\Fixtures\FailingWriteCoordinatorArrayStore;
@@ -36,6 +41,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_any;
 use function count;
 use function Hypervel\Coroutine\parallel;
 use function is_array;
@@ -180,6 +186,70 @@ class ModelCacheCoordinatorTest extends TestCase
             300,
             fn (): never => throw new RuntimeException('The published value must be reused without locking.'),
         ));
+    }
+
+    #[TestWith([WritingKey::class])]
+    #[TestWith([KeyWritten::class])]
+    public function testInvalidationDuringPublicationClearsTheStoreAndMemo(string $event): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $cache = new Repository(new ArrayStore);
+        $memo = new Repository(new MemoizedStore('array', $cache));
+        $events = new Dispatcher($this->container);
+        $cache->setEventDispatcher($events);
+        $events->listen($event, static fn () => $coordinator->invalidate($cache, 'key'));
+
+        $this->assertSame('original', $coordinator->fill($memo, $this->source, 'key', 300, fn () => 'original'));
+        $this->assertNull($cache->get('key'));
+        $this->assertNull($memo->get('key'));
+    }
+
+    public function testInvalidationSurvivesAnExceptionAfterTheWrite(): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $cache = new Repository(new ArrayStore);
+        $events = new Dispatcher($this->container);
+        $cache->setEventDispatcher($events);
+        $failure = new RuntimeException('Listener failed');
+        $events->listen(WritingKey::class, static fn () => $coordinator->invalidate($cache, 'key'));
+        $events->listen(KeyWritten::class, static fn () => throw $failure);
+
+        try {
+            $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'original');
+            $this->fail('Expected the listener exception.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertNull($cache->get('key'));
+    }
+
+    public function testLazyWriterCanInvalidateTheFillBeforePublication(): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $cache = new Repository(new ArrayStore);
+        $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'original', writeCache: function () use ($coordinator, $cache): Repository {
+            $coordinator->invalidate($cache, 'key');
+
+            return $cache;
+        });
+
+        $this->assertNull($cache->get('key'));
+    }
+
+    public function testExpiredFillCannotOverwriteANestedFill(): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $cache = new Repository(new ArrayStore);
+        $coordinator->fill($cache, $this->source, 'key', 300, function () use ($coordinator, $cache): string {
+            CarbonImmutable::withTestNow(CarbonImmutable::now()->addMinute(), function () use ($coordinator, $cache): void {
+                $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'new');
+            });
+
+            return 'original';
+        });
+
+        $this->assertSame('new', $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'miss'));
     }
 
     public function testFailedPublicationIsNotRemembered(): void
@@ -504,7 +574,11 @@ class ModelCacheCoordinatorTest extends TestCase
                 $this->source,
                 'key',
                 300,
-                fn () => throw new RuntimeException('source failure'),
+                function (): never {
+                    $this->assertFalse(array_any(CoroutineContext::captureFrom(), fn ($value) => $value instanceof ModelCacheFill));
+
+                    throw new RuntimeException('source failure');
+                },
             );
 
             $this->fail('Expected the source failure to be thrown.');
@@ -513,6 +587,7 @@ class ModelCacheCoordinatorTest extends TestCase
         }
 
         $this->assertTrue($lock->released);
+        $this->assertFalse(array_any((array) CoroutineContext::getContainer(), fn ($value) => $value instanceof ModelCacheFill));
     }
 
     public function testInvalidationUsesTheSameBoundedLockAndForgetsInsideIt(): void
