@@ -2322,8 +2322,9 @@ mode: the server must be selected before its token can be verified.
 
 #### Application Models and Migrations
 
-Extend Passport's models, implement `HasTenantAccess`, and apply these concerns
-from `Hypervel\Tenancy\Integrations\Passport\Concerns`:
+Passport automatically selects its stock tenant-aware models from `Hypervel\Passport\Integrations\Tenancy\Models` according to `passport.tenancy.clients` and `passport.tenancy.servers` when Tenancy is enabled. You do not need to define or register boilerplate subclasses unless your application customizes those models.
+
+When you supply custom models, extend Passport's models, implement `HasTenantAccess`, and apply these concerns from `Hypervel\Passport\Integrations\Tenancy\Concerns`:
 
 | Passport model | Concern |
 |---|---|
@@ -2334,14 +2335,14 @@ from `Hypervel\Tenancy\Integrations\Passport\Concerns`:
 | `PushedAuthorizationRequest` in tenant-server mode | `TenantBoundPassportPushedAuthorizationRequest` |
 | `SigningKey` in tenant-server mode | `TenantBoundPassportSigningKey` |
 
-For example, define your access token model as follows:
+For example, define a custom access token model as follows:
 
 ```php
 namespace App\Models\OAuth;
 
+use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportToken;
 use Hypervel\Passport\Token as BaseToken;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Passport\Concerns\TenantBoundPassportToken;
 
 class Token extends BaseToken implements HasTenantAccess
 {
@@ -2349,7 +2350,7 @@ class Token extends BaseToken implements HasTenantAccess
 }
 ```
 
-Register your models in the application's service provider:
+Register only the custom models you override in your application's service provider:
 
 ```php
 Passport::useClientModel(App\Models\OAuth\Client::class);
@@ -2394,6 +2395,8 @@ User IDs and client-owner morph columns follow Hypervel's configured morph key t
 Run `tenancy:schema:check` after configuring your application's relationships.
 
 #### Routes and Authentication
+
+Passport's stock routes do not resolve tenants on their own: configure `passport.middleware` with your tenant resolution middleware so OAuth browser and token endpoints resolve the tenant before authorization runs. When Tenancy is enabled, Passport automatically attaches `tenancy.session` (scoped to `passport.guard` when set) to its session routes and `tenancy.access:optional` to its authenticated endpoints, leaving account switching reachable so non-members on a shared platform session can sign out.
 
 For separate tenant servers, Passport's stock routes work with domain
 resolution through `passport.middleware`. To use tenant paths instead,
@@ -2441,8 +2444,8 @@ use Hypervel\Passport\Http\Controllers\DeviceCodeController;
 use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Passport;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\AuthorizationController as SharedAuthorizationController;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\DeviceUserCodeController;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\AuthorizationController as SharedAuthorizationController;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\DeviceUserCodeController;
 
 Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
     ->where('issuerPath', '.*')->middleware(SetCacheHeaders::using('etag'))->name('passport.metadata');
@@ -2579,13 +2582,7 @@ since machine tokens have no authenticated user. Tenant-bound browser cookies
 retain Passport's provider and CSRF checks and cannot be used to discover a
 tenant.
 
-Register application authentication and cookie-binding callbacks before tenancy
-initializes. The integration preserves earlier callbacks and inherited grant
-attributes; replacing them afterward removes its policy. Authorization listeners
-use `AuthorizationUserResolved` and `AuthorizationApproved`, preserving other
-listeners' attributes and rechecking the tenant at final approval. Passport
-authentication callbacks may narrow validity, but cannot make an invalid
-credential valid.
+Application client, token, cookie-binding, and inherited grant-attribute callbacks compose with Tenancy regardless of when they are registered during boot; replacing them does not remove tenant checks or `tenant_id` inheritance. Authorization listeners use `AuthorizationUserResolved` and `AuthorizationApproved`, enforcing tenant membership and preserving other listeners' attributes while rechecking the tenant and membership at final approval. Passport authentication callbacks may narrow validity, but cannot make an invalid credential valid.
 
 #### Credential Caching and Data Operations
 
@@ -2690,7 +2687,7 @@ policy when each job runs. Use these policies in a customer-facing settings UI:
 - **Manual:** “Upload replacement keys yourself. We notify you when rotation is
   due; your current key continues working until you replace or revoke it.”
 
-Manual policy emits `PassportKeyRotationDue` with the tenant key, signing-key
+Manual policy emits `Hypervel\Passport\Integrations\Tenancy\Events\PassportKeyRotationDue` with the tenant key, signing-key
 row ID, and activation date. Listeners run in that tenant's context; your app
 controls reminder frequency. A rotation date is not an expiry date. Running
 `passport:keys:rotate --due` for an established tenant honors its policy, while

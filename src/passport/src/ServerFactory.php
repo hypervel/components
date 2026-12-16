@@ -334,9 +334,12 @@ class ServerFactory
     {
         $server = $this->resourceServer();
         $fingerprint = $cache ? $this->authenticationFingerprint($request) : '';
+        $tenancy = $cache ? Passport::tenancyIntegration() : null;
+        $scope = $tenancy?->bearerCacheScope($request);
 
         if ($cache && ($cached = CoroutineContext::get(self::BEARER_CONTEXT_KEY)) !== null
-            && $cached['request'] === $request && $cached['server'] === $server && $cached['fingerprint'] === $fingerprint) {
+            && $cached['request'] === $request && $cached['server'] === $server && $cached['fingerprint'] === $fingerprint
+            && ($cached['scope'] === $scope || ($scope !== null && $cached['ownerScope'] === $scope))) {
             $result = $cached['result'];
         } else {
             try {
@@ -353,6 +356,8 @@ class ServerFactory
                     'request' => $request,
                     'server' => $server,
                     'fingerprint' => $fingerprint,
+                    'scope' => $scope,
+                    'ownerScope' => $result instanceof ServerRequestInterface ? $tenancy?->discoveryOwnerScope($result) : null,
                     'result' => $result,
                 ]);
             }
@@ -376,7 +381,8 @@ class ServerFactory
 
         if ($cached === null || $cached['request'] !== $request || ! $cached['result'] instanceof OAuthServerException
             || $cached['fingerprint'] !== $this->authenticationFingerprint($request)
-            || $cached['server'] !== $this->resourceServer()) {
+            || $cached['server'] !== $this->resourceServer()
+            || $cached['scope'] !== Passport::tenancyIntegration()?->bearerCacheScope($request)) {
             return null;
         }
 
