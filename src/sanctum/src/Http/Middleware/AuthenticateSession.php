@@ -13,9 +13,6 @@ use Hypervel\Contracts\Session\Middleware\AuthenticatesSessions;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-use function array_filter;
-use function array_keys;
-use function array_unique;
 use function array_values;
 use function explode;
 use function hash_equals;
@@ -56,44 +53,48 @@ class AuthenticateSession implements AuthenticatesSessions
             }
         }
 
-        $authenticatedGuards = array_filter($guards, fn (StatefulGuard $guard): bool => $guard->check());
+        $authenticatedGuards = [];
+
+        foreach ($guards as $name => $guard) {
+            if ($guard->check()) {
+                $authenticatedGuards[$name] = $guard;
+            }
+        }
 
         if ($authenticatedGuards === []) {
             return $next($request);
         }
 
-        $shouldLogout = [];
+        $guardsToLogout = [];
+        $session = $request->session();
 
-        foreach ($authenticatedGuards as $driver => $guard) {
+        foreach ($authenticatedGuards as $name => $guard) {
             $hasStaleRecallerHash = $guard->viaRemember()
                 && ! $this->validateRecallerPasswordHash($request, $guard);
-            $hasStaleSessionHash = $request->session()->has('password_hash_' . $driver)
-                && ! $this->validatePasswordHash(
-                    $guard,
-                    $guard->user()->getAuthPassword(),
-                    $request->session()->get('password_hash_' . $driver)
-                );
+            $storedHash = $session->get('password_hash_' . $name);
+            $hasStaleSessionHash = $storedHash !== null
+                && ! $this->validatePasswordHash($guard, $guard->user()->getAuthPassword(), $storedHash);
 
             if ($hasStaleRecallerHash || $hasStaleSessionHash) {
-                $shouldLogout[$driver] = $guard;
+                $guardsToLogout[] = (string) $name;
             }
         }
 
-        if ($shouldLogout !== []) {
-            foreach ($shouldLogout as $guard) {
-                $guard->logoutCurrentDevice();
+        if ($guardsToLogout !== []) {
+            foreach ($guardsToLogout as $name) {
+                $guards[$name]->logoutCurrentDevice();
             }
 
             $request->session()->flush();
 
-            throw new AuthenticationException('Unauthenticated.', [...array_keys($shouldLogout), 'sanctum']);
+            throw new AuthenticationException('Unauthenticated.', [...$guardsToLogout, 'sanctum']);
         }
 
         $response = $next($request);
 
         foreach ($guards as $name => $guard) {
             if ($guard->hasUser()) {
-                $this->storePasswordHashInSession($request, $name, $guard);
+                $this->storePasswordHashInSession($request, (string) $name, $guard);
             }
         }
 
@@ -124,13 +125,14 @@ class AuthenticateSession implements AuthenticatesSessions
                 continue;
             }
 
-            $sessionGuards = [
-                ...$sessionGuards,
-                ...array_filter($declared, static fn (mixed $guard): bool => is_string($guard) && $guard !== ''),
-            ];
+            foreach ($declared as $name) {
+                if (is_string($name) && $name !== '') {
+                    $sessionGuards[$name] = $name;
+                }
+            }
         }
 
-        return array_values(array_unique($sessionGuards));
+        return array_values($sessionGuards);
     }
 
     /**
@@ -138,9 +140,10 @@ class AuthenticateSession implements AuthenticatesSessions
      */
     protected function storePasswordHashInSession(Request $request, string $guard, StatefulGuard $guardInstance): void
     {
-        $request->session()->put([
-            "password_hash_{$guard}" => $guardInstance->hashPasswordForCookie($guardInstance->user()->getAuthPassword()),
-        ]);
+        $request->session()->put(
+            "password_hash_{$guard}",
+            $guardInstance->hashPasswordForCookie($guardInstance->user()->getAuthPassword())
+        );
     }
 
     /**
