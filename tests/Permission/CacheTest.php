@@ -342,6 +342,17 @@ class CacheTest extends TestCase
         $this->assertTrue($this->testUser->hasDeniedPermissionViaRoles('edit-articles'));
     }
 
+    public function testUnsavedModelsDoNotShareWildcardPermissions(): void
+    {
+        $this->app->make('config')->set('permission.enable_wildcard_permission', true);
+        $this->flushPermissionState();
+        $this->testUser->givePermissionTo('edit-articles');
+        $copy = $this->testUser->load('permissions')->replicate();
+
+        $this->assertTrue($copy->hasPermissionTo('edit-articles'));
+        $this->assertFalse((new User)->hasPermissionTo('edit-articles'));
+    }
+
     public function testWildcardPermissionMutationsInvalidateWarmWildcardIndex(): void
     {
         $this->app->make('config')->set('permission.enable_wildcard_permission', true);

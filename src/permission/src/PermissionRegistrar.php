@@ -1091,6 +1091,10 @@ class PermissionRegistrar
      */
     public function forgetWildcardPermissionIndex(?Model $record = null): void
     {
+        if ($record !== null && ! $record->exists) {
+            return;
+        }
+
         if ($record) {
             $this->forgetRuntimeCacheItem(
                 self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY,
@@ -1141,6 +1145,10 @@ class PermissionRegistrar
      */
     private function wildcardPermissionIndexes(Model $record): array
     {
+        if (! $record->exists) {
+            return $this->buildWildcardPermissionIndexes($record);
+        }
+
         $key = $this->wildcardPermissionIndexKey($record);
         $indexes = CoroutineContext::get(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, []);
 
@@ -1148,16 +1156,26 @@ class PermissionRegistrar
             return $indexes[$key];
         }
 
-        /** @var Wildcard $wildcard */
-        $wildcard = $this->app->make($record->getWildcardClass(), ['record' => $record]); // @phpstan-ignore method.notFound (the record uses HasPermissions)
-
-        $indexes[$key] = [
-            'allowed' => $wildcard->getIndex(),
-            'denied' => $wildcard->getDeniedIndex(),
-        ];
+        $indexes[$key] = $this->buildWildcardPermissionIndexes($record);
         CoroutineContext::set(self::WILDCARD_PERMISSION_INDEX_CONTEXT_KEY, $indexes);
 
         return $indexes[$key];
+    }
+
+    /**
+     * Build both wildcard indexes from the record's current assignments.
+     *
+     * @return array{allowed: array<string, array<string, mixed>>, denied: array<string, array<string, mixed>>}
+     */
+    private function buildWildcardPermissionIndexes(Model $record): array
+    {
+        /** @var Wildcard $wildcard */
+        $wildcard = $this->app->make($record->getWildcardClass(), ['record' => $record]); // @phpstan-ignore method.notFound (the record uses HasPermissions)
+
+        return [
+            'allowed' => $wildcard->getIndex(),
+            'denied' => $wildcard->getDeniedIndex(),
+        ];
     }
 
     /**
