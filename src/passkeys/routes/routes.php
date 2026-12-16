@@ -11,13 +11,12 @@ use Hypervel\Tenancy\TenancyManager;
 
 $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 $groupMiddleware = config()->array('passkeys.middleware');
+$guard = config()->nullableString('passkeys.guard');
 
 if ($usesTenancy) {
     $groupMiddleware[] = 'tenancy.resolve-domain:optional';
-    $groupMiddleware[] = 'tenancy.session';
+    $groupMiddleware[] = ($guard !== null && $guard !== '') ? 'tenancy.session:' . $guard : 'tenancy.session';
 }
-
-$guard = config()->nullableString('passkeys.guard');
 
 if ($guard !== null && $guard !== '') {
     $groupMiddleware[] = 'auth.guard:' . $guard;

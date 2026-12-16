@@ -16,6 +16,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Passkeys\Actions\PruneOrphanedPasskeys;
+use Hypervel\Passkeys\Actions\VerifyPasskey;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Integrations\Tenancy\TenantPasskeyPurger;
 use Hypervel\Passkeys\Passkey;
@@ -32,6 +33,7 @@ use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
@@ -39,10 +41,14 @@ use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passkeys\Fixtures\WebAuthnFixtures;
 use Hypervel\Tests\Tenancy\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
+use UnitEnum;
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
@@ -54,6 +60,7 @@ use function random_bytes;
 class PasskeysTenancyIntegrationTest extends TestCase
 {
     use RefreshDatabase;
+    use VerifiesDoubles;
     use WebAuthnFixtures;
 
     protected function getPackageProviders(Application $app): array
@@ -324,6 +331,41 @@ class PasskeysTenancyIntegrationTest extends TestCase
             ->assertOk();
     }
 
+    #[DefineEnvironment('withCustomPasskeysGuard')]
+    public function testCustomPasskeysGuardBindsItsOwnTenantSession(): void
+    {
+        $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->forTenant($tenantA, static fn () => TenantDomain::factory()
+            ->type('app')->primary()->verified()->validated()->activated()
+            ->create(['domain' => 'alpha.example.test']));
+
+        $user = PasskeyGlobalMemberUser::create([
+            'name' => 'Member',
+            'email' => 'member@example.test',
+            'tenant_ids' => [$tenantA->id],
+        ]);
+        $passkey = $this->createPasskey($user, 'Y3JlZC1jdXN0b20tZ3VhcmQ');
+
+        $verify = Double::for(VerifyPasskey::class)->strict();
+        $verify->expects('__invoke')->returns($passkey);
+        $this->instance(VerifyPasskey::class, $verify);
+
+        $this->withSession(['passkey.verification_options_members' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('https://alpha.example.test/passkeys/login', ['credential' => $this->createAssertionCredential()])
+            ->assertOk()
+            ->assertSessionHas('_tenancy.binding.v1.members', $tenantA->id)
+            ->assertSessionMissing('_tenancy.binding.v1.web');
+    }
+
+    protected function withCustomPasskeysGuard(Application $app): void
+    {
+        $app->make('config')->set([
+            'auth.guards.members' => ['driver' => 'session', 'provider' => 'passkey-global-users'],
+            'passkeys.guard' => 'members',
+        ]);
+    }
+
     public function testPurgerDeletesOnlyTargetTenantsScopedPasskeysAndSkipsQueriesForSharedUsers(): void
     {
         $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
@@ -376,15 +418,29 @@ class PasskeysTenancyIntegrationTest extends TestCase
             $this->assertTrue($sharedResult->completed);
             $this->assertSame([], $sharedQueries);
 
-            // Configured TenantScoped PasskeyUser provider deletes A's active + soft-deleted users' passkeys only.
+            // Configured TenantScoped PasskeyUser provider deletes A's active + soft-deleted users' passkeys across bounded deliveries.
             config([
                 'auth.providers' => [
                     'global' => ['driver' => 'eloquent', 'model' => PasskeyGlobalMemberUser::class],
                     'tenant' => ['driver' => 'eloquent', 'model' => PasskeyTenantScopedUser::class],
                 ],
+                'tenancy.data_operations.chunk_size' => 1,
+                'tenancy.data_operations.chunks_per_delivery' => 1,
             ]);
-            $result = $this->app->make(TenantPasskeyPurger::class)->clean($tenantA);
-            $this->assertTrue($result->completed);
+            $purger = $this->app->make(TenantPasskeyPurger::class);
+
+            $first = $purger->clean($tenantA);
+            $this->assertFalse($first->completed);
+            $this->assertFalse($first->blocked);
+            $this->assertSame(3, Passkey::query()->count());
+
+            $second = $purger->clean($tenantA);
+            $this->assertFalse($second->completed);
+            $this->assertFalse($second->blocked);
+            $this->assertSame(2, Passkey::query()->count());
+
+            $final = $purger->clean($tenantA);
+            $this->assertTrue($final->completed);
 
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyA->getKey()]);
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyTrashedA->getKey()]);
@@ -393,6 +449,26 @@ class PasskeysTenancyIntegrationTest extends TestCase
         } finally {
             Relation::morphMap([], false);
         }
+    }
+
+    public function testPurgerValidateRejectsPasskeyModelOnDifferentConnectionForTenantScopedOwners(): void
+    {
+        config([
+            'database.connections.separate_passkeys' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+            ],
+            'auth.providers' => [
+                'tenant' => ['driver' => 'eloquent', 'model' => PasskeyTenantScopedUser::class],
+            ],
+        ]);
+        Passkeys::usePasskeyModel(SeparateConnectionPasskey::class);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('passkeys database connection [separate_passkeys]');
+
+        $this->app->make(TenantPasskeyPurger::class)->validate();
     }
 
     public function testCentralOrphanPrunerRejectsActiveTenantAndPreservesLiveOwnersAcrossTenants(): void
@@ -497,4 +573,9 @@ class PasskeyTenantScopedUser extends Model implements AuthenticatableContract, 
     protected array $fillable = ['name', 'email'];
 
     public bool $timestamps = false;
+}
+
+class SeparateConnectionPasskey extends Passkey
+{
+    protected UnitEnum|string|null $connection = 'separate_passkeys';
 }

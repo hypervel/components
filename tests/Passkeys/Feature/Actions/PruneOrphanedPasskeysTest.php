@@ -15,6 +15,7 @@ use Hypervel\Tests\Passkeys\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use UnitEnum;
 
 use function hash;
 
@@ -227,34 +228,47 @@ class PruneOrphanedPasskeysTest extends TestCase
 
     public function testItReadsOwnersFromTheWriterToAvoidPruningLiveUsersOnLaggingReplicas(): void
     {
-        $liveUser = User::create([
-            'name' => 'Live User',
-            'email' => 'live@example.com',
+        config([
+            'database.connections.passkeys_replica_owner' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+                'sticky' => false,
+            ],
         ]);
-        $orphanUser = User::create([
-            'name' => 'Deleted User',
-            'email' => 'deleted@example.com',
-        ]);
-
-        $livePasskey = $this->createPasskeyForUser($liveUser, 'credential-live-writer');
-        $orphanPasskey = $this->createPasskeyForUser($orphanUser, 'credential-orphan-writer');
-        User::query()->whereKey($orphanUser->getKey())->delete();
-
-        $connection = DB::connection();
-        $staleReadPdo = new PDO('sqlite::memory:');
-        $staleReadPdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)');
-        $previousReadPdo = $connection->getRawReadPdo();
-        $connection->setReadPdo($staleReadPdo);
 
         try {
+            $ownerConnection = DB::connection('passkeys_replica_owner');
+            $ownerConnection->statement('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, password TEXT, created_at TEXT, updated_at TEXT)');
+
+            $liveUser = ReplicaPasskeyUser::create([
+                'name' => 'Live User',
+                'email' => 'live@example.com',
+            ]);
+            $orphanUser = ReplicaPasskeyUser::create([
+                'name' => 'Deleted User',
+                'email' => 'deleted@example.com',
+            ]);
+
+            $livePasskey = $this->createPasskeyForOwnerType($liveUser->getMorphClass(), 'credential-live-writer', $liveUser->getKey());
+            $orphanPasskey = $this->createPasskeyForOwnerType($orphanUser->getMorphClass(), 'credential-orphan-writer', $orphanUser->getKey());
+            ReplicaPasskeyUser::query()->whereKey($orphanUser->getKey())->delete();
+
+            $staleReadPdo = new PDO('sqlite::memory:');
+            $staleReadPdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)');
+            $ownerConnection->setReadPdo($staleReadPdo);
+
+            // Prove an ordinary reader query actually hits the stale replica on this non-transacted connection.
+            $this->assertFalse(ReplicaPasskeyUser::query()->whereKey($liveUser->getKey())->exists());
+
             $this->assertSame([$liveUser->getMorphClass() => 1], (new PruneOrphanedPasskeys)(dryRun: true));
             $this->assertSame([$liveUser->getMorphClass() => 1], (new PruneOrphanedPasskeys)());
-        } finally {
-            $connection->setReadPdo($previousReadPdo);
-        }
 
-        $this->assertDatabaseHas('passkeys', ['id' => $livePasskey->getKey()]);
-        $this->assertDatabaseMissing('passkeys', ['id' => $orphanPasskey->getKey()]);
+            $this->assertDatabaseHas('passkeys', ['id' => $livePasskey->getKey()]);
+            $this->assertDatabaseMissing('passkeys', ['id' => $orphanPasskey->getKey()]);
+        } finally {
+            DB::purge('passkeys_replica_owner');
+        }
     }
 
     /**
@@ -273,12 +287,12 @@ class PruneOrphanedPasskeysTest extends TestCase
     /**
      * Create a passkey for a raw owner type.
      */
-    private function createPasskeyForOwnerType(string $ownerType, string $credentialId): Passkey
+    private function createPasskeyForOwnerType(string $ownerType, string $credentialId, int|string $ownerId = 1): Passkey
     {
         $passkey = new Passkey;
         $passkey->forceFill([
             'user_type' => $ownerType,
-            'user_id' => 1,
+            'user_id' => $ownerId,
             'name' => 'Laptop',
             'credential_id' => $credentialId,
             'credential' => ['id' => $credentialId],
@@ -305,4 +319,11 @@ class ScopedPasskeyUser extends User
             $query->whereRaw('1 = 0');
         });
     }
+}
+
+class ReplicaPasskeyUser extends User
+{
+    protected UnitEnum|string|null $connection = 'passkeys_replica_owner';
+
+    protected ?string $table = 'users';
 }

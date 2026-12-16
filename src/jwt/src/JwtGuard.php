@@ -447,11 +447,28 @@ class JwtGuard implements Guard
         $ttl = $this->getTTL();
 
         try {
-            if (
-                $this->tenancy !== null
-                && ! $this->tenancy->validatePayload($this->resolveUnvalidatedPayload($token), $this->name)
-            ) {
-                throw new TokenInvalidException('The token does not belong to the current tenant.');
+            if ($this->tenancy !== null) {
+                $payload = $this->resolveUnvalidatedPayload($token);
+
+                if (! $this->tenancy->validatePayload($payload, $this->name)) {
+                    throw new TokenInvalidException('The token does not belong to the current tenant.');
+                }
+
+                if (($tenant = $this->tenancy->tenantForPayload($payload)) !== null) {
+                    if (! $this->claimFactory->subjectMatchesProvider($payload, $this->provider)) {
+                        throw new TokenInvalidException('The token subject does not match the authentication provider.');
+                    }
+
+                    $user = $cachedUser instanceof AuthenticatableContract
+                        ? $cachedUser
+                        : (isset($payload['sub']) ? $this->provider->retrieveById($payload['sub']) : null);
+
+                    if ($user === null) {
+                        throw new TokenInvalidException('The token subject could not be found.');
+                    }
+
+                    $this->tenancy->ensureUserCanIssue($user, $tenant);
+                }
             }
 
             $newToken = $this->jwtManager->refresh($token, $forceForever, $resetClaims, $customClaims, $ttl);

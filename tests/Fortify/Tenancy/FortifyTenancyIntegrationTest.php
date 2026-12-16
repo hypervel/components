@@ -32,6 +32,7 @@ use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Hash;
+use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
@@ -42,6 +43,7 @@ use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 use OTPHP\TOTP;
@@ -94,8 +96,6 @@ class FortifyTenancyIntegrationTest extends TestCase
             'tenancy.surfaces.central' => ['central.example.test'],
             'tenancy.surfaces.landlord' => ['admin.landlord.test'],
         ]);
-
-        Auth::redirectUsersTo('/home');
     }
 
     protected function setUpInCoroutine(): void
@@ -506,6 +506,142 @@ class FortifyTenancyIntegrationTest extends TestCase
             RuntimeException::class,
             'At least one passkey allowed origin must be configured.',
         );
+    }
+
+    #[DefineEnvironment('withPathTenancyFortify')]
+    public function testStockFortifyRoutesWorkUnderPathTenancyWithPrefixAndMiddlewareConfig(): void
+    {
+        $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
+        $tenantB = Tenant::factory()->create(['slug' => 'beta']);
+
+        Route::middleware(['web', 'tenant.app'])
+            ->prefix('{tenant}')
+            ->group(static function (): void {
+                Route::get('/dashboard', static fn (): string => 'dashboard')
+                    ->middleware('auth')
+                    ->name('dashboard');
+            });
+        Route::getRoutes()->refreshNameLookups();
+
+        $profileUpdates = 0;
+        $this->app->instance(
+            UpdatesUserProfileInformation::class,
+            new class($profileUpdates) implements UpdatesUserProfileInformation {
+                public function __construct(private int &$count)
+                {
+                }
+
+                public function update(mixed $user, array $input): void
+                {
+                    ++$this->count;
+                }
+            },
+        );
+
+        $user = FortifyTenantMemberUser::create([
+            'name' => 'Path Member',
+            'email' => 'path-member@example.test',
+            'password' => Hash::make('secret'),
+            'tenant_ids' => [$tenantA->id],
+        ]);
+
+        // Protected tenant route redirects guests to /{tenant}/login.
+        $this->get('https://central.example.test/alpha/dashboard')
+            ->assertRedirect('https://central.example.test/alpha/login');
+        session()->forget('url.intended');
+
+        // Non-member login on Tenant B fails pre-session.
+        $this->post('https://central.example.test/beta/login', [
+            'email' => 'path-member@example.test',
+            'password' => 'secret',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest('web');
+
+        // Member login on Tenant A binds session and redirects to /{tenant}/dashboard.
+        $this->post('https://central.example.test/alpha/login', [
+            'email' => 'path-member@example.test',
+            'password' => 'secret',
+        ])->assertRedirect('https://central.example.test/alpha/dashboard')
+            ->assertSessionHas('_tenancy.binding.v1.web', $tenantA->id);
+        $this->assertAuthenticatedAs($user, 'web');
+
+        // Profile update, password confirmation, and parameterized passkey delete.
+        $this->putJson('https://central.example.test/alpha/user/profile-information', ['name' => 'Updated'])
+            ->assertOk();
+        $this->assertSame(1, $profileUpdates);
+
+        $passkey = $user->passkeys()->create([
+            'name' => 'Laptop',
+            'credential_id' => 'cGF0aC1rZXk',
+            'credential' => ['id' => 'cGF0aC1rZXk'],
+        ]);
+        $this->postJson('https://central.example.test/alpha/user/confirm-password', ['password' => 'secret'])
+            ->assertCreated();
+        $this->deleteJson("https://central.example.test/alpha/user/passkeys/{$passkey->getKey()}")
+            ->assertOk();
+        $this->assertDatabaseMissing('passkeys', ['id' => $passkey->getKey()]);
+
+        // Revoked member is denied management routes while logout still succeeds.
+        $user->update(['tenant_ids' => []]);
+        Auth::guard('web')->forgetUser();
+
+        $this->putJson('https://central.example.test/alpha/user/profile-information', ['name' => 'Revoked'])
+            ->assertStatus(config()->integer('tenancy.access_denial_status'));
+        $this->assertSame(1, $profileUpdates);
+
+        $this->post('https://central.example.test/alpha/logout')
+            ->assertRedirect('/');
+        $this->assertGuest('web');
+
+        // Two-factor login redirects to /{tenant}/two-factor-challenge.
+        $user->update([
+            'tenant_ids' => [$tenantA->id],
+            'two_factor_secret' => encrypt(TOTP::generate(new FactoryImmutable)->getSecret()),
+        ]);
+
+        $this->post('https://central.example.test/alpha/login', [
+            'email' => 'path-member@example.test',
+            'password' => 'secret',
+        ])->assertRedirect('https://central.example.test/alpha/two-factor-challenge')
+            ->assertSessionHas('login.tenant', $tenantA->id);
+    }
+
+    #[DefineEnvironment('withCustomFortifyGuard')]
+    public function testCustomFortifyGuardBindsItsOwnTenantSession(): void
+    {
+        [$tenantA] = $this->createTwoTenantsWithDomains();
+
+        FortifyTenantMemberUser::create([
+            'name' => 'Admin Member',
+            'email' => 'admin-member@example.test',
+            'password' => Hash::make('secret'),
+            'tenant_ids' => [$tenantA->id],
+        ]);
+
+        $this->postJson('https://alpha.example.test/login', [
+            'email' => 'admin-member@example.test',
+            'password' => 'secret',
+        ])->assertOk()
+            ->assertSessionHas('_tenancy.binding.v1.members', $tenantA->id)
+            ->assertSessionMissing('_tenancy.binding.v1.web');
+    }
+
+    protected function withPathTenancyFortify(Application $app): void
+    {
+        $app->make('config')->set([
+            'tenancy.roles.app.resolver' => 'path',
+            'tenancy.urls.origin_role' => null,
+            'fortify.prefix' => '{tenant}',
+            'fortify.middleware' => ['web', 'tenancy.resolve:app', 'tenancy.cors'],
+        ]);
+    }
+
+    protected function withCustomFortifyGuard(Application $app): void
+    {
+        $app->make('config')->set([
+            'auth.guards.members' => ['driver' => 'session', 'provider' => 'fortify-tenancy-users'],
+            'fortify.guard' => 'members',
+        ]);
     }
 
     /**

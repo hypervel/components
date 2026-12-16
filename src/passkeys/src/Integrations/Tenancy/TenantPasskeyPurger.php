@@ -9,13 +9,15 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\Passkeys;
-use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
 
 use function array_values;
+use function implode;
 use function is_array;
 use function is_string;
 use function is_subclass_of;
@@ -27,6 +29,7 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
      */
     public function __construct(
         protected Repository $config,
+        protected TenantConnectionCompatibility $connections,
     ) {
     }
 
@@ -35,6 +38,20 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
      */
     public function validate(): void
     {
+        if ($this->tenantScopedPasskeyOwnerClasses() === []) {
+            return;
+        }
+
+        $passkeyModel = Passkeys::passkeyModel();
+
+        /** @var Passkey $passkey */
+        $passkey = new $passkeyModel;
+        $connection = $passkey->getConnectionName() ?? $this->config->string('database.default');
+        $errors = $this->connections->errors('passkeys', $connection);
+
+        if ($errors !== []) {
+            throw MisconfigurationException::because(implode(' ', $errors));
+        }
     }
 
     /**
@@ -57,32 +74,42 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
             return TenantExternalStateCleanupResult::complete();
         }
 
+        $passkeyTable = $passkey->getTable();
+        $passkeyKey = $passkey->getKeyName();
         $chunkSize = $this->config->integer('tenancy.data_operations.chunk_size');
+        $remainingChunks = $this->config->integer('tenancy.data_operations.chunks_per_delivery');
         $tenantKey = $tenant->getTenantKey();
 
         foreach ($ownerClasses as $ownerClass) {
             /** @var Model $owner */
             $owner = new $ownerClass;
+            $ownerTable = $owner->getTable();
             $ownerKeyName = $owner->getKeyName();
             $morphClass = $owner->getMorphClass();
 
-            $owner->getConnection()
-                ->table($owner->getTable())
-                ->useWritePdo()
-                ->where('tenant_id', $tenantKey)
-                ->select([$ownerKeyName])
-                ->chunkById($chunkSize, static function (Collection $owners) use ($passkeyModel, $morphClass, $ownerKeyName): void {
-                    $ownerIds = $owners->pluck($ownerKeyName)->all();
+            while (true) {
+                $passkeyIds = $owner->getConnection()
+                    ->table($passkeyTable)
+                    ->useWritePdo()
+                    ->join($ownerTable, "{$passkeyTable}.user_id", '=', "{$ownerTable}.{$ownerKeyName}")
+                    ->where("{$ownerTable}.tenant_id", $tenantKey)
+                    ->where("{$passkeyTable}.user_type", $morphClass)
+                    ->limit($chunkSize)
+                    ->pluck("{$passkeyTable}.{$passkeyKey}")
+                    ->all();
 
-                    if ($ownerIds === []) {
-                        return;
-                    }
+                if ($passkeyIds === []) {
+                    break;
+                }
 
-                    $passkeyModel::query()
-                        ->where('user_type', $morphClass)
-                        ->whereIn('user_id', $ownerIds)
-                        ->delete();
-                }, $ownerKeyName);
+                $passkeyModel::query()
+                    ->whereKey($passkeyIds)
+                    ->delete();
+
+                if (--$remainingChunks === 0) {
+                    return TenantExternalStateCleanupResult::incomplete();
+                }
+            }
         }
 
         return TenantExternalStateCleanupResult::complete();

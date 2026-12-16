@@ -30,13 +30,12 @@ use Hypervel\Tenancy\TenancyManager;
 
 $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 $middleware = config()->array('fortify.middleware');
+$guard = config()->nullableString('fortify.guard');
 
 if ($usesTenancy) {
     $middleware[] = 'tenancy.resolve-domain:optional';
-    $middleware[] = 'tenancy.session';
+    $middleware[] = ($guard !== null && $guard !== '') ? 'tenancy.session:' . $guard : 'tenancy.session';
 }
-
-$guard = config()->nullableString('fortify.guard');
 
 if ($guard !== null && $guard !== '') {
     $middleware[] = 'auth.guard:' . $guard;

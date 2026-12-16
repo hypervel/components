@@ -781,7 +781,7 @@ The individual middleware aliases remain available when you need custom stacks:
 | `tenancy.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.resolve` selected a token role |
 | `tenancy.credential-tenant` | Allow shared Passport protocol endpoints to validate a credential's tenant before tenant resolution |
 | `tenancy.require` | Require an established tenant |
-| `tenancy.session` | Enforce the selected role's tenant session policy |
+| `tenancy.session` | Enforce the selected role's tenant session policy (pass `:{guard}` when a route authenticates a different guard) |
 | `tenancy.access` | Require the authenticated user to belong to the tenant (pass `:optional` to allow tenantless requests) |
 | `tenancy.maintenance` | Deny ordinary requests while the tenant is in maintenance |
 | `tenancy.cors` | Apply tenant-aware CORS policy |
@@ -1079,7 +1079,10 @@ membership store.
 Strict mode binds each authentication guard's session to one tenant. If the
 tenant changes, the package logs the user out, records a security event, and
 denies the request. Each guard has a separate tenant binding, matching
-Hypervel's separate authentication state for each guard.
+Hypervel's separate authentication state for each guard. Pass a guard parameter
+(`tenancy.session:{guard}`) when a route authenticates a different guard than
+the resolved role's default, including custom broadcasting auth routes whose
+channels specify another guard through `guards`.
 
 ```php
 'session' => [
@@ -2148,7 +2151,7 @@ stateful by default (explicit `resolveStatefulRequestsUsing()` or
 before `Origin` and accepts only an absolute HTTP or HTTPS URL without user
 information. An unknown or inactive tenant domain is never considered stateful.
 `/sanctum/csrf-cookie` resolves optional tenant domains and verifies bound
-sessions automatically, rejecting suspended or ineligible tenant hosts rather
+sessions automatically, rejecting suspended or inactive tenant hosts rather
 than treating them as central.
 
 <a name="jwt"></a>
@@ -2168,10 +2171,23 @@ pass a `TenantScoped` user without an active tenant.
 
 Do not pass `tid` in custom claims or `JwtSubject::getJwtCustomClaims()`.
 Refreshing a token preserves its tenant binding even when resetting custom
-claims. Reading the authenticated user or ID, refreshing, logging out, and
-invalidating a token all verify that the token belongs to the active tenant
-before taking effect. On a token-resolver role targeting the JWT guard, valid
-tokens select their active, non-landlord tenant automatically.
+claims and rechecks tenant membership before issuing a replacement. Reading the
+authenticated user or ID, refreshing, logging out, and invalidating a token all
+verify that the token belongs to the active tenant before taking effect. On a
+token-resolver role targeting the JWT guard, valid tokens select their active,
+non-landlord tenant automatically.
+
+Mount `/token/refresh` without `auth:jwt` so expired tokens still reach
+`refresh()`. On a domain or path role, keep the route inside the role's ordinary
+`tenant.{role}` group so tenant resolution and maintenance checks still apply.
+On a token-resolver role, attach `tenancy.resolve:{role}` alone instead of the
+full `tenant.{role}` group (which requires an unexpired token to resolve the
+tenant before the controller runs):
+
+```php
+Route::middleware('tenancy.resolve:jwt-api')
+    ->post('/token/refresh', RefreshTokenController::class);
+```
 
 When the JWT blacklist is enabled, configure `jwt.blacklist_store` (or your
 default cache store) to use a shared store rather than the `tenant` cache
@@ -2194,22 +2210,27 @@ Login rate limiting partitions per tenant automatically, and central
 authentication keeps working unchanged.
 
 When registering a user on a tenant host, Fortify still dispatches the
-`Registered` event, but only signs the user in automatically if your
-`CreatesNewUsers` action grants membership in that tenant:
+`Registered` event, but only signs the user in automatically when the user
+belongs to that tenant. Tenant-owned (`TenantScoped`) users gain membership
+automatically when created under the active tenant. For shared users using
+`HasTenantAccessGrants`, grant membership inside your `CreatesNewUsers` action:
 
 ```php
 use App\Models\User;
 use Hypervel\Fortify\Contracts\CreatesNewUsers;
+use Hypervel\Support\Facades\Hash;
 use Hypervel\Tenancy\Facades\Tenancy;
 
 class CreateNewUser implements CreatesNewUsers
 {
     public function create(array $input): User
     {
+        // Validate $input...
+
         $user = User::create([
             'name' => $input['name'],
             'email' => $input['email'],
-            'password' => $input['password'],
+            'password' => Hash::make($input['password']),
         ]);
 
         if ($tenant = Tenancy::tenant()) {
@@ -2221,20 +2242,24 @@ class CreateNewUser implements CreatesNewUsers
 }
 ```
 
-If your application uses path-based tenancy, disable Fortify's automatic routes
-with `Fortify::ignoreRoutes()` during boot and mount them using the individual
-resolution, CORS, and session aliases instead of the `tenant.app` role group
-(using the role group would add access and maintenance checks to login and
-logout):
+If your application uses path-based tenancy, configure `fortify.prefix` and
+`fortify.middleware` in `config/fortify.php` so Fortify keeps its built-in
+routes and automatic session, access, and logout behavior without copying the
+route definitions:
 
 ```php
-Route::middleware(['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session'])
-    ->prefix('/{tenant}')
-    ->group(function () {
-        // Register your Fortify routes here, adding `tenancy.access`
-        // to authenticated management routes (except `POST /logout`).
-    });
+'prefix' => '{tenant}',
+
+'middleware' => ['web', 'tenancy.resolve:app', 'tenancy.cors'],
 ```
+
+Use the individual `tenancy.resolve:app` and `tenancy.cors` aliases instead of
+the `tenant.app` role group (Fortify appends `tenancy.session` and protects
+authenticated management routes with `tenancy.access:optional`, while leaving
+`POST /logout` accessible and omitting maintenance checks). During a
+path-resolved request, Fortify's redirects keep the active tenant prefix. If
+your application needs separate central authentication routes alongside tenant
+routes, call `Fortify::ignoreRoutes()` and register each route group explicitly.
 
 <a name="passkeys"></a>
 ### Passkeys
@@ -2250,12 +2275,12 @@ value (including an empty `[]` allowlist) or `Passkeys::resolveRelyingPartyIdUsi
 Passkey logins enforce tenant membership alongside any
 `Passkeys::authorizeLoginUsing()` callback. Standalone Passkeys routes
 automatically attach optional tenant domain resolution, session verification,
-and access checks on authenticated routes. For path-based tenancy, call
-`Passkeys::ignoreRoutes()` during boot and register your passkey endpoints
-under `['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session']`
-(rather than the `tenant.app` role group, which adds access and maintenance
-checks to login routes), adding `tenancy.access` on the authenticated
-management routes.
+and access checks on authenticated routes. Because standalone Passkeys does not
+expose a route prefix option, path-based tenancy applications using Passkeys
+without Fortify should call `Passkeys::ignoreRoutes()` during boot and register
+the passkey endpoints under `Route::prefix('{tenant}')->middleware(['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session'])`
+(rather than `tenant.app`, which adds access and maintenance checks to login
+routes), adding `tenancy.access` on the authenticated management routes.
 
 The `passkeys` table stays global. During a tenant purge, Passkeys
 automatically removes credentials owned by `TenantScoped` passkey users

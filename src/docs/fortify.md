@@ -533,7 +533,7 @@ The `relying_party_id` should match your application's domain. The `allowed_orig
 
 When `relying_party_id` or `allowed_origins` is `null` (the default when `PASSKEYS_RELYING_PARTY_ID` / `PASSKEYS_ALLOWED_ORIGINS` are unset), Passkeys falls back to `app.url` at runtime — or to the active tenant's serving domain and origin when [`hypervel/tenancy`](/docs/{{version}}/tenancy#passkeys) is enabled. Leaving those keys `null` in `config/fortify.php` also preserves any explicit value set in `config/passkeys.php`. Explicit empty values (`''` or `[]`) remain explicit and are rejected when a WebAuthn operation first needs them; a configured timeout must be a positive integer.
 
-When your application sets `app.url` to `null` because it has no canonical URL, configure `PASSKEYS_RELYING_PARTY_ID` and `PASSKEYS_ALLOWED_ORIGINS` explicitly. Fortify will still boot without them, but a WebAuthn operation will reject the missing values when it first needs them.
+When your application sets `app.url` to `null` because it has no canonical URL, and neither Tenancy's tenant-domain resolution nor custom resolver callbacks supply relying party settings, configure `PASSKEYS_RELYING_PARTY_ID` and `PASSKEYS_ALLOWED_ORIGINS` explicitly. Fortify will still boot without them, but a WebAuthn operation will reject the missing values when it first needs them.
 
 Set `PASSKEYS_ALLOWED_ORIGINS` to a comma-separated list when WebAuthn ceremonies should be accepted from more than one origin, such as `https://example.com,https://www.example.com`.
 

@@ -8,14 +8,17 @@ use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Jwt\Exceptions\TokenInvalidException;
 use Hypervel\Jwt\Storage\CacheStorage;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Resolution\TokenTenantBinding;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantRepository;
 
 use function array_key_exists;
 use function is_string;
@@ -31,6 +34,7 @@ class TenancyIntegration
         protected Application $app,
         protected Repository $config,
         protected TenancyManager $tenancy,
+        protected TenantRepository $repository,
         protected TokenTenantBinding $binding,
     ) {
     }
@@ -51,7 +55,7 @@ class TenancyIntegration
     /**
      * Ensure the JWT blacklist cache store is not tenant-scoped.
      */
-    public function validateBlacklistStore(): void
+    protected function validateBlacklistStore(): void
     {
         if (
             ! $this->config->boolean('jwt.blacklist_enabled')
@@ -117,11 +121,11 @@ class TenancyIntegration
     }
 
     /**
-     * Determine whether the user is allowed to receive a JWT in the current context.
+     * Determine whether the user is allowed to receive a JWT in the current or given tenant context.
      */
-    public function allowsUserForIssuance(Authenticatable $user): bool
+    public function allowsUserForIssuance(Authenticatable $user, ?Tenant $tenant = null): bool
     {
-        $tenant = $this->tenancy->tenant();
+        $tenant ??= $this->tenancy->tenant();
 
         if ($tenant === null) {
             return true;
@@ -131,15 +135,40 @@ class TenancyIntegration
     }
 
     /**
-     * Ensure the user may receive a directly issued JWT in the current tenant.
+     * Ensure the user may receive a directly issued or refreshed JWT for the current or given tenant.
      *
      * @throws AuthorizationException
      */
-    public function ensureUserCanIssue(Authenticatable $user): void
+    public function ensureUserCanIssue(Authenticatable $user, ?Tenant $tenant = null): void
     {
-        if (! $this->allowsUserForIssuance($user)) {
+        if (! $this->allowsUserForIssuance($user, $tenant)) {
             throw new AuthorizationException('The authenticated user does not belong to the current tenant.');
         }
+    }
+
+    /**
+     * Resolve the active tenant for a validated tenant-bound payload, or null for central tokens.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function tenantForPayload(array $payload): ?Tenant
+    {
+        if (! array_key_exists(self::TENANT_CLAIM, $payload)) {
+            return null;
+        }
+
+        if (($tenant = $this->tenancy->tenant()) !== null) {
+            return $tenant;
+        }
+
+        $tokenTenantKey = $payload[self::TENANT_CLAIM];
+        $tenant = is_string($tokenTenantKey) ? $this->repository->findByKey($tokenTenantKey) : null;
+
+        if ($tenant === null || ! $tenant->isActive()) {
+            throw new TokenInvalidException('The token does not belong to an active tenant.');
+        }
+
+        return $tenant;
     }
 
     /**

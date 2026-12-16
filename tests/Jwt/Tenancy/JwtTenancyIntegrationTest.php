@@ -24,6 +24,7 @@ use Hypervel\Http\Request;
 use Hypervel\Jwt\ClaimFactory;
 use Hypervel\Jwt\Contracts\JwtSubject;
 use Hypervel\Jwt\Exceptions\JwtException;
+use Hypervel\Jwt\Exceptions\TokenBlacklistedException;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
 use Hypervel\Jwt\Http\Parser\Parser;
 use Hypervel\Jwt\Integrations\Tenancy\JwtTokenTenantSource;
@@ -196,7 +197,7 @@ class JwtTenancyIntegrationTest extends TestCase
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('jwt.blacklist_store [tenant-blacklist] cannot use the [tenant] driver');
 
-        $this->app->make(TenancyIntegration::class)->validateBlacklistStore();
+        $this->app->make(TenancyIntegration::class)->boot();
     }
 
     #[Group('tenancy-security-invariant-token-tenant-binding')]
@@ -484,6 +485,76 @@ class JwtTenancyIntegrationTest extends TestCase
         $refreshed = $tenancy->forTenant($tenantA, static fn (): ?string => $guard->refresh());
         $this->assertNotNull($refreshed);
         $this->assertSame($member->id, $tenancy->forTenant($tenantA, static fn () => $guard->user()?->getAuthIdentifier()));
+
+        // Owner logout blacklists its own tenant-bound token.
+        $tenancy->forTenant($tenantA, static fn () => $guard->logout());
+        $this->assertThrows(
+            fn () => $this->app->make('jwt')->decode($refreshed),
+            TokenBlacklistedException::class,
+        );
+    }
+
+    #[Group('tenancy-security-invariant-token-tenant-binding')]
+    public function testRefreshRechecksTenantMembershipAndSupportsExpiredTokenRoleRoute(): void
+    {
+        $tenantA = $this->tenant('alpha');
+        $member = $this->globalUser('member@example.test', [$tenantA->id]);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $guard = $this->jwtGuard('jwt');
+
+        $now = CarbonImmutable::create(2026, 12, 15, 12, 0, 0);
+        Date::setTestNow($now);
+        $tokenA = $tenancy->forTenant($tenantA, static fn (): string => $guard->setTTL(1)->fromUser($member));
+
+        // Revoked membership is denied on an active-tenant refresh without blacklisting the token.
+        $member->update(['tenant_ids' => []]);
+        $guard->setToken($tokenA);
+        $this->assertThrows(
+            static fn () => $tenancy->forTenant($tenantA, static fn () => $guard->refresh()),
+            AuthorizationException::class,
+        );
+        $this->assertSame($tenantA->id, $this->app->make('jwt')->decode($tokenA)['tid'] ?? null);
+
+        // Revoked membership is also denied on a token-resolver role refresh.
+        Route::middleware('tenancy.resolve:jwt-api')->post('/jwt-refresh', static function () {
+            $token = app('auth')->guard('jwt')->refresh();
+
+            return ['token' => $token];
+        });
+
+        $this->withHeader('Authorization', "Bearer {$tokenA}")
+            ->postJson('/jwt-refresh')
+            ->assertForbidden();
+
+        // Restored membership allows refreshing an expired token on the token-resolver role route.
+        $member->update(['tenant_ids' => [$tenantA->id]]);
+        Date::setTestNow($now->addMinutes(5));
+        $response = $this->withHeader('Authorization', "Bearer {$tokenA}")
+            ->postJson('/jwt-refresh')
+            ->assertOk();
+        $refreshed = $response->json('token');
+        $this->assertIsString($refreshed);
+        $this->assertSame($tenantA->id, $this->app->make('jwt')->decode($refreshed)['tid'] ?? null);
+
+        // Deleted subject is rejected on refresh.
+        $member->delete();
+        $guard->setToken($refreshed);
+        $this->assertThrows(
+            static fn () => $tenancy->forTenant($tenantA, static fn () => $guard->refresh()),
+            TokenInvalidException::class,
+        );
+
+        // Mismatched provider subject is rejected on refresh.
+        $scopedUser = $tenancy->forTenant($tenantA, static fn (): JwtTenantScopedUser => JwtTenantScopedUser::create([
+            'email' => 'scoped-refresh@example.test',
+            'password' => Hash::make('secret'),
+        ]));
+        $scopedToken = $tenancy->forTenant($tenantA, fn (): string => $this->jwtGuard('jwt-tenant-users')->fromUser($scopedUser));
+        $guard->setToken($scopedToken);
+        $this->assertThrows(
+            static fn () => $tenancy->forTenant($tenantA, static fn () => $guard->refresh()),
+            TokenInvalidException::class,
+        );
     }
 
     public function testJwtTokenTenantSourceResolvesTenantOnTokenRoleRouteAndIgnoresOtherGuards(): void
