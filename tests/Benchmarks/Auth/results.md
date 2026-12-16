@@ -39,3 +39,31 @@ The gate stores up to 1,024 dashed names and drops the older half when full. Rec
 A separate retention probe checked a plain name and a dashed name against a magic policy as a guest, then derived a query alias for each new suffix. After 20,480 suffixes, retained heap grew by 18,677,624 bytes before and 124,744 bytes after. The latter stayed flat from 4,096 suffixes onward. The final tables held 1,024 conversions and one declared guest method. No query aliases entered the shared string cache.
 
 Guest checks using an override or a different spelling of the method took about 0.7 µs longer. Reusing a custom answer across gates can change who is allowed. Caching every spelling or failed lookup retains dynamic input. The query cases with generated aliases now compute the alias each time. The repeated dashed and camel-case cases cost about 2 µs more on the reverse-order comparison.
+
+## Sanctum middleware
+
+Compared with `b9b52a28c` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples per case. Session checks used a warm guard and an array session store. Signed-in users had a matching password hash. The 16 Sanctum configurations shared two session guards.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Session, guest | 1.62 → 1.25 | 1.59–1.73 / 1.23–1.35 | 832 → 592 |
+| Session, one user | 6.83 → 5.84 | 6.68–6.98 / 5.74–6.10 | 1,520 → 1,040 |
+| Session, two guards | 12.62 → 10.53 | 12.43–13.15 / 10.47–11.35 | 1,520 → 1,040 |
+| Session, 16 configurations | 17.59 → 11.57 | 17.13–17.86 / 11.55–11.79 | 2,192 → 1,040 |
+| First of five domains | 3.37 → 0.96 | 3.30–3.49 / 0.95–1.01 | 1,864 → 352 |
+| Last of five domains | 4.83 → 1.91 | 4.69–5.53 / 1.87–1.97 | 1,872 → 480 |
+| No matching domain | 4.79 → 1.93 | 4.68–4.89 / 1.89–2.05 | 1,872 → 480 |
+| Wildcard subdomain | 4.41 → 1.79 | 4.34–5.33 / 1.75–1.85 | 1,872 → 480 |
+| Current host placeholder | 3.40 → 1.37 | 3.33–3.54 / 1.33–1.40 | 1,688 → 120 |
+| Last of 50 domains from a resolver | 24.04 → 4.66 | 23.39–28.10 / 4.59–4.79 | 7,008 → 136 |
+| Frontend middleware without Origin or Referer | 1.08 → 0.93 | 1.06–1.11 / 0.92–0.96 | 2,288 → 1,512 |
+
+Sanctum collects distinct guard names by value and reads each stored hash once. It checks literal domains by prefix, validates UTF-8 on a match and keeps wildcard matching in `Str::is()`. When the list includes the current host, it validates that host before accepting any match.
+
+Whole-request ranges overlapped. The in-process HTTP probes ran through the server with SQLite and model caching off. A request with an encrypted session cookie read the user once. A bearer request read the token and user once each and updated the token's last use. The plain control used five pairs.
+
+| Request | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Session | 437.21 → 428.44 | 429.13–555.10 / 421.29–452.96 | 48,696 → 47,920 |
+| Bearer | 441.61 → 437.30 | 427.78–454.38 / 429.19–442.55 | 40,216 → 39,440 |
+| Plain | 59.47 → 58.18 | 58.13–64.56 / 57.03–59.44 | 15,520 → 15,520 |

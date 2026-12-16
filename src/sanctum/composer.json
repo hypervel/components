@@ -26,6 +26,7 @@
         "php": "^8.4",
         "ext-ctype": "*",
         "ext-filter": "*",
+        "ext-mbstring": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/auth": "^0.4",
         "hypervel/cache": "^0.4",

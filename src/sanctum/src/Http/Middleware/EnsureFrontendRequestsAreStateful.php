@@ -13,18 +13,19 @@ use Hypervel\Routing\Pipeline;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
-use function array_filter;
 use function array_replace;
 use function array_unshift;
-use function array_values;
 use function in_array;
 use function is_array;
 use function is_null;
 use function is_string;
+use function mb_check_encoding;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
 use function trim;
 
 class EnsureFrontendRequestsAreStateful
@@ -51,9 +52,7 @@ class EnsureFrontendRequestsAreStateful
         /** @var Response $response */
         $response = (new Pipeline(app()))->send($request)->through(
             static::fromFrontend($request) ? $this->frontendMiddleware() : []
-        )->then(function ($request) use ($next) {
-            return $next($request);
-        });
+        )->then($next);
 
         return $response;
     }
@@ -115,44 +114,39 @@ class EnsureFrontendRequestsAreStateful
 
         $domain = Str::replaceFirst('https://', '', $domain);
         $domain = Str::replaceFirst('http://', '', $domain);
-        $domain = Str::endsWith($domain, '/') ? $domain : "{$domain}/";
+        $domain = str_ends_with($domain, '/') ? $domain : "{$domain}/";
 
-        $stateful = self::resolveStatefulDomains($request);
+        $domains = static::$statefulDomainsResolver !== null
+            ? (static::$statefulDomainsResolver)($request)
+            : config()->array('sanctum.stateful_domains');
 
-        return Str::is(Collection::make($stateful)->map(function ($uri) use ($request) {
-            $uri = $uri === Sanctum::$currentRequestHostPlaceholder ? $request->getHttpHost() : $uri;
-
-            return trim($uri) . '/*';
-        })->all(), $domain);
-    }
-
-    /**
-     * Get the domains that should be treated as stateful.
-     *
-     * @return array<int, string>
-     */
-    private static function resolveStatefulDomains(Request $request): array
-    {
-        if (static::$statefulDomainsResolver !== null) {
-            return self::filterDomainList((static::$statefulDomainsResolver)($request));
+        if (! is_array($domains)) {
+            return false;
         }
 
-        return self::filterDomainList(config()->array('sanctum.stateful_domains'));
-    }
+        // The host must still be validated when an earlier domain matches.
+        $httpHost = in_array(Sanctum::$currentRequestHostPlaceholder, $domains, true)
+            ? $request->getHttpHost()
+            : null;
 
-    /**
-     * Filter a stateful domain list to non-empty strings.
-     *
-     * @return array<int, string>
-     */
-    private static function filterDomainList(mixed $domains): array
-    {
-        return is_array($domains)
-            ? array_values(array_filter(
-                $domains,
-                static fn (mixed $domain): bool => is_string($domain) && $domain !== ''
-            ))
-            : [];
+        foreach ($domains as $candidate) {
+            if (! is_string($candidate) || $candidate === '') {
+                continue;
+            }
+
+            $prefix = trim($candidate === Sanctum::$currentRequestHostPlaceholder ? $httpHost : $candidate) . '/';
+
+            if (str_contains($prefix, '*')) {
+                if (Str::is($prefix . '*', $domain)) {
+                    return true;
+                }
+            } elseif (str_starts_with($domain, $prefix)) {
+                // Str::is uses a UTF-8 pattern for the trailing wildcard.
+                return mb_check_encoding($domain, 'UTF-8');
+            }
+        }
+
+        return false;
     }
 
     /**

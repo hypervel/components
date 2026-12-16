@@ -36,6 +36,7 @@ class PackageMetadataTest extends TestCase
         foreach ([
             'ext-ctype',
             'ext-filter',
+            'ext-mbstring',
             'hypervel/cookie',
             'hypervel/foundation',
             'hypervel/session',
