@@ -9,13 +9,10 @@ use Hypervel\Reverb\Events\ConnectionPruned;
 use Hypervel\Reverb\Jobs\PruneStaleConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
-use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
-use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
-use ReflectionProperty;
 use Swoole\WebSocket\Server;
 
 use function range;
@@ -30,7 +27,6 @@ class PruneStaleConnectionsTest extends ReverbTestCase
         collect($connections)->each(function ($connection, int $index): void {
             $connection->setLastSeenAt(time() - 60 * 10);
             $connection->setHasBeenPinged();
-            $connection->connection()->markEstablished();
             $this->addToWebSocketHandler($index + 1, $connection->connection());
         });
 
@@ -52,7 +48,6 @@ class PruneStaleConnectionsTest extends ReverbTestCase
         collect($connections)->each(function ($connection): void {
             $connection->setLastSeenAt(time() - 60 * 10);
             $connection->setHasBeenPinged();
-            $connection->connection()->markEstablished();
             $this->addToWebSocketHandler(1, $connection->connection());
         });
 
@@ -76,7 +71,6 @@ class PruneStaleConnectionsTest extends ReverbTestCase
         foreach ([$failed, $later] as $index => $connection) {
             $connection->setLastSeenAt(time() - 600);
             $connection->ping();
-            $connection->markEstablished();
             $this->addToWebSocketHandler($index + 1, $connection);
         }
 
@@ -102,7 +96,6 @@ class PruneStaleConnectionsTest extends ReverbTestCase
             $this->subscribeConnection('presence-test-channel', ['user_id' => 1, 'user_info' => ['name' => 'Taylor']], $connection);
             $connection->setLastSeenAt(time() - 60 * 10);
             $connection->setHasBeenPinged();
-            $connection->markEstablished();
             $this->addToWebSocketHandler($fd, $connection);
             $connections[] = $connection;
         }
@@ -123,19 +116,5 @@ class PruneStaleConnectionsTest extends ReverbTestCase
 
         // The onClose path owns unsubscribing, even when listeners need the subscriptions.
         $this->assertCount(5, $this->channels()->find('presence-test-channel')->connections());
-    }
-
-    /**
-     * Add a connection to the WebSocket handler registry.
-     */
-    private function addToWebSocketHandler(int $fd, \Hypervel\Reverb\Contracts\Connection $connection): void
-    {
-        $lifecycle = new ConnectionLifecycle($fd);
-        $lifecycle->attach($connection);
-
-        $property = new ReflectionProperty(WebSocketHandler::class, 'connections');
-        $connections = $property->getValue();
-        $connections[$fd] = $lifecycle;
-        $property->setValue(null, $connections);
     }
 }

@@ -321,10 +321,12 @@ class Env
     {
         $prefix = explode('_', $key)[0] . '_';
         $lastPrefixIndex = -1;
+        $lastReferenceIndex = -1;
         $assignment = null;
 
         $stringValue = (string) $value;
         $shouldQuote = preg_match('/^[a-zA-Z0-9]+$/', $stringValue) === 0;
+        $resolvesReferences = is_string($value) && str_contains($stringValue, '${') && ! str_contains($stringValue, '"');
 
         $lineToAdd = $key . '=' . ($shouldQuote && is_string($value) ? self::prepareQuotedValue($value) : $value);
 
@@ -337,6 +339,10 @@ class Env
 
             if (str_starts_with($name, $prefix)) {
                 $lastPrefixIndex = $entry['end'];
+            }
+
+            if ($resolvesReferences && str_contains($stringValue, '${' . $name . '}')) {
+                $lastReferenceIndex = $entry['end'];
             }
 
             // The loader uses the last assignment, so later duplicates replace earlier matches.
@@ -358,13 +364,23 @@ class Env
             }
 
             $export = preg_match('/^\s*export\s/', $envLines[$assignment['start']]) === 1 ? 'export ' : '';
+            $lineToAdd = $export . $lineToAdd;
+            $span = $assignment['end'] - $assignment['start'] + 1;
 
-            array_splice($envLines, $assignment['start'], $assignment['end'] - $assignment['start'] + 1, [$export . $lineToAdd]);
+            if ($lastReferenceIndex > $assignment['end']) {
+                // Dotenv resolves ${VAR} top-to-bottom, so move rewritten assignments past later definitions they reference.
+                array_splice($envLines, $lastReferenceIndex + 1, 0, [$lineToAdd]);
+                array_splice($envLines, $assignment['start'], $span);
+
+                return $envLines;
+            }
+
+            array_splice($envLines, $assignment['start'], $span, [$lineToAdd]);
 
             return $envLines;
         }
 
-        if ($lastPrefixIndex === -1) {
+        if ($lastPrefixIndex === -1 || $lastPrefixIndex < $lastReferenceIndex) {
             if (count($envLines) && $envLines[count($envLines) - 1] !== '') {
                 $envLines[] = '';
             }

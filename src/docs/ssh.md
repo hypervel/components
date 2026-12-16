@@ -124,7 +124,7 @@ The connection is released automatically when the callback finishes, even if the
 
 A live `Session` belongs to the coroutine that opened it. When using `parallel()`, open a separate session inside each branch instead of sharing one `Session` instance.
 
-While an SSH operation waits on the server, such as connecting, running a command, transferring a file or reading from a terminal or tunnel, the coroutine's idle database sessions return to their pools, as they do before Hypervel HTTP client requests. Transactions keep their sessions; see [releasing and pinning connections](https://hypervel.org/docs/database#releasing-and-pinning-connections).
+While an SSH operation waits on the server, such as connecting, running a command, transferring a file or reading from a terminal or tunnel, the coroutine's idle database sessions return to their pools, as they do before Hypervel HTTP client requests. Transactions keep their sessions; see [releasing and pinning connections](/docs/{{version}}/database#releasing-and-pinning-connections).
 
 <a name="authentication"></a>
 ### Authentication
