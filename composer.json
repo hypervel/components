@@ -99,21 +99,21 @@
         "sentry/sentry": "^4.40.0",
         "spomky-labs/otphp": "^11.0",
         "symfony/console": "^8.1.10",
-        "symfony/dom-crawler": "^8.1",
-        "symfony/error-handler": "^8.1",
+        "symfony/dom-crawler": "~8.1.15 || ^8.2.2",
+        "symfony/error-handler": "~8.1.15 || ^8.2.2",
         "symfony/event-dispatcher": "^8.1",
         "symfony/finder": "^8.1",
-        "symfony/http-foundation": "^8.1.11",
-        "symfony/http-kernel": "^8.1.11",
-        "symfony/mailer": "^8.1",
-        "symfony/mime": "^8.1",
+        "symfony/http-foundation": "~8.1.15 || ^8.2.2",
+        "symfony/http-kernel": "~8.1.15 || ^8.2.2",
+        "symfony/mailer": "~8.1.15 || ^8.2.2",
+        "symfony/mime": "~8.1.15 || ^8.2.2",
         "symfony/polyfill-php85": "^1.36",
         "symfony/polyfill-php86": "^1.36",
         "symfony/process": "^8.1",
         "symfony/property-access": "^8.1",
-        "symfony/psr-http-message-bridge": "^8.1",
-        "symfony/routing": "^8.1.11",
-        "symfony/serializer": "^8.1.11",
+        "symfony/psr-http-message-bridge": "~8.1.15 || ^8.2.2",
+        "symfony/routing": "~8.1.15 || ^8.2.2",
+        "symfony/serializer": "~8.1.15 || ^8.2.2",
         "symfony/uid": "^8.1",
         "symfony/var-dumper": "^8.1",
         "symfony/yaml": "^8.1.11",
@@ -149,7 +149,7 @@
         "spomky-labs/cbor-php": "^3.4.1",
         "swoole/ide-helper": "^6.0.2",
         "symfony/filesystem": "^8.1.11",
-        "symfony/http-client": "^8.1.11",
+        "symfony/http-client": "~8.1.15 || ^8.2.2",
         "symfony/mailgun-mailer": "^8.1",
         "symfony/mercure": "^0.8",
         "symfony/postmark-mailer": "^8.1",
@@ -455,9 +455,45 @@
                 "ignore": {
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
-                    "web-token/jwt-library": {
-                        "constraint": "4.3.1",
-                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    "symfony/dom-crawler": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/error-handler": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/http-client": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/http-foundation": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/http-kernel": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/mailer": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/mime": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/psr-http-message-bridge": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/routing": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
+                    },
+                    "symfony/serializer": {
+                        "constraint": "8.1.15 || 8.2.2",
+                        "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."
                     }
                 }
             }
