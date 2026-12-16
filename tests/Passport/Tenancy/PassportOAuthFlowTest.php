@@ -6,17 +6,11 @@ namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Http\Request;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Events\AccessTokenCreated;
-use Hypervel\Passport\Http\Controllers\AuthorizationController;
-use Hypervel\Passport\Http\Controllers\DeviceCodeController;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
+use Hypervel\Passport\Http\Controllers\AccessTokenController;
 use Hypervel\Passport\Http\RequestParameters;
-use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\AuthorizationController as SharedAuthorizationController;
-use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\DeviceUserCodeController as SharedDeviceUserCodeController;
 use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Passport\Integrations\Tenancy\Models\TenantAuthCode;
 use Hypervel\Passport\Integrations\Tenancy\Models\TenantConsent;
@@ -34,6 +28,7 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Contracts\UnresolvedTenantHandler;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\TenancyManager;
@@ -47,6 +42,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 use function http_build_query;
 use function implode;
+use function is_bool;
+use function is_string;
 use function parse_str;
 use function parse_url;
 use function str_split;
@@ -62,8 +59,15 @@ class PassportOAuthFlowTest extends PassportTestCase
     {
         parent::defineEnvironment($app);
         Passport::ignoreRoutes();
+        $data = $this->providedData();
         if ($this->dataName() === 'shared client') {
             $app->make('config')->set('passport.tenancy.clients', 'shared');
+        } elseif (is_bool($data[0] ?? null) && is_string($data[1] ?? null)) {
+            if ($data[0]) {
+                Passport::enableDynamicClientRegistration();
+            }
+
+            $app->make('config')->set('passport.tenancy.clients', $data[1]);
         }
         $app->make('config')->set([
             'tenancy.urls.origin_role' => null,
@@ -79,82 +83,22 @@ class PassportOAuthFlowTest extends PassportTestCase
     }
 
     /**
-     * Register the documented shared-host routes with real path resolution.
+     * Register Passport's shared-server routes alongside the test login and chooser routes.
      */
     protected function defineRoutes(Router $router): void
     {
-        Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
-            ->where('issuerPath', '.*')->middleware(SetCacheHeaders::using('etag'))->name('passport.metadata');
-        Route::get('/{tenant}/login', static fn (): string => 'Login')
+        Passport::sharedServerRoutes(role: 'oauth');
+
+        Route::get('/{tenant}/login', [PassportOAuthTestRoutesController::class, 'loginForm'])
             ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web'])->name('login');
-        Route::post('/{tenant}/login', static function (Request $request) {
-            Auth::guard('web')->login(User::findOrFail($request->input('user_id')));
+        Route::post('/{tenant}/login', [PassportOAuthTestRoutesController::class, 'login'])
+            ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web']);
+        Route::post('/choose-organization', [PassportOAuthTestRoutesController::class, 'chooseOrganization'])
+            ->middleware('web');
 
-            return redirect()->intended();
-        })->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web']);
-        Route::get('/oauth/authorize', SharedAuthorizationController::class)
-            ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class])->name('passport.authorizations.authorize');
-        Route::post('/oauth/authorize', SharedAuthorizationController::class)
-            ->defaults('role', 'oauth')->name('passport.authorizations.store');
-        Route::post('/choose-organization', static function (Request $request, TenantUrlGenerator $urls) {
-            $parameters = RequestParameters::fromRequest($request);
-            $tenant = Tenant::where('slug', $parameters['organization'])->firstOrFail();
-            unset($parameters['organization']);
-            $name = 'tenancy.passport.authorizations.authorize';
-
-            return redirect()->to(route($name, $urls->routeParameters($tenant, $name)) . '?' . RequestParameters::toQuery($parameters), 303);
-        })->middleware('web');
-        Route::get('/oauth/device', SharedDeviceUserCodeController::class)
-            ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class, 'throttle:passport-central'])->name('passport.device');
-        Route::get('/{tenant}/oauth/authorize', [AuthorizationController::class, 'authorize'])
-            ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web', FrameGuard::class])
-            ->block()->name('tenancy.passport.authorizations.authorize');
-        Route::post('/{tenant}/oauth/device/code', DeviceCodeController::class)
-            ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'throttle:passport'])->name('tenancy.passport.device.code');
-
-        Route::namespace('Hypervel\Passport\Http\Controllers')->name('passport.')->group(function (): void {
-            Route::get('/oauth/jwks', 'ServerMetadataController@jwks')
-                ->middleware(SetCacheHeaders::using('etag'))->name('jwks');
-            Route::post('/oauth/token', 'AccessTokenController@issueToken')
-                ->middleware('throttle:passport-central')->name('token');
-            Route::post('/oauth/par', 'PushedAuthorizationRequestController@store')
-                ->middleware('throttle:passport-central')->name('par');
-            Route::post('/oauth/device/code', 'DeviceCodeController')
-                ->middleware('throttle:passport-central')->name('device.code');
-            Route::post('/oauth/introspect', 'TokenManagementController@introspect')
-                ->middleware('tenancy.credential-tenant')->name('token.introspect');
-            Route::post('/oauth/revoke', 'TokenManagementController@revoke')
-                ->middleware('throttle:passport-central')->name('token.revoke');
-
-            Route::prefix('{tenant}/oauth')->middleware(['tenancy.resolve:oauth', 'tenancy.require'])->group(function (): void {
-                Route::get('/authorize/resume/{authorization}', 'AuthorizationController@resume')
-                    ->middleware(['web', FrameGuard::class])->block()->name('authorizations.resume');
-
-                Route::middleware(['web', 'auth'])->group(function (): void {
-                    Route::post('/token/refresh', 'TransientTokenController@refresh')->name('token.refresh');
-                    Route::post('/authorize/consent', 'ApproveAuthorizationController@approve')
-                        ->middleware(FrameGuard::class)->block()->name('authorizations.approve');
-                    Route::delete('/authorize/consent', 'DenyAuthorizationController@deny')
-                        ->middleware(FrameGuard::class)->block()->name('authorizations.deny');
-                    Route::post('/authorize/account/continue', 'AuthorizationController@continueAsCurrentAccount')
-                        ->middleware(FrameGuard::class)->block()->name('authorizations.account.continue');
-                    Route::post('/authorize/account/switch', 'AuthorizationController@switchAccount')
-                        ->middleware(FrameGuard::class)->block()->name('authorizations.account.switch');
-
-                    if (Passport::$deviceCodeGrantEnabled) {
-                        Route::get('/device/authorize', 'DeviceAuthorizationController')
-                            ->middleware([FrameGuard::class, 'throttle:passport'])->block()->name('device.authorizations.authorize');
-                        Route::post('/device/authorize', 'ApproveDeviceAuthorizationController')
-                            ->middleware(FrameGuard::class)->block()->name('device.authorizations.approve');
-                        Route::delete('/device/authorize', 'DenyDeviceAuthorizationController')
-                            ->middleware(FrameGuard::class)->block()->name('device.authorizations.deny');
-                    }
-                });
-
-                // Also exercise an exchange on the wrong tenant's resolved endpoint.
-                Route::post('/token', 'AccessTokenController@issueToken')->middleware('throttle:passport');
-            });
-        });
+        // Also exercise an exchange on the wrong tenant's resolved endpoint.
+        Route::post('/{tenant}/oauth/token', [AccessTokenController::class, 'issueToken'])
+            ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'throttle:passport']);
     }
 
     /**
@@ -688,11 +632,130 @@ class PassportOAuthFlowTest extends PassportTestCase
         // Member starts consent on first, then loses access before approval POST.
         $consent = $this->get('/first/oauth/authorize?' . $query)->assertOk()->json();
         $user->revokeTenantAccess($first);
-        $revoked = $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
+        $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertNotFound();
+        $this->assertSame(0, TenantConsent::count());
+        $this->assertSame(0, TenantAuthCode::count());
+
+        // Even when tenancy.access middleware is absent, the AuthorizationApproved listener still blocks issuance.
+        $revoked = $this->withoutMiddleware(VerifyTenantAccess::class)
+            ->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])
+            ->assertRedirect();
         parse_str(parse_url($revoked->headers->get('Location'), PHP_URL_QUERY), $revokedParameters);
         $this->assertSame('access_denied', $revokedParameters['error']);
         $this->assertSame(0, TenantConsent::count());
         $this->assertSame(0, TenantAuthCode::count());
+    }
+
+    #[DefineEnvironment('useSharedClients')]
+    public function testSharedServerRoutesEnforceMembershipAllowAccountSwitchAndKeepCachedRouteParity(): void
+    {
+        Passport::accountSelectionView(static fn (array $parameters): array => $parameters);
+        $router = $this->app->make(Router::class);
+        $routes = $router->getRoutes();
+        $this->assertContains('tenancy.session', $routes->getByName('tenancy.passport.authorizations.authorize')->gatherMiddleware());
+        $this->assertContains('tenancy.access:optional', $routes->getByName('passport.authorizations.approve')->gatherMiddleware());
+        $this->assertNotContains('tenancy.access:optional', $routes->getByName('passport.authorizations.account.switch')->gatherMiddleware());
+
+        // Compile the real route collection to verify cached-route parity across shared and tenant endpoints.
+        $router->setCompiledRoutes($routes->compile());
+
+        config(['passport.issuer' => 'https://localhost']);
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        /** @var SharedClient $client */
+        $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient(
+            'Shared',
+            ['https://app.example/callback'],
+        );
+        $client->grantTenantAccess($first);
+        $client->grantTenantAccess($second);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($first);
+
+        $this->get('https://localhost/.well-known/oauth-authorization-server')
+            ->assertOk()
+            ->assertJsonPath('authorization_endpoint', 'https://localhost/oauth/authorize')
+            ->assertJsonPath('token_endpoint', 'https://localhost/oauth/token');
+
+        $this->actingAs($user, 'web');
+        $query = http_build_query([
+            'client_id' => $client->id,
+            'redirect_uri' => $client->redirect_uris[0],
+            'response_type' => 'code',
+            'prompt' => 'select_account',
+        ]);
+
+        // Authenticated endpoints enforce tenant membership via tenancy.access:optional.
+        $this->post('/second/oauth/token/refresh')->assertNotFound();
+
+        $selection = $this->get('/second/oauth/authorize?' . $query)->assertOk()->json();
+        $this->post('/second/oauth/authorize/account/continue', ['auth_token' => $selection['authToken']])
+            ->assertNotFound();
+
+        // Account switch omits tenancy.access so non-members can sign out cleanly.
+        $switch = $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
+            ->assertRedirect();
+        $this->assertStringContainsString('/second/oauth/authorize/resume/', $switch->headers->get('Location'));
+        $this->assertFalse(Auth::guard('web')->check());
+    }
+
+    #[TestWith([false, 'shared', false])]
+    #[TestWith([true, 'shared', true])]
+    #[TestWith([true, 'tenant', false])]
+    public function testSharedServerRegistrationEndpointFollowsDynamicRegistrationAndClientLayout(
+        bool $dynamicEnabled,
+        string $clientLayout,
+        bool $expectedEndpoint,
+    ): void {
+        config(['passport.issuer' => 'https://localhost']);
+        $metadata = $this->getJson('https://localhost/.well-known/oauth-authorization-server')->assertOk();
+        $response = $this->postJson('/oauth/register', [
+            'client_name' => 'External App',
+            'redirect_uris' => ['https://app.example/callback'],
+        ]);
+
+        if ($expectedEndpoint) {
+            $metadata->assertJsonPath('registration_endpoint', 'https://localhost/oauth/register');
+            $response->assertCreated();
+            $this->assertNotNull(SharedClient::find($response->json('client_id')));
+        } else {
+            $metadata->assertJsonMissingPath('registration_endpoint');
+            $response->assertNotFound();
+        }
+    }
+}
+
+class PassportOAuthTestRoutesController
+{
+    /**
+     * Render the test login endpoint.
+     */
+    public function loginForm(): string
+    {
+        return 'Login';
+    }
+
+    /**
+     * Authenticate the requested test user.
+     */
+    public function login(Request $request): mixed
+    {
+        Auth::guard('web')->login(User::findOrFail($request->input('user_id')));
+
+        return redirect()->intended();
+    }
+
+    /**
+     * Redirect an organization selection to the tenant-scoped authorization route.
+     */
+    public function chooseOrganization(Request $request, TenantUrlGenerator $urls): mixed
+    {
+        $parameters = RequestParameters::fromRequest($request);
+        $tenant = Tenant::where('slug', $parameters['organization'])->firstOrFail();
+        unset($parameters['organization']);
+        $name = 'tenancy.passport.authorizations.authorize';
+
+        return redirect()->to(route($name, $urls->routeParameters($tenant, $name)) . '?' . RequestParameters::toQuery($parameters), 303);
     }
 }
 

@@ -119,7 +119,6 @@ use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
-use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
 use Hypervel\Tenancy\Models\Tenant;
@@ -206,7 +205,6 @@ class TenancyServiceProvider extends ServiceProvider
 
         $this->app->make(PermissionIntegration::class)->register();
         $this->app->make(SaloonIntegration::class)->register();
-        $this->app->make(OidcIntegration::class)->register();
 
         $this->app->bind(
             TenantContract::class,

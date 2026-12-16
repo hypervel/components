@@ -2,23 +2,35 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Oidc\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Oidc\BackChannelLogoutDispatcher;
+use Hypervel\Oidc\Bridge\IdTokenResponse;
 use Hypervel\Oidc\BrowserSession;
+use Hypervel\Oidc\ClientSessionRepository;
+use Hypervel\Oidc\Integrations\Tenancy\Jobs\SendBackChannelLogout;
+use Hypervel\Oidc\Integrations\Tenancy\Models\SharedClient;
+use Hypervel\Oidc\Integrations\Tenancy\Models\TenantClientSession;
+use Hypervel\Oidc\Integrations\Tenancy\TenantBackChannelLogoutDispatcher;
+use Hypervel\Oidc\Integrations\Tenancy\TenantClientSessionRepository;
+use Hypervel\Oidc\Integrations\Tenancy\TenantUserResolver;
+use Hypervel\Oidc\UserResolver;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Passport;
+use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Tenancy\Integrations\Oidc\Jobs\SendBackChannelLogout;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\TenantUser;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Oidc\Tenancy\Fixtures\TenantUser;
+use Hypervel\Tests\Oidc\Tenancy\Fixtures\User;
+use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_key_exists;
 use function array_map;
 use function http_build_query;
 use function parse_str;
@@ -32,7 +44,33 @@ class OidcFlowTest extends OidcTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        $app->make('config')->set('oidc.middleware', ['tenancy.credential-tenant']);
+        $config = $app->make('config');
+        $config->set('oidc.middleware', ['tenancy.credential-tenant']);
+
+        if (array_key_exists(0, $this->providedData())) {
+            $config->set('passport.guard', $this->providedData()[0]);
+        }
+    }
+
+    #[TestWith([null, 'tenancy.session'])]
+    #[TestWith(['web', 'tenancy.session:web'])]
+    public function testStockLogoutRoutesAttachConfiguredGuardSessionWithoutTenantAccess(?string $guard, string $expectedSessionMiddleware): void
+    {
+        $routes = $this->app->make(Router::class)->getRoutes();
+
+        foreach (['oidc.logout', 'oidc.logout.confirm'] as $name) {
+            $middleware = $routes->getByName($name)->gatherMiddleware();
+            $this->assertContains($expectedSessionMiddleware, $middleware, "Route [{$name}] must verify the configured guard session.");
+            $this->assertNotContains('tenancy.access', $middleware);
+            $this->assertNotContains('tenancy.access:optional', $middleware);
+            $this->assertNotContains('tenancy.maintenance', $middleware);
+        }
+
+        foreach (['oidc.userinfo', 'oidc.logout.store', 'oidc.discovery', 'oidc.discovery.path'] as $name) {
+            $middleware = $routes->getByName($name)->gatherMiddleware();
+            $this->assertNotContains($expectedSessionMiddleware, $middleware);
+            $this->assertNotContains('tenancy.session', $middleware);
+        }
     }
 
     public function testSharedClientRetainsParticipationInBothTenantsAndEndsOnlyItsBrowser(): void
@@ -55,7 +93,7 @@ class OidcFlowTest extends OidcTestCase
         }
 
         $tenancy->forgetTenant();
-        $sessions = ClientSession::all();
+        $sessions = TenantClientSession::all();
         $this->assertCount(2, $sessions);
         $this->assertCount(1, $sessions->pluck('sid')->unique());
         $this->assertEqualsCanonicalizing(array_map(fn (Tenant $tenant): string => $tenant->id, $tenants), $sessions->pluck('tenant_id')->all());
@@ -73,16 +111,31 @@ class OidcFlowTest extends OidcTestCase
         }
 
         $tenancy->setTenant($tenants[0]);
-        $unrelated = ClientSession::factory()->create(['client_id' => $client->id, 'user_id' => $user->id]);
+        $unrelated = TenantClientSession::factory()->create(['client_id' => $client->id, 'user_id' => $user->id]);
         $this->post('/oidc/logout/confirm')->assertOk();
         $this->assertSame($tenants[0]->id, $tenancy->tenantKey());
         $tenancy->forgetTenant();
-        $this->assertSame([$unrelated->id], ClientSession::pluck('id')->all());
+        $this->assertSame([$unrelated->id], TenantClientSession::pluck('id')->all());
         Bus::assertDispatchedTimes(SendBackChannelLogout::class, 2);
     }
 
+    /**
+     * Resolve a custom ID-token response and browser session before providers boot.
+     */
+    protected function useEarlyCustomIdTokenResponse(Application $app): void
+    {
+        Passport::useAuthorizationServerResponseType($app->make(EarlyCustomIdTokenResponse::class));
+        $app->make(BrowserSession::class);
+    }
+
+    #[DefineEnvironment('useEarlyCustomIdTokenResponse')]
     public function testTenantlessExchangeAndUserInfoResolveATenantOwnedUserThroughItsRecordedProvider(): void
     {
+        $this->assertInstanceOf(EarlyCustomIdTokenResponse::class, Passport::$authorizationServerResponseType);
+        $this->assertInstanceOf(TenantUserResolver::class, $this->app->make(UserResolver::class));
+        $this->assertInstanceOf(TenantClientSessionRepository::class, $this->app->make(ClientSessionRepository::class));
+        $this->assertInstanceOf(TenantBackChannelLogoutDispatcher::class, $this->app->make(BackChannelLogoutDispatcher::class));
+
         Schema::table('users', static function (Blueprint $table): void {
             $table->tenantUuid();
         });
@@ -131,4 +184,8 @@ class OidcFlowTest extends OidcTestCase
 
         return $parameters['code'];
     }
+}
+
+class EarlyCustomIdTokenResponse extends IdTokenResponse
+{
 }
