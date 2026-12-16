@@ -1645,25 +1645,60 @@ class TenantTableGraphTest extends TestCase
             $schema->create('tenants', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
             });
-            $schema->create('records', function (Blueprint $table): void {
+            $schema->create('users', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
                 $table->foreignUuid('tenant_id')->index();
                 $table->foreign('tenant_id')
                     ->references('id')
                     ->on('tenants');
             });
+            // Alphabetically earlier owned table referencing uppercase SQLite spelling of declared `graph_prefix_tenants`:
+            // owned tables cannot skip unresolved targets, proving the SQLite case map is built before FK inspection.
+            $connection->statement('create table graph_prefix_a_records (id varchar primary key not null, tenant_id varchar not null, foreign key (tenant_id) references GRAPH_PREFIX_TENANTS(id))');
+            $connection->statement('create index graph_prefix_a_records_tenant_idx on graph_prefix_a_records (tenant_id)');
+
+            // A bare shared table (`users`) alongside an identically named prefixed owned table (`graph_prefix_users`).
+            config()->set('tenancy.schema.global_tables', ['audit_records']);
+            $connection->statement('create table users (id integer primary key)');
+            $connection->statement('create table graph_prefix_audit_records (id integer primary key, user_id integer references users(id))');
 
             $this->assertSame([], $graph->unclassifiedTables());
             $this->assertSame(
-                ['tenants', 'records'],
+                ['tenants', 'a_records', 'users'],
                 array_column($graph->tables(), 'table'),
             );
             $this->assertSame(
-                ['tenants', 'records'],
+                ['tenants', 'a_records', 'users'],
                 array_column($graph->archiveTables(), 'table'),
             );
 
-            // An in-prefix table referencing an out-of-prefix table must fail rather than alias a logical name.
+            // A prefixed global table referencing an owned table in different ASCII case on SQLite must still be caught.
+            config()->set('tenancy.schema.global_tables', ['audit_records', 'bad_global']);
+            $connection->statement('create table graph_prefix_bad_global (id integer primary key, record_id text references GRAPH_PREFIX_A_RECORDS(id))');
+
+            try {
+                $graph->tables();
+                $this->fail('Expected SQLite uppercase global-to-owned foreign key to be rejected.');
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString('global table [bad_global] references tenant-owned table [a_records]', $exception->getMessage());
+            } finally {
+                $connection->statement('drop table graph_prefix_bad_global');
+                config()->set('tenancy.schema.global_tables', ['audit_records']);
+            }
+
+            // An out-of-prefix table with an inbound FK (including ON DELETE CASCADE and different SQLite casing) must be rejected.
+            $connection->statement('create table external_audit (id integer primary key, record_id text references GRAPH_PREFIX_A_RECORDS(id) on delete cascade)');
+
+            try {
+                $graph->tables();
+                $this->fail('Expected inbound out-of-prefix foreign key into tenant-owned table to be rejected.');
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString('external table [external_audit] references tenant-owned table [a_records]', $exception->getMessage());
+            } finally {
+                $connection->statement('drop table external_audit');
+            }
+
+            // An in-prefix owned table referencing an out-of-prefix table must fail rather than alias a logical name.
             $connection->statement('create table graph_prefix_leaked (id text primary key, tenant_id text not null, foreign key (tenant_id) references tenants(id))');
 
             try {

@@ -143,7 +143,11 @@ owns that table.
 
 Stock migrations for Sanctum, Passport, OpenID Connect, Permission, and Pennant
 automatically create tenant-aware schemas when Tenancy is enabled—publish and
-run them normally without replacement migrations. For Passport, configure
+run them normally without replacement migrations. If your application already
+migrated a global Pennant `features` table before enabling Tenancy, either keep
+that store global with `'partitioned' => false` or stop unpartitioned writers
+and convert the table before switching layouts (see
+[Pennant partitioning](/docs/{{version}}/pennant#partitioning)). For Passport, configure
 `passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
 [Passport](#passport)). For Saloon connected accounts, generate the account
 migration with `php artisan make:oauth-accounts-table` (see [Saloon](#saloon)).
@@ -1692,7 +1696,14 @@ table is explicitly declared global through either configuration or package
 registration.
 
 PostgreSQL table partitions are handled through their parent table. They do
-not need their own table policies or global declarations.
+not need their own table policies or global declarations; declare foreign keys
+on the parent table rather than locally on individual partitions.
+
+When the database connection defines a table prefix, schema classification
+covers only tables in the current schema whose physical names carry that
+prefix. Tables outside the current schema or connection prefix remain outside
+the graph, except that foreign keys into or out of tenant-owned tables (or
+their PostgreSQL partitions) are still rejected during strict schema checks.
 
 Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and

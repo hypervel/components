@@ -280,6 +280,39 @@ class TenantTableGraph
     }
 
     /**
+     * Return non-local PostgreSQL foreign-key constraint names keyed by physical table name.
+     *
+     * PostgreSQL creates child pg_constraint rows with conislocal = false for foreign
+     * keys that target a partitioned parent table. Filtering them keeps Schema::getForeignKeys()
+     * intact while preventing a valid parent FK from failing on its referenced partition copies.
+     *
+     * @return array<string, array<string, true>>
+     */
+    protected function postgresNonLocalForeignKeys(
+        ConnectionInterface $connection,
+        string $currentSchema,
+    ): array {
+        $constraints = [];
+
+        $rows = $connection->selectFromWriteConnection(
+            <<<'SQL'
+            select tc.relname as table_name, c.conname as constraint_name
+            from pg_catalog.pg_constraint c
+            join pg_catalog.pg_class tc on tc.oid = c.conrelid
+            join pg_catalog.pg_namespace tn on tn.oid = tc.relnamespace
+            where c.contype = 'f' and not c.conislocal and tn.nspname = ?
+            SQL,
+            [$currentSchema],
+        );
+
+        foreach ($rows as $row) {
+            $constraints[(string) $row->table_name][(string) $row->constraint_name] = true;
+        }
+
+        return $constraints;
+    }
+
+    /**
      * Return the configured tenant root table.
      */
     public function rootTable(): string
@@ -321,6 +354,9 @@ class TenantTableGraph
         $schemas = [];
         $ownedTables = [];
         $unclassified = [];
+        $inPrefixTables = [];
+        $outOfPrefixTables = [];
+        $declaredPhysicalTables = [];
 
         if ($currentSchema === null || $currentSchema === '') {
             throw MisconfigurationException::because(
@@ -329,36 +365,61 @@ class TenantTableGraph
         }
 
         foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            if ($driver === 'sqlite') {
+                // Build the ASCII case-folding map before inspecting any FKs so earlier tables
+                // referencing alphabetically later tables resolve to their declared physical names.
+                $declaredPhysicalTables[strtolower($physicalTable['name'])] = $physicalTable['name'];
+            }
+
             // A partition's rows are reached, purged and exported through its parent's node.
             if ($physicalTable['partition_of'] !== null) {
                 continue;
             }
 
             if ($prefix !== '' && ! str_starts_with($physicalTable['name'], $prefix)) {
+                if ($driver === 'sqlite') {
+                    $outOfPrefixTables[$physicalTable['name']] = true;
+                }
+
                 continue;
             }
 
-            $table = $this->logicalTable($physicalTable['name'], $prefix);
+            $inPrefixTables[$physicalTable['name']] = true;
+        }
+
+        $nonLocalForeignKeys = $driver === 'pgsql'
+            ? $this->postgresNonLocalForeignKeys($connection, $currentSchema)
+            : [];
+
+        foreach (array_keys($inPrefixTables) as $physicalName) {
+            $table = $this->logicalTable($physicalName, $prefix);
             $columns = $this->columns($schema, $table);
+            $hasTenantColumn = isset($columns['tenant_id']);
+            $isOwned = $table === $root || $hasTenantColumn;
+
+            if ($isOwned && isset($explicitGlobal[$table])) {
+                throw MisconfigurationException::because(
+                    "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
+                );
+            }
+
             $foreignKeys = $this->foreignKeys(
                 $schema,
                 $table,
                 $prefix,
+                $currentSchema,
+                $driver,
+                $isOwned,
+                $declaredPhysicalTables,
+                $nonLocalForeignKeys[$physicalName] ?? [],
             );
             $schemas[$table] = [
                 'columns' => $columns,
                 'indexes' => $schema->getIndexes($table),
                 'foreign_keys' => $foreignKeys,
             ];
-            $hasTenantColumn = isset($columns['tenant_id']);
 
-            if (($table === $root || $hasTenantColumn) && isset($explicitGlobal[$table])) {
-                throw MisconfigurationException::because(
-                    "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
-                );
-            }
-
-            if ($table === $root || $hasTenantColumn) {
+            if ($isOwned) {
                 $ownedTables[$table] = true;
 
                 continue;
@@ -410,6 +471,15 @@ class TenantTableGraph
             $policies,
             $root,
             $rootKey,
+        );
+        $this->validateExternalAndPartitionReferences(
+            $connection,
+            $currentSchema,
+            $prefix,
+            $ownedTables,
+            $inPrefixTables,
+            $outOfPrefixTables,
+            $declaredPhysicalTables,
         );
 
         $globalReferences = $forArchive
@@ -987,6 +1057,139 @@ class TenantTableGraph
     }
 
     /**
+     * Reject external inbound foreign keys and PostgreSQL partition-local foreign keys involving tenant-owned tables.
+     *
+     * @param array<string, true> $ownedTables
+     * @param array<string, true> $inPrefixTables
+     * @param array<string, true> $outOfPrefixTables
+     * @param array<string, string> $declaredPhysicalTables
+     */
+    protected function validateExternalAndPartitionReferences(
+        ConnectionInterface $connection,
+        string $currentSchema,
+        string $prefix,
+        array $ownedTables,
+        array $inPrefixTables,
+        array $outOfPrefixTables,
+        array $declaredPhysicalTables,
+    ): void {
+        $ownedPhysicalTables = [];
+
+        foreach (array_keys($ownedTables) as $table) {
+            $ownedPhysicalTables[$prefix . $table] = $table;
+        }
+
+        $driver = $connection->getDriverName();
+        $rows = match ($driver) {
+            'pgsql' => $connection->selectFromWriteConnection(
+                <<<'SQL'
+                with recursive managed_relations (oid, root_table, is_leaf) as (
+                    select c.oid, c.relname, false
+                    from pg_catalog.pg_class c
+                    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+                    where n.nspname = ? and c.relkind in ('r', 'p') and not c.relispartition
+                    union all
+                    select child.oid, mr.root_table, true
+                    from pg_catalog.pg_inherits i
+                    join managed_relations mr on mr.oid = i.inhparent
+                    join pg_catalog.pg_class child on child.oid = i.inhrelid
+                    where child.relispartition
+                )
+                select distinct
+                    tn.nspname as source_schema,
+                    tc.relname as source_table,
+                    sr.root_table as source_root_table,
+                    tr.root_table as foreign_table,
+                    case when tr.is_leaf then 1 else 0 end as targets_partition
+                from pg_catalog.pg_constraint c
+                left join managed_relations sr on sr.oid = c.conrelid and sr.is_leaf
+                left join managed_relations tr on tr.oid = c.confrelid
+                join pg_catalog.pg_class tc on tc.oid = c.conrelid
+                join pg_catalog.pg_namespace tn on tn.oid = tc.relnamespace
+                where c.contype = 'f' and c.conislocal and (sr.oid is not null or tr.oid is not null)
+                SQL,
+                [$currentSchema],
+            ),
+            'mysql', 'mariadb' => $connection->selectFromWriteConnection(
+                <<<'SQL'
+                select distinct
+                    table_schema as `source_schema`,
+                    table_name as `source_table`,
+                    null as `source_root_table`,
+                    referenced_table_name as `foreign_table`,
+                    0 as `targets_partition`
+                from information_schema.key_column_usage
+                where referenced_table_schema = ? and referenced_table_name is not null
+                SQL,
+                [$currentSchema],
+            ),
+            'sqlite' => $outOfPrefixTables === []
+                ? []
+                : $connection->selectFromWriteConnection(
+                    'select \'main\' as source_schema, m.name as source_table, null as source_root_table, f."table" as foreign_table, 0 as targets_partition from main.sqlite_master m join pragma_foreign_key_list(m.name, \'main\') f where m.type = \'table\'',
+                ),
+            default => [],
+        };
+
+        foreach ($rows as $row) {
+            $sourceSchema = (string) $row->source_schema;
+            $sourceTable = (string) $row->source_table;
+            $sourceRoot = $row->source_root_table !== null ? (string) $row->source_root_table : null;
+            $foreignTable = $row->foreign_table !== null ? (string) $row->foreign_table : null;
+            $targetsPartition = (int) $row->targets_partition === 1;
+            $sourceLabel = $sourceSchema === $currentSchema ? $sourceTable : "{$sourceSchema}.{$sourceTable}";
+
+            if ($sourceRoot !== null && isset($ownedPhysicalTables[$sourceRoot])) {
+                $sourceLogical = $ownedPhysicalTables[$sourceRoot];
+
+                throw MisconfigurationException::because(
+                    "partition [{$sourceLabel}] of tenant-owned table [{$sourceLogical}] declares a local foreign key. Declare foreign keys on parent table [{$sourceLogical}] instead.",
+                );
+            }
+
+            if ($foreignTable === null) {
+                continue;
+            }
+
+            if ($driver === 'sqlite') {
+                if (! isset($outOfPrefixTables[$sourceTable])) {
+                    continue;
+                }
+
+                $foreignTable = $this->resolvePhysicalForeignTable($foreignTable, 'sqlite', $declaredPhysicalTables);
+            }
+
+            if (! isset($ownedPhysicalTables[$foreignTable])) {
+                continue;
+            }
+
+            $targetLogical = $ownedPhysicalTables[$foreignTable];
+
+            if ($targetsPartition) {
+                if ($sourceSchema === $currentSchema && isset($inPrefixTables[$sourceTable])) {
+                    $logicalSource = $this->logicalTable($sourceTable, $prefix);
+
+                    throw MisconfigurationException::because(
+                        "table [{$logicalSource}] references a partition of tenant-owned table [{$targetLogical}]. Reference [{$targetLogical}] instead of its partition or remove the cross-boundary foreign key.",
+                    );
+                }
+
+                throw MisconfigurationException::because(
+                    "external table [{$sourceLabel}] references a partition of tenant-owned table [{$targetLogical}]. Remove the cross-boundary foreign key or manage [{$sourceLabel}] within the tenancy schema.",
+                );
+            }
+
+            if ($sourceSchema === $currentSchema && isset($inPrefixTables[$sourceTable])) {
+                continue;
+            }
+
+            throw MisconfigurationException::because(
+                "external table [{$sourceLabel}] references tenant-owned table [{$targetLogical}]. Remove the cross-boundary foreign key or manage [{$sourceLabel}] within the tenancy schema.",
+            );
+        }
+    }
+
+    /**
      * Return nodes in parent-first topological order.
      *
      * @param array<string, TenantTableNode> $nodes
@@ -1324,36 +1527,86 @@ class TenantTableGraph
     /**
      * Return normalized foreign-key metadata.
      *
+     * @param array<string, string> $declaredPhysicalTables
+     * @param array<string, true> $nonLocalForeignKeys
      * @return list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      */
     protected function foreignKeys(
         Builder $schema,
         string $table,
         string $prefix,
+        string $currentSchema,
+        string $driver,
+        bool $isOwned,
+        array $declaredPhysicalTables,
+        array $nonLocalForeignKeys,
     ): array {
-        return array_map(
-            function (array $foreignKey) use ($table, $prefix): array {
-                $foreignTable = $foreignKey['foreign_table'];
+        $foreignKeys = [];
 
-                if ($prefix !== '' && ! str_starts_with($foreignTable, $prefix)) {
+        foreach ($schema->getForeignKeys($table) as $foreignKey) {
+            if ($driver === 'pgsql' && $foreignKey['name'] !== null && isset($nonLocalForeignKeys[$foreignKey['name']])) {
+                continue;
+            }
+
+            $foreignSchema = $foreignKey['foreign_schema'];
+            $isExternalSchema = $foreignSchema !== null
+                && $foreignSchema !== ''
+                && $foreignSchema !== $currentSchema;
+            $foreignTable = $isExternalSchema
+                ? $foreignKey['foreign_table']
+                : $this->resolvePhysicalForeignTable(
+                    $foreignKey['foreign_table'],
+                    $driver,
+                    $declaredPhysicalTables,
+                );
+            $isOutOfPrefix = $prefix !== '' && ! str_starts_with($foreignTable, $prefix);
+
+            if ($isExternalSchema || $isOutOfPrefix) {
+                if ($isOwned) {
+                    if ($isExternalSchema) {
+                        throw MisconfigurationException::because(
+                            "tenant-owned table [{$table}] has a foreign key to external-schema table [{$foreignSchema}.{$foreignTable}] outside schema [{$currentSchema}].",
+                        );
+                    }
+
                     throw MisconfigurationException::because(
-                        "table [{$table}] has a foreign key to out-of-prefix table [{$foreignTable}] outside connection prefix [{$prefix}].",
+                        "tenant-owned table [{$table}] has a foreign key to out-of-prefix table [{$foreignTable}] outside connection prefix [{$prefix}].",
                     );
                 }
 
-                return [
-                    'columns' => $foreignKey['columns'],
-                    'foreign_table' => $this->logicalTable(
-                        $foreignTable,
-                        $prefix,
-                    ),
-                    'foreign_columns' => $foreignKey['foreign_columns'],
-                    'on_update' => $foreignKey['on_update'],
-                    'on_delete' => $foreignKey['on_delete'],
-                ];
-            },
-            $schema->getForeignKeys($table),
-        );
+                continue;
+            }
+
+            $foreignKeys[] = [
+                'columns' => $foreignKey['columns'],
+                'foreign_table' => $this->logicalTable(
+                    $foreignTable,
+                    $prefix,
+                ),
+                'foreign_columns' => $foreignKey['foreign_columns'],
+                'on_update' => $foreignKey['on_update'],
+                'on_delete' => $foreignKey['on_delete'],
+            ];
+        }
+
+        return $foreignKeys;
+    }
+
+    /**
+     * Resolve a foreign-key target to its declared physical table name on SQLite.
+     *
+     * @param array<string, string> $declaredPhysicalTables
+     */
+    protected function resolvePhysicalForeignTable(
+        string $foreignTable,
+        string $driver,
+        array $declaredPhysicalTables,
+    ): string {
+        if ($driver !== 'sqlite') {
+            return $foreignTable;
+        }
+
+        return $declaredPhysicalTables[strtolower($foreignTable)] ?? $foreignTable;
     }
 
     /**

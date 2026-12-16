@@ -17,6 +17,7 @@ use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -26,6 +27,7 @@ use RuntimeException;
 use Throwable;
 
 use function array_any;
+use function array_column;
 use function array_filter;
 use function array_find;
 use function array_slice;
@@ -338,6 +340,312 @@ class TenancyMigrationDatabaseTest extends TestCase
             });
         } finally {
             $database->purge($runConnection);
+        }
+    }
+
+    public function testGraphEnforcesExternalForeignKeyBoundariesAcrossDatabaseDrivers(): void
+    {
+        $database = $this->app->make(DatabaseManager::class);
+        $config = $this->app->make(ConfigRepository::class);
+        $defaultConnection = $database->getDefaultConnection();
+        $driver = $database->connection()->getDriverName();
+        $suffix = bin2hex(random_bytes(3));
+        $tablePrefix = "g_{$suffix}_";
+        $runConnection = "tenancy_graph_ext_{$driver}_{$suffix}";
+
+        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $configuration['prefix'] = $tablePrefix;
+        $configuration['prefix_indexes'] = true;
+
+        $config->set("database.connections.{$runConnection}", $configuration);
+        $database->purge($runConnection);
+
+        $connection = $database->connection($runConnection);
+        $schema = $connection->getSchemaBuilder();
+        $bareSharedTable = "ext_shared_{$suffix}";
+        $bareInboundTable = "ext_inbound_{$suffix}";
+        $previousDefault = $config->string('database.default');
+        $previousGlobal = $config->array('tenancy.schema.global_tables');
+
+        try {
+            $database->usingConnection($runConnection, function () use (
+                $database,
+                $config,
+                $connection,
+                $schema,
+                $runConnection,
+                $tablePrefix,
+                $bareSharedTable,
+                $bareInboundTable,
+            ): void {
+                $config->set([
+                    'database.default' => $runConnection,
+                    'tenancy.schema.global_tables' => ['audit_records'],
+                ]);
+
+                $connection->withoutTablePrefix(static function () use ($schema, $bareSharedTable): void {
+                    $schema->create($bareSharedTable, static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                    });
+                });
+
+                $schema->create('tenants', static function (Blueprint $table): void {
+                    $table->uuid('id')->primary();
+                });
+                $schema->create('records', static function (Blueprint $table): void {
+                    $table->uuid('id')->primary();
+                    $table->foreignUuid('tenant_id')->index();
+                    $table->foreign('tenant_id')->references('id')->on('tenants');
+                });
+
+                $connection->withoutTablePrefix(static function () use ($schema, $tablePrefix, $bareSharedTable): void {
+                    $schema->create("{$tablePrefix}audit_records", static function (Blueprint $table) use ($bareSharedTable): void {
+                        $table->uuid('id')->primary();
+                        $table->foreignUuid('shared_id')->references('id')->on($bareSharedTable);
+                    });
+                });
+
+                $graph = new TenantTableGraph(
+                    $database,
+                    $config,
+                    new TenantTablePolicyRegistrar($config),
+                    $this->app,
+                    new FrameworkGlobalTables($config),
+                );
+
+                // Prefixed global table referencing an out-of-prefix shared table stays valid.
+                $this->assertSame(
+                    ['tenants', 'records'],
+                    array_column($graph->tables(), 'table'),
+                );
+
+                // An out-of-prefix table with an inbound FK into a tenant-owned table must be rejected.
+                $connection->withoutTablePrefix(static function () use ($schema, $tablePrefix, $bareInboundTable): void {
+                    $schema->create($bareInboundTable, static function (Blueprint $table) use ($tablePrefix): void {
+                        $table->uuid('id')->primary();
+                        $table->foreignUuid('tenant_id')
+                            ->references('id')
+                            ->on("{$tablePrefix}tenants")
+                            ->cascadeOnDelete();
+                    });
+                });
+
+                try {
+                    $graph->tables();
+                    $this->fail('Expected external inbound foreign key into tenant-owned table to be rejected.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString("external table [{$bareInboundTable}] references tenant-owned table [tenants]", $exception->getMessage());
+                }
+            });
+        } finally {
+            $config->set([
+                'database.default' => $previousDefault,
+                'tenancy.schema.global_tables' => $previousGlobal,
+            ]);
+
+            try {
+                // Creation order: dropMigrationTables() drops in reverse order (children before parents).
+                $connection->withoutTablePrefix(function () use ($schema, $tablePrefix, $bareSharedTable, $bareInboundTable): void {
+                    $this->dropMigrationTables($schema, [
+                        $bareSharedTable,
+                        "{$tablePrefix}tenants",
+                        "{$tablePrefix}records",
+                        "{$tablePrefix}audit_records",
+                        $bareInboundTable,
+                    ]);
+                });
+            } finally {
+                $database->purge($runConnection);
+            }
+        }
+    }
+
+    #[RequiresDatabase('pgsql')]
+    public function testGraphHandlesPostgresPartitionsAndCrossSchemaForeignKeys(): void
+    {
+        $database = $this->app->make(DatabaseManager::class);
+        $config = $this->app->make(ConfigRepository::class);
+        $defaultConnection = $database->getDefaultConnection();
+        $suffix = bin2hex(random_bytes(3));
+        $tablePrefix = "gp_{$suffix}_";
+        $externalSchema = "ext_graph_{$suffix}";
+        $runConnection = "tenancy_graph_pg_{$suffix}";
+
+        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $configuration['prefix'] = $tablePrefix;
+        $configuration['prefix_indexes'] = true;
+
+        $config->set("database.connections.{$runConnection}", $configuration);
+        $database->purge($runConnection);
+
+        $connection = $database->connection($runConnection);
+        $schema = $connection->getSchemaBuilder();
+        $previousDefault = $config->string('database.default');
+        $previousGlobal = $config->array('tenancy.schema.global_tables');
+
+        try {
+            $database->usingConnection($runConnection, function () use (
+                $database,
+                $config,
+                $connection,
+                $schema,
+                $runConnection,
+                $tablePrefix,
+                $externalSchema,
+                $suffix,
+            ): void {
+                $config->set([
+                    'database.default' => $runConnection,
+                    'tenancy.schema.global_tables' => [],
+                ]);
+
+                $connection->statement("create schema \"{$externalSchema}\"");
+
+                $schema->create('tenants', static function (Blueprint $table): void {
+                    $table->uuid('id')->primary();
+                });
+
+                // Partitioned tenant-owned parent with both an unprefixed local partition and an off-schema partition.
+                $connection->statement(<<<SQL
+                    create table "{$tablePrefix}events" (
+                        id uuid not null,
+                        tenant_id uuid not null references "{$tablePrefix}tenants"(id),
+                        bucket integer not null,
+                        primary key (tenant_id, id, bucket)
+                    ) partition by range (bucket)
+                    SQL);
+                $connection->statement(<<<SQL
+                    create table "part_local_{$suffix}" partition of "{$tablePrefix}events"
+                    for values from (0) to (10)
+                    SQL);
+                $connection->statement(<<<SQL
+                    create table "{$externalSchema}"."part_remote_{$suffix}" partition of "{$tablePrefix}events"
+                    for values from (10) to (20)
+                    SQL);
+
+                // Valid owned child referencing the partitioned parent: PostgreSQL adds non-local child FK copies.
+                $connection->statement(<<<SQL
+                    create table "{$tablePrefix}orders" (
+                        id uuid primary key,
+                        tenant_id uuid not null references "{$tablePrefix}tenants"(id),
+                        event_id uuid not null,
+                        event_bucket integer not null,
+                        foreign key (tenant_id, event_id, event_bucket)
+                            references "{$tablePrefix}events" (tenant_id, id, bucket)
+                    )
+                    SQL);
+                $connection->statement("create index \"{$tablePrefix}orders_tenant_idx\" on \"{$tablePrefix}orders\" (tenant_id)");
+
+                $graph = new TenantTableGraph(
+                    $database,
+                    $config,
+                    new TenantTablePolicyRegistrar($config),
+                    $this->app,
+                    new FrameworkGlobalTables($config),
+                );
+
+                $this->assertSame(
+                    ['tenants', 'events', 'orders'],
+                    array_column($graph->tables(), 'table'),
+                );
+
+                // A declared global table referencing an off-schema partition leaf must be rejected.
+                $config->set('tenancy.schema.global_tables', ['bad_global']);
+                $connection->statement(<<<SQL
+                    create table "{$tablePrefix}bad_global" (
+                        id uuid primary key,
+                        tenant_id_ref uuid not null,
+                        event_id uuid not null,
+                        event_bucket integer not null,
+                        foreign key (tenant_id_ref, event_id, event_bucket)
+                            references "{$externalSchema}"."part_remote_{$suffix}" (tenant_id, id, bucket)
+                    )
+                    SQL);
+
+                try {
+                    $graph->tables();
+                    $this->fail('Expected global table referencing off-schema owned partition leaf to be rejected.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString('table [bad_global] references a partition of tenant-owned table [events]', $exception->getMessage());
+                } finally {
+                    $connection->statement("drop table if exists \"{$tablePrefix}bad_global\"");
+                    $config->set('tenancy.schema.global_tables', []);
+                }
+
+                // A table in another schema referencing a tenant-owned table must be rejected.
+                $connection->statement(<<<SQL
+                    create table "{$externalSchema}"."cross_audit" (
+                        id uuid primary key,
+                        tenant_id uuid not null references "{$tablePrefix}tenants"(id) on delete cascade
+                    )
+                    SQL);
+
+                try {
+                    $graph->tables();
+                    $this->fail('Expected cross-schema inbound foreign key into tenant-owned table to be rejected.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString("external table [{$externalSchema}.cross_audit] references tenant-owned table [tenants]", $exception->getMessage());
+                } finally {
+                    $connection->statement("drop table if exists \"{$externalSchema}\".\"cross_audit\"");
+                }
+
+                // A tenant-owned table referencing a same-named table in another schema must be rejected.
+                $connection->statement(<<<SQL
+                    create table "{$externalSchema}"."{$tablePrefix}tenants" (
+                        id uuid primary key
+                    )
+                    SQL);
+                $connection->statement(<<<SQL
+                    create table "{$tablePrefix}bad_outbound" (
+                        id uuid primary key,
+                        tenant_id uuid not null references "{$externalSchema}"."{$tablePrefix}tenants"(id)
+                    )
+                    SQL);
+
+                try {
+                    $graph->tables();
+                    $this->fail('Expected tenant-owned outbound foreign key to external schema to be rejected.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString("external-schema table [{$externalSchema}.{$tablePrefix}tenants]", $exception->getMessage());
+                } finally {
+                    $connection->statement("drop table if exists \"{$tablePrefix}bad_outbound\"");
+                }
+
+                // A local FK declared directly on an owned partition (not on the parent) must be rejected.
+                $connection->statement(<<<SQL
+                    alter table "{$externalSchema}"."part_remote_{$suffix}"
+                    add constraint "part_remote_local_fk_{$suffix}"
+                    foreign key (id) references "{$externalSchema}"."{$tablePrefix}tenants"(id)
+                    SQL);
+
+                try {
+                    $graph->tables();
+                    $this->fail('Expected partition-local foreign key on an owned partition to be rejected.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString("partition [{$externalSchema}.part_remote_{$suffix}] of tenant-owned table [events] declares a local foreign key", $exception->getMessage());
+                } finally {
+                    $connection->statement(<<<SQL
+                        alter table "{$externalSchema}"."part_remote_{$suffix}"
+                        drop constraint if exists "part_remote_local_fk_{$suffix}"
+                        SQL);
+                }
+            });
+        } finally {
+            $config->set([
+                'database.default' => $previousDefault,
+                'tenancy.schema.global_tables' => $previousGlobal,
+            ]);
+
+            try {
+                $connection->statement("drop table if exists \"{$tablePrefix}bad_outbound\"");
+                $connection->statement("drop table if exists \"{$tablePrefix}bad_global\"");
+                $connection->statement("drop table if exists \"{$tablePrefix}orders\"");
+                $connection->statement("drop table if exists \"{$tablePrefix}events\" cascade");
+                $connection->statement("drop table if exists \"{$tablePrefix}tenants\"");
+                $connection->statement("drop schema if exists \"{$externalSchema}\" cascade");
+            } finally {
+                $database->purge($runConnection);
+            }
         }
     }
 
