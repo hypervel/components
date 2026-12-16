@@ -16,6 +16,10 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
+use Hypervel\OpenTelemetry\Instrumentation\RuntimeInstrumentation;
+use Hypervel\OpenTelemetry\OpenTelemetryManager;
+use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
+use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\Routing\Router;
 use Hypervel\Sentry\Features\CacheIntegration;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
@@ -26,9 +30,12 @@ use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
+use Hypervel\Tests\Benchmarks\Http\Fixtures\TelemetryExporters;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
 use Hypervel\View\View;
+use OpenTelemetry\API\Trace\SpanKind;
+use OpenTelemetry\SDK\Trace\SpanDataInterface;
 use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
@@ -50,10 +57,39 @@ if ($databasePath === false) {
 }
 
 $application = null;
+$telemetry = null;
 
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
     ChirpsDatabase::create($application, $databasePath);
+    $mode = getenv('BENCHMARK_OTEL');
+
+    if ($mode !== false) {
+        $config = $application->make('config');
+        $config->set('opentelemetry.enabled', $mode !== 'disabled');
+        $application->register(OpenTelemetryServiceProvider::class);
+        $runtime = 'opentelemetry.instrumentation.' . RuntimeInstrumentation::class . '.metrics';
+        $config->set([
+            'opentelemetry.traces.sampler' => $mode === 'unsampled' ? 'always_off' : 'parentbased_always_on',
+            'opentelemetry.traces.exporter' => [$mode === 'metrics' ? 'none' : 'local'],
+            'opentelemetry.metrics.exporter' => [$mode === 'traces' ? 'none' : 'local'],
+            'opentelemetry.logs.exporter' => ['none'],
+            'opentelemetry.exporters.local' => ['driver' => 'local'],
+            // There is no listening Swoole server in this process.
+            $runtime => array_replace($config->array($runtime), array_fill_keys([
+                'hypervel.server.connections',
+                'hypervel.server.requests',
+                'hypervel.server.tasks.active',
+                'hypervel.server.task_queue.size',
+                'hypervel.worker.requests',
+            ], false)),
+        ]);
+        $exporters = new TelemetryExporters;
+        $telemetry = $application->make(OpenTelemetryManager::class);
+        $telemetry->extend('local', static fn () => $exporters);
+        $telemetry->bind(ProcessIdentity::eventWorker(0));
+    }
+
     $sentry = getenv('BENCHMARK_SENTRY');
 
     if ($sentry !== false) {
@@ -283,6 +319,35 @@ try {
         }
     }
 
+    if ($telemetry !== null) {
+        $telemetry->flush();
+        $spans = $exporters->spans->getStorage()->exchangeArray([]);
+        $servers = array_filter($spans, static fn (SpanDataInterface $span): bool => $span->getKind() === SpanKind::KIND_SERVER);
+        $sampled = in_array($mode, ['sampled', 'traces'], true);
+        $metrics = in_array($mode, ['sampled', 'unsampled', 'metrics'], true);
+
+        if (count($servers) !== ($sampled ? count($requests) : 0)
+            || ($exporters->metrics->collect(true) !== []) !== $metrics) {
+            throw new RuntimeException('Unexpected OpenTelemetry output.');
+        }
+
+        unset($servers, $spans);
+
+        // Drain before the SDK's bounded queue fills, even when a sample runs faster than the export timer.
+        if ($sampled) {
+            foreach ($scenarios as $name => $scenario) {
+                $scenarios[$name] = static function (int $operations) use ($scenario, $telemetry, $exporters): void {
+                    while ($operations > 0) {
+                        $scenario(min(64, $operations));
+                        $operations -= 64;
+                        $telemetry->flushSignals(['traces']);
+                        $exporters->spans->getStorage()->exchangeArray([]);
+                    }
+                };
+            }
+        }
+    }
+
     if (isset($transport)) {
         $expected = $sentry === 'sampled' ? count($requests) : 0;
 
@@ -391,6 +456,7 @@ try {
     MicroBenchmark::run($scenarios);
 } finally {
     try {
+        $telemetry?->shutdown();
         $application?->make(PoolManager::class)->purgeAll();
         $application?->terminate();
     } finally {

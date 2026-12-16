@@ -64,3 +64,16 @@ TMPDIR=/dev/shm BENCHMARK_SENTRY=sampled taskset -c 2 php -d opcache.enable_cli=
 ```
 
 In sampled mode, use `--scenarios=sentry-cache,sentry-transaction,sentry-fetch-plain,sentry-fetch-browser,sentry-fetch-json-post` to isolate a cache hit's tracing callbacks, an in-memory SQLite transaction with one logged query, and PSR-7 conversion of the three requests. The parent span has no recorder so repeated samples do not fill the SDK's span buffer.
+
+## OpenTelemetry
+
+Leave `BENCHMARK_OTEL` unset for the baseline. Use `disabled` to register the provider with the SDK disabled, `metrics` for metrics alone, `traces` for sampled traces alone, or `sampled` and `unsampled` to collect metrics with all or no requests sampled.
+
+```shell
+TMPDIR=/dev/shm BENCHMARK_OTEL=sampled taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --samples=3 --sample-ms=40 --scenarios=request-plain,request-chirps-page,request-browser,request-chirp,request-json-post,request-components --json
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/opentelemetry.php --samples=3 --sample-ms=40 --json
+```
+
+Warmup checks server span counts and metric output. Sampled runs include draining the SDK's span queue to an in-memory exporter every 64 requests or at the end of a shorter block. Metrics are collected outside the timed loop. Logs and counters that require a listening server are off.
+
+The second command isolates HTTP attributes, log context, database attributes, query text and coroutine context. The query cases use zero, one or 40 fields and add a changing ID to nonempty queries. Capture enables query strings and one header in each direction.

@@ -30,8 +30,12 @@ class LogContextScopeFactory
      */
     public function activate(SpanContextInterface $spanContext): ?LogContextScope
     {
+        if (! $this->enabled) {
+            return null;
+        }
+
         return LogContextScope::activate(
-            $this->enabled,
+            true,
             $spanContext,
             $this->traceIdKey,
             $this->spanIdKey,

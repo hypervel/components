@@ -777,13 +777,17 @@ class QueueInstrumentation extends AbstractInstrumentation
         string $operation,
         string $operationType,
     ): array {
-        return array_filter([
-            self::SYSTEM_NAME_ATTRIBUTE => $this->connectionDrivers[$connection] ?? 'unknown',
-            self::DESTINATION_NAME_ATTRIBUTE => $queue,
-            self::OPERATION_NAME_ATTRIBUTE => $operation,
-            self::OPERATION_TYPE_ATTRIBUTE => $operationType,
-            self::CONNECTION_ATTRIBUTE => $connection,
-        ], static fn (?string $value): bool => $value !== null);
+        $attributes = [self::SYSTEM_NAME_ATTRIBUTE => $this->connectionDrivers[$connection] ?? 'unknown'];
+
+        if ($queue !== null) {
+            $attributes[self::DESTINATION_NAME_ATTRIBUTE] = $queue;
+        }
+
+        $attributes[self::OPERATION_NAME_ATTRIBUTE] = $operation;
+        $attributes[self::OPERATION_TYPE_ATTRIBUTE] = $operationType;
+        $attributes[self::CONNECTION_ATTRIBUTE] = $connection;
+
+        return $attributes;
     }
 
     /**

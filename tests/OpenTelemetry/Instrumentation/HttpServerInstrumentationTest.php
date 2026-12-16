@@ -408,6 +408,17 @@ class HttpServerInstrumentationTest extends TestCase
         }
     }
 
+    public function testRecordingSkipsQueryNormalizationWhenCaptureIsDisabled(): void
+    {
+        $this->instrumentation()->register($this->options());
+        $request = RecordingDetailTrapRequest::create('/users?page=1');
+
+        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new ResponseSent($request, new Response));
+
+        $this->assertCount(1, $this->spanExporter->getSpans());
+    }
+
     public function testNonRecordingSpansSkipRecordingOnlyRequestDetails(): void
     {
         $this->tracerProvider->shutdown();

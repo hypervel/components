@@ -485,3 +485,63 @@ The clearest request savings were on plain GETs and JSON POSTs with tracing enab
 Cache tracing now shares one coroutine-local owner for integration state. The request fetcher skips PSR-7 copies for empty cookies, absent uploads and null bodies. Its individual timings overlap.
 
 Matching spans to their original transaction added about 2 µs and 376 peak bytes to the sampled SQLite transaction. A separate stack for each outer transaction added 1,128 bytes, so each connection uses one stack. With Sentry off and empty query and transaction listeners, logging a query inside a transaction took 1.03 → 1.14 µs. The ranges for a full SQLite SELECT overlapped at 40.7 → 40.9 µs. Keeping the timing directly on each query event saved about 0.08 µs inside transactions but added 32 bytes to every query event, including those outside transactions. The connection's existing weak map keeps the bookkeeping specific to timed transactions.
+
+## OpenTelemetry
+
+Seven alternating processes per revision on PHP 8.5.13 and Swoole 6.3.1, CPU 2, CLI OPcache on, JIT off. The [HTTP harness](README.md#opentelemetry) used three 40 ms samples per case and a temporary database in shared memory. Times are medians of process medians with ranges. Heap is the median peak increase for one operation.
+
+### Whole requests
+
+| Mode and request | Before (µs) | After (µs) | Peak bytes |
+|---|---:|---:|---:|
+| No provider, plain | 59.1 (58.1–62.4) | 58.1 (57.5–59.2) | 15,520 → 15,520 |
+| SDK disabled, plain | 58.7 (57.3–60.8) | 58.3 (57.5–59.2) | 15,520 → 15,520 |
+| Metrics only, plain | 83.3 (80.1–93.0) | 82.6 (79.0–88.9) | 17,200 → 17,200 |
+| Unsampled with metrics, plain | 112.6 (111.0–122.7) | 111.0 (109.4–116.6) | 18,640 → 18,640 |
+| Sampled traces only, plain | 137.0 (133.0–145.8) | 122.4 (118.6–125.3) | 20,768 → 20,512 |
+| Sampled with metrics, plain | 149.4 (145.2–153.0) | 132.9 (128.9–144.2) | 20,584 → 20,328 |
+| Sampled with metrics, browser | 155.0 (151.5–159.0) | 139.7 (134.2–152.0) | 25,360 → 25,104 |
+| Sampled with metrics, JSON POST | 158.0 (153.8–173.1) | 150.2 (145.8–163.1) | 22,080 → 21,864 |
+| Sampled with metrics, chirps page | 967.4 (940.9–996.3) | 948.7 (921.8–1,053.5) | 181,024 → 180,480 |
+| Sampled with metrics, one chirp | 572.9 (568.2–582.4) | 570.7 (559.1–575.1) | 50,624 → 50,248 |
+| Sampled with metrics, Blade components | 761.0 (750.0–782.1) | 765.5 (722.3–800.0) | 87,736 → 87,664 |
+| Unsampled with metrics, Blade components | 626.8 (612.5–669.9) | 623.6 (615.5–637.6) | 70,608 → 70,752 |
+
+The plain request improved in both sampled modes. The other ranges overlap. In the baseline profile, starting and finishing server telemetry accounted for about 40% of sampled plain request CPU time including the SDK. Database telemetry accounted for 13% on the page. The public Chirper app runs without OpenTelemetry.
+
+### Recording details
+
+| Operation | Before (ns) | After (ns) | Peak bytes |
+|---|---:|---:|---:|
+| Default, no query | 1,495 (1,463–1,526) | 878 (864–926) | 1,192 → 632 |
+| Default, 1 field plus ID | 4,087 (4,037–4,342) | 995 (965–1,005) | 1,648 → 624 |
+| Default, 40 fields plus ID | 27,860 (27,268–28,059) | 993 (987–1,033) | 9,416 → 896 |
+| Capture, 40 fields plus ID | 38,720 (38,209–39,375) | 38,246 (37,387–38,526) | 9,416 → 9,416 |
+| Default, 8 response cookies | 5,912 (5,781–5,964) | 317 (316–324) | 1,872 → 376 |
+| Capture, 8 response cookies | 6,397 (6,362–6,895) | 6,063 (5,958–6,389) | 2,040 → 2,040 |
+| Database attributes, local | 914 (893–970) | 379 (374–417) | 1,152 → 376 |
+| Database attributes, host and port | 986 (977–1,008) | 490 (481–493) | 1,152 → 376 |
+| Short query text | 156 (154–166) | 117 (115–123) | 128 → 64 |
+| Long query text | 1,671 (1,636–1,768) | 1,703 (1,683–1,734) | 2,560 → 2,560 |
+| Malformed UTF-8 | 128 (127–136) | 191 (184–196) | 64 → 64 |
+| Current context | 115 (115–122) | 70 (69–72) | 0 → 0 |
+| Attach and detach | 648 (647–686) | 559 (550–596) | 160 → 160 |
+| Log context disabled | 64 (64–65) | 25 (25–25) | 0 → 0 |
+| Log context enabled | 1,187 (1,157–1,244) | 1,037 (1,030–1,054) | 944 → 944 |
+
+Default capture skips query normalization and assembling header lists, including formatting response cookies. Short strings still need a UTF-8 check so malformed input gets the same replacement characters. That case pays for both validation and slicing. Combining completion and response attributes for a single SDK call added 376 peak bytes with no measurable time saving.
+
+### Worker memory and export
+
+Five alternating pairs per mode used local exporters that counted and discarded records. After 100 warmup requests per case, each process ran three blocks of 2,000 plain requests and three of 400 page requests. Each block ended with a flush and cycle collection. With sampling and metrics enabled, both revisions produced 11,332 spans and 280 metric records per process including preflight and shutdown. No cycles were collected in measured blocks. After flushing, the first and last page blocks differed by at most 1,032 bytes across all runs.
+
+| Mode | Final live heap before → after (MiB) | Flush after 2,000 plain requests before → after (µs) |
+|---|---:|---:|
+| No provider | 10.68 → 10.67 | — |
+| SDK disabled | 10.91 → 10.91 | 0.8 → 1.0 |
+| Metrics only | 12.13 → 12.13 | 327 → 306 |
+| Unsampled with metrics | 12.28 → 12.27 | 309 → 329 |
+| Sampled traces only | 11.83 → 11.83 | 988 → 977 |
+| Sampled with metrics | 12.37 → 12.37 | 1,273 → 1,308 |
+
+With both signals on, 2,000 queued spans held about 3.24 MiB above the post-flush heap on both revisions. Flush times include SDK collection and local export. Network transport and collector latency are excluded.

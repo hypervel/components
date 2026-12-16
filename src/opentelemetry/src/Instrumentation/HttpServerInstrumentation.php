@@ -42,9 +42,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function array_fill_keys;
-use function array_filter;
 use function array_map;
-use function array_replace;
 use function ltrim;
 use function strlen;
 
@@ -215,7 +213,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         $request = $event->request;
 
         if ($request === null
-            || isset($this->excludedMethods[$request->getRealMethod()])
+            || ($this->excludedMethods !== [] && isset($this->excludedMethods[$request->getRealMethod()]))
             || ($this->excludedPaths !== [] && $request->is(...$this->excludedPaths))
         ) {
             return;
@@ -432,22 +430,40 @@ class HttpServerInstrumentation extends AbstractInstrumentation
      */
     protected function requestTraceAttributes(Request $request, array $methodAttributes): array
     {
-        return array_filter(array_replace(
-            $methodAttributes,
-            [
-                UrlAttributes::URL_PATH => $request->getPathInfo(),
-                UrlAttributes::URL_QUERY => $this->httpAttributes->query($request->getQueryString()),
-                NetworkAttributes::NETWORK_PROTOCOL_VERSION => $this->httpAttributes->protocolVersion(
-                    $request->getProtocolVersion(),
-                ),
-                ClientAttributes::CLIENT_ADDRESS => $request->getClientIp(),
-                UserAgentAttributes::USER_AGENT_ORIGINAL => $request->headers->get('User-Agent'),
-                HttpTelemetryAttributes::REQUEST_BODY_SIZE => $this->httpAttributes->contentLength(
-                    $request->headers->get('Content-Length'),
-                ),
-            ],
-            $this->httpAttributes->requestHeaderAttributes($request->headers->all()),
-        ), static fn (mixed $value): bool => $value !== null);
+        $attributes = $methodAttributes;
+        $attributes[UrlAttributes::URL_PATH] = $request->getPathInfo();
+
+        if ($this->options->enabled('url_query')) {
+            $query = $this->httpAttributes->query($request->getQueryString());
+
+            if ($query !== null) {
+                $attributes[UrlAttributes::URL_QUERY] = $query;
+            }
+        }
+
+        if (($version = $this->httpAttributes->protocolVersion($request->getProtocolVersion())) !== null) {
+            $attributes[NetworkAttributes::NETWORK_PROTOCOL_VERSION] = $version;
+        }
+
+        if (($address = $request->getClientIp()) !== null) {
+            $attributes[ClientAttributes::CLIENT_ADDRESS] = $address;
+        }
+
+        if (($userAgent = $request->headers->get('User-Agent')) !== null) {
+            $attributes[UserAgentAttributes::USER_AGENT_ORIGINAL] = $userAgent;
+        }
+
+        $contentLength = $this->httpAttributes->contentLength($request->headers->get('Content-Length'));
+
+        if ($contentLength !== null) {
+            $attributes[HttpTelemetryAttributes::REQUEST_BODY_SIZE] = $contentLength;
+        }
+
+        if ($this->options->get('request_headers') !== []) {
+            $attributes += $this->httpAttributes->requestHeaderAttributes($request->headers->all());
+        }
+
+        return $attributes;
     }
 
     /**
@@ -463,16 +479,25 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         ?string $errorType,
     ): array {
         $route = $request->route();
-        $routeTemplate = $route instanceof Route ? '/' . ltrim($route->uri(), '/') : null;
+        $attributes = $startAttributes;
 
-        return array_filter(array_replace($startAttributes, [
-            HttpAttributes::HTTP_ROUTE => $routeTemplate,
-            HttpAttributes::HTTP_RESPONSE_STATUS_CODE => $statusCode,
-            NetworkAttributes::NETWORK_PROTOCOL_VERSION => $this->httpAttributes->protocolVersion(
-                $request->getProtocolVersion(),
-            ),
-            ErrorAttributes::ERROR_TYPE => $errorType,
-        ]), static fn (mixed $value): bool => $value !== null);
+        if ($route instanceof Route) {
+            $attributes[HttpAttributes::HTTP_ROUTE] = '/' . ltrim($route->uri(), '/');
+        }
+
+        if ($statusCode !== null) {
+            $attributes[HttpAttributes::HTTP_RESPONSE_STATUS_CODE] = $statusCode;
+        }
+
+        if (($version = $this->httpAttributes->protocolVersion($request->getProtocolVersion())) !== null) {
+            $attributes[NetworkAttributes::NETWORK_PROTOCOL_VERSION] = $version;
+        }
+
+        if ($errorType !== null) {
+            $attributes[ErrorAttributes::ERROR_TYPE] = $errorType;
+        }
+
+        return $attributes;
     }
 
     /**
@@ -488,10 +513,13 @@ class HttpServerInstrumentation extends AbstractInstrumentation
             $contentLength = strlen($content);
         }
 
-        return array_filter(array_replace(
-            [HttpTelemetryAttributes::RESPONSE_BODY_SIZE => $contentLength],
-            $this->httpAttributes->responseHeaderAttributes($response->headers->all()),
-        ), static fn (mixed $value): bool => $value !== null);
+        $attributes = $contentLength === null ? [] : [HttpTelemetryAttributes::RESPONSE_BODY_SIZE => $contentLength];
+
+        if ($this->options->get('response_headers') !== []) {
+            $attributes += $this->httpAttributes->responseHeaderAttributes($response->headers->all());
+        }
+
+        return $attributes;
     }
 
     /**
