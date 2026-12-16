@@ -298,6 +298,21 @@ class CacheManagerTest extends TestCase
         $this->assertSame('value', $repository->get('key'));
     }
 
+    public function testGetStoreNamesForDriverTraversesNamedStackAndFailoverIncludingCustomDrivers(): void
+    {
+        $manager = new CacheManager($this->getApp(['cache' => ['default' => 'array', 'stores' => [
+            'array' => ['driver' => 'array'],
+            'tenant' => ['driver' => 'tenant', 'store' => 'array'],
+            'layered' => ['driver' => 'stack', 'stores' => ['array', 'fallback']],
+            'fallback' => ['driver' => 'failover', 'stores' => ['tenant', 'array']],
+        ]]]));
+        $manager->extend('tenant', fn (): Repository => new Repository(new ArrayStore));
+
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'layered'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'fallback'));
+        $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'array'));
+    }
+
     public function testMissingFailoverBackupRemainsDeferred(): void
     {
         $app = $this->getApp(['cache' => ['stores' => [

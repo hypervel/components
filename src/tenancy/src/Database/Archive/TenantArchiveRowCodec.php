@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Support\Number;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalReference;
@@ -254,6 +255,39 @@ class TenantArchiveRowCodec
         array $archiveRow,
         string $label,
     ): array {
+        return $this->importColumnsFor($driver, $columns, $archiveRow, $label, sqlBindings: false);
+    }
+
+    /**
+     * Convert a typed canonical column subset to SQL bindings.
+     *
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
+     * @param array<string, mixed> $archiveRow
+     * @return array<string, mixed>
+     */
+    public function importColumnBindings(
+        string $driver,
+        array $columns,
+        array $archiveRow,
+        string $label,
+    ): array {
+        return $this->importColumnsFor($driver, $columns, $archiveRow, $label, sqlBindings: true);
+    }
+
+    /**
+     * Convert a typed canonical column subset to database values or SQL bindings.
+     *
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
+     * @param array<string, mixed> $archiveRow
+     * @return array<string, mixed>
+     */
+    protected function importColumnsFor(
+        string $driver,
+        array $columns,
+        array $archiveRow,
+        string $label,
+        bool $sqlBindings,
+    ): array {
         $this->validateCompleteRow(
             $columns,
             $archiveRow,
@@ -270,6 +304,7 @@ class TenantArchiveRowCodec
                 $label,
                 $column,
                 $archiveRow[$name],
+                $sqlBindings,
             );
         }
 
@@ -573,6 +608,7 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
+        bool $sqlBindings = false,
     ): mixed {
         if ($value === null) {
             if (! $column['nullable']) {
@@ -607,6 +643,7 @@ class TenantArchiveRowCodec
                 $label,
                 $column,
                 $value,
+                $sqlBindings,
             ),
             'string' => $this->importString($label, $column, $value),
         };
@@ -1164,8 +1201,13 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
-    ): string {
+        bool $sqlBindings = false,
+    ): BinaryParameter|string {
         $decoded = $this->validateBinaryWrapper($label, $column, $value);
+
+        if ($sqlBindings && $driver === 'sqlite') {
+            return new BinaryParameter($decoded);
+        }
 
         // PostgreSQL parses raw strings as escape-format bytea: NUL truncates
         // and backslash sequences can fail. Hex input is unambiguous.

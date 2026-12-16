@@ -31,6 +31,7 @@ use Hypervel\Tenancy\Actions\PurgeTenant;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
@@ -1246,6 +1247,85 @@ class TenantPurgerTest extends TestCase
         $this->assertTrue($this->purger($external)->purge($key, $operation)->completed);
         $this->assertNull($repository->findBySlug($tenant->slug));
         $this->assertSame([['tenants' => 1]], $events);
+    }
+
+    public function testRetriesTaggedCacheInvalidationBeforeFinalizingPurgeAndDiscard(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Active);
+        $key = $tenant->getTenantKey();
+        DB::table('tenants')->where('id', $key)->update([
+            'status' => TenantStatus::Archived->value,
+            'archived_at' => now(),
+            'purge_eligible_at' => now(),
+        ]);
+
+        $attempts = 0;
+        $invalidated = [];
+        $failure = new RuntimeException('Cache invalidation failed before purge finalization.');
+        $invalidator = new class($attempts, $invalidated, $failure) implements TenantCacheInvalidator {
+            /**
+             * @param list<array{tenant: string, rootPresent: bool, txLevel: int}> $invalidated
+             */
+            public function __construct(
+                public int &$attempts,
+                public array &$invalidated,
+                private readonly RuntimeException $failure,
+            ) {
+            }
+
+            public function invalidateTenantCache(string $tenantKey): void
+            {
+                ++$this->attempts;
+                $this->invalidated[] = [
+                    'tenant' => $tenantKey,
+                    'rootPresent' => DB::table('tenants')->where('id', $tenantKey)->exists(),
+                    'txLevel' => DB::transactionLevel(),
+                ];
+
+                if ($this->attempts === 1) {
+                    throw $this->failure;
+                }
+            }
+        };
+
+        $this->app->instance('test.purge_cache_invalidator', $invalidator);
+        $this->app->tag(['test.purge_cache_invalidator'], TenantCacheInvalidator::TAG);
+
+        $operation = (string) Str::uuid7();
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $external->allows('deleteExternalState');
+        $purger = $this->purger($external);
+        $purger->fenceForDestruction($tenant, $operation, true);
+
+        try {
+            $purger->purge($key, $operation);
+            $this->fail('Expected the tagged cache invalidator failure to propagate before finalization.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame(1, $attempts);
+        $this->assertTrue($invalidated[0]['rootPresent']);
+        $this->assertSame(DB::transactionLevel(), $invalidated[0]['txLevel']);
+        $this->assertTrue(DB::table('tenants')->where('id', $key)->exists());
+        $this->assertNull($purger->completedResult($key, $operation));
+
+        $this->assertTrue($purger->purge($key, $operation)->completed);
+        $this->assertSame(2, $attempts);
+        $this->assertFalse(DB::table('tenants')->where('id', $key)->exists());
+
+        // Stale-shell discard also invokes tagged cache invalidators before deleting the shell.
+        $shell = $this->createTenant(TenantStatus::Provisioning);
+        $shellHash = str_repeat('b', 32);
+        DB::table('tenants')->where('id', $shell->getTenantKey())->update([
+            'imported_manifest_hash' => $shellHash,
+        ]);
+        $discardOperation = (string) Str::uuid7();
+        $purger->fenceForDestruction($shell, $discardOperation, false, $shellHash);
+        $this->assertTrue($purger->discardImportShell($shell->getTenantKey(), $discardOperation, $shellHash)->completed);
+        $this->assertSame(3, $attempts);
+        $this->assertSame($shell->getTenantKey(), $invalidated[2]['tenant']);
+        $this->assertFalse(DB::table('tenants')->where('id', $shell->getTenantKey())->exists());
     }
 
     /**

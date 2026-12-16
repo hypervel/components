@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
@@ -19,6 +20,7 @@ use function array_column;
 use function array_key_first;
 use function array_reverse;
 use function array_values;
+use function bin2hex;
 use function fwrite;
 use function ini_set;
 use function is_resource;
@@ -991,6 +993,43 @@ class TenantArchiveRowCodecTest extends TestCase
             ['id' => 'one'],
             ['extra' => 'one'],
         );
+    }
+
+    /**
+     * Wrap only non-null SQLite binary values in BinaryParameter for SQL bindings.
+     */
+    public function testImportColumnBindingsWrapsOnlyNonNullSqliteBinaryValues(): void
+    {
+        $columns = [
+            'id' => $this->column('id', 'varchar', 'varchar'),
+            'payload' => $this->column('payload', 'blob', 'blob'),
+            'optional_payload' => $this->column('optional_payload', 'blob', 'blob', nullable: true),
+        ];
+        $rawBytes = "\x00\x01\x7f\x80\xff";
+        $archive = [
+            'id' => 'rec-1',
+            'payload' => $this->codec()->encodeBinary($rawBytes),
+            'optional_payload' => null,
+        ];
+
+        $scalar = $this->codec()->importColumns('sqlite', $columns, $archive, 'records');
+        $this->assertSame($rawBytes, $scalar['payload']);
+        $this->assertNull($scalar['optional_payload']);
+
+        $sqliteBindings = $this->codec()->importColumnBindings('sqlite', $columns, $archive, 'records');
+        $this->assertSame('rec-1', $sqliteBindings['id']);
+        $this->assertInstanceOf(BinaryParameter::class, $sqliteBindings['payload']);
+        $this->assertSame($rawBytes, $sqliteBindings['payload']->value);
+        $this->assertNull($sqliteBindings['optional_payload']);
+
+        $pgsqlColumns = [
+            'id' => $this->column('id', 'varchar', 'varchar'),
+            'payload' => $this->column('payload', 'bytea', 'bytea'),
+            'optional_payload' => $this->column('optional_payload', 'bytea', 'bytea', nullable: true),
+        ];
+        $pgsqlBindings = $this->codec()->importColumnBindings('pgsql', $pgsqlColumns, $archive, 'records');
+        $this->assertSame('\x' . bin2hex($rawBytes), $pgsqlBindings['payload']);
+        $this->assertNull($pgsqlBindings['optional_payload']);
     }
 
     /**

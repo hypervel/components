@@ -11,6 +11,7 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
@@ -161,6 +162,30 @@ class DataOperationPreflight
         }
 
         return $cleaners;
+    }
+
+    /**
+     * Return every registered tenant cache invalidator.
+     *
+     * @internal
+     *
+     * @return list<TenantCacheInvalidator>
+     */
+    public function cacheInvalidators(): array
+    {
+        $invalidators = [];
+
+        foreach ($this->container->tagged(TenantCacheInvalidator::TAG) as $invalidator) {
+            if (! $invalidator instanceof TenantCacheInvalidator) {
+                throw MisconfigurationException::because(
+                    'Every service tagged as a tenant cache invalidator must implement [' . TenantCacheInvalidator::class . '].',
+                );
+            }
+
+            $invalidators[] = $invalidator;
+        }
+
+        return $invalidators;
     }
 
     /**

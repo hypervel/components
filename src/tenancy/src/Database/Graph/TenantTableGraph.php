@@ -152,7 +152,8 @@ class TenantTableGraph
 
         $prefix = $connection->getTablePrefix();
         $root = $tenant->getTable();
-        $explicitGlobal = $this->globalTables();
+        $resolvedPolicies = $this->policies->resolveForInspection();
+        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
         $weakGlobal = $this->frameworkGlobalTables->tables();
 
         $hasRoot = false;
@@ -308,10 +309,11 @@ class TenantTableGraph
         $root = $tenant->getTable();
         $rootKey = $tenant->getKeyName();
         $currentSchema = $schema->getCurrentSchemaName();
-        $explicitGlobal = $this->globalTables();
+        $resolvedPolicies = $this->policies->resolveForInspection();
+        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
         $weakGlobal = $this->frameworkGlobalTables->tables();
         $global = $explicitGlobal;
-        $policies = $this->policies->policies();
+        $policies = $resolvedPolicies['policies'];
         $schemas = [];
         $ownedTables = [];
         $unclassified = [];
@@ -1565,9 +1567,10 @@ class TenantTableGraph
     /**
      * Return validated configured and registered global table declarations.
      *
+     * @param list<string> $registeredGlobalTables
      * @return array<string, true>
      */
-    protected function globalTables(): array
+    protected function globalTables(array $registeredGlobalTables): array
     {
         $tables = [];
 
@@ -1581,7 +1584,7 @@ class TenantTableGraph
             $tables[$table] = true;
         }
 
-        foreach ($this->policies->globalTables() as $table) {
+        foreach ($registeredGlobalTables as $table) {
             $tables[$table] = true;
         }
 

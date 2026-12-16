@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\MySqlConnection;
 use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
 use Hypervel\Tenancy\Models\Tenant;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -147,6 +150,8 @@ class TenantConnectionCompatibilityTest extends TestCase
         $database = Double::for(DatabaseManager::class)->strict();
         $workflow = Double::for(Connection::class)->strict();
         $tenant = Double::for(Connection::class)->strict();
+        $workflow->expects('withoutPretending')
+            ->resolves(static fn (Closure $callback): mixed => $callback());
         $workflow->expects('selectOne')
             ->returns(null);
         $database->expects('connection')
@@ -279,6 +284,70 @@ class TenantConnectionCompatibilityTest extends TestCase
         $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
     }
 
+    public function testSharesDatabaseStaticallyDistinguishesSqliteMismatchesAndServerAliases(): void
+    {
+        $this->configureConnections(
+            ['driver' => 'mysql', 'host' => 'database.internal', 'port' => 3306, 'database' => 'application', 'prefix' => ''],
+            ['driver' => 'mysql', 'host' => 'database.internal', 'port' => 3306, 'database' => 'application', 'prefix' => ''],
+        );
+        config()->set('database.connections.other-mysql', [
+            'driver' => 'mysql',
+            'host' => 'database.internal',
+            'port' => 3306,
+            'database' => 'analytics',
+            'prefix' => '',
+        ]);
+
+        $checker = $this->checker();
+        $this->assertTrue($checker->sharesDatabaseStatically('tenant-check'));
+        $this->assertFalse($checker->sharesDatabaseStatically('other-mysql'));
+        $this->assertNull($checker->sharesDatabaseStatically('workflow-check'));
+
+        $this->configureConnections(
+            ['driver' => 'sqlite', 'database' => 'file:static-check?mode=memory&cache=shared', 'prefix' => ''],
+            ['driver' => 'sqlite', 'database' => 'file:static-check?mode=memory&cache=shared', 'prefix' => ''],
+        );
+        $this->assertTrue($this->checker()->sharesDatabaseStatically('workflow-check'));
+    }
+
+    public function testLiveIdentityChecksRunWithoutPretendingAndRestorePretendMode(): void
+    {
+        $configuration = [
+            'driver' => 'mysql',
+            'host' => 'database.internal',
+            'port' => 3306,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+
+        $pdo = new PDO('sqlite::memory:');
+        $makeConnection = static fn (): Connection => new class($pdo, 'application', '', $configuration) extends MySqlConnection {
+            public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
+            {
+                return $this->pretending() ? null : (object) ['database_name' => 'application'];
+            }
+        };
+        $tenant = $makeConnection();
+        $workflow = $makeConnection();
+
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('connection')->with('workflow-check')->returns($workflow);
+        $database->expects('connection')->with('tenant-check')->returns($tenant);
+
+        $shared = null;
+        $stillPretending = false;
+
+        $tenant->pretend(function (Connection $connection) use ($database, &$shared, &$stillPretending): void {
+            $shared = $this->checker($database)->sharesDatabase('workflow-check');
+            $stillPretending = $connection->pretending();
+        });
+
+        $this->assertTrue($shared);
+        $this->assertTrue($stillPretending);
+        $this->assertFalse($tenant->pretending());
+    }
+
     /**
      * Configure dedicated tenant and Workflow connections.
      *
@@ -317,6 +386,8 @@ class TenantConnectionCompatibilityTest extends TestCase
         array $identity,
     ): Connection {
         $connection = Double::for(Connection::class)->strict();
+        $connection->expects('withoutPretending')
+            ->resolves(static fn (Closure $callback): mixed => $callback());
         $connection->expects('selectOne')
             ->returns((object) $identity);
         $connection->expects('getTablePrefix')

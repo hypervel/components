@@ -7,7 +7,7 @@ namespace Hypervel\Tenancy\Database;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConfigurationUrlParser;
-use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Models\Tenant;
@@ -40,15 +40,36 @@ class TenantConnectionCompatibility
      */
     public function sharesDatabase(string $connection): bool
     {
-        $connection = ConnectionName::parse($connection)->base;
+        return $this->resolveDatabaseShare($connection, allowLiveProbes: true);
+    }
+
+    /**
+     * Determine whether the given connection shares the tenant database using configuration alone.
+     *
+     * Returns true when configuration proves co-location (same connection name or identical SQLite
+     * database), false when configured locations rule it out, or null when live inspection is required.
+     */
+    public function sharesDatabaseStatically(string $connection): ?bool
+    {
+        return $this->resolveDatabaseShare($connection, allowLiveProbes: false);
+    }
+
+    /**
+     * Determine whether the given connection shares the tenant database, optionally skipping live probes.
+     *
+     * @return ($allowLiveProbes is true ? bool : ?bool)
+     */
+    private function resolveDatabaseShare(string $connection, bool $allowLiveProbes): ?bool
+    {
+        $base = ConnectionName::parse($connection)->base;
         $tenantConnection = $this->tenantConnectionName();
 
-        if ($connection === $tenantConnection) {
+        if ($base === $tenantConnection) {
             return true;
         }
 
         [$driver, $mismatch] = $this->compareConfiguredLocations(
-            $connection,
+            $base,
             $tenantConnection,
         );
 
@@ -56,9 +77,17 @@ class TenantConnectionCompatibility
             return false;
         }
 
+        if ($driver === 'sqlite') {
+            return true;
+        }
+
+        if (! $allowLiveProbes) {
+            return null;
+        }
+
         return $this->liveIdentityErrors(
-            $connection,
-            $connection,
+            $base,
+            $base,
             $tenantConnection,
             $driver,
         ) === [];
@@ -350,8 +379,8 @@ class TenantConnectionCompatibility
      */
     protected function postgresIdentityErrors(
         string $label,
-        ConnectionInterface $engine,
-        ConnectionInterface $tenant,
+        Connection $engine,
+        Connection $tenant,
     ): array {
         $engineIdentity = $this->postgresIdentity($engine);
         $tenantIdentity = $this->postgresIdentity($tenant);
@@ -382,16 +411,16 @@ class TenantConnectionCompatibility
      * @return array{database: string, schema: string, system_identifier: string}
      */
     protected function postgresIdentity(
-        ConnectionInterface $connection,
+        Connection $connection,
     ): array {
-        $row = (array) $connection->selectOne(
+        $row = $this->selectIdentityRow(
+            $connection,
             <<<'SQL'
                 select
                     current_database() as database_name,
                     current_schema() as schema_name,
                     (pg_control_system()).system_identifier::text as system_identifier
                 SQL,
-            useReadPdo: false,
         );
 
         if (($row['database_name'] ?? '') === ''
@@ -414,8 +443,8 @@ class TenantConnectionCompatibility
      */
     protected function mysqlIdentityErrors(
         string $label,
-        ConnectionInterface $engine,
-        ConnectionInterface $tenant,
+        Connection $engine,
+        Connection $tenant,
     ): array {
         $engineDatabase = $this->currentMysqlDatabase($engine);
         $tenantDatabase = $this->currentMysqlDatabase($tenant);
@@ -436,11 +465,11 @@ class TenantConnectionCompatibility
      * Return one live MySQL or MariaDB database selection.
      */
     protected function currentMysqlDatabase(
-        ConnectionInterface $connection,
+        Connection $connection,
     ): string {
-        $row = (array) $connection->selectOne(
+        $row = $this->selectIdentityRow(
+            $connection,
             'select database() as database_name',
-            useReadPdo: false,
         );
 
         if (($row['database_name'] ?? '') === '') {
@@ -448,5 +477,19 @@ class TenantConnectionCompatibility
         }
 
         return (string) $row['database_name'];
+    }
+
+    /**
+     * Run a read-only identity query on the writer even when the connection is pretending.
+     *
+     * @return array<string, mixed>
+     */
+    protected function selectIdentityRow(
+        Connection $connection,
+        string $query,
+    ): array {
+        return $connection->withoutPretending(
+            static fn (): array => (array) $connection->selectOne($query, useReadPdo: false),
+        );
     }
 }

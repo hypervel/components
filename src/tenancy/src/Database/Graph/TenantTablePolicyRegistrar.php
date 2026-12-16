@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Graph;
 
+use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -41,6 +42,13 @@ class TenantTablePolicyRegistrar
      * @var list<array{owner: string, morph: array<string, mixed>, optional: bool}>
      */
     protected array $globalMorphs = [];
+
+    /**
+     * Live schema inspection policy resolvers.
+     *
+     * @var list<array{owner: string, resolver: Closure(): array{policies?: list<TenantTablePolicy>, globalTables?: list<string>}}>
+     */
+    protected array $liveResolvers = [];
 
     /**
      * Create the table policy registrar.
@@ -132,6 +140,58 @@ class TenantTablePolicyRegistrar
             'owner' => $owner,
             'morph' => $morph,
             'optional' => $optional,
+        ];
+    }
+
+    /**
+     * Register a live policy resolver evaluated during schema inspection.
+     *
+     * @internal
+     *
+     * @param Closure(): array{policies?: list<TenantTablePolicy>, globalTables?: list<string>} $resolver
+     */
+    #[BootOnly(whenShared: true)]
+    public function registerLivePolicyResolver(string $owner, Closure $resolver): void
+    {
+        $this->liveResolvers[] = [
+            'owner' => $owner,
+            'resolver' => $resolver,
+        ];
+    }
+
+    /**
+     * Resolve all policies and global tables including live inspection resolvers.
+     *
+     * @internal
+     *
+     * @return array{policies: array<string, TenantTablePolicy>, globalTables: list<string>}
+     */
+    public function resolveForInspection(): array
+    {
+        if ($this->liveResolvers === []) {
+            return [
+                'policies' => $this->policies(),
+                'globalTables' => $this->globalTables(),
+            ];
+        }
+
+        $inspection = clone $this;
+
+        foreach ($this->liveResolvers as ['owner' => $owner, 'resolver' => $resolver]) {
+            $resolved = $resolver();
+
+            foreach ($resolved['policies'] ?? [] as $policy) {
+                $inspection->register($owner, $policy);
+            }
+
+            foreach ($resolved['globalTables'] ?? [] as $table) {
+                $inspection->registerGlobal($owner, $table);
+            }
+        }
+
+        return [
+            'policies' => $inspection->policies(),
+            'globalTables' => $inspection->globalTables(),
         ];
     }
 

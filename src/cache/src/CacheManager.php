@@ -516,7 +516,18 @@ class CacheManager implements FactoryContract
             return [];
         }
 
-        $pending = [$this->getDefaultDriver()];
+        return $this->getStoreNamesForDriver($driver);
+    }
+
+    /**
+     * Find stores of the given driver backing a named cache store without opening connections.
+     *
+     * @internal
+     * @return list<string>
+     */
+    public function getStoreNamesForDriver(string $driver, ?string $store = null): array
+    {
+        $pending = [$store ?? $this->getDefaultDriver()];
         $visited = [];
         $stores = [];
 
