@@ -11,8 +11,12 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use RuntimeException;
 
+use function array_column;
+use function array_find;
 use function array_replace;
+use function str_starts_with;
 
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMySqlSchemaBuilderTest extends MySqlTestCase
@@ -118,6 +122,64 @@ class DatabaseMySqlSchemaBuilderTest extends MySqlTestCase
             $this->assertSame(0, (int) $connection->scalar('select @@foreign_key_checks'));
         } finally {
             $outer->enableForeignKeyConstraints();
+        }
+    }
+
+    #[RequiresDatabase('mysql', '<8.0.3')]
+    public function testPretendRenameColumnOnMysql57ReadsLiveColumnsAndReportsMissingColumn(): void
+    {
+        $connection = DB::connection();
+
+        Schema::create('legacy_rename_items', function (Blueprint $table): void {
+            $table->string('01', 32)->default('padded');
+            $table->integer('1')->default(7);
+            $table->string('name')->nullable()->default('foo');
+        });
+
+        try {
+            $sql = array_column(
+                $connection->pretend(static function (): void {
+                    Schema::table('legacy_rename_items', static function (Blueprint $table): void {
+                        $table->renameColumn('1', 'numeric_one');
+                        $table->renameColumn('NAME', 'title');
+                        $table->renameColumn('missing', 'renamed');
+                    });
+                }),
+                'query',
+            );
+
+            $numericRename = array_find(
+                $sql,
+                static fn (string $statement): bool => str_starts_with($statement, 'alter table `legacy_rename_items` change `1` `numeric_one` '),
+            );
+            $this->assertNotNull($numericRename);
+            $this->assertMatchesRegularExpression('/\bint(?:\(\d+\))?\b/', $numericRename);
+            $this->assertStringContainsString("default '7'", $numericRename);
+            $this->assertStringNotContainsString('varchar', $numericRename);
+            $this->assertStringNotContainsString('padded', $numericRename);
+
+            $caseRename = array_find(
+                $sql,
+                static fn (string $statement): bool => str_starts_with($statement, 'alter table `legacy_rename_items` change `NAME` `title` '),
+            );
+            $this->assertNotNull($caseRename);
+            $this->assertStringContainsString('varchar(255)', $caseRename);
+            $this->assertStringContainsString("default 'foo'", $caseRename);
+
+            $this->assertContains(
+                '-- MySQL cannot preview renaming column [missing] on [legacy_rename_items] because the column does not exist yet.',
+                $sql,
+            );
+            $this->assertSame(['01', '1', 'name'], Schema::getColumnListing('legacy_rename_items'));
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Column [missing] does not exist on [legacy_rename_items].');
+
+            Schema::table('legacy_rename_items', static function (Blueprint $table): void {
+                $table->renameColumn('missing', 'renamed');
+            });
+        } finally {
+            Schema::dropIfExists('legacy_rename_items');
         }
     }
 }

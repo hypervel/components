@@ -75,7 +75,7 @@
         "league/uri": "^7.6",
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.15.3@dev",
-        "nette/php-generator": "^4.2.2",
+        "nette/php-generator": "^4.2.5",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
         "nyholm/psr7": "^1.0",
@@ -455,6 +455,10 @@
                 "ignore": {
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
+                    "nette/php-generator": {
+                        "constraint": "4.2.5",
+                        "reason": "Allow the patched Nette release while earlier versions are blocked by security advisories."
+                    },
                     "symfony/dom-crawler": {
                         "constraint": "8.1.15 || 8.2.2",
                         "reason": "Allow the patched Symfony release while earlier versions are blocked by security advisories."

@@ -363,7 +363,13 @@ class SQLiteGrammar extends Grammar
      */
     public function compileAlter(Blueprint $blueprint, Fluent $command): array
     {
-        $scannableTableSql = $this->tableSqlForScanning($blueprint->getState()->getTableSql());
+        $tableSql = $blueprint->getState()->getTableSql();
+
+        if ($tableSql === '' && $this->connection->pretending()) {
+            return ["-- SQLite cannot preview table rebuild for [{$blueprint->getTable()}] because the table does not exist yet."];
+        }
+
+        $scannableTableSql = $this->tableSqlForScanning($tableSql);
         $this->ensureTableCanBeRebuilt($blueprint, $scannableTableSql);
         $tableOptions = $this->compileTableOptions($scannableTableSql);
         $stateColumns = $blueprint->getState()->getColumns();
@@ -450,7 +456,9 @@ class SQLiteGrammar extends Grammar
         }
 
         // Rebuild guards must inspect foreign-key state on the write PDO they govern.
-        $foreignKeyConstraintsEnabled = $this->connection->scalar($this->pragma('foreign_keys'), [], false);
+        $foreignKeyConstraintsEnabled = $this->connection->withoutPretending(
+            fn (): mixed => $this->connection->scalar($this->pragma('foreign_keys'), [], false)
+        );
 
         return array_values(array_filter(array_merge([
             $foreignKeyConstraintsEnabled ? $this->compileDisableForeignKeyConstraints() : null,
@@ -866,7 +874,9 @@ class SQLiteGrammar extends Grammar
         /** @var SQLiteBuilder $schema */
         $schema = $this->connection->getSchemaBuilder();
 
-        $indexes = $schema->getIndexesForSchemaState($blueprint->getTable());
+        $indexes = $this->connection->withoutPretending(
+            static fn (): array => $schema->getIndexesForSchemaState($blueprint->getTable())
+        );
 
         $index = Arr::first(
             $indexes,
@@ -874,6 +884,10 @@ class SQLiteGrammar extends Grammar
         );
 
         if (! $index) {
+            if ($this->connection->pretending()) {
+                return ["-- SQLite cannot preview renaming index [{$command->from}] on [{$blueprint->getTable()}] because the index does not exist yet."];
+            }
+
             throw new RuntimeException("Index [{$command->from}] does not exist.");
         }
 
@@ -890,7 +904,11 @@ class SQLiteGrammar extends Grammar
         if ($index['reconstructible']) {
             $columnCollations = [];
 
-            foreach ($schema->getColumnsForSchemaState($blueprint->getTable())['columns'] as $column) {
+            $columns = $this->connection->withoutPretending(
+                static fn (): array => $schema->getColumnsForSchemaState($blueprint->getTable())['columns']
+            );
+
+            foreach ($columns as $column) {
                 $columnCollations[$column['name']] = $column['collation'] ?? 'BINARY';
             }
 

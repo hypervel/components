@@ -150,6 +150,10 @@ class EventHandler
      */
     protected function queryExecutedHandler(DatabaseEvents\QueryExecuted $query): void
     {
+        if ($query->pretending) {
+            return;
+        }
+
         $transactionSpans = CoroutineContext::get(self::CONTEXT_TRANSACTION_SPANS_KEY, []);
         $connectionSpans = $transactionSpans[spl_object_id($query->connection)] ?? [];
         $parentSpan = $connectionSpans === []

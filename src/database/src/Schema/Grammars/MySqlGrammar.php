@@ -8,7 +8,6 @@ use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Stringable;
 use Override;
@@ -348,8 +347,17 @@ class MySqlGrammar extends Grammar
      */
     protected function compileLegacyRenameColumn(Blueprint $blueprint, Fluent $command): string
     {
-        $column = (new Collection($this->connection->getSchemaBuilder()->getColumns($blueprint->getTable())))
-            ->firstWhere('name', $command->from);
+        $column = $this->connection->withoutPretending(
+            fn (): array => $this->connection->getSchemaBuilder()->getColumn($blueprint->getTable(), $command->from)
+        );
+
+        if ($column === []) {
+            if ($this->connection->pretending()) {
+                return "-- MySQL cannot preview renaming column [{$command->from}] on [{$blueprint->getTable()}] because the column does not exist yet.";
+            }
+
+            throw new RuntimeException("Column [{$command->from}] does not exist on [{$blueprint->getTable()}].");
+        }
 
         // Metadata leaves string defaults unquoted. Only temporal columns can
         // use CURRENT_TIMESTAMP as an expression; "NULL" remains a string.

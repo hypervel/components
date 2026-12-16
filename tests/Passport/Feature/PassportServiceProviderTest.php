@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Passport\Feature;
 use DateInterval;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Client;
@@ -18,6 +20,9 @@ use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\Token;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passport\Fixtures\User;
@@ -25,9 +30,12 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnitEnum;
 
+use function array_any;
 use function array_filter;
 use function dirname;
 use function str_contains;
+use function str_starts_with;
+use function strtolower;
 
 class PassportServiceProviderTest extends PassportTestCase
 {
@@ -209,6 +217,50 @@ class PassportServiceProviderTest extends PassportTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Passport credential and database signing-key models must share one database connection.');
         $provider->validateConfiguration();
+    }
+
+    public function testPretendMigrationsSkipTenancyOnlyFilesWhenTenancyIsDisabled(): void
+    {
+        $this->assertFalse($this->app->bound(TenancyManager::class));
+
+        config()->set([
+            'passport.tenancy.clients' => 'shared',
+            'database.connections.passport_pretend_stock' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+                'foreign_key_constraints' => true,
+            ],
+        ]);
+
+        /** @var Migrator $migrator */
+        $migrator = $this->app->make('migrator');
+        $connection = DB::connection('passport_pretend_stock');
+        $sql = [];
+        $connection->listen(static function (QueryExecuted $event) use (&$sql): void {
+            $sql[] = $event->sql;
+        });
+
+        $migrator->usingConnection('passport_pretend_stock', static function () use ($migrator): void {
+            $migrator->getRepository()->createRepository();
+            $migrator->run([dirname(__DIR__, 3) . '/src/passport/database/migrations'], ['pretend' => true]);
+        });
+
+        $this->assertTrue(array_any(
+            $sql,
+            static fn (string $query): bool => str_starts_with(strtolower($query), 'create table "oauth_clients"'),
+        ));
+        $this->assertTrue(array_any(
+            $sql,
+            static fn (string $query): bool => str_starts_with(strtolower($query), 'create table "oauth_access_tokens"'),
+        ));
+        $this->assertFalse(array_any(
+            $sql,
+            static fn (string $query): bool => str_contains(strtolower($query), 'oauth_client_tenant')
+                || str_contains(strtolower($query), 'tenant_id')
+                || str_contains($query, 'cannot preview table rebuild'),
+        ));
+        $this->assertFalse(Schema::connection('passport_pretend_stock')->hasTable('oauth_clients'));
     }
 }
 
