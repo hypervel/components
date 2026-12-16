@@ -618,7 +618,7 @@ $definition->connector('CloudConnector', function (ConnectorConfiguration $conne
 Connector query values provide defaults for missing parameters. A value encoded by the operation takes precedence, including repeated values. An explicit call to `withQueryParameters()` can override either value.
 
 Connection reuse belongs to Hypervel's transport and does not require sharing
-credential-bearing connectors. See the [Saloon documentation](https://hypervel.org/docs/saloon)
+credential-bearing connectors. See the [Saloon documentation](/docs/{{version}}/saloon)
 for connections, middleware, retries, caching and test fakes.
 
 ## Data Objects
@@ -1055,7 +1055,7 @@ $definition->authentication(static function (Authentication $authentication): vo
 Passing an empty flow list omits acquisition connectors while retaining token
 authentication. OAuth connectors do not inherit the API connector's
 authenticator, headers or request options. See the
-[Saloon OAuth documentation](https://hypervel.org/docs/saloon#oauth2) for state,
+[Saloon OAuth documentation](/docs/{{version}}/saloon#oauth2) for state,
 PKCE, token exchange and refresh usage.
 
 ## Responses
@@ -1213,9 +1213,8 @@ An automatic response policy then becomes a raw stream policy.
 rather than implementing an upgraded connection. Exclude that operation and
 provide a separate transport when needed.
 
-The default streaming transport requires PHP streams and `allow_url_fopen`.
-Use the framework's [streaming documentation](https://hypervel.org/docs/http-client)
-for transport configuration.
+For transport configuration and PHP stream fallback requirements, see
+[Streaming Responses](/docs/{{version}}/http-client#streaming-responses).
 
 ## Pagination
 
@@ -1367,7 +1366,7 @@ This example assumes the `data.users` response mapping shown above and a list
 of user objects. Match fixtures to the provider's real response shape. Test
 important request bytes, response conversion, pagination and custom behavior,
 including separate connectors with different tenant credentials. See
-[Saloon testing](https://hypervel.org/docs/saloon#testing) for further assertions.
+[Saloon testing](/docs/{{version}}/saloon#testing) for further assertions.
 
 Keep routine SDK tests focused on the committed classes; they do not need to
 regenerate the full API. Run static analysis over every generated file and

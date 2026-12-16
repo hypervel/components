@@ -4,29 +4,38 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb;
 
+use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithSwooleTables;
 use Hypervel\Http\Request;
 use Hypervel\Reverb\Application;
+use Hypervel\Reverb\Connection as ReverbConnection;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
+use Hypervel\Reverb\Contracts\Connection as ConnectionContract;
 use Hypervel\Reverb\Protocols\Pusher\Channels\ChannelConnection;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\EventHandler;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ScopedChannelManager;
 use Hypervel\Reverb\ReverbServiceProvider;
+use Hypervel\Reverb\Servers\Hypervel\Connection as WebSocketConnection;
+use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
 use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SwooleTableSharedState;
+use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
+use Hypervel\WebSocketServer\Sender;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use ReflectionProperty;
 use Swoole\Server;
+use Swoole\WebSocket\Server as WebSocketServer;
 use Throwable;
 
 use function array_replace;
@@ -35,6 +44,7 @@ use function hash_hmac;
 use function implode;
 use function json_encode;
 use function md5;
+use function rand;
 use function range;
 use function sort;
 use function strlen;
@@ -196,6 +206,53 @@ class ReverbTestCase extends TestCase
         $connection->resetReceived();
 
         return $connection;
+    }
+
+    /**
+     * Create a Reverb connection with a controlled native transport.
+     */
+    protected function createReverbConnection(?Sender $sender = null, ?int $fd = null): ReverbConnection
+    {
+        if ($sender === null) {
+            $server = Double::for(WebSocketServer::class)->strict();
+            $server->allows('push')->returns(true);
+            $server->allows('disconnect')->returns(true);
+            $sender = $this->createSender($server);
+        }
+
+        $wsConnection = new WebSocketConnection($sender, $fd ?? rand(1, 99999));
+        $app = $this->app->make(ApplicationProvider::class)->all()->first();
+
+        return new ReverbConnection($wsConnection, $app, null);
+    }
+
+    /**
+     * Create a real sender backed by an isolated native server.
+     */
+    protected function createSender(WebSocketServer $server): Sender
+    {
+        $server->allows('connection_info')->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $container = new Container;
+        $container->instance(Server::class, $server);
+
+        return new Sender($container);
+    }
+
+    /**
+     * Register an established connection lifecycle.
+     */
+    protected function addToWebSocketHandler(int $fd, ConnectionContract $connection): ConnectionLifecycle
+    {
+        $connection->markEstablished();
+        $lifecycle = new ConnectionLifecycle($fd);
+        $lifecycle->attach($connection);
+
+        $reflection = new ReflectionProperty(WebSocketHandler::class, 'connections');
+        $connections = $reflection->getValue();
+        $connections[$fd] = $lifecycle;
+        $reflection->setValue(null, $connections);
+
+        return $lifecycle;
     }
 
     /**
