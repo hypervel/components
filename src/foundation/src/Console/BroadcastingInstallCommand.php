@@ -130,10 +130,14 @@ class BroadcastingInstallCommand extends Command
 
         $this->driver = $this->resolveDriver();
 
-        Env::writeVariable('BROADCAST_CONNECTION', $this->driver, $this->hypervel->environmentFilePath(), true);
-
-        $this->collectDriverConfig();
         $this->installDriverPackages();
+        $this->collectDriverConfig();
+
+        if ($this->driver !== 'reverb') {
+            Env::writeVariable('BROADCAST_CONNECTION', $this->driver, $this->hypervel->environmentFilePath(), true);
+        }
+
+        $this->installReverb();
 
         if ($this->isUsingSupportedFramework()) {
             // If this is a supported framework, we will use the framework-specific Echo helpers...
@@ -188,8 +192,6 @@ class BroadcastingInstallCommand extends Command
                 }
             }
         }
-
-        $this->installReverb();
 
         $this->installNodeDependencies();
     }
@@ -410,6 +412,11 @@ class BroadcastingInstallCommand extends Command
         }
 
         $contents = $files->get($filePath);
+
+        if (str_contains($contents, 'configureEcho')) {
+            return;
+        }
+
         $permissions = $files->chmod($filePath);
 
         if ($permissions === false) {
@@ -453,25 +460,27 @@ class BroadcastingInstallCommand extends Command
      */
     protected function installReverb(): void
     {
-        if ($this->driver !== 'reverb' || $this->option('without-reverb') || InstalledVersions::isInstalled('hypervel/reverb')) {
+        if ($this->driver !== 'reverb') {
             return;
         }
 
-        if (! confirm('Would you like to install Hypervel Reverb?', default: true)) {
+        $installed = InstalledVersions::isInstalled('hypervel/reverb');
+        $configure = ! $this->option('without-reverb')
+            && ($installed || confirm('Would you like to install Hypervel Reverb?', default: true));
+
+        if ($configure && ! $installed) {
+            $this->requireComposerPackages((string) $this->option('composer'), [
+                'hypervel/reverb:^0.4',
+            ], (bool) $this->option('pretend'));
+        }
+
+        if ($configure && ! $this->option('pretend')) {
+            $this->runInstallationCommand(['reverb:install']);
+
             return;
         }
 
-        $this->requireComposerPackages((string) $this->option('composer'), [
-            'hypervel/reverb:^0.4',
-        ], (bool) $this->option('pretend'));
-
-        if ($this->option('pretend')) {
-            return;
-        }
-
-        $this->runInstallationCommand(['reverb:install']);
-
-        $this->components->info('Reverb installed successfully.');
+        Env::writeVariable('BROADCAST_CONNECTION', 'reverb', $this->hypervel->environmentFilePath(), true);
     }
 
     /**
