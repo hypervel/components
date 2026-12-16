@@ -6,6 +6,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Config;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 
 return new class extends Migration {
@@ -25,7 +26,7 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        if (! $this->shouldRun()) {
+        if (DB::pretending() && ! $this->shouldRun()) {
             return;
         }
 
