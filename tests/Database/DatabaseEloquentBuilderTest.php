@@ -37,6 +37,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Override;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -1092,6 +1093,32 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertSame($related, $query->getEagerLoads()['parentFoo']($related));
         $this->assertSame(['id'], $related->getQuery()->columns);
         $this->assertSame('active', $related->getQuery()->wheres[0]['column']);
+    }
+
+    public function testNestedEagerLoadsPreserveParentConstraintsAndBuilderHooks(): void
+    {
+        $custom = new class($this->getMockQueryBuilder()) extends Builder {
+            public array $names = [];
+
+            /**
+             * Record the names passed to the builder hook.
+             */
+            #[Override]
+            protected function addNestedWiths(string $name, array $results): array
+            {
+                $this->names[] = $name;
+
+                return parent::addNestedWiths($name, $results);
+            }
+        };
+
+        foreach ([$this->getBuilder(), $custom] as $builder) {
+            $loads = $builder->with(['orders' => static fn () => 'kept', 'orders.lines.item'])->getEagerLoads();
+            $this->assertSame(['orders', 'orders.lines', 'orders.lines.item'], array_keys($loads));
+            $this->assertSame('kept', $loads['orders']($builder));
+        }
+
+        $this->assertSame(['orders', 'orders.lines.item'], $custom->names);
     }
 
     public function testEagerLoadParsingSetsProperRelationships(): void

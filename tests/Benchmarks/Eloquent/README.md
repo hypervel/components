@@ -34,6 +34,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `belongs-to-keys-distinct-100`, `belongs-to-keys-distinct-1000` | The same when every child has its own parent |
 | `belongs-to-keys-string-100`, `belongs-to-keys-string-distinct-1000` | String foreign keys, shared and one per child |
 | `belongs-to-match-50` | `match()` alone for a page of chirps and their ten authors: the relation has not read these chirps' keys, so it reads each one itself |
+| `eager-parse-one`, `eager-parse-nested` | Clone a builder and call `with()` on one name or a three-level path, without running the query |
+| `eager-parse-wide`, `eager-parse-parents` | Parse 100 names or 100 parents each with one child, using the same builder setup |
 | `eager-load-belongs-to-50` | A whole `belongsTo` eager load onto a page of 50 chirps: the constraints, the query for the ten authors and the match. The SQLite hook is off, as for the queries |
 | `eager-steps-has-many-100` | The steps of a `hasMany` eager load around its query, for 100 parents with two children each: building the relation, the constraints, `initRelation()` and `match()` |
 | `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |

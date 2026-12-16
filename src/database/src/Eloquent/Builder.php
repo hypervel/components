@@ -60,7 +60,6 @@ use function explode;
 use function func_get_args;
 use function func_num_args;
 use function Hypervel\Support\enum_value;
-use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -74,6 +73,7 @@ use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
+use function strpos;
 use function strtolower;
 use function substr;
 
@@ -2269,7 +2269,7 @@ class Builder implements BuilderContract
         }
 
         // PHP stores numeric relationship names as integer keys. Merging would renumber them.
-        $this->eagerLoad = array_replace($this->eagerLoad, $relations);
+        $this->eagerLoad = $this->eagerLoad === [] ? $relations : array_replace($this->eagerLoad, $relations);
 
         if ($this->joinedRelations !== []) {
             $this->joinedRelations = array_diff_key($this->joinedRelations, $relations);
@@ -2385,10 +2385,13 @@ class Builder implements BuilderContract
         $results = [];
 
         foreach ($this->prepareNestedWithRelationships($relations) as $name => $constraints) {
-            // We need to separate out any nested includes, which allows the developers
-            // to load deep relationships using "dots" without stating each level of
-            // the relationship with its own key in the array of eager-load names.
-            $results = $this->addNestedWiths((string) $name, $results);
+            // Build parents in place to avoid copying the growing map on each pass.
+            // Subclasses can customize expansion even for a single name.
+            if (static::class !== self::class) {
+                $results = $this->addNestedWiths((string) $name, $results);
+            } elseif (is_string($name) && str_contains($name, '.')) {
+                self::addParentRelations($name, $results);
+            }
 
             $results[$name] = $constraints;
         }
@@ -2420,11 +2423,12 @@ class Builder implements BuilderContract
 
             [$attribute, $attributeSelectConstraint] = $this->parseNameAndAttributeSelectionConstraint((string) $key);
 
-            $preparedRelationships = array_replace(
-                $preparedRelationships,
-                ["{$prefix}{$attribute}" => $attributeSelectConstraint],
-                $this->prepareNestedWithRelationships($value, "{$prefix}{$attribute}"),
-            );
+            $name = $prefix . $attribute;
+            $preparedRelationships[$name] = $attributeSelectConstraint;
+
+            foreach ($this->prepareNestedWithRelationships($value, $name) as $nested => $constraint) {
+                $preparedRelationships[$nested] = $constraint;
+            }
 
             unset($relations[$key]);
         }
@@ -2506,21 +2510,27 @@ class Builder implements BuilderContract
      */
     protected function addNestedWiths(string $name, array $results): array
     {
-        $progress = [];
-
-        // If the relation has already been set on the result array, we will not set it
-        // again, since that would override any constraints that were already placed
-        // on the relationships. We will only set the ones that are not specified.
-        foreach (explode('.', $name) as $segment) {
-            $progress[] = $segment;
-
-            if (! isset($results[$last = implode('.', $progress)])) {
-                $results[$last] = static function () {
-                };
-            }
-        }
+        self::addParentRelations($name, $results);
+        $results[$name] ??= static function () {
+        };
 
         return $results;
+    }
+
+    /**
+     * Add missing parents of a dotted relationship without replacing existing constraints.
+     *
+     * @param array<array-key, Closure> $results
+     */
+    private static function addParentRelations(string $name, array &$results): void
+    {
+        $offset = 0;
+
+        while (($dot = strpos($name, '.', $offset)) !== false) {
+            $results[substr($name, 0, $dot)] ??= static function () {
+            };
+            $offset = $dot + 1;
+        }
     }
 
     /**

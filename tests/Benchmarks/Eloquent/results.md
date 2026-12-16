@@ -1260,6 +1260,27 @@ The hydration cases include copying fresh models on a warm relation. Temporary c
 
 Extracting fields in isolation keeps an extra list of column names for wide rows. Peak heap fell for the full hydration and query cases. The bookmarks request improved by 3.7%. Both regular chirps request ranges overlapped.
 
+## Parsing eager loads
+
+The base builder adds only missing parent paths to the result as it goes. This avoids copying a growing array and creating a placeholder for a constraint that is already available. Subclasses still receive every name through `addNestedWiths()`.
+
+Compared `efb6b2be6` with the numeric name and argument fixes plus the parser changes. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges over seven alternating pairs of fresh processes on one pinned core, with three 40 ms samples per process. Parsing includes cloning a builder. Separate probes cover two positional arguments and an inherited builder.
+
+| Operation | Before, ns (range) | After, ns (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| `eager-parse-one` | 1,210 (1,197–1,244) | 1,024 (1,012–1,050) | 4,152 → 3,320 |
+| `eager-parse-nested` | 1,597 (1,571–1,646) | 1,425 (1,414–1,470) | 5,176 → 4,240 |
+| `eager-parse-wide` | 89,182 (87,723–90,899) | 41,369 (40,437–42,347) | 165,736 → 159,216 |
+| `eager-parse-parents` | 330,715 (327,708–342,455) | 98,726 (97,029–105,380) | 230,504 → 217,872 |
+| `with('author', 'author.chirps')` | 1,955 (1,948–2,068) | 1,596 (1,572–1,622) | 6,048 → 4,784 |
+| Subclass, one name | 1,201 (1,182–1,243) | 1,225 (1,209–1,266) | 4,152 → 3,752 |
+| Subclass, three levels | 1,574 (1,560–1,655) | 1,561 (1,546–1,634) | 5,176 → 4,640 |
+| `query-author-50` | 270,186 (259,196–286,700) | 264,785 (251,859–303,481) | 109,616 |
+| `request-chirp` | 379,214 (372,580–403,452) | 383,309 (375,401–413,917) | 42,888 |
+| `request-chirps-page` | 694,100 (685,231–731,696) | 701,056 (691,553–750,099) | 172,664 |
+
+In a second comparison with the correctness fixes on both sides, parsing one name took 1,298 → 1,031 ns, a three-level path 1,726 → 1,435 ns and 100 parents with one child each 322,550 → 97,481 ns. The full query and request ranges overlapped in both comparisons.
+
 ## Eager loading and relation names
 
 Built-in `BelongsTo` relations read the foreign key as a model property. That keeps casts, accessors and property hooks intact. A prototype that read raw keys in bulk took 13.52 µs instead of 22.64 µs for 100 ordinary models, but needed 32.96 µs instead of 22.89 µs when only the last model overrode `__get()`. Reusing the keys read so far still slowed public properties by 14.7%.

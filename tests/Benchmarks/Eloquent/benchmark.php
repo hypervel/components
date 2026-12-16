@@ -234,6 +234,15 @@ try {
         }
     });
 
+    $parseLoads = static fn (array|string $relations): Closure => static function (int $operations) use (&$fixtures, $relations): void {
+        $builder = $fixtures['parse-loads'] ??= Chirp::query();
+
+        for ($index = 0; $index < $operations; ++$index) {
+            (clone $builder)->with($relations);
+        }
+    };
+    $names = array_map(static fn (int $index): string => "relation{$index}", range(1, 100));
+
     // One relation loaded onto models that are already in memory: the constraints, the query and the match.
     $eagerLoad = static fn (string $model, string $relation, int $count): Closure => $withoutSqliteHook(static function (int $operations) use (&$fixtures, $model, $relation, $count): void {
         [$builder, $models] = $fixtures["eager-load-{$model}-{$relation}-{$count}"] ??= [
@@ -419,6 +428,10 @@ try {
                 $relation->match($chirps, $authors, 'author');
             }
         },
+        'eager-parse-one' => $parseLoads('author'),
+        'eager-parse-nested' => $parseLoads('author.chirps.author'),
+        'eager-parse-wide' => $parseLoads($names),
+        'eager-parse-parents' => $parseLoads(array_fill_keys($names, ['contacts'])),
         'eager-load-belongs-to-50' => $eagerLoad(Chirp::class, 'author', 50),
         // The steps of a hasMany eager load around its query, for 100 parents with two children each.
         'eager-steps-has-many-100' => static function (int $operations) use (&$fixtures): void {
