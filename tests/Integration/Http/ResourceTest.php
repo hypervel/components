@@ -1523,6 +1523,17 @@ class ResourceTest extends TestCase
         new PostModelCollectionResource($posts);
     }
 
+    public function testUninitializedPreserveKeysDefaultsToReindexing(): void
+    {
+        $resource = new class([7 => 'value']) extends JsonResource {
+            protected bool $preserveKeys;
+        };
+        $request = Request::create('/');
+
+        $this->assertSame(['value'], $resource->resolve($request));
+        $this->assertSame([['id' => 5]], $resource::collection([5 => ['id' => 5]])->resolve($request));
+    }
+
     public function testKeysArePreservedIfTheResourceIsFlaggedToPreserveKeys(): void
     {
         $data = [

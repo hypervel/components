@@ -116,7 +116,7 @@ trait ConditionallyLoadsAttributes
             return $data;
         }
 
-        if (property_exists($this, 'preserveKeys') && $this->preserveKeys === true) {
+        if (property_exists($this, 'preserveKeys') && ($this->preserveKeys ?? false) === true) {
             return $data;
         }
 
