@@ -34,6 +34,21 @@ class ValidationDataTest extends TestCase
         $this->assertSame($data, ValidationData::decodeKeys(ValidationData::encodeKeys($data)));
     }
 
+    public function testDecodeKeysPreservesCustomDecodingForPlainAndNumericKeys(): void
+    {
+        $decoder = new class extends ValidationData {
+            /**
+             * Mark every decoded key.
+             */
+            public static function replacePlaceholderInString(string $value): string
+            {
+                return "decoded-{$value}";
+            }
+        };
+
+        $this->assertSame(['decoded-4' => ['decoded-name' => 'A']], $decoder::decodeKeys([4 => ['name' => 'A']]));
+    }
+
     /**
      * Test placeholder state initializes lazily and can be flushed.
      */

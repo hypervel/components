@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Validation\ValidationCompiledExecutionTest;
 
 use Closure;
 use DateTimeImmutable;
+use Hypervel\Contracts\Validation\CompilableRules;
 use Hypervel\Contracts\Validation\ImplicitRule;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Contracts\Validation\Rule as RuleContract;
@@ -52,6 +53,24 @@ class ValidationCompiledExecutionTest extends TestCase
 
         $v = $this->makeValidator(['name' => ''], ['name' => 'required|string']);
         $this->assertFalse($v->passes());
+    }
+
+    public function testSparseCompiledRulesAreReindexedBeforeExecution(): void
+    {
+        $rule = new class implements CompilableRules {
+            /**
+             * Supply a rule list with nonconsecutive keys.
+             */
+            public function compile(string $attribute, mixed $value, mixed $data = null, mixed $context = null): stdClass
+            {
+                return (object) ['rules' => [$attribute => [2 => 'required', 4 => 'integer']], 'implicitAttributes' => []];
+            }
+        };
+
+        $validator = $this->makeValidator(['id' => 'text'], ['id' => $rule]);
+        $this->assertSame(['id' => ['required', 'integer']], $validator->getRules());
+        $this->assertFalse($validator->passes());
+        $this->assertSame(['id' => ['Integer' => []]], $validator->failed());
     }
 
     public function testValidatedOutput(): void
@@ -176,6 +195,9 @@ class ValidationCompiledExecutionTest extends TestCase
         $cases = [
             [['value' => '100'], ['value' => 'max:3'], true],
             [['value' => '100'], ['value' => 'numeric|max:3'], false],
+            [['value' => PHP_INT_MAX], ['value' => 'integer|size:' . PHP_INT_MAX], true],
+            [['value' => PHP_INT_MIN], ['value' => 'integer|between:' . PHP_INT_MIN . ',-1'], true],
+            [['value' => PHP_INT_MAX], ['value' => 'integer|max:' . (PHP_INT_MAX - 1)], false],
             [['value' => '2.00'], ['value' => 'max:3|decimal:2'], true],
             [['value' => '2.00'], ['value' => 'string|numeric|max:3'], true],
             [['value' => [1, 2, 3]], ['value' => 'between:2,3'], true],

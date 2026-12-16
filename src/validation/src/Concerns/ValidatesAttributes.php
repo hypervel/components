@@ -3427,7 +3427,7 @@ trait ValidatesAttributes
      */
     protected function ensureExponentWithinAllowedRange(string $attribute, mixed $value): mixed
     {
-        if (! is_numeric($value)) {
+        if (is_int($value) || ! is_numeric($value)) {
             return $value;
         }
 

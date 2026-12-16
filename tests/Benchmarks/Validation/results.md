@@ -53,3 +53,46 @@ Compared with `4c2218f2b` with the same resource changes in both trees. PHP 8.5.
 | `for-each-250` | 1,841,065.2 | 1,751,337.5 | 1,809,046.3–1,863,994.4 / 1,746,280.6–1,873,875.6 | 0 |
 
 Gathering 250 rows took 13% less time and saved 90,152 peak bytes. Expanding the complete `Rule::forEach()` declaration took 3% less time for 50 rows. The ranges for the other full expansions overlapped.
+
+## Form requests
+
+Compared two trees based on `6891ea33c`, both with the same fixes for rule compilation, wildcard matching and parser isolation. PHP 8.5.13, CLI OPcache enabled, file update protection and JIT off, pinned to CPU 2. Times are medians of seven process medians per tree, alternating order. Parentheses give the ranges. The [form benchmark](README.md#form-requests) used three 40 ms samples per process.
+
+| HTTP form | Before (µs) | After (µs) | Peak heap added (bytes) |
+| --- | ---: | ---: | ---: |
+| Three fields, string rules | 187 (184–214) | 174 (170–191) | 29,744 → 29,184 |
+| Three fields, array rules | 189 (186–221) | 173 (171–187) | 29,424 → 29,208 |
+| Conditional rule | 201 (191–218) | 180 (178–190) | 30,344 → 30,072 |
+| Wildcards over 50 rows | 1,423 (1,394–1,521) | 1,004 (991–1,171) | 165,736 → 157,888 |
+| Missing and nullable fields | 160 (157–163) | 156 (155–182) | 29,056 → 29,008 |
+| Escaped keys | 197 (190–220) | 184 (179–199) | 30,056 → 29,464 |
+
+The wildcard request took 29% less time and the conditional request took 10% less. The other HTTP ranges overlapped. Most of the wildcard gain came from executing the checks. The validator still reads each value just before checking it, but only looks up the path again to distinguish missing keys from non-nullable nulls. Integer sizes with integer bounds use native comparisons. Ordinary keys skip placeholder replacement, and the validator adopts the first parsed rule map directly.
+
+| Validation operation | Three fields before → after (µs) | 50 rows before → after (µs) |
+| --- | ---: | ---: |
+| Factory setup including expansion | 3.54 → 2.28 | 100.24 → 66.52 |
+| Expansion alone | 0.80 → 0.80 | 53.69 → 53.99 |
+| Compile with warm caches | 1.72 → 1.71 | 10.85 → 10.83 |
+| Execute prepared checks | 10.32 → 6.46 | 737.88 → 424.41 |
+| Extract validated fields | 1.83 → 1.32 | 224.35 → 189.00 |
+| Create validator and return validated data | 27.20 → 17.84 | 1,138.15 → 755.71 |
+
+The existing caches kept compilation near 11 µs for 50 rows. Caching evaluated declarations would risk sharing request data. A separate shortcut for merging an empty wildcard map did not improve form setup. The `wildcards.php` controls had overlapping ranges at every size. The 50-row `forEach` median rose from 354 to 380 µs, then measured 355 to 358 µs with the worktree locations swapped.
+
+### Validation and Data controls
+
+The existing harnesses used three samples with 1,000 operations and 100 warmups for Validation, and 200 operations and 20 warmups for Data, before workload scaling.
+
+| Workload | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Simple rules on 500 items | 36.38 (35.59–37.16) | 25.89 (25.57–26.32) |
+| Nested orders | 118.45 (115.67–125.94) | 75.35 (74.70–76.05) |
+| Conditional exclusions | 32.56 (32.25–33.12) | 28.79 (28.20–30.50) |
+| Numeric strings | 9.48 (9.19–9.75) | 7.13 (6.84–7.27) |
+| Numeric floats | 9.60 (9.52–9.90) | 7.52 (7.13–8.65) |
+| Data, 1,000 items with attributes | 37.86 (37.41–39.27) | 34.27 (33.93–34.99) |
+| Data, 1,000 items with class rules | 69.14 (66.52–70.22) | 67.02 (65.90–68.57) |
+| Data, 5,000 nested items | 341.82 (339.04–352.32) | 309.01 (306.37–321.64) |
+
+The two Data rule collections still issued one query each. The flat database workload stayed at three queries and the mixed workload at two. The retention check measured zero additional bytes in the second block of 4,096 changing declarations on both sides.

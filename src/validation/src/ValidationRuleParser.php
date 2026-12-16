@@ -28,6 +28,7 @@ use function array_merge;
 use function array_merge_recursive;
 use function array_reverse;
 use function array_slice;
+use function array_values;
 use function count;
 use function explode;
 use function in_array;
@@ -120,7 +121,8 @@ class ValidationRuleParser
                 return $rule->toArray();
             }
 
-            return Arr::wrap($this->prepareRule($rule, $attribute));
+            // A custom compilable rule may return a list with gaps in its numeric keys.
+            return array_values(Arr::wrap($this->prepareRule($rule, $attribute)));
         }
 
         $rules = [];

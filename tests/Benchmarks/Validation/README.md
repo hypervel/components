@@ -42,6 +42,19 @@ Retention runs last under `all`; run it alone for comparisons. It releases valid
 
 Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Validation/wildcards.php` to measure gathering `items.*` values and expanding a `Rule::forEach()` declaration. Each row has five nested values matching the same parent. The empty case also covers the parser skipping expansion when there are no matching keys.
 
+## Form requests
+
+Run the form benchmark in both trees using the same PHP settings. Start a fresh process for each run and alternate the order for at least seven pairs.
+
+```shell
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Validation/forms.php \
+    --scenarios=request-flat,request-list,request-conditional,request-wildcard,request-missing,request-escaped --samples=3 --sample-ms=40 --json
+```
+
+Each `request-*` case posts JSON through `Server::onRequest()` in a fresh coroutine. The form request authorizes the submission and supplies rules. The route returns `validated()`. Before timing, the benchmark checks the response and verifies that an extra input field was removed.
+
+Use the same suffixes with `setup-`, `expand-`, `compile-`, `execute-`, `validated-` or `complete-` to measure individual operations. For example, `execute-wildcard` runs the prepared checks on 50 rows. The phases overlap. Setup includes expansion and the complete case creates a validator and reads the validated data. Only the HTTP cases include routing and form request resolution.
+
 ## Comparing revisions
 
 Use the exact starting revision of the change, not a moving branch tip. Create a temporary worktree under `/tmp`, copy this harness and its fixtures, copy the current `composer.lock`, and independently run `composer install` there. Never share vendor directories. Both revisions must receive identical harness files, inputs, dependencies and PHP settings. The JSON records revision, source and working-tree status, harness and lockfile hashes, runtime configuration and raw timing samples.
