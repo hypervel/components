@@ -6,14 +6,18 @@ namespace Hypervel\Log\Handlers\Concerns;
 
 use ErrorException;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Log\Handlers\StreamState;
 use LogicException;
 use Monolog\LogRecord;
 use Monolog\Utils;
 use UnexpectedValueException;
 
+use function clearstatcache;
 use function dirname;
 use function fileinode;
+use function fstat;
 use function fwrite;
+use function is_array;
 use function is_dir;
 use function is_resource;
 use function sprintf;
@@ -25,10 +29,7 @@ use function substr;
 
 trait PerformsSafeStreamOperations
 {
-    /** @var null|true */
-    private ?bool $safeDirectoryCreated = null;
-
-    private ?int $safeInodeUrl = null;
+    private ?StreamState $streamState = null;
 
     /**
      * Close the configured file stream without installing a process-global
@@ -37,18 +38,28 @@ trait PerformsSafeStreamOperations
     protected function closeStreamSafely(): void
     {
         $stream = $this->stream;
+        $state = $this->streamState;
         $this->stream = null;
-        $this->safeDirectoryCreated = null;
-        $this->safeInodeUrl = null;
+        $this->streamState = null;
 
         // Streams passed in as resources are owned by their caller, matching
         // Monolog's behavior. Only URL-backed streams are closed here.
-        if ($this->url !== null && is_resource($stream)) {
-            try {
-                fclose($stream);
-            } catch (ErrorException $warning) {
-                $this->handleStreamWarning($warning);
-            }
+        if ($state?->writers === 0 && is_resource($stream)) {
+            $this->closeResource($stream);
+        }
+    }
+
+    /**
+     * Close a file after its last writer has finished.
+     *
+     * @param resource $stream
+     */
+    private function closeResource(mixed $stream): void
+    {
+        try {
+            fclose($stream);
+        } catch (ErrorException $warning) {
+            $this->handleStreamWarning($warning);
         }
     }
 
@@ -60,92 +71,45 @@ trait PerformsSafeStreamOperations
         $contents = (string) $record->formatted;
         $length = strlen($contents);
         $retried = false;
+        $refreshed = false;
 
         while (true) {
-            // Closing clears the saved inode, so reopening establishes one new baseline.
-            if ($this->hasStreamInodeChanged()) {
-                $this->closeStreamSafely();
-            }
-
-            if (! is_resource($this->stream)) {
-                $url = $this->url;
-
-                if ($url === null || $url === '') {
-                    throw new LogicException(
-                        'Missing stream url, the stream can not be opened. This may be caused by a premature call to close().'
-                        . Utils::getRecordMessageForException($record)
-                    );
-                }
-
-                $this->createStreamDirectory($url);
-                try {
-                    $stream = fopen($url, $this->fileOpenMode);
-                } catch (ErrorException $warning) {
-                    $stream = $this->handleStreamWarning($warning);
-                }
-
-                if (! is_resource($stream)) {
-                    $this->stream = null;
-
-                    throw new UnexpectedValueException(
-                        sprintf(
-                            'The stream or file "%s" could not be opened using mode "%s".',
-                            $url,
-                            $this->fileOpenMode
-                        ) . Utils::getRecordMessageForException($record)
-                    );
-                }
-
-                if ($this->filePermission !== null) {
-                    try {
-                        chmod($url, $this->filePermission);
-                    } catch (ErrorException $warning) {
-                        $this->handleStreamWarning($warning);
-                    }
-                }
-
-                stream_set_chunk_size($stream, $this->streamChunkSize);
-                $this->stream = $stream;
-                $this->safeInodeUrl = $this->getStreamInode();
+            if (! is_resource($this->stream) && ! $this->openStream($record)) {
+                continue;
             }
 
             $stream = $this->stream;
-            $locked = false;
+            $state = $this->streamState;
 
-            if ($this->useLocking) {
-                try {
-                    $locked = flock($stream, LOCK_EX);
-                } catch (ErrorException $warning) {
-                    $locked = $this->handleStreamWarning($warning);
+            if (! $refreshed && $state?->inode !== null) {
+                $inode = $this->getStreamInode();
+
+                if ($stream !== $this->stream) {
+                    continue;
+                }
+
+                if ($inode !== $state->inode) {
+                    if ($this->url !== null && $this->localPathFromStream($this->url) !== null) {
+                        // A cached parent symlink can still point at the retired log directory.
+                        clearstatcache(true);
+                    }
+
+                    $this->closeStreamSafely();
+                    $refreshed = true;
+
+                    continue;
                 }
             }
 
-            $offset = 0;
+            if ($state !== null) {
+                ++$state->writers;
+            }
 
             try {
-                while ($offset < $length) {
-                    try {
-                        $written = fwrite(
-                            $stream,
-                            $offset === 0 ? $contents : substr($contents, $offset),
-                        );
-                    } catch (ErrorException $warning) {
-                        $written = $this->handleStreamWarning($warning);
-                    }
-
-                    if ($written === false || $written === 0) {
-                        break;
-                    }
-
-                    $offset += $written;
-                }
+                $offset = $this->writeContents($stream, $contents, $length);
             } finally {
-                if ($locked) {
-                    try {
-                        flock($stream, LOCK_UN);
-                    } catch (ErrorException $warning) {
-                        $this->handleStreamWarning($warning);
-                    }
+                if ($state !== null && --$state->writers === 0 && $stream !== $this->stream) {
+                    $this->closeResource($stream);
                 }
             }
 
@@ -156,8 +120,9 @@ trait PerformsSafeStreamOperations
             // Replaying a positive prefix would duplicate part of the log record.
             if ($offset === 0 && ! $retried && $this->url !== null && $this->url !== 'php://memory') {
                 $retried = true;
-                $this->closeStreamSafely();
-
+                if ($stream === $this->stream) {
+                    $this->closeStreamSafely();
+                }
                 continue;
             }
 
@@ -171,15 +136,120 @@ trait PerformsSafeStreamOperations
         }
     }
 
-    private function createStreamDirectory(string $url): void
+    /**
+     * Open the configured stream and report whether it is still current.
+     */
+    private function openStream(LogRecord $record): bool
     {
-        if ($this->safeDirectoryCreated === true) {
-            return;
+        $url = $this->url;
+
+        if ($url === null || $url === '') {
+            throw new LogicException(
+                'Missing stream url, the stream can not be opened. This may be caused by a premature call to close().'
+                . Utils::getRecordMessageForException($record)
+            );
         }
 
-        $directory = $this->directoryFromStream($url);
+        $localPath = $this->localPathFromStream($url);
+        if ($localPath !== null) {
+            $this->createStreamDirectory(dirname($localPath));
+        }
 
-        if ($directory !== null && ! is_dir($directory)) {
+        try {
+            $stream = fopen($url, $this->fileOpenMode);
+        } catch (ErrorException $warning) {
+            $stream = $this->handleStreamWarning($warning);
+        }
+
+        if (! is_resource($stream)) {
+            throw new UnexpectedValueException(
+                sprintf(
+                    'The stream or file "%s" could not be opened using mode "%s".',
+                    $url,
+                    $this->fileOpenMode
+                ) . Utils::getRecordMessageForException($record)
+            );
+        }
+
+        if ($this->filePermission !== null) {
+            try {
+                chmod($url, $this->filePermission);
+            } catch (ErrorException $warning) {
+                $this->handleStreamWarning($warning);
+            }
+        }
+
+        stream_set_chunk_size($stream, $this->streamChunkSize);
+        $state = new StreamState($this->openedStreamInode($stream, $localPath !== null));
+
+        // Another coroutine can open or rotate the file while this one waits.
+        if (is_resource($this->stream) || $url !== $this->url) {
+            $this->closeResource($stream);
+
+            return false;
+        }
+
+        $this->stream = $stream;
+        $this->streamState = $state;
+
+        return true;
+    }
+
+    /**
+     * Hold the optional lock across all partial writes of one record.
+     *
+     * @param resource $stream
+     */
+    private function writeContents(mixed $stream, string $contents, int $length): int
+    {
+        $locked = false;
+
+        if ($this->useLocking) {
+            try {
+                $locked = flock($stream, LOCK_EX);
+            } catch (ErrorException $warning) {
+                $locked = $this->handleStreamWarning($warning);
+            }
+        }
+
+        $offset = 0;
+
+        try {
+            while ($offset < $length) {
+                try {
+                    $written = fwrite(
+                        $stream,
+                        $offset === 0 ? $contents : substr($contents, $offset),
+                    );
+                } catch (ErrorException $warning) {
+                    $written = $this->handleStreamWarning($warning);
+                }
+
+                if ($written === false || $written === 0) {
+                    break;
+                }
+
+                $offset += $written;
+            }
+        } finally {
+            if ($locked) {
+                try {
+                    flock($stream, LOCK_UN);
+                } catch (ErrorException $warning) {
+                    $this->handleStreamWarning($warning);
+                }
+            }
+        }
+
+        return $offset;
+    }
+
+    /**
+     * Create the log directory unless another writer already created it.
+     */
+    private function createStreamDirectory(string $directory): void
+    {
+        if (! is_dir($directory)) {
             try {
                 $created = mkdir($directory, 0777, true);
             } catch (ErrorException $warning) {
@@ -192,23 +262,49 @@ trait PerformsSafeStreamOperations
                 );
             }
         }
-
-        $this->safeDirectoryCreated = true;
     }
 
-    private function directoryFromStream(string $stream): ?string
+    /**
+     * Get the filesystem path for a local stream.
+     */
+    private function localPathFromStream(string $stream): ?string
     {
         $schemePosition = strpos($stream, '://');
 
         if ($schemePosition === false) {
-            return dirname($stream);
+            return $stream;
         }
 
         return str_starts_with($stream, 'file://')
-            ? dirname(substr($stream, 7))
+            ? substr($stream, 7)
             : null;
     }
 
+    /**
+     * Identify the opened file when its path supports rotation checks.
+     *
+     * @param resource $stream
+     */
+    private function openedStreamInode(mixed $stream, bool $local): ?int
+    {
+        $pathInode = $local ? null : $this->getStreamInode();
+        if (! $local && $pathInode === null) {
+            return null;
+        }
+        try {
+            $stat = fstat($stream);
+            if (is_array($stat)) {
+                return $stat['ino'];
+            }
+        } catch (ErrorException $warning) {
+            $this->handleStreamWarning($warning);
+        }
+        return $pathInode ?? $this->getStreamInode();
+    }
+
+    /**
+     * Read the current inode even if another process rotated the file.
+     */
     private function getStreamInode(): ?int
     {
         if ($this->url === null || str_starts_with($this->url, 'php://')) {
@@ -216,18 +312,13 @@ trait PerformsSafeStreamOperations
         }
 
         try {
+            clearstatcache();
             $inode = fileinode($this->url);
         } catch (ErrorException $warning) {
             $inode = $this->handleStreamWarning($warning);
         }
 
         return $inode === false ? null : $inode;
-    }
-
-    private function hasStreamInodeChanged(): bool
-    {
-        return $this->safeInodeUrl !== null
-            && $this->safeInodeUrl !== $this->getStreamInode();
     }
 
     /**
