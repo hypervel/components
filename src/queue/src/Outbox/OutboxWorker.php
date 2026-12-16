@@ -121,20 +121,10 @@ class OutboxWorker
                     if ($options->once) {
                         $this->relay->deliver($source, $messages);
                     } else {
-                        $concurrent->create(function () use ($source, $messages, $options, &$taskFailure): void {
-                            try {
-                                if (! $this->relay->deliver($source, $messages)) {
-                                    Sleep::usleep((int) ($options->sleep * 1_000_000));
-                                }
-                            } catch (Throwable $exception) {
-                                if (Coroutine::causedByCancellation($exception)) {
-                                    throw $exception;
-                                }
-
-                                $taskFailure ??= $exception;
-                            }
-                        });
+                        $this->dispatchBatch($concurrent, $source, $messages, $options, $taskFailure);
                     }
+
+                    unset($messages);
                 } elseif (++$emptyVisits >= $sourceCount) {
                     if ($options->stopWhenEmpty) {
                         break;
@@ -168,6 +158,35 @@ class OutboxWorker
         }
 
         return $status;
+    }
+
+    /**
+     * Dispatch a claimed batch in its own publication slot.
+     *
+     * @param list<OutboxMessage> $messages
+     */
+    private function dispatchBatch(
+        WaitConcurrent $concurrent,
+        string $source,
+        array $messages,
+        OutboxWorkerOptions $options,
+        ?Throwable &$taskFailure,
+    ): void {
+        // Capture this batch's local variable by reference so backoff holds the slot without the payloads.
+        $concurrent->create(function () use ($source, &$messages, $options, &$taskFailure): void {
+            try {
+                if (! $this->relay->deliver($source, $messages)) {
+                    $messages = [];
+                    Sleep::usleep((int) ($options->sleep * 1_000_000));
+                }
+            } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
+                $taskFailure ??= $exception;
+            }
+        });
     }
 
     /**
