@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission\Integrations\Tenancy;
 
+use Closure;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
@@ -139,6 +140,29 @@ class TenancyIntegration implements TenantCacheInvalidator
         }
 
         $this->tenancy->ensureTenantWriteAllowed($target);
+    }
+
+    /**
+     * Run a callback under the target partition's ordinary tenant context.
+     *
+     * @param Closure(): void $callback
+     */
+    public function runForPartition(PermissionPartition $partition, Closure $callback): void
+    {
+        $state = $this->tenancy->captureState();
+
+        if (
+            $state !== null
+            && ! $state->bypassed
+            && ! $state->externalStateCleanup
+            && $partition->matches($state->tenantKey)
+        ) {
+            $callback();
+
+            return;
+        }
+
+        $this->tenancy->forTenant((string) $partition->value, $callback);
     }
 
     /**

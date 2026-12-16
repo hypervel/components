@@ -1362,28 +1362,32 @@ trait HasPermissions
      */
     protected function attachQueuedPermissionAssignments(array $assignments): void
     {
+        $registrar = $this->permissionRegistrar();
+
         foreach ($assignments as $assignment) {
-            $relation = $this->permissionAssignmentRelation($assignment['context']);
+            $registrar->withPartitionWriteContext($assignment['context']->partition, function () use ($assignment): void {
+                $relation = $this->permissionAssignmentRelation($assignment['context']);
 
-            if ($assignment['pivotClass'] !== Pivot::class) {
-                $relation->using($assignment['pivotClass']);
-            }
+                if ($assignment['pivotClass'] !== Pivot::class) {
+                    $relation->using($assignment['pivotClass']);
+                }
 
-            foreach ([false, true] as $isDenied) {
-                $permissions = [];
+                foreach ([false, true] as $isDenied) {
+                    $permissions = [];
 
-                foreach ($assignment['permissions'] as $permission) {
-                    if ($permission['is_denied'] === $isDenied) {
-                        $permissions[] = $permission['id'];
+                    foreach ($assignment['permissions'] as $permission) {
+                        if ($permission['is_denied'] === $isDenied) {
+                            $permissions[] = $permission['id'];
+                        }
+                    }
+
+                    if ($permissions !== []) {
+                        $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
                     }
                 }
 
-                if ($permissions !== []) {
-                    $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
-                }
-            }
-
-            $relation->touchIfTouching();
+                $relation->touchIfTouching();
+            });
         }
     }
 

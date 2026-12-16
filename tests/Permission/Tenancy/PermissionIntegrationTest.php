@@ -32,6 +32,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\ArchiveTenant;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
@@ -51,6 +52,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
+use UnitEnum;
 
 use function array_column;
 use function dirname;
@@ -863,6 +865,25 @@ class PermissionIntegrationTest extends TestCase
             $rolesException->getMessage(),
         );
 
+        // Also reject a partial roles upgrade where the new team unique index exists alongside the old non-team unique index.
+        Schema::table('roles', static function (Blueprint $table): void {
+            $table->tenantUnique(['team_id', 'name', 'guard_name'], Schema::qualifyIndexName('roles_tenant_team_name_guard_uq'));
+        });
+
+        $coexistingRolesException = null;
+
+        try {
+            $upgradeMigration->up();
+        } catch (RuntimeException $exception) {
+            $coexistingRolesException = $exception;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $coexistingRolesException);
+        $this->assertSame(
+            'Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.',
+            $coexistingRolesException->getMessage(),
+        );
+
         // Simulate a partial failure on a pivot table: team_id added without replacing the primary key or adding the tenant index.
         $createMigration->down();
         config()->set('permission.teams', false);
@@ -899,6 +920,208 @@ class PermissionIntegrationTest extends TestCase
         $this->assertTrue(Schema::hasIndex('model_has_roles', ['tenant_id', 'team_id', 'role_id', 'model_id', 'model_type'], 'primary'));
         $this->assertTrue(Schema::hasForeignKey('model_has_roles', ['tenant_id', 'role_id']));
         $this->assertTrue(Schema::hasForeignKey('model_has_permissions', ['tenant_id', 'permission_id']));
+    }
+
+    public function testQueuedPermissionAssignmentsFlushAcrossTenantsAndRejectStaleDirectRelations(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        [$first, $second, $roleA, $permissionA, $roleB, $permissionB] = $this->createQueuedAssignmentTenants($tenancy);
+
+        $sharedUser = new PermissionTenantUser(['name' => 'Shared Central Save']);
+        $this->queueAssignmentsAcrossTenants($tenancy, $sharedUser, $first, $roleA, $permissionA, $second, $roleB, $permissionB);
+
+        $this->assertNull($tenancy->tenantKey());
+        $sharedUser->save();
+        $this->assertNull($tenancy->tenantKey());
+
+        $tenancy->forTenant($first, function () use ($sharedUser): void {
+            $this->assertSame(['editor-a'], $sharedUser->getRoleNames()->all());
+            $this->assertSame(['publish-a'], $sharedUser->getDirectPermissions()->pluck('name')->all());
+        });
+        $tenancy->forTenant($second, function () use ($sharedUser): void {
+            $this->assertSame(['editor-b'], $sharedUser->getRoleNames()->all());
+            $this->assertSame(['publish-b'], $sharedUser->getDirectPermissions()->pluck('name')->all());
+        });
+
+        $staleRelation = $tenancy->forTenant($first, static fn () => $sharedUser->roles());
+        $staleException = null;
+
+        try {
+            $tenancy->forTenant($second, static fn () => $staleRelation->attach($roleA->getKey()));
+        } catch (PermissionPartitionViolation $exception) {
+            $staleException = $exception;
+        }
+
+        $this->assertInstanceOf(PermissionPartitionViolation::class, $staleException);
+    }
+
+    public function testCrossConnectionQueuedPermissionAssignmentsFlushAfterCommitOutsideTenantScope(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        [$first, $second, $roleA, $permissionA, $roleB, $permissionB] = $this->createQueuedAssignmentTenants($tenancy);
+
+        config()->set('database.connections.permission_shared_subjects', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+        ]);
+        $originalRoleClass = $registrar->getRoleClass();
+        $originalPermissionClass = $registrar->getPermissionClass();
+
+        try {
+            $registrar->setRoleClass(TestingConnectionPermissionRole::class);
+            $registrar->setPermissionClass(TestingConnectionPermissionModel::class);
+
+            Schema::connection('permission_shared_subjects')->create('permission_cross_connection_users', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+            });
+
+            $crossUser = new CrossConnectionPermissionTenantUser(['name' => 'Cross Connection User']);
+
+            DB::connection('permission_shared_subjects')->transaction(function () use ($tenancy, $first, $second, $crossUser, $roleA, $permissionA, $roleB, $permissionB): void {
+                $this->queueAssignmentsAcrossTenants($tenancy, $crossUser, $first, $roleA, $permissionA, $second, $roleB, $permissionB);
+
+                $crossUser->save();
+
+                $this->assertSame(
+                    0,
+                    DB::table('model_has_roles')
+                        ->where('model_id', $crossUser->getKey())
+                        ->where('model_type', $crossUser->getMorphClass())
+                        ->count(),
+                );
+            });
+
+            $this->assertNull($tenancy->tenantKey());
+            $tenancy->forTenant($first, function () use ($crossUser): void {
+                $this->assertSame(['editor-a'], $crossUser->getRoleNames()->all());
+                $this->assertSame(['publish-a'], $crossUser->getDirectPermissions()->pluck('name')->all());
+            });
+            $tenancy->forTenant($second, function () use ($crossUser): void {
+                $this->assertSame(['editor-b'], $crossUser->getRoleNames()->all());
+                $this->assertSame(['publish-b'], $crossUser->getDirectPermissions()->pluck('name')->all());
+            });
+        } finally {
+            $registrar->setRoleClass($originalRoleClass);
+            $registrar->setPermissionClass($originalPermissionClass);
+            DB::purge('permission_shared_subjects');
+        }
+    }
+
+    public function testFrozenTenantRollsBackQueuedPermissionAssignmentsAndRestoresCallerContext(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        [$first, $second, $roleA, $permissionA, $roleB, $permissionB] = $this->createQueuedAssignmentTenants($tenancy);
+        $third = $this->tenant('queued-third');
+
+        $rollbackUser = new PermissionTenantUser(['name' => 'Frozen Rollback User']);
+        $cleanupUser = new PermissionTenantUser(['name' => 'Cleanup Privilege User']);
+        $this->queueAssignmentsAcrossTenants($tenancy, $rollbackUser, $first, $roleA, $permissionA, $second, $roleB, $permissionB);
+        $tenancy->forTenant($first, static fn () => $cleanupUser->assignRole($roleA));
+        $tenancy->forTenant($second, static fn () => $cleanupUser->assignRole($roleB));
+
+        config()->set('tenancy.data_operations.lock_store', 'array');
+        $archivedSecond = $this->app->make(ArchiveTenant::class)->handle($second);
+
+        $frozenFromThird = null;
+        $tenancy->forTenant($third, function () use ($tenancy, $third, $rollbackUser, &$frozenFromThird): void {
+            try {
+                $rollbackUser->save();
+            } catch (TenantArchivedException $exception) {
+                $frozenFromThird = $exception;
+            }
+
+            $this->assertSame($third->getTenantKey(), $tenancy->tenantKey());
+            $this->assertFalse($tenancy->isBypassed());
+        });
+
+        $this->assertInstanceOf(TenantArchivedException::class, $frozenFromThird);
+        $this->assertSame(
+            0,
+            DB::table('model_has_roles')
+                ->where('model_id', $rollbackUser->getKey())
+                ->where('model_type', $rollbackUser->getMorphClass())
+                ->count(),
+        );
+        $this->assertSame(
+            0,
+            DB::table('model_has_permissions')
+                ->where('model_id', $rollbackUser->getKey())
+                ->where('model_type', $rollbackUser->getMorphClass())
+                ->count(),
+        );
+
+        $frozenFromCleanup = null;
+        $tenancy->forTenant($archivedSecond, function () use ($tenancy, $archivedSecond, $cleanupUser, &$frozenFromCleanup): void {
+            $tenancy->withExternalStateCleanup(function () use ($tenancy, $archivedSecond, $cleanupUser, &$frozenFromCleanup): void {
+                try {
+                    $cleanupUser->save();
+                } catch (TenantArchivedException $exception) {
+                    $frozenFromCleanup = $exception;
+                }
+
+                $this->assertSame($archivedSecond->getTenantKey(), $tenancy->tenantKey());
+                $this->assertTrue($tenancy->captureState()?->externalStateCleanup ?? false);
+            });
+        });
+
+        $this->assertInstanceOf(TenantArchivedException::class, $frozenFromCleanup);
+        $this->assertSame(
+            0,
+            DB::table('model_has_roles')
+                ->where('model_id', $cleanupUser->getKey())
+                ->where('model_type', $cleanupUser->getMorphClass())
+                ->count(),
+        );
+    }
+
+    /**
+     * Create two tenants with matching role and permission catalogs for queued-assignment tests.
+     *
+     * @return array{Tenant, Tenant, Role, Permission, Role, Permission}
+     */
+    private function createQueuedAssignmentTenants(TenancyManager $tenancy): array
+    {
+        $this->app->make(PermissionRegistrar::class)->setPermissionsTeamId(10);
+
+        $first = $this->tenant('queued-first');
+        $second = $this->tenant('queued-second');
+
+        [$roleA, $permissionA] = $tenancy->forTenant($first, static fn (): array => [
+            Role::create(['name' => 'editor-a', 'guard_name' => 'web']),
+            Permission::create(['name' => 'publish-a', 'guard_name' => 'web']),
+        ]);
+        [$roleB, $permissionB] = $tenancy->forTenant($second, static fn (): array => [
+            Role::create(['name' => 'editor-b', 'guard_name' => 'web']),
+            Permission::create(['name' => 'publish-b', 'guard_name' => 'web']),
+        ]);
+
+        return [$first, $second, $roleA, $permissionA, $roleB, $permissionB];
+    }
+
+    /**
+     * Queue role and direct permission assignments on an unsaved subject across two tenants.
+     */
+    private function queueAssignmentsAcrossTenants(
+        TenancyManager $tenancy,
+        PermissionTenantUser $user,
+        Tenant $first,
+        Role $roleA,
+        Permission $permissionA,
+        Tenant $second,
+        Role $roleB,
+        Permission $permissionB,
+    ): void {
+        $tenancy->forTenant($first, static function () use ($user, $roleA, $permissionA): void {
+            $user->assignRole($roleA);
+            $user->givePermissionTo($permissionA);
+        });
+        $tenancy->forTenant($second, static function () use ($user, $roleB, $permissionB): void {
+            $user->assignRole($roleB);
+            $user->givePermissionTo($permissionB);
+        });
     }
 
     /**
@@ -1018,4 +1241,21 @@ class TenantScopedPermissionModel extends Permission
 
 class InvalidPermissionModel extends Model
 {
+}
+
+class CrossConnectionPermissionTenantUser extends PermissionTenantUser
+{
+    protected UnitEnum|string|null $connection = 'permission_shared_subjects';
+
+    protected ?string $table = 'permission_cross_connection_users';
+}
+
+class TestingConnectionPermissionRole extends Role
+{
+    protected UnitEnum|string|null $connection = 'testing';
+}
+
+class TestingConnectionPermissionModel extends Permission
+{
+    protected UnitEnum|string|null $connection = 'testing';
 }

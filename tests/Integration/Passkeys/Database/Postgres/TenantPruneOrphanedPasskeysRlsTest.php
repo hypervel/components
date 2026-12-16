@@ -58,27 +58,28 @@ class TenantPruneOrphanedPasskeysRlsTest extends TestCase
         $runtime['url'] = null;
         $runtime['username'] = $role;
         $runtime['password'] = 'passkeys-test';
-        $runtime['search_path'] = ['$user', $schemaName];
+        $runtime['search_path'] = [$schemaName];
         $runtime['read'] = [];
         $runtime['write'] = [];
 
-        $admin->statement("create role {$role} login password 'passkeys-test'");
-        $admin->statement("create schema {$schemaName}");
-        $admin->statement("grant usage on schema {$schemaName} to {$role}");
-
         $adminSchemaConfig = $base;
-        $adminSchemaConfig['search_path'] = ['$user', $schemaName];
+        $adminSchemaConfig['search_path'] = [$schemaName];
         $adminSchemaConnectionName = "passkeys-admin-{$suffix}";
-        config([
-            "database.connections.{$adminSchemaConnectionName}" => $adminSchemaConfig,
-            "database.connections.{$runtimeConnectionName}" => $runtime,
-            'tenancy.rls.enabled' => true,
-            'tenancy.rls.additional_connections' => [],
-        ]);
-
         $previousDefault = config()->string('database.default');
 
+        $admin->statement("create role {$role} login password 'passkeys-test'");
+
         try {
+            $admin->statement("create schema {$schemaName}");
+            $admin->statement("grant usage on schema {$schemaName} to {$role}");
+
+            config([
+                "database.connections.{$adminSchemaConnectionName}" => $adminSchemaConfig,
+                "database.connections.{$runtimeConnectionName}" => $runtime,
+                'tenancy.rls.enabled' => true,
+                'tenancy.rls.additional_connections' => [],
+            ]);
+
             $database->usingConnection($adminSchemaConnectionName, static function (): void {
                 $tenantsMigration = require dirname(__DIR__, 5) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php';
                 $tenantsMigration->up();

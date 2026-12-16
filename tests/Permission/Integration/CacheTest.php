@@ -435,6 +435,29 @@ class CacheTest extends TestCase
         }
     }
 
+    public function testNullCacheStoreAllowsResetAndAssignmentCacheTokenRotation(): void
+    {
+        $originalStore = config('permission.cache.store');
+        config()->set([
+            'cache.stores.null' => ['driver' => 'null'],
+            'permission.cache.store' => 'null',
+        ]);
+        $this->registrar->initializeCache();
+
+        try {
+            $this->assertTrue($this->registrar->forgetCachedPermissions());
+
+            DB::transaction(function (): void {
+                $this->registrar->rotateModelAssignmentCacheTokenAfterMutation(null);
+            });
+
+            $this->artisan('permission:cache-reset')->assertSuccessful();
+        } finally {
+            config()->set('permission.cache.store', $originalStore);
+            $this->registrar->initializeCache();
+        }
+    }
+
     public function testStandaloneCreateMigrationEvictsBeforeDdlAndRecoversAfterCacheRepair(): void
     {
         $store = new class extends ArrayStore {

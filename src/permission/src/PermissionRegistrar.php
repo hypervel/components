@@ -7,6 +7,7 @@ namespace Hypervel\Permission;
 use Closure;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
+use Hypervel\Cache\NullStore;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Access\Gate;
@@ -780,6 +781,24 @@ class PermissionRegistrar
     }
 
     /**
+     * Run a callback in the target permission partition's write context.
+     *
+     * @internal
+     *
+     * @param Closure(): void $callback
+     */
+    public function withPartitionWriteContext(?PermissionPartition $partition, Closure $callback): void
+    {
+        if ($partition === null || static::$tenancy === null) {
+            $callback();
+
+            return;
+        }
+
+        static::$tenancy->runForPartition($partition, $callback);
+    }
+
+    /**
      * Register the permission check method on the gate.
      */
     public function registerPermissions(Gate $gate): bool
@@ -983,7 +1002,7 @@ class PermissionRegistrar
                 if (! $cache->forever(
                     $cacheKey,
                     $this->newModelAssignmentCacheToken(),
-                )) {
+                ) && ! ($this->getCacheStore() instanceof NullStore)) {
                     throw new RuntimeException(sprintf(
                         'Unable to rotate permission assignment cache token [%s] in store [%s].',
                         $cacheKey,

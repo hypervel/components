@@ -60,6 +60,10 @@ return new class extends Migration {
                 $tableNames['roles'],
                 $usesTenancy ? ['tenant_id', $teamForeignKey, 'name', 'guard_name'] : [$teamForeignKey, 'name', 'guard_name'],
                 'unique',
+            ) && ! Schema::hasIndex(
+                $tableNames['roles'],
+                $usesTenancy ? ['tenant_id', 'name', 'guard_name'] : ['name', 'guard_name'],
+                'unique',
             ) && ($usesTenancy || Schema::hasIndex($tableNames['roles'], [$teamForeignKey])));
 
             throw_if(
