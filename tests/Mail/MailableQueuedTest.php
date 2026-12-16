@@ -32,6 +32,15 @@ class MailableQueuedTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testUninitializedCommitOptionLeavesTheQueueDefaultInEffect(): void
+    {
+        $mailable = new class extends Mailable implements ShouldQueue {
+            public ?bool $afterCommit;
+        };
+
+        $this->assertNull((new SendQueuedMailable($mailable))->afterCommit);
+    }
+
     public function testQueuedMailableSent(): void
     {
         $queueFake = new QueueFake($this->app);

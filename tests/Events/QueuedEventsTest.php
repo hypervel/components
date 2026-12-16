@@ -68,6 +68,18 @@ class QueuedEventsTest extends TestCase
         $fakeQueue->assertPushedOn(null, CallQueuedListener::class);
     }
 
+    public function testConstructorlessListenerLeavesPromotedCommitOptionUnset(): void
+    {
+        $dispatcher = new Dispatcher;
+        $queue = new QueueFake(new Container);
+        $dispatcher->setQueueResolver(fn () => $queue);
+        $dispatcher->listen('changed', ListenerWithPromotedCommitOption::class);
+
+        $dispatcher->dispatch('changed');
+
+        $queue->assertPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->afterCommit === null);
+    }
+
     public function testQueuedListenerHooksDistinguishAnEmptyPayloadFromAnExplicitNull(): void
     {
         $dispatcher = new Dispatcher;
@@ -1010,6 +1022,13 @@ class QueuedEventsTest extends TestCase
 class TestDispatcherQueuedHandler implements ShouldQueue
 {
     public function handle()
+    {
+    }
+}
+
+class ListenerWithPromotedCommitOption extends TestDispatcherQueuedHandler
+{
+    public function __construct(public ?bool $afterCommit = null)
     {
     }
 }

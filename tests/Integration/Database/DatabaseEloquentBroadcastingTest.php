@@ -14,6 +14,7 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactory;
 use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Database\Eloquent\BroadcastableModelEventOccurred;
 use Hypervel\Database\Eloquent\BroadcastsEvents;
+use Hypervel\Database\Eloquent\BroadcastsEventsAfterCommit;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
@@ -42,6 +43,32 @@ class DatabaseEloquentBroadcastingTest extends DatabaseTestCase
             $table->softDeletes();
             $table->timestamps();
         });
+    }
+
+    public function testUnsetBroadcastOptionsIgnoreModelAttributesAndKeepTheCommitPolicy(): void
+    {
+        $model = new class extends Model {
+            use BroadcastsEventsAfterCommit;
+
+            public ?string $broadcastConnection;
+
+            public ?string $broadcastQueue;
+
+            public bool $broadcastAfterCommit;
+        };
+        $model->setRawAttributes([
+            'broadcastConnection' => 'other',
+            'broadcastQueue' => 'other',
+            'broadcastAfterCommit' => false,
+        ]);
+
+        $event = $model->newBroadcastableModelEvent('created');
+        $this->assertNull($event->connection);
+        $this->assertNull($event->queue);
+        $this->assertTrue($event->afterCommit);
+
+        $model->broadcastAfterCommit = false;
+        $this->assertFalse($model->newBroadcastableModelEvent('updated')->afterCommit);
     }
 
     public function testBasicBroadcasting(): void

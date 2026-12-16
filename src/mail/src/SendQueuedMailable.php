@@ -79,7 +79,7 @@ class SendQueuedMailable
         if ($mailable instanceof ShouldQueueAfterCommit) {
             $this->afterCommit = true;
         } else {
-            $this->afterCommit = property_exists($mailable, 'afterCommit') ? $mailable->afterCommit : null;
+            $this->afterCommit = property_exists($mailable, 'afterCommit') ? ($mailable->afterCommit ?? null) : null;
         }
 
         if (isset($mailable->viaOutbox)) {

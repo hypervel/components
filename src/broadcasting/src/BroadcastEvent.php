@@ -75,7 +75,7 @@ class BroadcastEvent implements ShouldQueue
         $this->tries = $this->getAttributeValue($event, Tries::class, 'tries');
         $this->timeout = $this->getAttributeValue($event, Timeout::class, 'timeout');
         $this->backoff = $this->getAttributeValue($event, Backoff::class, 'backoff');
-        $this->afterCommit = property_exists($event, 'afterCommit') ? $event->afterCommit : null;
+        $this->afterCommit = property_exists($event, 'afterCommit') ? ($event->afterCommit ?? null) : null;
 
         if (isset($event->viaOutbox)) {
             $this->viaOutbox = $event->viaOutbox;

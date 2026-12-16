@@ -26,6 +26,15 @@ class NotificationSendQueuedNotificationTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testUninitializedCommitOptionLeavesTheQueueDefaultInEffect(): void
+    {
+        $notification = new class extends Notification {
+            public ?bool $afterCommit;
+        };
+
+        $this->assertNull((new SendQueuedNotifications([], $notification))->afterCommit);
+    }
+
     public function testManualFailureWithoutAnExceptionReachesTheNotification(): void
     {
         $notification = new class extends Notification {

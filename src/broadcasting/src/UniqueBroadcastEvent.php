@@ -32,11 +32,11 @@ class UniqueBroadcastEvent extends BroadcastEvent implements ShouldBeUnique
         if (method_exists($event, 'uniqueId')) {
             $this->uniqueId .= $event->uniqueId();
         } elseif (property_exists($event, 'uniqueId')) {
-            $this->uniqueId .= $event->uniqueId;
+            $this->uniqueId .= $event->uniqueId ?? '';
         }
 
         if (method_exists($event, 'uniqueFor')) {
-            $this->uniqueFor = $event->uniqueFor();
+            $this->uniqueFor = $event->uniqueFor() ?? $this->uniqueFor;
         } else {
             $this->uniqueFor = $this->getAttributeValue($event, UniqueFor::class, 'uniqueFor', $this->uniqueFor);
         }
