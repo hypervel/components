@@ -96,9 +96,8 @@ class SanctumGuard implements GuardContract
             return $cached;
         }
 
-        $authFactory = $this->app->make('auth');
-
         foreach ($this->sessionGuards as $sessionGuardName) {
+            $authFactory ??= $this->app->make('auth');
             $sessionGuard = $authFactory->guard($sessionGuardName);
 
             if (! $sessionGuard instanceof StatefulGuard) {

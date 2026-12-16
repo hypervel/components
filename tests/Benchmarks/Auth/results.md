@@ -67,3 +67,34 @@ Whole-request ranges overlapped. The in-process HTTP probes ran through the serv
 | Session | 437.21 → 428.44 | 429.13–555.10 / 421.29–452.96 | 48,696 → 47,920 |
 | Bearer | 441.61 → 437.30 | 427.78–454.38 / 429.19–442.55 | 40,216 → 39,440 |
 | Plain | 59.47 → 58.18 | 58.13–64.56 / 57.03–59.44 | 15,520 → 15,520 |
+
+## Session guard and token lookup
+
+Compared with `fed96970e` using the same settings and seven alternating pairs per case. Fresh guest checks included starting a coroutine and setting its request. The custom store supplied its own ID. The isolated token cases used a cache lookup that returned a prepared token or null, keeping ID validation and token verification in the timed call.
+
+| Operation | Median ns before → after | Ranges before / after (ns) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Fresh guest | 6,356.6 → 4,135.1 | 6,245.9–6,471.0 / 4,036.1–4,230.7 | 10,984 → 10,808 |
+| Fresh guest, encrypted store | 6,349.2 → 4,179.1 | 6,308.2–6,623.7 / 4,055.3–4,316.0 | 10,984 → 10,808 |
+| Fresh guest, custom store | 4,118.2 → 4,280.1 | 3,945.4–4,383.1 / 4,033.7–4,592.4 | 10,808 → 10,808 |
+| Repeat guest, no session | 323.6 → 274.3 | 317.4–343.7 / 254.0–295.1 | 0 → 0 |
+| Repeat guest, started session | 323.2 → 293.3 | 316.7–344.3 / 284.4–309.5 | 0 → 216 |
+| Already signed in | 113.2 → 111.6 | 110.1–116.7 / 108.7–118.2 | 0 → 0 |
+| Token-only guard without a request, clear and check | 1,201.0 → 1,119.4 | 1,181.6–1,277.1 / 1,085.9–1,183.6 | 0 → 0 |
+| Token-only guard without credentials, clear and check | 4,303.9 → 4,416.3 | 4,212.2–4,688.8 / 4,261.7–4,500.9 | 96 → 96 |
+| Numeric ID, token found | 1,749.2 → 1,382.1 | 1,725.7–1,830.4 / 1,357.4–1,514.9 | 848 → 416 |
+| Numeric ID, token missing | 987.9 → 712.4 | 966.5–1,009.3 / 689.8–739.5 | 848 → 416 |
+| Invalid integer ID | 389.3 → 397.2 | 387.5–419.4 / 391.8–423.6 | 848 → 848 |
+
+The built-in stores read the ID and started flag together. A fresh guest no longer creates session state or generates an ID. An existing session uses a temporary pair so a failed lookup can detect a changed ID even after the session has been saved. Custom stores keep both getter calls.
+
+Valid integer IDs skip constructing a model to check its key type. Other IDs still use the model's declared type. Resolving the request through the container keeps application extensions active. Timings overlapped for the real storage and HTTP cases below.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Token found, SQLite | 53.00 → 52.60 | 51.57–62.31 / 51.25–55.58 | 5,480 → 5,480 |
+| Token found, file cache | 105.45 → 103.12 | 102.09–109.58 / 102.38–106.91 | 37,304 → 37,304 |
+| String key, SQLite | 53.63 → 54.76 | 51.86–55.73 / 52.17–57.46 | 5,736 → 5,736 |
+| String key, file cache | 105.58 → 108.63 | 102.76–113.80 / 103.21–117.27 | 37,544 → 37,544 |
+| Session request | 422.69 → 424.67 | 413.34–439.91 / 419.04–463.52 | 47,920 → 47,920 |
+| Bearer request | 438.32 → 429.06 | 431.95–522.36 / 419.72–449.55 | 39,440 → 39,264 |

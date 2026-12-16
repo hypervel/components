@@ -23,7 +23,9 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Session\EncryptedStore;
 use Hypervel\Session\SessionCookie;
+use Hypervel\Session\Store;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -163,8 +165,12 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // Outside a coroutine, holding this array would copy it on the next context write.
         unset($context);
 
-        $sessionId = $this->session->getId();
-        $sessionStarted = $this->session->isStarted();
+        if ($this->session::class === Store::class || $this->session::class === EncryptedStore::class) {
+            [$sessionId, $sessionStarted] = $this->session->getIdAndStartedState();
+        } else {
+            $sessionId = $this->session->getId();
+            $sessionStarted = $this->session->isStarted();
+        }
 
         if ($missingUser !== null
             && $missingUser->sessionId === $sessionId
