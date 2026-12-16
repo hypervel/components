@@ -8,9 +8,9 @@ use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Routing\Route as BaseRoute;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Wayfinder\ControllerPathResolver;
 use Hypervel\Wayfinder\Route;
 use Laravel\SerializableClosure\SerializableClosure;
-use ReflectionMethod;
 use stdClass;
 use Throwable;
 
@@ -46,16 +46,15 @@ class RouteTest extends TestCase
 
     public function testControllerPathsOnlyBecomeRelativeInsideTheApplicationBoundary(): void
     {
-        $route = $this->routeFor(serialize(SerializableClosure::unsigned(fn () => 'ok')));
-        $relativePath = new ReflectionMethod(Route::class, 'relativePath');
+        $resolver = new ControllerPathResolver;
         $base = rtrim(base_path(), DIRECTORY_SEPARATOR);
         $inside = $base . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'Http' . DIRECTORY_SEPARATOR . 'Controller.php';
         $outside = dirname($base) . DIRECTORY_SEPARATOR . 'external' . DIRECTORY_SEPARATOR . 'Controller.php';
         $sibling = $base . '-backup' . DIRECTORY_SEPARATOR . 'Controller.php';
 
-        $this->assertSame('app/Http/Controller.php', $relativePath->invoke($route, $inside));
-        $this->assertSame($outside, $relativePath->invoke($route, $outside));
-        $this->assertSame($sibling, $relativePath->invoke($route, $sibling));
+        $this->assertSame('app/Http/Controller.php', $resolver->resolve($inside));
+        $this->assertSame($outside, $resolver->resolve($outside));
+        $this->assertSame($sibling, $resolver->resolve($sibling));
     }
 
     public function testBindingAwareDefaultsNormalizeRoutableAndEnumValues(): void
