@@ -445,3 +445,43 @@ The model watcher now recognizes the action before the class name and increments
 | write-100 | 1,782,940 (1,693,821–2,013,591) | 1,711,165 (1,666,756–1,754,131) | 368984 → 371504 |
 
 The JSON POST and tagged write ranges overlap. Upserting tags preserves new tags when an update also contains an existing one. Building the insert rows and grouping tags in one pass recovered the extra time seen with the upsert alone. Tagged writes used slightly more peak heap.
+
+## Sentry tracing and request conversion
+
+Seven alternating processes per revision on PHP 8.5.13 with Swoole 6.3.1, CLI OPcache enabled and JIT off. The [HTTP harness](README.md#sentry) ran three 40 ms samples per scenario on CPU 2 with the database in shared memory. The tables show the median and range of process medians and the median peak heap added per operation. A fixed run of 30 iterations per request case including separate warmup and heap checks produced the same 173 transactions and 630 spans on both revisions when sampled, and no transactions in the other two Sentry modes.
+
+Ordinary requests run without Sentry. With Sentry, default leaves tracing off, unsampled enables tracing at a zero sample rate and sampled records every request. The local transport excludes network delivery.
+
+| Mode and request | Before µs | After µs | Peak bytes |
+| --- | ---: | ---: | ---: |
+| ordinary request-chirps-page | 703.2 (693.3–723.6) | 707.7 (701.7–734.7) | 172664 → 172664 |
+| ordinary request-chirp | 381.3 (374.7–385.5) | 382.3 (378.5–404.6) | 42888 → 42888 |
+| default request-plain | 125.9 (121.5–144.8) | 125.4 (120.9–133.8) | 20192 → 20192 |
+| default request-chirps-page | 798.4 (792.7–807.3) | 806.2 (780.0–813.0) | 186448 → 186448 |
+| default request-chirp | 476.3 (471.8–478.2) | 483.0 (474.3–542.1) | 48168 → 48168 |
+| default request-browser | 129.4 (126.1–130.3) | 130.4 (125.3–140.6) | 24968 → 24968 |
+| default request-json-post | 137.8 (135.5–143.6) | 140.4 (136.7–155.7) | 21408 → 21408 |
+| unsampled request-plain | 179.6 (173.5–191.6) | 153.4 (150.2–161.5) | 21248 → 21248 |
+| unsampled request-chirps-page | 871.8 (858.1–881.8) | 847.7 (836.4–862.4) | 188320 → 188320 |
+| unsampled request-chirp | 539.0 (531.4–592.5) | 521.3 (513.7–562.8) | 50056 → 50056 |
+| unsampled request-browser | 181.8 (175.6–225.7) | 160.5 (156.1–166.1) | 26024 → 26024 |
+| unsampled request-json-post | 191.1 (187.8–195.0) | 171.2 (166.6–185.2) | 22464 → 22464 |
+| sampled request-plain | 321.4 (312.4–444.1) | 299.3 (288.8–309.1) | 32968 → 33000 |
+| sampled request-chirps-page | 1,080.0 (1,052.3–1,155.5) | 1,030.5 (1,011.1–1,052.0) | 193216 → 193216 |
+| sampled request-chirp | 707.9 (693.8–844.1) | 686.3 (666.3–721.2) | 54584 → 54584 |
+| sampled request-browser | 357.5 (340.5–375.0) | 328.9 (313.0–389.2) | 46648 → 46648 |
+| sampled request-json-post | 362.5 (355.9–386.4) | 341.2 (330.7–353.0) | 36000 → 36000 |
+
+The clearest request savings were on plain GETs and JSON POSTs with tracing enabled. Sentry can read the request's original start time without constructing a date. A request subclass still controls the time through `startedAt()`. With tracing off, the before and after ranges overlap. The default still continues incoming traces for propagation.
+
+| Operation | Before ns | After ns | Peak bytes |
+| --- | ---: | ---: | ---: |
+| sentry-transaction | 42,355 (41,305–42,993) | 44,394 (43,440–45,012) | 5648 → 6024 |
+| sentry-cache | 10,571 (10,406–10,614) | 8,662 (8,172–9,059) | 3392 → 3392 |
+| sentry-fetch-plain | 9,348 (9,098–9,473) | 8,758 (8,618–10,837) | 3360 → 2888 |
+| sentry-fetch-browser | 17,998 (17,745–18,472) | 17,434 (17,177–18,455) | 8464 → 8248 |
+| sentry-fetch-json-post | 23,792 (23,363–24,042) | 23,164 (22,720–23,523) | 4912 → 4912 |
+
+Cache tracing now shares one coroutine-local owner for integration state. The request fetcher skips PSR-7 copies for empty cookies, absent uploads and null bodies. Its individual timings overlap.
+
+Matching spans to their original transaction added about 2 µs and 376 peak bytes to the sampled SQLite transaction. A separate stack for each outer transaction added 1,128 bytes, so each connection uses one stack. With Sentry off and empty query and transaction listeners, logging a query inside a transaction took 1.03 → 1.14 µs. The ranges for a full SQLite SELECT overlapped at 40.7 → 40.9 µs. Keeping the timing directly on each query event saved about 0.08 µs inside transactions but added 32 bytes to every query event, including those outside transactions. The connection's existing weak map keeps the bookkeeping specific to timed transactions.

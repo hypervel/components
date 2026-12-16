@@ -57,6 +57,7 @@ use function microtime;
 use function preg_match;
 use function preg_replace;
 use function rawurldecode;
+use function round;
 use function rtrim;
 use function sprintf;
 use function str_contains;
@@ -562,6 +563,16 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     public function startedAt(): CarbonImmutable
     {
         return CarbonImmutable::createFromTimestamp($this->startedAtTimestamp);
+    }
+
+    /**
+     * Get the request start time in Unix seconds with microsecond precision.
+     */
+    public function startedAtTimestamp(): float
+    {
+        return static::class === self::class
+            ? round($this->startedAtTimestamp, 6)
+            : $this->startedAt()->getPreciseTimestamp(6) / 1_000_000;
     }
 
     /**

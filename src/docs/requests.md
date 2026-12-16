@@ -116,6 +116,8 @@ The `startedAt` method returns a `Hypervel\Support\CarbonImmutable` instance rep
 $startedAt = $request->startedAt();
 ```
 
+The `startedAtTimestamp` method returns the same start time as a floating-point Unix timestamp in seconds with microsecond precision.
+
 You may retrieve an individual server value using the `server` method, or call the method without an argument to retrieve all server metadata. Values received from Swoole use uppercase PHP / Symfony names:
 
 ```php

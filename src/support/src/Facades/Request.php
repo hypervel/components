@@ -184,6 +184,7 @@ namespace Hypervel\Support\Facades;
  * @method static void setTrustedProxies(array<int, string> $proxies, int $trustedHeaderSet)
  * @method static \Hypervel\Http\Request setUserResolver(\Closure $callback)
  * @method static \Hypervel\Support\CarbonImmutable startedAt()
+ * @method static float startedAtTimestamp()
  * @method static \Hypervel\Support\Stringable str(string $key, mixed $default = null, bool $strict = false)
  * @method static \Hypervel\Support\Stringable string(string $key, mixed $default = null, bool $strict = false)
  * @method static array<array-key, mixed> toArray()

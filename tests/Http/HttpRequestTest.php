@@ -10,6 +10,7 @@ use Hypervel\Image\Image;
 use Hypervel\Routing\Route;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\Store;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Fixtures\Models\Money\Price;
 use Hypervel\Tests\Support\Concerns\TestsInteractsWithDataContract;
@@ -106,9 +107,23 @@ class HttpRequestTest extends TestCase
 
         $this->assertSame(1_700_000_000_123_456.0, $request->startedAt()->getPreciseTimestamp(6));
 
+        $this->assertSame(1_700_000_000.123456, $request->startedAtTimestamp());
         $request->server->remove('REQUEST_TIME_FLOAT');
 
         $this->assertSame(1_700_000_000_123_456.0, $request->startedAt()->getPreciseTimestamp(6));
+    }
+
+    public function testStartTimestampHonorsAnOverriddenStartTime(): void
+    {
+        $request = new class extends Request {
+            #[Override]
+            public function startedAt(): CarbonImmutable
+            {
+                return CarbonImmutable::createFromTimestamp(123.456789);
+            }
+        };
+
+        $this->assertSame(123.456789, $request->startedAtTimestamp());
     }
 
     public function testStartedAtIsPreservedByCloningAndDuplication(): void

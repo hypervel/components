@@ -3,16 +3,23 @@
 
 declare(strict_types=1);
 
+use Hypervel\Cache\Events\CacheHit;
+use Hypervel\Cache\Events\RetrievingKey;
+use Hypervel\Context\RequestContext;
 use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\JsonResponse;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
 use Hypervel\Routing\Router;
+use Hypervel\Sentry\Features\CacheIntegration;
+use Hypervel\Sentry\Http\HypervelRequestFetcher;
+use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -22,6 +29,13 @@ use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
 use Hypervel\View\View;
+use Sentry\Event;
+use Sentry\SentrySdk;
+use Sentry\Tracing\Span;
+use Sentry\Tracing\SpanContext;
+use Sentry\Transport\Result;
+use Sentry\Transport\ResultStatus;
+use Sentry\Transport\TransportInterface;
 use Swoole\Coroutine;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Runtime;
@@ -40,6 +54,41 @@ $application = null;
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
     ChirpsDatabase::create($application, $databasePath);
+    $sentry = getenv('BENCHMARK_SENTRY');
+
+    if ($sentry !== false) {
+        $transport = new class implements TransportInterface {
+            public int $transactions = 0;
+
+            public int $spans = 0;
+
+            public function send(Event $event): Result
+            {
+                if ($event->getTransaction() !== null) {
+                    ++$this->transactions;
+                    $this->spans += count($event->getSpans());
+                }
+
+                return new Result(ResultStatus::success(), $event);
+            }
+
+            public function close(?int $timeout = null): Result
+            {
+                return new Result(ResultStatus::success());
+            }
+        };
+        $application->make('config')->set([
+            'sentry.dsn' => 'https://publickey@localhost.invalid/123',
+            'sentry.transport' => $transport,
+            'sentry.traces_sample_rate' => match ($sentry) {
+                'default' => null,
+                'unsampled' => 0.0,
+                'sampled' => 1.0,
+            },
+        ]);
+        $application->register(SentryServiceProvider::class);
+    }
+
     $withTelescope = getenv('BENCHMARK_TELESCOPE') === '1';
 
     if ($withTelescope) {
@@ -234,6 +283,14 @@ try {
         }
     }
 
+    if (isset($transport)) {
+        $expected = $sentry === 'sampled' ? count($requests) : 0;
+
+        if ($transport->transactions !== $expected || $transport->spans < $expected) {
+            throw new RuntimeException('Unexpected Sentry transaction or span count.');
+        }
+    }
+
     if ($withTelescope) {
         $database = new PDO('sqlite:' . $databasePath);
         $counts = $database->query('select type, count(*) from telescope_entries group by type')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -284,6 +341,51 @@ try {
                 ResponseBridge::send($json, $response, 'HTTP/1.1');
             }
         };
+    }
+
+    if ($sentry === 'sampled') {
+        $hub = SentrySdk::getCurrentHub();
+        $span = new Span(SpanContext::make()->setSampled(true));
+        $cache = $application->make(CacheIntegration::class);
+        $get = new RetrievingKey('array', 'item');
+        $hit = new CacheHit('array', 'item', 1);
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'), 'database', '', ['driver' => 'sqlite']);
+        $connection->setEventDispatcher($application->make('events'));
+        $scenarios['sentry-cache'] = static function (int $operations) use ($cache, $get, $hit, $hub, $span): void {
+            $hub->setSpan($span);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $cache->handleCacheEventsForTracing($get);
+                $cache->handleCacheEventsForTracing($hit);
+            }
+
+            $hub->setSpan(null);
+        };
+        $scenarios['sentry-transaction'] = static function (int $operations) use ($connection, $hub, $span, $withoutSqliteHook): void {
+            $hub->setSpan($span);
+            $withoutSqliteHook(static function () use ($operations, $connection): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $connection->beginTransaction();
+                    $connection->logQuery('select 1', [], 0.2);
+                    $connection->commit();
+                }
+            });
+            $hub->setSpan(null);
+        };
+
+        $fetcher = new HypervelRequestFetcher;
+        foreach (['plain', 'browser', 'json-post'] as $name) {
+            $request = RequestBridge::createFromSwoole($requests["request-{$name}"][0]);
+            $scenarios["sentry-fetch-{$name}"] = static function (int $operations) use ($request, $fetcher): void {
+                RequestContext::set($request);
+
+                for ($index = 0; $index < $operations; ++$index) {
+                    $fetcher->fetchRequest();
+                }
+
+                RequestContext::forget();
+            };
+        }
     }
 
     MicroBenchmark::run($scenarios);
