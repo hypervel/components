@@ -54,10 +54,6 @@ class RouteParameterBinder
      */
     public function parametersFromCompiledMatch(array $parameters): array
     {
-        if ($this->route->parameterNames() === [] && $this->route->defaults === []) {
-            return [];
-        }
-
         return $this->replaceDefaults($this->matchToKeys($parameters));
     }
 
@@ -123,8 +119,14 @@ class RouteParameterBinder
      */
     protected function replaceDefaults(array $parameters): array
     {
+        if ($this->route->defaults === []) {
+            return $parameters;
+        }
+
         foreach ($parameters as $key => $value) {
-            $parameters[$key] = $value ?? Arr::get($this->route->defaults, $key);
+            if ($value === null) {
+                $parameters[$key] = Arr::get($this->route->defaults, $key);
+            }
         }
 
         foreach ($this->route->defaults as $key => $value) {

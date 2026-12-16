@@ -170,3 +170,27 @@ The [HTTP benchmark](../Http/README.md) generates 20 links to individual chirps 
 | Chirps page | 678.57 (668.12–708.48) | 671.26 (658.85–705.16) | 172,664 | 172,664 |
 
 Registration retained the same heap at 10, 500 and 2,000 resource routes. Using array union for empty binding maps had cost 56 bytes per route. With `array_merge`, the 2,000-route table retained 3,871,400 bytes on both sides. Total startup through warmup took 167.21 → 177.59 ms with overlapping ranges. Swapping the worktrees gave 165.36 → 165.15 ms.
+
+## Reusing compiled matchers
+
+Compared with `b68d0c537` on PHP 8.5.13 and Swoole 6.3.1, CLI OPcache on, JIT off, CPU 2. Seven alternating fresh processes per side ran three 40 ms samples each. The [matching benchmark](README.md#matching) measures matching through parameter binding. Times are medians and ranges of process medians in microseconds. Heap is the peak increase for one operation.
+
+| Case | Before (µs) | After (µs) | Peak bytes |
+|---|---:|---:|---:|
+| Plain, first of 500 | 3.75 (3.69–4.24) | 3.17 (3.12–3.56) | 1,672 → 1,168 |
+| Plain, last of 500 | 3.87 (3.75–4.12) | 3.30 (3.24–3.43) | 1,672 → 1,168 |
+| Plain, miss | 3.45 (3.38–3.65) | 2.95 (2.91–3.07) | 3,416 → 2,936 |
+| Domains, last of 500 | 4.09 (3.96–4.29) | 4.04 (3.96–4.11) | 1,672 → 1,640 |
+| Mixed, static GET | 1.00 (0.98–1.02) | 0.97 (0.94–1.06) | 376 → 376 |
+| Mixed, GET with ID | 3.18 (3.13–3.36) | 2.58 (2.42–2.78) | 1,672 → 1,168 |
+| Mixed, POST with ID | 3.51 (3.48–3.64) | 2.85 (2.74–2.99) | 1,896 → 1,448 |
+| Mixed, PROPFIND | 3.81 (3.72–4.05) | 3.75 (3.66–3.85) | 1,896 → 1,896 |
+| Ports, static GET | 1.40 (1.39–1.43) | 1.44 (1.40–1.49) | 408 → 408 |
+| Ports, GET with ID | 3.78 (3.72–4.15) | 3.05 (2.97–3.14) | 1,672 → 1,168 |
+| Ports, POST with ID | 3.84 (3.76–3.96) | 3.07 (2.94–3.12) | 1,672 → 1,168 |
+| Mixed, construct | 1.12 (1.10–1.17) | 4.32 (4.24–4.46) | 920 → 5,040 |
+| Ports, construct | 2.82 (2.72–2.99) | 9.74 (9.72–10.28) | 6,408 → 14,120 |
+
+Preparing matchers for the eight standard methods costs about six parameterized GETs on the mixed table or ten on the two-port table. A separate construction check measured 3,744 extra retained bytes with one static route and either five or 500 parameterized routes. Ten parameterized routes split between two ports plus the shared default table added 7,464 bytes. Sharing method contexts across those tables saved 3,072 bytes compared with preparing separate contexts. Static-only tables saved 216 bytes. Tables with host constraints retained the same heap.
+
+Binding a single compiled parameter took 657 → 557 ns and four took 823 → 669 ns. With an optional parameter supplied, binding took 671 → 606 ns. Binding and dispatching the controller took 2.08 → 1.95 µs. The in-process HTTP ranges overlapped on all five cases, including the plain route (58.2 → 57.4 µs), chirps page (690.3 → 689.6 µs) and single chirp (375.6 → 371.0 µs).
