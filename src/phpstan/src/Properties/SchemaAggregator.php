@@ -66,7 +66,7 @@ use function strtolower;
  * @phpstan-import-type BlueprintMacro from MigrationHelper
  * @phpstan-type TableScope array{connection: ConnectionConfig, key: string, before: ?SchemaTable, variable: string, creating: bool}
  * @phpstan-type BuilderVariables array{builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>}
- * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>, booleans: array<string, bool>}
+ * @phpstan-type Scope array{class: PhpParser\Node\Stmt\Class_, declaring: ?string, connection: ?ConnectionConfig, table: ?TableScope, builders: array<string, ?ConnectionConfig>, escaped: array<string, list<?ConnectionConfig>>, booleans: array<string, bool>, shouldRun: ?bool}
  *
  * @see https://github.com/psalm/psalm-plugin-laravel/blob/master/src/Handlers/Eloquent/Schema/SchemaAggregator.php
  */
@@ -302,9 +302,9 @@ class SchemaAggregator
             }
         }
 
-        $shouldRun = $this->evaluateShouldRun($class);
+        [$runsUp, $shouldRun] = $this->evaluateShouldRun($class);
 
-        if ($shouldRun === false) {
+        if ($runsUp === false) {
             return;
         }
 
@@ -320,8 +320,8 @@ class SchemaAggregator
             return;
         }
 
-        $before = $shouldRun === null ? $this->snapshot() : null;
-        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => [], 'booleans' => []];
+        $before = $runsUp === null ? $this->snapshot() : null;
+        $scope = ['class' => $class, 'declaring' => $up[1], 'connection' => $this->getMigrationConnection($class), 'table' => null, 'builders' => [], 'escaped' => [], 'booleans' => [], 'shouldRun' => $shouldRun];
         $this->applyBody($up[0]->stmts, $this->getFunctionScope($up[0], $scope));
 
         if ($before !== null) {
@@ -330,35 +330,39 @@ class SchemaAggregator
     }
 
     /**
-     * Decide whether the migrator runs up(), or return null when either outcome is possible.
+     * Evaluate the migration's shouldRun() guard for migrator dispatch and direct $this->shouldRun() calls.
+     *
+     * @return array{?bool, ?bool}
      */
-    private function evaluateShouldRun(PhpParser\Node\Stmt\Class_ $class): ?bool
+    private function evaluateShouldRun(PhpParser\Node\Stmt\Class_ $class): array
     {
-        if ($class->extends === null) {
-            return true;
-        }
+        $extendsMigration = false;
+        $knownParent = false;
 
-        $parent = $class->extends->toString();
-        $knownParent = $this->reflectionProvider->hasClass($parent);
-
-        if ($knownParent && ! $this->reflectionProvider->getClass($parent)->is(Migration::class)) {
-            return true;
+        if ($class->extends !== null) {
+            $parent = $class->extends->toString();
+            $knownParent = $this->reflectionProvider->hasClass($parent);
+            $extendsMigration = $knownParent && $this->reflectionProvider->getClass($parent)->is(Migration::class);
         }
 
         $guard = $this->findMethod($class, null, 'shouldRun');
 
         if ($guard === null) {
-            return true;
+            return [true, $extendsMigration ? true : null];
         }
 
         if ($guard === false) {
-            return null;
+            return [$extendsMigration || ($class->extends !== null && ! $knownParent) ? null : true, null];
         }
 
         $decision = $this->evaluateShouldRunMethod($guard[0]);
 
+        if ($class->extends === null || ($knownParent && ! $extendsMigration)) {
+            return [true, $decision];
+        }
+
         // The migrator honors a false guard only on Migration subclasses, and the parent may be unknown.
-        return ! $knownParent && $decision === false ? null : $decision;
+        return [! $knownParent && $decision === false ? null : $decision, $decision];
     }
 
     /**
@@ -1243,6 +1247,15 @@ class SchemaAggregator
 
         if ($scope === null) {
             return null;
+        }
+
+        if ($expr instanceof PhpParser\Node\Expr\MethodCall
+            && $this->isThis($expr->var)
+            && $expr->name instanceof PhpParser\Node\Identifier
+            && $expr->name->toLowerString() === 'shouldrun'
+            && ! $expr->isFirstClassCallable()
+            && $expr->getArgs() === []) {
+            return $scope['shouldRun'];
         }
 
         $call = $this->getSchemaCall($expr, $scope);

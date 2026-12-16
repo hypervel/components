@@ -24,6 +24,10 @@ return new class extends Migration {
      */
     public function up(): void
     {
+        if (! $this->shouldRun()) {
+            return;
+        }
+
         Schema::create('oauth_client_tenant', function (Blueprint $table): void {
             $table->tenantUuid(indexed: false);
             $table->foreignUuid('client_id')->index()->constrained('oauth_clients')->restrictOnDelete();

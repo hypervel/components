@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Passport\Database;
 
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Migrations\Migration;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\QueryException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\VendorPublishCommand;
@@ -18,7 +20,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Passport\Fixtures\PassportDatabaseTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_any;
 use function array_diff;
+use function array_find;
 use function array_map;
 use function array_reverse;
 use function array_values;
@@ -26,6 +30,10 @@ use function basename;
 use function dirname;
 use function glob;
 use function sort;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strtolower;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql', 'sqlite'])]
 class PassportDatabaseTest extends PassportDatabaseTestCase
@@ -193,6 +201,134 @@ class PassportDatabaseTest extends PassportDatabaseTestCase
         } finally {
             foreach (array_diff(glob($directory . '/*.php') ?: [], $before) as $created) {
                 $files->delete($created);
+            }
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testPretendForeignKeyMigrationPreviewsRollbackAndFreshInstall(bool $shared): void
+    {
+        $connection = DB::connection();
+        $driver = $connection->getDriverName();
+        $passportMigrationsDir = dirname(__DIR__, 4) . '/src/passport/database/migrations';
+        /** @var Migration $foreignKeyMigration */
+        $foreignKeyMigration = require $passportMigrationsDir . '/2026_10_17_000004_add_oauth_tenant_foreign_keys.php';
+
+        $targets = [
+            'oauth_refresh_tokens' => 'oauth_refresh_token_families',
+            'oauth_access_tokens' => 'oauth_clients',
+            'oauth_auth_codes' => 'oauth_clients',
+        ];
+        $liveForeignKeys = [];
+
+        foreach ($targets as $table => $expectedTarget) {
+            $match = array_find(
+                Schema::getForeignKeys($table),
+                static fn (array $foreignKey): bool => str_ends_with($foreignKey['foreign_table'], $expectedTarget),
+            );
+            $this->assertNotNull($match, "Expected live foreign key on [{$table}] referencing [{$expectedTarget}].");
+            $liveForeignKeys[$table] = $match;
+        }
+
+        $downSql = array_map(
+            static fn (array $query): string => strtolower($query['query']),
+            $connection->pretend(static fn () => $foreignKeyMigration->down()),
+        );
+
+        foreach ($targets as $table => $expectedTarget) {
+            if ($driver === 'sqlite') {
+                $rebuild = array_find(
+                    $downSql,
+                    static fn (string $sql): bool => str_contains($sql, 'create table "__temp__')
+                        && str_contains($sql, $table),
+                );
+                $this->assertNotNull($rebuild, "Expected SQLite rebuild preview for [{$table}].");
+                $this->assertStringNotContainsString($expectedTarget, $rebuild);
+                $this->assertStringContainsString('tenants', $rebuild);
+            } else {
+                $constraintName = strtolower((string) $liveForeignKeys[$table]['name']);
+                $this->assertNotSame('', $constraintName);
+                $this->assertTrue(
+                    array_any(
+                        $downSql,
+                        static fn (string $sql): bool => str_starts_with($sql, 'alter table')
+                            && str_contains($sql, $table)
+                            && (str_contains($sql, 'drop foreign key') || str_contains($sql, 'drop constraint'))
+                            && str_contains($sql, $constraintName),
+                    ),
+                    "Expected foreign key drop preview for [{$table}] naming [{$constraintName}].",
+                );
+            }
+
+            $this->assertTrue(
+                array_any(
+                    Schema::getForeignKeys($table),
+                    static fn (array $foreignKey): bool => str_ends_with($foreignKey['foreign_table'], $expectedTarget),
+                ),
+                "Pretend rollback mutated [{$table}] foreign keys.",
+            );
+        }
+
+        foreach (array_reverse($this->migrations) as $migration) {
+            $migration->down();
+        }
+        $this->migrations = [];
+
+        /** @var Migrator $migrator */
+        $migrator = $this->app->make('migrator');
+        $createdRepository = false;
+
+        if (! $migrator->repositoryExists()) {
+            $migrator->getRepository()->createRepository();
+            $createdRepository = true;
+        }
+
+        $upSql = [];
+        $connection->listen(static function (QueryExecuted $event) use (&$upSql): void {
+            $upSql[] = $event->sql;
+        });
+
+        try {
+            $migrator->run([
+                dirname(__DIR__, 4) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php',
+                $passportMigrationsDir,
+            ], ['pretend' => true]);
+
+            $this->assertSame(
+                $shared,
+                array_any(
+                    $upSql,
+                    static fn (string $sql): bool => str_starts_with(strtolower($sql), 'create table')
+                        && str_contains(strtolower($sql), 'oauth_client_tenant'),
+                ),
+            );
+
+            foreach ($targets as $table => $expectedTarget) {
+                if ($driver === 'sqlite') {
+                    $this->assertContains(
+                        "-- SQLite cannot preview table rebuild for [{$table}] because the table does not exist yet.",
+                        $upSql,
+                    );
+                } else {
+                    $this->assertTrue(
+                        array_any(
+                            $upSql,
+                            static fn (string $sql): bool => str_starts_with(strtolower($sql), 'alter table')
+                                && str_contains(strtolower($sql), $table)
+                                && str_contains(strtolower($sql), 'foreign key')
+                                && str_contains(strtolower($sql), $expectedTarget),
+                        ),
+                        "Expected foreign key creation preview for [{$table}] referencing [{$expectedTarget}].",
+                    );
+                }
+            }
+
+            $this->assertFalse(Schema::hasTable('oauth_clients'));
+            $this->assertFalse(Schema::hasTable('oauth_client_tenant'));
+        } finally {
+            if ($createdRepository) {
+                $migrator->deleteRepository();
             }
         }
     }

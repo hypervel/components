@@ -23,6 +23,10 @@ return new class extends Migration {
      */
     public function up(): void
     {
+        if (! $this->shouldRun()) {
+            return;
+        }
+
         $tenantClients = config()->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Tenant;
 
         foreach (['oauth_auth_codes', 'oauth_access_tokens'] as $name) {
@@ -51,9 +55,11 @@ return new class extends Migration {
             'oauth_auth_codes' => [['tenant_id', 'client_id'], ['client_id']],
         ];
 
+        $connection = Schema::getConnection();
+
         foreach ($targets as $name => $columnSets) {
             $foreignKeys = array_values(array_filter(
-                Schema::getForeignKeys($name),
+                $connection->withoutPretending(static fn (): array => Schema::getForeignKeys($name)),
                 static fn (array $foreignKey): bool => in_array($foreignKey['columns'], $columnSets, true),
             ));
 

@@ -2447,6 +2447,10 @@ class SchemaAggregatorTest extends PHPStanTestCase
             }
             PHP;
         $guardedBody = <<<'PHP'
+            if (! $this->shouldRun()) {
+                return;
+            }
+
             Schema::create('oauth_key_pivot', function (Blueprint $table): void {
                 $table->uuid('tenant_id');
             });
@@ -2465,6 +2469,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     ['id' => [$idType, false], 'tenant_id' => ['string', false], 'key_label' => ['string', false]],
                     $this->columns($aggregator, 'oauth_keys'),
                 );
+                $this->assertTrue($this->table($aggregator, 'oauth_key_pivot')->complete);
                 $this->assertSame(['tenant_id' => ['string', false]], $this->columns($aggregator, 'oauth_key_pivot'));
             });
 
@@ -2508,6 +2513,61 @@ class SchemaAggregatorTest extends PHPStanTestCase
                 $this->assertNull($this->columns($aggregator, 'oauth_key_pivot'));
             });
         });
+    }
+
+    #[Test]
+    public function itEvaluatesShouldRunGuardInsideUp(): void
+    {
+        $modelMembers = <<<'PHP'
+            public function shouldRun(): bool
+            {
+                $model = Config::string('billing.model');
+
+                return (new $model)->getTable() === 'users';
+            }
+            PHP;
+        $modelBody = <<<'PHP'
+            if (! $this->shouldRun()) {
+                return;
+            }
+
+            Schema::create('tenant_access_grants', function (Blueprint $table): void {
+                $table->uuid('tenant_id');
+            });
+            PHP;
+
+        $this->withConfig(['billing.model' => Author::class], function () use ($modelMembers, $modelBody): void {
+            $aggregator = $this->aggregate($modelBody, members: $modelMembers);
+            $this->assertTrue($this->table($aggregator, 'tenant_access_grants')->complete);
+            $this->assertSame(['tenant_id' => ['string', false]], $this->columns($aggregator, 'tenant_access_grants'));
+        });
+
+        // A plain object is not skipped by the migrator, but calling $this->shouldRun() inside up() still evaluates to false.
+        $aggregator = $this->apply(<<<'PHP'
+            return new class
+            {
+                protected $connection = 'mysql';
+
+                public function shouldRun(): bool
+                {
+                    return false;
+                }
+
+                public function up(): void
+                {
+                    Schema::create('plain_guarded', function (Blueprint $table): void {
+                        $table->string('always_col');
+
+                        if ($this->shouldRun()) {
+                            $table->string('guarded_col');
+                        }
+                    });
+                }
+            };
+            PHP);
+
+        $this->assertTrue($this->table($aggregator, 'plain_guarded')->complete);
+        $this->assertSame(['always_col' => ['string', false]], $this->columns($aggregator, 'plain_guarded'));
     }
 
     /**
