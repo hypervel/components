@@ -40,3 +40,44 @@ The [HTTP harness](../Http/README.md) includes routing, middleware and response 
 | Plain | 62.83 (61.41–66.60) | 62.02 (61.14–62.69) |
 | One chirp | 380.97 (374.37–389.63) | 374.01 (364.44–378.42) |
 | Chirps page | 740.17 (735.06–766.14) | 729.41 (715.73–742.39) |
+
+## Route registration and matching
+
+Compared with `c99681e4f` on PHP 8.5.13, using the same OPcache and CPU settings as above. Each side ran in seven fresh processes, alternating order, with three 40 ms samples per process. The table shows median microseconds per call and additional peak heap in bytes.
+
+`matching.php` registers 500 parameter routes. In the mixed table, 50 routes belong to another host. The live matcher now scans the domain and ordinary routes separately. It can return the first matching route without building a combined list. A miss checks the other methods without copying their lists either.
+
+| Table and operation | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| Plain, live first | 11.06 | 2.58 | 32,824 | 1,360 |
+| Plain, live middle | 111.17 | 103.41 | 32,824 | 1,360 |
+| Plain, live last | 214.64 | 204.58 | 32,824 | 1,360 |
+| Plain, live miss | 423.09 | 400.02 | 74,272 | 2,904 |
+| Mixed, live first | 32.25 | 23.34 | 32,824 | 1,360 |
+| Mixed, live middle | 124.18 | 115.94 | 32,824 | 1,360 |
+| Mixed, live last | 220.72 | 207.24 | 32,824 | 1,360 |
+| Mixed, live miss | 423.82 | 398.05 | 74,272 | 2,904 |
+| Plain, compiled last | 3.94 | 3.88 | 1,672 | 1,672 |
+| Mixed, compiled last | 4.17 | 4.15 | 1,672 | 1,672 |
+| Plain, live GET list | 6.90 | 0.06 | 32,824 | 0 |
+| Mixed, live GET list | 6.43 | 6.72 | 32,824 | 32,824 |
+| Plain, compiled GET list | 114.33 | 101.43 | 53,416 | 32,824 |
+| Mixed, compiled GET list | 118.42 | 107.38 | 56,608 | 36,016 |
+
+The live first, middle and miss ranges separated in both tables. For example, the mixed first match took 31.73–33.24 µs before and 22.69–25.19 µs after. Last matches overlapped. Building the mixed GET list initially took 17.76 µs when every read rebuilt domain keys. Preparing the keys at registration removed that cost. With the trees swapped and five 100 ms samples in each of seven processes, the mixed list took 6.53 → 6.52 µs.
+
+A separate startup check registered the plain parameter routes plus three control routes, refreshed names and called `compileAndWarm()`. Registration includes a second port check after fluent configuration. The ranges for total startup overlapped. Warm heap was within 16 bytes after releasing the live collection.
+
+| Resource routes | Registration, ms | Total through warmup, ms | Peak heap before, bytes | Peak heap after, bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 12.86 → 12.96 | 21.62 → 21.62 | 931,552 | 929,984 |
+| 500 | 15.87 → 16.28 | 46.36 → 46.51 | 3,956,448 | 3,964,336 |
+| 2,000 | 25.08 → 26.84 | 166.89 → 165.66 | 15,792,944 | 15,874,336 |
+
+The server already compiles routes before serving requests. All compiled matching ranges overlapped, as did the in-process HTTP results below. Times are microseconds per request.
+
+| Request | Before | After |
+| --- | ---: | ---: |
+| Plain | 59.34 (58.04–76.03) | 58.29 (57.52–58.90) |
+| One chirp | 365.31 (358.68–373.64) | 362.36 (357.92–382.06) |
+| Chirps page | 693.14 (671.37–747.21) | 685.90 (667.94–749.02) |

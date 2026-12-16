@@ -615,7 +615,9 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     protected function prefix(string $uri): string
     {
-        return trim(trim($this->getLastGroupPrefix(), '/') . '/' . trim($uri, '/'), '/') ?: '/';
+        $uri = trim(trim($this->getLastGroupPrefix(), '/') . '/' . trim($uri, '/'), '/');
+
+        return $uri === '' ? '/' : $uri;
     }
 
     /**

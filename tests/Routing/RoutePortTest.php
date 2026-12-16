@@ -164,6 +164,60 @@ class RoutePortTest extends RoutingTestCase
         $collection->add(new Route('GET', '/foo', fn () => 'b'));
     }
 
+    public function testConflictOnALaterMethodDoesNotRegisterEarlierMethods(): void
+    {
+        $routes = new RouteCollection;
+        $original = $routes->add((new Route('POST', 'orders', static fn () => 'store'))->port(8000));
+
+        try {
+            $routes->add(new Route(['GET', 'POST'], 'orders', static fn () => 'index'));
+            $this->fail('Expected a port conflict on POST.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('POST orders', $exception->getMessage());
+        }
+
+        $this->assertSame([], $routes->get('GET'));
+        $this->assertSame([$original], $routes->getRoutes());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFluentPortConflictsLeaveTheOriginalRouteIntact(bool $compiled): void
+    {
+        [$router] = $this->getRouter();
+        $router->domain('https://shop.test')->get('orders', static fn () => 'ok')->name('original');
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $router->get('orders', ['as' => 'rejected', 'uses' => 'OtherController@index'])->domain('shop.test')->port(8000);
+        $routes = $router->getRoutes();
+        $request = Request::create('https://shop.test/orders');
+
+        try {
+            $routes->match($request);
+            $this->fail('Expected a conflict with the existing shop route.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('multiple ports', $exception->getMessage());
+        }
+
+        $this->assertFalse($routes->hasNamedRoute('rejected'));
+        $this->assertNull($routes->getByAction('OtherController@index'));
+        $this->assertSame('original', $routes->match($request)->getName());
+    }
+
+    public function testPortChecksDistinguishDomainsEvenWhenTheirLookupKeysCollide(): void
+    {
+        $routes = new RouteCollection;
+        $action = static fn () => null;
+        $routes->add((new Route('GET', 'member', $action))->domain('example.co')->port(8000));
+        $routes->add((new Route('GET', 'ember', $action))->domain('example.com')->port(8001));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('multiple ports');
+        $routes->add((new Route(['GET', 'POST'], 'ember', $action))->domain('example.com')->port(8000));
+    }
+
     public function testSamePathSamePortAllowed(): void
     {
         $collection = new RouteCollection;

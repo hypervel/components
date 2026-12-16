@@ -55,6 +55,7 @@ use UnexpectedValueException;
 use function array_values;
 use function func_get_args;
 use function json_encode;
+use function rtrim;
 use function serialize;
 use function strlen;
 use function strtolower;
@@ -1455,6 +1456,37 @@ class RoutingRouteTest extends TestCase
         );
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testZeroPathsAndPrefixesSurviveMatchingAndUrlGeneration(bool $compiled): void
+    {
+        $router = $this->getRouter();
+        $action = static fn () => 'ok';
+        $router->get('/', $action)->name('home');
+        $router->get('/0', $action)->name('zero');
+        $router->get('status', $action)->prefix('0')->name('status');
+        $router->prefix('0')->group(function () use ($router, $action): void {
+            $router->get('items/{id}', $action)->name('item');
+            $router->get('0', $action)->name('nested');
+        });
+
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $routes = $router->getRoutes();
+        $routes->refreshNameLookups();
+        $url = new UrlGenerator($routes, Request::create('https://example.test'));
+        $this->assertSame('0', $routes->getByName('status')->getPrefix());
+
+        foreach (['home' => '/', 'zero' => '/0', 'status' => '/0/status', 'item' => '/0/items/1', 'nested' => '/0/0'] as $name => $path) {
+            $this->assertSame($name, $routes->match(Request::create($path))->getName());
+            $parameters = $name === 'item' ? [1] : [];
+            $this->assertSame($path, $url->route($name, $parameters, false));
+            $this->assertSame('https://example.test' . rtrim($path, '/'), $url->route($name, $parameters));
+        }
+    }
+
     public function testRoutePrefixing(): void
     {
         // Prefix route
@@ -2318,6 +2350,24 @@ class RoutingRouteTest extends TestCase
         $this->assertSame(1, $response->original['middlewareInvokedCount']);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSpecificGetTakesPrecedenceOverALaterRedirect(bool $compiled): void
+    {
+        $router = $this->getRouter();
+        $router->get('items/{id}', static fn () => 'item')->whereNumber('id')->name('item');
+        $router->redirect('items/{id}', '/items')->name('redirect');
+
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $routes = $router->getRoutes();
+        $this->assertSame('item', $routes->match(Request::create('/items/42'))->getName());
+        $this->assertSame('redirect', $routes->match(Request::create('/items/new'))->getName());
+        $this->assertSame('redirect', $routes->match(Request::create('/items/42', 'POST'))->getName());
+    }
+
     public function testRouteRedirect(): void
     {
         $router = new Router(new Dispatcher, $this->app);
@@ -2326,7 +2376,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('contact_us', function () {
+        $router->any('contact_us', function () {
             throw new Exception('Route should not be reachable.');
         });
         $router->redirect('contact_us', 'contact');
@@ -2344,7 +2394,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('contact_us', function () {
+        $router->any('contact_us', function () {
             throw new Exception('Route should not be reachable.');
         });
         $router->redirect('contact_us', '/contact');
@@ -2362,7 +2412,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('contact_us', function () {
+        $router->any('contact_us', function () {
             throw new Exception('Route should not be reachable.');
         });
         $router->redirect('contact_us', 'contact');
@@ -2382,7 +2432,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('users', function (): never {
+        $router->any('users', function (): never {
             throw new Exception('Route should not be reachable.');
         });
         $router->redirect('users', 'users/{user}');
@@ -2398,7 +2448,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('contact_us', function () {
+        $router->any('contact_us', function () {
             throw new Exception('Route should not be reachable.');
         });
         $router->redirect('contact_us', 'contact', 301);
@@ -2416,7 +2466,7 @@ class RoutingRouteTest extends TestCase
         RequestContext::set($request);
         $urlGenerator = new UrlGenerator(new RouteCollection, $request);
         $this->app->instance(UrlGenerator::class, $urlGenerator);
-        $router->get('contact_us', function () {
+        $router->any('contact_us', function () {
             throw new Exception('Route should not be reachable.');
         });
         $router->permanentRedirect('contact_us', 'contact');

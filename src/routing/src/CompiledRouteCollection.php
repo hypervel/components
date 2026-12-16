@@ -17,7 +17,6 @@ use Symfony\Component\Routing\Matcher\CompiledUrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 
 use function array_fill_keys;
-use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_slice;
@@ -32,6 +31,7 @@ use function is_string;
 use function rtrim;
 use function sprintf;
 use function str_contains;
+use function str_replace;
 use function trim;
 
 /**
@@ -132,16 +132,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
      * @var null|array<string, string>
      */
     protected ?array $routeNameByAction = null;
-
-    /**
-     * Port lookup map for compiled routes, keyed by "METHOD domain+uri".
-     *
-     * Built lazily on first add() call. Used to detect port conflicts
-     * between compiled and dynamically-added routes.
-     *
-     * @var null|array<string, null|int>
-     */
-    protected ?array $compiledPortMap = null;
 
     /**
      * Create a new CompiledRouteCollection instance.
@@ -256,7 +246,9 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function add(Route $route): Route
     {
+        $this->routes->finishRegistration();
         $this->ensureNoCrossPortConflictWithCompiledRoutes($route);
+        $this->routes->compiledPortMap = $this->compiledPortMap;
 
         $route = $this->routes->add($route);
         $this->hasDynamicRoutes = true;
@@ -273,36 +265,24 @@ class CompiledRouteCollection extends AbstractRouteCollection
     {
         $this->compiledPortMap ??= $this->buildCompiledPortMap();
 
-        $domainAndUri = $route->getDomain() . $route->uri();
-
-        foreach ($route->methods() as $method) {
-            $key = $method . $domainAndUri;
-
-            if (array_key_exists($key, $this->compiledPortMap)
-                && $this->compiledPortMap[$key] !== $route->getPort()
-            ) {
-                throw new LogicException(
-                    "Cannot register [{$method} {$domainAndUri}] for multiple ports. "
-                    . 'Routes with the same method, domain and URI must use the same port.'
-                );
-            }
-        }
+        $this->checkRoutePorts($route);
     }
 
     /**
      * Build the port lookup map from compiled route attributes.
      *
-     * @return array<string, null|int>
+     * @return array<string, array<array-key, null|int>>
      */
     protected function buildCompiledPortMap(): array
     {
         $map = [];
 
         foreach ($this->attributes as $attributes) {
-            $domainAndUri = ($attributes['action']['domain'] ?? '') . $attributes['uri'];
+            $domain = str_replace(['http://', 'https://'], '', $attributes['action']['domain'] ?? '');
 
+            $path = $domain . '/' . $attributes['uri'];
             foreach ($attributes['methods'] as $method) {
-                $map[$method . $domainAndUri] = $attributes['action']['port'] ?? null;
+                $map[$method][$path] = $attributes['action']['port'] ?? null;
             }
         }
 
@@ -316,6 +296,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function refreshNameLookups(): void
     {
+        $this->routes->refreshNameLookups();
     }
 
     /**
@@ -325,6 +306,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function refreshActionLookups(): void
     {
+        $this->routes->refreshActionLookups();
     }
 
     /**
@@ -455,7 +437,9 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     protected function matchDynamicRoute(Request $request): ?Route
     {
-        return $this->matchAgainstRoutes($this->routes->get($request->getMethod()), $request);
+        return static::class === self::class
+            ? $this->routes->matchForMethod($request)
+            : $this->matchAgainstRoutes($this->routes->get($request->getMethod()), $request);
     }
 
     /**
@@ -501,16 +485,14 @@ class CompiledRouteCollection extends AbstractRouteCollection
             return $this->getRoutes();
         }
 
-        $routes = (new Collection($this->routeNamesByMethod()[$method] ?? []))
-            ->mapWithKeys(function (string $name): array {
-                $route = $this->getByName($name);
+        // Dynamic registrations take precedence over identical cached registrations in this lookup.
+        $routes = $this->routes->get($method);
+        foreach ($this->routeNamesByMethod()[$method] ?? [] as $name) {
+            $route = $this->getByName($name);
+            $routes[self::uriKey($routes, $route)] ??= $route;
+        }
 
-                return [$route->getDomain() . $route->uri => $route];
-            })
-            ->all();
-
-        // Dynamically added routes take precedence over cached routes with the same URI...
-        return $this->routes->get($method) + $routes;
+        return $routes;
     }
 
     /**
@@ -518,6 +500,10 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function hasNamedRoute(string $name): bool
     {
+        if ($this->hasDynamicRoutes) {
+            $this->routes->finishRegistration();
+        }
+
         return isset($this->attributes[$name]) || $this->routes->hasNamedRoute($name);
     }
 
@@ -528,6 +514,10 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function getByName(string $name): ?Route
     {
+        if ($this->hasDynamicRoutes) {
+            $this->routes->finishRegistration();
+        }
+
         if (isset($this->nameCache[$name])) {
             return $this->nameCache[$name];
         }
@@ -666,16 +656,16 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     protected function newRoute(array $attributes): Route
     {
-        if (empty($attributes['action']['prefix'] ?? '')) {
+        $prefix = trim($attributes['action']['prefix'] ?? '', '/');
+
+        if ($prefix === '') {
             $baseUri = $attributes['uri'];
         } else {
-            $prefix = trim($attributes['action']['prefix'], '/');
-
             $baseUri = trim(implode(
                 '/',
                 array_slice(
                     explode('/', trim($attributes['uri'], '/')),
-                    count($prefix !== '' ? explode('/', $prefix) : [])
+                    count(explode('/', $prefix))
                 )
             ), '/');
         }

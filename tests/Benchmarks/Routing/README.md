@@ -11,3 +11,13 @@ Compare a controller method (`controller-*`) with the same method as a first-cla
 `controller-cold` clears the dispatcher's parameter cache before each mixed action. The container stays warm. `bind-and-dispatch` starts with a compiled match, replaces the ID with an object and dispatches the controller. It excludes database work.
 
 Select cases with `--scenarios=controller-show,closure-show`. Use `--json` for nanoseconds per call and additional peak heap in bytes. Run identical scripts in independently installed worktrees, alternating the order of fresh processes for at least five pairs. Compare medians and ranges. See [results](results.md).
+
+## Matching
+
+Run `matching.php` with the same PHP settings to compare the live collection with the server's compiled matcher. Both tables contain 500 GET routes with a numeric ID. The `plain` table has no host constraints. In `domains`, 50 routes belong to another host and take precedence over the general routes.
+
+The first, middle and last cases bind the same ID at different positions. The miss includes handling a 404. The index case reads the public GET list separately from matching.
+
+```shell
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Routing/matching.php --scenarios=domains-live-first,domains-compiled-first
+```

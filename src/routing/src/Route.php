@@ -1121,7 +1121,9 @@ class Route
      */
     protected function updatePrefixOnAction(string $prefix): void
     {
-        if (! empty($newPrefix = trim(rtrim($prefix, '/') . '/' . ltrim($this->action['prefix'] ?? '', '/'), '/'))) {
+        $newPrefix = trim(rtrim($prefix, '/') . '/' . ltrim($this->action['prefix'] ?? '', '/'), '/');
+
+        if ($newPrefix !== '') {
             $this->action['prefix'] = $newPrefix;
         }
     }
@@ -1215,12 +1217,15 @@ class Route
             $action = $action[0] . '@' . $action[1];
         }
 
-        $action = is_string($action) ? $this->addGroupNamespaceToStringUses($action) : $action;
+        $attributes = $this->action;
+        if ($action instanceof Closure) {
+            unset($attributes['controller']);
+        } else {
+            $controller = $this->addGroupNamespaceToStringUses($action);
+            $action = ['uses' => $controller, 'controller' => $controller];
+        }
 
-        return $this->setAction(array_merge($this->action, $this->parseAction([
-            'uses' => $action,
-            'controller' => $action,
-        ])));
+        return $this->setAction(array_merge($attributes, $this->parseAction($action)));
     }
 
     /**

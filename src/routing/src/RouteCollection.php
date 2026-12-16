@@ -11,9 +11,10 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\RouteCollection as SymfonyRouteCollection;
 
+use function array_filter;
 use function array_key_exists;
 use function array_values;
-use function implode;
+use function count;
 use function is_null;
 use function trim;
 
@@ -22,14 +23,14 @@ class RouteCollection extends AbstractRouteCollection
     /**
      * An array of the routes keyed by method.
      *
-     * @var array<string, array<string, Route>>
+     * @var array<string, array<array-key, Route>>
      */
     protected array $routes = [];
 
     /**
      * Domain routes keyed by method, used to maintain domain-first ordering.
      *
-     * @var array<string, array<string, Route>>
+     * @var array<string, array<array-key, Route>>
      */
     protected array $domainRoutes = [];
 
@@ -61,6 +62,8 @@ class RouteCollection extends AbstractRouteCollection
      */
     protected array $actionList = [];
 
+    private ?Route $pendingRoute = null;
+
     /**
      * Add a Route instance to the collection.
      */
@@ -78,40 +81,51 @@ class RouteCollection extends AbstractRouteCollection
      */
     protected function addToCollections(Route $route): void
     {
-        $methods = $route->methods();
-        $domainAndUri = $route->getDomain() . $route->uri();
-        $allRoutesKey = implode('|', $methods) . $domainAndUri;
+        $this->finishRegistration();
+        $this->checkRoutePorts($route, $route->getDomain() ? $this->domainRoutes : $this->routes);
 
-        if ($route->getDomain()) {
-            foreach ($methods as $method) {
-                $existing = $this->domainRoutes[$method][$domainAndUri] ?? null;
+        // The caller can still chain domain(), prefix() or port() on the returned route.
+        $this->pendingRoute = $route;
+    }
 
-                if ($existing !== null && $existing->getPort() !== $route->getPort()) {
-                    throw new LogicException(
-                        "Cannot register [{$method} {$domainAndUri}] for multiple ports. "
-                        . 'Routes with the same method, domain and URI must use the same port.'
-                    );
-                }
+    /**
+     * Index the last registration after its fluent configuration is complete.
+     */
+    protected function finishRegistration(): void
+    {
+        $route = $this->pendingRoute;
+        if ($route === null) {
+            return;
+        }
 
-                $this->domainRoutes[$method][$domainAndUri] = $route;
-            }
+        $this->pendingRoute = null;
 
-            $this->allDomainRoutes[$allRoutesKey] = $route;
+        $domain = $route->getDomain();
+        if ($domain) {
+            $routes = &$this->domainRoutes;
         } else {
-            foreach ($methods as $method) {
-                $existing = $this->routes[$method][$domainAndUri] ?? null;
+            $routes = &$this->routes;
+        }
 
-                if ($existing !== null && $existing->getPort() !== $route->getPort()) {
-                    throw new LogicException(
-                        "Cannot register [{$method} {$domainAndUri}] for multiple ports. "
-                        . 'Routes with the same method, domain and URI must use the same port.'
-                    );
-                }
+        try {
+            $this->checkRoutePorts($route, $routes);
+        } catch (LogicException $exception) {
+            $this->nameList = array_filter($this->nameList, static fn (Route $entry): bool => $entry !== $route);
+            $this->actionList = array_filter($this->actionList, static fn (Route $entry): bool => $entry !== $route);
 
-                $this->routes[$method][$domainAndUri] = $route;
-            }
+            throw $exception;
+        }
 
-            $this->allRoutes[$allRoutesKey] = $route;
+        foreach ($route->methods() as $method) {
+            $index = self::uriKey($routes[$method] ?? [], $route);
+            $routes[$method][$index] = $route;
+        }
+
+        $key = self::registrationKey($route);
+        if ($domain) {
+            $this->allDomainRoutes[$key] = $route;
+        } else {
+            $this->allRoutes[$key] = $route;
         }
     }
 
@@ -170,6 +184,7 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function refreshNameLookups(): void
     {
+        $this->finishRegistration();
         $this->nameList = [];
 
         foreach ($this->allDomainRoutes + $this->allRoutes as $route) {
@@ -186,6 +201,7 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function refreshActionLookups(): void
     {
+        $this->finishRegistration();
         $this->actionList = [];
 
         foreach ($this->allDomainRoutes + $this->allRoutes as $route) {
@@ -203,14 +219,48 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function match(Request $request): Route
     {
-        $routes = $this->get($request->getMethod());
-
         // First, we will see if we can find a matching route for this current request
         // method. If we can, great, we can just return it so that it can be called
         // by the consumer. Otherwise we will check for routes with another verb.
-        $route = $this->matchAgainstRoutes($routes, $request);
+        return $this->handleMatchedRoute($request, $this->matchForMethod($request));
+    }
 
-        return $this->handleMatchedRoute($request, $route);
+    /**
+     * Match domain routes first, but let a regular route beat a domain fallback.
+     */
+    protected function matchForMethod(Request $request): ?Route
+    {
+        if (static::class !== self::class) {
+            return parent::matchForMethod($request);
+        }
+
+        $this->finishRegistration();
+        $method = $request->getMethod();
+        $domain = null;
+        if (isset($this->domainRoutes[$method])) {
+            $domain = $this->matchAgainstRoutes($this->domainRoutes[$method], $request);
+            if ($domain !== null && ! $domain->isFallback) {
+                return $domain;
+            }
+        }
+
+        $route = $this->matchAgainstRoutes($this->routes[$method] ?? [], $request);
+
+        return $route === null || $route->isFallback ? $domain ?? $route : $route;
+    }
+
+    /**
+     * Check the registered methods directly unless a subclass supplies its own routes.
+     */
+    protected function checkForAlternateVerbs(Request $request): array
+    {
+        if (static::class !== self::class) {
+            return parent::checkForAlternateVerbs($request);
+        }
+
+        $this->finishRegistration();
+
+        return $this->matchingMethods($request, $this->routes, $this->domainRoutes);
     }
 
     /**
@@ -220,9 +270,31 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function get(?string $method = null): array
     {
-        return is_null($method)
-            ? $this->getRoutes()
-            : ($this->domainRoutes[$method] ?? []) + ($this->routes[$method] ?? []);
+        if ($method === null) {
+            return $this->getRoutes();
+        }
+
+        $this->finishRegistration();
+        $routes = $this->routes[$method] ?? [];
+        if (! isset($this->domainRoutes[$method])) {
+            return $routes;
+        }
+
+        $domains = $this->domainRoutes[$method];
+        if ($routes === []) {
+            return $domains;
+        }
+
+        $merged = $domains + $routes;
+        if (count($merged) === count($domains) + count($routes)) {
+            return $merged;
+        }
+
+        foreach ($routes as $route) {
+            $domains[self::uriKey($domains, $route)] = $route;
+        }
+
+        return $domains;
     }
 
     /**
@@ -238,6 +310,8 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function getByName(string $name): ?Route
     {
+        $this->finishRegistration();
+
         return $this->nameList[$name] ?? null;
     }
 
@@ -246,6 +320,8 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function getByAction(string $action): ?Route
     {
+        $this->finishRegistration();
+
         return $this->actionList[$action] ?? null;
     }
 
@@ -256,7 +332,9 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function getRoutes(): array
     {
-        return array_values($this->allDomainRoutes + $this->allRoutes);
+        $this->finishRegistration();
+
+        return array_values($this->allDomainRoutes === [] ? $this->allRoutes : $this->allDomainRoutes + $this->allRoutes);
     }
 
     /**
@@ -266,10 +344,15 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function getRoutesByMethod(): array
     {
-        $result = $this->domainRoutes;
+        $this->finishRegistration();
+        if ($this->domainRoutes === []) {
+            return $this->routes;
+        }
 
-        foreach ($this->routes as $method => $routes) {
-            $result[$method] = ($result[$method] ?? []) + $routes;
+        $result = [];
+
+        foreach ($this->domainRoutes + $this->routes as $method => $routes) {
+            $result[$method] = $this->get($method);
         }
 
         return $result;
@@ -282,6 +365,8 @@ class RouteCollection extends AbstractRouteCollection
      */
     public function getRoutesByName(): array
     {
+        $this->finishRegistration();
+
         return $this->nameList;
     }
 
