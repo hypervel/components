@@ -8,6 +8,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Coordinator\Timer;
+use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -40,6 +41,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Server;
 use Throwable;
 
 use function array_column;
@@ -915,6 +917,23 @@ class PoolManagerTest extends TestCase
         $this->assertSame(2, array_sum(array_column($connections, 'disconnects')));
         $this->assertSame(0, $this->app->make(PoolManager::class)->getSessionReservationCount());
         $this->assertFalse($pool->evictOneIdleConnection());
+    }
+
+    public function testServerForkClosesIdleSessionsWithoutResolvingAnUnusedPoolManager(): void
+    {
+        $event = new BeforeServerFork(Double::for(Server::class)->strict());
+        $this->app->make('events')->dispatch($event);
+        $this->assertFalse($this->app->resolved(PoolManager::class));
+
+        $connections = [];
+        $manager = $this->app->make(SshManager::class);
+        $pool = $manager->poolManager()->pool($manager->to('node.internal'), new PoolManagerBudgetDriver($connections));
+        $this->checkout($pool)->release();
+
+        $this->app->make('events')->dispatch($event);
+
+        $this->assertSame(1, $connections[0]->disconnects);
+        $this->assertSame(0, $manager->poolManager()->getSessionReservationCount());
     }
 
     /**
