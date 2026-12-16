@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Permission\Database;
 
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
@@ -21,6 +23,7 @@ use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
@@ -31,6 +34,7 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_any;
 use function array_column;
@@ -94,16 +98,16 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                 'permission.column_names' => $columnNames,
             ]);
 
-            if ($uuidMorphKey) {
-                Schema::morphUsingUuids();
-            } else {
-                Schema::defaultMorphKeyType('int');
-            }
-
             $permissionMigration = require dirname(__DIR__, 4) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php';
-            $permissionMigration->up();
 
             try {
+                if ($uuidMorphKey) {
+                    Schema::morphUsingUuids();
+                } else {
+                    Schema::defaultMorphKeyType('int');
+                }
+
+                $permissionMigration->up();
                 $schema = $this->app->make(DatabaseManager::class)->connection($runConnection)->getSchemaBuilder();
 
                 // Both model pivot tables have the subject-leading index [morphKey, model_type, tenant_id]
@@ -169,12 +173,16 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                 try {
                     $connection->table($tableNames['model_has_roles'])->insert($crossTenantPivot);
                     $this->fail("Expected cross-tenant composite FK rejection on [{$driver}].");
-                } catch (QueryException) {
+                } catch (QueryException $exception) {
+                    $this->assertStringContainsStringIgnoringCase('foreign key', $exception->getMessage());
                     $this->assertSame(0, $connection->table($tableNames['model_has_roles'])->where('tenant_id', $second->id)->count());
                 }
             } finally {
-                $permissionMigration->down();
-                Schema::defaultMorphKeyType('int');
+                try {
+                    $permissionMigration->down();
+                } finally {
+                    Schema::defaultMorphKeyType('int');
+                }
             }
 
             foreach ($tableNames as $tableName) {
@@ -212,22 +220,22 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
             ]);
 
             $permissionMigration = require dirname(__DIR__, 4) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php';
-            $permissionMigration->up();
-
-            Schema::create('permission_upgrade_users', static function (Blueprint $table): void {
-                $table->id();
-                $table->string('name');
-            });
-
-            $registrar = $this->app->make(PermissionRegistrar::class);
-            $registrar->initializeCache();
-
-            $tenancy = $this->app->make(TenancyManager::class);
-            $first = Tenant::factory()->create(['slug' => 'alpha-' . bin2hex(random_bytes(3))]);
-            $second = Tenant::factory()->create(['slug' => 'beta-' . bin2hex(random_bytes(3))]);
-            $user = PermissionUpgradeUser::query()->create(['name' => 'Dana']);
 
             try {
+                $permissionMigration->up();
+
+                Schema::create('permission_upgrade_users', static function (Blueprint $table): void {
+                    $table->id();
+                    $table->string('name');
+                });
+
+                $registrar = $this->app->make(PermissionRegistrar::class);
+                $registrar->initializeCache();
+
+                $tenancy = $this->app->make(TenancyManager::class);
+                $first = Tenant::factory()->create(['slug' => 'alpha-' . bin2hex(random_bytes(3))]);
+                $second = Tenant::factory()->create(['slug' => 'beta-' . bin2hex(random_bytes(3))]);
+                $user = PermissionUpgradeUser::query()->create(['name' => 'Dana']);
                 // Populate non-team tenant roles, permissions, assignments, and warm caches for both tenants.
                 $firstRoleId = $tenancy->forTenant($first, function () use ($user): string {
                     $role = Role::create(['name' => 'manager']);
@@ -333,7 +341,8 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                         'tenant_id' => $second->id,
                     ]);
                     $this->fail("Expected cross-tenant composite FK rejection after teams upgrade on [{$driver}].");
-                } catch (QueryException) {
+                } catch (QueryException $exception) {
+                    $this->assertStringContainsStringIgnoringCase('foreign key', $exception->getMessage());
                     $this->assertSame(
                         0,
                         $connection->table($tableNames['model_has_roles'])
@@ -343,8 +352,11 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                     );
                 }
             } finally {
-                Schema::dropIfExists('permission_upgrade_users');
-                $permissionMigration->down();
+                try {
+                    Schema::dropIfExists('permission_upgrade_users');
+                } finally {
+                    $permissionMigration->down();
+                }
             }
         }, 'p_');
     }
@@ -357,6 +369,59 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
         yield 'default tables and columns' => self::defaultLayout();
 
         yield 'custom tables and columns' => self::customLayout();
+    }
+
+    #[RequiresDatabase(['pgsql', 'sqlite'])]
+    public function testFreshPermissionMigrationRollsBackTransactionalDdlWhenCacheEvictionFails(): void
+    {
+        $this->withIsolatedTenantSchema(function (string $runConnection, string $driver): void {
+            $tenant = Tenant::factory()->create(['slug' => 'rollback-' . bin2hex(random_bytes(3))]);
+
+            Cache::extend('failing-permission-migration', static fn (): CacheRepository => new CacheRepository(new class extends ArrayStore {
+                public function forget(string $key): bool
+                {
+                    return false;
+                }
+            }));
+
+            $config = $this->app->make(ConfigRepository::class);
+            $config->set([
+                'cache.stores.failing-permission-migration' => ['driver' => 'failing-permission-migration'],
+                'permission.cache.store' => 'failing-permission-migration',
+            ]);
+
+            $registrar = $this->app->make(PermissionRegistrar::class);
+            $registrar->initializeCache();
+
+            $catalogKey = $this->app->make(TenancyManager::class)->forTenant($tenant, static fn (): string => $registrar->getCacheKey());
+            Cache::store('failing-permission-migration')->put($catalogKey, ['stale' => true], 60);
+
+            $permissionMigration = require dirname(__DIR__, 4) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php';
+            $connection = $this->app->make(DatabaseManager::class)->connection($runConnection);
+
+            $this->assertTrue($permissionMigration->withinTransaction);
+
+            if ($driver === 'pgsql') {
+                $this->assertTrue($connection->getSchemaGrammar()->supportsSchemaTransactions());
+            }
+
+            $caught = null;
+
+            try {
+                $connection->transaction(static function () use ($permissionMigration): void {
+                    $permissionMigration->up();
+                });
+            } catch (RuntimeException $exception) {
+                $caught = $exception;
+            }
+
+            $this->assertInstanceOf(RuntimeException::class, $caught);
+            $this->assertStringContainsString('Unable to evict permission cache key', $caught->getMessage());
+
+            foreach (self::defaultLayout()[0] as $tableName) {
+                $this->assertFalse(Schema::hasTable($tableName), "Expected transactional DDL rollback to drop [{$tableName}].");
+            }
+        }, 'p_');
     }
 
     /**

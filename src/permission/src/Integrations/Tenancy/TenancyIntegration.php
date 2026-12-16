@@ -7,7 +7,6 @@ namespace Hypervel\Permission\Integrations\Tenancy;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Connection;
 use Hypervel\Permission\Exceptions\PermissionPartitionAlreadyConfigured;
 use Hypervel\Permission\Exceptions\PermissionPartitionNotResolved;
 use Hypervel\Permission\Exceptions\PermissionPartitionViolation;
@@ -153,9 +152,9 @@ class TenancyIntegration implements TenantCacheInvalidator
     }
 
     /**
-     * Evict cached Permission state for all tenants after a schema migration commits.
+     * Evict cached Permission state for all tenants.
      */
-    public function evictAllTenantCaches(Connection $migrationConnection): void
+    public function evictAllTenantCaches(): void
     {
         $tenantModelClass = $this->config->string('tenancy.tenant_model');
         /** @var Tenant $tenantModel */
@@ -163,15 +162,19 @@ class TenancyIntegration implements TenantCacheInvalidator
         $tenantsTable = $tenantModel->getTable();
         $tenantKeyColumn = $tenantModel->getKeyName();
         $tenantConnection = $tenantModel->getConnection();
+        $registrar = $this->app->make(PermissionRegistrar::class);
 
-        $migrationConnection->afterCommitOrNow(function () use ($tenantConnection, $tenantsTable, $tenantKeyColumn): void {
-            $partitions = $tenantConnection->table($tenantsTable)
-                ->useWritePdo()
-                ->select($tenantKeyColumn)
-                ->lazyById(500, $tenantKeyColumn)
-                ->map(static fn (object $tenant): PermissionPartition => new PermissionPartition('tenant_id', (string) $tenant->{$tenantKeyColumn}));
+        $tenantConnection->table($tenantsTable)
+            ->useWritePdo()
+            ->select($tenantKeyColumn)
+            ->chunkById(500, static function ($tenants) use ($registrar, $tenantKeyColumn): void {
+                $partitions = [];
 
-            $this->app->make(PermissionRegistrar::class)->evictPartitionCaches($partitions);
-        });
+                foreach ($tenants as $tenant) {
+                    $partitions[] = new PermissionPartition('tenant_id', (string) $tenant->{$tenantKeyColumn});
+                }
+
+                $registrar->evictPartitionCaches($partitions);
+            }, $tenantKeyColumn);
     }
 }

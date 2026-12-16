@@ -219,7 +219,7 @@ return new class extends Migration {
         });
 
         if ($usesTenancy) {
-            app(TenancyIntegration::class)->evictAllTenantCaches(Schema::getConnection());
+            app(TenancyIntegration::class)->evictAllTenantCaches();
 
             return;
         }

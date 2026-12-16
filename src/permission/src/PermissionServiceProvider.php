@@ -45,13 +45,11 @@ class PermissionServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/permission.php', 'permission');
 
-        $configured = false;
-        $configureTenancy = function () use (&$configured): void {
-            if ($configured || ! $this->app->bound(TenancyManager::class)) {
+        $configureTenancy = function (): void {
+            if (PermissionRegistrar::usesTenantIntegration() || ! $this->app->bound(TenancyManager::class)) {
                 return;
             }
 
-            $configured = true;
             $this->app->make(TenancyIntegration::class)->register();
         };
 

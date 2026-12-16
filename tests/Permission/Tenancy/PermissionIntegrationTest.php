@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Permission\Tenancy;
 
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\Table;
@@ -47,11 +50,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 
 use function array_column;
 use function dirname;
 use function str_repeat;
-use function strtolower;
 
 #[WithConfig('database.default', 'testing')]
 class PermissionIntegrationTest extends TestCase
@@ -117,6 +120,7 @@ class PermissionIntegrationTest extends TestCase
         setPermissionsTeamId(1);
 
         $role = Role::create(['name' => 'editor']);
+        $otherRole = Role::create(['name' => 'viewer']);
         $permission = Permission::findOrCreate('articles.edit');
 
         $this->assertTrue(Str::isUuid((string) $role->getKey()));
@@ -126,14 +130,11 @@ class PermissionIntegrationTest extends TestCase
         $this->assertSame($tenant->id, $role->tenant_id);
         $this->assertSame($tenant->id, $permission->tenant_id);
 
-        $ulidRole = new UlidPermissionRole;
-        $ulid = (string) $ulidRole->newUniqueId();
+        $ulidRole = UlidPermissionRole::create(['name' => 'ulid-role']);
         $this->assertTrue($ulidRole->usesUniqueIds());
-        $this->assertTrue(Str::isUlid($ulid));
-        $this->assertStringContainsString(
-            'where',
-            strtolower($ulidRole->resolveRouteBindingQuery(UlidPermissionRole::query(), $ulid)->toSql()),
-        );
+        $this->assertTrue(Str::isUlid((string) $ulidRole->getKey()));
+        $this->assertSame($ulidRole->id, $ulidRole->resolveRouteBindingQuery(UlidPermissionRole::query(), $ulidRole->id)->first()?->id);
+        $this->assertNull($ulidRole->resolveRouteBindingQuery(UlidPermissionRole::query(), (string) Str::ulid())->first());
         try {
             $ulidRole->resolveRouteBindingQuery(UlidPermissionRole::query(), 'not-a-ulid');
             $this->fail('Expected ModelNotFoundException for invalid ULID route binding on UlidPermissionRole.');
@@ -141,21 +142,35 @@ class PermissionIntegrationTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
-        $customStringRole = new CustomStringKeyPermissionRole;
+        $customStringRole = new CustomStringKeyPermissionRole(['name' => 'custom-string-role']);
+        $customStringRole->id = 'custom-slug';
+        $customStringRole->save();
         $this->assertFalse($customStringRole->usesUniqueIds());
         $this->assertFalse($customStringRole->getIncrementing());
         $this->assertSame('string', $customStringRole->getKeyType());
         $this->assertNull($customStringRole->newUniqueId());
+        $this->assertSame('custom-slug', $customStringRole->resolveRouteBindingQuery(CustomStringKeyPermissionRole::query(), 'custom-slug')->first()?->id);
+        $this->assertNull($customStringRole->resolveRouteBindingQuery(CustomStringKeyPermissionRole::query(), 'missing-slug')->first());
 
-        $attributedStringRole = new AttributedCustomStringKeyPermissionRole;
+        $attributedStringRole = new AttributedCustomStringKeyPermissionRole(['name' => 'attributed-role']);
+        $attributedStringRole->id = 'custom-attributed-slug';
+        $attributedStringRole->save();
         $this->assertFalse($attributedStringRole->usesUniqueIds());
         $this->assertFalse($attributedStringRole->getIncrementing());
         $this->assertSame('string', $attributedStringRole->getKeyType());
         $this->assertNull($attributedStringRole->newUniqueId());
-        $this->assertStringContainsString(
-            'where',
-            strtolower($attributedStringRole->resolveRouteBindingQuery(AttributedCustomStringKeyPermissionRole::query(), 'custom-attributed-slug')->toSql()),
-        );
+        $this->assertSame('custom-attributed-slug', $attributedStringRole->resolveRouteBindingQuery(AttributedCustomStringKeyPermissionRole::query(), 'custom-attributed-slug')->first()?->id);
+        $this->assertNull($attributedStringRole->resolveRouteBindingQuery(AttributedCustomStringKeyPermissionRole::query(), 'missing-attributed-slug')->first());
+
+        $methodOverrideStringRole = new MethodOverrideStringKeyPermissionRole(['name' => 'method-override-role']);
+        $methodOverrideStringRole->id = 'method-override-slug';
+        $methodOverrideStringRole->save();
+        $this->assertFalse($methodOverrideStringRole->usesUniqueIds());
+        $this->assertFalse($methodOverrideStringRole->getIncrementing());
+        $this->assertSame('string', $methodOverrideStringRole->getKeyType());
+        $this->assertNull($methodOverrideStringRole->newUniqueId());
+        $this->assertSame('method-override-slug', $methodOverrideStringRole->resolveRouteBindingQuery(MethodOverrideStringKeyPermissionRole::query(), 'method-override-slug')->first()?->id);
+        $this->assertNull($methodOverrideStringRole->resolveRouteBindingQuery(MethodOverrideStringKeyPermissionRole::query(), 'missing-method-slug')->first());
 
         $intOverrideRole = new ExplicitIntegerPermissionRole;
         $this->assertFalse($intOverrideRole->usesUniqueIds());
@@ -165,6 +180,8 @@ class PermissionIntegrationTest extends TestCase
         $nullableRole = new NullableCustomIdPermissionRole;
         $this->assertSame('custom-nullable-id', $nullableRole->newUniqueId());
         $this->assertSame($role->id, $role->resolveRouteBindingQuery(Role::query(), $role->id)->first()?->id);
+        $this->assertSame($otherRole->id, $role->resolveRouteBindingQuery(Role::query(), $otherRole->id)->first()?->id);
+        $this->assertNull($role->resolveRouteBindingQuery(Role::query(), (string) Str::uuid7())->first());
 
         try {
             $role->resolveRouteBindingQuery(Role::query(), 'not-a-uuid');
@@ -172,11 +189,6 @@ class PermissionIntegrationTest extends TestCase
         } catch (ModelNotFoundException) {
             $this->addToAssertionCount(1);
         }
-
-        $this->assertStringContainsString(
-            'where',
-            strtolower($customStringRole->resolveRouteBindingQuery(CustomStringKeyPermissionRole::query(), 'custom-slug')->toSql()),
-        );
     }
 
     public function testStockModelsPreserveNullableUniqueIdContractWithoutTenancyPartitioning(): void
@@ -438,7 +450,12 @@ class PermissionIntegrationTest extends TestCase
             }
         }
 
-        // Denied delete must not have evicted the frozen tenant's shared catalog cache.
+        // Denied mutations must not have altered the frozen tenant's rows or evicted its shared catalog cache.
+        $this->assertSame(2, DB::table('roles')->where('tenant_id', $first->id)->count());
+        $this->assertSame('editor', DB::table('roles')->where('tenant_id', $first->id)->where('id', $role->id)->value('name'));
+        $this->assertSame(2, DB::table('permissions')->where('tenant_id', $first->id)->count());
+        $this->assertSame([$role->id], DB::table('model_has_roles')->where('tenant_id', $first->id)->where('model_id', $user->id)->pluck('role_id')->all());
+        $this->assertSame([0], DB::table('model_has_permissions')->where('tenant_id', $first->id)->where('model_id', $user->id)->pluck('is_denied')->map(static fn (mixed $v): int => (int) $v)->all());
         $this->assertNotNull($registrar->getCacheRepository()->get($catalogKey));
 
         // Soft-deletable custom role deleting must also throw before invalidating the shared cache.
@@ -755,6 +772,136 @@ class PermissionIntegrationTest extends TestCase
         $this->app->make(TenancyIntegration::class)->register();
     }
 
+    public function testEvictionTreatsEmptyPartitionsAsSuccessAndThrowsWhenEntriesSurvive(): void
+    {
+        $store = new SurvivingForgetArrayStore;
+        $cache = $this->app->make(CacheManager::class);
+        $cache->extend('surviving_forget', static fn () => new CacheRepository($store));
+        config()->set([
+            'cache.stores.surviving_forget' => ['driver' => 'surviving_forget'],
+            'permission.cache.store' => 'surviving_forget',
+        ]);
+
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->initializeCache();
+
+        $emptyPartition = new PermissionPartition('tenant_id', (string) Str::uuid7());
+
+        // Cold partitions return false from forget()/deleteMultiple() with no surviving keys and must succeed.
+        $registrar->evictPartitionCache($emptyPartition);
+        $registrar->evictPartitionCaches([$emptyPartition]);
+
+        $survivingPartition = new PermissionPartition('tenant_id', (string) Str::uuid7());
+        $catalogKey = $registrar->cacheKey . ':partition:' . $survivingPartition->cacheSegment();
+        $tokenKey = PermissionRegistrar::MODEL_CACHE_TOKEN_KEY . ':partition:' . $survivingPartition->cacheSegment();
+
+        $store->blockForgets = true;
+        $registrar->getCacheRepository()->put($catalogKey, ['__hypervel_model_cache' => 'present', 'value' => []], 3600);
+
+        try {
+            $registrar->evictPartitionCache($survivingPartition);
+            $this->fail('Expected surviving catalog key to fail single-partition eviction.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString($catalogKey, $exception->getMessage());
+        }
+
+        $store->blockForgets = false;
+        $registrar->getCacheRepository()->forget($catalogKey);
+        $store->blockForgets = true;
+        $registrar->getCacheRepository()->forever($tokenKey, 'stale-token');
+
+        $singleException = null;
+
+        try {
+            $registrar->evictPartitionCache($survivingPartition);
+        } catch (RuntimeException $exception) {
+            $singleException = $exception;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $singleException);
+        $this->assertStringContainsString("Unable to evict permission cache key [{$tokenKey}]", $singleException->getMessage());
+
+        $batchException = null;
+
+        try {
+            $registrar->evictPartitionCaches([$emptyPartition, $survivingPartition]);
+        } catch (RuntimeException $exception) {
+            $batchException = $exception;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $batchException);
+        $this->assertStringContainsString("Unable to evict permission cache key [{$tokenKey}]", $batchException->getMessage());
+    }
+
+    public function testTeamsUpgradeRejectsIncompletePartialSchemaAndAllowsRetryAfterCompletedDdl(): void
+    {
+        $createMigration = require dirname(__DIR__, 3) . '/src/permission/database/migrations/2025_07_02_000000_create_permission_tables.php';
+        $createMigration->down();
+
+        config()->set('permission.teams', false);
+        $createMigration->up();
+        config()->set('permission.teams', true);
+
+        $upgradeMigration = require dirname(__DIR__, 3) . '/src/permission/database/migrations/add_teams_fields.php.stub';
+
+        // Simulate a partial failure on roles: team_id added without replacing the unique constraint.
+        Schema::table('roles', static function (Blueprint $table): void {
+            $table->unsignedBigInteger('team_id')->nullable();
+        });
+
+        $rolesException = null;
+
+        try {
+            $upgradeMigration->up();
+        } catch (RuntimeException $exception) {
+            $rolesException = $exception;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $rolesException);
+        $this->assertSame(
+            'Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.',
+            $rolesException->getMessage(),
+        );
+
+        // Simulate a partial failure on a pivot table: team_id added without replacing the primary key or adding the tenant index.
+        $createMigration->down();
+        config()->set('permission.teams', false);
+        $createMigration->up();
+        config()->set('permission.teams', true);
+
+        Schema::table('model_has_roles', static function (Blueprint $table): void {
+            $table->unsignedBigInteger('team_id')->default(1);
+        });
+
+        $pivotException = null;
+
+        try {
+            $upgradeMigration->up();
+        } catch (RuntimeException $exception) {
+            $pivotException = $exception;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $pivotException);
+        $this->assertSame(
+            'Permission teams upgrade is incomplete on the model_has_roles table. Repair the primary key, index, and foreign key before retrying.',
+            $pivotException->getMessage(),
+        );
+
+        // Reset to clean non-team schema and verify a completed upgrade retries cleanly after eviction failure.
+        $createMigration->down();
+        config()->set('permission.teams', false);
+        $createMigration->up();
+        config()->set('permission.teams', true);
+
+        $upgradeMigration->up();
+        $upgradeMigration->up();
+
+        $this->assertTrue(Schema::hasIndex('roles', ['tenant_id', 'team_id', 'name', 'guard_name'], 'unique'));
+        $this->assertTrue(Schema::hasIndex('model_has_roles', ['tenant_id', 'team_id', 'role_id', 'model_id', 'model_type'], 'primary'));
+        $this->assertTrue(Schema::hasForeignKey('model_has_roles', ['tenant_id', 'role_id']));
+        $this->assertTrue(Schema::hasForeignKey('model_has_permissions', ['tenant_id', 'permission_id']));
+    }
+
     /**
      * Create a persisted tenant.
      */
@@ -802,6 +949,33 @@ class CustomStringKeyPermissionRole extends Role
 #[Table(keyType: 'string', incrementing: false)]
 class AttributedCustomStringKeyPermissionRole extends Role
 {
+}
+
+class MethodOverrideStringKeyPermissionRole extends Role
+{
+    public function getIncrementing(): bool
+    {
+        return false;
+    }
+
+    public function getKeyType(): string
+    {
+        return 'string';
+    }
+}
+
+class SurvivingForgetArrayStore extends ArrayStore
+{
+    public bool $blockForgets = false;
+
+    public function forget(string $key): bool
+    {
+        if ($this->blockForgets) {
+            return false;
+        }
+
+        return parent::forget($key);
+    }
 }
 
 class ExplicitIntegerPermissionRole extends Role

@@ -70,12 +70,14 @@ class PermissionIntegrationProviderOrderTest extends TestCase
                 DomainParserServiceProvider::class,
                 PermissionServiceProvider::class,
                 TenancyServiceProvider::class,
+                LateRegisterPermissionConsumerProvider::class,
             ]
             : [
                 EarlyPermissionConsumerProvider::class,
                 DomainParserServiceProvider::class,
                 TenancyServiceProvider::class,
                 PermissionServiceProvider::class,
+                LateRegisterPermissionConsumerProvider::class,
             ];
     }
 
@@ -113,13 +115,17 @@ class PermissionIntegrationProviderOrderTest extends TestCase
         $this->assertSame('tenant_id', PermissionRegistrar::partitionColumn());
         $this->assertTrue(PermissionRegistrar::usesTenantIntegration());
 
-        // Early consumer resolved both the HTTP kernel and the app's custom registrar subclass
-        // during boot before package providers booted, and saw partitioning already active.
+        // Early consumers in register() and boot() both receive the custom registrar with partitioning active.
         $this->assertInstanceOf(CustomProviderOrderPermissionRegistrar::class, $this->app->make(PermissionRegistrar::class));
+        $this->assertSame(
+            $this->app->make(PermissionRegistrar::class),
+            $this->app->make('late.register.permission.consumer.registrar'),
+        );
         $this->assertSame(
             $this->app->make(PermissionRegistrar::class),
             $this->app->make('early.permission.consumer.registrar'),
         );
+        $this->assertSame(ProviderOrderPermissionTeam::class, $this->app->make(PermissionRegistrar::class)->getTeamClass());
         $this->assertTrue(
             $this->app->make(TenantTablePolicyRegistrar::class)->declaresGlobal('third_party_global_catalog'),
         );
@@ -182,6 +188,7 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             $cachedConfig['app']['providers'],
             static fn (string $provider): bool => ! in_array($provider, [
                 EarlyPermissionConsumerProvider::class,
+                LateRegisterPermissionConsumerProvider::class,
                 DomainParserServiceProvider::class,
                 PermissionServiceProvider::class,
                 TenancyServiceProvider::class,
@@ -209,6 +216,8 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             return $this->createApplication();
         };
 
+        $previousConnectionResolver = Model::getConnectionResolver();
+        $previousEventDispatcher = Model::getEventDispatcher();
         $independentApps = [];
 
         try {
@@ -219,6 +228,8 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             );
             $independentApps[] = $firstApp;
             $this->assertTrue($firstApp->configurationIsCached());
+            $this->assertNotNull($firstApp->getProvider(PermissionServiceProvider::class));
+            $this->assertNotNull($firstApp->getProvider(TenancyServiceProvider::class));
             $this->assertTrue(PermissionRegistrar::partitioningEnabled());
             $this->assertTrue(PermissionRegistrar::usesTenantIntegration());
             $this->assertFalse((new Role)->getIncrementing());
@@ -229,6 +240,9 @@ class PermissionIntegrationProviderOrderTest extends TestCase
                 useCachedConfig: true,
             );
             $independentApps[] = $secondApp;
+            $this->assertTrue($secondApp->configurationIsCached());
+            $this->assertNotNull($secondApp->getProvider(TenancyServiceProvider::class));
+            $this->assertNull($secondApp->getProvider(PermissionServiceProvider::class));
             $this->assertFalse(PermissionRegistrar::partitioningEnabled());
             $this->assertFalse(PermissionRegistrar::usesTenantIntegration());
             $this->assertTrue((new Role)->getIncrementing());
@@ -239,6 +253,9 @@ class PermissionIntegrationProviderOrderTest extends TestCase
                 useCachedConfig: true,
             );
             $independentApps[] = $thirdApp;
+            $this->assertTrue($thirdApp->configurationIsCached());
+            $this->assertNotNull($thirdApp->getProvider(PermissionServiceProvider::class));
+            $this->assertNull($thirdApp->getProvider(TenancyServiceProvider::class));
             $this->assertFalse(PermissionRegistrar::partitioningEnabled());
             $this->assertFalse(PermissionRegistrar::usesTenantIntegration());
             $this->assertTrue((new Role)->getIncrementing());
@@ -255,12 +272,30 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             Container::setInstance($this->app);
             Facade::clearResolvedInstances();
             Facade::setFacadeApplication($this->app);
+            Model::setConnectionResolver($previousConnectionResolver);
+            Model::setEventDispatcher($previousEventDispatcher);
             $this->app->make('files')->deleteDirectory($tempDir);
         }
     }
 }
 
 class CustomProviderOrderPermissionRegistrar extends PermissionRegistrar
+{
+}
+
+class LateRegisterPermissionConsumerProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // Resolves PermissionRegistrar during register() (before registered() callbacks run)
+        // to configure a custom team model class without blocking tenancy partition registration.
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setTeamClass(ProviderOrderPermissionTeam::class);
+        $this->app->instance('late.register.permission.consumer.registrar', $registrar);
+    }
+}
+
+class ProviderOrderPermissionTeam extends Model
 {
 }
 

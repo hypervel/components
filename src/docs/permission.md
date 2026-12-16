@@ -1266,7 +1266,7 @@ The column must be a simple SQL identifier. The resolver may return an integer, 
 <a name="partitioned-schema"></a>
 ### Partitioned Schema
 
-When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, Permission's stock migration and `permission:setup-teams` upgrade migration handle the tenant-partitioned schema automatically and give the stock `Role` and `Permission` models UUID primary keys.
+When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, Permission's stock migration and `permission:setup-teams` upgrade migration handle the tenant-partitioned schema automatically and give the stock `Role` and `Permission` models UUID primary keys. The `permission:setup-teams` upgrade expects tables that are already tenant-partitioned and use the stock constraint names—converting an existing standalone schema requires its own data migration, and custom published schemas should adjust the generated migration's constraint names before running it.
 
 For standalone applications configuring their own row partitioning without Tenancy, the package's migration is not partitioned. Replace it with your own migration that adds the same non-null partition column to all five tables:
 
@@ -1436,7 +1436,7 @@ The current partition is part of every cache key the package uses, so each parti
 
 The `permission:cache-reset` command and `forgetCachedPermissions` method clear only the current partition and throw an exception when no partition is set. To reset every partition, loop over your own workspaces, set each one's context, and reset its cache.
 
-When a custom migration recreates partitioned tables, reset each affected partition's cache this way. Otherwise, cached assignments from the old tables may apply to new records that reuse their keys.
+When a custom migration recreates partitioned tables—or when a deploy changes the configured role or permission model's table or query scopes—reset each affected partition's cache (for example with `php artisan tenants:run --all-tenants -- permission:cache-reset` under Tenancy). Otherwise, cached catalog or assignment entries from before the change may continue serving stale records until they expire.
 
 Partitioning adds no queries to permission checks or assignments. Each query gains one partition condition, and each assignment row stores the partition value. Warm permission checks run no queries, and loading the role and permission catalog takes three queries, the same as without partitioning.
 

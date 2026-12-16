@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Permission;
 
 use Closure;
-use Generator;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
@@ -16,6 +15,7 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Collection;
@@ -43,8 +43,10 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use WeakMap;
 use WeakReference;
 
@@ -168,6 +170,15 @@ class PermissionRegistrar
         protected Container $app,
         protected ModelCacheCoordinator $modelCacheCoordinator,
     ) {
+        if (! static::$initialized
+            && static::$partitionResolver === null
+            && static::$tenancy === null
+            && $this->app instanceof Application
+            && $this->app->bound(TenancyManager::class)
+            && $this->app->getProviders(PermissionServiceProvider::class) !== []) {
+            $this->app->make(TenancyIntegration::class)->register();
+        }
+
         static::$initialized = true;
         $this->loadedRelationProvenance = new WeakMap;
         $this->initializeCache();
@@ -825,16 +836,27 @@ class PermissionRegistrar
         $partition = $this->resolvedPartitionArgument($partition);
         $this->clearPermissionRuntimeStateFor($partition);
 
+        $catalogKey = $this->partitionedCacheKey($this->cacheKey, $partition);
+        $tokenKey = $this->partitionedCacheKey($this->modelCacheTokenKey, $partition);
+
         $cache = $this->cacheRepository();
-        $this->modelCacheCoordinator->invalidate(
-            $cache,
-            $this->partitionedCacheKey($this->cacheKey, $partition),
-        );
-        $cache->forget($this->partitionedCacheKey($this->modelCacheTokenKey, $partition));
+        $unconfirmed = [];
+
+        if (! $this->modelCacheCoordinator->invalidate($cache, $catalogKey)) {
+            $unconfirmed[] = $catalogKey;
+        }
+
+        if (! $cache->forget($tokenKey)) {
+            $unconfirmed[] = $tokenKey;
+        }
+
+        if ($unconfirmed !== []) {
+            $this->ensureKeysEvicted($this->configuredCacheRepository(), $unconfirmed);
+        }
     }
 
     /**
-     * Evict cached catalog and assignment-token keys across many partitions in bounded batches.
+     * Evict cached catalog and assignment-token keys for a bounded batch of partitions.
      *
      * @internal
      *
@@ -846,23 +868,47 @@ class PermissionRegistrar
 
         $memoized = $this->cacheRepository()->getStore();
         $memoStore = $memoized instanceof MemoizedStore ? $memoized : null;
+        $keys = [];
 
-        $keys = (function () use ($partitions, $memoStore): Generator {
-            foreach ($partitions as $partition) {
-                $partition = $this->resolvedPartitionArgument($partition);
+        foreach ($partitions as $partition) {
+            $partition = $this->resolvedPartitionArgument($partition);
 
-                foreach ([
-                    $this->partitionedCacheKey($this->cacheKey, $partition),
-                    $this->partitionedCacheKey($this->modelCacheTokenKey, $partition),
-                ] as $key) {
-                    $memoStore?->forgetMemoized($key);
-
-                    yield $key;
-                }
+            foreach ([
+                $this->partitionedCacheKey($this->cacheKey, $partition),
+                $this->partitionedCacheKey($this->modelCacheTokenKey, $partition),
+            ] as $key) {
+                $memoStore?->forgetMemoized($key);
+                $keys[] = $key;
             }
-        })();
+        }
 
-        $this->configuredCacheRepository()->deleteMultiple($keys);
+        if ($keys === []) {
+            return;
+        }
+
+        $cache = $this->configuredCacheRepository();
+
+        if (! $cache->deleteMultiple($keys)) {
+            $this->ensureKeysEvicted($cache, $keys);
+        }
+    }
+
+    /**
+     * Confirm that ambiguous cache deletion results did not leave entries readable.
+     *
+     * @param list<string> $keys
+     */
+    protected function ensureKeysEvicted(Repository $cache, array $keys): void
+    {
+        foreach ($cache->many($keys) as $key => $value) {
+            if ($value !== null) {
+                throw new RuntimeException(sprintf(
+                    'Unable to evict permission cache key [%s] from store [%s].',
+                    $key,
+                    $this->cacheStoreName ?? 'default',
+                ));
+            }
+        }
     }
 
     /**

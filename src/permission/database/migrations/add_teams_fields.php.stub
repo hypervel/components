@@ -54,7 +54,36 @@ return new class extends Migration {
                     $table->unique([$teamForeignKey, 'name', 'guard_name']);
                 }
             });
+        } else {
+            throw_if(
+                ! Schema::hasIndex($tableNames['roles'], $usesTenancy ? ['tenant_id', $teamForeignKey, 'name', 'guard_name'] : [$teamForeignKey, 'name', 'guard_name'], 'unique')
+                    || (! $usesTenancy && ! Schema::hasIndex($tableNames['roles'], [$teamForeignKey])),
+                RuntimeException::class,
+                'Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.',
+            );
         }
+
+        // In tenant mode, adding ['tenant_id', $pivot*] before dropping the primary key satisfies both
+        // tenant foreign keys on both model pivot tables without dropping and recreating them.
+        $ensurePivotUpgradeComplete = static function (string $tableKey) use ($tableNames, $usesTenancy, $teamForeignKey, $pivotPermission, $pivotRole, $modelMorphKey): void {
+            $table = $tableNames[$tableKey];
+            $pivotKey = $tableKey === 'model_has_permissions' ? $pivotPermission : $pivotRole;
+
+            throw_if(
+                ! Schema::hasIndex(
+                    $table,
+                    $usesTenancy
+                        ? ['tenant_id', $teamForeignKey, $pivotKey, $modelMorphKey, 'model_type']
+                        : [$teamForeignKey, $pivotKey, $modelMorphKey, 'model_type'],
+                    'primary',
+                )
+                    || ! Schema::hasIndex($table, $usesTenancy ? ['tenant_id', $pivotKey] : [$teamForeignKey])
+                    || ! Schema::hasForeignKey($table, $usesTenancy ? ['tenant_id', $pivotKey] : [$pivotKey])
+                    || ($usesTenancy && ! Schema::hasForeignKey($table, ['tenant_id'])),
+                RuntimeException::class,
+                "Permission teams upgrade is incomplete on the {$table} table. Repair the primary key, index, and foreign key before retrying.",
+            );
+        };
 
         if (! Schema::hasColumn($tableNames['model_has_permissions'], $teamForeignKey)) {
             Schema::table($tableNames['model_has_permissions'], static function (Blueprint $table) use ($usesTenancy, $driver, $tableNames, $teamForeignKey, $modelMorphKey, $pivotPermission): void {
@@ -64,12 +93,8 @@ return new class extends Migration {
                     $table->index(['tenant_id', $pivotPermission], Schema::qualifyIndexName('model_has_permissions_tenant_idx'));
                 } else {
                     $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
-                }
 
-                if ($driver !== 'sqlite') {
-                    if ($usesTenancy) {
-                        $table->dropForeign(['tenant_id', $pivotPermission], Schema::qualifyIndexName('model_has_permissions_tenant_fk'));
-                    } else {
+                    if ($driver !== 'sqlite') {
                         $table->dropForeign([$pivotPermission]);
                     }
                 }
@@ -83,21 +108,15 @@ return new class extends Migration {
                     'model_has_permissions_permission_model_type_primary',
                 );
 
-                if ($driver !== 'sqlite') {
-                    if ($usesTenancy) {
-                        $table->sameTenantForeign(
-                            $tableNames['permissions'],
-                            $pivotPermission,
-                            name: Schema::qualifyIndexName('model_has_permissions_tenant_fk'),
-                        )->cascadeOnDelete();
-                    } else {
-                        $table->foreign($pivotPermission)
-                            ->references('id')
-                            ->on($tableNames['permissions'])
-                            ->cascadeOnDelete();
-                    }
+                if (! $usesTenancy && $driver !== 'sqlite') {
+                    $table->foreign($pivotPermission)
+                        ->references('id')
+                        ->on($tableNames['permissions'])
+                        ->cascadeOnDelete();
                 }
             });
+        } else {
+            $ensurePivotUpgradeComplete('model_has_permissions');
         }
 
         if (! Schema::hasColumn($tableNames['model_has_roles'], $teamForeignKey)) {
@@ -108,12 +127,8 @@ return new class extends Migration {
                     $table->index(['tenant_id', $pivotRole], Schema::qualifyIndexName('model_has_roles_tenant_idx'));
                 } else {
                     $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
-                }
 
-                if ($driver !== 'sqlite') {
-                    if ($usesTenancy) {
-                        $table->dropForeign(['tenant_id', $pivotRole], Schema::qualifyIndexName('model_has_roles_tenant_fk'));
-                    } else {
+                    if ($driver !== 'sqlite') {
                         $table->dropForeign([$pivotRole]);
                     }
                 }
@@ -127,25 +142,19 @@ return new class extends Migration {
                     'model_has_roles_role_model_type_primary',
                 );
 
-                if ($driver !== 'sqlite') {
-                    if ($usesTenancy) {
-                        $table->sameTenantForeign(
-                            $tableNames['roles'],
-                            $pivotRole,
-                            name: Schema::qualifyIndexName('model_has_roles_tenant_fk'),
-                        )->cascadeOnDelete();
-                    } else {
-                        $table->foreign($pivotRole)
-                            ->references('id')
-                            ->on($tableNames['roles'])
-                            ->cascadeOnDelete();
-                    }
+                if (! $usesTenancy && $driver !== 'sqlite') {
+                    $table->foreign($pivotRole)
+                        ->references('id')
+                        ->on($tableNames['roles'])
+                        ->cascadeOnDelete();
                 }
             });
+        } else {
+            $ensurePivotUpgradeComplete('model_has_roles');
         }
 
         if ($usesTenancy) {
-            app(TenancyIntegration::class)->evictAllTenantCaches(Schema::getConnection());
+            Schema::getConnection()->afterCommitOrNow(static fn () => app(TenancyIntegration::class)->evictAllTenantCaches());
 
             return;
         }
