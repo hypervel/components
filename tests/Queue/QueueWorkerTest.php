@@ -78,6 +78,7 @@ use Hypervel\RateLimiter\LimitResult;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Str;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Testing\ParallelTesting;
@@ -97,6 +98,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use UnitEnum;
+use WeakReference;
 
 use function array_intersect;
 use function array_shift;
@@ -606,6 +608,24 @@ class QueueWorkerTest extends TestCase
         $this->events->assertDispatchedOnce(JobProcessing::class);
     }
 
+    public function testCompletedJobIsReleasedBeforeTheNextPollFinishes(): void
+    {
+        $this->events = new EventsDispatcher;
+        $job = new WorkerFakeJob(static fn () => null);
+        $reference = WeakReference::create($job);
+        $worker = $this->getWorker('default', ['queue' => [$job]]);
+        unset($job);
+
+        $released = false;
+        $this->events->listen(WorkerIdle::class, static function () use ($reference, &$released): void {
+            $released = $reference->get() === null;
+        });
+
+        $worker->daemon('default', 'queue', new WorkerOptions(stopWhenEmpty: true));
+
+        $this->assertTrue($released);
+    }
+
     public function testDefaultPopWaiterIsUnbounded(): void
     {
         $waiter = $this->getWorker()->createPopWaiterForTest();
@@ -625,6 +645,19 @@ class QueueWorkerTest extends TestCase
         );
 
         $this->assertNull($worker->runningJobExpiryForTest($jobId));
+    }
+
+    public function testOverlappingAttemptsStayDistinctWhenUuidsAreFrozen(): void
+    {
+        $worker = $this->getWorker();
+        $options = new WorkerOptions;
+
+        Str::freezeUuids(function () use ($worker, $options): void {
+            $this->registerRunningJob($worker, new WorkerContractOnlyJob, $options);
+            $this->registerRunningJob($worker, new WorkerContractOnlyJob, $options);
+
+            $this->assertCount(2, $worker->runningJobsForTest());
+        });
     }
 
     public function testTimeoutDeadlinesUseTheMonotonicWorkerClock(): void

@@ -166,3 +166,26 @@ Compared with `e550e1ecc` on PHP 8.5.13, CLI OPcache on and JIT off. Seven alter
 The worker prepares one map of stored properties per class. A separate setup probe cleared reflection metadata before each operation on a populated job. Serialization took 7.79 → 6.59 µs and restoration took 4.18 → 4.76 µs. The next restore saved more than the initial cost. Heap retained after the first serialization fell from 8,560 to 6,272 bytes. A separate cache of defaults and relation flags raised first restore time to 7.69 µs for little extra benefit.
 
 Seven alternating pairs of standalone Redis runs processed 2,000 preloaded jobs with empty handlers. Worker throughput ranges overlapped both without Horizon (2,830 → 2,769 jobs/s, ranges 2,656–2,859 / 2,627–2,917) and with Horizon (1,248 → 1,236 jobs/s, ranges 1,186–1,277 / 1,166–1,269).
+
+## Worker attempts and idle memory
+
+Compared with `9bbbefbe3` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples per case. The probes measured context setup and restoration, registering and removing an attempt, and processing a job with an empty handler and no listeners.
+
+| Operation | Median ns before → after | Ranges before / after (ns) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Empty context | 164.7 → 161.0 | 162.5–167.6 / 158.0–170.8 | 384 → 384 |
+| Two command context entries | 835.0 → 622.9 | 820.0–875.8 / 617.0–672.1 | 1,136 → 760 |
+| Register with worker timeout | 1,111.5 → 357.4 | 1,088.3–1,141.3 / 344.7–368.9 | 456 → 416 |
+| Register with job timeout | 1,159.9 → 350.8 | 1,147.1–1,192.0 / 345.4–362.8 | 456 → 416 |
+| Process with worker timeout | 2,314.9 → 1,368.9 | 2,222.0–2,362.0 / 1,339.8–1,636.1 | 488 → 448 |
+| Process with job timeout | 2,329.5 → 1,348.4 | 2,267.1–2,430.3 / 1,345.3–1,373.5 | 488 → 448 |
+
+After one Redis job carrying a 1 MiB string, live PHP heap at `WorkerIdle` fell from 12,536,176 to 9,374,824 bytes without Horizon and from 12,838,192 to 9,675,968 bytes with Horizon. A weak reference confirmed the worker had released the last job. The saving depends on the size of that job and does not accumulate with each poll. The outbox worker also released its last batch before pausing or waiting to retry.
+
+The Redis runs processed 2,000 preloaded jobs with empty handlers at concurrency one. The [outbox relay](../QueueOutbox/README.md) delivered 1,000 jobs from MySQL 8.4.13 to Redis in batches of 50 with concurrency and pool size set to four. All throughput ranges overlapped.
+
+| Workload | Alternating pairs | Median jobs/s before → after | Ranges before / after (jobs/s) |
+| --- | ---: | ---: | --- |
+| Redis worker | 7 | 2,850 → 2,913 | 2,630–2,889 / 2,760–3,062 |
+| Redis worker with Horizon | 7 | 1,272 → 1,273 | 1,216–1,291 / 1,243–1,287 |
+| Outbox relay | 10 | 12,324 → 12,550 | 11,738–12,996 / 10,452–13,132 |
