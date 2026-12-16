@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Oidc\Tenancy;
 
 use Hypervel\Config\Repository;
+use Hypervel\Oidc\Integrations\Tenancy\TenantOidcSettingsResolver;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Oidc\TenantOidcSettingsResolver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\TestCase;

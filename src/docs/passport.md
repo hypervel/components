@@ -320,7 +320,7 @@ public function boot(): void
 }
 ```
 
-Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship.
+Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship. When [Tenancy](/docs/{{version}}/tenancy#passport) is enabled, Passport automatically selects its tenant-aware models according to `passport.tenancy.clients` and `passport.tenancy.servers` unless you register custom overrides.
 
 Do not wrap the OAuth token endpoint in application transaction middleware. Reuse detection and device polling must remain committed when an exchange fails. Personal access token creation and explicit token revocation may run inside an application transaction and follow its commit or rollback.
 
@@ -349,34 +349,22 @@ public function register(): void
 }
 ```
 
-Then, you may copy `vendor/hypervel/passport/routes/web.php` to your application's `routes/passport.php` file and modify it to your liking. Register it through the `then` callback of `withRouting` in `bootstrap/app.php`, without an enclosing `web` middleware group, so token and other protocol endpoints remain stateless. The copied file applies browser middleware to the routes that need it.
-
-The discovery route is registered separately from that file. Include it outside the OAuth prefix when registering your routes:
+Then, you may mount Passport's routes through the `then` callback of `withRouting` in `bootstrap/app.php`, without an enclosing `web` middleware group, so token and other protocol endpoints remain stateless. `Passport::routes()` registers the metadata discovery route alongside the standard OAuth routes and applies browser middleware only to the routes that need it:
 
 ```php
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
-use Hypervel\Support\Facades\Route;
+use Hypervel\Passport\Passport;
 
 ->withRouting(
     web: __DIR__.'/../routes/web.php',
     commands: __DIR__.'/../routes/console.php',
     health: '/up',
     then: function () {
-        Route::group([
-            'as' => 'passport.',
-            'prefix' => config()->string('passport.path'),
-            'namespace' => '\Hypervel\Passport\Http\Controllers',
-            'middleware' => config()->array('passport.middleware'),
-        ], base_path('routes/passport.php'));
-
-        Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
-            ->where('issuerPath', '.*')
-            ->name('passport.metadata')
-            ->middleware([...config()->array('passport.middleware'), SetCacheHeaders::using('etag')]);
+        Passport::routes();
     },
 )
 ```
+
+Pass `path` or `middleware` to `Passport::routes()` when you need different values than `config/passport.php`. If you need to replace or customize individual endpoints, resolve `Hypervel\Passport\RouteRegistrar` and mirror `register()`: call `$routes->forMetadata($middleware, $path)` outside the OAuth prefix with your configured Passport middleware and path, then call only the groups you want to keep (`forProtocol()`, `forAuthorizationEntry()`, `forAuthorization()`) inside `Route::group(['as' => 'passport.', 'prefix' => $path, 'middleware' => $middleware], ...)` (without a controller `namespace` attribute, since Passport registers fully qualified controller classes) and define your custom routes beside them.
 
 For more information, see [customizing routing](/docs/{{version}}/routing#routing-customization).
 
@@ -450,7 +438,7 @@ Clients can discover the server's endpoints and supported features by requesting
 
 The public JSON Web Key Set is available at `GET /oauth/jwks`, named `passport.jwks`. It contains the selected server's current, upcoming and retained public keys. Configure external resource servers to use the `jwks_uri` published in discovery.
 
-The discovery route is named `passport.metadata` and is independent of `passport.path`. Both discovery and the ordinary Passport routes use `passport.middleware`. Endpoint URLs use named routes, so your configured prefix, route defaults and trusted proxy headers are honored. Behind a proxy with an application prefix, forward the canonical well-known URL to the application while keeping the normal `X-Forwarded-Prefix` header for endpoint URL generation. Applications defining their own routes should retain these route names and apply `Hypervel\Http\Middleware\SetCacheHeaders::using('etag')` to discovery and JWKS.
+The discovery route is named `passport.metadata`. When `passport.path` contains a path-resolved tenant placeholder (such as `{tenant}/oauth`), stock discovery places the prefix through that placeholder after `/.well-known/oauth-authorization-server/`; otherwise it is independent of `passport.path`. If a tenant issuer uses a different path layout than `passport.path` (for example, issuer `/accounts/first` with OAuth endpoints under `{tenant}/oauth`), call `Passport::ignoreRoutes()` and register discovery outside the OAuth group with `$routes->forMetadata($middleware, 'accounts/{tenant}')` alongside the other `RouteRegistrar` groups. Both discovery and the ordinary Passport routes use `passport.middleware`. Endpoint URLs use named routes, so your configured prefix, route defaults and trusted proxy headers are honored. Behind a proxy with an application prefix, forward the canonical well-known URL to the application while keeping the normal `X-Forwarded-Prefix` header for endpoint URL generation. Applications defining their own routes should retain these route names and apply `Hypervel\Http\Middleware\SetCacheHeaders::using('etag')` to discovery and JWKS.
 
 Resource-server integrations may add a protected-resource metadata URL to Passport's Bearer and DPoP authentication challenges. Register `Passport::resolveResourceMetadataUsing` during provider boot with a callback accepting the current `Request` and returning a URL, or `null` for routes it does not serve. The callback runs only when a challenge is needed. [MCP](/docs/{{version}}/mcp#oauth) registers this callback automatically; ordinary API requests do not need additional configuration.
 

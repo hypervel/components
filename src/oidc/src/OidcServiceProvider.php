@@ -12,19 +12,18 @@ use Hypervel\Auth\Events\PasswordConfirmed;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Routing\Registrar;
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Oidc\Bridge\IdTokenResponse;
 use Hypervel\Oidc\Concerns\HasOidcClientMetadata;
 use Hypervel\Oidc\Concerns\HasOidcContext;
 use Hypervel\Oidc\Console\PruneCommand;
 use Hypervel\Oidc\Contracts\LoggedOutResponse as LoggedOutResponseContract;
 use Hypervel\Oidc\Contracts\OidcSettingsResolver;
-use Hypervel\Oidc\Http\Controllers\DiscoveryController;
-use Hypervel\Oidc\Http\Controllers\LogoutController;
-use Hypervel\Oidc\Http\Controllers\UserInfoController;
 use Hypervel\Oidc\Http\Responses\LoggedOutResponse;
+use Hypervel\Oidc\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Oidc\Integrations\Tenancy\TenantBackChannelLogoutDispatcher;
+use Hypervel\Oidc\Integrations\Tenancy\TenantClientSessionRepository;
+use Hypervel\Oidc\Integrations\Tenancy\TenantOidcSettingsResolver;
+use Hypervel\Oidc\Integrations\Tenancy\TenantUserResolver;
 use Hypervel\Oidc\Listeners\ApproveAuthorizationIdentity;
 use Hypervel\Oidc\Listeners\CaptureAuthorizationIdentity;
 use Hypervel\Oidc\Listeners\ManageBrowserSessions;
@@ -44,6 +43,7 @@ use Hypervel\Passport\RefreshToken as PassportRefreshToken;
 use Hypervel\Passport\RefreshTokenFamily as PassportRefreshTokenFamily;
 use Hypervel\Passport\Token as PassportToken;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 
 use function array_replace;
@@ -59,8 +59,45 @@ class OidcServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/oidc.php', 'oidc');
-        $this->app->singletonIf(OidcSettingsResolver::class, ConfigOidcSettingsResolver::class);
+        $this->app->singletonIf(
+            OidcSettingsResolver::class,
+            static fn ($app) => $app->make(
+                $app->bound(TenancyManager::class) ? TenantOidcSettingsResolver::class : ConfigOidcSettingsResolver::class,
+            ),
+        );
+        $this->app->singletonIf(
+            UserResolver::class,
+            static fn ($app) => $app->build(
+                $app->bound(TenancyManager::class) ? TenantUserResolver::class : UserResolver::class,
+            ),
+        );
+        $this->app->singletonIf(
+            ClientSessionRepository::class,
+            static fn ($app) => $app->build(
+                $app->bound(TenancyManager::class) ? TenantClientSessionRepository::class : ClientSessionRepository::class,
+            ),
+        );
+        $this->app->singletonIf(
+            BackChannelLogoutDispatcher::class,
+            static fn ($app) => $app->build(
+                $app->bound(TenancyManager::class) ? TenantBackChannelLogoutDispatcher::class : BackChannelLogoutDispatcher::class,
+            ),
+        );
         $this->app->singletonIf(LoggedOutResponseContract::class, LoggedOutResponse::class);
+
+        $configureDefaults = function (): void {
+            if ($this->app->bound(TenancyManager::class)) {
+                TenancyIntegration::selectDefaultModels($this->app->make(Repository::class));
+            } else {
+                $this->registerModels();
+            }
+        };
+
+        if ($this->app->isBooted()) {
+            $configureDefaults();
+        } else {
+            $this->app->booting($configureDefaults);
+        }
     }
 
     /**
@@ -75,8 +112,11 @@ class OidcServiceProvider extends ServiceProvider
             }
         });
 
-        $this->registerModels();
         $this->registerRoutes();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
         $events->listen(ClientMetadataValidated::class, function (ClientMetadataValidated $event): void {
             $this->app->make(ValidateClientMetadata::class)->handle($event);
         });
@@ -128,24 +168,11 @@ class OidcServiceProvider extends ServiceProvider
      */
     protected function registerRoutes(): void
     {
-        if (! Oidc::$registersRoutes || $this->app->routesAreCached()) {
+        if (! Oidc::$registersRoutes) {
             return;
         }
 
-        $router = $this->app->make(Registrar::class);
-        $config = $this->app->make(Repository::class);
-        $middleware = $config->array('oidc.middleware');
-        $router->get('/.well-known/openid-configuration', DiscoveryController::class)
-            ->name('oidc.discovery')->middleware([...$middleware, SetCacheHeaders::using('etag')]);
-        $router->get('/{issuerPath}/.well-known/openid-configuration', DiscoveryController::class)
-            ->name('oidc.discovery.path')->where('issuerPath', '.*')->middleware([...$middleware, SetCacheHeaders::using('etag')]);
-
-        $router->group(['prefix' => $config->string('oidc.path'), 'as' => 'oidc.', 'middleware' => $middleware], function () use ($router): void {
-            $router->match(['GET', 'POST'], '/userinfo', UserInfoController::class)->name('userinfo');
-            $router->get('/logout', [LogoutController::class, 'show'])->name('logout')->middleware(['web', FrameGuard::class])->block();
-            $router->post('/logout', [LogoutController::class, 'store'])->name('logout.store');
-            $router->post('/logout/confirm', [LogoutController::class, 'confirm'])->name('logout.confirm')->middleware(['web', FrameGuard::class])->block();
-        });
+        Oidc::routes();
     }
 
     /**
