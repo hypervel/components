@@ -445,6 +445,16 @@ class CallQueuedHandlerTest extends TestCase
         $this->assertNull($handler->getRunningCommand());
     }
 
+    public function testCallRejectsIncompleteJobClassWithoutExposingPayloadFields(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIs('Job is incomplete class: App\MissingJob');
+
+        $this->handler->call(new FakeJob, [
+            'command' => 'O:14:"App\MissingJob":1:{s:6:"secret";s:13:"top-secret-pw";}',
+        ]);
+    }
+
     public function testNextChainJobIsDispatchedBeforeCurrentJobIsDeleted(): void
     {
         CallQueuedHandlerTestChainJob::$order = [];
