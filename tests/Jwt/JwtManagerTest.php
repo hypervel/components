@@ -269,7 +269,7 @@ class JwtManagerTest extends TestCase
             ['iss'],
             [],
         )->returns($refreshPayload);
-        $this->provider->expects('decode')->times(2)->with('foo.bar.baz')->returns($payload);
+        $this->provider->expects('decode')->with('foo.bar.baz')->returns($payload);
         $this->provider->allows('encode')->with($refreshPayload)->returns($refreshedToken);
         $this->blacklist->allows('has')->with($payload)->returns(false);
         $this->blacklist->expects('add')->with($payload)->returns(true);
@@ -799,7 +799,7 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->returns($refreshPayload);
-        $this->provider->expects('decode')->times(2)->with('foo.bar.baz')->returns($payload);
+        $this->provider->expects('decode')->with('foo.bar.baz')->returns($payload);
         $this->provider->expects('encode')->with($refreshPayload)->returns('baz.bar.foo');
         $this->blacklist->expects('has')->with($payload)->returns(false);
         $this->blacklist->expects('add')->with($payload)->returns(false);

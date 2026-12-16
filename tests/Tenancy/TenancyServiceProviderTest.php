@@ -330,12 +330,7 @@ class TenancyServiceProviderTest extends TestCase
         );
 
         $this->assertSame(
-            [
-                dirname(__DIR__, 2)
-                . '/src/tenancy/database/publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php' => database_path(
-                    'migrations/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
-                ),
-            ],
+            [],
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-sanctum-migrations',

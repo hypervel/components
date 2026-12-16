@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Sanctum\Tenancy;
 
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
@@ -13,10 +14,10 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function hash;

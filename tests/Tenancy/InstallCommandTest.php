@@ -90,7 +90,6 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain('backfill tenant_access_grants')
             ->expectsOutputToContain('Integer user primary keys need no ID configuration')
             ->expectsOutputToContain('queue:work tenancy-data --queue=tenancy-data')
-            ->expectsOutputToContain('publish the [tenancy-sanctum-migrations] tag')
             ->expectsOutputToContain('publish the [tenancy-saloon-migrations] tag instead of running make:oauth-accounts-table')
             ->expectsOutputToContain('Tenancy::routes()')
             ->expectsOutputToContain('Tenancy::ignoreRoutes()')

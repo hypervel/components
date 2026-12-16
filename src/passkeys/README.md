@@ -11,6 +11,7 @@ Documentation: https://hypervel.org/docs/fortify
 - Passkeys omit Laravel's `relyingPartyName()` because `web-auth/webauthn-lib` deprecates non-empty relying party names.
 - Passkeys include explicit orphan cleanup for polymorphic owners.
 - Standalone passkey login uses the shared signed-in destination in place of `passkeys.redirect`. Use `Passkeys::redirectUsing()` for a passkey-specific destination. Passkeys also support request-aware WebAuthn relying party and origin settings.
+- Passkeys default `passkeys.relying_party_id` and `passkeys.allowed_origins` to `null` when their environment variables are unset, falling back to `app.url` (or the resolved tenant domain when Tenancy is enabled) at runtime instead of baking `app.url` into the config file.
 - Passkeys keep Laravel's directly writable `$passkeyModel` static property private so worker-lifetime state remains typed and resettable. Use `usePasskeyModel()` instead.
 - Passkeys omit Laravel's protected `StorePasskey::ensureCredentialIsUnique()` pre-check because the unique `credential_id` index rejects duplicates without an extra query. Override `createPasskey()` to customize duplicate handling.
 

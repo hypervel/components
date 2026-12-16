@@ -51,6 +51,9 @@
 - [Optional Integrations](#optional-integrations)
     - [Saloon](#saloon)
     - [Sanctum](#sanctum)
+    - [JWT](#jwt)
+    - [Fortify](#fortify)
+    - [Passkeys](#passkeys)
     - [Passport](#passport)
     - [OpenID Connect](#openid-connect)
     - [Permission](#permission)
@@ -97,7 +100,7 @@ The package automatically applies the current tenant to the following areas:
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum and Passport credentials, Saloon connected accounts, Permission rows, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts, Permission rows, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -137,15 +140,10 @@ configure a custom access-grants model with a different table name, Tenancy
 skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
-If your application uses Sanctum, publish the replacement personal access
-token migration separately:
-
-```shell
-php artisan vendor:publish --tag=tenancy-sanctum-migrations
-```
-
-Do not publish Sanctum's stock personal-access-token migration as well. The
-tenancy migration uses UUID tokenable keys and a required tenant foreign key.
+Sanctum's stock migration creates a tenant-aware `personal_access_tokens` table
+automatically when Tenancy is enabled. Publish and run Sanctum's migration
+normally (`php artisan vendor:publish --tag=sanctum-migrations`), without a
+separate tenancy replacement migration.
 
 Passport applications also use replacement migrations. Configure the application
 models and server mode before publishing them, as described under
@@ -783,7 +781,7 @@ The individual middleware aliases remain available when you need custom stacks:
 | `tenancy.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.resolve` selected a token role |
 | `tenancy.credential-tenant` | Allow shared Passport protocol endpoints to validate a credential's tenant before tenant resolution |
 | `tenancy.require` | Require an established tenant |
-| `tenancy.session` | Enforce the selected role's tenant session policy |
+| `tenancy.session` | Enforce the selected role's tenant session policy (pass `:{guard}` when a route authenticates a different guard) |
 | `tenancy.access` | Require the authenticated user to belong to the tenant (pass `:optional` to allow tenantless requests) |
 | `tenancy.maintenance` | Deny ordinary requests while the tenant is in maintenance |
 | `tenancy.cors` | Apply tenant-aware CORS policy |
@@ -1081,7 +1079,10 @@ membership store.
 Strict mode binds each authentication guard's session to one tenant. If the
 tenant changes, the package logs the user out, records a security event, and
 denies the request. Each guard has a separate tenant binding, matching
-Hypervel's separate authentication state for each guard.
+Hypervel's separate authentication state for each guard. Pass a guard parameter
+(`tenancy.session:{guard}`) when a route authenticates a different guard than
+the resolved role's default, including custom broadcasting auth routes whose
+channels specify another guard through `guards`.
 
 ```php
 'session' => [
@@ -2092,18 +2093,24 @@ for provider setup, token caching, and renewal behavior.
 <a name="sanctum"></a>
 ### Sanctum
 
-Sanctum personal access tokens are bound to exactly one tenant. Configure a
-token model that extends Hypervel's `PersonalAccessToken`, implements
-`HasTenantAccess`, and uses `TenantBoundToken`:
+Sanctum personal access tokens are bound to one tenant. When Tenancy is enabled,
+Sanctum automatically uses its tenant-aware `TenantPersonalAccessToken` model
+and adds `tenant_id` in its stock migration, preserving your application's
+configured morph key type (integer, UUID, or ULID). Create a token while its
+tenant is current, or while the landlord is current for platform automation
+tokens.
+
+If your application uses a custom token model, extend Sanctum's
+`PersonalAccessToken`, implement `HasTenantAccess`, and use `TenantBoundToken`:
 
 ```php
 <?php
 
 namespace App\Models;
 
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\PersonalAccessToken as BasePersonalAccessToken;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 
 class PersonalAccessToken extends BasePersonalAccessToken implements HasTenantAccess
 {
@@ -2111,15 +2118,11 @@ class PersonalAccessToken extends BasePersonalAccessToken implements HasTenantAc
 }
 ```
 
-Tell Sanctum to use the model during application boot:
+Tell Sanctum to use your custom model during application boot:
 
 ```php
 Sanctum::usePersonalAccessTokenModel(App\Models\PersonalAccessToken::class);
 ```
-
-The replacement migration creates UUID polymorphic columns and a non-null
-`tenant_id`. Create a token while its tenant is current. Create platform
-automation tokens while the landlord is current.
 
 Do not add `TenantScoped` to the token model. On a token-resolved route,
 Sanctum must load the token before the current tenant is known. `findToken()`
@@ -2138,17 +2141,158 @@ On a domain or path route, the token must belong to the tenant that was already
 resolved. On a token-resolved route, a valid token may select only its active,
 non-landlord tenant. A landlord token cannot select the landlord without a
 landlord surface. Invalid or mismatched tokens are rejected before Sanctum
-records successful use.
+records successful use. Custom callbacks registered with
+`Sanctum::authenticateAccessTokensUsing()` run independently before Tenancy's
+ownership check regardless of registration order.
 
-If your application registers a callback with
-`Sanctum::authenticateAccessTokensUsing()`, register it before the tenancy
-runtime initializes. The package combines that callback with its tenant check.
-Replacing Sanctum's callback afterward also removes the tenant check.
+Sanctum recognizes configured tenant surfaces and active tenant domains as
+stateful by default (explicit `resolveStatefulRequestsUsing()` or
+`resolveStatefulDomainsUsing()` callbacks take precedence). It checks `Referer`
+before `Origin` and accepts only an absolute HTTP or HTTPS URL without user
+information. An unknown or inactive tenant domain is never considered stateful.
+`/sanctum/csrf-cookie` resolves optional tenant domains and verifies bound
+sessions automatically, rejecting suspended or inactive tenant hosts rather
+than treating them as central.
 
-Sanctum also recognizes configured tenant surfaces and active tenant domains
-as stateful. It checks `Referer` before `Origin` and accepts only an absolute
-HTTP or HTTPS URL without user information. An unknown or inactive tenant
-domain is never considered stateful.
+<a name="jwt"></a>
+### JWT
+
+When Tenancy is enabled, [JWT](/docs/{{version}}/jwt) binds every guard-issued
+token to the current tenant through a reserved `tid` claim. Direct calls to
+`Jwt::encode()` and `Jwt::decode()` stay unchanged for arbitrary signed
+payloads.
+
+When you issue a token under an active tenant, the user must implement
+`HasTenantAccess` and belong to that tenant. Failed membership checks return
+`false` from `attempt()` and throw `AuthorizationException` from direct
+issuance (`login()`, `fromUser()`, `tokenById()`). Issuing a token centrally
+omits `tid` for shared users and throws `TenantContextMissingException` if you
+pass a `TenantScoped` user without an active tenant.
+
+Do not pass `tid` in custom claims or `JwtSubject::getJwtCustomClaims()`.
+Refreshing a token preserves its tenant binding even when resetting custom
+claims and rechecks tenant membership before issuing a replacement. Reading the
+authenticated user or ID, refreshing, logging out, and invalidating a token all
+verify that the token belongs to the active tenant before taking effect. On a
+token-resolver role targeting the JWT guard, valid tokens select their active,
+non-landlord tenant automatically.
+
+Mount `/token/refresh` without `auth:jwt` so expired tokens still reach
+`refresh()`. On a domain or path role, keep the route inside the role's ordinary
+`tenant.{role}` group so tenant resolution and maintenance checks still apply.
+On a token-resolver role, attach `tenancy.resolve:{role}` alone instead of the
+full `tenant.{role}` group (which requires an unexpired token to resolve the
+tenant before the controller runs):
+
+```php
+Route::middleware('tenancy.resolve:jwt-api')
+    ->post('/token/refresh', RefreshTokenController::class);
+```
+
+When the JWT blacklist is enabled, configure `jwt.blacklist_store` (or your
+default cache store) to use a shared store rather than the `tenant` cache
+driver so revocations stay readable during token resolution and central flows.
+
+<a name="fortify"></a>
+### Fortify
+
+When Tenancy is enabled, [Fortify's](/docs/{{version}}/fortify) built-in routes
+automatically resolve optional tenant domains, verify bound tenant sessions, and
+enforce tenant access on authenticated account-management routes. `POST /logout`
+skips the tenant access check so a revoked or non-member user can still sign
+out, and maintenance checks stay off on authentication routes.
+
+Under an active tenant, password login, custom `Fortify::authenticateUsing()`
+callbacks, two-factor challenges, and post-registration sign-in all require the
+user to belong to that tenant. Two-factor challenges stay bound to the tenant
+where they started and cannot be completed on another tenant or centrally.
+Login rate limiting partitions per tenant automatically, and central
+authentication keeps working unchanged.
+
+When registering a user on a tenant host, Fortify still dispatches the
+`Registered` event, but only signs the user in automatically when the user
+belongs to that tenant. Tenant-owned (`TenantScoped`) users gain membership
+automatically when created under the active tenant. For shared users using
+`HasTenantAccessGrants`, grant membership inside your `CreatesNewUsers` action:
+
+```php
+use App\Models\User;
+use Hypervel\Fortify\Contracts\CreatesNewUsers;
+use Hypervel\Support\Facades\Hash;
+use Hypervel\Tenancy\Facades\Tenancy;
+
+class CreateNewUser implements CreatesNewUsers
+{
+    public function create(array $input): User
+    {
+        // Validate $input...
+
+        $user = User::create([
+            'name' => $input['name'],
+            'email' => $input['email'],
+            'password' => Hash::make($input['password']),
+        ]);
+
+        if ($tenant = Tenancy::tenant()) {
+            $user->grantTenantAccess($tenant);
+        }
+
+        return $user;
+    }
+}
+```
+
+If your application uses path-based tenancy, configure `fortify.prefix` and
+`fortify.middleware` in `config/fortify.php` so Fortify keeps its built-in
+routes and automatic session, access, and logout behavior without copying the
+route definitions:
+
+```php
+'prefix' => '{tenant}',
+
+'middleware' => ['web', 'tenancy.resolve:app', 'tenancy.cors'],
+```
+
+Use the individual `tenancy.resolve:app` and `tenancy.cors` aliases instead of
+the `tenant.app` role group (Fortify appends `tenancy.session` and protects
+authenticated management routes with `tenancy.access:optional`, while leaving
+`POST /logout` accessible and omitting maintenance checks). During a
+path-resolved request, Fortify's named-route redirects keep the active tenant
+prefix; literal paths configured under `fortify.redirects.*` are returned
+unchanged and need the prefix written in (or a `Fortify::redirectUsing()`
+callback). If your application needs separate central authentication routes
+alongside tenant routes, call `Fortify::ignoreRoutes()` and register each route
+group explicitly.
+
+<a name="passkeys"></a>
+### Passkeys
+
+When Tenancy is enabled and `passkeys.relying_party_id` and
+`passkeys.allowed_origins` (or `fortify.passkeys.*`) stay `null`,
+[Passkeys](/docs/{{version}}/fortify#passkeys) automatically uses the current
+tenant's verified serving domain and role origin on domain-resolved requests.
+Central and path-tenancy requests fall back to `app.url`. Any explicit config
+value (including an empty `[]` allowlist) or `Passkeys::resolveRelyingPartyIdUsing()`
+/ `resolveAllowedOriginsUsing()` callback always takes precedence.
+
+Passkey logins enforce tenant membership alongside any
+`Passkeys::authorizeLoginUsing()` callback. Standalone Passkeys routes
+automatically attach optional tenant domain resolution, session verification,
+and access checks on authenticated routes. Because standalone Passkeys does not
+expose a route prefix option, path-based tenancy applications using Passkeys
+without Fortify should call `Passkeys::ignoreRoutes()` during boot and register
+the passkey endpoints under `Route::prefix('{tenant}')->middleware(['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session'])`
+(rather than `tenant.app`, which adds access and maintenance checks to login
+routes), adding `tenancy.access` on the authenticated management routes. If you
+configure a custom `passkeys.guard`, also include `auth.guard:{guard}` and pass
+that guard to `tenancy.session:{guard}`.
+
+The `passkeys` table stays global. During a tenant purge, Passkeys
+automatically removes credentials owned by `TenantScoped` passkey users
+configured under `auth.providers` while leaving other tenants' and shared
+users' credentials untouched. Always run `php artisan passkeys:prune-orphans`
+centrally rather than inside a tenant scope so PostgreSQL row-level security
+cannot hide live owners belonging to other tenants.
 
 <a name="passport"></a>
 ### Passport

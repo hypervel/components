@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Sanctum\Tenancy;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -11,6 +11,11 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
+use Hypervel\Sanctum\Integrations\Tenancy\SanctumTokenTenantSource;
+use Hypervel\Sanctum\Integrations\Tenancy\StatefulRequestResolver;
+use Hypervel\Sanctum\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Sanctum\Integrations\Tenancy\TenantPersonalAccessToken;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
@@ -23,20 +28,18 @@ use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
-use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
-use Hypervel\Tenancy\Integrations\Sanctum\SanctumTokenTenantSource;
-use Hypervel\Tenancy\Integrations\Sanctum\StatefulRequestResolver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use Hypervel\Tenancy\Resolution\TokenTenantBinding;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -109,9 +112,11 @@ class SanctumIntegrationTest extends TestCase
             ],
         ]);
 
-        Sanctum::usePersonalAccessTokenModel(
-            SanctumIntegrationPersonalAccessToken::class,
-        );
+        if ($this->name() !== 'testSelectsTenantPersonalAccessTokenAutomaticallyWhenStockModelIsUsed') {
+            Sanctum::usePersonalAccessTokenModel(
+                SanctumIntegrationPersonalAccessToken::class,
+            );
+        }
         Sanctum::authenticateAccessTokensUsing(
             function (
                 PersonalAccessToken $token,
@@ -169,7 +174,7 @@ class SanctumIntegrationTest extends TestCase
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('sanctum.cache.store [tenant-credentials] cannot use the [tenant] driver');
 
-        $this->app->make(SanctumIntegration::class)->initialize();
+        $this->app->make(TenancyIntegration::class)->initialize();
     }
 
     #[DefineEnvironment('useStoreOnlyCredentialCache')]
@@ -352,22 +357,20 @@ class SanctumIntegrationTest extends TestCase
         $policies = Double::for(TenantTablePolicyRegistrar::class)->strict();
         $policies->expects('register')
             ->with(
-                SanctumIntegration::class,
+                TenancyIntegration::class,
                 Argument::satisfies(
                     static fn (TenantTablePolicy $policy): bool => $policy->table === 'sanctum_integration_tokens',
                 ),
             );
-        Sanctum::authenticateAccessTokensUsing(
-            static fn (PersonalAccessToken $token, bool $isValid): bool => $isValid,
-        );
-
-        $this->integration($repository, $policies)->initialize();
+        $integration = $this->integration($repository, $policies);
+        $integration->initialize();
         $this->setTokenRole();
 
         $this->assertFalse(
-            $this->authenticate(
+            $integration->validateAccessToken(
                 $this->token(Tenant::LANDLORD_KEY),
                 true,
+                'sanctum',
             ),
         );
     }
@@ -388,7 +391,7 @@ class SanctumIntegrationTest extends TestCase
             ->policies();
 
         try {
-            $this->app->make(SanctumIntegration::class)->initialize();
+            $this->app->make(TenancyIntegration::class)->initialize();
             $this->fail('Expected invalid Sanctum token model rejection.');
         } catch (MisconfigurationException $exception) {
             $this->assertStringContainsString(
@@ -503,20 +506,57 @@ class SanctumIntegrationTest extends TestCase
         );
     }
 
+    public function testRejectsTokenOnTokenResolverRoleForDifferentGuard(): void
+    {
+        $active = $this->tenant('active');
+        $this->setTokenRole();
+
+        $this->assertFalse(
+            $this->authenticate($this->token($active->id), true, guardName: 'other-sanctum'),
+        );
+    }
+
+    public function testApplicationStatefulResolversTakePrecedenceOverTenancyDefault(): void
+    {
+        $request = Request::create('/');
+        $request->headers->set('Origin', 'https://custom-app.test');
+
+        $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+
+        EnsureFrontendRequestsAreStateful::resolveStatefulDomainsUsing(
+            static fn (): array => ['custom-app.test'],
+        );
+        $this->assertTrue(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+
+        EnsureFrontendRequestsAreStateful::resolveStatefulRequestsUsing(
+            static fn (): bool => false,
+        );
+        $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+    }
+
+    public function testSelectsTenantPersonalAccessTokenAutomaticallyWhenStockModelIsUsed(): void
+    {
+        $this->assertSame(TenantPersonalAccessToken::class, Sanctum::personalAccessTokenModel());
+        $policies = $this->app->make(TenantTablePolicyRegistrar::class)->policies();
+        $this->assertArrayHasKey('personal_access_tokens', $policies);
+        $this->assertSame(TenantPersonalAccessToken::class, $policies['personal_access_tokens']->purgeModel);
+    }
+
     /**
-     * Invoke the configured token authentication callback.
+     * Invoke the application callback and tenancy token validation.
      */
     protected function authenticate(
         PersonalAccessToken $token,
         bool $isValid,
+        string $guardName = 'sanctum',
     ): bool {
-        $callback = Sanctum::$accessTokenAuthenticationCallback;
-
-        if (! is_callable($callback)) {
-            $this->fail('Sanctum authentication callback is not configured.');
+        if (is_callable(Sanctum::$accessTokenAuthenticationCallback)) {
+            $isValid = (bool) (Sanctum::$accessTokenAuthenticationCallback)($token, $isValid);
         }
 
-        return (bool) $callback($token, $isValid);
+        return $this->app
+            ->make(TenancyIntegration::class)
+            ->validateAccessToken($token, $isValid, $guardName);
     }
 
     /**
@@ -651,14 +691,16 @@ class SanctumIntegrationTest extends TestCase
     protected function integration(
         TenantRepository $repository,
         TenantTablePolicyRegistrar $policies,
-    ): SanctumIntegration {
-        return new SanctumIntegration(
+    ): TenancyIntegration {
+        return new TenancyIntegration(
             $this->app,
             $this->app->make(Repository::class),
-            $this->app->make(Dispatcher::class),
-            $repository,
             $policies,
-            $this->app->make(TenancyManager::class),
+            new TokenTenantBinding(
+                $this->app->make(TenancyManager::class),
+                $repository,
+                $this->app->make(Dispatcher::class),
+            ),
             new StatefulRequestResolver(
                 $this->app->make(DomainNormalizer::class),
                 $this->app->make(DomainRoleRegistry::class),

@@ -84,16 +84,22 @@ class SerializedCredentialProvider
         swoole_clear_error();
 
         try {
-            return Create::promiseFor(($this->provider)(...$arguments)->wait());
+            $credentials = ($this->provider)(...$arguments)->wait();
+
+            // AWS SDK 3.414+ memoize() falls back to cached credentials on refresh errors,
+            // including a refresh interrupted by coroutine cancellation.
+            if ($this->interruptedByCancellation()) {
+                throw new CanceledException('Resolving AWS credentials was canceled.');
+            }
+
+            return Create::promiseFor($credentials);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
             // SDK providers can rethrow an interrupted fetch without its cause.
-            if (EngineCoroutine::isCanceled()
-                && in_array(swoole_last_error(), [SWOOLE_ERROR_CO_CANCELED, SOCKET_ECANCELED], true)
-            ) {
+            if ($this->interruptedByCancellation()) {
                 throw new CanceledException('Resolving AWS credentials was canceled.', previous: $exception);
             }
 
@@ -104,6 +110,15 @@ class SerializedCredentialProvider
                 Locker::unlock($this->lockKey);
             }
         }
+    }
+
+    /**
+     * Determine whether the current invocation was interrupted by coroutine cancellation.
+     */
+    protected function interruptedByCancellation(): bool
+    {
+        return EngineCoroutine::isCanceled()
+            && in_array(swoole_last_error(), [SWOOLE_ERROR_CO_CANCELED, SOCKET_ECANCELED], true);
     }
 
     /**

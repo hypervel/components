@@ -9,7 +9,6 @@ use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
 use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
-use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
@@ -22,7 +21,6 @@ class TenancyRuntimeInitializer
     public function __construct(
         protected GrpcIntegration $grpc,
         protected SaloonIntegration $saloon,
-        protected SanctumIntegration $sanctum,
         protected PassportIntegration $passport,
         protected OidcIntegration $oidc,
         protected PermissionIntegration $permission,
@@ -39,7 +37,6 @@ class TenancyRuntimeInitializer
     {
         $this->grpc->initialize();
         $this->saloon->initialize();
-        $this->sanctum->initialize();
         $this->passport->initialize();
         $this->oidc->initialize();
         $this->permission->initialize();

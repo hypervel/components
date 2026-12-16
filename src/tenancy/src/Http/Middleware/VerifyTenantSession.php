@@ -34,7 +34,7 @@ class VerifyTenantSession
     /**
      * Bind an authenticated session to the current tenant.
      */
-    public function handle(Request $request, Closure $next): mixed
+    public function handle(Request $request, Closure $next, ?string $guard = null): mixed
     {
         $tenantKey = $this->tenancy->tenantKey();
         $role = $this->tenancy->currentRole();
@@ -53,18 +53,19 @@ class VerifyTenantSession
             );
         }
 
-        $guard = $this->auth->guard($role->guard);
+        $guardName = $guard ?? $role->guard;
+        $statefulGuard = $this->auth->guard($guardName);
 
-        if (! $guard instanceof StatefulGuard) {
+        if (! $statefulGuard instanceof StatefulGuard) {
             throw MisconfigurationException::because(
-                "tenant role [{$role->name}] uses session policy [{$role->session}] but guard [{$role->guard}] is not stateful. Configure a stateful guard or remove the role's session policy.",
+                "tenant role [{$role->name}] uses session policy [{$role->session}] but guard [{$guardName}] is not stateful. Configure a stateful guard or remove the role's session policy.",
             );
         }
 
         $session = $request->session();
-        $bindingKey = "_tenancy.binding.v1.{$role->guard}";
+        $bindingKey = "_tenancy.binding.v1.{$guardName}";
 
-        if (! $guard->check()) {
+        if (! $statefulGuard->check()) {
             // A downstream exception whose own reporting or rendering fails escapes past this
             // middleware and is rendered by an enclosing pipeline slice, so ordinary
             // post-handler code is skipped while the outer session middleware still persists
@@ -72,7 +73,7 @@ class VerifyTenantSession
             try {
                 return $next($request);
             } finally {
-                if ($guard->check()) {
+                if ($statefulGuard->check()) {
                     $session->put($bindingKey, $tenantKey);
                 }
             }
@@ -91,10 +92,10 @@ class VerifyTenantSession
         }
 
         try {
-            TenantSession::terminate($session, static fn (): StatefulGuard => $guard);
+            TenantSession::terminate($session, static fn (): StatefulGuard => $statefulGuard);
         } finally {
             $this->events->dispatch(new CrossTenantSessionAttempt(
-                guard: $role->guard,
+                guard: $guardName,
                 boundTenantKey: is_string($boundTenantKey)
                     ? $boundTenantKey
                     : '[invalid]',

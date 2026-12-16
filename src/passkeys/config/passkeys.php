@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-$appUrl = config()->nullableString('app.url');
-$defaultRelyingPartyId = $appUrl === null ? null : parse_url($appUrl, PHP_URL_HOST);
-$defaultAllowedOrigins = $appUrl === null ? [] : [$appUrl];
-
 return [
     /*
     |--------------------------------------------------------------------------
@@ -14,12 +10,13 @@ return [
     |
     | The relying party ID represents your application in the WebAuthn protocol.
     | This is typically your domain (e.g., "example.com"). Passkeys are bound
-    | to this ID and can only be verified on matching domains. When this
-    | value is null, Passkeys reports the missing ID when it is first used.
+    | to this ID and can only be verified on matching domains. When null,
+    | Passkeys falls back to the host parsed from `app.url` (or the current
+    | tenant domain when Tenancy is enabled).
     |
     */
 
-    'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID', $defaultRelyingPartyId),
+    'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID'),
 
     /*
     |--------------------------------------------------------------------------
@@ -28,12 +25,14 @@ return [
     |
     | The origins permitted to complete WebAuthn ceremonies. Passkeys bound
     | to the relying party ID above will only verify when the browser
-    | reports one of these origins. Defaults to your application URL. When
-    | that URL is null, the empty list is rejected when origins are used.
+    | reports one of these origins. When null, Passkeys falls back to
+    | `app.url` (or the current tenant origin when Tenancy is enabled).
     |
     */
 
-    'allowed_origins' => env_array('PASSKEYS_ALLOWED_ORIGINS', $defaultAllowedOrigins),
+    'allowed_origins' => env('PASSKEYS_ALLOWED_ORIGINS') === null
+        ? null
+        : env_array('PASSKEYS_ALLOWED_ORIGINS'),
 
     /*
     |--------------------------------------------------------------------------

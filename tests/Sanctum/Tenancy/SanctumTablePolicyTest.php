@@ -2,16 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Sanctum\Tenancy;
 
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -19,10 +21,10 @@ use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -100,7 +102,8 @@ class SanctumTablePolicyTest extends TestCase
 
     public function testPurgeInvalidatesOnlyTheDeletedTenantsCachedTokens(): void
     {
-        $migration = require __DIR__ . '/../../src/tenancy/database/publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php';
+        Schema::morphUsingUuids();
+        $migration = require __DIR__ . '/../../../src/sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php';
         $migration->up();
         Schema::rename('personal_access_tokens', 'tenant_bound_personal_access_tokens');
         Schema::create('purge_users', function (Blueprint $table): void {
@@ -159,6 +162,23 @@ class SanctumTablePolicyTest extends TestCase
         $this->assertTrue($result->completed);
         $this->assertNull(TenantBoundPersonalAccessToken::findToken($credentials[0]));
         $this->assertNotNull(TenantBoundPersonalAccessToken::findToken($credentials[1]));
+    }
+
+    public function testPublishesSanctumMigrationsWithPublishesMigrationsAndRunsConditionally(): void
+    {
+        $paths = ServiceProvider::pathsToPublish(SanctumServiceProvider::class, 'sanctum-migrations');
+        $this->assertNotSame([], $paths);
+
+        $migration = require __DIR__ . '/../../../src/sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php';
+        $migration->up();
+
+        try {
+            $this->assertTrue(Schema::hasColumn('personal_access_tokens', 'tenant_id'));
+            $this->assertTrue(Schema::hasForeignKey('personal_access_tokens', ['tenant_id']));
+            $this->assertTrue(Schema::hasIndex('personal_access_tokens', ['tenant_id']));
+        } finally {
+            $migration->down();
+        }
     }
 }
 

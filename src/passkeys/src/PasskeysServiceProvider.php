@@ -8,6 +8,7 @@ use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Routing\BindingRegistrar;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
+use Hypervel\Passkeys\Actions\PruneOrphanedPasskeys as PruneOrphanedPasskeysAction;
 use Hypervel\Passkeys\Console\PruneOrphanedPasskeys;
 use Hypervel\Passkeys\Contracts\PasskeyConfirmationResponse as PasskeyConfirmationResponseContract;
 use Hypervel\Passkeys\Contracts\PasskeyDeletedResponse as PasskeyDeletedResponseContract;
@@ -18,7 +19,10 @@ use Hypervel\Passkeys\Http\Responses\PasskeyConfirmationResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyDeletedResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyLoginResponse;
 use Hypervel\Passkeys\Http\Responses\PasskeyRegistrationResponse;
+use Hypervel\Passkeys\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Passkeys\Integrations\Tenancy\TenantPruneOrphanedPasskeys;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 
 class PasskeysServiceProvider extends ServiceProvider
 {
@@ -33,6 +37,12 @@ class PasskeysServiceProvider extends ServiceProvider
         $this->app->singleton(PasskeyConfirmationResponseContract::class, PasskeyConfirmationResponse::class);
         $this->app->bind(PasskeyRegistrationResponseContract::class, PasskeyRegistrationResponse::class);
         $this->app->singleton(PasskeyDeletedResponseContract::class, PasskeyDeletedResponse::class);
+        $this->app->singletonIf(
+            PruneOrphanedPasskeysAction::class,
+            static fn ($app): PruneOrphanedPasskeysAction => $app->bound(TenancyManager::class)
+                ? $app->make(TenantPruneOrphanedPasskeys::class)
+                : new PruneOrphanedPasskeysAction,
+        );
     }
 
     /**
@@ -48,6 +58,10 @@ class PasskeysServiceProvider extends ServiceProvider
 
         $this->registerRoutes();
         $this->registerRouteBindings();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
     }
 
     /**
