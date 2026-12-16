@@ -6,6 +6,7 @@ namespace Hypervel\Permission\Traits;
 
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -205,6 +206,10 @@ trait HasRoles
                 ->values()
                 ->all(),
         );
+
+        if ($assignments === [] && $this->getRoleClass() === $registrar->getRoleClass()) {
+            return new EloquentCollection;
+        }
 
         return $registrar
             ->getRoles([$roleKey => array_column($assignments, $roleKey)], false, $this->getRoleClass())
@@ -753,25 +758,6 @@ trait HasRoles
             $roles = $this->convertPipeToArray($roles);
         }
 
-        // An enum names a role, even when its value is an integer or a UUID.
-        if ($roles instanceof UnitEnum) {
-            $roles = (string) enum_value($roles);
-        } elseif ($roles instanceof Role || is_int($roles) || PermissionRegistrar::isUid($roles)) {
-            if ($roles instanceof Role) {
-                /** @var Model&Role $roles */
-                $this->ensureRoleMatchesPartition($roles, $this->permissionRegistrar()->resolvePartition());
-                $key = (string) $this->requireModelKey($roles);
-            } else {
-                $key = (string) $roles;
-            }
-
-            if ($guard !== null && $guard !== '') {
-                $roleCollection = $roleCollection->whereStrict('guard_name', $guard);
-            }
-
-            return $roleCollection->contains(fn (Model $role): bool => (string) $this->requireModelKey($role) === $key);
-        }
-
         if (is_array($roles)) {
             foreach ($roles as $role) {
                 if ($this->hasRole($role, $guard)) {
@@ -782,19 +768,47 @@ trait HasRoles
             return false;
         }
 
-        if (is_string($roles)) {
-            $roleNames = $guard !== null && $guard !== ''
-                ? $roleCollection->whereStrict('guard_name', $guard)->pluck('name')
-                : $roleCollection->pluck('name');
+        $hasGuard = $guard !== null && $guard !== '';
+        if ($roles instanceof Collection) {
+            $this->ensureRoleCollectionMatchesPartition($roles);
 
-            return $roleNames->contains(fn ($name): bool => (string) enum_value($name) === $roles);
+            return $roles->intersect(
+                $hasGuard ? $roleCollection->whereStrict('guard_name', $guard) : $roleCollection
+            )->isNotEmpty();
         }
 
-        $this->ensureRoleCollectionMatchesPartition($roles);
+        // An enum names a role, even when its value is an integer or a UUID.
+        $byKey = $roles instanceof Role || is_int($roles) || PermissionRegistrar::isUid($roles);
+        if ($roles instanceof Role) {
+            /** @var Model&Role $roles */
+            $this->ensureRoleMatchesPartition($roles, $this->permissionRegistrar()->resolvePartition());
+            $expected = (string) $this->requireModelKey($roles);
+        } else {
+            $expected = (string) enum_value($roles);
+        }
 
-        return $roles->intersect(
-            $guard !== null && $guard !== '' ? $roleCollection->whereStrict('guard_name', $guard) : $roleCollection
-        )->isNotEmpty();
+        foreach ($roleCollection as $role) {
+            if ($hasGuard && $this->roleAttribute($role, 'guard_name') !== $guard) {
+                continue;
+            }
+
+            $value = $byKey ? $this->requireModelKey($role) : $this->roleAttribute($role, 'name');
+            if ((string) $value === $expected) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Read the role attribute once unless strict mode needs the missing-column behavior of pluck and whereStrict.
+     */
+    private function roleAttribute(Model $role, string $key): mixed
+    {
+        return enum_value($role::preventsAccessingMissingAttributes()
+            ? ($role[$key] ?? null)
+            : $role->getAttribute($key));
     }
 
     /**

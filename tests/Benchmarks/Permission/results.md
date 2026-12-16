@@ -88,3 +88,41 @@ The shared coordinator probe used an array store and a constant callback. The co
 | Passport, shared cache cold | 236.27 | 245.73 | 7,376 / 7,728 |
 
 These ranges also overlapped. With a constant callback and shared caching disabled, clearing and refilling the Passport request memo took 3.56 → 4.25 µs. The added check prevents a callback from populating a replacement request or restoring a client that changed during the read. A request memo hit skips the check and took 1.85 → 1.92 µs with overlapping ranges.
+
+## Role checks and assignment reads
+
+Compared with `3124863b7` using the same PHP settings as above. The main comparison used seven alternating pairs of fresh processes and reports the medians. The temporary probes ran three 15 ms samples per operation, or 18 ms for the denial and wildcard cases. They used SQLite and the array cache store.
+
+A single role check now stops at the first matching name or key. Arrays and pipe-separated names still call the public `hasRole()` method for each candidate. Strict missing-attribute mode keeps the behavior of a collection lookup on roles loaded with only some columns.
+
+| Warm check | Roles | Before (µs) | After (µs) | Peak heap before / after (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| First name, explicit guard | 4 | 19.30 | 9.44 | 1,984 / 1,624 |
+| Last name, explicit guard | 4 | 19.64 | 11.65 | 2,016 / 1,656 |
+| Missing name, explicit guard, strict mode | 4 | 21.87 | 16.17 | 1,984 / 1,624 |
+| First role by ID, explicit guard | 4 | 14.56 | 9.59 | 1,984 / 1,624 |
+| Missing name followed by a match | 4 | 47.49 | 28.61 | 2,296 / 1,936 |
+| First name, explicit guard | 36 | 60.94 | 13.73 | 7,224 / 7,224 |
+| Missing name, explicit guard | 36 | 63.58 | 33.58 | 7,224 / 7,224 |
+| Direct grant | 4 | 41.54 | 30.29 | 2,800 / 2,368 |
+| Grant via role | 4 | 61.26 | 50.93 | 2,800 / 2,368 |
+| Role denial overriding a direct grant | 4 | 53.03 | 50.51 | 2,800 / 2,368 |
+| Wildcard match | 4 | 15.92 | 15.08 | 1,104 / 848 |
+
+The last two timing ranges overlapped. Checking an ordinary permission name for a UUID or ULID now takes 93 → 39 ns. Looking up a named memoized cache store and reading its name took 343 → 206 ns on a hit and 1,530 → 1,278 ns including clearing the memo. Peak heap fell from 832 to 56 bytes and from 1,928 to 1,152 bytes respectively.
+
+For 500 users with three assignments each, five checks took 78.82 → 56.29 µs per user. Both versions retained 100,536 bytes above the warm catalog and store. In five pairs, a prototype that also kept each user's hydrated roles took 48.20 µs but retained 357,072 bytes. It took 25.20 µs for a single check per user against 20.43 µs with just the raw assignment map. Replacing that map would repeat queries in transactions and reuse matches after a custom key accessor changed.
+
+### Whole requests
+
+The temporary HTTP routes loaded a user and checked a direct grant, a role on a user with no assignments, or two role names and two permissions (one direct and one inherited). Each request ran in a fresh coroutine with a cold array store. The harness verified the responses before timing three 40 ms samples per process.
+
+| Request | Before (µs) | After (µs) | Ranges before / after (µs) | Peak heap before / after (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| Direct grant | 2,094 | 1,555 | 2,005–2,257 / 1,544–1,589 | 93,216 / 81,424 |
+| User without roles | 1,444 | 573 | 1,406–1,579 / 568–585 | 68,800 / 47,496 |
+| Mixed checks | 2,203 | 2,125 | 2,145–2,367 / 2,098–2,333 | 85,824 / 85,824 |
+| Plain GET | 57.71 | 57.90 | 57.51–59.04 / 56.66–58.47 | 15,520 / 15,520 |
+| Chirps page | 678 | 680 | 670–701 / 665–738 | 172,664 / 172,664 |
+
+Excluding the user lookup, a direct grant with no role denials went from five queries to four. Checking a role on a user without assignments went from four queries to one because the empty result needs no catalog. The mixed request still needs both sets of assignments. Its timing ranges overlapped, as did both controls.

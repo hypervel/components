@@ -6,12 +6,14 @@ namespace Hypervel\Tests\Permission\Integration;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Permission\Events\RoleDetachedEvent;
+use Hypervel\Permission\Exceptions\PermissionPartitionViolation;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Tests\Permission\Fixtures\Models\GlobalPartitionUser;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
+use Hypervel\Tests\Permission\Fixtures\Models\PartitionedUser;
 use Hypervel\Tests\Permission\PartitionTestCase;
 
 use function array_filter;
@@ -89,6 +91,24 @@ class PartitionQueryCountTest extends PartitionTestCase
             5,
             count(array_filter($queries, static fn (array $query): bool => str_contains($query['query'], 'workspace_id'))),
         );
+    }
+
+    public function testDirectGrantSkipsRoleLookupButStillChecksThePartition(): void
+    {
+        $user = GlobalPartitionUser::create(['email' => 'global@example.com']);
+        $local = PartitionedUser::create(['workspace_id' => self::PARTITION_A, 'email' => 'local@example.com']);
+        $user->givePermissionTo(PartitionedPermission::create(['name' => 'articles.edit']));
+        $this->app->make(PermissionRegistrar::class)->forgetCachedPermissions();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->assertTrue($user->hasPermissionTo('articles.edit'));
+        $this->assertCount(4, DB::getQueryLog());
+
+        $this->setPartition(self::PARTITION_B);
+        $this->expectException(PermissionPartitionViolation::class);
+
+        $local->hasDeniedPermissionViaRoles('articles.edit');
     }
 
     public function testRoleAssignmentUsesOnePivotReadAndOneInsert(): void

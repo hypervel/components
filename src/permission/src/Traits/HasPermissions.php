@@ -36,7 +36,6 @@ use UnitEnum;
 use function array_column;
 use function array_diff_key;
 use function array_filter;
-use function array_flip;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
@@ -425,6 +424,10 @@ trait HasPermissions
                     ->values()
                     ->all(),
             );
+
+            if ($assignments === [] && $this->getPermissionClass() === $registrar->getPermissionClass()) {
+                return new Collection;
+            }
 
             $permissions = $registrar->getPermissions(
                 [$permissionKey => array_column($assignments, $permissionKey)],
@@ -1611,15 +1614,23 @@ trait HasPermissions
             return false;
         }
 
-        $roles = $this->getCachedRoles();
-
-        if ($roles->isEmpty()) {
-            return false;
-        }
-
         $registrar = $this->permissionRegistrar();
 
-        if (! $registrar->hasDeniedRolePermissions()) {
+        // Loaded and unsaved models can have an empty role list without needing the catalog.
+        $catalogFirst = $this->exists && ! $this->relationLoaded('roles');
+        if ($catalogFirst) {
+            if ($registrar::partitioningEnabled()) {
+                $this->assignmentContext($registrar);
+            }
+
+            if (! $registrar->hasDeniedRolePermissions()) {
+                return false;
+            }
+        }
+
+        $roles = $this->getCachedRoles();
+
+        if ($roles->isEmpty() || (! $catalogFirst && ! $registrar->hasDeniedRolePermissions())) {
             return false;
         }
 
@@ -1630,13 +1641,28 @@ trait HasPermissions
             return false;
         }
 
-        $roleIds = array_flip($roles->map(fn (Model $role): string => (string) $this->requireModelKey($role))->all());
+        $roleIds = $this->roleKeySet($roles);
 
         return $this->relationCollection($storedPermission, 'roles')
             ->contains(
                 fn (Model $role): bool => isset($roleIds[(string) $role->getKey()])
                     && $this->pivotIsDenied($role)
             );
+    }
+
+    /**
+     * Index the model's assigned role keys for matching against permission roles.
+     *
+     * @return array<int|string, true>
+     */
+    private function roleKeySet(Collection $roles): array
+    {
+        $keys = [];
+        foreach ($roles as $role) {
+            $keys[(string) $this->requireModelKey($role)] = true;
+        }
+
+        return $keys;
     }
 
     /**
@@ -1673,7 +1699,7 @@ trait HasPermissions
             return collect();
         }
 
-        $roleIds = array_flip($roles->map(fn (Model $role): string => (string) $this->requireModelKey($role))->all());
+        $roleIds = $this->roleKeySet($roles);
         $registrar = $this->permissionRegistrar();
 
         return $registrar

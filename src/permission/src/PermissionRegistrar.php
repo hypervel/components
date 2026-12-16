@@ -71,7 +71,6 @@ use function sprintf;
 use function str_starts_with;
 use function strlen;
 use function strspn;
-use function trim;
 
 /**
  * @phpstan-type ModelIndex array{
@@ -1083,10 +1082,7 @@ class PermissionRegistrar
             }
         }
 
-        return $this->cacheRepository()->rememberForever(
-            $cacheKey,
-            fn (): string => $this->newModelAssignmentCacheToken(),
-        );
+        return $this->cacheRepository()->rememberForever($cacheKey, $this->newModelAssignmentCacheToken(...));
     }
 
     /**
@@ -2268,19 +2264,15 @@ class PermissionRegistrar
      */
     public static function isUid(mixed $value): bool
     {
-        if (! is_string($value) || trim($value) === '') {
+        if (! is_string($value)) {
             return false;
         }
 
-        $uid = preg_match('/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iD', $value) > 0;
-
-        if ($uid) {
-            return true;
-        }
-
-        return strlen($value) === 26
-            && strspn($value, '0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz') === 26
-            && $value[0] <= '7';
+        return match (strlen($value)) {
+            36 => preg_match('/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iD', $value) > 0,
+            26 => $value[0] <= '7' && strspn($value, '0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz') === 26,
+            default => false,
+        };
     }
 
     /**
