@@ -43,6 +43,14 @@ class OpcacheIsEnabledForCli extends Diagnostic
                 summary: 'OPcache is enabled for the PHP CLI, but does not cache files written after the server starts.',
                 remediation: 'Set `opcache.file_update_protection=0` in your CLI `php.ini`, then restart the server. Otherwise views compiled while the server runs are parsed again on every render.',
             )->link(Link::docs('deployment', 'php-configuration')),
+            'timestamps-validated' => Message::make(
+                summary: 'OPcache checks file timestamps in production.',
+                remediation: 'Set `opcache.validate_timestamps=0` in your CLI `php.ini` and restart the server on each deployment.',
+            )->link(Link::docs('deployment', 'php-configuration')),
+            'production-settings' => Message::make(
+                summary: 'OPcache checks file timestamps and skips files written after the server starts.',
+                remediation: 'Set `opcache.validate_timestamps=0` and `opcache.file_update_protection=0` in your CLI `php.ini` and restart the server on each deployment.',
+            )->link(Link::docs('deployment', 'php-configuration')),
         ];
     }
 
@@ -71,6 +79,19 @@ class OpcacheIsEnabledForCli extends Diagnostic
         }
 
         $fileUpdateProtection = $this->fileUpdateProtection();
+
+        if ($this->iniFlag('opcache.validate_timestamps')) {
+            if ($fileUpdateProtection !== 0) {
+                return $this->warn('production-settings')
+                    ->withDetails(implode(PHP_EOL, [
+                        '- opcache.validate_timestamps = 1',
+                        '- opcache.file_update_protection = ' . $fileUpdateProtection,
+                    ]));
+            }
+
+            return $this->warn('timestamps-validated')
+                ->withDetails('- opcache.validate_timestamps = 1');
+        }
 
         if ($fileUpdateProtection !== 0) {
             return $this->warn('late-files-uncached')

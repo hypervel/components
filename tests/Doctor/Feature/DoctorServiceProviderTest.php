@@ -26,6 +26,7 @@ use Hypervel\Doctor\Diagnostics\FilesystemDisksAreReachable;
 use Hypervel\Doctor\Diagnostics\MigrationsAreUpToDate;
 use Hypervel\Doctor\Diagnostics\ModulesAreInSync;
 use Hypervel\Doctor\Diagnostics\OpcacheIsEnabledForCli;
+use Hypervel\Doctor\Diagnostics\PhpAssertionsAreDisabled;
 use Hypervel\Doctor\Diagnostics\PhpVersionSatisfiesComposerRequirement;
 use Hypervel\Doctor\Diagnostics\PublicStorageLinkExists;
 use Hypervel\Doctor\Diagnostics\QueueConnectionIsAsynchronous;
@@ -1136,6 +1137,7 @@ class DoctorServiceProviderTest extends TestCase
             RequiredPhpExtensionsAreLoaded::class,
             RecommendedPhpExtensionsAreLoaded::class,
             OpcacheIsEnabledForCli::class,
+            PhpAssertionsAreDisabled::class,
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,
@@ -1174,6 +1176,7 @@ class DoctorServiceProviderTest extends TestCase
             RequiredPhpExtensionsAreLoaded::class,
             RecommendedPhpExtensionsAreLoaded::class,
             OpcacheIsEnabledForCli::class,
+            PhpAssertionsAreDisabled::class,
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,

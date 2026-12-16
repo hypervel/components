@@ -46,6 +46,7 @@ Because Hypervel runs under the PHP CLI rather than PHP-FPM, configure your prod
 
 ```ini
 swoole.use_shortname=Off
+zend.assertions=-1
 
 opcache.enable=1
 opcache.enable_cli=1
@@ -58,17 +59,19 @@ opcache.max_accelerated_files=20000
 > [!WARNING]
 > PHP disables `opcache.enable_cli` by default. Without both `opcache.enable=1` and `opcache.enable_cli=1`, your server starts normally without any error, but runs without OPcache: PHP's optimizer and JIT do not run, and each worker separately compiles the classes it loads after startup.
 
+Set `zend.assertions=-1` in production so PHP skips compiling assertions. With `0`, PHP still compiles assertions but skips execution. With `1`, the default when no value is configured, PHP also runs them.
+
 Setting `opcache.validate_timestamps=0` avoids checking file timestamps on disk in production, since code changes already require a full server restart. Leave `validate_timestamps` enabled during local development. Size `opcache.memory_consumption` and `opcache.max_accelerated_files` to fit your application and its `vendor` directory.
 
 By default, OPcache does not cache a file modified less than two seconds before the PHP process started. Since your server is one long-lived process, a file written after it starts is never cached. A Blade view compiled on first use is such a file, and PHP would parse it again every time the view is rendered until you restart the server. Setting `opcache.file_update_protection=0` lets OPcache cache these files. Hypervel writes compiled views atomically, so a partially written view is never cached.
 
-To verify CLI OPcache during deployment, install [Doctor](/docs/{{version}}/doctor#installation) without `--dev`, run the following command in your production environment, and stop the deployment if it fails:
+To check CLI OPcache and PHP assertions during deployment, install [Doctor](/docs/{{version}}/doctor#installation) without `--dev`, run the following command in your production environment, and stop the deployment if it fails:
 
 ```shell
-php artisan doctor --only=OpcacheIsEnabledForCli --no-interaction
+php artisan doctor --only=OpcacheIsEnabledForCli,PhpAssertionsAreDisabled --no-interaction
 ```
 
-The check is skipped when Doctor runs in a [local environment](/docs/{{version}}/doctor#environment-modes). It warns when OPcache is enabled but `opcache.file_update_protection` is not `0`.
+Doctor skips both checks in [local environments](/docs/{{version}}/doctor#environment-modes). In production, it fails if CLI OPcache is unavailable or disabled. It warns if PHP compiles assertions, OPcache checks file timestamps, or `opcache.file_update_protection` is nonzero.
 
 <a name="server-configuration"></a>
 ## Server Configuration
