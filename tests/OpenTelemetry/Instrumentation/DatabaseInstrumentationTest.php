@@ -112,6 +112,16 @@ class DatabaseInstrumentationTest extends TestCase
         parent::tearDown();
     }
 
+    public function testZeroIsAValidDatabaseName(): void
+    {
+        $this->instrumentation()->register($this->options());
+        $this->events->dispatch(new QueryExecuted('select 1', [], 1.0, $this->connection('sqlite', '0')));
+
+        $span = $this->spanExporter->getSpans()[0];
+        $this->assertSame('SELECT 0', $span->getName());
+        $this->assertSame('0', $span->getAttributes()->get(DbAttributes::DB_NAMESPACE));
+    }
+
     public function testRecordsSuccessfulQueriesWithExactEventTimingAndControlledAttributes(): void
     {
         $this->instrumentation()->register($this->options());

@@ -220,12 +220,13 @@ class DatabaseInstrumentation extends AbstractInstrumentation
         ?string $operation,
         ?string $errorType,
     ): array {
+        $database = $connection->getDatabaseName();
         $address = $this->serverAddress($connection, $connectionRole);
         $port = $address === null ? null : $connection->getConfig('port');
 
         return array_filter([
             DbAttributes::DB_SYSTEM_NAME => $this->systemName($connection->getDriverName()),
-            DbAttributes::DB_NAMESPACE => $connection->getDatabaseName() ?: null,
+            DbAttributes::DB_NAMESPACE => $database !== '' ? $database : null,
             DbAttributes::DB_OPERATION_NAME => $operation,
             ServerAttributes::SERVER_ADDRESS => $address,
             ServerAttributes::SERVER_PORT => is_int($port) && $port > 0 ? $port : null,
