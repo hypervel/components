@@ -545,3 +545,9 @@ Five alternating pairs per mode used local exporters that counted and discarded 
 | Sampled with metrics | 12.37 → 12.37 | 1,273 → 1,308 |
 
 With both signals on, 2,000 queued spans held about 3.24 MiB above the post-flush heap on both revisions. Flush times include SDK collection and local export. Network transport and collector latency are excluded.
+
+## Debug exception queries
+
+With `APP_DEBUG=true`, seven alternating processes per revision ran three 40 ms samples on CPU 2 with PHP 8.5.13, Swoole 6.3.1, CLI OPcache on and JIT off. The page (691 → 686 µs), single chirp (377 → 375 µs) and direct lookup (241 → 241 µs) ranges overlapped.
+
+A temporary microbenchmark fed the exception listener a prepared query event with one integer binding, clearing the log between batches. One entry took 423 → 375 ns. Appending 100 took 48.5 → 28.0 µs and 42,832 → 40,248 peak bytes. A 1,955-byte query without bindings took 510 → 337 ns. A subclass forwarding `queries()` to its parent paid 38 ns more per entry over five calls. With five real SQLite selects the subclass ranges overlapped at 39.2 → 40.4 µs.
