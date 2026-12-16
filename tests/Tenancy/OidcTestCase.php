@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\Passport;
-use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\AuthCode;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\Client;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
@@ -18,6 +17,8 @@ use Hypervel\Tests\Tenancy\Fixtures\Oidc\RefreshTokenFamily;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\Token;
 use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
+
+use function dirname;
 
 abstract class OidcTestCase extends PassportTestCase
 {
@@ -40,6 +41,7 @@ abstract class OidcTestCase extends PassportTestCase
         $app->make('config')->set([
             'auth.providers.users.model' => User::class,
             'passport.issuer' => 'https://issuer.example',
+            'passport.tenancy.clients' => $this->sharedClients ? 'shared' : 'tenant',
             'tenancy.urls.origin_role' => null,
         ]);
         Passport::useClientModel($this->sharedClients ? SharedClient::class : Client::class);
@@ -54,11 +56,11 @@ abstract class OidcTestCase extends PassportTestCase
     }
 
     /**
-     * Extend the selected Passport replacement schema with identity fields and owned sessions.
+     * Load OIDC's conditional migrations after Passport's migrations.
      */
     protected function defineDatabaseMigrations(): void
     {
         parent::defineDatabaseMigrations();
-        $this->loadMigrationsFrom($this->app->make(OidcIntegration::class)->migrationPaths());
+        $this->loadMigrationsFrom(dirname(__DIR__, 2) . '/src/oidc/database/migrations');
     }
 }

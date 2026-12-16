@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
@@ -24,21 +23,6 @@ return [
 
     'access_grants' => [
         'model' => TenantAccessGrant::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Passport Authorization Servers
-    |--------------------------------------------------------------------------
-    |
-    | A shared server uses one set of OAuth settings and signing keys. Choose
-    | "tenant" when each tenant operates its own authorization server with
-    | settings and signing keys stored in the database.
-    |
-    */
-
-    'passport' => [
-        'servers' => PassportServers::Shared,
     ],
 
     /*

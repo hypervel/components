@@ -18,7 +18,6 @@ use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Sanctum\Integrations\Tenancy\SanctumTokenTenantSource;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
-use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Integrations\Passport\PassportTokenTenantSource;
 use Hypervel\Tenancy\Integrations\Passport\TenantPassportServerSettings;
@@ -60,6 +59,16 @@ class PassportRegistrationTest extends PassportTestCase
     }
 
     /**
+     * Load Passport migrations only when Passport is registered.
+     */
+    protected function defineDatabaseMigrations(): void
+    {
+        if ($this->providedData()[1]) {
+            parent::defineDatabaseMigrations();
+        }
+    }
+
+    /**
      * Install application callbacks before tenancy composes its policies.
      */
     protected function defineEnvironment(Application $app): void
@@ -75,7 +84,7 @@ class PassportRegistrationTest extends PassportTestCase
 
         if ($this->providedData()[3]) {
             $app->make('config')->set([
-                'tenancy.passport.servers' => 'tenant', 'passport.key_store' => 'database', 'cache.default' => 'file',
+                'passport.tenancy.servers' => 'tenant', 'passport.key_store' => 'database', 'cache.default' => 'file',
             ]);
             Passport::useSigningKeyModel(SigningKey::class);
             Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
@@ -113,7 +122,6 @@ class PassportRegistrationTest extends PassportTestCase
 
         if (! $passportPresent) {
             $this->assertSame(['custom_attribute'], Passport::$inheritedGrantAttributes);
-            $this->assertSame([], ServiceProvider::pathsToPublish(group: 'tenancy-passport-migrations'));
 
             return;
         }
@@ -139,7 +147,6 @@ class PassportRegistrationTest extends PassportTestCase
         $this->assertSame(json_encode([$tenant->id, null]), (Passport::$cookieBindingCallback)($request));
         $request = Request::create('/?binding=');
         $this->assertSame(json_encode([$tenant->id, '']), (Passport::$cookieBindingCallback)($request));
-        $this->assertCount(9, ServiceProvider::pathsToPublish(group: 'tenancy-passport-migrations'));
 
         $approval = new AuthorizationApproved(
             $request,

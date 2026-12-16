@@ -20,6 +20,7 @@ use function array_map;
 use function count;
 use function dirname;
 use function glob;
+use function Hypervel\Filesystem\glob_quote;
 use function sort;
 use function strcmp;
 use function strlen;
@@ -87,9 +88,9 @@ class TenancyMigrationTest extends TestCase
      */
     public function testRootMigrationSortsFirstAndSeedsLandlord(): void
     {
-        $files = array_map(basename(...), glob(dirname(__DIR__, 2) . '/src/tenancy/database/migrations/*.php') ?: []);
+        $files = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/src/tenancy/database/migrations') . '/*.php') ?: []);
         sort($files);
-        $skeletonFiles = array_map(basename(...), glob(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations/*.php') ?: []);
+        $skeletonFiles = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations') . '/*.php') ?: []);
         sort($skeletonFiles);
 
         $this->assertNotEmpty($skeletonFiles);

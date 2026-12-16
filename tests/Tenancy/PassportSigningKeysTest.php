@@ -43,7 +43,7 @@ class PassportSigningKeysTest extends PassportTestCase
     {
         parent::defineEnvironment($app);
         $app->make('config')->set([
-            'tenancy.passport.servers' => 'tenant',
+            'passport.tenancy.servers' => 'tenant',
             'passport.key_store' => 'database',
             'cache.default' => 'file',
             'tenancy.cache.store' => 'file',

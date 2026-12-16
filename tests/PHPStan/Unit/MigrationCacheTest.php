@@ -10,6 +10,7 @@ use Hypervel\Container\Container;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\MigrationCache;
 use Hypervel\PHPStan\Properties\SchemaConnection;
@@ -461,6 +462,44 @@ class MigrationCacheTest extends PHPStanTestCase
 
         $remember(true, ['audit_events']);
         $this->assertSame(4, $aggregations);
+    }
+
+    public function testConfiguredEnumChangeInvalidatesCachedSchema(): void
+    {
+        $this->config->set('passport.key_store', 'files');
+        $aggregations = 0;
+
+        $remember = function () use (&$aggregations): void {
+            $container = new Container;
+            $container->instance('config', $this->config);
+            $resolver = new ConnectionConfigResolver([]);
+            $resolver->setContainer($container);
+
+            (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                [],
+                [],
+                [],
+                static function () use ($resolver, &$aggregations): array {
+                    ++$aggregations;
+                    $resolver->getConfiguredEnum('passport.key_store', KeyStore::class);
+
+                    return self::schema([]);
+                },
+            );
+        };
+
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        // Equivalent enum instance produces the same normalized state and hits cache.
+        $this->config->set('passport.key_store', KeyStore::Files);
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        // Switching to a different enum case invalidates the cache.
+        $this->config->set('passport.key_store', 'database');
+        $remember();
+        $this->assertSame(2, $aggregations);
     }
 
     /**

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Enums;
+namespace Hypervel\Passport\Enums;
 
-enum PassportServers: string
+enum TenancyMode: string
 {
     case Shared = 'shared';
     case Tenant = 'tenant';

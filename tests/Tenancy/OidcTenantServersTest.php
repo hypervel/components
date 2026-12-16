@@ -48,7 +48,7 @@ class OidcTenantServersTest extends OidcTestCase
         Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
         $app->make('config')->set([
             'app.force_https' => true,
-            'tenancy.passport.servers' => 'tenant',
+            'passport.tenancy.servers' => 'tenant',
             'passport.key_store' => 'database',
             'cache.default' => 'file',
             'passport.middleware' => ['tenancy.resolve:oauth', 'tenancy.require'],

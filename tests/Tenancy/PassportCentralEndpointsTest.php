@@ -35,6 +35,7 @@ class PassportCentralEndpointsTest extends PassportTestCase
         $app->make('config')->set([
             'auth.defaults.guard' => 'passport',
             'auth.guards.passport' => ['driver' => 'passport', 'provider' => 'users'],
+            'passport.tenancy.clients' => 'shared',
             'tenancy.urls.origin_role' => null,
         ]);
 
@@ -66,8 +67,9 @@ class PassportCentralEndpointsTest extends PassportTestCase
             $grants->grant($user, $tenant);
         }
 
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createPersonalAccessGrantClient('Provisioning', 'users');
-        $grants->grant($client, $tenant);
+        $client->grantTenantAccess($tenant);
         $token = $user->createToken('Provisioning', [Passport::REGISTRATION_SCOPE])->accessToken;
         $tenancy->forgetTenant();
         $response = $this->withToken($token)->postJson('/register-client', ['redirect_uris' => ['https://app.example/callback']]);
@@ -87,8 +89,9 @@ class PassportCentralEndpointsTest extends PassportTestCase
     public function testReplacingTheRequestCannotReuseCentralCredentialPermission(): void
     {
         $tenant = $this->tenant('owner');
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createClientCredentialsGrantClient('Machine');
-        $this->app->make(TenantAccessGrantManager::class)->grant($client, $tenant);
+        $client->grantTenantAccess($tenant);
         $token = $this->app->make(TenancyManager::class)->forTenant($tenant, fn () => $this->post('/oauth/token', [
             'grant_type' => 'client_credentials', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
         ])->assertOk()->json('access_token'));

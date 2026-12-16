@@ -25,10 +25,10 @@ use Hypervel\Tenancy\Database\Import\TenantImportCursor;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
+use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Jobs\ProvisionPassportKeys;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
@@ -41,7 +41,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_filter;
-use function array_map;
 use function array_values;
 use function hash;
 use function str_starts_with;
@@ -56,7 +55,7 @@ class PassportDataOperationsTest extends PassportTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        $shared = $this->providedData()[0];
+        $shared = $this->providedData()[0] ?? true;
         if ($shared) {
             Passport::useClientModel(SharedClient::class);
         } else {
@@ -65,28 +64,23 @@ class PassportDataOperationsTest extends PassportTestCase
         }
         $config = $app->make('config');
         $config->set([
-            'tenancy.passport.servers' => $shared ? 'shared' : 'tenant',
+            'passport.tenancy.clients' => $shared ? 'shared' : 'tenant',
+            'passport.tenancy.servers' => $shared ? 'shared' : 'tenant',
             'passport.key_store' => $shared ? 'files' : 'database',
             'cache.default' => 'file',
             'tenancy.cache.store' => 'file',
             'tenancy.purge.grace_days' => 1,
             'tenancy.schema.global_tables' => [
                 ...$config->array('tenancy.schema.global_tables'), 'users',
-                ...($shared ? ['oauth_clients', 'oauth_signing_keys', 'oauth_pushed_authorization_requests'] : []),
             ],
             'tenancy.schema.global_morphs' => [
                 ['table' => 'tenant_access_grants', 'morph' => 'subject', 'alias' => User::class,
                     'target_table' => 'users', 'target_key' => 'id', 'compatibility_columns' => ['email']],
-                $shared
-                    ? ['table' => 'tenant_access_grants', 'morph' => 'subject', 'alias' => SharedClient::class,
-                        'target_table' => 'oauth_clients', 'target_key' => 'id', 'compatibility_columns' => ['name']]
-                    : ['table' => 'oauth_clients', 'morph' => 'owner', 'alias' => User::class,
-                        'target_table' => 'users', 'target_key' => 'id', 'compatibility_columns' => ['email']],
+                ...($shared ? [] : [[
+                    'table' => 'oauth_clients', 'morph' => 'owner', 'alias' => User::class,
+                    'target_table' => 'users', 'target_key' => 'id', 'compatibility_columns' => ['email'],
+                ]]),
             ],
-            'tenancy.schema.global_references' => $shared ? array_map(static fn (string $table): array => [
-                'table' => $table, 'columns' => ['client_id'], 'foreign_table' => 'oauth_clients',
-                'foreign_columns' => ['id'], 'compatibility_columns' => ['name'],
-            ], ['oauth_auth_codes', 'oauth_access_tokens', 'oauth_device_codes']) : [],
             'queue.connections.tenancy-test' => ['driver' => 'redis', 'retry_after' => 3900],
             'tenancy.data_operations.connection' => 'tenancy-test',
             'tenancy.data_operations.queue' => 'tenancy-data',
@@ -117,16 +111,16 @@ class PassportDataOperationsTest extends PassportTestCase
         ));
         $tenancy = $this->app->make(TenancyManager::class);
         $clients = $this->app->make(ClientRepository::class);
-        $grants = $this->app->make(TenantAccessGrantManager::class);
         $tenants = [$this->tenant('first'), $this->tenant('second')];
+        /** @var null|SharedClient $sharedClient */
         $sharedClient = $shared ? $clients->createClientCredentialsGrantClient('Shared') : null;
         $credentials = [];
 
         foreach ($tenants as $tenant) {
-            $credentials[] = $tenancy->forTenant($tenant, function () use ($tenant, $sharedClient, $clients, $grants): array {
+            $credentials[] = $tenancy->forTenant($tenant, function () use ($tenant, $sharedClient, $clients): array {
                 $client = $sharedClient ?? $clients->createClientCredentialsGrantClient('Owned');
                 if ($sharedClient !== null) {
-                    $grants->grant($client, $tenant);
+                    $sharedClient->grantTenantAccess($tenant);
                 } else {
                     $this->app->make(SigningKeyRepository::class)->create(2048);
                 }
@@ -170,7 +164,7 @@ class PassportDataOperationsTest extends PassportTestCase
         } while (! $export->completed);
         $manifest = $export->manifest;
         $tables = array_column($manifest->tables, 'name');
-        $this->assertSame($shared ? [] : ['oauth_clients'], array_values(array_filter(
+        $this->assertSame($shared ? ['oauth_client_tenant'] : ['oauth_clients'], array_values(array_filter(
             $tables,
             static fn (string $table): bool => str_starts_with($table, 'oauth_'),
         )));
@@ -226,7 +220,11 @@ class PassportDataOperationsTest extends PassportTestCase
         $restored = $clients->find($credentials[0][0]->id);
         $this->assertNotNull($restored);
         $this->assertSame($credentials[0][0]->secret, $restored->secret);
-        if (! $shared) {
+        if ($shared) {
+            // The denial primed right after purge must be evicted when oauth_client_tenant rows restore.
+            $this->assertTrue($sharedClient->belongsToTenant($owner));
+            $this->assertTrue($sharedClient->belongsToTenant($tenants[1]));
+        } else {
             $this->assertSame(0, DB::table('oauth_signing_keys')->where('tenant_id', $owner->id)->count());
             Queue::assertPushed(ProvisionPassportKeys::class, 1);
         }
@@ -238,5 +236,62 @@ class PassportDataOperationsTest extends PassportTestCase
     public static function clientLayouts(): array
     {
         return ['tenant clients and keys' => [false], 'shared clients and keys' => [true]];
+    }
+
+    public function testSharedClientArchiveImportFailsPreflightWhenDestinationClientIsMissing(): void
+    {
+        Queue::fake();
+        $this->app->instance(DataOperationLocks::class, new DataOperationLocks(
+            new Repository(['tenancy' => ['data_operations' => [
+                ...config('tenancy.data_operations'),
+                'lock_store' => 'array',
+            ]]]),
+            $this->app->make(CacheFactory::class),
+        ));
+        $clients = $this->app->make(ClientRepository::class);
+        $tenant = $this->tenant('missing-client-target');
+        /** @var SharedClient $sharedClient */
+        $sharedClient = $clients->createClientCredentialsGrantClient('Shared');
+        $sharedClient->grantTenantAccess($tenant);
+
+        $owner = $this->app->make(ArchiveTenant::class)->handle($tenant);
+        $path = TenantArchivePath::from('passport-missing-client');
+        $operation = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
+        $candidate = null;
+        do {
+            $export = $this->app->make(TenantExporter::class)->export(
+                $owner->id,
+                $operation,
+                'tenancy-export',
+                $path,
+                $asOf,
+                $candidate,
+                $candidate === null,
+            );
+            $candidate = $export->manifest;
+        } while (! $export->completed);
+
+        $externalState = Double::for(TenantExternalStatePurger::class)->strict();
+        $externalState->expects('deleteFiles');
+        $externalState->expects('deleteExternalState');
+        $this->app->instance(TenantExternalStatePurger::class, $externalState);
+        $this->travelTo($owner->purge_eligible_at->addSecond());
+        $this->assertTrue($this->app->make(TenantPurger::class)->purge($owner->id, (string) Str::uuid7(), initial: true)->completed);
+
+        // Once the tenant's association is purged, removing the shared client simulates a missing destination target.
+        DB::table('oauth_clients')->where('id', $sharedClient->id)->delete();
+
+        $this->expectException(TenantDataOperationException::class);
+        $this->expectExceptionMessage('oauth_client_tenant');
+
+        $this->app->make(TenantImporter::class)->import(
+            $owner->id,
+            (string) Str::uuid7(),
+            $export->manifest->hash(),
+            'tenancy-export',
+            $path,
+            new TenantImportCursor,
+        );
     }
 }

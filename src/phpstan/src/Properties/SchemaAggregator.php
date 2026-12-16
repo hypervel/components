@@ -1202,6 +1202,16 @@ class SchemaAggregator
 
                     return ($decision === $expected) === $expr instanceof PhpParser\Node\Expr\BinaryOp\Identical;
                 }
+
+                $enumDecision = $this->evaluateConfiguredEnumComparison(
+                    $guard,
+                    $constant,
+                    $expr instanceof PhpParser\Node\Expr\BinaryOp\Identical,
+                );
+
+                if ($enumDecision !== null) {
+                    return $enumDecision;
+                }
             }
 
             return null;
@@ -1248,6 +1258,67 @@ class SchemaAggregator
             $call['method'] === 'hascolumn',
             $scope['table'],
         );
+    }
+
+    /**
+     * Evaluate a comparison between a config enum read and a literal enum case, or return null when indeterminate.
+     */
+    private function evaluateConfiguredEnumComparison(
+        PhpParser\Node\Expr $guard,
+        PhpParser\Node\Expr $constant,
+        bool $identical,
+    ): ?bool {
+        if (! $constant instanceof PhpParser\Node\Expr\ClassConstFetch
+            || ! $constant->class instanceof PhpParser\Node\Name
+            || ! $constant->name instanceof PhpParser\Node\Identifier
+            || $constant->name->toLowerString() === 'class') {
+            return null;
+        }
+
+        $read = $this->getConfigRead($guard);
+
+        if ($read === null || $read[0] !== 'enum'
+            || ! ($guard instanceof PhpParser\Node\Expr\MethodCall || $guard instanceof PhpParser\Node\Expr\StaticCall)) {
+            return null;
+        }
+
+        $enumClass = $this->resolveClassOrStringName($this->getArgument($guard, 1, 'enumClass'));
+        $expectedEnumClass = $constant->class->toString();
+        $expectedCase = $constant->name->toString();
+
+        if ($enumClass === null
+            || $enumClass !== $expectedEnumClass
+            || ! $this->reflectionProvider->hasClass($enumClass)) {
+            return null;
+        }
+
+        $classReflection = $this->reflectionProvider->getClass($enumClass);
+
+        if (! $classReflection->isEnum() || ! $classReflection->hasEnumCase($expectedCase)) {
+            return null;
+        }
+
+        $this->addSources(SourceFiles::forClass($classReflection, null), null);
+
+        [$present, $actualCase] = $this->connectionConfigResolver->getConfiguredEnum($read[1], $enumClass);
+
+        if (! $present) {
+            $defaultArg = $this->getArgument($guard, 2, 'default');
+
+            if ($defaultArg instanceof PhpParser\Node\Expr\ClassConstFetch
+                && $defaultArg->class instanceof PhpParser\Node\Name
+                && $defaultArg->name instanceof PhpParser\Node\Identifier
+                && $defaultArg->class->toString() === $enumClass
+                && $classReflection->hasEnumCase($defaultArg->name->toString())) {
+                $actualCase = $defaultArg->name->toString();
+            }
+        }
+
+        if ($actualCase === null) {
+            return null;
+        }
+
+        return ($actualCase === $expectedCase) === $identical;
     }
 
     /**
