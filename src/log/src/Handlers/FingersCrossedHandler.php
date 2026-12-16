@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Handlers;
 
-use Closure;
-use Hypervel\Context\CoroutineContext;
-use Monolog\Handler\FingersCrossed\ActivationStrategyInterface;
+use Hypervel\Log\LogState;
 use Monolog\Handler\FingersCrossedHandler as MonologFingersCrossedHandler;
-use Monolog\Handler\HandlerInterface;
-use Monolog\Level;
 use Monolog\LogRecord;
 use Monolog\ResettableInterface;
 use Override;
+use WeakMap;
 
 use function array_filter;
 use function array_shift;
@@ -22,36 +19,6 @@ use function end;
 
 class FingersCrossedHandler extends MonologFingersCrossedHandler
 {
-    /**
-     * The next worker-unique handler identifier.
-     *
-     * This identity must never reset while old coroutine-context entries may
-     * survive, otherwise a new handler can inherit another handler's buffer.
-     */
-    private static int $nextHandlerId = 0;
-
-    private readonly string $stateKey;
-
-    public function __construct(
-        Closure|HandlerInterface $handler,
-        int|string|Level|ActivationStrategyInterface|null $activationStrategy = null,
-        int $bufferSize = 0,
-        bool $bubble = true,
-        bool $stopBuffering = true,
-        int|string|Level|null $passthruLevel = null
-    ) {
-        parent::__construct(
-            $handler,
-            $activationStrategy,
-            $bufferSize,
-            $bubble,
-            $stopBuffering,
-            $passthruLevel
-        );
-
-        $this->stateKey = '__log.fingers_crossed.' . ++self::$nextHandlerId;
-    }
-
     #[Override]
     public function activate(): void
     {
@@ -116,9 +83,7 @@ class FingersCrossedHandler extends MonologFingersCrossedHandler
     #[Override]
     public function clear(): void
     {
-        $state = $this->state();
-        $state->buffer = [];
-        $state->buffering = true;
+        $this->takeBuffer();
 
         $this->resetProcessors();
 
@@ -127,22 +92,42 @@ class FingersCrossedHandler extends MonologFingersCrossedHandler
         }
     }
 
+    /**
+     * Get this handler's buffer for the current coroutine.
+     */
     private function state(): FingersCrossedState
     {
-        return CoroutineContext::getOrSet(
-            $this->stateKey,
-            static fn () => new FingersCrossedState
-        );
+        $state = LogState::current();
+        $state->buffers ??= new WeakMap;
+
+        return $state->buffers[$this] ??= new FingersCrossedState;
     }
 
+    /**
+     * Detach the buffer before calling handlers that may log again.
+     *
+     * @return list<LogRecord>
+     */
+    private function takeBuffer(): array
+    {
+        $buffers = LogState::existing()?->buffers;
+        if (! isset($buffers[$this])) {
+            return [];
+        }
+
+        $buffer = $buffers[$this]->buffer;
+        unset($buffers[$this]);
+
+        return $buffer;
+    }
+
+    /**
+     * Forward buffered records that meet the passthrough level.
+     */
     private function flushBuffer(): void
     {
-        $state = $this->state();
-        $buffer = $state->buffer;
-        $state->buffer = [];
-        $state->buffering = true;
-
-        if ($this->passthruLevel !== null) {
+        $buffer = $this->takeBuffer();
+        if ($this->passthruLevel !== null && $buffer !== []) {
             $passthruLevel = $this->passthruLevel;
             $buffer = array_values(array_filter(
                 $buffer,

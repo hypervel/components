@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Log;
 
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Log\Context\ResolvedContextLogProcessor;
@@ -43,9 +44,11 @@ use Throwable;
 
 use function array_keys;
 use function array_map;
+use function count;
 use function date;
 use function file_put_contents;
 use function get_class;
+use function Hypervel\Coroutine\parallel;
 use function rtrim;
 use function strlen;
 
@@ -639,6 +642,22 @@ class LogManagerTest extends TestCase
         $this->assertSame($path, $url->getValue($handler));
     }
 
+    public function testDiscardedLoggersAndProcessorsDoNotAccumulateCoroutineContextEntries(): void
+    {
+        $manager = new LogManager($this->app);
+        $write = static function () use ($manager): void {
+            $handler = new HypervelFingersCrossedHandler(new NullHandler);
+            $handler->pushProcessor(new HypervelUidProcessor);
+            $manager->stack([new Monolog('temporary', [$handler])])->info('buffered');
+        };
+
+        $write();
+        $entries = count(CoroutineContext::getContainer());
+        $write();
+
+        $this->assertCount($entries, CoroutineContext::getContainer());
+    }
+
     public function testOnDemandChannelsAreUncachedAndUseTheirRuntimeTaps(): void
     {
         $manager = new LogManager($this->app);
@@ -866,6 +885,23 @@ class LogManagerTest extends TestCase
         $manager->channel('null')->info('xxxx');
 
         $this->assertSame(['invocation-id' => 'expected-id'], $context);
+    }
+
+    public function testChannelCreatedByAnotherCoroutineUsesTheCurrentRequestsSharedContext(): void
+    {
+        $manager = new LogManager($this->app);
+        $manager->shareContext(['request' => 'parent', 'trace' => 42]);
+
+        [$channel] = parallel([
+            static fn () => $manager->shareContext(['request' => 'other'])->channel('single'),
+        ], copyContext: false);
+
+        $named = $channel->withName('named');
+        $this->assertSame(['request' => 'parent', 'trace' => 42], $named->getContext());
+
+        $channel->withoutContext(['trace']);
+        $manager->flushSharedContext();
+        $this->assertSame(['request' => 'parent'], $named->getContext());
     }
 
     public function testContextCanBePubliclyAccessedByOtherLoggingSystems(): void
