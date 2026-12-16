@@ -370,6 +370,44 @@ class HttpServerInstrumentationTest extends TestCase
         $this->assertSame(1_000_000_000, $this->clock->timestamp);
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testThrowingRequestDetailsCannotLeaveTheServerScopeActive(bool $duringStart): void
+    {
+        $this->instrumentation()->register($this->options([
+            'url_query' => true,
+            'metrics' => ['http.server.active_requests' => true],
+        ]));
+        $parent = Context::getCurrent();
+        $request = $duringStart ? RecordingDetailTrapRequest::create('/items') : Request::create('/items');
+
+        if (! $duringStart) {
+            $request->setRouteResolver(static fn () => throw new RuntimeException('Route unavailable.'));
+        }
+
+        try {
+            try {
+                $this->events->dispatch(new RequestReceived($request, null));
+            } finally {
+                $this->events->dispatch(new ResponseSent($request, new Response));
+            }
+
+            $this->fail('Expected the request details to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($duringStart ? 'Recording-only request details were resolved.' : 'Route unavailable.', $exception->getMessage());
+        }
+
+        $this->assertSame($parent, Context::getCurrent());
+        $this->assertCount(1, $this->spanExporter->getSpans());
+        $this->metricReader->collect();
+
+        if ($duringStart) {
+            $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), 'http.server.active_requests'));
+        } else {
+            $this->assertSame(0, $this->metric('http.server.active_requests')->data->dataPoints[0]->value);
+        }
+    }
+
     public function testNonRecordingSpansSkipRecordingOnlyRequestDetails(): void
     {
         $this->tracerProvider->shutdown();

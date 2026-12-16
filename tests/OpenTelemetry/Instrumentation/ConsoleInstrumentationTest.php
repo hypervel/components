@@ -8,6 +8,7 @@ use ArrayObject;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\ConsoleInstrumentation;
@@ -282,6 +283,22 @@ class ConsoleInstrumentationTest extends TestCase
         $this->finishCommand($outer, $outerInput);
         $this->assertFalse(Span::getCurrent()->getContext()->isValid());
         $this->assertCount(2, $this->spanExporter->getSpans());
+    }
+
+    public function testForkCannotFinishItsParentsCommand(): void
+    {
+        $this->instrumentation()->register($this->options(duration: false));
+        $command = new ConsoleInstrumentationCommand('reports:daily');
+        $input = $this->startCommand($command);
+        $parent = Span::getCurrent();
+
+        $child = Coroutine::fork(fn () => $this->finishCommand($command, $input));
+        Coroutine::join([$child]);
+
+        $this->assertSame($parent, Span::getCurrent());
+        $this->assertTrue($parent->isRecording());
+        $this->finishCommand($command, $input);
+        $this->assertFalse($parent->isRecording());
     }
 
     public function testConcurrentRunsOfTheSameCommandRemainIsolated(): void

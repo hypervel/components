@@ -245,7 +245,6 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         $span = null;
         $context = null;
         $scope = null;
-        $logContextScope = null;
 
         if ($this->tracer !== null) {
             $parent = $this->propagator->extract($request->headers, $this->headerGetter);
@@ -260,29 +259,33 @@ class HttpServerInstrumentation extends AbstractInstrumentation
                 ->startSpan();
             $context = $span->storeInContext($parent);
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
+        }
+
+        // The terminal event also runs when collecting request details fails.
+        $state = new RequestTelemetryState(
+            $request,
+            $startedAt,
+            $span,
+            $context,
+            $scope,
+            null,
+            $activeRequestAttributes,
+            false,
+        );
+        RequestTelemetryState::set($state);
+
+        if ($span !== null) {
+            $state->logContextScope = $this->logContextScopes->activate($span->getContext());
 
             if ($span->isRecording()) {
                 $span->setAttributes($this->requestTraceAttributes($request, $methodAttributes));
             }
         }
 
-        $activeRequestRecorded = $this->activeRequests !== null;
-
-        if ($activeRequestRecorded) {
+        if ($this->activeRequests !== null) {
             $this->activeRequests->add(1, $activeRequestAttributes, $context);
+            $state->activeRequestRecorded = true;
         }
-
-        RequestTelemetryState::set(new RequestTelemetryState(
-            $request,
-            $startedAt,
-            $span,
-            $context,
-            $scope,
-            $logContextScope,
-            $activeRequestAttributes,
-            $activeRequestRecorded,
-        ));
     }
 
     /**
@@ -326,21 +329,21 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         $errorType = null;
         $completionAttributes = [];
 
-        if ($recordingSpan || $this->duration !== null) {
-            $statusCode = $response?->getStatusCode();
-            $exception ??= $this->responseException($response);
-            $errorType = $exception !== null
-                ? $exception::class
-                : ($statusCode !== null && $statusCode >= 500 ? (string) $statusCode : null);
-            $completionAttributes = $this->completionAttributes(
-                $state->request,
-                $state->activeRequestAttributes,
-                $statusCode,
-                $errorType,
-            );
-        }
-
         try {
+            if ($recordingSpan || $this->duration !== null) {
+                $statusCode = $response?->getStatusCode();
+                $exception ??= $this->responseException($response);
+                $errorType = $exception !== null
+                    ? $exception::class
+                    : ($statusCode !== null && $statusCode >= 500 ? (string) $statusCode : null);
+                $completionAttributes = $this->completionAttributes(
+                    $state->request,
+                    $state->activeRequestAttributes,
+                    $statusCode,
+                    $errorType,
+                );
+            }
+
             if ($recordingSpan) {
                 $state->span->updateName($this->httpAttributes->spanName(
                     $completionAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
