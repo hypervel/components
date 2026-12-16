@@ -25,6 +25,16 @@ class JsonApiRequestTest extends TestCase
         $this->assertSame([], $request->sparseFields('posts'));
     }
 
+    public function testZeroIsAFieldAndRelationshipName(): void
+    {
+        $request = JsonApiRequest::create('/?fields[users]=0&include=0');
+        $this->assertSame(['0'], $request->sparseFields('users'));
+        $this->assertSame(['0'], $request->sparseIncluded());
+
+        $request = JsonApiRequest::create('/?include=posts,posts.0');
+        $this->assertSame([1 => '0'], $request->sparseIncluded('posts'));
+    }
+
     public function testSelectionsFollowReplacedRequestInput(): void
     {
         $request = JsonApiRequest::create('/?fields[users]=name&include=posts');

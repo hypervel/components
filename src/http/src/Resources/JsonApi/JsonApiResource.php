@@ -19,6 +19,7 @@ use Override;
 
 use function array_filter;
 use function is_int;
+use function is_string;
 use function property_exists;
 use function sprintf;
 
@@ -121,7 +122,7 @@ class JsonApiResource extends JsonResource
     public function toArray(Request $request): array|Arrayable|JsonSerializable
     {
         $relationshipNames = (new Collection($this->toRelationships($request)))
-            ->map(fn ($value, $key) => is_int($key) ? $value : $key)
+            ->map(fn ($value, $key) => is_int($key) && is_string($value) ? $value : (string) $key)
             ->all();
         $excluded = ['id', 'type', ...$relationshipNames];
 
@@ -172,7 +173,7 @@ class JsonApiResource extends JsonResource
     /**
      * Get metadata for this resource's relationship identifier.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function toIdentifierMeta(Request $request): array
     {
@@ -192,7 +193,7 @@ class JsonApiResource extends JsonResource
         $included = $this->includedResources ??= static::resolveIncludedResources(new Collection([$this]), $jsonApiRequest, $this->jsonOptions());
 
         return [
-            ...($included !== [] || $jsonApiRequest->has('include')) ? ['included' => $included] : [],
+            ...($included !== [] || ($this->usesRequestQueryString && $jsonApiRequest->has('include'))) ? ['included' => $included] : [],
             ...($implementation = static::$jsonApiInformation)
                 ? ['jsonapi' => $implementation]
                 : [],

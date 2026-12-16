@@ -387,6 +387,42 @@ class JsonApiResourceTest extends TestCase
         ], $data['data']['relationships']['profile']['data']);
     }
 
+    public function testNumericRelationshipAndIdentifierMetadataNamesSurviveLoadingAndSerialization(): void
+    {
+        User::resolveRelationUsing('123', fn (User $user) => $user->profile());
+        $user = User::factory()->create()->setRelation('0', null);
+        $profile = Profile::factory()->create(['user_id' => $user->getKey()]);
+        $resource = new class($user) extends JsonApiResource {
+            /**
+             * Declare numeric relationships with and without a custom resolver.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return [
+                    '123' => fn (User $user) => new class($user->getRelation('123')) extends ProfileResource {
+                        /**
+                         * Get metadata for the profile identifier.
+                         */
+                        #[Override]
+                        public function toIdentifierMeta(Request $request): array
+                        {
+                            return ['456' => true];
+                        }
+                    },
+                    '0' => null,
+                ];
+            }
+        };
+
+        $data = $resource->toResponse(JsonApiRequest::create('/?include=123,0'))->getData()->data;
+
+        $this->assertSame((string) $profile->getKey(), $data->relationships->{'123'}->data->id);
+        $this->assertTrue($data->relationships->{'123'}->data->meta->{'456'});
+        $this->assertNull($data->relationships->{'0'}->data);
+        $this->assertObjectNotHasProperty('123', $data->attributes);
+    }
+
     public function testDefaultRelatedResourcesDoNotReportMissingResourceClasses(): void
     {
         Exceptions::fake();
@@ -1292,6 +1328,43 @@ class JsonApiResourceTest extends TestCase
         $uri = $collection ? '/users' : '/users/' . $user->getKey();
 
         $this->getJson($uri . '?include=')->assertOk()->assertJsonPath('included', []);
+    }
+
+    public function testIgnoringTheQueryStringKeepsLoadedRelationshipsAndTheirFields(): void
+    {
+        $user = User::factory()->create();
+        Profile::factory()->create(['user_id' => $user->getKey()]);
+        Post::factory()->create(['user_id' => $user->getKey()]);
+        $request = JsonApiRequest::create('/?include=comments&fields[users]=name&fields[profiles]=timezone&fields[posts]=title');
+
+        $data = $user->toResource()->ignoreFieldsAndIncludesInQueryString()->toResponse($request)->getData(true);
+        $this->assertArrayNotHasKey('included', $data);
+        $this->assertArrayNotHasKey('relationships', $data['data']);
+        $this->assertSame($user->email, $data['data']['attributes']['email']);
+        $this->assertFalse($user->relationLoaded('comments'));
+
+        $data = $user->load('profile', 'posts')->toResource()
+            ->ignoreFieldsAndIncludesInQueryString()->includePreviouslyLoadedRelationships()
+            ->toResponse($request)->getData(true);
+
+        $attributes = array_column($data['included'], 'attributes', 'type');
+        $this->assertArrayHasKey('date_of_birth', $attributes['profiles']);
+        $this->assertArrayHasKey('content', $attributes['posts']);
+
+        $resource = new class($user) extends UserResource {
+            /**
+             * Supply a resource that respects the requested profile fields.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return ['profile' => fn (User $user) => new ProfileResource($user->profile)];
+            }
+        };
+
+        $data = $resource->ignoreFieldsAndIncludesInQueryString()->includePreviouslyLoadedRelationships()
+            ->toResponse($request)->getData(true);
+        $this->assertSame(['timezone' => $user->profile->timezone], $data['included'][0]['attributes']);
     }
 
     public function testSameModelOnDifferentResourcesIsNotDeduplicated(): void

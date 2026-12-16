@@ -144,6 +144,20 @@ class JsonApiRelationshipLoadingTest extends TestCase
         $this->assertSame(1, Comment::count());
     }
 
+    public function testBatchLoaderFollowsNumericRelationshipNames(): void
+    {
+        User::resolveRelationUsing('123', fn (User $user) => $user->posts());
+        $user = User::factory()->create();
+        Post::factory()->create(['user_id' => $user->getKey()]);
+        $resource = new class($user) extends UserResource {
+            protected array $relationships = ['123' => null];
+        };
+
+        $resource->loadMissingRequestedRelationshipsOn(JsonApiRequest::create('/?include=123.comments'), new Collection([$user]));
+
+        $this->assertTrue($user->getRelation('123')->first()->relationLoaded('comments'));
+    }
+
     public function testCollectionPreservesResourceLoaderCallOrder(): void
     {
         $users = User::factory()->count(2)->create();

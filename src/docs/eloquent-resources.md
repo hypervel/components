@@ -1248,12 +1248,14 @@ This will only include the `title` and `created_at` attributes for `posts` resou
 <a name="jsonapi-ignoring-query-string"></a>
 #### Ignoring the Query String
 
-If you would like to disable sparse fieldset filtering for a given resource response, you may call the `ignoreFieldsAndIncludesInQueryString` method:
+You may call `ignoreFieldsAndIncludesInQueryString` to ignore the `fields` and `include` query parameters for a resource and the related resources Hypervel creates for it.
 
 ```php
 return $post->toResource()
     ->ignoreFieldsAndIncludesInQueryString();
 ```
+
+You can still include previously loaded relationships. If a relationship callback returns a resource instance, that resource keeps its own query string settings.
 
 <a name="jsonapi-including-previously-loaded-relationships"></a>
 #### Including Previously Loaded Relationships

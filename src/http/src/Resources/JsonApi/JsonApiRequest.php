@@ -72,7 +72,7 @@ class JsonApiRequest extends Request
     public function sparseFields(string $key): array
     {
         $this->cachedSparseFields ??= (new Collection($this->array('fields')))
-            ->transform(fn ($fieldsets) => ! is_string($fieldsets) || empty($fieldsets) ? [] : explode(',', $fieldsets))
+            ->transform(fn ($fieldsets) => ! is_string($fieldsets) || $fieldsets === '' ? [] : explode(',', $fieldsets))
             ->all();
 
         return $this->cachedSparseFields[$key] ?? [];
@@ -100,7 +100,7 @@ class JsonApiRequest extends Request
         if (is_null($this->cachedSparseIncluded)) {
             $included = is_string($included = $this->input('include')) ? $included : '';
 
-            $this->cachedSparseIncluded = (new Collection(empty($included) ? [] : explode(',', $included)))
+            $this->cachedSparseIncluded = (new Collection($included === '' ? [] : explode(',', $included)))
                 ->transform(function ($item) {
                     $with = null;
 
@@ -129,8 +129,8 @@ class JsonApiRequest extends Request
 
                     $item = implode('.', Arr::take(explode('.', $item), max(0, JsonApiResource::$maxRelationshipDepth - 1)));
 
-                    return ! empty($item) ? $item : null;
-                })->filter()->all();
+                    return $item !== '' ? $item : null;
+                })->filter(static fn ($item) => $item !== null)->all();
         }) ?? [];
     }
 }
