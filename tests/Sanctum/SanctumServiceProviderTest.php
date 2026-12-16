@@ -23,6 +23,7 @@ use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumGuard;
 use Hypervel\Sanctum\SanctumServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -301,6 +302,7 @@ class SanctumServiceProviderTest extends TestCase
             ],
         ]);
         $container->expects('bound')->with('events')->returns(false);
+        $container->expects('bound')->with(TenancyManager::class)->returns(false);
         $container->expects('make')->times(2)->with('config')->returns($config);
         $userProvider = Double::for(UserProvider::class)->strict();
         $authManager = Double::for(AuthManager::class)->strict();
@@ -465,6 +467,7 @@ class SanctumServiceProviderTest extends TestCase
             ->with(ConfigRepositoryContract::class)
             ->returns($config);
         $application->expects('runningInConsole')->returns($console);
+        $application->expects('bound')->with(TenancyManager::class)->returns(false);
 
         return $application;
     }

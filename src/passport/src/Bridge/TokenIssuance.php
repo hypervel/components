@@ -196,7 +196,7 @@ class TokenIssuance implements NonCopyableContext, Transient
     public function attributes(): array
     {
         $attributes = $this->tokenRequest && $this->grant !== null
-            ? $this->grant->only(['provider', 'consent_id', ...Passport::$inheritedGrantAttributes])
+            ? $this->grant->only(['provider', 'consent_id', ...Passport::inheritedGrantAttributes()])
             : $this->authorizationAttributes;
 
         // Protocol authorization belongs to each credential's repository, not extension inheritance.

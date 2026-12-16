@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 use Hypervel\Fortify\Features;
 
-$appUrl = config()->nullableString('app.url');
-$defaultRelyingPartyId = $appUrl === null ? null : parse_url($appUrl, PHP_URL_HOST);
-$defaultAllowedOrigins = $appUrl === null ? [] : [$appUrl];
-
 return [
     'middleware' => ['web'],
     'guard' => null,
@@ -92,15 +88,17 @@ return [
     | Passkeys
     |--------------------------------------------------------------------------
     |
-    | These settings connect Fortify to Hypervel's passkey support. A null
-    | relying party ID or user handle secret, and an empty origins list, are
-    | rejected when a WebAuthn operation first needs the corresponding value.
+    | These settings connect Fortify to Hypervel's passkey support. When
+    | relying_party_id or allowed_origins is null, Passkeys falls back to
+    | explicit passkeys.* configuration, Tenancy domain resolution, or app.url.
     |
     */
 
     'passkeys' => [
-        'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID', $defaultRelyingPartyId),
-        'allowed_origins' => env_array('PASSKEYS_ALLOWED_ORIGINS', $defaultAllowedOrigins),
+        'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID'),
+        'allowed_origins' => env('PASSKEYS_ALLOWED_ORIGINS') === null
+            ? null
+            : env_array('PASSKEYS_ALLOWED_ORIGINS'),
         'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', config()->nullableString('app.key')),
         'timeout' => (int) env('PASSKEYS_TIMEOUT', 60_000),
     ],

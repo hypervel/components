@@ -18,6 +18,7 @@ use Hypervel\Database\QueryException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
@@ -50,6 +51,7 @@ use Hypervel\Validation\Validator as BaseValidator;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use stdClass;
 
@@ -183,6 +185,7 @@ class RlsManagerTest extends TestCase
         $this->tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
             $config,
+            $this->app,
         );
         PdoConnection::configureSessionUsing(
             new RlsSessionConfigurator(
@@ -350,6 +353,68 @@ class RlsManagerTest extends TestCase
             $policyOid,
             (int) $this->policy('protected_records')->oid,
         );
+    }
+
+    #[Group('tenancy-security-invariant-write-ownership')]
+    public function testEnforcesCrossTenantWriteUpdateAndDeleteIsolationUnderRls(): void
+    {
+        $this->createTable('protected_records', identity: true);
+        $this->assertSame([], $this->manager([$this->node('protected_records')])->reconcile());
+
+        $tenantA = '0198f848-eac7-7ca4-88f8-a4ec57724d11';
+        $tenantB = '0198f848-eac7-7ca4-88f8-a4ec57724d12';
+        $this->admin->insert(
+            "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?), (?, ?)",
+            [$tenantA, 'A', $tenantB, 'B'],
+        );
+
+        $runtime = $this->database->connection($this->runtimeConnection);
+
+        $this->tenancy->forTenant($this->tenant($tenantA), function () use ($runtime, $tenantA, $tenantB): void {
+            // A foreign-tenant insert fails the policy, whose USING expression also checks new rows.
+            try {
+                $runtime->insert(
+                    "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?)",
+                    [$tenantB, 'forged'],
+                );
+                $this->fail('Expected cross-tenant INSERT to violate PostgreSQL RLS.');
+            } catch (QueryException $exception) {
+                $this->assertSame('42501', $exception->getCode(), $exception->getMessage());
+            }
+
+            // Updating a foreign-tenant row is filtered out by USING.
+            $this->assertSame(0, $runtime->update(
+                "update {$this->schema}.protected_records set value = ? where tenant_id = ?",
+                ['tampered', $tenantB],
+            ));
+
+            // Reassigning an owned row to another tenant fails the policy, whose USING expression also checks new rows.
+            try {
+                $runtime->update(
+                    "update {$this->schema}.protected_records set tenant_id = ? where tenant_id = ?",
+                    [$tenantB, $tenantA],
+                );
+                $this->fail('Expected cross-tenant ownership reassignment UPDATE to violate PostgreSQL RLS.');
+            } catch (QueryException $exception) {
+                $this->assertSame('42501', $exception->getCode(), $exception->getMessage());
+            }
+
+            // Deleting a foreign-tenant row is filtered out by USING.
+            $this->assertSame(0, $runtime->delete(
+                "delete from {$this->schema}.protected_records where tenant_id = ?",
+                [$tenantB],
+            ));
+        });
+
+        $rows = array_map(
+            static fn (object $row): array => ['tenant_id' => $row->tenant_id, 'value' => $row->value],
+            $this->admin->select("select tenant_id, value from {$this->schema}.protected_records order by value"),
+        );
+
+        $this->assertSame([
+            ['tenant_id' => $tenantA, 'value' => 'A'],
+            ['tenant_id' => $tenantB, 'value' => 'B'],
+        ], $rows);
     }
 
     /**
@@ -601,6 +666,7 @@ class RlsManagerTest extends TestCase
             $preflight,
             $externalState,
             $repository,
+            $this->app->make(TenantAccessCache::class),
             $this->tenancy,
             $this->app->make(Dispatcher::class),
             $this->app->make(ExceptionHandler::class),
@@ -1753,6 +1819,7 @@ class RlsManagerTest extends TestCase
         }
     }
 
+    #[Group('tenancy-security-invariant-validation-tenant-scoping')]
     public function testPresenceValidationHonorsPostgresRlsBypassAliasesAndCrossSchemaTables(): void
     {
         $this->enableTenantPresenceValidation();

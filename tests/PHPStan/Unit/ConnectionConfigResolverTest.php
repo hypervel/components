@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
+use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfig;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -177,6 +178,32 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
         $this->assertTrue($boundConfiguration['tenancyBound']);
         $this->assertSame(['audit_events', 'users'], $boundConfiguration['declaredGlobalTables']);
         $this->assertContains('tenancy.schema.global_tables', $boundResolver->getConsumedKeys());
+    }
+
+    #[Test]
+    public function itNormalizesConfiguredEnumReadsAcrossBackedValuesInstancesAndInvalidInput(): void
+    {
+        $config = new ConfigRepository([
+            'passport' => [
+                'string_store' => 'database',
+                'enum_store' => KeyStore::Files,
+                'invalid_store' => 'unknown',
+                'wrong_type_store' => 123,
+            ],
+        ]);
+        $container = new Container;
+        $container->instance('config', $config);
+
+        $resolver = new ConnectionConfigResolver([]);
+        $resolver->setContainer($container);
+
+        $this->assertSame([true, 'Database'], $resolver->getConfiguredEnum('passport.string_store', KeyStore::class));
+        $this->assertSame([true, 'Files'], $resolver->getConfiguredEnum('passport.enum_store', KeyStore::class));
+        $this->assertSame([true, null], $resolver->getConfiguredEnum('passport.invalid_store', KeyStore::class));
+        $this->assertSame([true, null], $resolver->getConfiguredEnum('passport.wrong_type_store', KeyStore::class));
+        $this->assertSame([false, null], $resolver->getConfiguredEnum('passport.missing_store', KeyStore::class));
+        $this->assertContains('passport.string_store', $resolver->getConsumedKeys());
+        $this->assertContains('passport.missing_store', $resolver->getConsumedKeys());
     }
 
     /**

@@ -40,6 +40,7 @@ Hypervel includes the features expected from a modern full-stack framework:
 - Real-time [event broadcasting](https://github.com/hypervel/components/blob/0.4/src/docs/broadcasting.md) and [WebSocket support](https://github.com/hypervel/components/blob/0.4/src/docs/websockets.md).
 - [Authentication](https://github.com/hypervel/components/blob/0.4/src/docs/authentication.md), [authorization](https://github.com/hypervel/components/blob/0.4/src/docs/authorization.md), [validation](https://github.com/hypervel/components/blob/0.4/src/docs/validation.md), [notifications](https://github.com/hypervel/components/blob/0.4/src/docs/notifications.md), [mail](https://github.com/hypervel/components/blob/0.4/src/docs/mail.md), and [filesystem storage](https://github.com/hypervel/components/blob/0.4/src/docs/filesystem.md).
 - [Blade templates](https://github.com/hypervel/components/blob/0.4/src/docs/blade.md) and [Vite](https://github.com/hypervel/components/blob/0.4/src/docs/vite.md) integration for full-stack applications.
+- [AI SDK](https://github.com/hypervel/components/blob/0.4/src/docs/ai-sdk.md) for agents, tools, and streaming, plus [MCP](https://github.com/hypervel/components/blob/0.4/src/docs/mcp.md) server support.
 - First-class [coroutines](https://github.com/hypervel/components/blob/0.4/src/docs/coroutines.md) and [concurrent HTTP requests](https://github.com/hypervel/components/blob/0.4/src/docs/http-client.md#concurrent-requests).
 - Persistent [database](https://github.com/hypervel/components/blob/0.4/src/docs/database.md#connection-pooling) and [Redis](https://github.com/hypervel/components/blob/0.4/src/docs/redis.md#connection-pooling) connection pools.
 - Coroutine-aware [testing](https://github.com/hypervel/components/blob/0.4/src/docs/testing.md), with [Testbench](https://github.com/hypervel/components/blob/0.4/src/docs/testbench.md) for package development.
@@ -55,8 +56,11 @@ Moving an existing Laravel application or package to Hypervel is a deliberate po
 
 Hypervel will continue to track and port Laravel features where they fit, while building features designed for Hypervel's runtime. Examples include:
 
+- First-class [modular monolith support](https://github.com/hypervel/components/blob/0.4/src/docs/modules.md) with self-contained Composer path-package modules wired by convention.
+- Integrated [framework-level multi-tenancy](https://github.com/hypervel/components/blob/0.4/src/docs/tenancy.md) with coroutine-scoped isolation across Eloquent, queues, sessions, authentication, cache, broadcasting, and rate limiters.
 - [Native WebSocket support](https://github.com/hypervel/components/blob/0.4/src/docs/websockets.md), integrated with Hypervel's routing, middleware, dependency injection, and events.
 - [Reverb powered by Swoole's built-in WebSocket server](https://github.com/hypervel/components/blob/0.4/src/docs/reverb.md), running alongside your application with no separate deployment and scaling across multiple workers.
+- Coroutine-aware [PHPStan static analysis](https://github.com/hypervel/components/blob/0.4/src/docs/static-analysis.md), combining framework model and container analysis with checks for coroutine and long-running worker safety.
 - A [transactional queue outbox](https://github.com/hypervel/components/blob/0.4/src/docs/queue-outbox.md) that stores jobs in the same transaction as your database changes, so they survive an application crash or queue outage after commit.
 - [gRPC client and server support](https://github.com/hypervel/components/blob/0.4/src/docs/grpc.md).
 - [OpenTelemetry integration](https://github.com/hypervel/components/blob/0.4/src/docs/opentelemetry.md) for metrics, traces, and logs.

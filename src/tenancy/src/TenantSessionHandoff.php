@@ -326,7 +326,7 @@ class TenantSessionHandoff
 
         if (! $route instanceof Route) {
             throw SessionHandoffException::because(
-                'route [tenancy.handoff.consume] is not defined. Include routes/handoff.php inside the target resolved route group.',
+                'route [tenancy.handoff.consume] is not defined. Register Tenancy::routes() or allow automatic route registration.',
             );
         }
 

@@ -43,6 +43,36 @@ class TenantUrlUnavailableException extends TenancyException
     }
 
     /**
+     * Create an exception for a missing application origin on a path-resolved role.
+     */
+    public static function forAppOrigin(): self
+    {
+        return new self('The application URL has no valid hostname for path-resolved tenant routes. Configure APP_URL with a valid origin.');
+    }
+
+    /**
+     * Create an exception for a path-resolved route missing the tenant placeholder.
+     */
+    public static function missingPathParameter(
+        string $route,
+        string $role,
+        string $parameter,
+    ): self {
+        return new self("Route [{$route}] does not declare tenant path parameter [{{$parameter}}] required for path-resolved role [{$role}].");
+    }
+
+    /**
+     * Create an exception for an explicit tenant parameter that conflicts with the target tenant.
+     */
+    public static function conflictingPathParameter(
+        string $route,
+        string $parameter,
+        string $tenantKey,
+    ): self {
+        return new self("Explicit route parameter [{$parameter}] on route [{$route}] does not match target tenant [{$tenantKey}]. Omit the parameter or pass the same tenant.");
+    }
+
+    /**
      * Create an exception for a declared route domain mismatch.
      */
     public static function declaredDomainMismatch(string $route, string $declaredOrigin, string $role): self

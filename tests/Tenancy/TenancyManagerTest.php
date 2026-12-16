@@ -651,6 +651,7 @@ class TenancyManagerTest extends TestCase
         return new TenancyManager(
             $repository ?? Double::for(TenantRepository::class)->strict(),
             $config ?? Double::for(Repository::class)->strict(),
+            new Container,
         );
     }
 

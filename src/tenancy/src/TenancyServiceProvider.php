@@ -6,7 +6,9 @@ namespace Hypervel\Tenancy;
 
 use Closure;
 use Hypervel\Auth\EloquentUserProvider;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
+use Hypervel\Broadcasting\BroadcastManager;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
@@ -39,8 +41,6 @@ use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Request;
 use Hypervel\Log\Listeners\LogSecurityEvent;
-use Hypervel\Oidc\OidcServiceProvider;
-use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
@@ -49,6 +49,7 @@ use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
 use Hypervel\Tenancy\Cache\TenancyCache;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Cache\TenantCacheStore;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\ActivateTenantCommand;
@@ -111,23 +112,21 @@ use Hypervel\Tenancy\Http\Middleware\CheckTenantMaintenance;
 use Hypervel\Tenancy\Http\Middleware\HandleTenantCors;
 use Hypervel\Tenancy\Http\Middleware\RequireTenant;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
+use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromDomain;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
-use Hypervel\Tenancy\Integrations\Oidc\OidcIntegration;
-use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant;
-use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
-use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
+use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
@@ -136,10 +135,9 @@ use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Validation\Factory as ValidationFactory;
 
-use function basename;
 use function dirname;
-use function glob;
 use function is_array;
+use function is_int;
 use function is_string;
 use function preg_quote;
 use function rtrim;
@@ -207,7 +205,6 @@ class TenancyServiceProvider extends ServiceProvider
 
         $this->app->make(PermissionIntegration::class)->register();
         $this->app->make(SaloonIntegration::class)->register();
-        $this->app->make(OidcIntegration::class)->register();
 
         $this->app->bind(
             TenantContract::class,
@@ -244,9 +241,6 @@ class TenancyServiceProvider extends ServiceProvider
      */
     public function boot(
         GrpcIntegration $grpc,
-        SanctumIntegration $sanctum,
-        PassportIntegration $passport,
-        OidcIntegration $oidc,
         CacheManager $cache,
         FilesystemManager $filesystems,
         TenantFilesystemDriver $tenantFilesystems,
@@ -266,8 +260,12 @@ class TenancyServiceProvider extends ServiceProvider
         Router $router,
         KernelContract $kernel,
     ): void {
-        $this->app->booted(function (): void {
+        $this->app->booted(function () use ($router): void {
             $this->app->make(ConfigurationValidator::class)->validate();
+            $this->registerRoleMiddlewareGroups(
+                $router,
+                $this->app->make(DomainRoleRegistry::class),
+            );
 
             if ($this->app->make(ConfigRepository::class)->boolean('tenancy.rls.enabled')) {
                 PdoConnection::configureSessionUsing(
@@ -297,8 +295,6 @@ class TenancyServiceProvider extends ServiceProvider
         });
 
         $grpc->boot();
-        $sanctum->boot();
-        $passport->boot();
         $this->registerCacheDriver($cache, $tenancy);
         $this->registerFilesystemDriver(
             $filesystems,
@@ -306,6 +302,11 @@ class TenancyServiceProvider extends ServiceProvider
         );
         TenancyBlueprints::register();
         $this->registerMiddleware($router, $kernel);
+
+        if (TenancyManager::shouldRegisterRoutes()) {
+            $tenancy->routes();
+        }
+
         $this->registerSessionCookieConfiguration($tenancy, $config);
         $this->registerTrustedHostResolver($surfaces, $domains, $tenants);
         $this->registerUrlResolvers(
@@ -392,44 +393,13 @@ class TenancyServiceProvider extends ServiceProvider
                 ),
             ], 'tenancy-notification-migrations');
 
-            $this->publishesMigrations([
-                dirname(__DIR__)
-                . '/database/publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php' => database_path(
-                    'migrations/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
-                ),
-            ], 'tenancy-sanctum-migrations');
-
-            $this->app->booted(function () use ($passport, $oidc): void {
+            $this->app->booted(function (): void {
                 if ($this->app->providerIsLoaded(SaloonServiceProvider::class)) {
                     $this->publishesMigrations([
                         dirname(__DIR__) . '/database/saloon/2026_10_25_000000_create_oauth_accounts_table.php' => database_path(
                             'migrations/2026_10_25_000000_create_oauth_accounts_table.php',
                         ),
                     ], 'tenancy-saloon-migrations');
-                }
-
-                if (! $this->app->providerIsLoaded(PassportServiceProvider::class)) {
-                    return;
-                }
-
-                $paths = [];
-
-                foreach ($passport->migrationPaths() as $directory) {
-                    foreach (glob($directory . '/*.php') as $file) {
-                        $paths[$file] = database_path('migrations/' . basename($file));
-                    }
-                }
-
-                $this->publishesMigrations($paths, 'tenancy-passport-migrations');
-
-                if ($this->app->providerIsLoaded(OidcServiceProvider::class)) {
-                    $paths = [];
-
-                    foreach ($oidc->migrationPaths() as $file) {
-                        $paths[$file] = database_path('migrations/' . basename($file));
-                    }
-
-                    $this->publishesMigrations($paths, 'tenancy-oidc-migrations');
                 }
             });
         }
@@ -455,14 +425,28 @@ class TenancyServiceProvider extends ServiceProvider
     ): void {
         $this->app->booted(function () use ($policies): void {
             $model = $this->app->make(ConfigRepository::class)->string('tenancy.access_grants.model');
+            $grantTable = (new $model)->getTable();
             $policies->register(
                 self::class,
                 new TenantTablePolicy(
-                    table: (new $model)->getTable(),
+                    table: $grantTable,
                     purge: PurgeStrategy::ViaModel,
                     purgeModel: $model,
                     optional: true,
                 ),
+            );
+
+            $grants = $this->app->make(TenantAccessGrantRepository::class);
+            $this->app->make(TenantAccessCache::class)->registerTable(
+                $grantTable,
+                static function (string $tenantKey, array $row) use ($grants): ?string {
+                    $subjectType = $row['subject_type'] ?? null;
+                    $subjectId = $row['subject_id'] ?? null;
+
+                    return is_string($subjectType) && (is_string($subjectId) || is_int($subjectId))
+                        ? $grants->subjectCacheKey($tenantKey, $subjectType, $subjectId)
+                        : null;
+                },
             );
         });
 
@@ -708,7 +692,12 @@ class TenancyServiceProvider extends ServiceProvider
             static fn (
                 Request $request,
                 string $channel,
-            ): ?string => $prefixer->authorize($channel),
+            ): ?AuthorizedChannel => $prefixer->authorize($channel),
+        );
+        BroadcastManager::appendDefaultRouteMiddleware(
+            'tenancy.resolve-domain:optional',
+            'tenancy.session',
+            'tenancy.access:optional',
         );
     }
 
@@ -898,12 +887,15 @@ class TenancyServiceProvider extends ServiceProvider
     ): void {
         $router->aliasMiddleware('tenancy.resolve', ResolveTenant::class);
         $router->aliasMiddleware(
+            'tenancy.resolve-domain',
+            ResolveTenantFromDomain::class,
+        );
+        $router->aliasMiddleware(
             'tenancy.resolve-token',
             ResolveTenantFromToken::class,
         );
         $router->aliasMiddleware('tenancy.require', RequireTenant::class);
         $router->aliasMiddleware('tenancy.bypass', BypassTenancy::class);
-        $router->aliasMiddleware('tenancy.credential-tenant', AllowCredentialTenant::class);
         $router->aliasMiddleware(
             'tenancy.session',
             VerifyTenantSession::class,
@@ -931,11 +923,11 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $kernel->addToMiddlewarePriorityAfter(
             ResolveTenant::class,
-            HandleTenantCors::class,
+            ResolveTenantFromDomain::class,
         );
-        $kernel->addToMiddlewarePriorityBefore(
-            AuthenticatesRequests::class,
-            AllowCredentialTenant::class,
+        $kernel->addToMiddlewarePriorityAfter(
+            ResolveTenantFromDomain::class,
+            HandleTenantCors::class,
         );
         $kernel->addToMiddlewarePriorityAfter(
             AuthenticatesRequests::class,
@@ -957,5 +949,40 @@ class TenancyServiceProvider extends ServiceProvider
             VerifyTenantAccess::class,
             CheckTenantMaintenance::class,
         );
+    }
+
+    /**
+     * Register one HTTP middleware group per configured tenant role.
+     */
+    protected function registerRoleMiddlewareGroups(
+        Router $router,
+        DomainRoleRegistry $roles,
+    ): void {
+        foreach ($roles->all() as $role) {
+            $middleware = ["tenancy.resolve:{$role->name}"];
+
+            if ($role->resolver === 'path') {
+                $middleware[] = 'tenancy.cors';
+            }
+
+            if ($role->resolver === 'token') {
+                $middleware[] = 'tenancy.resolve-token';
+            }
+
+            if ($roles->bindsTenantSession($role)) {
+                $middleware[] = 'tenancy.session';
+            }
+
+            if ($role->requiresTenant) {
+                $middleware[] = 'tenancy.require';
+                $middleware[] = 'tenancy.access';
+            } else {
+                $middleware[] = 'tenancy.access:optional';
+            }
+
+            $middleware[] = 'tenancy.maintenance';
+
+            $router->middlewareGroup("tenant.{$role->name}", $middleware);
+        }
     }
 }

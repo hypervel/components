@@ -70,8 +70,8 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
             return (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable&Model {
                 $user = $callback($request);
 
-                if (! $user instanceof Authenticatable || ! $user instanceof Model) {
-                    $this->fireFailedEvent($request);
+                if (! $user instanceof Authenticatable || ! $user instanceof Model || ! Fortify::allowsLogin($user)) {
+                    $this->fireFailedEvent($request, $user instanceof Authenticatable ? $user : null);
 
                     $this->throwFailedAuthenticationException($request);
                 }
@@ -90,7 +90,12 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
 
             $password = $request->input('password');
 
-            if (! $user instanceof Authenticatable || ! $user instanceof Model || ! $provider->validateCredentials($user, ['password' => $password])) {
+            if (
+                ! $user instanceof Authenticatable
+                || ! $user instanceof Model
+                || ! $provider->validateCredentials($user, ['password' => $password])
+                || ! Fortify::allowsLogin($user)
+            ) {
                 $this->fireFailedEvent($request, $user);
 
                 $this->throwFailedAuthenticationException($request);
@@ -158,6 +163,7 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
             'login.id' => $user->getKey(),
             'login.remember' => $request->boolean('remember'),
             'login.guard' => Fortify::guardName(),
+            'login.tenant' => Fortify::currentTenantKey(),
         ]);
 
         $this->dispatchIfListening(

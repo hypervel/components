@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\NestedSet\NestedSet;
+use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\SchemaAggregator;
 use Hypervel\PHPStan\Properties\SchemaConnection;
@@ -2421,6 +2422,92 @@ class SchemaAggregatorTest extends PHPStanTestCase
         );
         $this->assertSame(['id' => [$idType, false], 'tenant_id' => ['string', false]], $this->columns($aggregator, 'arrow_table'));
         $this->assertFalse($this->table($aggregator, 'late_branch')->complete);
+    }
+
+    #[Test]
+    public function itEvaluatesConfigEnumGuardsInShouldRunAndCapturedBooleans(): void
+    {
+        $body = <<<'PHP'
+            $usesTenancy = \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class);
+            $databaseKeys = $usesTenancy && config()->enum('passport.key_store', \Hypervel\Passport\Enums\KeyStore::class) === \Hypervel\Passport\Enums\KeyStore::Database;
+
+            Schema::create('oauth_keys', function (Blueprint $table) use ($databaseKeys): void {
+                $table->id();
+
+                if ($databaseKeys) {
+                    $table->uuid('tenant_id');
+                }
+            });
+            PHP;
+        $guardedMembers = <<<'PHP'
+            public function shouldRun(): bool
+            {
+                return \Hypervel\Container\Container::getInstance()->bound(\Hypervel\Tenancy\TenancyManager::class)
+                    && \Hypervel\Support\Facades\Config::enum('passport.key_store', \Hypervel\Passport\Enums\KeyStore::class, \Hypervel\Passport\Enums\KeyStore::Files) === \Hypervel\Passport\Enums\KeyStore::Database;
+            }
+            PHP;
+        $guardedBody = <<<'PHP'
+            Schema::create('oauth_key_pivot', function (Blueprint $table): void {
+                $table->uuid('tenant_id');
+            });
+            Schema::table('oauth_keys', function (Blueprint $table): void {
+                $table->string('key_label');
+            });
+            PHP;
+
+        $idType = 'int<0, max>|numeric-string';
+
+        $this->withTenancyContainer(true, [], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+            $this->withConfig(['passport.key_store' => 'database'], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+                $aggregator = $this->aggregate($body);
+                $this->aggregate($guardedBody, members: $guardedMembers, aggregator: $aggregator);
+                $this->assertSame(
+                    ['id' => [$idType, false], 'tenant_id' => ['string', false], 'key_label' => ['string', false]],
+                    $this->columns($aggregator, 'oauth_keys'),
+                );
+                $this->assertSame(['tenant_id' => ['string', false]], $this->columns($aggregator, 'oauth_key_pivot'));
+            });
+
+            $this->withConfig(['passport.key_store' => KeyStore::Files], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+                $aggregator = $this->aggregate($body);
+                $this->aggregate($guardedBody, members: $guardedMembers, aggregator: $aggregator);
+                $this->assertSame(['id' => [$idType, false]], $this->columns($aggregator, 'oauth_keys'));
+                $this->assertNull($this->columns($aggregator, 'oauth_key_pivot'));
+            });
+
+            // When the key is omitted, shouldRun() uses its explicit KeyStore::Files default while the defaultless read stays conservative.
+            $this->withConfig([], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+                $aggregator = $this->aggregate($body);
+                $this->aggregate($guardedBody, members: $guardedMembers, aggregator: $aggregator);
+                $this->assertSame(
+                    ['id' => [$idType, false], 'tenant_id' => [null, true]],
+                    $this->columns($aggregator, 'oauth_keys'),
+                );
+                $this->assertNull($this->columns($aggregator, 'oauth_key_pivot'));
+            });
+
+            // Invalid config value stays conservative rather than guessing a branch.
+            $this->withConfig(['passport.key_store' => 'invalid'], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+                $aggregator = $this->aggregate($body);
+                $this->aggregate($guardedBody, members: $guardedMembers, aggregator: $aggregator);
+                $this->assertSame(
+                    ['id' => [$idType, false], 'tenant_id' => [null, true], 'key_label' => [null, true]],
+                    $this->columns($aggregator, 'oauth_keys'),
+                );
+                $this->assertFalse($this->table($aggregator, 'oauth_key_pivot')->complete);
+                $this->assertSame(['tenant_id' => ['string', false]], $this->columns($aggregator, 'oauth_key_pivot'));
+            });
+        });
+
+        // Short-circuits without Tenancy even if the config key is invalid.
+        $this->withTenancyContainer(false, [], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+            $this->withConfig(['passport.key_store' => 'invalid'], function () use ($body, $guardedMembers, $guardedBody, $idType): void {
+                $aggregator = $this->aggregate($body);
+                $this->aggregate($guardedBody, members: $guardedMembers, aggregator: $aggregator);
+                $this->assertSame(['id' => [$idType, false]], $this->columns($aggregator, 'oauth_keys'));
+                $this->assertNull($this->columns($aggregator, 'oauth_key_pivot'));
+            });
+        });
     }
 
     /**

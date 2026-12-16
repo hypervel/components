@@ -69,7 +69,11 @@ class CreateFreshApiToken
      */
     protected function requestShouldReceiveFreshToken(Request $request, ?string $guard): bool
     {
-        return $request->isMethod('GET') && $request->user($guard);
+        if (! $request->isMethod('GET') || ! ($user = $request->user($guard))) {
+            return false;
+        }
+
+        return Passport::tenancyIntegration()?->allowsUser($user) ?? true;
     }
 
     /**

@@ -32,6 +32,8 @@ class HandleTenantCorsTest extends TestCase
         $tenancy = Double::for(TenancyManager::class)->strict();
         $tenancy->expects('resolution')
             ->returns(null);
+        $tenancy->expects('currentRole')
+            ->returns(null);
 
         $middleware = new HandleTenantCors(
             Double::for(TenantCorsPolicy::class, override: true)->strict()->instance(),
@@ -47,6 +49,60 @@ class HandleTenantCorsTest extends TestCase
             Request::create('https://api.example.test', 'GET'),
             fn (): Response => new Response,
         );
+    }
+
+    public function testRequiresResolvedTenantWhenRoleRequiresTenant(): void
+    {
+        $tenancy = Double::for(TenancyManager::class)->strict();
+        $tenancy->expects('resolution')->returns(null);
+        $tenancy->expects('currentRole')->returns($this->outcome()->role);
+
+        $middleware = new HandleTenantCors(
+            Double::for(TenantCorsPolicy::class, override: true)->strict()->instance(),
+            $tenancy,
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('Place [tenancy.resolve] before [tenancy.cors]');
+
+        $middleware->handle(
+            Request::create('https://api.example.test', 'GET'),
+            fn (): Response => new Response,
+        );
+    }
+
+    public function testPassesThroughWithoutCorsHeadersForOptionalRoleWithoutTenant(): void
+    {
+        $optionalRole = new DomainRole(
+            name: 'optional_path',
+            guard: 'web',
+            requiresTenant: false,
+            session: null,
+            resolver: 'path',
+            port: null,
+            onUnresolved: 'abort',
+            canonicalDefault: DomainCanonicalBehavior::Serve,
+        );
+        $tenancy = Double::for(TenancyManager::class)->strict();
+        $tenancy->expects('resolution')->returns(null);
+        $tenancy->expects('currentRole')->returns($optionalRole);
+
+        $middleware = new HandleTenantCors(
+            Double::for(TenantCorsPolicy::class, override: true)->strict()->instance(),
+            $tenancy,
+        );
+
+        $request = Request::create('https://api.example.test/resource', 'GET');
+        $request->headers->set('Origin', 'https://app.example.test');
+
+        $response = $middleware->handle(
+            $request,
+            fn (): Response => new Response('ok', 200),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertNull($response->headers->get('Access-Control-Allow-Origin'));
+        $this->assertNotContains('Origin', $response->getVary());
     }
 
     /**

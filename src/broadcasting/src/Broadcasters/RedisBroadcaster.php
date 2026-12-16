@@ -83,12 +83,13 @@ class RedisBroadcaster extends Broadcaster
         Request $request,
         mixed $result,
         string $channel,
+        mixed $user = null,
     ): mixed {
         if (is_bool($result)) {
             return json_encode($result);
         }
 
-        $user = $this->retrieveUser($request, $channel);
+        $user ??= $this->retrieveUser($request, $channel);
 
         $broadcastIdentifier = method_exists($user, 'getAuthIdentifierForBroadcasting')
             ? $user->getAuthIdentifierForBroadcasting()

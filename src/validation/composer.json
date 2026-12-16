@@ -41,7 +41,7 @@
         "hypervel/macroable": "^0.4",
         "hypervel/support": "^0.4",
         "hypervel/translation": "^0.4",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/http-foundation": "~8.1.15 || ^8.2.2"
     },
     "suggest": {
         "hypervel/foundation": "Required to use ValidatesWhenResolvedTrait with precognitive requests."

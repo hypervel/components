@@ -2,9 +2,11 @@
 
 ## Release preparation
 
-- After December 5, 2026, remove the cooldown exception for `web-token/jwt-library` 4.3.1 from the root `composer.json`. Keep the `^4.3.1` minimum.
+- After December 17, 2026 (08:39:52 UTC), remove the cooldown exceptions for the patched Symfony `8.1.15 || 8.2.2` releases from the root, `skeletons/hypervel`, and `dogfood/{ai,mcp,modules,testbench-package}` `composer.json` manifests. Keep the `~8.1.15 || ^8.2.2` minimums.
 
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
+
+- Remove the `rybakit/msgpack` `>=0.12` conflict from the root and `src/broadcasting` manifests once `ably/ably-php` and `ably/pubsub-server` support `rybakit/msgpack` 0.12 ([ably/ably-php#239](https://github.com/ably/ably-php/issues/239)).
 
 ## Authentication
 

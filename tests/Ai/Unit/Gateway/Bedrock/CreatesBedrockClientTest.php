@@ -22,12 +22,14 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Coroutine\Socket;
 
 use function array_flip;
 use function array_intersect_key;
 use function Hypervel\Coroutine\parallel;
 use function json_encode;
 use function str_contains;
+use function strlen;
 use function usleep;
 
 function bedrockClientTrait(?MockHandler $handler = null, ?Closure $httpHandler = null): object
@@ -380,51 +382,68 @@ class CreatesBedrockClientTest extends TestCase
             'Token' => 'metadata-token',
             'Expiration' => (new DateTimeImmutable('+30 seconds'))->format(DATE_ATOM),
         ];
-        $server = LoopbackHttpServer::start([
-            ['body' => json_encode($credentials)],
-            // AWS refreshes credentials already inside its refresh window; metadata has not rotated yet.
-            ['body' => json_encode($credentials)],
-            ['body' => json_encode([
-                ...$credentials,
-                'AccessKeyId' => 'metadata-refreshed',
-                'Expiration' => (new DateTimeImmutable('+1 hour'))->format(DATE_ATOM),
-            ])],
-        ]);
+        $rotatedCredentials = [
+            ...$credentials,
+            'AccessKeyId' => 'metadata-refreshed',
+            'Expiration' => (new DateTimeImmutable('+1 hour'))->format(DATE_ATOM),
+        ];
+        $rotated = false;
+        $requestsReceived = 0;
+        $respond = static function (Socket $client) use (&$rotated, &$requestsReceived, $credentials, $rotatedCredentials): void {
+            ++$requestsReceived;
+            $body = json_encode($rotated ? $rotatedCredentials : $credentials);
+            $client->sendAll(
+                "HTTP/1.1 200 Loopback\r\n"
+                . 'Content-Length: ' . strlen($body) . "\r\n"
+                . "Connection: close\r\n\r\n"
+                . $body,
+            );
+        };
+        $server = LoopbackHttpServer::start([$respond, $respond, $respond]);
         $directory = ParallelTesting::tempDir('CreatesBedrockClientTest');
 
-        $this->withEnvironmentValues([
-            'AWS_ACCESS_KEY_ID' => null,
-            'AWS_SECRET_ACCESS_KEY' => null,
-            'AWS_SESSION_TOKEN' => null,
-            'AWS_PROFILE' => null,
-            'AWS_CONFIG_FILE' => $directory . '/config',
-            'AWS_SHARED_CREDENTIALS_FILE' => $directory . '/credentials',
-            'AWS_WEB_IDENTITY_TOKEN_FILE' => null,
-            'AWS_ROLE_ARN' => null,
-            'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI' => null,
-            'AWS_CONTAINER_CREDENTIALS_FULL_URI' => 'http://127.0.0.1:' . $server->port . '/credentials',
-            'AWS_CONTAINER_AUTHORIZATION_TOKEN' => null,
-            'AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE' => null,
-        ], function () use ($server): void {
-            $provider = new BedrockProvider(['name' => 'bedrock', 'region' => 'us-west-2'], new Dispatcher);
-            $first = bedrockClientTrait()->create($provider);
-            $second = bedrockClientTrait()->create($provider->withHeaders(['X-Trace' => 'second']));
-            [$firstCredentials, $secondCredentials] = parallel([
-                fn (): CredentialsInterface => $first->getCredentials()->wait(),
-                fn (): CredentialsInterface => $second->getCredentials()->wait(),
-            ]);
+        try {
+            $this->withEnvironmentValues([
+                'AWS_ACCESS_KEY_ID' => null,
+                'AWS_SECRET_ACCESS_KEY' => null,
+                'AWS_SESSION_TOKEN' => null,
+                'AWS_PROFILE' => null,
+                'AWS_CONFIG_FILE' => $directory . '/config',
+                'AWS_SHARED_CREDENTIALS_FILE' => $directory . '/credentials',
+                'AWS_WEB_IDENTITY_TOKEN_FILE' => null,
+                'AWS_ROLE_ARN' => null,
+                'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI' => null,
+                'AWS_CONTAINER_CREDENTIALS_FULL_URI' => 'http://127.0.0.1:' . $server->port . '/credentials',
+                'AWS_CONTAINER_AUTHORIZATION_TOKEN' => null,
+                'AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE' => null,
+            ], function () use ($server, &$rotated, &$requestsReceived): void {
+                $provider = new BedrockProvider(['name' => 'bedrock', 'region' => 'us-west-2'], new Dispatcher);
+                $first = bedrockClientTrait()->create($provider);
+                $second = bedrockClientTrait()->create($provider->withHeaders(['X-Trace' => 'second']));
+                [$firstCredentials, $secondCredentials] = parallel([
+                    fn (): CredentialsInterface => $first->getCredentials()->wait(),
+                    fn (): CredentialsInterface => $second->getCredentials()->wait(),
+                ]);
 
-            $this->assertSame('metadata-first', $firstCredentials->getAccessKeyId());
-            $this->assertSame($firstCredentials, $secondCredentials);
+                $this->assertSame('metadata-first', $firstCredentials->getAccessKeyId());
+                $this->assertSame($firstCredentials, $secondCredentials);
 
-            $refreshed = $second->getCredentials()->wait();
+                $initialRequests = $requestsReceived;
 
-            $this->assertSame('metadata-refreshed', $refreshed->getAccessKeyId());
-            $this->assertSame($refreshed, $first->getCredentials()->wait());
-            $this->assertStringContainsString('GET /credentials HTTP/1.1', $server->request());
-            $this->assertStringContainsString('GET /credentials HTTP/1.1', $server->request());
-            $this->assertStringContainsString('GET /credentials HTTP/1.1', $server->request());
-        });
+                $rotated = true;
+                $refreshed = $second->getCredentials()->wait();
+
+                $this->assertSame('metadata-refreshed', $refreshed->getAccessKeyId());
+                $this->assertSame($refreshed, $first->getCredentials()->wait());
+                $this->assertSame($initialRequests + 1, $requestsReceived);
+
+                for ($index = 0; $index < $requestsReceived; ++$index) {
+                    $this->assertStringContainsString('GET /credentials HTTP/1.1', $server->request());
+                }
+            });
+        } finally {
+            $server->close();
+        }
     }
 
     public function testAssumeRoleCredentialsAreOwnedByEachProvider(): void

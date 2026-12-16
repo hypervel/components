@@ -6,11 +6,20 @@ namespace Hypervel\Oidc;
 
 use Closure;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
+use Hypervel\Contracts\Foundation\CachesRoutes;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\ResponseFactory;
+use Hypervel\Http\Middleware\FrameGuard;
+use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Oidc\Contracts\LogoutViewResponse;
+use Hypervel\Oidc\Http\Controllers\DiscoveryController;
+use Hypervel\Oidc\Http\Controllers\LogoutController;
+use Hypervel\Oidc\Http\Controllers\UserInfoController;
 use Hypervel\Oidc\Http\Responses\SimpleViewResponse;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Tenancy\TenancyManager;
 
 class Oidc
 {
@@ -33,6 +42,42 @@ class Oidc
     public static function ignoreRoutes(): void
     {
         static::$registersRoutes = false;
+    }
+
+    /**
+     * Register the OpenID Connect protocol routes.
+     *
+     * @param null|array<int, mixed> $middleware
+     */
+    public static function routes(?string $path = null, ?array $middleware = null): void
+    {
+        $app = Container::getInstance();
+
+        if ($app instanceof CachesRoutes && $app->routesAreCached()) {
+            return;
+        }
+
+        $router = $app->make(Registrar::class);
+        $config = $app->make(Repository::class);
+        $path ??= $config->string('oidc.path');
+        $middleware ??= $config->array('oidc.middleware');
+
+        $router->get('/.well-known/openid-configuration', DiscoveryController::class)
+            ->name('oidc.discovery')->middleware([...$middleware, SetCacheHeaders::using('etag')]);
+        $router->get('/{issuerPath}/.well-known/openid-configuration', DiscoveryController::class)
+            ->name('oidc.discovery.path')->where('issuerPath', '.*')->middleware([...$middleware, SetCacheHeaders::using('etag')]);
+
+        $guard = $config->nullableString('passport.guard');
+        $sessionMiddleware = $app->bound(TenancyManager::class)
+            ? [$guard ? 'tenancy.session:' . $guard : 'tenancy.session']
+            : [];
+
+        $router->group(['prefix' => $path, 'as' => 'oidc.', 'middleware' => $middleware], static function () use ($router, $sessionMiddleware): void {
+            $router->match(['GET', 'POST'], '/userinfo', UserInfoController::class)->name('userinfo');
+            $router->get('/logout', [LogoutController::class, 'show'])->name('logout')->middleware(['web', ...$sessionMiddleware, FrameGuard::class])->block();
+            $router->post('/logout', [LogoutController::class, 'store'])->name('logout.store');
+            $router->post('/logout/confirm', [LogoutController::class, 'confirm'])->name('logout.confirm')->middleware(['web', ...$sessionMiddleware, FrameGuard::class])->block();
+        });
     }
 
     /**

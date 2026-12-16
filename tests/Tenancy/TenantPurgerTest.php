@@ -28,6 +28,7 @@ use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Actions\PurgeTenant;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
@@ -1258,6 +1259,7 @@ class TenantPurgerTest extends TestCase
             $this->app->make(DataOperationPreflight::class),
             $externalState,
             $this->app->make(TenantRepository::class),
+            $this->app->make(TenantAccessCache::class),
             $this->app->make(TenancyManager::class),
             $this->app->make(Dispatcher::class),
             $this->app->make(ExceptionHandler::class),

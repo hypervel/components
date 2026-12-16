@@ -52,6 +52,7 @@ class PackageMetadataTest extends TestCase
             'hypervel/support',
             'hypervel/validation',
             'hypervel/websocket-server',
+            'pusher/pusher-php-server',
             'symfony/console',
             'symfony/http-foundation',
             'symfony/http-kernel',
