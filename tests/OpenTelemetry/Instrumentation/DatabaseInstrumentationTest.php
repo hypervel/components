@@ -9,6 +9,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\QueryFailed;
 use Hypervel\Database\QueryException;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\DatabaseInstrumentation;
@@ -42,6 +43,7 @@ use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use OpenTelemetry\SemConv\Attributes\ExceptionAttributes;
 use OpenTelemetry\SemConv\Attributes\ServerAttributes;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
+use PDO;
 use PDOException;
 use RuntimeException;
 
@@ -310,6 +312,36 @@ class DatabaseInstrumentationTest extends TestCase
         $this->assertCount(0, $this->spanExporter->getSpans());
         $this->metricReader->collect();
         $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), DbMetrics::DB_CLIENT_OPERATION_DURATION));
+    }
+
+    public function testSkipsSimulatedPretendQueriesWithoutRecordingSpansOrMetrics(): void
+    {
+        $this->instrumentation()->register($this->options());
+
+        $connection = new SQLiteConnection(
+            new PDO('sqlite::memory:'),
+            'testing',
+            '',
+            ['driver' => 'sqlite', 'name' => 'primary'],
+        );
+        $connection->setEventDispatcher($this->events);
+
+        $this->events->defer(static function () use ($connection): void {
+            $connection->pretend(static function (Connection $connection): void {
+                $connection->statement('drop table "users"');
+
+                $connection->withoutPretending(static function () use ($connection): void {
+                    $connection->select('select 1');
+                });
+            });
+        });
+
+        $spans = $this->spanExporter->getSpans();
+        $this->assertCount(1, $spans);
+        $this->assertSame('select 1', $spans[0]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT));
+
+        $this->metricReader->collect();
+        $this->assertCount(1, $this->metric(DbMetrics::DB_CLIENT_OPERATION_DURATION)->data->dataPoints);
     }
 
     public function testMetricsOnlyModeSkipsEveryTraceOnlyDetail(): void

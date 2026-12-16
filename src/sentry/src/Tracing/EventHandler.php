@@ -138,6 +138,10 @@ class EventHandler
      */
     protected function queryExecutedHandler(DatabaseEvents\QueryExecuted $query): void
     {
+        if ($query->pretending) {
+            return;
+        }
+
         $parentSpan = $query->transactionLevel === 0
             ? null
             : TracingState::existing()?->transactionSpan($query);

@@ -111,6 +111,7 @@ class TenancyMigrationTest extends TestCase
 
         config()->set('tenancy.access_grants.model', CustomTableMigrationAccessGrant::class);
         $this->assertFalse($migration->shouldRun());
+        $this->assertSame([], DB::connection()->pretend(static fn () => $migration->up()));
 
         try {
             $migration->down();

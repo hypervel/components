@@ -118,7 +118,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
      */
     protected function queryExecuted(QueryExecuted $event): void
     {
-        if ($event->time === null) {
+        if ($event->time === null || $event->pretending) {
             return;
         }
 
