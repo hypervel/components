@@ -2,24 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
+namespace Hypervel\Tests\Integration\Passport\Fixtures;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Migrations\Migration;
-use Hypervel\Passport\Passport;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\AuthCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\DeviceCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshToken;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshTokenFamily;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
 use Hypervel\Tests\Tenancy\TestCase;
 
 use function array_reverse;
@@ -67,17 +55,6 @@ abstract class PassportDatabaseTestCase extends TestCase
             'cache.default' => 'file',
         ]);
         $app->booting(fn () => $app->singleton('db.resolver', ConnectionResolver::class));
-        Passport::useClientModel($shared ? SharedClient::class : Client::class);
-        Passport::useTokenModel(Token::class);
-        Passport::useAuthCodeModel(AuthCode::class);
-        Passport::useDeviceCodeModel(DeviceCode::class);
-        Passport::useRefreshTokenModel(RefreshToken::class);
-        Passport::useRefreshTokenFamilyModel(RefreshTokenFamily::class);
-        Passport::useConsentModel(Consent::class);
-        if (! $shared) {
-            Passport::useSigningKeyModel(SigningKey::class);
-            Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
-        }
     }
 
     /**

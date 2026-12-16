@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -18,16 +18,19 @@ use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\SigningKeyRepository;
+use Hypervel\Routing\Router;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tenancy\TenantSettings;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 
+use function http_build_query;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
 use function usleep;
 
 class PassportTenantServersTest extends PassportTestCase
@@ -38,8 +41,6 @@ class PassportTenantServersTest extends PassportTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        Passport::useSigningKeyModel(SigningKey::class);
-        Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
         $app->make('config')->set([
             'app.force_https' => true,
             'passport.tenancy.servers' => 'tenant',
@@ -176,5 +177,88 @@ class PassportTenantServersTest extends PassportTestCase
 
         $this->assertSame($expected, parallel($tasks));
         $this->assertNull($tenancy->tenantKey());
+    }
+
+    /**
+     * Configure an explicit Passport web guard before routes register.
+     */
+    protected function useExplicitPassportGuard(Application $app): void
+    {
+        $app->make('config')->set('passport.guard', 'web');
+    }
+
+    #[DefineEnvironment('useExplicitPassportGuard')]
+    public function testStockWebRoutesAttachSessionGuardAndOptionalAccessExceptAccountSwitch(): void
+    {
+        $router = $this->app->make(Router::class);
+        $routes = $router->getRoutes();
+
+        foreach ([
+            'passport.authorizations.authorize',
+            'passport.authorizations.resume',
+            'passport.device',
+            'passport.authorizations.account.switch',
+            'passport.token.refresh',
+            'passport.authorizations.approve',
+            'passport.authorizations.deny',
+            'passport.authorizations.account.continue',
+            'passport.device.authorizations.authorize',
+            'passport.device.authorizations.approve',
+            'passport.device.authorizations.deny',
+        ] as $name) {
+            $middleware = $routes->getByName($name)->gatherMiddleware();
+            $this->assertContains('tenancy.session:web', $middleware, "Route [{$name}] must verify the configured guard session.");
+            $shouldRequireAccess = ! in_array($name, [
+                'passport.authorizations.authorize',
+                'passport.authorizations.resume',
+                'passport.device',
+                'passport.authorizations.account.switch',
+            ], true);
+            $this->assertSame(
+                $shouldRequireAccess,
+                in_array('tenancy.access:optional', $middleware, true),
+                "Route [{$name}] access middleware mismatch.",
+            );
+        }
+    }
+
+    public function testStockRoutesDenyNonMembersOnAuthenticatedEndpointsButAllowAccountSwitch(): void
+    {
+        Passport::authorizationView(static fn (array $parameters): array => $parameters);
+        Passport::accountSelectionView(static fn (array $parameters): array => $parameters);
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $keys = $this->app->make(SigningKeyRepository::class);
+        $clients = $this->app->make(ClientRepository::class);
+
+        $secondClient = $tenancy->forTenant($second, static function () use ($keys, $clients) {
+            $keys->create(2048);
+
+            return $clients->createAuthorizationCodeGrantClient('Second App', ['https://app.example/callback']);
+        });
+
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($first);
+        $this->actingAs($user, 'web');
+
+        // Authenticated endpoints enforce tenant access via tenancy.access:optional.
+        $this->post('/second/oauth/token/refresh')->assertNotFound();
+
+        $selection = $this->get('/second/oauth/authorize?' . http_build_query([
+            'client_id' => $secondClient->id,
+            'redirect_uri' => $secondClient->redirect_uris[0],
+            'response_type' => 'code',
+            'prompt' => 'select_account',
+        ]))->assertOk()->json();
+
+        $this->post('/second/oauth/authorize/account/continue', ['auth_token' => $selection['authToken']])
+            ->assertNotFound();
+
+        // Account switch deliberately omits tenancy.access so non-members can sign out cleanly.
+        $switch = $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
+            ->assertRedirect();
+        $this->assertStringContainsString('/second/oauth/authorize/resume/', $switch->headers->get('Location'));
+        $this->assertFalse(Auth::guard('web')->check());
     }
 }

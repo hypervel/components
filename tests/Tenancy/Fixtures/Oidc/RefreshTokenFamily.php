@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy\Fixtures\Oidc;
 
 use Hypervel\Oidc\Concerns\HasOidcContext;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshTokenFamily as PassportRefreshTokenFamily;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantRefreshTokenFamily as PassportRefreshTokenFamily;
 
 class RefreshTokenFamily extends PassportRefreshTokenFamily
 {

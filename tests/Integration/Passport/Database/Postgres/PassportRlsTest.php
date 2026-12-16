@@ -2,23 +2,23 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Database\Postgres;
+namespace Hypervel\Tests\Integration\Passport\Database\Postgres;
 
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\QueryException;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Integrations\Tenancy\Events\PassportKeyRotationDue;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantSigningKey;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
-use Hypervel\Tenancy\Events\PassportKeyRotationDue;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\PassportDatabaseTestCase;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
+use Hypervel\Tests\Integration\Passport\Fixtures\PassportDatabaseTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
@@ -73,7 +73,7 @@ class PassportRlsTest extends PassportDatabaseTestCase
                 foreach ([$first, $second] as $tenant) {
                     $settings->set($tenant, 'passport.key_rotation_mode', 'manual');
                 }
-                SigningKey::creating(static function (): void {
+                TenantSigningKey::creating(static function (): void {
                     usleep(5000);
                 });
                 $created = parallel([
@@ -91,7 +91,7 @@ class PassportRlsTest extends PassportDatabaseTestCase
                 }
                 $this->assertSame(2, $tenancy->withoutTenantScope(fn () => DB::table('oauth_signing_keys')->count()));
                 $failure = new RuntimeException('Reject this key.');
-                SigningKey::created(static function () use ($failure): void {
+                TenantSigningKey::created(static function () use ($failure): void {
                     throw $failure;
                 });
                 $snapshot = $first->fresh()->settings;

@@ -2,24 +2,24 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Passport\Bridge\ClientRepository as BridgeClientRepository;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Exceptions\ClientAuthorizationException;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantClient;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantConsent;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantDeviceCode;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantRefreshToken;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantRefreshTokenFamily;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantToken;
 use Hypervel\Passport\Passport;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\DeviceCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshToken;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshTokenFamily;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -42,10 +42,10 @@ class PassportCredentialTest extends PassportTestCase
         $this->assertNull($tenancy->forTenant($first, fn () => $clients->findActive($unowned)));
 
         $seen = [];
-        Passport::resolveClientsUsing(static function (string $id, ?Client $stored) use ($tenancy, &$seen): Client {
+        Passport::resolveClientsUsing(static function (string $id, ?TenantClient $stored) use ($tenancy, &$seen): TenantClient {
             $seen[] = [$tenancy->tenantKey(), $stored?->getKey()];
 
-            return $stored ?? new Client(['tenant_id' => $tenancy->tenantKey(), 'redirect_uris' => ['https://reports.example.com/callback']]);
+            return $stored ?? new TenantClient(['tenant_id' => $tenancy->tenantKey(), 'redirect_uris' => ['https://reports.example.com/callback']]);
         });
         $key = $tenancy->forTenant($first, fn () => $bridge->persistClientEntity($bridge->getClientEntity($identifier))->getIdentifier());
         $this->assertSame($key, $tenancy->forTenant($first, fn () => $clients->findActive($identifier)?->getKey()));
@@ -72,23 +72,23 @@ class PassportCredentialTest extends PassportTestCase
         $secondToken = $this->token($secondClient);
         $this->assertSame($first->id, $firstToken->tenant_id);
         $this->assertSame($second->id, $secondToken->tenant_id);
-        $this->assertSame(2, Token::count());
+        $this->assertSame(2, TenantToken::count());
 
         $tenancy->forTenant($first, function () use ($firstToken, $secondToken, $firstClient): void {
-            $this->assertSame([$firstToken->id], Token::pluck('id')->all());
-            $this->assertSame(1, Client::count());
-            $this->assertNotNull(Token::findToken($secondToken->id));
+            $this->assertSame([$firstToken->id], TenantToken::pluck('id')->all());
+            $this->assertSame(1, TenantClient::count());
+            $this->assertNotNull(TenantToken::findToken($secondToken->id));
             $this->assertSame(1, $firstClient->tokens()->delete());
         });
 
-        $this->assertNull(Token::findToken($firstToken->id));
-        $this->assertNotNull(Token::findToken($secondToken->id));
+        $this->assertNull(TenantToken::findToken($firstToken->id));
+        $this->assertNotNull(TenantToken::findToken($secondToken->id));
 
-        $partial = Token::select('id')->findOrFail($secondToken->id);
+        $partial = TenantToken::select('id')->findOrFail($secondToken->id);
         $partial->revoke();
-        $this->assertTrue(Token::findToken($secondToken->id)->revoked);
+        $this->assertTrue(TenantToken::findToken($secondToken->id)->revoked);
         $partial->delete();
-        $this->assertNull(Token::findToken($secondToken->id));
+        $this->assertNull(TenantToken::findToken($secondToken->id));
     }
 
     public function testUserIssuanceRequiresCurrentMembershipAndRestoresTenantContext(): void
@@ -115,7 +115,7 @@ class PassportCredentialTest extends PassportTestCase
         }
 
         $this->assertNull($tenancy->tenantKey());
-        $this->assertSame(1, Token::count());
+        $this->assertSame(1, TenantToken::count());
     }
 
     #[DataProvider('tokenWrites')]
@@ -128,7 +128,7 @@ class PassportCredentialTest extends PassportTestCase
             ->createClientCredentialsGrantClient('App'));
         $token = $this->token($client);
         $tenancy->setTenant($other);
-        $loaded = Token::findToken($token->id);
+        $loaded = TenantToken::findToken($token->id);
         $this->assertNotNull($loaded);
 
         if ($changeOwner) {
@@ -161,7 +161,7 @@ class PassportCredentialTest extends PassportTestCase
         $tenancy = $this->app->make(TenancyManager::class);
         $tenancy->setTenant($tenant);
         $client = $this->app->make(ClientRepository::class)->createDeviceAuthorizationGrantClient('Device');
-        $code = DeviceCode::create([
+        $code = TenantDeviceCode::create([
             'id' => Str::random(80),
             'client_id' => $client->id,
             'user_code' => 'ABCDEFGH',
@@ -169,14 +169,14 @@ class PassportCredentialTest extends PassportTestCase
             'revoked' => false,
         ]);
         $userId = (string) Str::uuid7();
-        $this->assertSame(1, DeviceCode::whereKey($code->id)->update([
+        $this->assertSame(1, TenantDeviceCode::whereKey($code->id)->update([
             'tenant_id' => $tenant->id,
             'user_id' => $userId,
         ]));
         $this->assertSame($tenant->id, $code->fresh()->tenant_id);
 
         $this->expectException(TenantMismatchException::class);
-        $tenancy->withoutTenantScope(fn () => DeviceCode::whereKey($code->id)->update([
+        $tenancy->withoutTenantScope(fn () => TenantDeviceCode::whereKey($code->id)->update([
             'tenant_id' => $tenant->id,
             'user_id' => $userId,
         ]));
@@ -189,8 +189,8 @@ class PassportCredentialTest extends PassportTestCase
         $tenancy->setTenant($tenant);
         $client = $this->app->make(ClientRepository::class)->createClientCredentialsGrantClient('App');
         $token = $this->token($client);
-        $family = RefreshTokenFamily::create([]);
-        $refresh = RefreshToken::create([
+        $family = TenantRefreshTokenFamily::create([]);
+        $refresh = TenantRefreshToken::create([
             'id' => Str::random(80),
             'access_token_id' => $token->id,
             'family_id' => $family->id,
@@ -220,21 +220,21 @@ class PassportCredentialTest extends PassportTestCase
         $tenancy->setTenant($tenant);
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('App', ['https://app.example/callback']);
         $attributes = ['client_id' => $client->id, 'provider' => 'users', 'user_id' => (string) Str::uuid7(), 'scopes' => [], 'permissions' => []];
-        $consent = Consent::create($attributes);
+        $consent = TenantConsent::create($attributes);
         $this->assertSame($tenant->id, $consent->tenant_id);
         $this->app->make(SuspendTenant::class)->handle($tenant);
         $tenancy->setTenant($tenant->fresh());
 
         $this->expectException(OAuthServerException::class);
-        Consent::create([...$attributes, 'user_id' => (string) Str::uuid7()]);
+        TenantConsent::create([...$attributes, 'user_id' => (string) Str::uuid7()]);
     }
 
     /**
      * Save an access token through the real model issuance policy.
      */
-    protected function token(Client $client, array $attributes = []): Token
+    protected function token(TenantClient $client, array $attributes = []): TenantToken
     {
-        return Token::create([
+        return TenantToken::create([
             'id' => Str::random(80),
             'client_id' => $client->id,
             'user_id' => null,

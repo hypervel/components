@@ -2,23 +2,31 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
+use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Request;
 use Hypervel\Passport\ApiTokenCookieFactory;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Guards\TokenGuard;
+use Hypervel\Passport\Http\Controllers\TransientTokenController;
+use Hypervel\Passport\Http\Middleware\CreateFreshApiToken;
 use Hypervel\Passport\Passport;
+use Hypervel\Passport\ServerFactory;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\TokenResolver;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class PassportAuthenticationTest extends PassportTestCase
@@ -152,5 +160,98 @@ class PassportAuthenticationTest extends PassportTestCase
         $this->withToken($token->accessToken)->getJson('/token-user')->assertUnauthorized();
         $this->assertNull($tenancy->tenantKey());
         $this->assertCount($reason === 'landlord' ? 1 : 0, $events);
+    }
+
+    public function testMidRequestScopeSwitchesInvalidateBearerUserAndClientCaches(): void
+    {
+        config(['passport.cache.enabled' => false]);
+        $owner = $this->tenant('owner');
+        $other = $this->tenant('other');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->setTenant($owner);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($owner);
+        $user->grantTenantAccess($other);
+        $client = $this->app->make(ClientRepository::class)->createPersonalAccessGrantClient('Personal', 'users');
+        $token = $user->createToken('API')->accessToken;
+
+        /** @var TokenGuard $guard */
+        $guard = $this->app->make(AuthFactory::class)->guard('passport');
+        $servers = $this->app->make(ServerFactory::class);
+        $request = Request::create('/user', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);
+        RequestContext::set($request);
+
+        $this->assertSame($user->id, $guard->user()?->getAuthIdentifier());
+        $this->assertTrue($guard->hasUser());
+        $this->assertSame($client->id, $guard->client()?->id);
+        $this->assertSame($client->id, $servers->validateAuthenticatedRequest($request)->getAttribute('oauth_client_id'));
+        $this->assertNull($servers->authenticationError($request));
+
+        // Switching to another tenant on the same request must invalidate all three caches.
+        $tenancy->setTenant($other);
+        $this->assertFalse($guard->hasUser());
+        $this->assertNull($guard->user());
+        $this->assertNull($guard->client());
+        $this->assertThrows(
+            static fn () => $servers->validateAuthenticatedRequest($request),
+            OAuthServerException::class,
+        );
+        $this->assertInstanceOf(OAuthServerException::class, $servers->authenticationError($request));
+
+        // Switching back to the owning tenant ignores the other tenant's cached failure and re-authenticates.
+        $tenancy->setTenant($owner);
+        $this->assertNull($servers->authenticationError($request));
+        $this->assertSame($user->id, $guard->user()?->getAuthIdentifier());
+        $this->assertSame($client->id, $guard->client()?->id);
+
+        // Clearing tenant context outside a token role must also fail closed on the same request.
+        $tenancy->forgetTenant();
+        $this->assertFalse($guard->hasUser());
+        $this->assertNull($guard->user());
+        $this->assertNull($guard->client());
+        $this->assertThrows(
+            static fn () => $servers->validateAuthenticatedRequest($request),
+            OAuthServerException::class,
+        );
+
+        // Token-role discovery seeds ownerScope so transitioning into the owning tenant hits cache with zero queries.
+        $tenancy->setRole($this->app->make(DomainRoleRegistry::class)->get('token-user'));
+        $this->assertSame($user->id, $guard->user()?->getAuthIdentifier());
+        $this->assertSame($client->id, $guard->client()?->id);
+
+        $queries = 0;
+        DB::listen(static function () use (&$queries): void {
+            ++$queries;
+        });
+        $tenancy->setTenant($owner);
+        $this->assertTrue($guard->hasUser());
+        $this->assertSame($user->id, $guard->user()?->getAuthIdentifier());
+        $this->assertSame($client->id, $guard->client()?->id);
+        $this->assertSame($client->id, $servers->validateAuthenticatedRequest($request)->getAttribute('oauth_client_id'));
+        $this->assertSame(0, $queries);
+    }
+
+    public function testCreateFreshApiTokenAndTransientRefreshRejectNonMembers(): void
+    {
+        $owner = $this->tenant('owner');
+        $other = $this->tenant('other');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($owner);
+
+        Route::get('/fresh-cookie', static fn (): string => 'ok')
+            ->middleware(['web', CreateFreshApiToken::class . ':web']);
+        Route::post('/direct-token-refresh', [TransientTokenController::class, 'refresh'])
+            ->middleware(['web', 'auth:web']);
+
+        $this->actingAs($user, 'web');
+
+        $tenancy->setTenant($owner);
+        $this->get('/fresh-cookie')->assertOk()->assertCookie(Passport::cookie());
+        $this->post('/direct-token-refresh')->assertOk()->assertCookie(Passport::cookie());
+
+        $tenancy->setTenant($other);
+        $this->get('/fresh-cookie')->assertOk()->assertCookieMissing(Passport::cookie());
+        $this->post('/direct-token-refresh')->assertForbidden()->assertCookieMissing(Passport::cookie());
     }
 }

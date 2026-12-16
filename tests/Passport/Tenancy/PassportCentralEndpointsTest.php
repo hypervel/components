@@ -2,24 +2,26 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Http\Controllers\ClientRegistrationController;
+use Hypervel\Passport\Integrations\Tenancy\Http\Middleware\AllowCredentialTenant;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\ServerFactory;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Tenancy\Integrations\Passport\Http\Middleware\AllowCredentialTenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\TenantUser;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\TenantUser;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -31,7 +33,6 @@ class PassportCentralEndpointsTest extends PassportTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        Passport::useClientModel(SharedClient::class);
         $app->make('config')->set([
             'auth.defaults.guard' => 'passport',
             'auth.guards.passport' => ['driver' => 'passport', 'provider' => 'users'],
@@ -96,10 +97,21 @@ class PassportCentralEndpointsTest extends PassportTestCase
             'grant_type' => 'client_credentials', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
         ])->assertOk()->json('access_token'));
         $servers = $this->app->make(ServerFactory::class);
+        /** @var TokenGuard $guard */
+        $guard = $this->app->make(AuthFactory::class)->guard('passport');
         $request = Request::create('/shared', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);
         RequestContext::set($request);
-        $this->app->make(AllowCredentialTenant::class)->handle($request, function (Request $request) use ($servers, $client): void {
+
+        // An earlier rejection before AllowCredentialTenant runs must not poison the request cache.
+        $this->assertNull($guard->client());
+        $this->assertThrows(
+            static fn () => $servers->validateAuthenticatedRequest($request),
+            OAuthServerException::class,
+        );
+
+        $this->app->make(AllowCredentialTenant::class)->handle($request, function (Request $request) use ($servers, $guard, $client): void {
             $this->assertSame($client->id, $servers->validateAuthenticatedRequest($request)->getAttribute('oauth_client_id'));
+            $this->assertSame($client->id, $guard->client()?->id);
         });
 
         $replacement = Request::create('/ordinary', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);

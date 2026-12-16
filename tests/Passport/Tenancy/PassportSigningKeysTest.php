@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use DateInterval;
 use Hypervel\Contracts\Foundation\Application;
@@ -12,6 +12,8 @@ use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Events\AuthorizationUserResolved;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantSigningKey;
+use Hypervel\Passport\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\SigningKeyRepository;
@@ -21,12 +23,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
-use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantSettings;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -48,8 +47,6 @@ class PassportSigningKeysTest extends PassportTestCase
             'cache.default' => 'file',
             'tenancy.cache.store' => 'file',
         ]);
-        Passport::useSigningKeyModel(SigningKey::class);
-        Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
     }
 
     public function testSettingsUseTheCurrentSnapshotAndPreserveStoredKeyIdentity(): void
@@ -105,7 +102,7 @@ class PassportSigningKeysTest extends PassportTestCase
         $before = $resolver->current();
         $storedSettings = $tenant->fresh()->settings;
         $failure = new RuntimeException('Application rejected the key.');
-        SigningKey::created(static function () use ($failure): void {
+        TenantSigningKey::created(static function () use ($failure): void {
             throw $failure;
         });
 
@@ -116,7 +113,7 @@ class PassportSigningKeysTest extends PassportTestCase
             $this->assertSame($failure, $exception);
         }
 
-        $this->assertSame(1, SigningKey::count());
+        $this->assertSame(1, TenantSigningKey::count());
         $this->assertSame($storedSettings, $tenant->fresh()->settings);
         $this->assertSame($before, $resolver->current());
     }
@@ -149,14 +146,16 @@ class PassportSigningKeysTest extends PassportTestCase
         $tenant = $this->tenant('owner');
         $tenant->settings = ['passport' => $settings];
         $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($tenant);
         $resolver = $this->app->make(ServerSettingsResolver::class);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage($message);
-        $this->app->make(PassportIntegration::class)->captureAuthorization(new AuthorizationUserResolved(
+        $this->app->make(TenancyIntegration::class)->captureAuthorization(new AuthorizationUserResolved(
             Request::create('/'),
             [],
-            new User,
+            $user,
             'users',
             'web',
             Passport::client(),

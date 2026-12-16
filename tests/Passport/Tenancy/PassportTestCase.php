@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
@@ -10,19 +10,12 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Passport\KeyGenerator;
-use Hypervel\Passport\Passport;
 use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\AuthCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\DeviceCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshToken;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshTokenFamily;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
+use Hypervel\Tests\Tenancy\TestCase;
 
 use function dirname;
 
@@ -62,13 +55,6 @@ abstract class PassportTestCase extends TestCase
                 'path' => $app->storagePath('framework/cache/data'),
             ],
         ]);
-        Passport::useClientModel(Client::class);
-        Passport::useTokenModel(Token::class);
-        Passport::useAuthCodeModel(AuthCode::class);
-        Passport::useDeviceCodeModel(DeviceCode::class);
-        Passport::useRefreshTokenModel(RefreshToken::class);
-        Passport::useRefreshTokenFamilyModel(RefreshTokenFamily::class);
-        Passport::useConsentModel(Consent::class);
     }
 
     /**
@@ -76,7 +62,7 @@ abstract class PassportTestCase extends TestCase
      */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom(dirname(__DIR__, 2) . '/src/passport/database/migrations');
+        $this->loadMigrationsFrom(dirname(__DIR__, 3) . '/src/passport/database/migrations');
     }
 
     /**

@@ -2,13 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Auth\Access\Authorizable;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Passport\Passport;
 use Hypervel\Permission\Middleware\PermissionMiddleware;
 use Hypervel\Permission\PermissionServiceProvider;
@@ -16,9 +17,10 @@ use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\TenancyPermission;
 use Hypervel\Tests\Tenancy\Fixtures\TenancyRole;
+
+use function dirname;
 
 class PassportPermissionTest extends PassportTestCase
 {
@@ -63,7 +65,7 @@ class PassportPermissionTest extends PassportTestCase
     protected function setUpInCoroutine(): void
     {
         parent::setUpInCoroutine();
-        (require __DIR__ . '/Fixtures/permission_migration.php')->up();
+        (require dirname(__DIR__, 2) . '/Tenancy/Fixtures/permission_migration.php')->up();
     }
 
     public function testSharedClientAssignmentsStayInTheirTenantAfterTokenResolution(): void

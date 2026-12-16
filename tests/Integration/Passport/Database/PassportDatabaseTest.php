@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Database;
+namespace Hypervel\Tests\Integration\Passport\Database;
 
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\QueryException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\VendorPublishCommand;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\PassportDatabaseTestCase;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
+use Hypervel\Tests\Integration\Passport\Fixtures\PassportDatabaseTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_diff;

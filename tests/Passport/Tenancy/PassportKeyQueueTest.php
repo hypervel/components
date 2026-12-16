@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Passport\Integrations\Tenancy\Events\PassportKeyRotationDue;
+use Hypervel\Passport\Integrations\Tenancy\Jobs\ProvisionPassportKeys;
+use Hypervel\Passport\Integrations\Tenancy\Jobs\RotatePassportKeys;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantSigningKey;
 use Hypervel\Passport\KeyGenerator;
-use Hypervel\Passport\Passport;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
@@ -15,14 +18,9 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Events\PassportKeyRotationDue;
-use Hypervel\Tenancy\Jobs\ProvisionPassportKeys;
-use Hypervel\Tenancy\Jobs\RotatePassportKeys;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantSettings;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -59,8 +57,6 @@ class PassportKeyQueueTest extends PassportTestCase
             'cache.default' => 'file',
             'queue.default' => 'database',
         ]);
-        Passport::useSigningKeyModel(SigningKey::class);
-        Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
     }
 
     /**
@@ -133,7 +129,7 @@ class PassportKeyQueueTest extends PassportTestCase
 
         $this->assertSame($manual->id, $tenancy->tenantKey());
         $this->assertSame(2, DB::table('oauth_signing_keys')->where('tenant_id', $automatic->id)->count());
-        $this->assertSame(1, SigningKey::count());
+        $this->assertSame(1, TenantSigningKey::count());
         $tenancy->forgetTenant();
         $keys->rotateDueKeys();
         $this->assertSame(0, DB::table('jobs')->count());

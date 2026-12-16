@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
@@ -12,7 +12,8 @@ use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Contracts\OAuthenticatable;
 use Hypervel\Passport\HasApiTokens;
 use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
-use Hypervel\Passport\Passport;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantToken;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
@@ -22,9 +23,7 @@ use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 
 class PassportSharedClientTest extends PassportTestCase
 {
@@ -34,7 +33,6 @@ class PassportSharedClientTest extends PassportTestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        Passport::useClientModel(SharedClient::class);
         $app->make('config')->set([
             'passport.tenancy.clients' => 'shared',
             'tenancy.cache.store' => 'file',
@@ -87,9 +85,8 @@ class PassportSharedClientTest extends PassportTestCase
 
         $tenancy->forgetTenant();
         Route::get('/machine', fn (): array => ['tenant' => $tenancy->tenantKey()])->middleware([
-            'tenancy.resolve:machine',
+            'tenant.machine',
             EnsureClientIsResourceOwner::class,
-            'tenancy.resolve-token',
         ]);
         $this->withToken($tokens[0])->getJson('/machine')->assertOk()->assertJsonPath('tenant', $first->id);
         $this->withToken($tokens[1])->getJson('/machine')->assertOk()->assertJsonPath('tenant', $second->id);
@@ -104,7 +101,7 @@ class PassportSharedClientTest extends PassportTestCase
         $client->revokeTenantAccess($first);
         $this->withToken($tokens[0])->getJson('/machine')->assertUnauthorized();
         $this->withToken($tokens[1])->getJson('/machine')->assertOk()->assertJsonPath('tenant', $second->id);
-        $this->assertSame(2, Token::count());
+        $this->assertSame(2, TenantToken::count());
     }
 
     public function testSharedClientMembershipUsesOneQueryColdZeroWarmAndEvictsOnlyRevokedTenant(): void
@@ -185,9 +182,9 @@ class PassportSharedClientTest extends PassportTestCase
             static fn (): string => $user->createToken('Personal')->accessToken,
         );
         $this->assertNotSame('', $token);
-        $this->assertSame(1, Token::count());
-        $this->assertSame($user->id, (int) Token::firstOrFail()->user_id);
-        $this->assertSame($first->id, Token::firstOrFail()->tenant_id);
+        $this->assertSame(1, TenantToken::count());
+        $this->assertSame($user->id, (int) TenantToken::firstOrFail()->user_id);
+        $this->assertSame($first->id, TenantToken::firstOrFail()->tenant_id);
     }
 
     public function testGrantAndRevokeRejectArchivedTenants(): void
@@ -228,7 +225,7 @@ class PassportSharedClientTest extends PassportTestCase
             'client_secret' => $client->plainSecret,
         ])->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
 
-        $this->assertSame(0, Token::count());
+        $this->assertSame(0, TenantToken::count());
     }
 
     public function testSharedClientAndGlobalKeySchemaPassesPreflightWithoutManualPassportConfig(): void

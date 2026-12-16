@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
@@ -15,6 +15,14 @@ use Hypervel\Passport\Http\Controllers\AuthorizationController;
 use Hypervel\Passport\Http\Controllers\DeviceCodeController;
 use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Http\RequestParameters;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\AuthorizationController as SharedAuthorizationController;
+use Hypervel\Passport\Integrations\Tenancy\Http\Controllers\DeviceUserCodeController as SharedDeviceUserCodeController;
+use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantAuthCode;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantConsent;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantDeviceCode;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantRefreshToken;
+use Hypervel\Passport\Integrations\Tenancy\Models\TenantToken;
 use Hypervel\Passport\Passport;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Routing\Router;
@@ -26,22 +34,14 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Contracts\UnresolvedTenantHandler;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\AuthorizationController as SharedAuthorizationController;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\DeviceUserCodeController as SharedDeviceUserCodeController;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\AuthCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\DeviceCode;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshToken;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\TenantUser;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
-use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\TenantUser;
+use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -63,7 +63,6 @@ class PassportOAuthFlowTest extends PassportTestCase
         parent::defineEnvironment($app);
         Passport::ignoreRoutes();
         if ($this->dataName() === 'shared client') {
-            Passport::useClientModel(SharedClient::class);
             $app->make('config')->set('passport.tenancy.clients', 'shared');
         }
         $app->make('config')->set([
@@ -163,10 +162,7 @@ class PassportOAuthFlowTest extends PassportTestCase
      */
     protected function useSharedClients(Application $app): void
     {
-        $app->booting(static function () use ($app): void {
-            Passport::useClientModel(SharedClient::class);
-            $app->make('config')->set('passport.tenancy.clients', 'shared');
-        });
+        $app->make('config')->set('passport.tenancy.clients', 'shared');
     }
 
     /**
@@ -231,7 +227,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         ]))->assertOk()->json();
         $redirect = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
         parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $parameters);
-        $code = AuthCode::sole();
+        $code = TenantAuthCode::sole();
         $this->assertSame($tenant->id, $code->tenant_id);
         $this->assertSame('users', $code->provider);
         $tenancy->setTenant(null);
@@ -250,15 +246,15 @@ class PassportOAuthFlowTest extends PassportTestCase
 
         $this->post('/oauth/token', $exchange)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
         $this->assertFalse($code->fresh()->revoked);
-        $this->assertSame(0, Token::count());
+        $this->assertSame(0, TenantToken::count());
         $this->assertSame(0, $events);
         $this->assertNull($tenancy->tenantKey());
         $subject->grantTenantAccess($tenant);
         $tokens = $this->post('/oauth/token', $exchange)->assertOk()->json();
         $codeExchange = $exchange;
         $this->assertTrue($code->fresh()->revoked);
-        $this->assertSame($tenant->id, Token::sole()->tenant_id);
-        $refresh = RefreshToken::sole();
+        $this->assertSame($tenant->id, TenantToken::sole()->tenant_id);
+        $refresh = TenantRefreshToken::sole();
         $this->assertSame($tenant->id, $refresh->tenant_id);
         $this->assertSame(1, $events);
         $subject->revokeTenantAccess($tenant);
@@ -277,7 +273,7 @@ class PassportOAuthFlowTest extends PassportTestCase
 
         $this->post('/oauth/token', $exchange)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
         $this->assertFalse($refresh->fresh()->revoked);
-        $this->assertSame(1, Token::count());
+        $this->assertSame(1, TenantToken::count());
         $this->assertSame(1, $events);
         $subject->grantTenantAccess($tenant);
         $this->post('/oauth/introspect', [
@@ -289,8 +285,8 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertNull($tenancy->tenantKey());
 
         $this->post('/oauth/token', $codeExchange)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
-        $this->assertFalse(Token::where('revoked', false)->exists());
-        $this->assertFalse(RefreshToken::where('revoked', false)->exists());
+        $this->assertFalse(TenantToken::where('revoked', false)->exists());
+        $this->assertFalse(TenantRefreshToken::where('revoked', false)->exists());
         $this->assertNull($tenancy->tenantKey());
     }
 
@@ -325,8 +321,8 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->app->make(SuspendTenant::class)->handle($tenant);
         $this->post('/oauth/introspect', $form)->assertOk()->assertExactJson(['active' => false]);
         $this->post('/oauth/revoke', $form)->assertOk();
-        $this->assertTrue(RefreshToken::sole()->revoked);
-        $this->assertTrue(Token::sole()->revoked);
+        $this->assertTrue(TenantRefreshToken::sole()->revoked);
+        $this->assertTrue(TenantToken::sole()->revoked);
     }
 
     #[DefineEnvironment('useSharedClients')]
@@ -375,13 +371,13 @@ class PassportOAuthFlowTest extends PassportTestCase
         $response = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $result);
         $this->assertSame(' exact + state ', $result['state']);
-        $this->assertSame(['https://api.example/first' => [], 'https://api.example/second' => []], AuthCode::sole()->resources);
+        $this->assertSame(['https://api.example/first' => [], 'https://api.example/second' => []], TenantAuthCode::sole()->resources);
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
             'client_secret' => $client->plainSecret, 'code' => $result['code'],
             'resource' => 'https://api.example/first',
         ])->assertOk();
-        $this->assertSame($tenant->id, Token::sole()->tenant_id);
+        $this->assertSame($tenant->id, TenantToken::sole()->tenant_id);
     }
 
     #[DefineEnvironment('useSharedClients')]
@@ -396,7 +392,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertStringContainsString('/oauth/authorize?', $location);
         $this->get($location)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
             ->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['parameters' => $parameters, 'role' => 'oauth']);
-        $this->assertSame(0, AuthCode::count());
+        $this->assertSame(0, TenantAuthCode::count());
         $tenant = $this->tenant('owner');
         $client->grantTenantAccess($tenant);
         $selected = $this->call('POST', '/choose-organization', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: http_build_query([
@@ -474,7 +470,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         }
 
         $tenancy->setTenant($first);
-        Consent::create([
+        TenantConsent::create([
             'client_id' => $client->id,
             'user_id' => $user->id,
             'provider' => 'users',
@@ -491,23 +487,23 @@ class PassportOAuthFlowTest extends PassportTestCase
         $tenancy->forgetTenant();
         $redirect = $this->get('/first' . $authorization)->assertRedirect();
         parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $parameters);
-        $code = AuthCode::sole();
+        $code = TenantAuthCode::sole();
         $this->post('/second/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
             'client_secret' => $client->plainSecret, 'redirect_uri' => $client->redirect_uris[0],
             'code' => $parameters['code'],
         ])->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
         $this->assertFalse($code->fresh()->revoked);
-        $this->assertSame(1, AuthCode::count());
+        $this->assertSame(1, TenantAuthCode::count());
         $consent = $this->get('/second' . $authorization)->assertOk()->json();
         $denied = $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])
             ->assertRedirect();
         $this->assertStringStartsWith($client->redirect_uris[0] . '?', $denied->headers->get('Location'));
         parse_str(parse_url($denied->headers->get('Location'), PHP_URL_QUERY), $error);
         $this->assertSame('access_denied', $error['error']);
-        $this->assertSame(1, AuthCode::count());
+        $this->assertSame(1, TenantAuthCode::count());
         $tenancy->setTenant($second);
-        $this->assertSame(0, AuthCode::count());
+        $this->assertSame(0, TenantAuthCode::count());
     }
 
     public function testDeviceApprovalAndCentralPollingCarryTheCapturedTenant(): void
@@ -524,7 +520,7 @@ class PassportOAuthFlowTest extends PassportTestCase
             'client_id' => $client->id, 'client_secret' => $client->plainSecret,
         ])->assertOk()->json();
         $this->assertStringEndsWith('/oauth/device', $device['verification_uri']);
-        $code = DeviceCode::sole();
+        $code = TenantDeviceCode::sole();
         $this->assertSame($tenant->id, $code->tenant_id);
         $this->assertNull($tenancy->tenantKey());
         $entry = $this->get('/oauth/device?' . http_build_query([
@@ -546,13 +542,13 @@ class PassportOAuthFlowTest extends PassportTestCase
         ];
         $grants->revoke($user, $tenant);
         $this->post('/oauth/token', $exchange)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
-        $this->assertSame(0, Token::count());
-        $this->assertSame(0, RefreshToken::count());
+        $this->assertSame(0, TenantToken::count());
+        $this->assertSame(0, TenantRefreshToken::count());
         $grants->grant($user, $tenant);
         $this->post('/oauth/token', $exchange)->assertOk();
 
-        $this->assertSame($tenant->id, Token::sole()->tenant_id);
-        $this->assertSame($tenant->id, RefreshToken::sole()->tenant_id);
+        $this->assertSame($tenant->id, TenantToken::sole()->tenant_id);
+        $this->assertSame($tenant->id, TenantRefreshToken::sole()->tenant_id);
         $this->assertNull($tenancy->tenantKey());
     }
 
@@ -566,12 +562,12 @@ class PassportOAuthFlowTest extends PassportTestCase
         $parameters = ['client_id' => $client->id, 'client_secret' => $client->plainSecret];
         $this->post('/oauth/device/code', $parameters)->assertBadRequest()->assertJsonPath('error', 'unauthorized_client')
             ->assertJsonPath('hint', 'Shared clients must request device codes through a tenant-resolved endpoint.');
-        $this->assertSame(0, DeviceCode::count());
+        $this->assertSame(0, TenantDeviceCode::count());
         $this->post('/owner/oauth/device/code', $parameters)->assertOk();
-        $this->assertSame($tenant->id, DeviceCode::sole()->tenant_id);
+        $this->assertSame($tenant->id, TenantDeviceCode::sole()->tenant_id);
         $client->revokeTenantAccess($tenant);
         $this->post('/owner/oauth/device/code', $parameters)->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
-        $this->assertSame(1, DeviceCode::count());
+        $this->assertSame(1, TenantDeviceCode::count());
     }
 
     public function testCentralDeviceCreationRejectsASuspendedClientOwner(): void
@@ -583,7 +579,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->post('/oauth/device/code', [
             'client_id' => $client->id, 'client_secret' => $client->plainSecret,
         ])->assertBadRequest()->assertJsonPath('error', 'unauthorized_client');
-        $this->assertSame(0, DeviceCode::count());
+        $this->assertSame(0, TenantDeviceCode::count());
     }
 
     #[TestWith(['expired'])]
@@ -596,7 +592,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $device = $this->post('/oauth/device/code', [
             'client_id' => $client->id, 'client_secret' => $client->plainSecret,
         ])->assertOk()->json();
-        $code = DeviceCode::sole();
+        $code = TenantDeviceCode::sole();
 
         match ($reason) {
             'expired' => $code->update(['expires_at' => now()->subSecond()]),
@@ -649,15 +645,54 @@ class PassportOAuthFlowTest extends PassportTestCase
             'code' => $parameters['code'],
         ])->assertOk()->json();
         $this->assertNull($tenancy->tenantKey());
-        $this->assertSame($tenant->id, Token::sole()->tenant_id);
+        $this->assertSame($tenant->id, TenantToken::sole()->tenant_id);
         $tenancy->forTenant($tenant, fn () => $user->delete());
         $this->post('/oauth/token', [
             'grant_type' => 'refresh_token', 'client_id' => $client->id,
             'client_secret' => $client->plainSecret, 'refresh_token' => $tokens['refresh_token'],
         ])->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
         $this->assertNull($tenancy->tenantKey());
-        $this->assertFalse(RefreshToken::sole()->revoked);
-        $this->assertSame(1, Token::count());
+        $this->assertFalse(TenantRefreshToken::sole()->revoked);
+        $this->assertSame(1, TenantToken::count());
+    }
+
+    #[DefineEnvironment('useSharedClients')]
+    public function testAuthorizationRejectsNonMembersAtCaptureAndConsent(): void
+    {
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        /** @var SharedClient $client */
+        $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient(
+            'Shared',
+            ['https://app.example/callback'],
+        );
+        $client->grantTenantAccess($first);
+        $client->grantTenantAccess($second);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user->grantTenantAccess($first);
+
+        $this->actingAs($user, 'web');
+        $query = http_build_query([
+            'client_id' => $client->id,
+            'redirect_uri' => $client->redirect_uris[0],
+            'response_type' => 'code',
+        ]);
+
+        // Non-member on second is rejected at captureAuthorization with no rows written.
+        $denied = $this->get('/second/oauth/authorize?' . $query)->assertRedirect();
+        parse_str(parse_url($denied->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $this->assertSame('access_denied', $parameters['error']);
+        $this->assertSame(0, TenantConsent::count());
+        $this->assertSame(0, TenantAuthCode::count());
+
+        // Member starts consent on first, then loses access before approval POST.
+        $consent = $this->get('/first/oauth/authorize?' . $query)->assertOk()->json();
+        $user->revokeTenantAccess($first);
+        $revoked = $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
+        parse_str(parse_url($revoked->headers->get('Location'), PHP_URL_QUERY), $revokedParameters);
+        $this->assertSame('access_denied', $revokedParameters['error']);
+        $this->assertSame(0, TenantConsent::count());
+        $this->assertSame(0, TenantAuthCode::count());
     }
 }
 
