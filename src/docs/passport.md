@@ -320,7 +320,7 @@ public function boot(): void
 }
 ```
 
-Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship.
+Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship. When [Tenancy](/docs/{{version}}/tenancy#passport) is enabled, Passport automatically selects its tenant-aware models according to `passport.tenancy.clients` and `passport.tenancy.servers` unless you register custom overrides.
 
 Do not wrap the OAuth token endpoint in application transaction middleware. Reuse detection and device polling must remain committed when an exchange fails. Personal access token creation and explicit token revocation may run inside an application transaction and follow its commit or rollback.
 
@@ -349,34 +349,22 @@ public function register(): void
 }
 ```
 
-Then, you may copy `vendor/hypervel/passport/routes/web.php` to your application's `routes/passport.php` file and modify it to your liking. Register it through the `then` callback of `withRouting` in `bootstrap/app.php`, without an enclosing `web` middleware group, so token and other protocol endpoints remain stateless. The copied file applies browser middleware to the routes that need it.
-
-The discovery route is registered separately from that file. Include it outside the OAuth prefix when registering your routes:
+Then, you may mount Passport's routes through the `then` callback of `withRouting` in `bootstrap/app.php`, without an enclosing `web` middleware group, so token and other protocol endpoints remain stateless. `Passport::routes()` registers the metadata discovery route alongside the standard OAuth routes and applies browser middleware only to the routes that need it:
 
 ```php
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
-use Hypervel\Support\Facades\Route;
+use Hypervel\Passport\Passport;
 
 ->withRouting(
     web: __DIR__.'/../routes/web.php',
     commands: __DIR__.'/../routes/console.php',
     health: '/up',
     then: function () {
-        Route::group([
-            'as' => 'passport.',
-            'prefix' => config()->string('passport.path'),
-            'namespace' => '\Hypervel\Passport\Http\Controllers',
-            'middleware' => config()->array('passport.middleware'),
-        ], base_path('routes/passport.php'));
-
-        Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
-            ->where('issuerPath', '.*')
-            ->name('passport.metadata')
-            ->middleware([...config()->array('passport.middleware'), SetCacheHeaders::using('etag')]);
+        Passport::routes();
     },
 )
 ```
+
+Pass `path` or `middleware` to `Passport::routes()` when you need different values than `config/passport.php`. If you need to replace or customize individual endpoints, resolve `Hypervel\Passport\RouteRegistrar` and mirror `register()`: call `$routes->forMetadata($middleware, $path)` outside the OAuth prefix with your configured Passport middleware and path, then call only the groups you want to keep (`forProtocol()`, `forAuthorizationEntry()`, `forAuthorization()`) inside `Route::group(['as' => 'passport.', 'prefix' => $path, 'middleware' => $middleware], ...)` (without a controller `namespace` attribute, since Passport registers fully qualified controller classes) and define your custom routes beside them.
 
 For more information, see [customizing routing](/docs/{{version}}/routing#routing-customization).
 
