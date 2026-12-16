@@ -52,7 +52,11 @@ try {
     $router->middleware('web')->get('/account', static fn (): View => $application->make('view')->file($account))->name('account');
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
-        $router->get('/v1/chirps/{id}', [ChirpController::class, 'show']);
+        $router->get('/v1/chirps/{id}', [ChirpController::class, 'show'])->name('chirps.show');
+        $router->get('/v1/links', static fn (): array => array_map(
+            static fn (int $id): string => route('chirps.show', $id),
+            range(1, 20)
+        ));
         $router->get('/v1/direct/{id}', [ChirpController::class, 'find']);
         $router->get('/v1/bound/{chirp}', [ChirpController::class, 'bound']);
     });
@@ -159,6 +163,11 @@ try {
         ],
         'request-direct' => [$parse("GET /api/v1/direct/150 HTTP/1.1\r\n" . $client), $isChirp],
         'request-bound' => [$parse("GET /api/v1/bound/150 HTTP/1.1\r\n" . $client), $isChirp],
+        'request-links' => [
+            $parse("GET /api/v1/links HTTP/1.1\r\n" . $client),
+            static fn (NullResponse $response): bool => json_decode($response->content, true, flags: JSON_THROW_ON_ERROR)
+                === array_map(static fn (int $id): string => "http://localhost:8080/api/v1/chirps/{$id}", range(1, 20)),
+        ],
     ];
 
     $response = new NullResponse;

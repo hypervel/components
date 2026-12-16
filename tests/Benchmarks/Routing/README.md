@@ -25,3 +25,7 @@ php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=d
 ## Parameter binding
 
 Run `bindings.php` with the same PHP settings to time parameter binding after a compiled match. Each iteration starts with the original values and runs explicit and implicit binding. The `entry` and `scoped` cases use a `UrlRoutable` object to isolate the cost of binding without a database. The `cold` case clears the implicit binding cache before each call. For a real Eloquent lookup, compare `request-direct` and `request-bound` in the [HTTP benchmark](../Http/README.md).
+
+## URL generation
+
+Run `urls.php` with the same PHP settings to measure a warm URL generator. Each scenario checks the URL before timing. Compare plain paths and assets with named routes that use positional values, model keys, defaults, optional parameters, a custom domain or query strings.

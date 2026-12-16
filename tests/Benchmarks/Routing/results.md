@@ -132,3 +132,41 @@ Compared with `4330cf154` using the same seven-pair setup. A temporary benchmark
 The ranges for `150` separated for validation (171–180 → 62–66 ns) and the builder (1,808–1,931 → 1,582–1,716 ns). Both model comparisons overlapped. Checking `is_numeric()` first rejected `12a` faster but added work for ordinary IDs and slowed padded IDs.
 
 Whole HTTP requests overlapped too. Implicit binding took 250.15 (243.79–279.45) → 247.06 (242.56–258.84) µs. The chirps workload looks up the record directly and skips this check.
+
+## URL generation
+
+Compared with `ddc2856eb` using the same seven-pair setup. The URL generator assigns positional values in order and reserves enough for required parameters. It converts models and enums without an intermediate collection. It skips placeholder scans once a path has no braces left and keeps the original root when the scheme already matches.
+
+`urls.php` checks each generated URL before timing. Times are median nanoseconds per call. Heap columns show additional peak bytes per call.
+
+| Scenario | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| Plain path | 1,505 | 1,086 | 272 | 216 |
+| Already absolute | 108 | 106 | 0 | 0 |
+| Asset | 1,341 | 895 | 224 | 64 |
+| Switch scheme with extra segments | 2,159 | 1,660 | 728 | 728 |
+| Static route | 5,482 | 2,320 | 1,640 | 528 |
+| Positional ID | 8,367 | 4,060 | 2,848 | 1,616 |
+| Named ID | 7,904 | 3,432 | 2,568 | 1,496 |
+| Model key | 10,126 | 4,750 | 2,848 | 1,616 |
+| Model slug | 10,425 | 4,824 | 2,888 | 1,616 |
+| Omitted optional parameter | 12,478 | 6,072 | 3,528 | 2,104 |
+| Relative URL | 9,234 | 4,215 | 2,568 | 1,816 |
+| Query before a fragment | 7,300 | 3,183 | 2,512 | 1,144 |
+| Domain and path defaults | 16,032 | 7,745 | 3,208 | 1,664 |
+| Mixed parameters | 15,300 | 6,938 | 3,528 | 2,264 |
+| Query string | 11,096 | 4,894 | 3,304 | 1,560 |
+| Nested query with an enum | 8,704 | 4,898 | 2,512 | 2,072 |
+
+Only the already absolute case overlapped. The positional ID took 8,217–8,667 ns before and 3,961–4,302 ns after. Checking for a colon before recognizing common schemes slowed absolute URLs, so the generator checks for a colon only before calling PHP's URL validator.
+
+The [HTTP benchmark](../Http/README.md) generates 20 links to individual chirps without a database query. Times are microseconds per request. Only the links case separated. The chirps page uses the request URL and the paginator builds its own links.
+
+| Request | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| 20 links | 312.10 (308.54–347.38) | 193.68 (191.08–202.28) | 29,592 | 28,360 |
+| Plain | 58.31 (57.78–61.01) | 58.00 (56.96–61.62) | 15,520 | 15,520 |
+| Web | 265.17 (246.26–284.86) | 250.46 (244.45–263.06) | 47,456 | 47,456 |
+| Chirps page | 678.57 (668.12–708.48) | 671.26 (658.85–705.16) | 172,664 | 172,664 |
+
+Registration retained the same heap at 10, 500 and 2,000 resource routes. Using array union for empty binding maps had cost 56 bytes per route. With `array_merge`, the 2,000-route table retained 3,871,400 bytes on both sides. Total startup through warmup took 167.21 → 177.59 ms with overlapping ranges. Swapping the worktrees gave 165.36 → 165.15 ms.
