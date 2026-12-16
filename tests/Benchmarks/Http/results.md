@@ -551,3 +551,11 @@ With both signals on, 2,000 queued spans held about 3.24 MiB above the post-flus
 With `APP_DEBUG=true`, seven alternating processes per revision ran three 40 ms samples on CPU 2 with PHP 8.5.13, Swoole 6.3.1, CLI OPcache on and JIT off. The page (691 → 686 µs), single chirp (377 → 375 µs) and direct lookup (241 → 241 µs) ranges overlapped.
 
 A temporary microbenchmark fed the exception listener a prepared query event with one integer binding, clearing the log between batches. One entry took 423 → 375 ns. Appending 100 took 48.5 → 28.0 µs and 42,832 → 40,248 peak bytes. A 1,955-byte query without bindings took 510 → 337 ns. A subclass forwarding `queries()` to its parent paid 38 ns more per entry over five calls. With five real SQLite selects the subclass ranges overlapped at 39.2 → 40.4 µs.
+
+## Worker memory and connection cleanup
+
+A temporary harness compared the same workloads before and after the mail and FTP cleanup changes on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Six HTTP cases covered plain JSON, Redis cache reads, Blade, components, a page of chirps and a single chirp. Redis jobs, sync jobs, commands, HTTP client calls, SMTP deliveries, Redis broadcasts and an empty control each ran in fresh and reused coroutines.
+
+After warmup, each case ran three blocks of 1,000 operations with automatic cycle collection disabled. Forced collection after each block freed zero cycles on both revisions. All 20 cases ended with zero heap growth in their last block. Peak bytes above the starting heap in that block matched across revisions, including 15,520 for plain JSON, 172,664 for the page and 26,944 for SMTP in fresh coroutines. A one-time 64 KiB increase during baseline SMTP delivery did not recur in subsequent blocks.
+
+Separate process checks caught failures after successful operations. SMTP, interactive sendmail and FTP exited with status 255 when cleanup performed I/O outside a coroutine. All three exited with status 0 after the change. No change to garbage collection was needed.

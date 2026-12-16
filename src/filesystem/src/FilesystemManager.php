@@ -25,6 +25,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Aws\SerializedCredentialProvider;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\RebindsCallbacksToSelf;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -33,7 +34,6 @@ use League\Flysystem\AwsS3V3\PortableVisibilityConverter as AwsS3PortableVisibil
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\FilesystemAdapter as FlysystemAdapter;
 use League\Flysystem\FilesystemOperator;
-use League\Flysystem\Ftp\FtpAdapter;
 use League\Flysystem\Ftp\FtpConnectionOptions;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as GcsAdapter;
 use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
@@ -463,6 +463,9 @@ class FilesystemManager implements FactoryContract
             FtpConnectionOptions::fromArray($config),
             detectMimeTypeUsingPath: (bool) ($config['detect_mime_type_using_path'] ?? false),
         );
+        CoroutineCleanup::register($adapter, static function (FtpAdapter $adapter): void {
+            $adapter->disconnect();
+        });
 
         return new FilesystemAdapter($this->createFlysystem($adapter, $config), $adapter, $config);
     }

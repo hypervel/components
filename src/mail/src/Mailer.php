@@ -15,15 +15,18 @@ use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory as FactoryContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Mail\Events\MessageSending;
 use Hypervel\Mail\Events\MessageSent;
 use Hypervel\Mail\Mailables\Address;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Traits\Macroable;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
+use Symfony\Component\Mailer\Transport\NullTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Part\DataPart;
@@ -549,7 +552,25 @@ class Mailer implements MailerContract, MailQueueContract
     #[BootOnly(whenShared: true)]
     public function setSymfonyTransport(TransportInterface $transport): void
     {
+        if ($this->needsTransportCleanup()) {
+            CoroutineCleanup::run(function () use ($transport): void {
+                $this->transport = $transport;
+            });
+
+            return;
+        }
+
         $this->transport = $transport;
+    }
+
+    /**
+     * Determine whether dropping the current transport needs a coroutine.
+     */
+    private function needsTransportCleanup(): bool
+    {
+        return ! Coroutine::inCoroutine()
+            && isset($this->transport) // @phpstan-ignore isset.initializedProperty (test doubles can run the destructor without calling the constructor)
+            && CoroutineCleanup::isRegistered($this->transport);
     }
 
     /**
@@ -574,5 +595,18 @@ class Mailer implements MailerContract, MailQueueContract
     public static function flushState(): void
     {
         static::flushMacros();
+    }
+
+    /**
+     * Release our reference without stopping a transport another mailer still uses.
+     */
+    public function __destruct()
+    {
+        if ($this->needsTransportCleanup()) {
+            CoroutineCleanup::run(function (): void {
+                // PHP cannot unset a property with hooks in a subclass.
+                $this->transport = new NullTransport;
+            });
+        }
     }
 }
