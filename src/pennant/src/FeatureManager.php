@@ -211,6 +211,8 @@ class FeatureManager
     {
         $partitionResolver = $this->partitionResolver($name, $config);
         $table = $this->databaseTable($config);
+        $connection = $this->databaseConnection($config);
+        $this->tenancy?->validateDatabaseStore($name, $connection, $table, $partitionResolver !== null);
         $tenantGuard = $partitionResolver !== null ? $this->tenancy : null;
         $writeGuard = $this->writeGuard;
 
@@ -223,7 +225,7 @@ class FeatureManager
 
         return new DatabaseDriver(
             $this->container->make('db'),
-            $this->databaseConnection($config),
+            $connection,
             $table,
             $partitionResolver,
             $this->storedValueCache($config, $name),
@@ -267,8 +269,7 @@ class FeatureManager
 
             $storeConnection = $store['connection'];
 
-            if (! $isPartitionedTenantStore
-                && $connection !== null
+            if ($connection !== null
                 && $storeConnection !== null
                 && ConnectionName::withoutWriteType($connection) !== ConnectionName::withoutWriteType($storeConnection)) {
                 continue;
@@ -671,8 +672,6 @@ class FeatureManager
             }
         }
 
-        $this->tenancy?->forgetConfiguredLayouts();
-
         return $this;
     }
 
@@ -692,7 +691,6 @@ class FeatureManager
         }
 
         $this->stores = [];
-        $this->tenancy?->forgetConfiguredLayouts();
 
         return $this;
     }

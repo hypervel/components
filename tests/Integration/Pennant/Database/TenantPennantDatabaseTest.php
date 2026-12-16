@@ -187,7 +187,19 @@ class TenantPennantDatabaseTest extends TestCase
 
                 $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
 
-                // Cold pretend must resolve the global alias on the target connection without failing on live identity queries.
+                if ($driver !== 'sqlite') {
+                    // On MySQL/MariaDB/PostgreSQL, an ambiguous same-endpoint alias fails closed until declared global.
+                    try {
+                        $migration->up();
+                        $this->fail('Expected MisconfigurationException for ambiguous same-endpoint global alias.');
+                    } catch (MisconfigurationException $exception) {
+                        $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
+                    }
+
+                    $config->set('tenancy.schema.global_tables', ['features']);
+                }
+
+                // Cold pretend resolves the global layout from config without live identity queries.
                 $pretendQueries = $database->connection($runConnection)->pretend(static fn () => $migration->up());
                 $ddlSql = implode("\n", array_column($pretendQueries, 'query'));
                 $this->assertStringContainsString('features', $ddlSql);
@@ -204,6 +216,7 @@ class TenantPennantDatabaseTest extends TestCase
                     Feature::store('alias_global')->flushCache();
                     $this->assertSame('global-alias-value', Feature::store('alias_global')->for('user-1')->value('alias-flag'));
                 } finally {
+                    $config->set('tenancy.schema.global_tables', []);
                     $migration->down();
                     $database->purge($aliasConnection);
                 }

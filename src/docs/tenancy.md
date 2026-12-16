@@ -147,8 +147,8 @@ enabled—publish and run them normally without replacement migrations. If your
 application already migrated any of those tables before enabling Tenancy, write
 an explicit conversion migration rather than rerunning create migrations (for an
 existing global Pennant `features` table, either keep that store global with
-`'partitioned' => false` or stop unpartitioned writers and convert the table
-before switching layouts; see
+`'partitioned' => false` or stop unpartitioned readers and writers and convert
+the table before switching layouts; see
 [Pennant partitioning](/docs/{{version}}/pennant#partitioning)). For Passport, configure
 `passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
 [Passport](#passport)). For fresh Saloon connected accounts, generate the account
@@ -2885,12 +2885,17 @@ unless `features` is configured with `'partitioned' => false` or targeted at an
 external database.
 
 Accessing a partitioned store without an active tenant throws
-`FeaturePartitionNotResolved`. For flags shared across all tenants, define a
-separate store with `'partitioned' => false` on its own table as shown in
+`FeaturePartitionNotResolved`. Partitioned database stores must use the default
+tenant database connection (`null`, `database.default`, or its `::write` route).
+For flags shared across all tenants, define a separate store with
+`'partitioned' => false` on its own table as shown in
 [Pennant's partitioning documentation](/docs/{{version}}/pennant#partitioning).
-Tenancy registers that table as global automatically when it lives on the tenant
-database. Two database stores on the same physical table cannot mix partitioned
-and unpartitioned layouts; see
+Tenancy registers that table as global automatically when the store uses the
+tenant connection, its configured `migrations_connection`, or the same SQLite
+file; if an unpartitioned store points at the tenant database through another
+MySQL or PostgreSQL connection alias, use the tenant connection or declare the
+table in `tenancy.schema.global_tables`. Two database stores on the same
+physical table cannot mix partitioned and unpartitioned layouts; see
 [Pennant's configuration documentation](/docs/{{version}}/pennant#configuration)
 for database store `table` naming rules under Tenancy.
 

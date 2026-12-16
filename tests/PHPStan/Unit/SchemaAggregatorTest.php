@@ -2679,7 +2679,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     $this->assertArrayNotHasKey('tenant_id', $columns);
                 });
 
-                // Non-SQLite deferred alias cannot be confirmed offline, so analysis joins both layouts conservatively without querying the DB.
+                // Ambiguous same-endpoint MySQL alias without tenancy.schema.global_tables joins both layouts conservatively without querying the DB.
                 $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
                 $this->withConfig([
                     'database.default' => 'mysql_primary',

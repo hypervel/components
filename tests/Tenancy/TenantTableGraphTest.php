@@ -35,6 +35,7 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use UnitEnum;
 
@@ -1282,17 +1283,19 @@ class TenantTableGraphTest extends TestCase
      * Assert non-null self-references cannot enter data operations.
      */
     #[Group('tenancy-security-invariant-table-ownership-classification')]
-    public function testNonNullSelfReferenceIsRejected(): void
+    #[TestWith(['graph_nodes'])]
+    #[TestWith(['99'])]
+    public function testNonNullSelfReferenceIsRejected(string $tableName): void
     {
-        $this->createOwnedTable('graph_nodes', function (Blueprint $table): void {
+        $this->createOwnedTable($tableName, function (Blueprint $table) use ($tableName): void {
             $table->uuid('parent_id');
             $table->unique(['tenant_id', 'id']);
-            $table->sameTenantForeign('graph_nodes', 'parent_id');
+            $table->sameTenantForeign($tableName, 'parent_id');
         });
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
-            'self-reference on tenant-owned table [graph_nodes] must be nullable',
+            "self-reference on tenant-owned table [{$tableName}] must be nullable",
         );
 
         $this->graph()->tables();
@@ -1623,17 +1626,11 @@ class TenantTableGraphTest extends TestCase
             // Unrelated out-of-prefix tables — including a bare `tenants` table — must not impersonate the root or trigger warnings.
             $connection->statement('create table tenants (id integer primary key)');
             $connection->statement('create table oauth_clients (id integer primary key)');
-            // In-prefix candidate before the root exists proves missing root alone skips live policy resolution.
+            // In-prefix candidate before the root exists is ignored until the root table exists.
             $connection->statement('create table graph_prefix_before_root (id integer primary key)');
 
             $config = $this->app->make(Repository::class);
             $registrar = new TenantTablePolicyRegistrar($config);
-            $liveResolverCalls = 0;
-            $registrar->registerLivePolicyResolver('test', static function () use (&$liveResolverCalls): array {
-                ++$liveResolverCalls;
-
-                return [];
-            });
             $graph = new TenantTableGraph(
                 $database,
                 $config,
@@ -1643,7 +1640,6 @@ class TenantTableGraphTest extends TestCase
             );
 
             $this->assertSame([], $graph->unclassifiedTables());
-            $this->assertSame(0, $liveResolverCalls);
 
             $connection->statement('drop table graph_prefix_before_root');
 
@@ -1658,10 +1654,7 @@ class TenantTableGraphTest extends TestCase
                 $table->uuid('id')->primary();
             });
 
-            // Root alone with no non-root candidates still skips live policy resolution.
-            $liveResolverCalls = 0;
             $this->assertSame([], $graph->unclassifiedTables());
-            $this->assertSame(0, $liveResolverCalls);
 
             $schema->create('users', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
@@ -1744,10 +1737,17 @@ class TenantTableGraphTest extends TestCase
     /**
      * Assert numeric global table names do not trigger PHP integer array-key coercion errors.
      */
-    public function testNumericGlobalTableNameIsInspectedWithoutIntKeyCoercion(): void
+    public function testNumericGlobalAndOwnedTableNamesAreInspectedWithoutIntKeyCoercion(): void
     {
         $this->createTable('42', static function (Blueprint $table): void {
             $table->id();
+        });
+        $this->createTable('99', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->tenantUuid();
+            $table->uuid('parent_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('99', 'parent_id')->nullOnDelete();
         });
 
         $this->assertContains('42', $this->graph()->unclassifiedTables());
@@ -1758,7 +1758,10 @@ class TenantTableGraphTest extends TestCase
         $this->assertContains('42', $globalTables);
         $this->assertContainsOnlyString($globalTables);
         $this->assertNotContains('42', $this->graph()->unclassifiedTables());
-        $this->assertContains('tenants', array_column($this->graph()->tables(), 'table'));
+
+        $nodes = $this->graph()->tables();
+        $this->assertContains('tenants', array_column($nodes, 'table'));
+        $this->assertContains('99', array_column($nodes, 'table'));
     }
 
     /**

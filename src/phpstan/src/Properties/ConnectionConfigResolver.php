@@ -294,8 +294,8 @@ class ConnectionConfigResolver
     /**
      * Statically determine whether a Pennant migration targeting the given table and connection uses the tenant layout.
      *
-     * Returns null when tenancy or Pennant's tenancy integration cannot be resolved, when a non-SQLite
-     * alias requires a live database check, or when the table layout is contradictory.
+     * Returns null when tenancy or Pennant's tenancy integration cannot be resolved, or when the configured
+     * connection or table layout is invalid or ambiguous.
      */
     public function usesTenantPennantTableLayout(string $table, ?string $targetConnection): ?bool
     {

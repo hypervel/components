@@ -252,12 +252,10 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $partition = $this->partition();
         $values = [];
         $tokens = null;
-        $cacheConnection = null;
 
         // Inside a transaction the database may hold uncommitted rows the cache must not see.
         if ($this->cache?->storesValues() && ! $this->db->hasApplicableTransaction($connection)) {
-            $cacheConnection = $this->cacheConnectionName($connection);
-            [$values, $tokens] = $this->cache->read($cacheConnection, $partition, $pairs);
+            [$values, $tokens] = $this->cache->read($connection, $partition, $pairs);
 
             foreach ($values as $feature => $scopes) {
                 $pairs[$feature] = array_diff_key($pairs[$feature], $scopes);
@@ -305,7 +303,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         }
 
         if ($tokens !== null && $stored !== []) {
-            $this->cache->publish($cacheConnection, $partition, $tokens, $stored);
+            $this->cache->publish($connection, $partition, $tokens, $stored);
         }
 
         return $values;
@@ -721,12 +719,11 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             return;
         }
 
-        $connection = $this->connection();
-        $cacheConnection = $this->cacheConnectionName();
+        $connection = $this->connectionName();
 
-        $connection->afterCommitOrNow(fn () => $scopes === null
-            ? $this->cache->rotatePartition($cacheConnection, $partition)
-            : $this->cache->rotateScopes($cacheConnection, $partition, $scopes));
+        $this->connection()->afterCommitOrNow(fn () => $scopes === null
+            ? $this->cache->rotatePartition($connection, $partition)
+            : $this->cache->rotateScopes($connection, $partition, $scopes));
     }
 
     /**
@@ -743,21 +740,11 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             throw new InvalidArgumentException("Pennant can't use the read connection [{$connection}]. Use its base or write connection instead.");
         }
 
-        return $connection;
-    }
-
-    /**
-     * Resolve and validate the connection name used to key shared cache entries.
-     */
-    private function cacheConnectionName(?string $connection = null): string
-    {
-        $connection ??= $this->connectionName();
-
-        if ($this->tenancy === null) {
-            return $connection;
+        if ($this->usesTenantLayout) {
+            $this->tenancy?->ensureTenantConnection($connection);
         }
 
-        return $this->tenancy->resolveDatabaseConnection($connection, $this->table, $this->usesTenantLayout);
+        return $connection;
     }
 
     /**
@@ -819,9 +806,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     protected function connection(): Connection
     {
-        $connection = $this->connectionName();
-        $this->tenancy?->resolveDatabaseConnection($connection, $this->table, $this->usesTenantLayout);
-
-        return $this->db->connection($connection);
+        return $this->db->connection($this->connectionName());
     }
 }

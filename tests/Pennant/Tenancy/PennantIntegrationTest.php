@@ -490,7 +490,7 @@ class PennantIntegrationTest extends TestCase
             $this->app->make(TenancyIntegration::class)->initialize();
             $this->fail('Expected MisconfigurationException for external partitioned store.');
         } catch (MisconfigurationException $exception) {
-            $this->assertStringContainsString('does not share the tenant database', $exception->getMessage());
+            $this->assertStringContainsString('does not match the default tenant database connection', $exception->getMessage());
         }
 
         // Read replica connection suffix is rejected.
@@ -523,6 +523,13 @@ class PennantIntegrationTest extends TestCase
                 'database' => 'app',
                 'prefix' => '',
             ],
+            'database.connections.pgsql_direct_copy' => [
+                'driver' => 'pgsql',
+                'host' => '127.0.0.1',
+                'port' => 5432,
+                'database' => 'app',
+                'prefix' => '',
+            ],
             'database.connections.other_pgsql' => [
                 'driver' => 'pgsql',
                 'host' => '127.0.0.1',
@@ -543,6 +550,37 @@ class PennantIntegrationTest extends TestCase
         $this->assertTrue($integration->resolveStaticTableLayout('features', 'pgsql'));
         $this->assertFalse($integration->usesTenantTableLayout('features', 'other_pgsql'));
         $this->assertFalse($integration->resolveStaticTableLayout('features', 'other_pgsql'));
+
+        // Another connection matching the direct migration endpoint (port 5432) is ambiguous, not external.
+        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_direct_copy'));
+
+        try {
+            $integration->usesTenantTableLayout('features', 'pgsql_direct_copy');
+            $this->fail('Expected MisconfigurationException for ambiguous direct migration target alias.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('migrations_connection', $exception->getMessage());
+        }
+
+        config([
+            'pennant.stores' => [
+                'database' => ['driver' => 'database', 'connection' => null, 'table' => 'tenant_flags'],
+                'direct_copy_global' => ['driver' => 'database', 'connection' => 'pgsql_direct_copy', 'table' => 'features', 'partitioned' => false],
+            ],
+            'tenancy.schema.global_tables' => [],
+        ]);
+        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql'));
+
+        try {
+            $integration->usesTenantTableLayout('features', 'pgsql');
+            $this->fail('Expected MisconfigurationException for ambiguous global store matching direct migration endpoint.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
+        }
+
+        config(['tenancy.schema.global_tables' => ['features']]);
+        $this->assertFalse($integration->usesTenantTableLayout('features', 'pgsql'));
+        $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql'));
+        config(['tenancy.schema.global_tables' => []]);
 
         config([
             'pennant.stores' => [
@@ -587,7 +625,7 @@ class PennantIntegrationTest extends TestCase
             ],
         ]);
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('does not share the tenant database');
+        $this->expectExceptionMessage('does not match the default tenant database connection');
         $integration->initialize();
     }
 
@@ -732,9 +770,9 @@ class PennantIntegrationTest extends TestCase
         });
     }
 
-    public function testDeferredAliasConflictsAreBlockedBeforeBootedBeforeInspectionAndAcrossDbUsingConnection(): void
+    public function testOverlappingStoreConflictsAreBlockedAtDriverCreationBootAndMigration(): void
     {
-        $tempDir = ParallelTesting::tempDir('PennantLiveResolver-' . Str::uuid7());
+        $tempDir = ParallelTesting::tempDir('PennantOverlap-' . Str::uuid7());
         $this->app->make('files')->ensureDirectoryExists($tempDir);
         $sqliteFile = $tempDir . '/shared.sqlite';
         touch($sqliteFile);
@@ -754,23 +792,6 @@ class PennantIntegrationTest extends TestCase
             (require dirname(__DIR__, 3) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php')->up();
             (require dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php')->up();
 
-            config([
-                'pennant.stores.alias_global' => [
-                    'driver' => 'database',
-                    'connection' => 'live_b',
-                    'table' => 'features',
-                    'partitioned' => false,
-                ],
-            ]);
-
-            // Contradictory partitioned + global alias layout on 'features' is also rejected by the migration layout check.
-            try {
-                $this->app->make(TenancyIntegration::class)->usesTenantTableLayout('features', 'live_a');
-                $this->fail('Expected MisconfigurationException for contradictory partitioned and global alias stores on features.');
-            } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('both partitioned and unpartitioned', $exception->getMessage());
-            }
-
             DB::connection('other_sqlite')->getSchemaBuilder()->create('features', static function (Blueprint $table): void {
                 $table->id();
                 $table->string('name');
@@ -784,127 +805,62 @@ class PennantIntegrationTest extends TestCase
             $first = Tenant::factory()->create(['slug' => 'alias-a']);
             $second = Tenant::factory()->create(['slug' => 'alias-b']);
 
-            // Simulate a provider calling stores during boot() before app->booted() has ever called initialize().
-            $uninitializedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+            // Populate two tenants before introducing overlapping unpartitioned stores on the same SQLite file.
+            $earlyIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
             $earlyManager = new FeatureManager($this->app);
-            $uninitializedIntegration->register($earlyManager);
+            $earlyIntegration->register($earlyManager);
 
             $tenancy->forTenant($first, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'first-row'));
             $tenancy->forTenant($second, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'second-row'));
 
-            try {
-                $earlyManager->store('alias_global')->stored();
-                $this->fail('Expected MisconfigurationException when reading partitioned table through an unpartitioned alias before booted().');
-            } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('both partitioned and unpartitioned', $exception->getMessage());
-            }
+            // A genuinely external global store on another database with the same table name stays usable.
+            $earlyManager->store('external_global')->for('user-1')->activate('external-flag', 'external-ok');
+            $this->assertSame('external-ok', $earlyManager->store('external_global')->for('user-1')->value('external-flag'));
 
-            try {
-                $earlyManager->store('alias_global')->purge(null);
-                $this->fail('Expected MisconfigurationException when purging partitioned table through an unpartitioned alias before booted().');
-            } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('both partitioned and unpartitioned', $exception->getMessage());
-            }
-
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $first->id)->count());
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $second->id)->count());
-
-            // Now run booted initialize(): zero DB queries at boot, deferring alias inspection to first use or resolveForInspection().
-            $freshRegistrar = new TenantTablePolicyRegistrar($this->app->make('config'));
-            $this->app->instance(TenantTablePolicyRegistrar::class, $freshRegistrar);
-            $this->app->make(TenancyIntegration::class)->initialize();
-            $this->app->make(FeatureManager::class)->forgetDrivers();
-            $this->assertArrayHasKey('features', $freshRegistrar->policies());
-
-            // Using the conflicting alias after initialize() but before resolveForInspection() also fails closed.
-            try {
-                Feature::store('alias_global')->purge(null);
-                $this->fail('Expected MisconfigurationException when purging partitioned table through an unpartitioned alias.');
-            } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('both partitioned and unpartitioned', $exception->getMessage());
-            }
-
-            // A null-connection unpartitioned store on another table works, while routing a colliding null-connection
-            // unpartitioned store onto live_b via DB::usingConnection() fails closed and preserves both tenants' rows.
-            config([
-                'pennant.stores.primary.connection' => 'live_b',
-                'pennant.stores.null_global' => [
-                    'driver' => 'database',
-                    'connection' => null,
-                    'table' => 'features',
-                    'partitioned' => false,
-                ],
-            ]);
-            $this->app->make(FeatureManager::class)->forgetDrivers();
-
-            DB::usingConnection('other_sqlite', function (): void {
-                Feature::store('null_global')->for('user-1')->activate('routed-external', 'ok');
-                $this->assertSame('ok', Feature::store('null_global')->for('user-1')->value('routed-external'));
-            });
-
-            try {
-                DB::usingConnection('live_b', static fn () => Feature::store('null_global')->purge(null));
-                $this->fail('Expected MisconfigurationException when routing null_global onto live_b alias of partitioned table.');
-            } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('both partitioned and unpartitioned', $exception->getMessage());
-            }
-
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $first->id)->count());
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $second->id)->count());
-
-            // Qualified, aliased, and SQLite case-variant unpartitioned stores also fail closed before reading or purging.
             foreach ([
-                'qualified_global' => ['connection' => 'live_a', 'table' => 'main.features', 'message' => 'unqualified table name'],
-                'sql_alias_global' => ['connection' => 'live_a', 'table' => 'features as f', 'message' => 'unqualified table name'],
-                'case_alias_global' => ['connection' => 'live_b', 'table' => 'FEATURES', 'message' => 'both partitioned and unpartitioned'],
+                'alias_global' => ['connection' => 'live_b', 'table' => 'features', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
+                'case_alias_global' => ['connection' => 'live_b', 'table' => 'FEATURES', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
+                'partitioned_alias' => ['connection' => 'live_b', 'table' => 'features', 'partitioned' => true, 'message' => 'does not match the default tenant database connection'],
+                'qualified_global' => ['connection' => 'live_a', 'table' => 'main.features', 'partitioned' => false, 'message' => 'unqualified table name'],
+                'sql_alias_global' => ['connection' => 'live_a', 'table' => 'features as f', 'partitioned' => false, 'message' => 'unqualified table name'],
             ] as $badStore => $spec) {
-                $guardConfig = [
-                    'primary' => ['driver' => 'database', 'connection' => 'live_a', 'table' => 'features', 'partitioned' => true],
-                    $badStore => ['driver' => 'database', 'connection' => $spec['connection'], 'table' => $spec['table'], 'partitioned' => false],
-                ];
-                config(['pennant.stores' => $guardConfig]);
+                config([
+                    'pennant.stores' => [
+                        'primary' => ['driver' => 'database', 'connection' => 'live_a', 'table' => 'features', 'partitioned' => true],
+                        $badStore => ['driver' => 'database', 'connection' => $spec['connection'], 'table' => $spec['table'], 'partitioned' => $spec['partitioned']],
+                    ],
+                ]);
+
                 $isolatedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
                 $isolatedManager = new FeatureManager($this->app);
                 $isolatedIntegration->register($isolatedManager);
 
-                foreach (['stored', 'purge'] as $operation) {
-                    $caught = null;
+                try {
+                    $isolatedManager->store($badStore);
+                    $this->fail("Expected MisconfigurationException for [{$badStore}] during early store resolution.");
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
+                }
 
-                    try {
-                        if ($operation === 'stored') {
-                            $isolatedManager->store($badStore)->stored();
-                        } else {
-                            $isolatedManager->store($badStore)->purge(null);
-                        }
-                    } catch (MisconfigurationException $exception) {
-                        $caught = $exception;
-                    }
+                $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
 
-                    $this->assertInstanceOf(MisconfigurationException::class, $caught);
-                    $this->assertStringContainsString($spec['message'], $caught->getMessage());
+                try {
+                    $isolatedIntegration->initialize();
+                    $this->fail("Expected MisconfigurationException for [{$badStore}] during initialize().");
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
+                }
+
+                try {
+                    $isolatedIntegration->usesTenantTableLayout('features', 'live_a');
+                    $this->fail("Expected MisconfigurationException for [{$badStore}] during usesTenantTableLayout().");
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
                 }
             }
 
-            config([
-                'pennant.stores' => [
-                    'primary' => ['driver' => 'database', 'connection' => 'live_a', 'table' => 'features', 'partitioned' => true],
-                    'external_global' => ['driver' => 'database', 'connection' => 'other_sqlite', 'table' => 'features', 'partitioned' => false],
-                    'alias_global' => ['driver' => 'database', 'connection' => 'live_b', 'table' => 'features', 'partitioned' => false],
-                ],
-            ]);
-            $this->app->make(FeatureManager::class)->forgetDrivers();
-
             $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $first->id)->count());
             $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $second->id)->count());
-
-            // A genuinely external global store on another database with the same table name stays usable.
-            Feature::store('external_global')->for('user-1')->activate('external-flag', 'external-ok');
-            $this->assertSame('external-ok', Feature::store('external_global')->for('user-1')->value('external-flag'));
-
-            // Live schema inspection also detects that live_b shares live_a and rejects the conflicting layouts.
-            $this->expectException(MisconfigurationException::class);
-            $this->expectExceptionMessage('both partitioned and unpartitioned');
-            $freshRegistrar->resolveForInspection();
         } finally {
             DB::setDefaultConnection('testing');
             config(['database.default' => 'testing']);
@@ -914,74 +870,49 @@ class PennantIntegrationTest extends TestCase
         }
     }
 
-    public function testSameDatabaseAliasSharesCacheIdentityAndDbUsingConnectionIsProtectedOnTenantStoresOnly(): void
+    public function testBaseAndWriteRoutesShareCacheIdentityAndDbUsingConnectionIsProtectedOnTenantStoresOnly(): void
     {
         $tenant = $this->tenant('acme');
         $tenancy = $this->app->make(TenancyManager::class);
 
-        // Point testing_alias to the exact same SQLite file/handle as testing by using a shared temp SQLite file.
-        $tempDir = ParallelTesting::tempDir('PennantAlias-' . Str::uuid7());
-        $this->app->make('files')->ensureDirectoryExists($tempDir);
-        $sqliteFile = $tempDir . '/shared.sqlite';
-        touch($sqliteFile);
-
         config([
-            'database.connections.testing_file_a' => ['driver' => 'sqlite', 'database' => $sqliteFile, 'prefix' => ''],
-            'database.connections.testing_file_b' => ['driver' => 'sqlite', 'database' => $sqliteFile, 'prefix' => ''],
-            'database.default' => 'testing_file_a',
-            'pennant.stores.alias_primary' => [
+            'pennant.stores.base_cached' => [
                 'driver' => 'database',
-                'connection' => 'testing_file_a',
+                'connection' => 'testing',
                 'table' => 'features',
                 'cache' => ['store' => 'pennant-primary', 'ttl' => 300],
             ],
-            'pennant.stores.alias_secondary' => [
+            'pennant.stores.write_cached' => [
                 'driver' => 'database',
-                'connection' => 'testing_file_b',
+                'connection' => 'testing::write',
                 'table' => 'features',
                 'cache' => ['store' => 'pennant-alias', 'ttl' => 300],
             ],
         ]);
-        DB::setDefaultConnection('testing_file_a');
+        $this->app->make(FeatureManager::class)->forgetDrivers();
 
-        try {
-            (require dirname(__DIR__, 3) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php')->up();
-            (require dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php')->up();
-
-            $fileTenant = Tenant::factory()->create(['slug' => 'file-tenant']);
-
-            $tenancy->forTenant($fileTenant, function (): void {
-                // Warm alias_primary's shared cache.
-                Feature::store('alias_primary')->for('user-1')->activate('shared-flag', 'v1');
-                Feature::store('alias_primary')->flushCache();
-                $this->assertSame('v1', Feature::store('alias_primary')->for('user-1')->value('shared-flag'));
-
-                // Write through alias_secondary (same physical DB under a different connection alias).
-                Feature::store('alias_secondary')->for('user-1')->activate('shared-flag', 'v2');
-
-                // Clearing alias_primary's coroutine memo proves its shared cache token was rotated by alias_secondary.
-                Feature::store('alias_primary')->flushCache();
-                $this->assertSame('v2', Feature::store('alias_primary')->for('user-1')->value('shared-flag'));
-            });
-        } finally {
-            DB::setDefaultConnection('testing');
-            config(['database.default' => 'testing']);
-            DB::purge('testing_file_a');
-            DB::purge('testing_file_b');
-            $this->app->make('files')->deleteDirectory($tempDir);
-        }
-
-        // DB::usingConnection() pointing at an unrelated DB fails closed on partitioned tenant stores...
         $tenancy->forTenant($tenant, function (): void {
+            Feature::store('base_cached')->for('user-1')->activate('shared-flag', 'v1');
+            Feature::store('base_cached')->flushCache();
+            $this->assertSame('v1', Feature::store('base_cached')->for('user-1')->value('shared-flag'));
+
+            Feature::store('write_cached')->for('user-1')->activate('shared-flag', 'v2');
+
+            Feature::store('base_cached')->flushCache();
+            $this->assertSame('v2', Feature::store('base_cached')->for('user-1')->value('shared-flag'));
+
+            Feature::store('database')->for('user-1')->activate('guarded-flag', 'tenant-value');
+            Feature::store('database')->flushCache();
+            $this->assertSame('tenant-value', Feature::store('database')->for('user-1')->value('guarded-flag'));
+
             try {
-                DB::usingConnection('other_sqlite', static fn () => Feature::store('database')->for('user-1')->active('any'));
+                DB::usingConnection('other_sqlite', static fn () => Feature::store('database')->for('user-1')->active('guarded-flag'));
                 $this->fail('Expected MisconfigurationException when routing partitioned store onto another DB.');
             } catch (MisconfigurationException $exception) {
-                $this->assertStringContainsString('does not share the tenant database', $exception->getMessage());
+                $this->assertStringContainsString('must use the default tenant database connection', $exception->getMessage());
             }
         });
 
-        // ...while remaining allowed on explicitly unpartitioned global stores.
         DB::connection('other_sqlite')->getSchemaBuilder()->create('global_features', static function (Blueprint $table): void {
             $table->id();
             $table->string('name');
@@ -1045,7 +976,10 @@ class PennantIntegrationTest extends TestCase
         $this->app->make(FeatureManager::class)->extend('never-resolve', function (): Driver {
             $this->fail('Unused Pennant store must not be resolved during tenant cache invalidation.');
         });
-        config(['pennant.stores.unused_custom' => ['driver' => 'never-resolve', 'partitioned' => true]]);
+        config([
+            'pennant.stores.unused_custom' => ['driver' => 'never-resolve', 'partitioned' => true],
+            'pennant.stores.numeric_table' => ['driver' => 'database', 'table' => '42', 'partitioned' => true, 'cache' => ['store' => 'pennant-primary', 'ttl' => 300]],
+        ]);
 
         $tenancy->forTenant($first, function (): void {
             Feature::store('database')->for('user-1')->activate('rollout', 'before-export');
@@ -1147,7 +1081,7 @@ class PennantIntegrationTest extends TestCase
         }
     }
 
-    public function testNumericStoreNamesMixedDriverCasingAndDeferredPartitionedAliasLayoutDiscovery(): void
+    public function testNumericStoreNamesMixedDriverCasingAndAmbiguousAliasLayoutDiscovery(): void
     {
         $integration = $this->app->make(TenancyIntegration::class);
         $manager = $this->app->make(FeatureManager::class);
@@ -1180,7 +1114,8 @@ class PennantIntegrationTest extends TestCase
         $integration->register($manager);
         $this->assertTrue($integration->resolveStaticTableLayout('features'));
 
-        // Static layout returns null when a global store on features competes with an unresolved partitioned Postgres alias.
+        // An ambiguous same-endpoint global store targeting features fails closed live and returns null offline
+        // until features is declared in tenancy.schema.global_tables or the alias moves to another host.
         $pgsqlConfig = [
             'driver' => 'pgsql',
             'host' => '127.0.0.1',
@@ -1194,18 +1129,33 @@ class PennantIntegrationTest extends TestCase
             'database.default' => 'pgsql_primary',
             'database.connections.pgsql_primary' => $pgsqlConfig,
             'database.connections.pgsql_alias' => $pgsqlConfig,
+            'tenancy.schema.global_tables' => [],
             'pennant.stores' => [
-                'global_features' => ['driver' => 'database', 'connection' => 'pgsql_primary', 'table' => 'features', 'partitioned' => false],
-                'alias_partitioned' => ['driver' => 'database', 'connection' => 'pgsql_alias', 'table' => 'features', 'partitioned' => true],
+                'database' => ['driver' => 'database', 'connection' => 'pgsql_primary', 'table' => 'tenant_flags', 'partitioned' => true],
+                'alias_global' => ['driver' => 'database', 'connection' => 'pgsql_alias', 'table' => 'features', 'partitioned' => false],
             ],
         ]);
         $manager->forgetDrivers();
 
         $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
 
-        // Moving the alias to another host resolves the conflict statically back to global (false).
-        config(['database.connections.pgsql_alias.host' => 'other.internal']);
+        try {
+            $integration->usesTenantTableLayout('features', 'pgsql_primary');
+            $this->fail('Expected MisconfigurationException for ambiguous same-endpoint global store targeting features.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
+        }
+
+        config(['tenancy.schema.global_tables' => ['features']]);
+        $this->assertFalse($integration->usesTenantTableLayout('features', 'pgsql_primary'));
         $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
+
+        config([
+            'tenancy.schema.global_tables' => [],
+            'database.connections.pgsql_alias.host' => 'other.internal',
+        ]);
+        $this->assertTrue($integration->usesTenantTableLayout('features', 'pgsql_primary'));
+        $this->assertTrue($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
     }
 
     public function testTableNamingAndDriverCaseCollisionRulesPreservePostgresExactAndRejectQualifiedSingleStore(): void
@@ -1262,9 +1212,11 @@ class PennantIntegrationTest extends TestCase
 
         // On SQLite/MySQL (including when a MySQL URL overrides a raw pgsql driver), a global store or global_tables
         // entry differing only by case from the stock migration target is rejected live and unknown offline.
+        $mysqlConnection = ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => '3306', 'database' => 'app_db', 'prefix' => ''];
+
         foreach ([
             'sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'mysql' => ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => '3306', 'database' => 'app_db', 'prefix' => ''],
+            'mysql' => $mysqlConnection,
             'pgsql_overridden_by_mysql_url' => ['driver' => 'pgsql', 'url' => 'mysql://root@127.0.0.1:3306/app_db', 'prefix' => ''],
         ] as $connectionName => $connectionConfig) {
             config([
@@ -1366,6 +1318,25 @@ class PennantIntegrationTest extends TestCase
         $this->assertContains('FEATURES', $pgsqlRegistrar->globalTables());
         $this->assertTrue($pgsqlIntegration->usesTenantTableLayout('features', 'pgsql_exact'));
         $this->assertTrue($pgsqlIntegration->resolveStaticTableLayout('features', 'pgsql_exact'));
+
+        // On MySQL, an unresolved alias carrying a case-only variant keeps the offline layout unknown even when
+        // an exact global store already exists on the tenant connection, while a separate host stays global (false).
+        config([
+            'database.default' => 'mysql_primary',
+            'database.connections.mysql_primary' => $mysqlConnection,
+            'database.connections.mysql_alias' => $mysqlConnection,
+            'tenancy.schema.global_tables' => [],
+            'pennant.stores' => [
+                'central' => ['driver' => 'database', 'connection' => 'mysql_primary', 'table' => 'features', 'partitioned' => false],
+                'alias_case' => ['driver' => 'database', 'connection' => 'mysql_alias', 'table' => 'FEATURES', 'partitioned' => false],
+            ],
+        ]);
+        $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
+        $mysqlIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+        $this->assertNull($mysqlIntegration->resolveStaticTableLayout('features', 'mysql_primary'));
+
+        config(['database.connections.mysql_alias.host' => 'other.internal']);
+        $this->assertFalse($mysqlIntegration->resolveStaticTableLayout('features', 'mysql_primary'));
     }
 
     /**

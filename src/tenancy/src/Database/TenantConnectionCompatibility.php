@@ -47,14 +47,15 @@ class TenantConnectionCompatibility
     }
 
     /**
-     * Determine whether the given connection shares the tenant database using configuration alone.
+     * Determine whether the given connection shares the reference database using configuration alone.
      *
      * Returns true when configuration proves co-location (same connection name or identical SQLite
-     * database), false when configured locations rule it out, or null when live inspection is required.
+     * database), false when configured locations rule it out, or null when endpoints match without
+     * proving physical identity.
      */
-    public function sharesDatabaseStatically(string $connection): ?bool
+    public function sharesDatabaseStatically(string $connection, ?string $referenceConnection = null): ?bool
     {
-        return $this->resolveDatabaseShare($connection, allowLiveProbes: false);
+        return $this->resolveDatabaseShare($connection, allowLiveProbes: false, referenceConnection: $referenceConnection);
     }
 
     /**
@@ -86,22 +87,27 @@ class TenantConnectionCompatibility
     }
 
     /**
-     * Determine whether the given connection shares the tenant database, optionally skipping live probes.
+     * Determine whether the given connection shares the reference database, optionally skipping live probes.
      *
      * @return ($allowLiveProbes is true ? bool : ?bool)
      */
-    private function resolveDatabaseShare(string $connection, bool $allowLiveProbes): ?bool
-    {
+    private function resolveDatabaseShare(
+        string $connection,
+        bool $allowLiveProbes,
+        ?string $referenceConnection = null,
+    ): ?bool {
         $base = ConnectionName::parse($connection)->base;
-        $tenantConnection = $this->tenantConnectionName();
+        $referenceBase = $referenceConnection === null
+            ? $this->tenantConnectionName()
+            : ConnectionName::parse($referenceConnection)->base;
 
-        if ($base === $tenantConnection) {
+        if ($base === $referenceBase) {
             return true;
         }
 
         [$driver, $mismatch] = $this->compareConfiguredLocations(
             $base,
-            $tenantConnection,
+            $referenceBase,
         );
 
         if ($mismatch !== null) {
@@ -119,7 +125,7 @@ class TenantConnectionCompatibility
         return $this->liveIdentityErrors(
             $base,
             $base,
-            $tenantConnection,
+            $referenceBase,
             $driver,
         ) === [];
     }

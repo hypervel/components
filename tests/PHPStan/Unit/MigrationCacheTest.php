@@ -506,7 +506,7 @@ class MigrationCacheTest extends PHPStanTestCase
         $this->assertSame(2, $aggregations);
     }
 
-    public function testPennantTableLayoutChangesIncludingDeferredAliasesInvalidateTheCache(): void
+    public function testPennantTableLayoutChangesIncludingAmbiguousAliasesInvalidateTheCache(): void
     {
         $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
         $this->config->set([
@@ -569,7 +569,7 @@ class MigrationCacheTest extends PHPStanTestCase
         $this->assertContains('pennant.stores', $hitResolver->getConsumedKeys());
         $this->assertContains('tenancy.schema.global_tables', $hitResolver->getConsumedKeys());
 
-        // Adding a deferred MySQL alias global store switches the layout from true to null and invalidates the cache.
+        // Adding an ambiguous MySQL alias global store switches the layout from true to null and invalidates the cache.
         $this->config->set('pennant.stores.alias_global', [
             'driver' => 'database',
             'connection' => 'mysql_alias',

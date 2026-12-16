@@ -302,6 +302,8 @@ class TenantConnectionCompatibilityTest extends TestCase
         $this->assertTrue($checker->sharesDatabaseStatically('tenant-check'));
         $this->assertFalse($checker->sharesDatabaseStatically('other-mysql'));
         $this->assertNull($checker->sharesDatabaseStatically('workflow-check'));
+        $this->assertTrue($checker->sharesDatabaseStatically('other-mysql', 'other-mysql'));
+        $this->assertFalse($checker->sharesDatabaseStatically('workflow-check', 'other-mysql'));
 
         $this->configureConnections(
             ['driver' => 'sqlite', 'database' => 'file:static-check?mode=memory&cache=shared', 'prefix' => ''],

@@ -18,6 +18,7 @@ use LogicException;
 
 use function array_all;
 use function array_any;
+use function array_column;
 use function array_diff;
 use function array_fill_keys;
 use function array_filter;
@@ -184,8 +185,7 @@ class TenantTableGraph
             return [];
         }
 
-        $resolvedPolicies = $this->policies->resolveForInspection();
-        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
+        $explicitGlobal = $this->globalTables();
         $weakGlobal = $this->frameworkGlobalTables->tables();
         $candidates = [];
 
@@ -360,11 +360,10 @@ class TenantTableGraph
         $root = $tenant->getTable();
         $rootKey = $tenant->getKeyName();
         $currentSchema = $schema->getCurrentSchemaName();
-        $resolvedPolicies = $this->policies->resolveForInspection();
-        $explicitGlobal = $this->globalTables($resolvedPolicies['globalTables']);
+        $explicitGlobal = $this->globalTables();
         $weakGlobal = $this->frameworkGlobalTables->tables();
         $global = $explicitGlobal;
-        $policies = $resolvedPolicies['policies'];
+        $policies = $this->policies->policies();
         $schemas = [];
         $ownedTables = [];
         $unclassified = [];
@@ -436,7 +435,7 @@ class TenantTableGraph
             ];
 
             if ($isOwned) {
-                $ownedTables[$table] = true;
+                $ownedTables[$table] = $table;
 
                 continue;
             }
@@ -463,7 +462,9 @@ class TenantTableGraph
             $connection,
         );
 
-        foreach ($policies as $table => $policy) {
+        foreach ($policies as $policy) {
+            $table = $policy->table;
+
             if (! isset($schemas[$table])) {
                 if ($policy->optional) {
                     continue;
@@ -516,7 +517,7 @@ class TenantTableGraph
             : [];
         $nodes = [];
 
-        foreach (array_keys($ownedTables) as $table) {
+        foreach ($ownedTables as $table) {
             $policy = $policies[$table] ?? new TenantTablePolicy($table);
             $deferredReferences = [];
             $transformerVersion = $forArchive
@@ -634,7 +635,7 @@ class TenantTableGraph
      * guarantees the tenant exists; a table whose policy exempts it from the
      * tenant foreign key need not be anchored.
      *
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, array{
      *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
@@ -649,7 +650,7 @@ class TenantTableGraph
         string $root,
         string $rootKey,
     ): void {
-        $tables = array_values(array_diff(array_keys($ownedTables), [$root]));
+        $tables = array_values(array_diff($ownedTables, [$root]));
 
         foreach ($tables as $table) {
             $column = $schemas[$table]['columns']['tenant_id'];
@@ -1058,7 +1059,7 @@ class TenantTableGraph
                 }
 
                 if (
-                    $target === $table
+                    $target === $nodes[$table]->table
                     && $this->nullableReferenceColumns(
                         $foreignKey,
                         $schema['columns'],
@@ -1075,7 +1076,7 @@ class TenantTableGraph
     /**
      * Reject external inbound foreign keys and PostgreSQL partition-local foreign keys involving tenant-owned tables.
      *
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, string> $inPrefixTables
      * @param array<string, true> $outOfPrefixTables
      * @param array<string, string> $declaredPhysicalTables
@@ -1091,7 +1092,7 @@ class TenantTableGraph
     ): void {
         $ownedPhysicalTables = [];
 
-        foreach (array_keys($ownedTables) as $table) {
+        foreach ($ownedTables as $table) {
             $ownedPhysicalTables[$prefix . $table] = $table;
         }
 
@@ -1227,9 +1228,11 @@ class TenantTableGraph
             $deferredReferences[$table] = $node->deferredReferences;
         }
 
+        $tableNames = array_column($nodes, 'table');
+
         while (true) {
             $orderedTables = $this->topologicalOrder(
-                array_keys($nodes),
+                $tableNames,
                 $dependencies,
             );
 
@@ -1238,7 +1241,7 @@ class TenantTableGraph
             }
 
             $cycle = $this->dependencyCycle(
-                array_keys($nodes),
+                $tableNames,
                 $dependencies,
             );
             $candidates = [];
@@ -1322,7 +1325,8 @@ class TenantTableGraph
     {
         $dependencies = [];
 
-        foreach (array_keys($nodes) as $child) {
+        foreach ($nodes as $node) {
+            $child = $node->table;
             $foreignKeys = $schemas[$child]['foreign_keys'];
             usort(
                 $foreignKeys,
@@ -1384,11 +1388,10 @@ class TenantTableGraph
             }
         }
 
-        $ready = array_keys(array_filter(
-            $parentsRemaining,
-            static fn (int $count): bool => $count === 0,
+        $ready = array_values(array_filter(
+            $tables,
+            static fn (string $table): bool => $parentsRemaining[$table] === 0,
         ));
-        sort($ready);
         $ordered = [];
 
         while ($ready !== []) {
@@ -1396,6 +1399,7 @@ class TenantTableGraph
             $ordered[] = $table;
 
             foreach (array_keys($dependencies[$table] ?? []) as $child) {
+                $child = (string) $child;
                 --$parentsRemaining[$child];
 
                 if ($parentsRemaining[$child] === 0) {
@@ -1470,6 +1474,7 @@ class TenantTableGraph
         sort($children);
 
         foreach ($children as $child) {
+            $child = (string) $child;
             if (($states[$child] ?? 0) === 0) {
                 $cycle = $this->findDependencyCycle(
                     $child,
@@ -1857,10 +1862,9 @@ class TenantTableGraph
     /**
      * Return validated configured and registered global table declarations.
      *
-     * @param list<string> $registeredGlobalTables
      * @return array<string, true>
      */
-    protected function globalTables(array $registeredGlobalTables): array
+    protected function globalTables(): array
     {
         $tables = [];
 
@@ -1874,7 +1878,7 @@ class TenantTableGraph
             $tables[$table] = true;
         }
 
-        foreach ($registeredGlobalTables as $table) {
+        foreach ($this->policies->globalTables() as $table) {
             $tables[$table] = true;
         }
 
@@ -1889,7 +1893,7 @@ class TenantTableGraph
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
      *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      * }> $schemas
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, true> $globalTables
      * @return list<TenantGlobalReference>
      */
@@ -2065,7 +2069,7 @@ class TenantTableGraph
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
      *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      * }> $schemas
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, true> $globalTables
      * @return list<TenantGlobalMorph>
      */
