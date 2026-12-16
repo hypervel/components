@@ -800,6 +800,21 @@ class CompiledRouteCollectionTest extends RoutingTestCase
         $this->assertSame(['user' => 'username', 'post' => 'slug'], $route->bindingFields());
     }
 
+    public function testScopedResourceKeepsDomainAndPrefixBindingFields(): void
+    {
+        $this->router->setRoutes($this->routeCollection);
+        $this->router->group(['domain' => '{team:code}.example.test', 'prefix' => '{author:slug}'], function () {
+            $this->router->resource('posts', 'PostController')->only('show')->scoped(['post' => 'uuid']);
+        });
+
+        $route = $this->collection()->match(Request::create('https://writers.example.test/alice/posts/abc'));
+
+        $this->assertSame(['team' => 'writers', 'author' => 'alice', 'post' => 'abc'], $route->parameters());
+        $this->assertSame('code', $route->bindingFieldFor('team'));
+        $this->assertSame('slug', $route->bindingFieldFor('author'));
+        $this->assertSame('uuid', $route->bindingFieldFor('post'));
+    }
+
     public function testReadOnlySessionRoutesAreProperlySaved(): void
     {
         $this->routeCollection->add($this->newRoute('GET', 'entries', ['uses' => 'FooController@index', 'as' => 'entries'])->readOnlySession());

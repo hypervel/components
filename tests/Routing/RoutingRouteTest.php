@@ -504,6 +504,34 @@ class RoutingRouteTest extends TestCase
         $this->assertNull($route->bindingFieldFor('baz'));
     }
 
+    public function testChangingRoutePatternsRefreshesNamesAndKeepsUnchangedBindings(): void
+    {
+        $route = new Route('GET', 'posts/{post:slug}', ['domain' => '{team:code}.example.test', 'uses' => fn () => null]);
+        $route->uses(fn () => null);
+        $this->assertSame(['team', 'post'], $route->parameterNames());
+        $route->ensureCompiled();
+
+        $route->prefix('{locale:key}');
+        $this->assertSame(['team', 'locale', 'post'], $route->parameterNames());
+        $this->assertSame('slug', $route->bindingFieldFor('post'));
+        $this->assertSame('key', $route->bindingFieldFor('locale'));
+        $this->assertTrue($route->matches(Request::create('https://alpha.example.test/en/posts/first')));
+
+        $route->setUri('entries/{entry:uuid}');
+        $this->assertSame(['team', 'entry'], $route->parameterNames());
+        $this->assertSame(['entry' => 'uuid', 'team' => 'code'], $route->bindingFields());
+
+        $route->domain('{team}.example.test');
+        $this->assertNull($route->bindingFieldFor('team'));
+        $route->setAction(['domain' => '{org:slug}.example.test', 'uses' => fn () => null]);
+        $this->assertSame(['org', 'entry'], $route->parameterNames());
+        $this->assertSame('slug', $route->bindingFieldFor('org'));
+
+        $route->setAction(['uses' => fn () => null]);
+        $this->assertSame(['entry'], $route->parameterNames());
+        $this->assertSame(['entry' => 'uuid'], $route->bindingFields());
+    }
+
     public function testMacro(): void
     {
         $router = $this->getRouter();
@@ -997,6 +1025,11 @@ class RoutingRouteTest extends TestCase
 
     public function testWherePatternsProperlyFilter(): void
     {
+        $route = new Route('GET', 'posts/{id}', fn () => null);
+        $route->ensureCompiled();
+        $route->whereNumber('id');
+        $this->assertFalse($route->matches(Request::create('posts/tag')));
+
         $request = Request::create('foo/123', 'GET');
         $route = new Route('GET', 'foo/{bar}', function () {
         });

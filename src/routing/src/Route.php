@@ -48,6 +48,8 @@ use UnitEnum;
 
 use function array_any;
 use function array_fill_keys;
+use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
@@ -322,6 +324,10 @@ class Route
         }
 
         $this->prefix(is_array($action) ? Arr::get($action, 'prefix') : '');
+
+        if (isset($this->action['domain'])) {
+            $this->domain($this->action['domain']);
+        }
     }
 
     /**
@@ -819,7 +825,17 @@ class Route
      */
     protected function compileParameterNames(): array
     {
-        preg_match_all('/\{(.*?)\}/', $this->getDomain() . $this->uri, $matches);
+        return $this->parameterNamesIn($this->getDomain() . $this->uri);
+    }
+
+    /**
+     * Extract the parameter names from a domain or path.
+     *
+     * @return list<string>
+     */
+    private function parameterNamesIn(string $pattern): array
+    {
+        preg_match_all('/\{(.*?)\}/', $pattern, $matches);
 
         return array_map(fn ($match) => trim($match, '?'), $matches[1]);
     }
@@ -943,6 +959,7 @@ class Route
     {
         foreach ($this->parseWhere($name, $expression) as $name => $expression) {
             $this->wheres[$name] = $expression;
+            $this->compiled = null;
         }
 
         return $this;
@@ -1051,14 +1068,28 @@ class Route
 
         $parsed = RouteUri::parse($domain);
 
+        $this->resetRoutePattern(keepPath: true);
         $this->action['domain'] = $parsed->uri;
-
-        $this->bindingFields = array_merge(
-            $this->bindingFields,
-            $parsed->bindingFields
-        );
+        $this->bindingFields = array_merge($this->bindingFields, $parsed->bindingFields);
 
         return $this;
+    }
+
+    /**
+     * Keep only the binding fields from the part of the route that didn't change.
+     */
+    private function resetRoutePattern(bool $keepPath): void
+    {
+        $this->parameterNames = null;
+        $this->compiled = null;
+
+        if ($this->bindingFields !== []) {
+            $unchanged = $keepPath ? $this->uri : ($this->getDomain() ?? '');
+            $this->bindingFields = array_intersect_key(
+                $this->bindingFields,
+                array_flip($this->parameterNamesIn($unchanged))
+            );
+        }
     }
 
     /**
@@ -1114,7 +1145,12 @@ class Route
 
         $uri = rtrim($prefix, '/') . '/' . ltrim($this->uri, '/');
 
-        return $this->setUri($uri !== '/' ? trim($uri, '/') : $uri);
+        // The existing path has already had its binding fields stripped.
+        $fields = $this->bindingFields;
+        $route = $this->setUri($uri !== '/' ? trim($uri, '/') : $uri);
+        $route->bindingFields = array_merge($route->bindingFields, $fields);
+
+        return $route;
     }
 
     /**
@@ -1144,6 +1180,7 @@ class Route
      */
     public function setUri(string $uri): static
     {
+        $this->resetRoutePattern(keepPath: false);
         $this->uri = $this->parseUri($uri);
 
         return $this;
@@ -1154,11 +1191,11 @@ class Route
      */
     protected function parseUri(string $uri): string
     {
-        $this->bindingFields = [];
+        $parsed = RouteUri::parse($uri);
 
-        return tap(RouteUri::parse($uri), function ($uri) {
-            $this->bindingFields = $uri->bindingFields;
-        })->uri;
+        $this->bindingFields = array_merge($parsed->bindingFields, $this->bindingFields);
+
+        return $parsed->uri;
     }
 
     /**
@@ -1276,12 +1313,17 @@ class Route
     public function setAction(array $action): static
     {
         $this->forgetControllerAndMiddleware();
+        $previousDomain = $this->action['domain'] ?? null;
         $this->action = $action;
         $this->callable = null;
         $this->missing = null;
 
-        if (isset($this->action['domain'])) {
-            $this->domain($this->action['domain']);
+        if (($action['domain'] ?? null) !== $previousDomain) {
+            if (isset($action['domain'])) {
+                $this->domain($action['domain']);
+            } else {
+                $this->resetRoutePattern(keepPath: true);
+            }
         }
 
         if (isset($this->action['can'])) {
