@@ -108,13 +108,21 @@ class RequestWatcher extends Watcher
      */
     protected function shouldIgnoreHttpMethod(RequestHandled $event): bool
     {
-        return in_array(
-            strtolower($event->request->method()),
-            Collection::make($this->options['ignore_http_methods'] ?? [])->map(function ($method) {
-                return strtolower($method);
-            })->all(),
-            true,
-        );
+        $methods = $this->options['ignore_http_methods'] ?? [];
+
+        if ($methods === []) {
+            return false;
+        }
+
+        $actual = strtolower($event->request->method());
+
+        foreach ($methods as $method) {
+            if ($actual === strtolower($method)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -134,9 +142,9 @@ class RequestWatcher extends Watcher
      */
     protected function headers(array $headers): array
     {
-        $headers = Collection::make($headers)
-            ->map(fn ($header) => implode(', ', $header))
-            ->all();
+        foreach ($headers as $name => $values) {
+            $headers[$name] = implode(', ', $values);
+        }
 
         foreach (['location', 'referer'] as $header) {
             if (isset($headers[$header])) {
@@ -170,7 +178,11 @@ class RequestWatcher extends Watcher
      */
     private function sessionVariables(Request $request): array
     {
-        $session = $request->hasSession() ? $request->session()->all() : [];
+        if (! $request->hasSession()) {
+            return [];
+        }
+
+        $session = $request->session()->all();
 
         foreach (['_previous.url', 'url.intended'] as $key) {
             $url = Arr::get($session, $key);

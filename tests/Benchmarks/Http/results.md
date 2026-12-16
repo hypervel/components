@@ -405,3 +405,43 @@ Temporary `MicroBenchmark` cases used a two-parameter query, two encrypted cooki
 | Flash a value and age twice | 5,648 | 5,718 | 0 |
 
 The subclass check costs about 16 ns on a trivial override. Header names with underscores still need translation after the underscore check. Reading both HTTP authentication fields together took 377 → 398 ns. Front-controller and active flash ranges overlapped. A property hook that copied cipher metadata to the encrypter left those fields uninitialized in subclasses with their own property initialization. Keeping IV lengths in the cipher table preserves live cipher and key selection.
+
+## Telescope recording
+
+Compared `c3c6769a8` with the Telescope changes on PHP 8.5.13 and Swoole 6.3.1. Both sides ran on CPU 2 with CLI OPcache enabled, file update protection at zero and JIT disabled. Each row gives the median of seven alternating fresh processes per side, with the range of process medians in parentheses. Each process took three 40 ms samples. See [Telescope recording](README.md#telescope-recording) for commands.
+
+### Whole requests with default watchers
+
+The requests include deferred SQLite storage on tmpfs. A separate fixed-count run verified matching totals for requests, models, queries and views. The page took 18% less time with Telescope on. The public chirps benchmark runs without Telescope.
+
+| Scenario | Before (µs) | After (µs) | Peak heap before → after (bytes) |
+| --- | ---: | ---: | ---: |
+| request-plain | 521 (512–583.3) | 473.6 (456.3–484.4) | 37168 → 34104 |
+| request-chirps-page | 2,352.6 (2,291.9–2,537.1) | 1,938.4 (1,810.4–2,000.9) | 236680 → 233928 |
+| request-chirp | 1,250.7 (1,216.7–1,316.5) | 1,180.5 (1,130.7–1,195.8) | 73216 → 72328 |
+| request-browser | 527.5 (523.2–535.2) | 493.2 (469.2–498.6) | 42904 → 39840 |
+| request-web | 829.6 (822–964.2) | 805.1 (764.9–813.5) | 51000 → 50640 |
+| request-json-post | 525.6 (517.1–563.1) | 491.2 (469.2–584) | 38328 → 35264 |
+
+### Individual watcher and storage costs
+
+The model watcher now recognizes the action before the class name and increments the entry owned by the current coroutine. Query and gate watchers resolve ignored paths and proxy sources once per trace. The write cases include creating entries and writing their tags to SQLite.
+
+| Scenario | Before (ns) | After (ns) | Peak heap before → after (bytes) |
+| --- | ---: | ---: | ---: |
+| ignore-model | 218 (214–244) | 118 (115–140) | 0 → 0 |
+| ignore-app | 326 (318–352) | 175 (169–195) | 0 → 0 |
+| stack-short | 3,688 (3,513–4,032) | 1,474 (1,459–1,604) | 3504 → 2976 |
+| stack-deep | 28,485 (27,986–31,819) | 6,917 (6,695–7,806) | 15528 → 15248 |
+| method | 722 (710–738) | 66 (64–74) | 840 → 0 |
+| headers | 3,734 (3,692–4,005) | 642 (639–717) | 1304 → 376 |
+| session | 483 (476–517) | 67 (67–75) | 304 → 0 |
+| empty | 594 (589–610) | 49 (48–53) | 216 → 0 |
+| plain | 2,579 (2,520–2,616) | 338 (334–371) | 432 → 0 |
+| nested | 843 (836–857) | 734 (725–794) | 1104 → 1144 |
+| retrieved | 5,301 (5,136–5,891) | 730 (716–766) | 4344 → 2304 |
+| write-0 | 107,049 (105,591–114,143) | 90,098 (87,233–103,742) | 6912 → 5936 |
+| write-1 | 181,594 (173,300–222,425) | 172,387 (169,056–187,882) | 7248 → 7448 |
+| write-100 | 1,782,940 (1,693,821–2,013,591) | 1,711,165 (1,666,756–1,754,131) | 368984 → 371504 |
+
+The JSON POST and tagged write ranges overlap. Upserting tags preserves new tags when an update also contains an existing one. Building the insert rows and grouping tags in one pass recovered the extra time seen with the upsert alone. Tagged writes used slightly more peak heap.

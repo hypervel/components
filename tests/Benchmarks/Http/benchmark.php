@@ -13,6 +13,7 @@ use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
 use Hypervel\Routing\Router;
+use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
@@ -39,6 +40,20 @@ $application = null;
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
     ChirpsDatabase::create($application, $databasePath);
+    $withTelescope = getenv('BENCHMARK_TELESCOPE') === '1';
+
+    if ($withTelescope) {
+        $application->make('config')->set([
+            'cache.default' => 'array',
+            'telescope.enabled' => true,
+            'telescope.storage.database.connection' => 'benchmark',
+        ]);
+        $application->register(TelescopeServiceProvider::class);
+        MicroBenchmark::runInCoroutine(static function (): void {
+            (require dirname(__DIR__, 3) . '/src/telescope/database/migrations/2025_02_08_000000_create_telescope_entries_table.php')->up();
+        });
+    }
+
     $application->make('config')->set(['session.driver' => 'array', 'session.lottery' => [0, 100]]);
 
     $plain = static fn (): array => ['ok' => true, 'id' => 1, 'name' => 'hello'];
@@ -217,6 +232,17 @@ try {
         if ($response->status !== 200 || ! $accepts($response)) {
             throw new RuntimeException("{$name} returned {$response->status}: " . substr($response->content, 0, 300));
         }
+    }
+
+    if ($withTelescope) {
+        $database = new PDO('sqlite:' . $databasePath);
+        $counts = $database->query('select type, count(*) from telescope_entries group by type')->fetchAll(PDO::FETCH_KEY_PAIR);
+
+        if (($counts['request'] ?? 0) !== count($requests) || empty($counts['model']) || empty($counts['query'])) {
+            throw new RuntimeException('Expected Telescope to store requests, model hydrations and queries.');
+        }
+
+        unset($database);
     }
 
     $response->headers = null;

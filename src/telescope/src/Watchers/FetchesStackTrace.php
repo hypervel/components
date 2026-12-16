@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Di\Bootstrap\GenerateProxies;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
 use function array_merge;
@@ -18,19 +17,23 @@ trait FetchesStackTrace
      */
     protected function getCallerFromStackTrace(array $forgetLines = []): ?array
     {
-        $trace = Collection::make(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))
-            ->forget($forgetLines);
+        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
 
-        return $trace->first(function ($frame) {
-            if (! isset($frame['file'])) {
-                return false;
-            }
+        foreach ($forgetLines as $index) {
+            unset($trace[$index]);
+        }
 
+        $paths = $this->ignoredPaths();
+        $sources = GenerateProxies::proxySources();
+
+        foreach ($trace as $frame) {
             // A generated AOP proxy runs its source file's code, so the source decides whether the frame is ignored.
-            $file = GenerateProxies::proxySources()[$frame['file']] ?? $frame['file'];
+            if (isset($frame['file']) && ! Str::contains($sources[$frame['file']] ?? $frame['file'], $paths)) {
+                return $frame;
+            }
+        }
 
-            return ! Str::contains($file, $this->ignoredPaths());
-        });
+        return null;
     }
 
     /**

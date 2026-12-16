@@ -43,3 +43,14 @@ Nothing crosses a socket: there is no database wire, no response compression and
 ## Comparing revisions
 
 Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each.
+
+## Telescope recording
+
+Set `BENCHMARK_TELESCOPE=1` to enable the provider and its default watchers. Each request includes deferred storage in the temporary SQLite database. The warmup checks the stored requests, queries and model counts. Use a memory-backed temporary directory for both revisions to keep disk sync time out of the comparison.
+
+```shell
+TMPDIR=/dev/shm BENCHMARK_TELESCOPE=1 taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --samples=3 --sample-ms=40 --scenarios=request-plain,request-chirps-page,request-chirp,request-browser,request-web,request-json-post --json
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/telescope.php --samples=3 --sample-ms=40 --json
+```
+
+The second command isolates individual watcher operations. The deep stack case adds 30 ignored frames. The hydration case counts repeated reads of one model class. The write cases build and store one untagged entry (`write-0`), one tagged entry or 100 tagged entries. Each tagged entry has two tags. The in-memory database rolls back after each sample.
