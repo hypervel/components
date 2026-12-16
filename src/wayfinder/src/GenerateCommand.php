@@ -138,10 +138,12 @@ class GenerateCommand extends Command
             )
             ->merge($this->urlDefaultsForMiddleware($this->hypervel->make(HttpKernel::class)->getGlobalMiddleware()));
 
-        $routes = collect($this->router->getRoutes())->map(function (BaseRoute $route) use ($globalUrlDefaults) {
+        $pathResolver = new ControllerPathResolver;
+
+        $routes = collect($this->router->getRoutes())->map(function (BaseRoute $route) use ($globalUrlDefaults, $pathResolver) {
             $defaults = $this->urlDefaultsForMiddleware($this->router->gatherRouteMiddleware($route));
 
-            return new Route($route, $globalUrlDefaults->merge($defaults), $this->forcedScheme);
+            return new Route($route, $globalUrlDefaults->merge($defaults), $this->forcedScheme, $pathResolver);
         });
 
         if (! $this->option('skip-routes')) {

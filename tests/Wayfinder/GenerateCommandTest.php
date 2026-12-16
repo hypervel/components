@@ -10,6 +10,7 @@ use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Str;
@@ -21,11 +22,14 @@ use Hypervel\Tests\Wayfinder\Fixtures\Controllers\Index as IndexController;
 use Hypervel\Tests\Wayfinder\Fixtures\Controllers\TwoRoutesSameActionController;
 use Hypervel\View\Factory;
 use Hypervel\View\FileViewFinder;
+use Hypervel\Wayfinder\ControllerPathResolver;
 use Hypervel\Wayfinder\WayfinderServiceProvider;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
+use function basename;
 use function Hypervel\Filesystem\join_paths;
 use function preg_match;
+use function symlink;
 
 class GenerateCommandTest extends TestCase
 {
@@ -350,6 +354,76 @@ PHP);
         $this->assertFileExists($routePath);
         $this->assertStringContainsString("url: '/blog/posts'", (new Filesystem)->get($routePath));
     }
+
+    public function testGeneratesAppRelativeSeePathsForSymlinkedComposerPackageControllers(): void
+    {
+        $filesystem = new Filesystem;
+        $physicalVendorPath = join_paths($this->middlewareSourcePath, 'vendor');
+        $vendorRelative = 'vendor-wayfinder-linked-test';
+        $linkedVendorPath = base_path($vendorRelative);
+        $originalVendorDirectory = Env::getRepository()->get('COMPOSER_VENDOR_DIR');
+
+        try {
+            $filesystem->ensureDirectoryExists(join_paths($physicalVendorPath, 'acme'));
+            $filesystem->ensureDirectoryExists(join_paths($physicalVendorPath, 'composer'));
+            symlink(__DIR__ . '/Fixtures', join_paths($physicalVendorPath, 'acme', 'linked-package'));
+            $filesystem->put(join_paths($physicalVendorPath, 'composer', 'installed.php'), <<<'PHP'
+<?php return [
+    'root' => [
+        'name' => 'acme/app',
+        'install_path' => __DIR__ . '/../../',
+    ],
+    'versions' => [
+        'acme/linked-package' => [
+            'install_path' => __DIR__ . '/../acme/linked-package',
+        ],
+    ],
+];
+PHP);
+
+            Env::deleteMany(['COMPOSER_VENDOR_DIR']);
+            Env::getRepository()->set('COMPOSER_VENDOR_DIR', '../' . basename($this->middlewareSourcePath) . '/vendor');
+
+            $externalFile = join_paths($physicalVendorPath, 'acme', 'plain-pkg', 'Controller.php');
+
+            $this->assertSame($externalFile, (new ControllerPathResolver)->resolve($externalFile));
+
+            symlink($physicalVendorPath, $linkedVendorPath);
+            Env::getRepository()->set('COMPOSER_VENDOR_DIR', $vendorRelative);
+
+            Route::get('/linked-package', [InheritedLinkedPackageController::class, 'sameUri'])
+                ->name('linked-package.show');
+
+            $this->artisan('wayfinder:generate', ['--path' => $this->tempPath])->assertSuccessful();
+
+            $expectedSee = '* @see ' . $vendorRelative . '/acme/linked-package/Controllers/TwoRoutesSameActionController.php:13';
+            $actionContent = $filesystem->get(join_paths(
+                $this->tempPath,
+                'actions',
+                'Hypervel',
+                'Tests',
+                'Wayfinder',
+                'InheritedLinkedPackageController.ts',
+            ));
+            $routeContent = $filesystem->get(join_paths($this->tempPath, 'routes', 'linked-package', 'index.ts'));
+
+            $this->assertStringContainsString('* @see \\' . InheritedLinkedPackageController::class . '::sameUri', $actionContent);
+            $this->assertStringContainsString($expectedSee, $actionContent);
+            $this->assertStringContainsString($expectedSee, $routeContent);
+        } finally {
+            Env::deleteMany(['COMPOSER_VENDOR_DIR']);
+
+            if ($originalVendorDirectory !== null) {
+                Env::getRepository()->set('COMPOSER_VENDOR_DIR', $originalVendorDirectory);
+            }
+
+            $filesystem->delete($linkedVendorPath);
+        }
+    }
+}
+
+class InheritedLinkedPackageController extends TwoRoutesSameActionController
+{
 }
 
 class FirstWayfinderDefaultsMiddleware
