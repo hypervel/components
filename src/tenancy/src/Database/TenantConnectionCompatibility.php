@@ -15,10 +15,13 @@ use Throwable;
 use UnexpectedValueException;
 
 use function array_filter;
+use function array_key_first;
 use function array_merge;
 use function array_values;
+use function count;
 use function in_array;
 use function is_array;
+use function is_string;
 use function realpath;
 use function str_contains;
 use function str_starts_with;
@@ -52,6 +55,34 @@ class TenantConnectionCompatibility
     public function sharesDatabaseStatically(string $connection): ?bool
     {
         return $this->resolveDatabaseShare($connection, allowLiveProbes: false);
+    }
+
+    /**
+     * Return the effective configured driver for a connection when all write candidates agree.
+     *
+     * @internal
+     */
+    public function configuredDriver(string $connection): ?string
+    {
+        $base = ConnectionName::parse($connection)->base;
+
+        if ($this->config->nullableArray("database.connections.{$base}", null) === null) {
+            return null;
+        }
+
+        $drivers = [];
+
+        foreach ($this->writeCandidates($base) as $candidate) {
+            $driver = $candidate['driver'] ?? null;
+
+            if (! is_string($driver) || $driver === '') {
+                return null;
+            }
+
+            $drivers[$driver] = true;
+        }
+
+        return count($drivers) === 1 ? array_key_first($drivers) : null;
     }
 
     /**

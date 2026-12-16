@@ -141,15 +141,17 @@ configure a custom access-grants model with a different table name, Tenancy
 skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
-Stock migrations for Sanctum, Passport, OpenID Connect, Permission, and Pennant
-automatically create tenant-aware schemas when Tenancy is enabled—publish and
-run them normally without replacement migrations. If your application already
-migrated a global Pennant `features` table before enabling Tenancy, either keep
-that store global with `'partitioned' => false` or stop unpartitioned writers
-and convert the table before switching layouts (see
+For fresh installations, stock migrations for Sanctum, Passport, OpenID Connect,
+Permission, and Pennant automatically create tenant-aware schemas when Tenancy is
+enabled—publish and run them normally without replacement migrations. If your
+application already migrated any of those tables before enabling Tenancy, write
+an explicit conversion migration rather than rerunning create migrations (for an
+existing global Pennant `features` table, either keep that store global with
+`'partitioned' => false` or stop unpartitioned writers and convert the table
+before switching layouts; see
 [Pennant partitioning](/docs/{{version}}/pennant#partitioning)). For Passport, configure
 `passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
-[Passport](#passport)). For Saloon connected accounts, generate the account
+[Passport](#passport)). For fresh Saloon connected accounts, generate the account
 migration with `php artisan make:oauth-accounts-table` (see [Saloon](#saloon)).
 For database notifications, follow the [notifications setup](#database-notifications).
 After publishing the migrations your application needs, migrate and check the schema:
@@ -2025,8 +2027,8 @@ renewal. Using an account without a tenant, or reusing its authenticator under
 another tenant, throws an exception. Query bypass does not bypass these
 credential checks.
 
-If your application stores connected accounts, generate and run Saloon's account
-migration normally:
+For a fresh installation storing connected accounts, generate and run Saloon's
+account migration normally:
 
 ```shell
 php artisan make:oauth-accounts-table
@@ -2888,7 +2890,9 @@ separate store with `'partitioned' => false` on its own table as shown in
 [Pennant's partitioning documentation](/docs/{{version}}/pennant#partitioning).
 Tenancy registers that table as global automatically when it lives on the tenant
 database. Two database stores on the same physical table cannot mix partitioned
-and unpartitioned layouts.
+and unpartitioned layouts; see
+[Pennant's configuration documentation](/docs/{{version}}/pennant#configuration)
+for database store `table` naming rules under Tenancy.
 
 Custom Pennant drivers registered with `Feature::extend()` must declare a
 boolean `'partitioned'` option (`true` or `false`) on every configured store

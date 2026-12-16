@@ -31,7 +31,10 @@ use function array_values;
 use function implode;
 use function is_bool;
 use function is_string;
+use function str_contains;
 use function str_ends_with;
+use function stripos;
+use function strtolower;
 
 class TenancyIntegration implements TenantCacheInvalidator
 {
@@ -45,18 +48,26 @@ class TenancyIntegration implements TenantCacheInvalidator
     /**
      * Tables owned by partitioned Pennant database stores on or potentially aliasing the tenant database.
      *
+     * Keyed by the tenant driver's comparison identity and holding the configured spelling.
      * Null until configured store layouts have been analyzed.
      *
-     * @var null|array<string, true>
+     * @var null|array<string, string>
      */
     protected ?array $partitionedTables = null;
 
     /**
      * Tables explicitly declared unpartitioned on the tenant database.
      *
-     * @var array<string, true>
+     * Keyed by the tenant driver's comparison identity and holding the configured spelling.
+     *
+     * @var array<string, string>
      */
     protected array $unpartitionedTables = [];
+
+    /**
+     * Whether the configured tenant database driver may fold table-name case.
+     */
+    protected bool $foldTableCase = true;
 
     /**
      * Configured direct migration connection for the tenant database during runtime layout checks.
@@ -158,9 +169,10 @@ class TenancyIntegration implements TenantCacheInvalidator
         [
             'sameConnectionTables' => $sameConnectionTables,
             'deferredAliasStores' => $deferredAliasStores,
+            'foldTableCase' => $foldTableCase,
         ] = $this->loadConfiguredLayouts($configuredStores, $tablePolicies, $tenantConnection);
 
-        foreach ($sameConnectionTables as $table => $partitioned) {
+        foreach ($sameConnectionTables as ['table' => $table, 'partitioned' => $partitioned]) {
             if ($partitioned) {
                 $tablePolicies->register(self::class, new TenantTablePolicy(
                     table: $table,
@@ -174,7 +186,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         if ($deferredAliasStores !== []) {
             $tablePolicies->registerLivePolicyResolver(
                 self::class,
-                function () use ($deferredAliasStores, $sameConnectionTables, $tablePolicies, $tenantConnection): array {
+                function () use ($deferredAliasStores, $sameConnectionTables, $tablePolicies, $tenantConnection, $foldTableCase): array {
                     $resolved = $sameConnectionTables;
                     $policies = [];
                     $globalTables = [];
@@ -188,8 +200,9 @@ class TenancyIntegration implements TenantCacheInvalidator
                             continue;
                         }
 
-                        $alreadyDeclared = isset($resolved[$alias['table']]);
-                        $this->recordTableLayout($resolved, $alias['table'], $alias['partitioned'], $tablePolicies);
+                        $tableKey = $this->tableIdentityKey($alias['table'], $foldTableCase);
+                        $alreadyDeclared = isset($resolved[$tableKey]);
+                        $this->recordTableLayout($resolved, $alias['table'], $alias['partitioned'], $tablePolicies, $foldTableCase);
 
                         if ($alreadyDeclared) {
                             continue;
@@ -227,6 +240,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         $this->sharedDatabaseConnections = [];
         $this->partitionedTables = null;
         $this->unpartitionedTables = [];
+        $this->foldTableCase = true;
         $this->tenantMigrationConnection = null;
     }
 
@@ -297,14 +311,26 @@ class TenancyIntegration implements TenantCacheInvalidator
             );
         }
 
+        $tableKey = $this->tableIdentityKey($table, $this->foldTableCase);
+
         if (! $partitioned) {
-            if (! isset($this->partitionedTables[$table])) {
+            $hasPartitionedConflict = isset($this->partitionedTables[$tableKey]);
+            $hasCaseConflict = isset($this->unpartitionedTables[$tableKey])
+                && $this->unpartitionedTables[$tableKey] !== $table;
+
+            if (! $hasPartitionedConflict && ! $hasCaseConflict) {
                 return $connection;
             }
 
             if ($this->sharesTenantDatabaseForRoute($connection, $tenantConnection, $this->tenantMigrationConnection)) {
+                if ($hasPartitionedConflict) {
+                    throw MisconfigurationException::because(
+                        "Pennant table [{$table}] is configured as both partitioned and unpartitioned across stores. Use a separate table for unpartitioned global feature flags.",
+                    );
+                }
+
                 throw MisconfigurationException::because(
-                    "Pennant table [{$table}] is configured as both partitioned and unpartitioned across stores. Use a separate table for unpartitioned global feature flags.",
+                    "Pennant stores cannot configure table names [{$this->unpartitionedTables[$tableKey]}] and [{$table}] that differ only by case on the tenant database. Use one consistent spelling or distinct table names.",
                 );
             }
 
@@ -317,9 +343,15 @@ class TenancyIntegration implements TenantCacheInvalidator
             );
         }
 
-        if (isset($this->unpartitionedTables[$table])) {
+        if (isset($this->unpartitionedTables[$tableKey])) {
             throw MisconfigurationException::because(
                 "Pennant table [{$table}] is configured as both partitioned and unpartitioned across stores. Use a separate table for unpartitioned global feature flags.",
+            );
+        }
+
+        if (isset($this->partitionedTables[$tableKey]) && $this->partitionedTables[$tableKey] !== $table) {
+            throw MisconfigurationException::because(
+                "Pennant stores cannot configure table names [{$this->partitionedTables[$tableKey]}] and [{$table}] that differ only by case on the tenant database. Use one consistent spelling or distinct table names.",
             );
         }
 
@@ -396,8 +428,9 @@ class TenancyIntegration implements TenantCacheInvalidator
      *
      * @param array<int|string, array{table: string, connection: ?string, partitioned: bool, cache: ?array<string, mixed>}> $configuredStores
      * @return array{
-     *     sameConnectionTables: array<string, bool>,
+     *     sameConnectionTables: array<string, array{table: string, partitioned: bool}>,
      *     deferredAliasStores: list<array{store: string, connection: string, base: string, table: string, partitioned: bool}>,
+     *     foldTableCase: bool,
      * }
      */
     protected function loadConfiguredLayouts(
@@ -407,11 +440,14 @@ class TenancyIntegration implements TenantCacheInvalidator
     ): array {
         $compatibility = $this->app->make(TenantConnectionCompatibility::class);
         $tenantMigrationConnection = Migrator::resolveMigrationConnectionName($tenantConnection);
-        /** @var array<string, bool> $sameConnectionTables */
+        $foldTableCase = $this->tenantDriverMayFoldTableCase($tenantConnection);
+        /** @var array<string, array{table: string, partitioned: bool}> $sameConnectionTables */
         $sameConnectionTables = [];
         /** @var list<array{store: string, connection: string, base: string, table: string, partitioned: bool}> $deferredAliasStores */
         $deferredAliasStores = [];
+        /** @var array<string, string> $partitionedTables */
         $partitionedTables = [];
+        /** @var array<string, string> $unpartitionedTables */
         $unpartitionedTables = [];
 
         foreach ($configuredStores as $storeName => $store) {
@@ -419,6 +455,8 @@ class TenancyIntegration implements TenantCacheInvalidator
             $partitioned = $store['partitioned'];
             $table = $store['table'];
             $connection = $store['connection'];
+
+            $this->ensureValidTableName($table);
 
             if ($connection !== null && str_ends_with($connection, '::' . ConnectionName::READ)) {
                 throw MisconfigurationException::because(
@@ -431,7 +469,7 @@ class TenancyIntegration implements TenantCacheInvalidator
                 : ConnectionName::parse($connection)->base;
 
             if ($baseConnection === $tenantConnection || (! $partitioned && $baseConnection === $tenantMigrationConnection)) {
-                $this->recordTableLayout($sameConnectionTables, $table, $partitioned, $tablePolicies);
+                $this->recordTableLayout($sameConnectionTables, $table, $partitioned, $tablePolicies, $foldTableCase);
 
                 continue;
             }
@@ -445,8 +483,9 @@ class TenancyIntegration implements TenantCacheInvalidator
             }
 
             if ($partitioned) {
-                $this->ensureNotDeclaredGlobal($table, $tablePolicies);
-                $partitionedTables[$table] = true;
+                $this->ensureNotDeclaredGlobal($table, $tablePolicies, $foldTableCase);
+                $tableKey = $this->tableIdentityKey($table, $foldTableCase);
+                $partitionedTables[$tableKey] ??= $table;
             }
 
             $deferredAliasStores[] = [
@@ -458,60 +497,160 @@ class TenancyIntegration implements TenantCacheInvalidator
             ];
         }
 
-        foreach ($sameConnectionTables as $table => $partitioned) {
+        foreach ($sameConnectionTables as $tableKey => ['table' => $table, 'partitioned' => $partitioned]) {
             if ($partitioned) {
-                $partitionedTables[$table] = true;
+                $partitionedTables[$tableKey] = $table;
             } else {
-                $unpartitionedTables[$table] = true;
+                $unpartitionedTables[$tableKey] = $table;
             }
         }
 
         $this->partitionedTables = $partitionedTables;
         $this->unpartitionedTables = $unpartitionedTables;
+        $this->foldTableCase = $foldTableCase;
         $this->tenantMigrationConnection = $tenantMigrationConnection;
 
         return [
             'sameConnectionTables' => $sameConnectionTables,
             'deferredAliasStores' => $deferredAliasStores,
+            'foldTableCase' => $foldTableCase,
         ];
     }
 
     /**
-     * Record a table's partitioning mode and reject conflicting partitioned/unpartitioned or global declarations.
+     * Record a table's partitioning mode and reject conflicting partitioned/unpartitioned, case-variant, or global declarations.
      *
-     * @param array<string, bool> $tables
+     * @param array<string, array{table: string, partitioned: bool}> $tables
      */
     protected function recordTableLayout(
         array &$tables,
         string $table,
         bool $partitioned,
         TenantTablePolicyRegistrar $tablePolicies,
+        bool $foldTableCase,
     ): void {
-        if (isset($tables[$table]) && $tables[$table] !== $partitioned) {
-            throw MisconfigurationException::because(
-                "Pennant table [{$table}] is configured as both partitioned and unpartitioned across stores. Use a separate table for unpartitioned global feature flags.",
-            );
+        $tableKey = $this->tableIdentityKey($table, $foldTableCase);
+
+        if (isset($tables[$tableKey])) {
+            if ($tables[$tableKey]['partitioned'] !== $partitioned) {
+                throw MisconfigurationException::because(
+                    "Pennant table [{$table}] is configured as both partitioned and unpartitioned across stores. Use a separate table for unpartitioned global feature flags.",
+                );
+            }
+
+            if ($tables[$tableKey]['table'] !== $table) {
+                throw MisconfigurationException::because(
+                    "Pennant stores cannot configure table names [{$tables[$tableKey]['table']}] and [{$table}] that differ only by case on the tenant database. Use one consistent spelling or distinct table names.",
+                );
+            }
+
+            return;
         }
 
         if ($partitioned) {
-            $this->ensureNotDeclaredGlobal($table, $tablePolicies);
+            $this->ensureNotDeclaredGlobal($table, $tablePolicies, $foldTableCase);
         }
 
-        $tables[$table] = $partitioned;
+        $tables[$tableKey] = [
+            'table' => $table,
+            'partitioned' => $partitioned,
+        ];
     }
 
     /**
      * Reject a partitioned Pennant table that is also declared global.
      */
-    protected function ensureNotDeclaredGlobal(string $table, TenantTablePolicyRegistrar $tablePolicies): void
-    {
-        if (! $tablePolicies->declaresGlobal($table)) {
+    protected function ensureNotDeclaredGlobal(
+        string $table,
+        TenantTablePolicyRegistrar $tablePolicies,
+        bool $foldTableCase,
+    ): void {
+        if ($tablePolicies->declaresGlobal($table)) {
+            throw MisconfigurationException::because(
+                "Partitioned Pennant table [{$table}] cannot also be declared in tenancy.schema.global_tables. Set [partitioned => false] on a dedicated global Pennant store instead.",
+            );
+        }
+
+        if (! $foldTableCase) {
+            return;
+        }
+
+        $conflictingGlobal = $this->conflictingCaseGlobalDeclaration($table, $tablePolicies);
+
+        if ($conflictingGlobal === null) {
             return;
         }
 
         throw MisconfigurationException::because(
-            "Partitioned Pennant table [{$table}] cannot also be declared in tenancy.schema.global_tables. Set [partitioned => false] on a dedicated global Pennant store instead.",
+            "Partitioned Pennant table [{$table}] conflicts with global table [{$conflictingGlobal}] differing only by case. Use a separate table for unpartitioned global feature flags.",
         );
+    }
+
+    /**
+     * Determine whether a configured Pennant table name is an unqualified table name without SQL aliases.
+     */
+    protected function isValidTableName(string $table): bool
+    {
+        return $table !== ''
+            && ! str_contains($table, "\0")
+            && ! str_contains($table, '.')
+            && stripos($table, ' as ') === false;
+    }
+
+    /**
+     * Reject schema-qualified, aliased, empty, or NUL-containing Pennant table names when tenancy is enabled.
+     *
+     * @internal
+     */
+    public function ensureValidTableName(string $table): void
+    {
+        if ($this->isValidTableName($table)) {
+            return;
+        }
+
+        throw MisconfigurationException::because(
+            "Pennant database table [{$table}] must be an unqualified table name without SQL aliases when tenancy is enabled. Configure the database or schema on the database connection instead.",
+        );
+    }
+
+    /**
+     * Determine whether the tenant connection's effective database driver may fold table-name case.
+     */
+    protected function tenantDriverMayFoldTableCase(string $tenantConnection): bool
+    {
+        return $this->app->make(TenantConnectionCompatibility::class)->configuredDriver($tenantConnection) !== 'pgsql';
+    }
+
+    /**
+     * Return the comparison key for a table name under the tenant driver's case-folding rule.
+     */
+    protected function tableIdentityKey(string $table, bool $foldTableCase): string
+    {
+        return $foldTableCase ? strtolower($table) : $table;
+    }
+
+    /**
+     * Return an explicit global table declaration that differs from the given table only by ASCII case.
+     */
+    protected function conflictingCaseGlobalDeclaration(
+        string $table,
+        TenantTablePolicyRegistrar $tablePolicies,
+    ): ?string {
+        $folded = strtolower($table);
+
+        foreach ($tablePolicies->globalTables() as $globalTable) {
+            if ($globalTable !== $table && strtolower($globalTable) === $folded) {
+                return $globalTable;
+            }
+        }
+
+        foreach ($this->config->array('tenancy.schema.global_tables', []) as $globalTable) {
+            if (is_string($globalTable) && $globalTable !== $table && strtolower($globalTable) === $folded) {
+                return $globalTable;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -531,6 +670,14 @@ class TenancyIntegration implements TenantCacheInvalidator
      */
     protected function resolveTableLayout(string $table, ?string $targetConnection, bool $allowLiveProbes): ?bool
     {
+        if (! $this->isValidTableName($table)) {
+            if (! $allowLiveProbes) {
+                return null;
+            }
+
+            $this->ensureValidTableName($table);
+        }
+
         $tenantConnection = $this->tenantConnectionName();
         $effectiveTarget = ($targetConnection === null || $targetConnection === '')
             ? $tenantConnection
@@ -546,13 +693,39 @@ class TenancyIntegration implements TenantCacheInvalidator
             return $targetSharesTenant;
         }
 
-        $declaredGlobal = $this->app->make(TenantTablePolicyRegistrar::class)->declaresGlobal($table);
+        $foldTableCase = $this->tenantDriverMayFoldTableCase($tenantConnection);
+        $targetKey = $this->tableIdentityKey($table, $foldTableCase);
+        $tablePolicies = $this->app->make(TenantTablePolicyRegistrar::class);
+        $declaredGlobal = $tablePolicies->declaresGlobal($table);
+
+        if ($foldTableCase) {
+            $conflictingGlobalDeclaration = $this->conflictingCaseGlobalDeclaration($table, $tablePolicies);
+
+            if ($conflictingGlobalDeclaration !== null) {
+                if (! $allowLiveProbes) {
+                    return null;
+                }
+
+                throw MisconfigurationException::because(
+                    "Pennant table [{$conflictingGlobalDeclaration}] conflicts with migration table [{$table}] differing only by case. Use one consistent spelling or a separate table for global feature flags.",
+                );
+            }
+        }
+
         $hasPartitioned = false;
         $hasGlobal = false;
-        $hasUnknownGlobalAlias = false;
+        $hasUnknownAlias = false;
 
         foreach ($this->app->make(FeatureManager::class)->configuredDatabaseStores() as $store) {
-            if ($store['table'] !== $table) {
+            if (! $this->isValidTableName($store['table'])) {
+                if (! $allowLiveProbes) {
+                    return null;
+                }
+
+                $this->ensureValidTableName($store['table']);
+            }
+
+            if ($this->tableIdentityKey($store['table'], $foldTableCase) !== $targetKey) {
                 continue;
             }
 
@@ -565,11 +738,27 @@ class TenancyIntegration implements TenantCacheInvalidator
                 continue;
             }
 
+            if ($store['table'] !== $table) {
+                if ($storeSharesTenant === null) {
+                    $hasUnknownAlias = true;
+
+                    continue;
+                }
+
+                if (! $allowLiveProbes) {
+                    return null;
+                }
+
+                throw MisconfigurationException::because(
+                    "Pennant table [{$store['table']}] conflicts with migration table [{$table}] differing only by case. Use one consistent spelling or a separate table for global feature flags.",
+                );
+            }
+
             if ($storeSharesTenant === null) {
                 if ($store['partitioned']) {
                     $hasPartitioned = true;
                 } else {
-                    $hasUnknownGlobalAlias = true;
+                    $hasUnknownAlias = true;
                 }
 
                 continue;
@@ -598,7 +787,7 @@ class TenancyIntegration implements TenantCacheInvalidator
             return false;
         }
 
-        if (! $allowLiveProbes && $hasUnknownGlobalAlias) {
+        if (! $allowLiveProbes && $hasUnknownAlias) {
             return null;
         }
 
