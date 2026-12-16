@@ -10,6 +10,7 @@ use Symfony\Component\Process\Process;
 use function array_merge;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function is_string;
 
 trait InteractsWithComposerPackages
 {
@@ -50,11 +51,13 @@ trait InteractsWithComposerPackages
     {
         $process = ProcessFacade::forever()->path($this->hypervel->basePath());
         $interactive = $this->input->isInteractive() && $process->supportsTty();
+        $env = $this->hasOption('env') ? $this->option('env') : null;
 
         $process->tty($interactive)->run([
             php_binary(),
             artisan_binary(),
             ...$arguments,
+            ...(is_string($env) && $env !== '' ? ['--env=' . $env] : []),
             ...($interactive ? [] : ['--no-interaction']),
         ], function (string $type, string $output): void {
             $this->output->write($output);

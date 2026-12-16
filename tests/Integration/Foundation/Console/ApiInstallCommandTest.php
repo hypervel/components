@@ -211,7 +211,11 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $apiRoutesPath = $this->app->basePath('routes/api.php');
         $this->createdFiles[] = $apiRoutesPath;
 
-        $this->artisan('install:api', ['--passport' => true, '--without-migration-prompt' => $withoutMigrationPrompt])
+        $this->artisan('install:api', [
+            '--passport' => true,
+            '--env' => 'staging',
+            '--without-migration-prompt' => $withoutMigrationPrompt,
+        ])
             ->expectsOutputToContain('API scaffolding installed. Please add the [Hypervel\Passport\HasApiTokens] trait and [Hypervel\Passport\Contracts\OAuthenticatable] interface to your User model.')
             ->assertSuccessful();
 
@@ -222,7 +226,9 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::assertRanInOrder([
             static fn (PendingProcess $process): bool => is_array($process->command)
                 && array_slice($process->command, 2) === [
-                    'passport:install', ...($withoutMigrationPrompt ? ['--without-migration-prompt'] : []),
+                    'passport:install',
+                    ...($withoutMigrationPrompt ? ['--without-migration-prompt'] : []),
+                    '--env=staging',
                     ...($process->tty ? [] : ['--no-interaction']),
                 ]
                 && $process->timeout === null,
@@ -263,15 +269,19 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
-        $this->artisan('install:api', ['--without-migration-prompt' => true])
+        $this->artisan('install:api', ['--env' => 'staging', '--without-migration-prompt' => true])
             ->assertSuccessful();
 
-        Process::assertRan(function (PendingProcess $process): bool {
-            $command = implode(' ', (array) $process->command);
-
-            return str_contains($command, 'vendor:publish')
-                && str_contains($command, 'Hypervel\Sanctum\SanctumServiceProvider');
-        });
+        Process::assertRan(fn (PendingProcess $process): bool => is_array($process->command)
+            && $process->path === $this->app->basePath()
+            && array_slice($process->command, 2) === [
+                'vendor:publish',
+                '--provider',
+                'Hypervel\Sanctum\SanctumServiceProvider',
+                '--env=staging',
+                ...($process->tty ? [] : ['--no-interaction']),
+            ]
+            && $process->timeout === null);
     }
 
     public function testSkipsSanctumMigrationWhenExists(): void

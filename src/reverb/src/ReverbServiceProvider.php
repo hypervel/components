@@ -11,6 +11,7 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\OnPipeMessage;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\RateLimiter\KeyResolver;
 use Hypervel\RateLimiter\Limiter;
 use Hypervel\RateLimiter\WorkerArrayStore;
@@ -360,17 +361,16 @@ class ReverbServiceProvider extends ServiceProvider
     /**
      * Register the graceful shutdown handler for worker exit.
      *
-     * Runs during onWorkerExit while the event loop is still active, so
-     * coroutine-dependent operations (Redis pub/sub for scaling, webhook
-     * dispatch) still work. This fires before WORKER_EXIT is resumed,
-     * meaning periodic timers and the Redis subscriber are still running
-     * — the drain does not conflict with them.
+     * Swoole invokes onWorkerExit outside a coroutine while the event loop is
+     * still active. Mark webhooks as draining synchronously, then hand the
+     * ordered cleanup phases to a coroutine so channel-backed connection
+     * lifecycles and Redis operations can suspend cleanly.
      */
     protected function registerShutdownHandler(): void
     {
         $events = $this->app->make('events');
 
-        $events->listen(OnWorkerExit::class, function (OnWorkerExit $event) {
+        $events->listen(OnWorkerExit::class, function (OnWorkerExit $event): void {
             if ($event->server->taskworker) {
                 return;
             }
@@ -378,23 +378,35 @@ class ReverbServiceProvider extends ServiceProvider
             $this->app->make(DeferredWebhookManager::class)->setDraining(true);
 
             try {
-                $this->drainConnections();
-            } catch (Throwable $throwable) {
-                $this->reportShutdownFailure($throwable);
-            }
-
-            try {
-                $this->disconnectScalingSubscriber();
-            } catch (Throwable $throwable) {
-                $this->reportShutdownFailure($throwable);
-            }
-
-            try {
-                $this->scheduleWebhookFlushes();
-            } catch (Throwable $throwable) {
+                Coroutine::create($this->runShutdownPhases(...));
+            } catch (CoroutineCreateException $throwable) {
                 $this->reportShutdownFailure($throwable);
             }
         });
+    }
+
+    /**
+     * Run the ordered worker shutdown cleanup phases.
+     */
+    protected function runShutdownPhases(): void
+    {
+        try {
+            $this->drainConnections();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
+
+        try {
+            $this->disconnectScalingSubscriber();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
+
+        try {
+            $this->scheduleWebhookFlushes();
+        } catch (Throwable $throwable) {
+            $this->reportShutdownFailure($throwable);
+        }
     }
 
     /**
