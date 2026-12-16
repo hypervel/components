@@ -38,6 +38,7 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\Sender;
+use Hypervel\Saloon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Saloon\RateLimit\Exceptions\RateLimitReachedException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -64,6 +65,11 @@ class SaloonManager
      * @var null|Closure(PendingRequest): ?string
      */
     protected ?Closure $cacheScopeResolver = null;
+
+    /**
+     * The internal tenancy integration adapter.
+     */
+    protected ?TenancyIntegration $tenancy = null;
 
     /**
      * The tests-only fixture path override.
@@ -442,6 +448,20 @@ class SaloonManager
     }
 
     /**
+     * Set the internal tenancy integration adapter.
+     *
+     * On the shared manager, the adapter persists for the worker lifetime
+     * and contributes the active tenant dimension to cached Saloon requests.
+     *
+     * @internal
+     */
+    #[BootOnly(whenShared: true)]
+    public function useTenancyIntegration(?TenancyIntegration $tenancy): void
+    {
+        $this->tenancy = $tenancy;
+    }
+
+    /**
      * Clear the cached response for a request without sending it.
      *
      * The request is prepared as it is for sending, through its plugins, boot methods and middleware, so the same
@@ -533,6 +553,14 @@ class SaloonManager
     {
         $store = $pendingRequest->cacheStore() ?? $this->config->nullableString('saloon.cache.store', null);
         $repository = $this->cache->store($store);
+        $appScope = $this->resolveCacheScope($pendingRequest);
+        $tenantScope = $this->tenancy?->resolveCacheScope($pendingRequest);
+        $scope = match (true) {
+            $tenantScope === null => $appScope,
+            $appScope === null => ['tenant' => $tenantScope],
+            default => ['app' => $appScope, 'tenant' => $tenantScope],
+        };
+
         $key = (new CacheKey)->make(
             $pendingRequest,
             $this->mergeOptionLayers(
@@ -540,7 +568,7 @@ class SaloonManager
                 $transport['requestOptions'],
             ),
             $pendingRequest->resolveCacheKey(),
-            $this->resolveCacheScope($pendingRequest),
+            $scope,
         );
 
         return [$repository, $key];

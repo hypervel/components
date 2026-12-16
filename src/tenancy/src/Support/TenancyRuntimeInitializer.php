@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Support;
 
 use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
-use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
-use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
@@ -18,8 +16,6 @@ class TenancyRuntimeInitializer
      */
     public function __construct(
         protected GrpcIntegration $grpc,
-        protected SaloonIntegration $saloon,
-        protected PermissionIntegration $permission,
         protected TelescopeIntegration $telescope,
         protected SentryIntegration $sentry,
         protected ScoutIntegration $scout,
@@ -32,8 +28,6 @@ class TenancyRuntimeInitializer
     public function initialize(): void
     {
         $this->grpc->initialize();
-        $this->saloon->initialize();
-        $this->permission->initialize();
         $this->telescope->initialize();
         $this->sentry->initialize();
         // Package cleaners may need several passes. Register Scout last to avoid erasing indexes on every pass.
