@@ -13,31 +13,30 @@ use Hypervel\Ai\Prompts\EmbeddingsPrompt;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Database\Connection;
 use Hypervel\Database\Events\TransactionBeginning;
+use Hypervel\Database\Events\TransactionCommitted;
+use Hypervel\Database\SQLiteConnection;
+use Hypervel\Http\Request;
+use Hypervel\Routing\Events\PreparingResponse;
+use Hypervel\Routing\Events\ResponsePrepared;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\Tracing\EventHandler as TracingEventHandler;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\FakeConversationStore;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanStatus;
-use Sentry\Tracing\TransactionContext;
 use Swoole\Coroutine\Channel;
+use Symfony\Component\HttpFoundation\Response;
 
-use function count;
 use function Hypervel\Coroutine\parallel;
 use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {
-    use VerifiesDoubles;
-
     protected array $defaultSetupConfig = ['sentry.traces_sample_rate' => 1.0];
 
     /**
@@ -75,41 +74,36 @@ class CoroutineSafetyTest extends TestCase
         $this->assertNull($childTransaction);
     }
 
-    public function testTracingEventHandlerSpanStacksAreIsolatedPerCoroutine(): void
+    public function testForkInheritsTheActiveSpanWithoutOwningItsParentsWork(): void
     {
+        $transaction = $this->startTransaction();
         $handler = new TracingEventHandler(config()->array('sentry.tracing'));
-
-        // We need a transaction on the hub for span operations to work
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $request = Request::create('/parent');
+        $handler->responsePreparing(new PreparingResponse($request, 'payload'));
         $hub = SentrySdk::getCurrentHub();
-        $transaction = $hub->startTransaction(new TransactionContext('test'));
-        $transaction->setSampled(true);
-        $hub->setSpan($transaction);
-
-        $connection = Double::for(Connection::class)->strict();
-        $connection->expects('getName')->returns('parent');
+        $response = $hub->getSpan();
         $handler->transactionBeginning(new TransactionBeginning($connection));
+        $database = last($transaction->getSpanRecorder()->getSpans());
 
-        // Verify parent has a span on its stack
-        $parentStackKey = TracingEventHandler::CONTEXT_TRANSACTION_SPANS_KEY;
-        $parentStack = CoroutineContext::get($parentStackKey, []);
-        $this->assertCount(1, $parentStack);
-
-        $childStackCount = null;
-        $channel = new Channel(1);
-
-        Coroutine::create(function () use ($parentStackKey, &$childStackCount, $channel) {
-            // Child coroutine should have an empty span stack
-            $childStackCount = count(CoroutineContext::get($parentStackKey, []));
-            $channel->push(true);
+        $child = Coroutine::fork(static function () use ($handler, $connection, $request, $hub, &$inherited, &$abandoned): void {
+            $inherited = $hub->getSpan();
+            $handler->transactionCommitted(new TransactionCommitted($connection));
+            $handler->responsePrepared(new ResponsePrepared($request, new Response));
+            $handler->responsePreparing(new PreparingResponse($request, 'child'));
+            $abandoned = $hub->getSpan();
         });
+        Coroutine::join([$child], 1.0);
 
-        $channel->pop(1.0);
+        $this->assertSame($response, $inherited);
+        $this->assertNull($database->getEndTimestamp());
+        $this->assertNull($response->getEndTimestamp());
+        $this->assertSame(SpanStatus::internalError(), $abandoned->getStatus());
 
-        // Child should not see parent's span stack
-        $this->assertSame(0, $childStackCount);
-
-        // Parent's stack should be unaffected
-        $this->assertCount(1, CoroutineContext::get($parentStackKey, []));
+        $handler->transactionCommitted(new TransactionCommitted($connection));
+        $handler->responsePrepared(new ResponsePrepared($request, new Response));
+        $this->assertSame(SpanStatus::ok(), $database->getStatus());
+        $this->assertSame($transaction, $hub->getSpan());
     }
 
     public function testConcurrentRememberingAgentsKeepTheirConversationSelections(): void

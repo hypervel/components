@@ -201,9 +201,9 @@ class TransactionDurationThresholdPooledTest extends TestCase
                 $connectionDurations[] = $duration;
             });
 
-            // Deferring every event also delivers the beginning event after the transaction has ended.
+            // Replaying a savepoint as well must still report only the outer transaction.
             Event::defer(function () {
-                DB::transaction(fn () => null);
+                DB::transaction(fn () => DB::transaction(fn () => null));
                 usleep(20000);
             });
 

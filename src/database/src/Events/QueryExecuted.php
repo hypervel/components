@@ -43,6 +43,11 @@ class QueryExecuted
     public ?string $readWriteType;
 
     /**
+     * The transaction level when the connection logged the query, before any deferred delivery.
+     */
+    public ?int $transactionLevel = null;
+
+    /**
      * Create a new event instance.
      *
      * @param array<array-key, mixed> $bindings

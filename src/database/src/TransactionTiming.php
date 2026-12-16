@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 /**
- * The timing of an outermost transaction, shared by its begin and completion events.
+ * The timing of an outermost transaction, shared by its transaction and query events.
  *
- * Either event may be delivered after the transaction has ended, such as when the
- * dispatcher defers it, so both look up this same instance.
+ * Events may be delivered after the transaction has ended when the dispatcher defers them.
  *
  * @internal
  */

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Tracing;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Events as DatabaseEvents;
@@ -15,18 +14,13 @@ use RuntimeException;
 use Sentry\DataCollection\DatabaseDataCollector;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\SentrySdk;
-use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
-use Sentry\Tracing\SpanStatus;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function array_merge;
-use function array_pop;
-use function end;
 use function method_exists;
 use function microtime;
-use function spl_object_id;
 
 class EventHandler
 {
@@ -46,12 +40,6 @@ class EventHandler
         DatabaseEvents\TransactionCommitted::class => 'transactionCommitted',
         DatabaseEvents\TransactionRolledBack::class => 'transactionRolledBack',
     ];
-
-    private const string CONTEXT_RESPONSE_SPANS_KEY = '__sentry.tracing.response_spans';
-
-    public const string CONTEXT_TRANSACTION_SPANS_KEY = '__sentry.tracing.transaction_spans';
-
-    private const string CONTEXT_CLEANUP_REGISTERED_KEY = '__sentry.tracing.cleanup_registered';
 
     /**
      * Indicates if we should add SQL queries as spans.
@@ -150,11 +138,10 @@ class EventHandler
      */
     protected function queryExecutedHandler(DatabaseEvents\QueryExecuted $query): void
     {
-        $transactionSpans = CoroutineContext::get(self::CONTEXT_TRANSACTION_SPANS_KEY, []);
-        $connectionSpans = $transactionSpans[spl_object_id($query->connection)] ?? [];
-        $parentSpan = $connectionSpans === []
-            ? SentrySdk::getCurrentHub()->getSpan()
-            : end($connectionSpans);
+        $parentSpan = $query->transactionLevel === 0
+            ? null
+            : TracingState::existing()?->transactionSpan($query);
+        $parentSpan ??= SentrySdk::getCurrentHub()->getSpan();
 
         // If there is no sampled span there is no need to handle the event
         if ($parentSpan === null || ! $parentSpan->getSampled()) {
@@ -212,11 +199,7 @@ class EventHandler
      */
     protected function responsePreparedHandler(RoutingEvents\ResponsePrepared $event): void
     {
-        $span = $this->popResponseSpan();
-
-        if ($span !== null) {
-            $span->finish();
-        }
+        TracingState::existing()?->popResponse()?->finish();
     }
 
     /**
@@ -224,27 +207,26 @@ class EventHandler
      */
     protected function responsePreparingHandler(RoutingEvents\PreparingResponse $event): void
     {
-        // If the response is already a Response object there is no need to handle the event
-        // since there isn't going to be any real work going on, the response is already as
-        // prepared as it can be. We ignore it to prevent logging a very short duplicated span.
-        if ($event->response instanceof Response) {
+        $hub = SentrySdk::getCurrentHub();
+        $parent = $event->response instanceof Response ? null : $hub->getSpan();
+
+        if (! $parent?->getSampled()) {
+            // The router still sends ResponsePrepared. Keep it paired with this skipped preparation.
+            $state = TracingState::existing();
+
+            if ($state !== null && $state->responses !== []) {
+                $state->responses[] = null;
+            }
+
             return;
         }
 
-        $parentSpan = SentrySdk::getCurrentHub()->getSpan();
+        $span = $parent->startChild(SpanContext::make()
+            ->setOp('http.route.response')
+            ->setOrigin('auto.http.server'));
 
-        if ($parentSpan === null || ! $parentSpan->getSampled()) {
-            return;
-        }
-
-        $this->pushResponseSpan(
-            $parentSpan->startChild(
-                SpanContext::make()
-                    ->setOp('http.route.response')
-                    ->setOrigin('auto.http.server')
-            ),
-            $parentSpan,
-        );
+        TracingState::current()->responses[] = ['span' => $span, 'parent' => $parent];
+        $hub->setSpan($span);
     }
 
     /**
@@ -252,25 +234,18 @@ class EventHandler
      */
     protected function transactionBeginningHandler(DatabaseEvents\TransactionBeginning $event): void
     {
-        $connectionId = spl_object_id($event->connection);
-        $transactionSpans = CoroutineContext::get(self::CONTEXT_TRANSACTION_SPANS_KEY, []);
-        $connectionSpans = $transactionSpans[$connectionId] ?? [];
-        $parentSpan = $connectionSpans === []
-            ? SentrySdk::getCurrentHub()->getSpan()
-            : end($connectionSpans);
+        $parent = $event->transactionLevel === 1 ? null : TracingState::existing()?->transactionSpan($event);
+        $parent ??= SentrySdk::getCurrentHub()->getSpan();
 
-        if ($parentSpan === null || ! $parentSpan->getSampled()) {
+        if (! $parent?->getSampled()) {
             return;
         }
 
-        $connectionSpans[] = $parentSpan->startChild(
-            SpanContext::make()
-                ->setOp('db.transaction')
-                ->setOrigin('auto.db')
-        );
-        $transactionSpans[$connectionId] = $connectionSpans;
-        CoroutineContext::set(self::CONTEXT_TRANSACTION_SPANS_KEY, $transactionSpans);
-        $this->registerCleanup();
+        $span = $parent->startChild(SpanContext::make()
+            ->setOp('db.transaction')
+            ->setOrigin('auto.db'));
+
+        TracingState::current()->pushTransaction($event, $span);
     }
 
     /**
@@ -278,12 +253,7 @@ class EventHandler
      */
     protected function transactionCommittedHandler(DatabaseEvents\TransactionCommitted $event): void
     {
-        $span = $this->popTransactionSpan($event);
-
-        if ($span !== null) {
-            $span->setStatus(SpanStatus::ok());
-            $span->finish();
-        }
+        TracingState::existing()?->finishTransaction($event);
     }
 
     /**
@@ -291,115 +261,6 @@ class EventHandler
      */
     protected function transactionRolledBackHandler(DatabaseEvents\TransactionRolledBack $event): void
     {
-        $span = $this->popTransactionSpan($event);
-
-        if ($span !== null) {
-            $span->setStatus(SpanStatus::internalError());
-            $span->finish();
-        }
-    }
-
-    /**
-     * Push a response span and install it as current on the Hub.
-     */
-    private function pushResponseSpan(Span $span, Span $parent): void
-    {
-        $responseSpans = CoroutineContext::get(self::CONTEXT_RESPONSE_SPANS_KEY, []);
-        $responseSpans[] = ['span' => $span, 'parent' => $parent];
-        CoroutineContext::set(self::CONTEXT_RESPONSE_SPANS_KEY, $responseSpans);
-        SentrySdk::getCurrentHub()->setSpan($span);
-        $this->registerCleanup();
-    }
-
-    /**
-     * Pop a response span and restore its parent on the Hub.
-     */
-    private function popResponseSpan(): ?Span
-    {
-        $responseSpans = CoroutineContext::get(self::CONTEXT_RESPONSE_SPANS_KEY, []);
-
-        if ($responseSpans === []) {
-            return null;
-        }
-
-        $entry = array_pop($responseSpans);
-        CoroutineContext::set(self::CONTEXT_RESPONSE_SPANS_KEY, $responseSpans);
-        SentrySdk::getCurrentHub()->setSpan($entry['parent']);
-
-        return $entry['span'];
-    }
-
-    /**
-     * Pop the current transaction span for an exact connection.
-     */
-    private function popTransactionSpan(
-        DatabaseEvents\TransactionCommitted|DatabaseEvents\TransactionRolledBack $event
-    ): ?Span {
-        $transactionSpans = CoroutineContext::get(self::CONTEXT_TRANSACTION_SPANS_KEY, []);
-        $connectionId = spl_object_id($event->connection);
-        $connectionSpans = $transactionSpans[$connectionId] ?? [];
-
-        if ($connectionSpans === []) {
-            return null;
-        }
-
-        $span = array_pop($connectionSpans);
-
-        if ($connectionSpans === []) {
-            unset($transactionSpans[$connectionId]);
-        } else {
-            $transactionSpans[$connectionId] = $connectionSpans;
-        }
-
-        CoroutineContext::set(self::CONTEXT_TRANSACTION_SPANS_KEY, $transactionSpans);
-
-        return $span;
-    }
-
-    /**
-     * Register cleanup for response and transaction spans without terminals.
-     */
-    private function registerCleanup(): void
-    {
-        if (CoroutineContext::get(self::CONTEXT_CLEANUP_REGISTERED_KEY, false)) {
-            return;
-        }
-
-        CoroutineContext::set(self::CONTEXT_CLEANUP_REGISTERED_KEY, true);
-        Coroutine::defer(static function (): void {
-            $hub = SentrySdk::getCurrentHub();
-            $responseSpans = CoroutineContext::get(self::CONTEXT_RESPONSE_SPANS_KEY, []);
-
-            while (($entry = array_pop($responseSpans)) !== null) {
-                $hub->setSpan($entry['parent']);
-                self::finishAbandonedSpan($entry['span']);
-            }
-
-            CoroutineContext::forget(self::CONTEXT_RESPONSE_SPANS_KEY);
-
-            $transactionSpans = CoroutineContext::get(self::CONTEXT_TRANSACTION_SPANS_KEY, []);
-
-            foreach ($transactionSpans as $connectionSpans) {
-                while (($span = array_pop($connectionSpans)) !== null) {
-                    self::finishAbandonedSpan($span);
-                }
-            }
-
-            CoroutineContext::forget(self::CONTEXT_TRANSACTION_SPANS_KEY);
-            CoroutineContext::forget(self::CONTEXT_CLEANUP_REGISTERED_KEY);
-        });
-    }
-
-    /**
-     * Finish an abandoned span as an internal failure.
-     */
-    private static function finishAbandonedSpan(Span $span): void
-    {
-        if ($span->getEndTimestamp() !== null) {
-            return;
-        }
-
-        $span->setStatus(SpanStatus::internalError());
-        $span->finish();
+        TracingState::existing()?->finishTransaction($event);
     }
 }
