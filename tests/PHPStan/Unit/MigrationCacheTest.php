@@ -523,9 +523,10 @@ class MigrationCacheTest extends PHPStanTestCase
         ]);
 
         $aggregations = 0;
+        $decisions = [];
         $previousContainer = Container::getInstance();
 
-        $remember = function () use (&$aggregations, $previousContainer): ConnectionConfigResolver {
+        $remember = function () use (&$aggregations, &$decisions, $previousContainer): ConnectionConfigResolver {
             $app = new Application;
 
             try {
@@ -544,9 +545,9 @@ class MigrationCacheTest extends PHPStanTestCase
                     [],
                     [],
                     [],
-                    static function () use ($resolver, &$aggregations): array {
+                    static function () use ($resolver, &$aggregations, &$decisions): array {
                         ++$aggregations;
-                        $resolver->usesTenantPennantTableLayout('features', 'mysql_primary');
+                        $decisions[] = $resolver->usesTenantPennantTableLayout('features', 'mysql_primary');
 
                         return self::schema([]);
                     },
@@ -560,6 +561,7 @@ class MigrationCacheTest extends PHPStanTestCase
 
         $remember();
         $this->assertSame(1, $aggregations);
+        $this->assertSame([true], $decisions);
 
         // Cache hit still records Pennant and Tenancy config keys as consumed dependencies.
         $hitResolver = $remember();
@@ -576,11 +578,13 @@ class MigrationCacheTest extends PHPStanTestCase
         ]);
         $remember();
         $this->assertSame(2, $aggregations);
+        $this->assertSame([true, null], $decisions);
 
         // Changing the alias host makes it external (back to true) and invalidates the cache again.
         $this->config->set('database.connections.mysql_alias.host', 'other.internal');
         $remember();
         $this->assertSame(3, $aggregations);
+        $this->assertSame([true, null, true], $decisions);
     }
 
     /**

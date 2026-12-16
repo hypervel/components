@@ -1426,7 +1426,9 @@ class SchemaAggregator
 
             $connectionArg = $this->getArgument($expr, 1, 'targetConnection');
 
-            if ($connectionArg === null || $this->isNullLiteral($connectionArg) || $this->isSchemaConnectionNameExpr($connectionArg)) {
+            if ($connectionArg === null || $this->isNullLiteral($connectionArg)) {
+                $targetConnection = null;
+            } elseif ($this->isSchemaConnectionNameExpr($connectionArg)) {
                 if ($migrationConnection === null) {
                     return null;
                 }
@@ -1654,7 +1656,7 @@ class SchemaAggregator
 
                     return;
                 case 'rename':
-                    $this->renameTableThroughStaticCall($call['call'], $call['connection']);
+                    $this->renameTableThroughStaticCall($call['call'], $call['connection'], $scope);
 
                     return;
                 case 'withoutforeignkeyconstraints':
@@ -2861,7 +2863,7 @@ class SchemaAggregator
                     $this->forgetConnection($connection);
                 }
             } else {
-                $tableName = $this->getNameArgument($call, ...self::TABLE_SCHEMA_METHODS[$method], scope: $scope);
+                $tableName = $this->getNameArgument($call, ...self::TABLE_SCHEMA_METHODS[$method]);
 
                 if ($tableName === null) {
                     $this->owner($connection)->forget();
@@ -3314,7 +3316,7 @@ class SchemaAggregator
             case 'foreignidfor':
             case 'foreignuuidfor':
             case 'foreignulidfor':
-                $reference = $this->getForeignModel($call, $table);
+                $reference = $this->getForeignModel($call, $table, $scope);
 
                 if ($reference === null) {
                     return $this->addUnnamedColumn($table, isset($modifiers['change']));
@@ -3371,7 +3373,7 @@ class SchemaAggregator
             case 'nullableuuidmorphs':
             case 'ulidmorphs':
             case 'nullableulidmorphs':
-                $name = $this->getNameArgument($call, 0, 'name', table: $table);
+                $name = $this->getNameArgument($call, 0, 'name', table: $table, scope: $scope);
 
                 if ($name === null) {
                     return $this->addUnnamedColumn($table, isset($modifiers['change']));
@@ -3410,9 +3412,9 @@ class SchemaAggregator
 
                 return true;
             case 'renamecolumn':
-                $from = $this->getNameArgument($call, 0, 'from', table: $table);
+                $from = $this->getNameArgument($call, 0, 'from', table: $table, scope: $scope);
                 $from = $from === null ? null : $this->resolveColumnName($connection, $table, $from);
-                $to = $this->getNameArgument($call, 1, 'to', table: $table);
+                $to = $this->getNameArgument($call, 1, 'to', table: $table, scope: $scope);
 
                 if ($from === null || $to === null) {
                     return false;
@@ -3438,7 +3440,7 @@ class SchemaAggregator
 
                 return true;
             case 'removecolumn':
-                $name = $this->getNameArgument($call, 0, 'name', table: $table);
+                $name = $this->getNameArgument($call, 0, 'name', table: $table, scope: $scope);
 
                 if ($name === null) {
                     return false;
@@ -3455,11 +3457,11 @@ class SchemaAggregator
 
                 return true;
             case 'rename':
-                $this->renameTable($connection, $tableScope['key'], $this->getNameArgument($call, 0, 'to'));
+                $this->renameTable($connection, $tableScope['key'], $this->getNameArgument($call, 0, 'to', scope: $scope));
 
                 return true;
             case 'dropmorphs':
-                $name = $this->getNameArgument($call, 0, 'name', table: $table);
+                $name = $this->getNameArgument($call, 0, 'name', table: $table, scope: $scope);
                 $columns = $name === null ? [null] : ["{$name}_type", "{$name}_id"];
 
                 break;
@@ -3469,11 +3471,11 @@ class SchemaAggregator
                 }
 
                 $columns = match ($method) {
-                    'dropcolumn' => $this->getColumnNames($call, $table),
-                    'dropconstrainedforeignid' => [$this->getNameArgument($call, 0, 'column', table: $table)],
-                    'dropforeignidfor', 'dropconstrainedforeignidfor' => [$this->getForeignModel($call, $table)[1] ?? null],
+                    'dropcolumn' => $this->getColumnNames($call, $table, $scope),
+                    'dropconstrainedforeignid' => [$this->getNameArgument($call, 0, 'column', table: $table, scope: $scope)],
+                    'dropforeignidfor', 'dropconstrainedforeignidfor' => [$this->getForeignModel($call, $table, $scope)[1] ?? null],
                     'dropremembertoken' => ['remember_token'],
-                    'dropsoftdeletes', 'dropsoftdeletestz' => [$this->getNameArgument($call, 0, 'column', 'deleted_at', $table)],
+                    'dropsoftdeletes', 'dropsoftdeletestz' => [$this->getNameArgument($call, 0, 'column', 'deleted_at', $table, $scope)],
                     'droptimestamps', 'droptimestampstz' => ['created_at', 'updated_at'],
                     // Macros and other methods it does not know.
                     default => [null],
@@ -3719,9 +3721,10 @@ class SchemaAggregator
      *
      * The model's key and foreign key name come from its class, parents and traits, which become sources of the table's columns.
      *
+     * @param Scope $scope
      * @return null|array{Model, string}
      */
-    private function getForeignModel(PhpParser\Node\Expr\MethodCall $call, SchemaTable $table): ?array
+    private function getForeignModel(PhpParser\Node\Expr\MethodCall $call, SchemaTable $table, array $scope): ?array
     {
         $modelArgument = $this->getArgument($call, 0, 'model');
         $class = match (true) {
@@ -3748,7 +3751,7 @@ class SchemaAggregator
         $this->addSources(SourceFiles::forInstance($this->reflectionProvider, $classReflection, Model::class), $table);
 
         $columnArgument = $this->getArgument($call, 1, 'column');
-        $column = $columnArgument === null || $this->isNullLiteral($columnArgument) ? '' : $this->resolveName($columnArgument, $table);
+        $column = $columnArgument === null || $this->isNullLiteral($columnArgument) ? '' : $this->resolveName($columnArgument, $table, $scope);
 
         // Blueprint uses the model's foreign key for an empty name too.
         return $column === null ? null : [$model, $column === '' ? $model->getForeignKey() : $column];
@@ -3757,16 +3760,17 @@ class SchemaAggregator
     /**
      * Get the column names dropColumn() receives as an array or as separate arguments, with null for each one that is not constant.
      *
+     * @param Scope $scope
      * @return non-empty-list<?string>
      */
-    private function getColumnNames(PhpParser\Node\Expr\MethodCall $call, SchemaTable $table): array
+    private function getColumnNames(PhpParser\Node\Expr\MethodCall $call, SchemaTable $table, array $scope): array
     {
         $columns = $this->getArgument($call, 0, 'columns');
         $values = $columns instanceof PhpParser\Node\Expr\Array_
             ? array_map(static fn (PhpParser\Node\ArrayItem $item): ?PhpParser\Node\Expr => $item->unpack ? null : $item->value, $columns->items)
             : array_map(static fn (PhpParser\Node\Arg $argument): ?PhpParser\Node\Expr => $argument->unpack ? null : $argument->value, $call->getArgs());
 
-        return array_map(fn (?PhpParser\Node\Expr $value): ?string => $value === null ? null : $this->resolveName($value, $table), $values) ?: [null];
+        return array_map(fn (?PhpParser\Node\Expr $value): ?string => $value === null ? null : $this->resolveName($value, $table, $scope), $values) ?: [null];
     }
 
     /**
@@ -3899,10 +3903,12 @@ class SchemaAggregator
 
     /**
      * Apply Schema::rename().
+     *
+     * @param Scope $scope
      */
-    private function renameTableThroughStaticCall(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection): void
+    private function renameTableThroughStaticCall(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, array $scope): void
     {
-        $from = $this->getNameArgument($call, 0, 'from');
+        $from = $this->getNameArgument($call, 0, 'from', scope: $scope);
 
         if ($from === null) {
             $this->owner($connection)->forget();
@@ -3913,7 +3919,7 @@ class SchemaAggregator
         $this->renameTable(
             $connection,
             $this->resolveTable($connection, ...$connection->physicalTable($from)),
-            $this->getNameArgument($call, 1, 'to'),
+            $this->getNameArgument($call, 1, 'to', scope: $scope),
         );
     }
 

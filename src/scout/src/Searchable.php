@@ -114,8 +114,14 @@ trait Searchable
             $chunkSize = $chunk ?? config()->integer('scout.chunk.searchable', Scout::DEFAULT_CHUNK_SIZE);
 
             $this->chunkById($chunkSize, function (Collection $models): void {
-                /** @var Collection<int, Model&SearchableInterface> $models */
-                $models->filter(fn ($model) => $model->shouldBeSearchable())->searchable();
+                /** @var Collection<int, Model> $models */
+                $searchableModels = $models->filter(function (Model $model): bool {
+                    /** @var Model&SearchableInterface $model */
+                    return $model->shouldBeSearchable();
+                });
+
+                // @phpstan-ignore method.notFound (searchable() macro is registered by the Searchable trait)
+                $searchableModels->searchable();
 
                 $events = Container::getInstance()->make(Dispatcher::class);
                 if ($events->hasListeners(ModelsImported::class)) {
@@ -131,7 +137,8 @@ trait Searchable
             $chunkSize = $chunk ?? config()->integer('scout.chunk.unsearchable', Scout::DEFAULT_CHUNK_SIZE);
 
             $this->chunkById($chunkSize, function (Collection $models): void {
-                /** @var Collection<int, Model&SearchableInterface> $models */
+                /** @var Collection<int, Model> $models */
+                // @phpstan-ignore method.notFound (unsearchable() macro is registered by the Searchable trait)
                 $models->unsearchable();
 
                 $events = Container::getInstance()->make(Dispatcher::class);
@@ -144,6 +151,8 @@ trait Searchable
 
     /**
      * Dispatch the job to make the given models searchable.
+     *
+     * @param Collection<int, static> $models
      */
     public function queueMakeSearchable(Collection $models): void
     {
@@ -178,6 +187,8 @@ trait Searchable
 
     /**
      * Synchronously make the given models searchable.
+     *
+     * @param Collection<int, static> $models
      */
     public function syncMakeSearchable(Collection $models): void
     {
@@ -191,11 +202,14 @@ trait Searchable
             return;
         }
 
+        // @phpstan-ignore argument.type (Eloquent Collection TModel is invariant; Engine::runUpdate() reads models covariantly as Model)
         $models->first()->searchableUsing()->runUpdate($models);
     }
 
     /**
      * Dispatch the job to make the given models unsearchable.
+     *
+     * @param Collection<int, static> $models
      */
     public function queueRemoveFromSearch(Collection $models): void
     {
@@ -223,6 +237,8 @@ trait Searchable
 
     /**
      * Synchronously make the given models unsearchable.
+     *
+     * @param Collection<int, static> $models
      */
     public function syncRemoveFromSearch(Collection $models): void
     {
@@ -230,6 +246,7 @@ trait Searchable
             return;
         }
 
+        // @phpstan-ignore argument.type (Eloquent Collection TModel is invariant; Engine::runDelete() reads models covariantly as Model)
         $models->first()->searchableUsing()->runDelete($models);
     }
 
@@ -279,6 +296,8 @@ trait Searchable
 
     /**
      * Get a query builder for making all instances of the model searchable.
+     *
+     * @return EloquentBuilder<static>
      */
     public static function makeAllSearchableQuery(): EloquentBuilder
     {
@@ -287,6 +306,7 @@ trait Searchable
 
         return $self->newQuery()
             ->when(true, fn ($query) => $self->makeAllSearchableUsing($query))
+            // @phpstan-ignore method.notFound (only called when the model uses SoftDeletes)
             ->when($softDelete, fn ($query) => $query->withTrashed())
             ->orderBy($self->qualifyColumn($self->getScoutKeyName()));
     }
@@ -304,6 +324,9 @@ trait Searchable
 
     /**
      * Modify the query used to retrieve models when making all of the models searchable.
+     *
+     * @param EloquentBuilder<static> $query
+     * @return EloquentBuilder<static>
      */
     protected function makeAllSearchableUsing(EloquentBuilder $query): EloquentBuilder
     {
@@ -315,6 +338,7 @@ trait Searchable
      */
     public function searchable(): void
     {
+        // @phpstan-ignore method.notFound (searchable() macro is registered by the Searchable trait)
         $this->newCollection([$this])->searchable();
     }
 
@@ -323,6 +347,7 @@ trait Searchable
      */
     public function searchableSync(): void
     {
+        // @phpstan-ignore method.notFound (searchableSync() macro is registered by the Searchable trait)
         $this->newCollection([$this])->searchableSync();
     }
 
@@ -344,6 +369,7 @@ trait Searchable
      */
     public function unsearchable(): void
     {
+        // @phpstan-ignore method.notFound (unsearchable() macro is registered by the Searchable trait)
         $this->newCollection([$this])->unsearchable();
     }
 
@@ -352,6 +378,7 @@ trait Searchable
      */
     public function unsearchableSync(): void
     {
+        // @phpstan-ignore method.notFound (unsearchableSync() macro is registered by the Searchable trait)
         $this->newCollection([$this])->unsearchableSync();
     }
 
@@ -393,6 +420,7 @@ trait Searchable
     public function queryScoutModelsByIds(Builder $builder, array $ids): EloquentBuilder
     {
         $query = static::usesSoftDelete()
+            // @phpstan-ignore method.notFound (only called when the model uses SoftDeletes)
             ? $this->withTrashed()
             : $this->newQuery();
 
@@ -538,6 +566,7 @@ trait Searchable
      */
     public function pushSoftDeleteMetadata(): static
     {
+        // @phpstan-ignore method.notFound (only called when the model uses SoftDeletes)
         return $this->withScoutMetadata('__soft_deleted', $this->trashed() ? 1 : 0);
     }
 

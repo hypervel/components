@@ -6,6 +6,8 @@ namespace Hypervel\Tests\PHPStan;
 
 use PHPUnit\Framework\Attributes\Large;
 
+use function copy;
+use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
@@ -418,7 +420,7 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
             use Hypervel\Database\Eloquent\Model;
             use Hypervel\Scout\Searchable;
 
-            class TrackedItem extends Model
+            final class TrackedItem extends Model
             {
                 use HasFactory;
                 use Searchable;
@@ -432,11 +434,21 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
 
             namespace App;
 
+            /**
+             * @return array{string, string}
+             */
             function readTrackedItemColumns(TrackedItem $item): array
             {
                 return [$item->factory, $item->scoutBuilder];
             }
             PHP);
+
+        copy(dirname(__DIR__, 2) . '/src/scout/config/scout.php', $applicationPath . '/config/scout.php');
+
+        $traitPaths = [
+            dirname(__DIR__, 2) . '/src/database/src/Eloquent/Factories/HasFactory.php',
+            dirname(__DIR__, 2) . '/src/scout/src/Searchable.php',
+        ];
 
         // Real database columns named `factory` and `scoutBuilder` keep instance inference intact
         // without triggering property.staticAccess inside HasFactory or Searchable.
@@ -463,7 +475,7 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
 
         $this->assertSame(
             ['Usage.php:14 property.notFound'],
-            $this->diagnostics($this->analyse($applicationPath), 1),
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 1),
         );
 
         // Unknown schema facts on the connection also pass cleanly without property.staticAccess.
@@ -490,7 +502,7 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
 
         $this->assertSame(
             [],
-            $this->diagnostics($this->analyse($applicationPath), 0),
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 0),
         );
     }
 }

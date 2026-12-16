@@ -2596,7 +2596,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     $this->assertArrayNotHasKey('tenant_id', $columns);
                 });
 
-                // External migration target builds global schema on that external connection without tenant_id.
+                // External migration target builds global schema on that external connection without tenant_id,
+                // while omitted or literal-null targetConnection arguments still inspect the tenant default connection.
                 $this->withConfig([
                     'database.connections.external_pennant' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
                     'pennant.stores' => [
@@ -2609,6 +2610,48 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     $this->assertNotNull($columns);
                     $this->assertSame(['int', false], $columns['id']);
                     $this->assertArrayNotHasKey('tenant_id', $columns);
+
+                    $defaultArgLayoutMigration = <<<'PHP'
+                        <?php
+
+                        use Hypervel\Container\Container;
+                        use Hypervel\Database\Migrations\Migration;
+                        use Hypervel\Database\Schema\Blueprint;
+                        use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
+                        use Hypervel\Support\Facades\Schema;
+
+                        return new class extends Migration {
+                            protected $connection = 'external_pennant';
+
+                            public function up(): void
+                            {
+                                $omittedArg = Container::getInstance()
+                                    ->make(TenancyIntegration::class)
+                                    ->usesTenantTableLayout('features');
+                                $nullArg = Container::getInstance()
+                                    ->make(TenancyIntegration::class)
+                                    ->usesTenantTableLayout('features', null);
+
+                                Schema::create('layout_probe', function (Blueprint $table) use ($omittedArg, $nullArg): void {
+                                    $table->id();
+
+                                    if ($omittedArg) {
+                                        $table->string('omitted_arg_is_tenant');
+                                    }
+
+                                    if ($nullArg) {
+                                        $table->string('null_arg_is_tenant');
+                                    }
+                                });
+                            }
+                        };
+                        PHP;
+
+                    $probeAggregator = $runSources([$defaultArgLayoutMigration]);
+                    $probeColumns = $this->columns($probeAggregator, 'layout_probe', 'external_pennant');
+                    $this->assertNotNull($probeColumns);
+                    $this->assertSame(['string', false], $probeColumns['omitted_arg_is_tenant']);
+                    $this->assertSame(['string', false], $probeColumns['null_arg_is_tenant']);
                 });
 
                 // SQLite alias sharing the tenant file resolves statically to the global schema offline.
@@ -2770,7 +2813,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
             $customPermission['column_names']['model_morph_key'] = 'subject_id';
             $customPermission['column_names']['team_foreign_key'] = 'org_id';
 
-            $this->withConfig(['permission' => $customPermission], function () use ($runSources, $unrelatedTableSource, $permissionSource, $defaultConnection): void {
+            $this->withConfig(['permission' => $customPermission], function () use ($runSources, $unrelatedTableSource, $permissionSource, $defaultConnection, $intId): void {
                 $resolver = null;
                 $aggregator = $this->withTenancyContainer(true, [], static function () use ($runSources, $unrelatedTableSource, $permissionSource, &$resolver): SchemaAggregator {
                     return $runSources([$unrelatedTableSource, $permissionSource], $resolver);
@@ -2780,7 +2823,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
                 $this->assertNotNull($roles);
                 $this->assertSame(['string', false], $roles['id']);
                 $this->assertSame(['string', false], $roles['tenant_id']);
-                $this->assertSame(['int', true], $roles['org_id']);
+                $this->assertSame([$intId, true], $roles['org_id']);
 
                 $modelHasRoles = $this->columns($aggregator, 'model_has_roles', $defaultConnection);
                 $this->assertNotNull($modelHasRoles);
@@ -2801,8 +2844,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
             });
 
             // Teams upgrade stub adds team_id directly to an existing non-team tenant baseline.
-            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection): void {
-                $this->withTenancyContainer(true, [], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection): void {
+            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection, $intId): void {
+                $this->withTenancyContainer(true, [], function () use ($runSources, $parser, $permissionSource, $teamsUpgradeSource, $defaultConnection, $intId): void {
                     $aggregator = $runSources([$permissionSource]);
                     $this->assertArrayNotHasKey('team_id', $this->columns($aggregator, 'roles', $defaultConnection));
                     $this->assertArrayNotHasKey('team_id', $this->columns($aggregator, 'model_has_roles', $defaultConnection));
@@ -2814,14 +2857,34 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
                     $roles = $this->columns($aggregator, 'roles', $defaultConnection);
                     $this->assertNotNull($roles);
-                    $this->assertSame(['int', true], $roles['team_id']);
+                    $this->assertSame([$intId, true], $roles['team_id']);
                     $this->assertSame(['string', false], $roles['tenant_id']);
-                    $this->assertSame(['int', false], $this->columns($aggregator, 'model_has_roles', $defaultConnection)['team_id']);
-                    $this->assertSame(['int', false], $this->columns($aggregator, 'model_has_permissions', $defaultConnection)['team_id']);
+                    $this->assertSame([$intId, false], $this->columns($aggregator, 'model_has_roles', $defaultConnection)['team_id']);
+                    $this->assertSame([$intId, false], $this->columns($aggregator, 'model_has_permissions', $defaultConnection)['team_id']);
                 });
             });
 
-            // Mutated local variables in getConnection() and unsupported/mutated config-array patterns stay conservative.
+            // Mutated local variables in getConnection() invalidate existing facts across connections.
+            $seedConnectionsSource = <<<'PHP'
+                <?php
+
+                use Hypervel\Database\Migrations\Migration;
+                use Hypervel\Database\Schema\Blueprint;
+                use Hypervel\Support\Facades\Schema;
+
+                return new class extends Migration {
+                    public function up(): void
+                    {
+                        Schema::connection('sqlite')->create('seeded_sqlite_items', function (Blueprint $table): void {
+                            $table->id();
+                        });
+                        Schema::connection('mysql')->create('seeded_mysql_items', function (Blueprint $table): void {
+                            $table->id();
+                        });
+                    }
+                };
+                PHP;
+
             $mutatedConnectionGetter = <<<'PHP'
                 <?php
 
@@ -2847,8 +2910,13 @@ class SchemaAggregatorTest extends PHPStanTestCase
                 };
                 PHP;
 
-            $mutatedAggregator = $runSources([$mutatedConnectionGetter]);
+            $mutatedAggregator = $runSources([$seedConnectionsSource, $mutatedConnectionGetter]);
+            $this->assertFalse($this->schema($mutatedAggregator, 'sqlite')->complete);
+            $this->assertFalse($this->schema($mutatedAggregator, 'mysql')->complete);
+            $this->assertNull($this->columns($mutatedAggregator, 'seeded_sqlite_items', 'sqlite'));
+            $this->assertNull($this->columns($mutatedAggregator, 'seeded_mysql_items', 'mysql'));
             $this->assertNull($this->columns($mutatedAggregator, 'mutated_conn_table', 'sqlite'));
+            $this->assertNull($this->columns($mutatedAggregator, 'mutated_conn_table', 'mysql'));
 
             $wrapUp = static fn (string $body): string => sprintf(
                 <<<'PHP'
@@ -2884,14 +2952,79 @@ class SchemaAggregatorTest extends PHPStanTestCase
                 ],
             ];
 
-            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $wrapUp, $conservativeConfigCases, $defaultConnection): void {
+            $this->withConfig(['permission' => $permissionDefaults], function () use ($runSources, $unrelatedTableSource, $wrapUp, $conservativeConfigCases, $defaultConnection): void {
                 foreach ($conservativeConfigCases as $label => [$body, $tables]) {
-                    $aggregator = $runSources([$wrapUp($body)]);
+                    $aggregator = $runSources([$unrelatedTableSource, $wrapUp($body)]);
+                    $this->assertFalse($this->schema($aggregator, $defaultConnection)->complete, "Expected incomplete schema for [{$label}].");
+                    $this->assertNull($this->columns($aggregator, 'unrelated_items', $defaultConnection), "Expected seeded table to become unknown for [{$label}].");
 
                     foreach ($tables as $table) {
                         $this->assertNull($this->columns($aggregator, $table, $defaultConnection), "Expected conservative result for [{$label}] on [{$table}].");
                     }
                 }
+
+                // A nested closure parameter sharing an outer tracked variable name must stay unknown in opaque fallbacks.
+                $opaqueNestedDrop = $wrapUp(<<<'PHP'
+                    $tables = config()->array('permission.table_names');
+                    $table = $tables['roles'];
+                    array_map(static fn (string $table) => Schema::dropIfExists($table), ['unrelated_items']);
+                    PHP);
+                $nestedAggregator = $runSources([$unrelatedTableSource, $wrapUp("Schema::create('roles', function (Blueprint \$table): void { \$table->id(); });"), $opaqueNestedDrop]);
+                $this->assertFalse($this->schema($nestedAggregator, $defaultConnection)->complete);
+                $this->assertNull($this->columns($nestedAggregator, 'unrelated_items', $defaultConnection));
+                $this->assertNull($this->columns($nestedAggregator, 'roles', $defaultConnection));
+
+                // Tracked config variables resolve across renameColumn, dropColumn, morphs, dropMorphs, foreignIdFor, dropForeignIdFor, and Schema::rename.
+                $siblingHelpersSeed = $wrapUp(<<<'PHP'
+                    Schema::create('roles', function (Blueprint $table): void {
+                        $table->id();
+                        $table->unsignedBigInteger('team_id');
+                        $table->unsignedBigInteger('model_id');
+                        $table->uuid('legacy_owner_id');
+                        $table->morphs('legacy');
+                    });
+                    Schema::create('permissions', function (Blueprint $table): void {
+                        $table->id();
+                        $table->string('name');
+                    });
+                    PHP);
+                $siblingHelpersAlter = $wrapUp(<<<'PHP'
+                    $tables = config()->array('permission.table_names');
+                    $columns = config()->array('permission.column_names');
+                    $subjectMorph = $columns['role_pivot_key'] ?? 'subject';
+                    $legacyMorph = $columns['permission_pivot_key'] ?? 'legacy';
+                    $addedForeign = $columns['role_pivot_key'] ?? 'owner_tenant_id';
+                    $droppedForeign = $columns['permission_pivot_key'] ?? 'legacy_owner_id';
+
+                    Schema::table($tables['roles'], function (Blueprint $table) use ($columns, $subjectMorph, $legacyMorph, $addedForeign, $droppedForeign): void {
+                        $table->renameColumn($columns['team_foreign_key'], 'organization_id');
+                        $table->dropColumn($columns['model_morph_key']);
+                        $table->morphs($subjectMorph);
+                        $table->dropMorphs($legacyMorph);
+                        $table->foreignIdFor(\Hypervel\Tenancy\Models\Tenant::class, $addedForeign);
+                        $table->dropForeignIdFor(\Hypervel\Tenancy\Models\Tenant::class, $droppedForeign);
+                    });
+
+                    Schema::rename($tables['permissions'], 'renamed_permissions');
+                    PHP);
+                $siblingAggregator = $runSources([$siblingHelpersSeed, $siblingHelpersAlter]);
+                $this->assertTrue($this->schema($siblingAggregator, $defaultConnection)->complete);
+                $alteredRoles = $this->columns($siblingAggregator, 'roles', $defaultConnection);
+                $this->assertNotNull($alteredRoles);
+                $this->assertTrue($this->table($siblingAggregator, 'roles', $defaultConnection)->complete);
+                $this->assertArrayNotHasKey('team_id', $alteredRoles);
+                $this->assertArrayNotHasKey('model_id', $alteredRoles);
+                $this->assertArrayNotHasKey('legacy_owner_id', $alteredRoles);
+                $this->assertArrayNotHasKey('legacy_id', $alteredRoles);
+                $this->assertArrayNotHasKey('legacy_type', $alteredRoles);
+                $this->assertArrayHasKey('organization_id', $alteredRoles);
+                $this->assertArrayHasKey('subject_id', $alteredRoles);
+                $this->assertArrayHasKey('subject_type', $alteredRoles);
+                $this->assertSame(['string', false], $alteredRoles['owner_tenant_id']);
+                $this->assertNull($this->columns($siblingAggregator, 'permissions', $defaultConnection));
+                $renamedPermissions = $this->columns($siblingAggregator, 'renamed_permissions', $defaultConnection);
+                $this->assertNotNull($renamedPermissions);
+                $this->assertSame(['string', false], $renamedPermissions['name']);
             });
         });
     }
