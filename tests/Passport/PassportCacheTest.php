@@ -19,6 +19,7 @@ use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Events\AccessTokenRevoked;
 use Hypervel\Passport\Passport;
+use Hypervel\Passport\PassportCache;
 use Hypervel\Passport\RefreshToken;
 use Hypervel\Passport\RefreshTokenFamily;
 use Hypervel\Passport\Token;
@@ -158,6 +159,38 @@ class PassportCacheTest extends TestCase
 
         $this->assertSame($token->id, Token::findToken($token->id)->id);
         $this->assertNotNull($this->app->make('cache')->store('passport-file')->get("passport:tokens:{$token->id}"));
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testClientUpdatedDuringRetrievalIsReadAgain(bool $shared): void
+    {
+        config()->set('passport.cache.enabled', $shared);
+        $client = $this->createClient();
+        $clients = $this->app->make(ClientRepository::class);
+        Client::retrieved(static function () use ($client): void {
+            if ($client->name !== 'Updated') {
+                $client->name = 'Updated';
+                $client->save();
+            }
+        });
+
+        $this->assertSame('Client', $clients->find($client->id)->name);
+        $this->assertSame('Updated', $clients->find($client->id)->name);
+    }
+
+    public function testClientReadCannotPopulateAReplacementRequestsMemo(): void
+    {
+        config()->set('passport.cache.enabled', false);
+        $cache = $this->app->make(PassportCache::class);
+        $client = $this->createClient();
+        $cache->findClient(Client::class, $client->id, static function () use ($client): Client {
+            RequestContext::set(Request::create('/next'));
+
+            return $client;
+        });
+
+        $this->assertNull($cache->findClient(Client::class, $client->id, static fn () => null));
     }
 
     public function testClientCacheHitsDoNotConstructModels(): void

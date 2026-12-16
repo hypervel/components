@@ -60,3 +60,31 @@ Temporary probes measured reversed lists of 36 names or IDs and checked that res
 | Mixed checks, 36 roles | 760.90 | 408.60 | 9,432 / 8,784 |
 
 Hydrating 1,296 role assignments took 1,475 → 1,461 µs with overlapping ranges. Seven pairs of the same HTTP scenarios as above also overlapped. The role request took 1,335 → 1,312 µs (1,317–1,567 / 1,297–1,430 µs) and the plain GET took 58.02 → 58.16 µs. Both request peaks were unchanged.
+
+## Invalidations during cache reads
+
+An observer can change an assignment while a read is in progress. Restoring the whole map after the callback could bring back a revoked permission. Invalidating the same entry could also wait ten seconds for the read's own lock. The coordinator now uses the lock already held by the coroutine. The registrar checks for invalidation before adding the new entry to the current map.
+
+Compared with `593622dbb` in seven alternating pairs of fresh processes using the same PHP settings. A temporary probe cleared the local permission maps before each batch and called `rememberModelDirectPermissions()` once per user. The callback returned the same collection to isolate the cost of filling the map. Times include the clear, divided across users. Peak heap is the extra space above an already populated map during a full clear and refill.
+
+| Users | Before (µs/user) | After (µs/user) | Peak heap before / after (bytes) |
+| ---: | ---: | ---: | ---: |
+| 1 | 3.61 | 4.20 | 512 / 512 |
+| 32 | 3.39 | 3.55 | 1,336 / 920 |
+| 250 | 4.19 | 3.55 | 12,344 / 920 |
+| 1,000 | 6.99 | 3.57 | 41,016 / 920 |
+| 4,000 | 19.51 | 3.69 | 163,896 / 920 |
+
+The checks add work on the first miss. From 250 users up, avoiding a copy of the growing map more than paid for it. The warmed four-role mixed check took 210.86 → 209.93 µs with no SQL. The HTTP request with four checks took 1,299 → 1,331 µs (1,281–1,416 / 1,299–1,499 µs), with a peak of 62,512 → 62,944 bytes. Timing ranges overlapped for both.
+
+The shared coordinator probe used an array store and a constant callback. The cold case includes forgetting the key. The Passport probe called `ClientRepository::find()` after clearing the client's request memo each time. It verified one SQLite query with shared caching disabled or cold and none on a shared hit. The cold case includes clearing the array store.
+
+| Operation | Before (µs) | After (µs) | Peak heap before / after (bytes) |
+| --- | ---: | ---: | ---: |
+| Model cache hit | 2.67 | 2.64 | 1,336 / 1,336 |
+| Model cache fill | 69.62 | 71.17 | 6,424 / 6,728 |
+| Passport, shared cache disabled | 117.49 | 117.88 | 5,624 / 5,624 |
+| Passport, shared hit | 6.42 | 7.10 | 2,080 / 2,080 |
+| Passport, shared cache cold | 236.27 | 245.73 | 7,376 / 7,728 |
+
+These ranges also overlapped. With a constant callback and shared caching disabled, clearing and refilling the Passport request memo took 3.56 → 4.25 µs. The added check prevents a callback from populating a replacement request or restoring a client that changed during the read. A request memo hit skips the check and took 1.85 → 1.92 µs with overlapping ranges.

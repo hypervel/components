@@ -14,6 +14,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use stdClass;
 use Throwable;
 
 use function array_key_exists;
@@ -24,6 +25,8 @@ use function array_key_exists;
 class PassportCache
 {
     protected const string CONTEXT_KEY_PREFIX = '__passport.cache.';
+
+    private const string REVISION_CONTEXT_KEY = self::CONTEXT_KEY_PREFIX . 'revision';
 
     /**
      * Create the Passport cache.
@@ -134,6 +137,8 @@ class PassportCache
             return $models[$id][$scope];
         }
 
+        $revision = RequestContext::getValue(self::REVISION_CONTEXT_KEY)
+            ?? RequestContext::setValue(self::REVISION_CONTEXT_KEY, new stdClass);
         $model = $shared && Passport::cacheEnabled($this->config)
             ? $this->coordinator->fill(
                 $this->getCache(),
@@ -145,7 +150,11 @@ class PassportCache
             )
             : $read();
 
-        // Model retrieval callbacks may have memoized other credentials while this read ran.
+        // Retrieval callbacks may replace the request or invalidate this lookup.
+        if ($revision !== RequestContext::getValue(self::REVISION_CONTEXT_KEY)) {
+            return $model;
+        }
+
         $models = RequestContext::getValue($contextKey, []);
         $models[$id][$scope] = $model;
         RequestContext::setValue($contextKey, $models);
@@ -228,6 +237,8 @@ class PassportCache
      */
     protected function forgetMemo(string $type, array $ids): void
     {
+        RequestContext::forgetValue(self::REVISION_CONTEXT_KEY);
+
         if ($type === 'clients') {
             RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . 'registrations');
         }
@@ -278,6 +289,7 @@ class PassportCache
         $type = $model instanceof Token ? 'tokens' : 'clients';
 
         if (! Passport::cacheEnabled($this->config)) {
+            RequestContext::forgetValue(self::REVISION_CONTEXT_KEY);
             RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . $type);
             if ($type === 'clients') {
                 RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . 'registrations');
