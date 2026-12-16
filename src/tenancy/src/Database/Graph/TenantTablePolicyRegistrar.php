@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Graph;
 
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
 use function array_keys;
 use function array_map;
+use function in_array;
 
 class TenantTablePolicyRegistrar
 {
@@ -25,6 +27,28 @@ class TenantTablePolicyRegistrar
      * @var array<string, string>
      */
     protected array $globalTables = [];
+
+    /**
+     * Registered global foreign-key references.
+     *
+     * @var list<array{owner: string, reference: array<string, mixed>, optional: bool}>
+     */
+    protected array $globalReferences = [];
+
+    /**
+     * Registered global polymorphic relationships.
+     *
+     * @var list<array{owner: string, morph: array<string, mixed>, optional: bool}>
+     */
+    protected array $globalMorphs = [];
+
+    /**
+     * Create the table policy registrar.
+     */
+    public function __construct(
+        protected Repository $config,
+    ) {
+    }
 
     /**
      * Register a table policy.
@@ -70,6 +94,61 @@ class TenantTablePolicyRegistrar
     }
 
     /**
+     * Register a foreign-key reference from a tenant-owned table to a global table.
+     *
+     * On the shared registrar, registrations affect every later archive
+     * schema check and tenant data operation.
+     *
+     * @param array<string, mixed> $reference
+     */
+    #[BootOnly(whenShared: true)]
+    public function registerGlobalReference(
+        string $owner,
+        array $reference,
+        bool $optional = false,
+    ): void {
+        $this->globalReferences[] = [
+            'owner' => $owner,
+            'reference' => $reference,
+            'optional' => $optional,
+        ];
+    }
+
+    /**
+     * Register a polymorphic reference from a tenant-owned table to a global table.
+     *
+     * On the shared registrar, registrations affect every later archive
+     * schema check and tenant data operation.
+     *
+     * @param array<string, mixed> $morph
+     */
+    #[BootOnly(whenShared: true)]
+    public function registerGlobalMorph(
+        string $owner,
+        array $morph,
+        bool $optional = false,
+    ): void {
+        $this->globalMorphs[] = [
+            'owner' => $owner,
+            'morph' => $morph,
+            'optional' => $optional,
+        ];
+    }
+
+    /**
+     * Determine whether a table is explicitly declared as global.
+     */
+    public function declaresGlobal(string $table): bool
+    {
+        return isset($this->globalTables[$table])
+            || in_array(
+                $table,
+                $this->config->array('tenancy.schema.global_tables', []),
+                true,
+            );
+    }
+
+    /**
      * Return all registered table policies.
      *
      * @return array<string, TenantTablePolicy>
@@ -90,5 +169,25 @@ class TenantTablePolicyRegistrar
     public function globalTables(): array
     {
         return array_keys($this->globalTables);
+    }
+
+    /**
+     * Return all registered global foreign-key references.
+     *
+     * @return list<array{owner: string, reference: array<string, mixed>, optional: bool}>
+     */
+    public function globalReferences(): array
+    {
+        return $this->globalReferences;
+    }
+
+    /**
+     * Return all registered global polymorphic relationships.
+     *
+     * @return list<array{owner: string, morph: array<string, mixed>, optional: bool}>
+     */
+    public function globalMorphs(): array
+    {
+        return $this->globalMorphs;
     }
 }

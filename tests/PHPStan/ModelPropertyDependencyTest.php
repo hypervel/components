@@ -321,4 +321,85 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
 
         $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
     }
+
+    /**
+     * Toggling whether Tenancy is bound or editing tenancy.schema.global_tables invalidates
+     * both MigrationCache and PHPStan's result cache for conditional migrations.
+     */
+    public function testTenancyBindingAndGlobalTablesChangesReanalyzeConditionalMigrationUsage(): void
+    {
+        $applicationPath = $this->copyApplication();
+        $bootstrapPath = $applicationPath . '/bootstrap/app.php';
+        $tenancyConfigPath = $applicationPath . '/config/tenancy.php';
+        $originalBootstrap = file_get_contents($bootstrapPath);
+
+        file_put_contents($applicationPath . '/database/migrations/2026_01_03_000000_add_conditional_nickname_to_users_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Container\Container;
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+            use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+            use Hypervel\Tenancy\TenancyManager;
+
+            return new class extends Migration {
+                public function getConnection(): ?string
+                {
+                    return config('schema.connection');
+                }
+
+                public function up(): void
+                {
+                    $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+                    $isTenant = $usesTenancy && ! Container::getInstance()
+                        ->make(TenantTablePolicyRegistrar::class)
+                        ->declaresGlobal('users');
+
+                    Schema::table('users', function (Blueprint $table) use ($isTenant): void {
+                        if ($isTenant) {
+                            $table->string('nickname');
+                        }
+                    });
+                }
+            };
+            PHP);
+
+        // 1. Tenancy unbound -> conditional branch skipped -> nickname missing.
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+
+        // 2. Bind TenancyManager + TenantTablePolicyRegistrar with empty global_tables -> nickname added.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => []]];\n");
+        file_put_contents($bootstrapPath, <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+            use Hypervel\Tenancy\TenancyManager;
+
+            $app = Application::configure(basePath: dirname(__DIR__))->create();
+            $app->instance(TenancyManager::class, new stdClass);
+            $app->singleton(TenantTablePolicyRegistrar::class);
+
+            return $app;
+            PHP);
+
+        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath), 0));
+
+        // 3. Editing config/tenancy.php alone invalidates both caches -> nickname skipped again.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => ['users']]];\n");
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+
+        // 4. Removing 'users' from global_tables restores nickname without touching any PHP code.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => []]];\n");
+        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath), 0));
+
+        // 5. Unbinding Tenancy again skips the conditional branch.
+        file_put_contents($bootstrapPath, $originalBootstrap);
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+    }
 }

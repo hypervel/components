@@ -5227,6 +5227,20 @@ class ValidationValidatorTest extends TestCase
 
         $v = new Validator($trans, ['values' => ['01', 1]], ['values.*' => 'distinct:ignore_case']);
         $this->assertSame(['values.1'], $v->errors()->keys());
+
+        foreach ([['1', 1], [1, 1.0], [true, 1], [null, false]] as $pair) {
+            $v = new Validator($trans, ['foo' => $pair], ['foo.*' => 'distinct']);
+            $this->assertFalse($v->passes());
+        }
+
+        $v = new Validator($trans, ['foo' => [9007199254740993, 9007199254740992]], ['foo.*' => 'distinct']);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, ['foo' => [1, '1.0']], ['foo.*' => 'distinct:ignore_case']);
+        $this->assertSame(['foo.0'], $v->errors()->keys());
+
+        $v = new Validator($trans, ['foo' => [1.0, '1']], ['foo.*' => 'distinct:ignore_case']);
+        $this->assertSame(['foo.0', 'foo.1'], $v->errors()->keys());
     }
 
     public function testDistinctIncludesValuesAtEmptyKeys(): void

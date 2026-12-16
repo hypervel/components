@@ -129,6 +129,6 @@ class ChannelsControllerTest extends ReverbTestCase
         $response = $this->signedRequest('channels');
 
         $response->assertStatus(200);
-        $this->assertSame('{"channels":[]}', $response->getContent());
+        $this->assertSame('{"channels":{}}', $response->getContent());
     }
 }

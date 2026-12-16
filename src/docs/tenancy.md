@@ -51,12 +51,16 @@
 - [Optional Integrations](#optional-integrations)
     - [Saloon](#saloon)
     - [Sanctum](#sanctum)
+    - [JWT](#jwt)
+    - [Fortify](#fortify)
+    - [Passkeys](#passkeys)
     - [Passport](#passport)
     - [OpenID Connect](#openid-connect)
     - [Permission](#permission)
     - [Nested Set](#nested-set)
     - [Telescope and Sentry](#telescope-and-sentry)
     - [gRPC](#grpc)
+    - [MCP](#mcp)
     - [Scout](#scout)
 - [Adding Tenancy Support to a Package](#package-development)
 - [Console Commands](#console-commands)
@@ -92,11 +96,11 @@ The package automatically applies the current tenant to the following areas:
 | Eloquent | `TenantScoped` limits reads and writes to the current tenant and rejects missing or mismatched ownership. |
 | Requests and URLs | Tenant middleware selects the tenant, guard, session policy, and URL defaults for the current role. |
 | Sessions and auth | Strict sessions bind each active guard to one tenant. Cached tenant-owned users and password-reset tokens use tenant-partitioned keys. |
-| Queues | Jobs restore their captured tenant before queued models are unserialized. |
+| Queues | Jobs restore their captured tenant before hydrating log context or unserializing queued models, and unique, debounce, and overlap locks scope by tenant. |
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum and Passport credentials, Saloon connected accounts, Permission rows, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts, Permission rows, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -113,22 +117,33 @@ composer require hypervel/tenancy
 ```
 
 The service provider is discovered automatically and loads the migrations for
-tenants, domains, handoffs, impersonations, and purges. Run the install command
-to publish the configuration and the access-grant migration:
+tenants, domains, access grants, handoffs, impersonations, and purges. Run the
+install command to publish the configuration and configure your environment:
 
 ```shell
 php artisan tenancy:install
 ```
 
-If your application uses Sanctum, publish the replacement personal access
-token migration separately:
+The installer prompts for your app-surface tenant resolver (`domain` or `path`),
+an optional platform base domain for subdomains, and your user ownership model
+(`shared` or `tenant-owned`). You can also pass `--resolver`, `--domain`, and
+`--users` directly, or run with `--no-interaction` to accept the defaults
+(`domain` and `shared`). It writes `TENANCY_APP_RESOLVER`,
+`TENANCY_URL_ORIGIN_ROLE`, and (when provided) `TENANCY_PLATFORM_BASE_DOMAIN` to
+`.env` without overwriting existing entries, and prints targeted next steps.
 
-```shell
-php artisan vendor:publish --tag=tenancy-sanctum-migrations
-```
+Tenancy generates UUIDs for its own records, while your users and application
+records keep their native keys. Integer user keys need no ID setup; UUID and
+ULID applications should call `Schema::morphUsingUuids()` or
+`Schema::morphUsingUlids()` during application boot before migrating. If you
+configure a custom access-grants model with a different table name, Tenancy
+skips its stock `tenant_access_grants` migration so your application migration
+owns that table.
 
-Do not publish Sanctum's stock personal-access-token migration as well. The
-tenancy migration uses UUID tokenable keys and a required tenant foreign key.
+Sanctum's stock migration creates a tenant-aware `personal_access_tokens` table
+automatically when Tenancy is enabled. Publish and run Sanctum's migration
+normally (`php artisan vendor:publish --tag=sanctum-migrations`), without a
+separate tenancy replacement migration.
 
 Passport applications also use replacement migrations. Configure the application
 models and server mode before publishing them, as described under
@@ -143,9 +158,12 @@ php artisan migrate
 php artisan tenancy:schema:check
 ```
 
-Tenant data operations require Hypervel's scheduler and a durable asynchronous
-queue. Before running these operations, configure the queue, lock store,
-visibility timeout, export disk, and any optional integrations they use.
+Tenancy ships ready-to-use defaults for the `tenancy-data` queue connection,
+the `tenant` filesystem disk (backed by `tenant-local`), and the `tenant` cache
+store (when a Redis cache store is configured). Tenant data operations require
+Hypervel's scheduler and a worker listening to the `tenancy-data` queue
+(`php artisan queue:work tenancy-data --queue=tenancy-data`). Configure an
+export disk before running tenant exports or imports.
 
 The package supports one application database connection. The configured
 tenant model may explicitly name `database.default`, but it may not select a
@@ -238,7 +256,8 @@ The landlord is stored as a tenant with the nil UUID
 ownership rules as every other tenant, but does not appear in customer tenant
 lists and cannot be resolved publicly or purged.
 
-Create it idempotently with the supplied seeder:
+The root migration inserts the landlord automatically. If you ever need to
+recreate it idempotently, run the supplied seeder:
 
 ```php
 $this->call(\Hypervel\Tenancy\Database\Seeders\LandlordSeeder::class);
@@ -285,7 +304,14 @@ $result = Tenancy::forTenant($tenant, function () {
 
 When the callback finishes, Hypervel restores the previous tenant, role,
 resolution information, and bypass state, even if the callback throws. You may
-pass a tenant model or UUID.
+pass a tenant model or UUID. Use `forLandlord` to run a callback under the
+landlord tenant with the same restoration guarantees:
+
+```php
+Tenancy::forLandlord(function () use ($user, $notice) {
+    $user->notify($notice);
+});
+```
 
 To run the same operation for several tenants, use the `runForEach` method:
 
@@ -426,6 +452,7 @@ Schema::create('projects', function (Blueprint $table) {
 Schema::create('tasks', function (Blueprint $table) {
     $table->uuid('id')->primary();
     $table->uuid('tenant_id');
+    $table->foreignUuid('project_id');
     $table->sameTenantForeign(
         'projects',
         'project_id',
@@ -438,12 +465,14 @@ The `tenantUnique` method makes a value unique within each tenant.
 The parent table must use `tenantUnique('id')` before another table references
 its `id` through `sameTenantForeign`.
 
-When creating a table, `sameTenantForeign` creates the related UUID column when
-needed and combines it with `tenant_id` in the foreign key. When adding the
-constraint to an existing table, create the related column first. These
-composite keys prevent a row from referencing data owned by another tenant. Add
-an index beginning with `tenant_id` and the related key, in that order, unless a
-wider tenant-prefixed unique or query index already covers them.
+Declare the local key column explicitly with `foreignId`, `foreignUuid`,
+`foreignUlid`, or `foreignIdFor` before calling `sameTenantForeign`. The macro
+attaches only the composite `(tenant_id, local_key)` foreign key constraint on
+both table creations and alterations. These composite keys prevent a row from
+referencing data owned by another tenant. Add an index beginning with
+`tenant_id` and the related key, in that order, unless a wider tenant-prefixed
+unique or query index already covers them. For scalar user-reference columns
+that follow your application's morph key type, use `Blueprint::morphKey`.
 
 <a name="tenant-ownership"></a>
 ### Tenant Ownership
@@ -485,19 +514,32 @@ its tenant.
 <a name="relationships"></a>
 ### Relationships
 
-The concern provides a normal `tenant()` relationship. For many-to-many
-relations, use `tenantBelongsToMany()` so the pivot carries the current tenant
-through Eloquent's native pivot-value support:
+The concern provides a normal `tenant()` relationship and includes
+`HasTenantPivotRelations` for tenant-owned pivot tables. Use
+`tenantBelongsToMany()`, `tenantMorphToMany()`, and `tenantMorphedByMany()` so
+pivots carry and enforce the current tenant through Eloquent's native
+pivot-value support:
 
 ```php
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\MorphToMany;
 
 public function tags(): BelongsToMany
 {
     return $this->tenantBelongsToMany(Tag::class)
         ->withTimestamps();
 }
+
+public function labels(): MorphToMany
+{
+    return $this->tenantMorphToMany(Label::class, 'labelable');
+}
 ```
+
+Global models, such as a shared `User` joining a tenant-owned pivot table, may
+use `HasTenantPivotRelations` directly without adding `TenantScoped`. Ordinary
+`belongsToMany()` and `morphToMany()` keep their standard Laravel semantics for
+global pivots and mixed-tenant eager loads inside `withoutTenantScope()`.
 
 Pivot writes use the tenant captured by the relationship. If you switch tenants,
 obtain a new relationship before writing. The normal tenant lifecycle checks
@@ -528,7 +570,11 @@ $rows = DB::table('projects')
 <a name="validation"></a>
 ### Validation
 
-The package adds tenant-aware variants of Hypervel's presence rules:
+When Tenancy is enabled, standard database `unique` and `exists` rules—whether
+written as strings, fluent `Rule` builders, or model class names—scope
+automatically to the current tenant for any table with a `tenant_id` column on
+the tenant database connection, including RLS-exempt owned tables such as
+`tenant_domains`:
 
 ```php
 use Hypervel\Validation\Rule;
@@ -536,22 +582,49 @@ use Hypervel\Validation\Rule;
 $rules = [
     'slug' => [
         'required',
-        Rule::uniqueForTenant('projects', 'slug')->ignore($project),
+        Rule::unique('projects', 'slug')->ignore($project),
     ],
     'project_id' => [
         'required',
-        Rule::existsForTenant('projects', 'id'),
+        'exists:projects,id',
     ],
 ];
 ```
 
-These rules add the tenant predicate before application constraints and fail
-when no tenant is current. To validate for a customer from a landlord request
-or a command, run the validation inside that customer's context:
+Global tables, the `tenants` root table, and tables on unrelated connections or
+other schemas keep their normal unscoped behavior. Validating a tenant-owned
+table without an active tenant throws `TenantContextMissingException`, including
+for `unique` checks, so a missing tenant never allows a duplicate value through.
+
+To validate for a customer from a landlord request or command, run validation
+inside that tenant's context:
 
 ```php
 Tenancy::forTenant($tenant, fn () => Validator::make($data, $rules)->validate());
 ```
+
+When an administrative action intentionally needs a global check across tenants,
+such as validating a new domain against `tenant_domains.domain`, wrap only that
+check in `Tenancy::withoutTenantScope()` and let the database unique index
+resolve concurrent races:
+
+```php
+Tenancy::withoutTenantScope(fn () => Validator::make(
+    ['domain' => $domain],
+    ['domain' => ['required', 'unique:tenant_domains,domain']],
+)->validate());
+```
+
+`Tenancy::withoutTenant()` only clears the current tenant and still throws on
+tenant-owned tables. Tenancy remembers which tables have a `tenant_id` column
+for the life of each worker, so reload your workers after adding or removing
+that column.
+
+Automatic SQL scoping applies to `DatabasePresenceVerifier` and its subclasses.
+Independent implementations of `PresenceVerifierInterface` own their own
+scoping; if a custom verifier backs onto SQL, inject
+`Hypervel\Tenancy\Validation\TenantPresenceConditions` and merge any non-null
+conditions returned by `resolve($query)`.
 
 <a name="tenant-resolution"></a>
 ## Tenant Resolution
@@ -608,14 +681,9 @@ Domain-resolved routes use the request host after Hypervel's trusted-proxy
 handling. The package does not read `Host` or `X-Forwarded-Host` directly.
 
 ```php
-Route::middleware([
-    'tenancy.resolve:app',
-    'tenancy.require',
-    'tenancy.session',
-    'auth',
-    'tenancy.access',
-])->group(function () {
-    Route::get('/dashboard', DashboardController::class);
+Route::middleware('tenant.app')->group(function () {
+    Route::get('/login', TenantLoginController::class);
+    Route::get('/dashboard', DashboardController::class)->middleware('auth');
 });
 ```
 
@@ -638,15 +706,9 @@ Path tenancy reads one named route parameter. The default parameter is
 
 ```php
 Route::prefix('/{tenant}')
-    ->middleware([
-        'tenancy.resolve:app',
-        'tenancy.require',
-        'tenancy.session',
-        'auth',
-        'tenancy.access',
-    ])
+    ->middleware('tenant.app')
     ->group(function () {
-        Route::get('/projects', ProjectController::class);
+        Route::get('/projects', ProjectController::class)->middleware('auth');
     });
 ```
 
@@ -683,11 +745,11 @@ security events.
 <a name="token-resolution"></a>
 ### Token Resolution
 
-A token role authenticates the request before obtaining its tenant key from
-the configured `TokenTenantSource`. The default source supports Sanctum's
-current Eloquent access token and Passport's validated bearer token, including
-machine credentials. It uses the selected role's guard; it does not try other
-guards. An application-provided source binding takes precedence.
+A token role authenticates the request before obtaining its tenant key from a
+`TokenTenantSource`. Package integrations tag their sources with
+`TokenTenantSource::TAG`, and each source inspects only its own active guard
+(such as Sanctum's guard or Passport's token guard). An explicit
+`TokenTenantSource` container binding takes precedence over tagged sources.
 
 Use token resolution for a global user or machine client whose credential
 belongs to one tenant. Browser cookies cannot select a tenant this way.
@@ -698,16 +760,29 @@ keys also require the tenant to be resolved before authentication.
 <a name="middleware"></a>
 ### Middleware
 
-The package registers these HTTP aliases:
+Tenancy registers one middleware group per configured role, named `tenant.{role}`
+(for example, `tenant.app`, `tenant.central`, and `tenant.landlord`):
+
+- Every group starts with `tenancy.resolve:{role}` and ends with `tenancy.maintenance`.
+- Path-resolved roles include `tenancy.cors` right after tenant resolution.
+- Token-resolved roles include `tenancy.resolve-token` after authentication.
+- Roles whose session policy binds sessions to one tenant include `tenancy.session`; stateless and shared-session roles omit it.
+- Roles with `requires_tenant: true` include `tenancy.require` and `tenancy.access`. Optional roles omit `tenancy.require` and use `tenancy.access:optional`, allowing requests with no tenant to continue while still checking membership whenever a tenant resolves.
+
+For an ordinary route that should remain reachable during tenant maintenance,
+exclude it with `->withoutMiddleware('tenancy.maintenance')`.
+
+The individual middleware aliases remain available when you need custom stacks:
 
 | Alias | Purpose |
 |---|---|
 | `tenancy.resolve:{role}` | Resolve domain, path, or header tenancy for a role |
+| `tenancy.resolve-domain` | Resolve the tenant from the request host alone (pass `:optional` to let central hosts through) |
 | `tenancy.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.resolve` selected a token role |
 | `tenancy.credential-tenant` | Allow shared Passport protocol endpoints to validate a credential's tenant before tenant resolution |
 | `tenancy.require` | Require an established tenant |
-| `tenancy.session` | Enforce the selected role's tenant session policy |
-| `tenancy.access` | Require the authenticated user to belong to the tenant |
+| `tenancy.session` | Enforce the selected role's tenant session policy (pass `:{guard}` when a route authenticates a different guard) |
+| `tenancy.access` | Require the authenticated user to belong to the tenant (pass `:optional` to allow tenantless requests) |
 | `tenancy.maintenance` | Deny ordinary requests while the tenant is in maintenance |
 | `tenancy.cors` | Apply tenant-aware CORS policy |
 | `tenancy.roles:{roles}` | Restrict a route to named domain roles |
@@ -832,8 +907,12 @@ current tenant's configured origin or route parameter. During a request, they
 keep using the request's current origin. Tenancy never replaces a domain
 declared directly on a route.
 
-If no serving domain exists for a requested role, URL generation fails with a
-message explaining the missing role and safe configuration remedy.
+If no serving domain exists for a domain-resolved role, URL generation fails
+with a message explaining the missing role and safe configuration remedy. For a
+path-resolved role, `tenant_route()` builds the URL from the configured
+`app.url` host (plus any role or `app.url` port), fills the route's tenant path parameter,
+and rejects routes missing that placeholder or passing a conflicting tenant
+parameter.
 
 <a name="cross-origin-requests"></a>
 ### Cross-Origin Requests
@@ -857,20 +936,24 @@ The request origin must be an exact HTTP origin and resolve to the same tenant
 as the target. Landlord origins use a separate exact allowlist and never
 inherit the application's general CORS origins.
 
-For path-resolved tenant routes, include the package preflight route inside
-the same route group. On a shared host, keep the tenant URLs outside the
-application-wide `cors.paths`. Otherwise the global CORS middleware can answer a
-preflight before the tenant is resolved and add its own headers to a tenant response.
-The default global paths include `api/*`, so tenant URLs under `api/` overlap.
-In this example the application puts tenants under `t/*`. Limit the global paths
-to the central API or register `HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))`
-at application boot.
+For path-resolved tenant routes, the `tenant.{role}` group already includes
+`tenancy.cors`. Call `Tenancy::corsRoutes()` inside the same route group when
+cross-origin preflight requests are needed. On a shared host, keep tenant URLs
+outside the application-wide `cors.paths`. Otherwise the global CORS middleware
+can answer a preflight before the tenant is resolved and add its own headers to
+a tenant response. The default global paths include `api/*`, so tenant URLs
+under `api/` overlap. In this example the application puts tenants under `t/*`.
+Limit the global paths to the central API or register
+`HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))` at
+application boot.
 
 ```php
+use Hypervel\Tenancy\Facades\Tenancy;
+
 Route::prefix('/t/{tenant}')
-    ->middleware(['tenancy.resolve:app', 'tenancy.cors'])
+    ->middleware('tenant.app')
     ->group(function () {
-        require base_path('vendor/hypervel/tenancy/routes/tenant-cors.php');
+        Tenancy::corsRoutes();
 
         // Application routes...
     });
@@ -965,15 +1048,30 @@ class User extends Authenticatable implements HasTenantAccess
 }
 ```
 
-Each grant records a tenant, authenticatable model, and grant type. Reads are
-cached, and the package clears the affected entries when grants are created or
-revoked or when the model is deleted. The package grants access only through
-direct ownership or an active access grant.
+Each grant records a tenant, authenticatable model, and grant type. The stock
+`tenant_access_grants` table uses your application's configured morph key type
+(integer by default, or UUID / ULID via `Schema::morphUsingUuids()` /
+`Schema::morphUsingUlids()`). A subject's primary key must be a nonnegative
+integer, lowercase UUID, or lowercase ULID; models with other key formats should
+implement `HasTenantAccess` directly. Reads are cached, and the package clears the
+affected entries when grants are created, revoked, restored by an import, or
+when the model is deleted. The package grants access only through direct
+ownership or an active access grant.
 
-Use `TenantAccessGrantManager` to change grants instead of inserting rows
-directly. An account switcher should list tenants through the tenant repository
-and access-grant APIs, then generate links with `tenant_url()` or issue a
-session handoff. Do not maintain a second tenant membership store.
+Use the trait helpers or `TenantAccessGrantManager` to change grants and build
+an account switcher instead of querying or inserting grant rows directly:
+
+```php
+$user->grantTenantAccess($tenant, 'member');
+$user->revokeTenantAccess($tenant);
+
+$tenants = $user->accessibleTenants(perPage: 20);
+```
+
+`accessibleTenants()` returns a cursor-paginated list of active customer tenants
+for the subject, ordered by name and ID. Generate destination links with
+`tenant_url()` or issue a session handoff. Do not maintain a second tenant
+membership store.
 
 <a name="sessions"></a>
 ### Sessions
@@ -981,7 +1079,10 @@ session handoff. Do not maintain a second tenant membership store.
 Strict mode binds each authentication guard's session to one tenant. If the
 tenant changes, the package logs the user out, records a security event, and
 denies the request. Each guard has a separate tenant binding, matching
-Hypervel's separate authentication state for each guard.
+Hypervel's separate authentication state for each guard. Pass a guard parameter
+(`tenancy.session:{guard}`) when a route authenticates a different guard than
+the resolved role's default, including custom broadcasting auth routes whose
+channels specify another guard through `guards`.
 
 ```php
 'session' => [
@@ -1002,8 +1103,10 @@ explicit cookie domain:
 
 Only roles with `session: platform` use that shared cookie. A role with
 `session: isolated` always receives a host-only cookie and remains bound to one
-tenant, even in shared mode. Configuration validation rejects cookie domains
-that cross the landlord trust boundary.
+tenant, even in shared mode. The `XSRF-TOKEN` cookie follows the same resolved
+cookie attributes as the session cookie while remaining readable by JavaScript.
+Configuration validation rejects cookie domains that cross the landlord trust
+boundary.
 
 <a name="session-handoff"></a>
 ### Session Handoff
@@ -1021,10 +1124,21 @@ $url = $handoffs->issue(
 );
 ```
 
-Include the package route on every destination surface that accepts handoffs:
+Tenancy registers the handoff and impersonation routes automatically. To change
+their prefix or middleware, call `Tenancy::ignoreRoutes()` in the `register`
+method of your `AppServiceProvider` and register them yourself:
 
 ```php
-require base_path('vendor/hypervel/tenancy/routes/handoff.php');
+use Hypervel\Tenancy\Facades\Tenancy;
+
+// AppServiceProvider::register()
+Tenancy::ignoreRoutes();
+
+// routes/web.php
+Tenancy::routes([
+    'prefix' => 'auth',
+    'middleware' => ['web', 'tenancy.resolve-domain', 'tenancy.session'],
+]);
 ```
 
 Handoff tokens are random, stored only as hashes, short-lived, single-use, and
@@ -1048,11 +1162,8 @@ $url = $impersonation->issue(
 );
 ```
 
-Include the consume route on each approved destination surface:
-
-```php
-require base_path('vendor/hypervel/tenancy/routes/impersonation.php');
-```
+The consume endpoint is registered automatically alongside session handoff
+through `Tenancy::routes()`.
 
 Use `TenantImpersonation::current()` to inspect the active impersonation. To
 end the target session and return to the landlord surface, return the response
@@ -1063,8 +1174,8 @@ return $impersonation->end();
 ```
 
 Issuance is application code. The default authorization hook allows an eligible
-landlord actor to impersonate an eligible customer user. To limit issuance to
-staff with permission, evaluate your application policy in the hook:
+landlord actor to impersonate an eligible customer user. To restrict issuance,
+register a callback in the `boot` method of your application's service provider:
 
 ```php
 use Hypervel\Contracts\Auth\Authenticatable;
@@ -1073,20 +1184,15 @@ use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenantImpersonation;
 
-class StaffImpersonation extends TenantImpersonation
-{
-    protected function authorize(Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
-    {
-        return Gate::forUser($actor)->allows('impersonate', [$target, $tenant]);
-    }
-}
+TenantImpersonation::authorizeUsing(
+    static fn (Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
+        => Gate::forUser($actor)->allows('impersonate', [$target, $tenant]),
+);
 ```
 
-Bind the implementation in your application service provider's `register` method:
-
-```php
-$this->app->singleton(TenantImpersonation::class, StaffImpersonation::class);
-```
+The callback runs after Tenancy's built-in host, guard, session, and membership
+checks; returning `false` denies issuance. Applications that need custom service
+behavior may still subclass `TenantImpersonation` and override `authorize()`.
 
 A handoff or impersonation token is consumed on first presentation, including
 a rejected attempt. Consume the token outside an application database transaction
@@ -1148,15 +1254,18 @@ php artisan migrate
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
 
-Queued jobs capture the current tenant UUID. Before restoring serialized
-models, the worker restores that tenant. After each attempt, it restores the
-previous context. Tenant-owned models, authentication caches, filesystems, and
-other tenant-aware services therefore use the correct tenant while the job is
-running.
+Queued jobs capture the current tenant UUID. Before hydrating public log context
+or unserializing queued models, the worker restores that tenant, keeping it
+active through failure callbacks, retries, and timeout handling. After each
+attempt, the worker restores the previous context. Tenant-owned models,
+authentication caches, filesystems, and other tenant-aware services therefore
+use the correct tenant while the job is running.
 
 The captured UUID is stored with the job and added to log context as
 `tenancy.tenant_key` while it runs. The `NotTenantAware` contract removes only
 the tenant value, leaving other context and queue metadata unchanged.
+`TenantContextRestored` is dispatched before the job's log context is hydrated;
+to add tenant details to a queued job's log context, use `Context::hydrated()`.
 
 A job dispatched without tenant context remains tenantless. Implement
 `TenantRequired` when the job must always have a tenant:
@@ -1201,7 +1310,32 @@ To make an entire queue connection tenantless, set its `central` option to
 
 Jobs sent through that connection do not capture or restore a tenant. A
 `TenantRequired` job sent through a central connection fails because no tenant
-was captured.
+was captured. A `failover` connection and every connection it lists must use
+the same `central` setting.
+
+Unique (`ShouldBeUnique`), debounced (`#[DebounceFor]`), and
+`WithoutOverlapping` locks automatically scope to the job's effective tenant,
+including `WithoutOverlapping::shared()`, which shares the lock across job
+classes within the same tenant. Jobs implementing `NotTenantAware` or routed to
+a central connection use global locks instead.
+
+When a tenant-scoped job needs to serialize access to a shared platform
+resource across all tenants, call `globally()` on `WithoutOverlapping` (using
+a shared cache store rather than a `tenant`-driver store):
+
+```php
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+public function middleware(): array
+{
+    return [
+        (new WithoutOverlapping('billing-provider-sync'))->globally(),
+    ];
+}
+```
+
+`globally()` affects only the overlap lock; the job still runs in its captured
+tenant context.
 
 A child coroutine receives its own copy of the parent's tenant context when it
 is created. It does not share the same mutable tenant model, and scope bypass
@@ -1216,19 +1350,26 @@ coroutines inherit that tenant as usual.
 <a name="broadcasting"></a>
 ## Broadcasting
 
-Broadcast channel names are prefixed automatically while a tenant is current.
-Register the matching authorization callback with `tenant_channel()`:
+Broadcast channel names are prefixed automatically while a tenant is current,
+and ordinary `Broadcast::channel()` registrations are tenant-scoped by default:
 
 ```php
-tenant_channel('orders.{order}', function (User $user, Order $order) {
+use Hypervel\Support\Facades\Broadcast;
+
+Broadcast::channel('orders.{order}', function (User $user, Order $order) {
     return $user->can('view', $order);
 });
 ```
 
-Use `global_channel()` and `GlobalChannel` for deliberately global channels:
+Pass `['global' => true]` alongside `GlobalChannel` for deliberately global
+channels. Tenant and global registrations remain disjoint even when they share
+the same pattern:
 
 ```php
-global_channel('status', fn (User $user) => $user->isAdministrator());
+use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Tenancy\Broadcasting\GlobalChannel;
+
+Broadcast::channel('status', fn (User $user) => $user->isAdministrator(), ['global' => true]);
 
 public function broadcastOn(): array
 {
@@ -1236,19 +1377,45 @@ public function broadcastOn(): array
 }
 ```
 
+The default `/broadcasting/auth` and `/broadcasting/user-auth` routes resolve
+the tenant from the request's domain, verify tenant sessions, and check tenant
+access, while allowing central hosts to authorize global channels. Path-tenancy
+apps call `Broadcast::routes()` inside their tenant route group. If you pass
+your own route attributes to `Broadcast::routes()` or `Broadcast::userRoutes()`,
+include `tenancy.resolve-domain:optional`, `tenancy.session`, and
+`tenancy.access:optional` in the middleware list.
+
 Before authenticating a channel, the package validates and removes its tenant
 prefix. A channel belonging to another tenant is rejected before its name
 reaches your authorization callback. The resulting channel name is
 `t1.{tenant-uuid}.{channel}`. Private, presence, and encrypted prefixes remain
 first, such as `private-t1.{tenant-uuid}.orders.123`.
 
-Frontend subscriptions add the same tenant segment from trusted page state:
+To expose the current tenant ID to an Inertia frontend, share a lazy prop in
+`HandleInertiaRequests::share()`:
+
+```php
+public function share(Request $request): array
+{
+    return [
+        ...parent::share($request),
+        'tenant' => fn (): ?array => ($id = tenant()?->getTenantKey()) !== null
+            ? ['id' => $id]
+            : null,
+    ];
+}
+```
+
+Frontend subscriptions add the same tenant segment only when `page.props.tenant`
+is present:
 
 ```js
-const tenantChannel = (channel) =>
-    `t1.${page.props.tenant.id}.${channel}`;
+if (page.props.tenant) {
+    const tenantChannel = (channel) =>
+        `t1.${page.props.tenant.id}.${channel}`;
 
-Echo.private(tenantChannel(`orders.${order.id}`));
+    Echo.private(tenantChannel(`orders.${order.id}`));
+}
 ```
 
 Your backend continues to broadcast and authorize the normal
@@ -1278,9 +1445,13 @@ the caller receives the error.
 > A request that already resolved its tenant or checked a grant keeps that
 > decision for the rest of the request. See [Building Cache Stacks](/docs/{{version}}/cache#building-cache-stacks).
 
-For application data, configure a tenant cache store over an array or Redis
-store. A worker-local store cannot be cleared across workers when a tenant is
-purged.
+For application data, Tenancy automatically registers a `tenant` cache store
+backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
+application has not defined `cache.stores.tenant` itself. To use a different
+backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
+store. If your application does not run Redis, set `cache.stores.tenant` to
+`null`; otherwise purging a tenant tries to flush the unused Redis store. A
+worker-local store cannot be cleared across workers when a tenant is purged.
 
 ```php
 'stores' => [
@@ -1327,7 +1498,16 @@ keys used by unnamed `throttle` middleware unchanged.
 <a name="tenant-filesystems"></a>
 ## Tenant Filesystems
 
-Configure a tenant disk as a wrapper around another disk:
+Tenancy ships a default `tenant` disk backed by `tenant-local`, which stores
+files under `storage/app/tenants`—separate from the framework's `local` and
+`public` disks so non-tenant disks cannot list or delete tenant files:
+
+```php
+Storage::disk('tenant')->put('avatar.jpg', $contents);
+```
+
+You can override `filesystems.disks.tenant` in `config/filesystems.php` (for
+example, to back it with `s3`) or configure additional tenant disks:
 
 ```php
 'disks' => [
@@ -1337,6 +1517,10 @@ Configure a tenant disk as a wrapper around another disk:
     ],
 ],
 ```
+
+Always reserve each backing disk's root exclusively for tenant files rather than
+pointing a tenant disk at the same root directory or bucket prefix as a shared
+application disk.
 
 The disk places every path under the current tenant UUID. Configure any shared
 application prefix on the backing disk itself:
@@ -1453,7 +1637,7 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 'data_operations' => [
     'chunk_size' => 1000,
     'chunks_per_delivery' => 100,
-    'connection' => 'redis',
+    'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
     'tries' => 15,
     'backoff' => [60, 300],
@@ -1463,20 +1647,36 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 ],
 ```
 
-When using SQS, set `sqs_visibility_timeout` to the queue's actual visibility
-timeout. Since an SQS connection has no local `retry_after` setting, the
-package uses this value to check that the worker and operation timeouts are
-compatible.
+By default, Tenancy registers a `tenancy-data` Redis queue connection (using the
+same Redis connection as `queue.connections.redis`, or `default` if unset) with
+`retry_after => 3900` so the visibility timeout exceeds the default one-hour
+operation budget. Run a dedicated worker for data operations:
+
+```shell
+php artisan queue:work tenancy-data --queue=tenancy-data
+```
+
+You can override `queue.connections.tenancy-data` in `config/queue.php` or point
+`tenancy.data_operations.connection` at another durable asynchronous connection
+such as `database`, `beanstalkd`, or `sqs`. When using SQS, set
+`sqs_visibility_timeout` to the queue's actual visibility timeout. Since an SQS
+connection has no local `retry_after` setting, the package uses this value to
+check that the worker and operation timeouts are compatible.
 
 <a name="schema-classification"></a>
 ### Schema Classification
 
-Any table with a direct `tenant_id` is tenant-owned. Every other table must be
-listed in `tenancy.schema.global_tables` or registered as global by the package
-that owns it. The default configuration lists common framework tables, and the
-tenancy package registers its own global table. Add tables from your
-application, and from optional packages that do not register their own, when
-they do not have a `tenant_id`.
+Any table with a direct `tenant_id` is tenant-owned. Stock framework
+infrastructure tables (migrations, jobs, failed jobs, job batches, outbox,
+cache, locks, sessions, rate limits, and password reset tokens) are treated as
+global by default, including renamed tables whose SQL driver uses the default
+database connection, unless they contain a `tenant_id` column, in which case
+`tenant_id` takes precedence. A renamed framework table configured through
+another connection name must be listed in `tenancy.schema.global_tables`, even
+when that connection points at the same database. Application tables without
+`tenant_id`, including `users` in shared-user applications, must also be listed
+in `tenancy.schema.global_tables` or registered as global by the package that
+owns them.
 
 A package registers its global tables during boot, so applications never need
 to list them or update their configuration when the package changes:
@@ -1489,16 +1689,20 @@ $this->app->make(TenantTablePolicyRegistrar::class)->registerGlobal(
 ```
 
 Each global table may be registered by only one owner. Listing a registered
-table in `global_tables` as well is allowed.
+table in `global_tables` as well is allowed. Packages and migrations can call
+`declaresGlobal($table)` on `TenantTablePolicyRegistrar` to check whether a
+table is explicitly declared global through either configuration or package
+registration.
 
 PostgreSQL table partitions are handled through their parent table. They do
 not need their own table policies or global declarations.
 
 Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and
-`global_morphs`, including any columns used to match records during an import.
-These options describe relationships for data operations; they do not change
-which tables are tenant-owned.
+`global_morphs` (or register them from a package with
+`registerGlobalReference()` and `registerGlobalMorph()`), including any columns
+used to match records during an import. These options describe relationships
+for data operations; they do not change which tables are tenant-owned.
 
 Register a `TenantTablePolicy` during provider boot when a table needs custom
 purge handling, should be excluded from exports, uses portable identifiers,
@@ -1508,15 +1712,30 @@ determines its ownership. Any model used by a policy must use the
 application's default connection so it participates in the same transaction
 and PostgreSQL RLS session.
 
-By default, exports identify rows by their UUID `id`. A table without an `id`
+Ordinary queries, purges, and PostgreSQL row-level security accept tenant-owned
+tables with auto-incrementing primary keys. Archive exports are stricter: by
+default, exports identify rows by their UUID `id`. A table without an `id`
 column uses its primary key, including composite keys on assignment tables.
-Every column in that key must be stable and non-null. You may specify a
-different unique key in the table policy.
+Every column in that key must be stable and non-null, and you may specify a
+different unique key in the table policy. Exported tables may not have an
+auto-incrementing column in a primary or unique index, even when a policy
+declares an alternate `portableKey`, because import writes the stored values
+and they could collide at the destination. PostgreSQL `GENERATED ALWAYS AS IDENTITY`
+columns are rejected as well, since PostgreSQL refuses explicit values for
+them. Replace the column with a non-incrementing portable identity (updating
+referencing keys) or exclude the table from export with its dependencies
+addressed.
 
-Framework tables such as caches, jobs, migrations, rate limits, sessions, and
-password reset tokens are global by default. If you add a direct `tenant_id` to
-one of these tables, remove it from `global_tables` and configure it like any
-other tenant-owned table.
+An auto-incrementing column outside every primary and unique index, such as a
+routing counter on a UUID-keyed table, is exported and imported like any other
+value. On PostgreSQL, import does not advance the column's sequence, so if you
+order by such a column across moves, adjust it in a table transformer.
+
+Framework infrastructure tables default to global only when they do not have a
+`tenant_id` column, so adding a direct `tenant_id` to one of them classifies it
+as tenant-owned automatically without changing `global_tables`. An explicit
+entry in `global_tables` or `registerGlobal()` still conflicts with a
+`tenant_id` column.
 
 <a name="archive-transformers"></a>
 ### Archive Transformers
@@ -1574,10 +1793,18 @@ php artisan tenancy:schema:check
 ```
 
 The command checks table ownership, composite tenant foreign keys, dependency
-cycles, configured models and connections, Permission and Scout settings, the
-operation queue and lock store, and the export disk when configured. Basic
-configuration is checked when the application boots. Before the server starts,
-Tenancy also checks that no tenant domain overlaps the configured landlord domain.
+cycles, configured models and connections, Permission and Scout settings, and
+the operation queue and lock store. When `tenancy.export.disk` is configured, it
+also checks archive portability (portable row identities, transformers, global
+references, and auto-increment restrictions). Basic configuration is checked
+when the application boots. Before the server starts, Tenancy also checks that
+no tenant domain overlaps the configured landlord domain.
+
+After an upward migration batch runs on the tenant database, Tenancy also warns
+about any unclassified tables without failing the migration exit code.
+When `hypervel/doctor` is installed, Tenancy registers diagnostics under the
+`tenancy` group (`php artisan doctor --only=tenancy`) covering schema
+validity, data-operation queue and cleaners, and configured export storage.
 
 <a name="purge"></a>
 ### Purge
@@ -1597,10 +1824,12 @@ and tenant-owned rows in dependency order, followed by cache entries and raw
 Redis keys. It stops if the schema or purge plan has changed.
 
 Each purge has a `TenantPurgeRecord` keyed by its operation UUID. Its
-`table_stats` records the number of rows deleted from each table. Each deletion
-chunk commits its counts with the rows it deletes. The record's `completed_at`
-stays null until the tenant row is deleted. An interrupted operation keeps its
-progress, including an empty count if the first job could not be dispatched.
+`table_stats` records the number of rows deleted from each table, and its
+`completed_cleaners` records the external-state cleaner classes confirmed
+complete for that operation. Each deletion chunk commits its counts with the
+rows it deletes. The record's `completed_at` stays null until the tenant row is
+deleted. An interrupted operation keeps its progress, including an empty count
+if the first job could not be dispatched.
 
 Once a purge starts, the tenant cannot be exported, even if the purge is
 interrupted. A replacement import that stops while removing an unfinished
@@ -1624,16 +1853,19 @@ Both `validate()` and `clean()` must be bounded and idempotent. The tenant is
 the current scope while `clean()` runs, so ordinary tenant-scoped queries stay
 isolated and the cleaner may update that archived tenant's rows.
 
-Cleaners run in registration order and stop at the first unfinished result.
-The next delivery waits for the first configured data-operation backoff, then
-runs the cleaners again from the beginning. Return `incomplete()` when cleanup
-made progress but requires another bounded pass. Return `blocked()` when the
-pass could not make progress. Tenancy continues retrying. Prolonged blocked
-cleanup produces its first warning after at least the configured data-operation
-timeout. The warning names the blocking cleaner, then repeats at exponentially
-wider intervals rather than every pass. Throw an exception only when automatic
-purge should stop, such as for invalid configuration. Cleaners run for ordinary
-purge only; discarding an incomplete import does not invoke them.
+Each delivery runs every unfinished cleaner once. A cleaner that completes is
+not run again for that purge, and a blocked cleaner does not hold up the
+others. File and row deletion start only after every cleaner completes. When
+any cleaner remains unfinished, the next delivery waits for the first
+configured data-operation backoff. Return `incomplete()` when cleanup made
+progress but requires another bounded pass. Return `blocked()` when the pass
+could not make progress. Tenancy continues retrying. Prolonged blocked cleanup
+produces its first warning after at least the configured data-operation
+timeout. The warning names the first blocking cleaner, then repeats at
+exponentially wider intervals rather than every pass. Throw an exception only
+when automatic purge should stop, such as for invalid configuration. Cleaners
+run for ordinary purge only; discarding an incomplete import does not invoke
+them.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -1701,7 +1933,8 @@ tenant-scoped model because it would erase the shared index.
 ### PostgreSQL Row-Level Security
 
 On PostgreSQL 16 or later, row-level security can enforce tenant isolation
-alongside the required Eloquent scope. Configure a non-owner runtime role
+alongside the required Eloquent scope. RLS automatically applies to the
+configured `database.default` connection. Configure a non-owner runtime role
 and a separate management connection:
 
 ```env
@@ -1860,18 +2093,24 @@ for provider setup, token caching, and renewal behavior.
 <a name="sanctum"></a>
 ### Sanctum
 
-Sanctum personal access tokens are bound to exactly one tenant. Configure a
-token model that extends Hypervel's `PersonalAccessToken`, implements
-`HasTenantAccess`, and uses `TenantBoundToken`:
+Sanctum personal access tokens are bound to one tenant. When Tenancy is enabled,
+Sanctum automatically uses its tenant-aware `TenantPersonalAccessToken` model
+and adds `tenant_id` in its stock migration, preserving your application's
+configured morph key type (integer, UUID, or ULID). Create a token while its
+tenant is current, or while the landlord is current for platform automation
+tokens.
+
+If your application uses a custom token model, extend Sanctum's
+`PersonalAccessToken`, implement `HasTenantAccess`, and use `TenantBoundToken`:
 
 ```php
 <?php
 
 namespace App\Models;
 
+use Hypervel\Sanctum\Integrations\Tenancy\Concerns\TenantBoundToken;
 use Hypervel\Sanctum\PersonalAccessToken as BasePersonalAccessToken;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Sanctum\Concerns\TenantBoundToken;
 
 class PersonalAccessToken extends BasePersonalAccessToken implements HasTenantAccess
 {
@@ -1879,15 +2118,11 @@ class PersonalAccessToken extends BasePersonalAccessToken implements HasTenantAc
 }
 ```
 
-Tell Sanctum to use the model during application boot:
+Tell Sanctum to use your custom model during application boot:
 
 ```php
 Sanctum::usePersonalAccessTokenModel(App\Models\PersonalAccessToken::class);
 ```
-
-The replacement migration creates UUID polymorphic columns and a non-null
-`tenant_id`. Create a token while its tenant is current. Create platform
-automation tokens while the landlord is current.
 
 Do not add `TenantScoped` to the token model. On a token-resolved route,
 Sanctum must load the token before the current tenant is known. `findToken()`
@@ -1906,17 +2141,158 @@ On a domain or path route, the token must belong to the tenant that was already
 resolved. On a token-resolved route, a valid token may select only its active,
 non-landlord tenant. A landlord token cannot select the landlord without a
 landlord surface. Invalid or mismatched tokens are rejected before Sanctum
-records successful use.
+records successful use. Custom callbacks registered with
+`Sanctum::authenticateAccessTokensUsing()` run independently before Tenancy's
+ownership check regardless of registration order.
 
-If your application registers a callback with
-`Sanctum::authenticateAccessTokensUsing()`, register it before the tenancy
-runtime initializes. The package combines that callback with its tenant check.
-Replacing Sanctum's callback afterward also removes the tenant check.
+Sanctum recognizes configured tenant surfaces and active tenant domains as
+stateful by default (explicit `resolveStatefulRequestsUsing()` or
+`resolveStatefulDomainsUsing()` callbacks take precedence). It checks `Referer`
+before `Origin` and accepts only an absolute HTTP or HTTPS URL without user
+information. An unknown or inactive tenant domain is never considered stateful.
+`/sanctum/csrf-cookie` resolves optional tenant domains and verifies bound
+sessions automatically, rejecting suspended or inactive tenant hosts rather
+than treating them as central.
 
-Sanctum also recognizes configured tenant surfaces and active tenant domains
-as stateful. It checks `Referer` before `Origin` and accepts only an absolute
-HTTP or HTTPS URL without user information. An unknown or inactive tenant
-domain is never considered stateful.
+<a name="jwt"></a>
+### JWT
+
+When Tenancy is enabled, [JWT](/docs/{{version}}/jwt) binds every guard-issued
+token to the current tenant through a reserved `tid` claim. Direct calls to
+`Jwt::encode()` and `Jwt::decode()` stay unchanged for arbitrary signed
+payloads.
+
+When you issue a token under an active tenant, the user must implement
+`HasTenantAccess` and belong to that tenant. Failed membership checks return
+`false` from `attempt()` and throw `AuthorizationException` from direct
+issuance (`login()`, `fromUser()`, `tokenById()`). Issuing a token centrally
+omits `tid` for shared users and throws `TenantContextMissingException` if you
+pass a `TenantScoped` user without an active tenant.
+
+Do not pass `tid` in custom claims or `JwtSubject::getJwtCustomClaims()`.
+Refreshing a token preserves its tenant binding even when resetting custom
+claims and rechecks tenant membership before issuing a replacement. Reading the
+authenticated user or ID, refreshing, logging out, and invalidating a token all
+verify that the token belongs to the active tenant before taking effect. On a
+token-resolver role targeting the JWT guard, valid tokens select their active,
+non-landlord tenant automatically.
+
+Mount `/token/refresh` without `auth:jwt` so expired tokens still reach
+`refresh()`. On a domain or path role, keep the route inside the role's ordinary
+`tenant.{role}` group so tenant resolution and maintenance checks still apply.
+On a token-resolver role, attach `tenancy.resolve:{role}` alone instead of the
+full `tenant.{role}` group (which requires an unexpired token to resolve the
+tenant before the controller runs):
+
+```php
+Route::middleware('tenancy.resolve:jwt-api')
+    ->post('/token/refresh', RefreshTokenController::class);
+```
+
+When the JWT blacklist is enabled, configure `jwt.blacklist_store` (or your
+default cache store) to use a shared store rather than the `tenant` cache
+driver so revocations stay readable during token resolution and central flows.
+
+<a name="fortify"></a>
+### Fortify
+
+When Tenancy is enabled, [Fortify's](/docs/{{version}}/fortify) built-in routes
+automatically resolve optional tenant domains, verify bound tenant sessions, and
+enforce tenant access on authenticated account-management routes. `POST /logout`
+skips the tenant access check so a revoked or non-member user can still sign
+out, and maintenance checks stay off on authentication routes.
+
+Under an active tenant, password login, custom `Fortify::authenticateUsing()`
+callbacks, two-factor challenges, and post-registration sign-in all require the
+user to belong to that tenant. Two-factor challenges stay bound to the tenant
+where they started and cannot be completed on another tenant or centrally.
+Login rate limiting partitions per tenant automatically, and central
+authentication keeps working unchanged.
+
+When registering a user on a tenant host, Fortify still dispatches the
+`Registered` event, but only signs the user in automatically when the user
+belongs to that tenant. Tenant-owned (`TenantScoped`) users gain membership
+automatically when created under the active tenant. For shared users using
+`HasTenantAccessGrants`, grant membership inside your `CreatesNewUsers` action:
+
+```php
+use App\Models\User;
+use Hypervel\Fortify\Contracts\CreatesNewUsers;
+use Hypervel\Support\Facades\Hash;
+use Hypervel\Tenancy\Facades\Tenancy;
+
+class CreateNewUser implements CreatesNewUsers
+{
+    public function create(array $input): User
+    {
+        // Validate $input...
+
+        $user = User::create([
+            'name' => $input['name'],
+            'email' => $input['email'],
+            'password' => Hash::make($input['password']),
+        ]);
+
+        if ($tenant = Tenancy::tenant()) {
+            $user->grantTenantAccess($tenant);
+        }
+
+        return $user;
+    }
+}
+```
+
+If your application uses path-based tenancy, configure `fortify.prefix` and
+`fortify.middleware` in `config/fortify.php` so Fortify keeps its built-in
+routes and automatic session, access, and logout behavior without copying the
+route definitions:
+
+```php
+'prefix' => '{tenant}',
+
+'middleware' => ['web', 'tenancy.resolve:app', 'tenancy.cors'],
+```
+
+Use the individual `tenancy.resolve:app` and `tenancy.cors` aliases instead of
+the `tenant.app` role group (Fortify appends `tenancy.session` and protects
+authenticated management routes with `tenancy.access:optional`, while leaving
+`POST /logout` accessible and omitting maintenance checks). During a
+path-resolved request, Fortify's named-route redirects keep the active tenant
+prefix; literal paths configured under `fortify.redirects.*` are returned
+unchanged and need the prefix written in (or a `Fortify::redirectUsing()`
+callback). If your application needs separate central authentication routes
+alongside tenant routes, call `Fortify::ignoreRoutes()` and register each route
+group explicitly.
+
+<a name="passkeys"></a>
+### Passkeys
+
+When Tenancy is enabled and `passkeys.relying_party_id` and
+`passkeys.allowed_origins` (or `fortify.passkeys.*`) stay `null`,
+[Passkeys](/docs/{{version}}/fortify#passkeys) automatically uses the current
+tenant's verified serving domain and role origin on domain-resolved requests.
+Central and path-tenancy requests fall back to `app.url`. Any explicit config
+value (including an empty `[]` allowlist) or `Passkeys::resolveRelyingPartyIdUsing()`
+/ `resolveAllowedOriginsUsing()` callback always takes precedence.
+
+Passkey logins enforce tenant membership alongside any
+`Passkeys::authorizeLoginUsing()` callback. Standalone Passkeys routes
+automatically attach optional tenant domain resolution, session verification,
+and access checks on authenticated routes. Because standalone Passkeys does not
+expose a route prefix option, path-based tenancy applications using Passkeys
+without Fortify should call `Passkeys::ignoreRoutes()` during boot and register
+the passkey endpoints under `Route::prefix('{tenant}')->middleware(['web', 'tenancy.resolve:app', 'tenancy.cors', 'tenancy.session'])`
+(rather than `tenant.app`, which adds access and maintenance checks to login
+routes), adding `tenancy.access` on the authenticated management routes. If you
+configure a custom `passkeys.guard`, also include `auth.guard:{guard}` and pass
+that guard to `tenancy.session:{guard}`.
+
+The `passkeys` table stays global. During a tenant purge, Passkeys
+automatically removes credentials owned by `TenantScoped` passkey users
+configured under `auth.providers` while leaving other tenants' and shared
+users' credentials untouched. Always run `php artisan passkeys:prune-orphans`
+centrally rather than inside a tenant scope so PostgreSQL row-level security
+cannot hide live owners belonging to other tenants.
 
 <a name="passport"></a>
 ### Passport
@@ -1925,14 +2301,11 @@ The integration binds each OAuth credential to one tenant while retaining
 [Passport's APIs](/docs/{{version}}/passport). It supports one shared
 authorization server and separate authorization servers for each tenant.
 
-Choose the deployment in `config/tenancy.php`:
+Choose the client ownership (`tenant` by default, or `shared`) and authorization-server layout (`shared` by default, or `tenant`) through environment variables or `config/passport.php`:
 
-```php
-use Hypervel\Tenancy\Enums\PassportServers;
-
-'passport' => [
-    'servers' => PassportServers::Shared, // or PassportServers::Tenant
-],
+```ini
+PASSPORT_TENANCY_CLIENTS=shared
+PASSPORT_TENANCY_SERVERS=tenant
 ```
 
 With `shared`, tenants use the same signing keys, scopes, issuer, and token
@@ -1949,8 +2322,9 @@ mode: the server must be selected before its token can be verified.
 
 #### Application Models and Migrations
 
-Extend Passport's models, implement `HasTenantAccess`, and apply these concerns
-from `Hypervel\Tenancy\Integrations\Passport\Concerns`:
+Passport automatically selects its stock tenant-aware models from `Hypervel\Passport\Integrations\Tenancy\Models` according to `passport.tenancy.clients` and `passport.tenancy.servers` when Tenancy is enabled. You do not need to define or register boilerplate subclasses unless your application customizes those models.
+
+When you supply custom models, extend Passport's models, implement `HasTenantAccess`, and apply these concerns from `Hypervel\Passport\Integrations\Tenancy\Concerns`:
 
 | Passport model | Concern |
 |---|---|
@@ -1961,14 +2335,14 @@ from `Hypervel\Tenancy\Integrations\Passport\Concerns`:
 | `PushedAuthorizationRequest` in tenant-server mode | `TenantBoundPassportPushedAuthorizationRequest` |
 | `SigningKey` in tenant-server mode | `TenantBoundPassportSigningKey` |
 
-For example, define your access token model as follows:
+For example, define a custom access token model as follows:
 
 ```php
 namespace App\Models\OAuth;
 
+use Hypervel\Passport\Integrations\Tenancy\Concerns\TenantBoundPassportToken;
 use Hypervel\Passport\Token as BaseToken;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Passport\Concerns\TenantBoundPassportToken;
 
 class Token extends BaseToken implements HasTenantAccess
 {
@@ -1976,7 +2350,7 @@ class Token extends BaseToken implements HasTenantAccess
 }
 ```
 
-Register your models in the application's service provider:
+Register only the custom models you override in your application's service provider:
 
 ```php
 Passport::useClientModel(App\Models\OAuth\Client::class);
@@ -2004,41 +2378,25 @@ separate for each tenant.
 
 Choose one client layout for the application, independently of server mode:
 
-- `TenantBoundPassportClient` gives each registration one owner. Create it
-  while that tenant is current. Each tenant also needs its own personal access
-  client if it issues personal access tokens.
-- `SharedPassportClient` keeps registrations global. Grant a client access to
-  each intended tenant through `TenantAccessGrantManager`, just as for a global
-  user. Do not add `HasTenantAccessGrants` to a Passport client; its grant-type
-  API conflicts with Passport's OAuth grant-type method.
+- `TenantBoundPassportClient` (`passport.tenancy.clients = tenant`, the default) gives each registration one owner. Create it while that tenant is current. Each tenant also needs its own personal access client if it issues personal access tokens.
+- `SharedPassportClient` (`passport.tenancy.clients = shared`) keeps registrations global. Grant or revoke a client's access to each intended tenant with `$client->grantTenantAccess($tenant)` and `$client->revokeTenantAccess($tenant)`. Do not add `HasTenantAccessGrants` to a Passport client; its grant-type API conflicts with Passport's OAuth grant-type method.
 
-An on-demand Passport client on a separate tenant server belongs to the tenant making the first approval. With tenant-owned clients on a shared server, supply the owner's `tenant_id` when issuing the identifier or returning an unsaved client from the resolver. The public identifier must identify one registration across that server. With shared clients, return a stored client with access grants for the intended tenants.
+An on-demand Passport client on a separate tenant server belongs to the tenant making the first approval. With tenant-owned clients on a shared server, supply the owner's `tenant_id` when issuing the identifier or returning an unsaved client from the resolver. The public identifier must identify one registration across that server. With shared clients, return a stored client with tenant access granted for the intended tenants.
 
-After configuring the models and mode, publish the replacement migrations:
+After configuring the models and tenancy mode, run `passport:install` (or publish Passport's normal config and migrations):
 
 ```shell
-php artisan vendor:publish --tag=passport-config
-php artisan vendor:publish --tag=tenancy-passport-migrations
-php artisan migrate
+php artisan passport:install
 ```
 
-Do not also publish `passport-migrations` or run `passport:install` or
-`install:api --passport`. Those installers publish the stock schema and perform
-tenantless key and personal-client setup. The tenancy publication selects fixed
-migrations for your client layout and server mode, including consent and pushed
-authorization requests.
+Passport's migrations inspect whether Tenancy is enabled and apply the configured `passport.tenancy.clients` and `passport.tenancy.servers` layout automatically, including `oauth_client_tenant` in shared-client mode. `passport:install` runs global `passport:keys` only for shared servers and prompts for a global personal access client only for shared clients.
 
-User IDs and client-owner morph columns use UUIDs. Preserve provider-specific
-ownership when adding application foreign keys; there may be more than one
-user provider. Declare global user/owner morphs in `schema.global_morphs` as
-described under [Schema Classification](#schema-classification). Shared clients
-belong in `schema.global_tables`, with their `client_id` references from
-`oauth_auth_codes`, `oauth_access_tokens`, and `oauth_device_codes` declared in
-`schema.global_references`. Shared-server `oauth_signing_keys` and
-`oauth_pushed_authorization_requests` are also global.
-Run `tenancy:schema:check` after configuring these relationships.
+User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. Declare global user/owner morphs in `schema.global_morphs` as described under [Schema Classification](#schema-classification). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
+Run `tenancy:schema:check` after configuring your application's relationships.
 
 #### Routes and Authentication
+
+Passport's stock routes do not resolve tenants on their own: configure `passport.middleware` with your tenant resolution middleware so OAuth browser and token endpoints resolve the tenant before authorization runs. When Tenancy is enabled, Passport automatically attaches `tenancy.session` (scoped to `passport.guard` when set) to its session routes and `tenancy.access:optional` to its authenticated endpoints, leaving account switching reachable so non-members on a shared platform session can sign out.
 
 For separate tenant servers, Passport's stock routes work with domain
 resolution through `passport.middleware`. To use tenant paths instead,
@@ -2070,100 +2428,39 @@ configured path value without requiring a serving domain. Pass those parameters
 to `route()` for the chosen authorization route, then append the protocol query
 with Passport's `RequestParameters::toQuery()` to preserve repeated resources.
 
-Call `Passport::ignoreRoutes()` in your provider's `register` method, then define
-application routes. This also disables Passport's default metadata route.
-These shared entry controllers keep login, approval and logout on the shared login
-host so they use the same browser cookies. Configure the `oauth` role with a path
-resolver and browser guard; your tenant applications may still use their own
-domains. The following example uses Passport's normal session, frame protection
-and throttle behavior:
+Call `Passport::ignoreRoutes()` in your provider's `register` method, then mount
+Passport's shared-server routes outside an automatic `web` group (for example in
+`withRouting`'s `then` callback). This keeps login, approval and logout on the
+shared login host so they use the same browser cookies, while registering
+Passport's metadata, central protocol endpoints (`throttle:passport-central` and
+`tenancy.credential-tenant`), shared entry controllers, and path-resolved tenant
+browser routes from Passport's own definitions with the configured
+`passport.guard`, session verification, `tenancy.access:optional` (omitted on
+account switch), frame protection and locking intact. Configure the `oauth` role
+with a path resolver and browser guard; your tenant applications may still use
+their own domains:
 
 ```php
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Passport\Http\Controllers\AuthorizationController;
-use Hypervel\Passport\Http\Controllers\DeviceCodeController;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Passport;
-use Hypervel\Support\Facades\Route;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\AuthorizationController as SharedAuthorizationController;
-use Hypervel\Tenancy\Integrations\Passport\Http\Controllers\DeviceUserCodeController;
 
-Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
-    ->where('issuerPath', '.*')->middleware(SetCacheHeaders::using('etag'))->name('passport.metadata');
-Route::get('/oauth/authorize', SharedAuthorizationController::class)
-    ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class])->name('passport.authorizations.authorize');
-Route::post('/oauth/authorize', SharedAuthorizationController::class)
-    ->defaults('role', 'oauth')->name('passport.authorizations.store');
-Route::get('/{tenant}/oauth/authorize', [AuthorizationController::class, 'authorize'])
-    ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'web', FrameGuard::class])
-    ->block()->name('tenancy.passport.authorizations.authorize');
-
-if (Passport::$deviceCodeGrantEnabled) {
-    Route::get('/oauth/device', DeviceUserCodeController::class)
-        ->defaults('role', 'oauth')->middleware(['web', FrameGuard::class, 'throttle:passport-central'])->name('passport.device');
-    Route::post('/{tenant}/oauth/device/code', DeviceCodeController::class)
-        ->middleware(['tenancy.resolve:oauth', 'tenancy.require', 'throttle:passport'])->name('tenancy.passport.device.code');
-}
-
-Route::namespace('Hypervel\\Passport\\Http\\Controllers')->name('passport.')->group(function () {
-    Route::get('/oauth/jwks', 'ServerMetadataController@jwks')
-        ->middleware(SetCacheHeaders::using('etag'))->name('jwks');
-    Route::post('/oauth/token', 'AccessTokenController@issueToken')
-        ->middleware('throttle:passport-central')->name('token');
-    Route::post('/oauth/par', 'PushedAuthorizationRequestController@store')
-        ->middleware('throttle:passport-central')->name('par');
-    Route::post('/oauth/revoke', 'TokenManagementController@revoke')
-        ->middleware('throttle:passport-central')->name('token.revoke');
-    Route::post('/oauth/introspect', 'TokenManagementController@introspect')
-        ->middleware('tenancy.credential-tenant')->name('token.introspect');
-
-    // Enable this shared endpoint when using shared client registrations.
-    if (Passport::$dynamicClientRegistrationEnabled) {
-        Route::post('/oauth/register', 'ClientRegistrationController@store')
-            ->middleware(['tenancy.credential-tenant', 'throttle:passport-central'])->name('clients.register');
-    }
-
-    if (Passport::$deviceCodeGrantEnabled) {
-        Route::post('/oauth/device/code', 'DeviceCodeController')
-            ->middleware('throttle:passport-central')->name('device.code');
-    }
-
-    Route::prefix('{tenant}/oauth')->middleware(['tenancy.resolve:oauth', 'tenancy.require'])->group(function () {
-        Route::get('/authorize/resume/{authorization}', 'AuthorizationController@resume')
-            ->middleware(['web', FrameGuard::class])->block()->name('authorizations.resume');
-
-        Route::middleware(['web', 'auth'])->group(function () {
-            Route::post('/token/refresh', 'TransientTokenController@refresh')->name('token.refresh');
-            Route::post('/authorize/consent', 'ApproveAuthorizationController@approve')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.approve');
-            Route::delete('/authorize/consent', 'DenyAuthorizationController@deny')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.deny');
-            Route::post('/authorize/account/continue', 'AuthorizationController@continueAsCurrentAccount')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.account.continue');
-            Route::post('/authorize/account/switch', 'AuthorizationController@switchAccount')
-                ->middleware(FrameGuard::class)->block()->name('authorizations.account.switch');
-
-            if (Passport::$deviceCodeGrantEnabled) {
-                Route::get('/device/authorize', 'DeviceAuthorizationController')
-                    ->middleware([FrameGuard::class, 'throttle:passport'])->block()->name('device.authorizations.authorize');
-                Route::post('/device/authorize', 'ApproveDeviceAuthorizationController')
-                    ->middleware(FrameGuard::class)->block()->name('device.authorizations.approve');
-                Route::delete('/device/authorize', 'DenyDeviceAuthorizationController')
-                    ->middleware(FrameGuard::class)->block()->name('device.authorizations.deny');
-            }
-        });
-    });
-});
+Passport::sharedServerRoutes(role: 'oauth');
 ```
 
-Set `passport.guard` to null for this role-selected setup. Login and confirmation
-routes must resolve the same tenant, and your application supplies Passport's
-login, confirmation, account-selection and consent UI. Use a server-side session
-store and shared lock-capable `session.block_store`. Path resolution supplies
-the tenant URL default, so resume and decision links stay with each interaction.
-An application that already resolves tenants before OAuth processing may keep
-the stock routes.
+`sharedServerRoutes()` uses `passport.path` and your configured
+`tenancy.resolvers.path.parameter` by default, and registers the central
+`passport.clients.register` endpoint only when dynamic client registration is
+enabled in shared-client mode. Pass `path` or `tenantPrefix` to override those
+prefixes.
+
+Set `passport.guard` to `null` when the role selects the browser guard (the
+shipped default is `'web'`), or configure an explicit `passport.guard` so
+session verification and authentication target that guard. Login and
+confirmation routes must resolve the same tenant, and your application supplies
+Passport's login, confirmation, account-selection and consent UI. Use a
+server-side session store and shared lock-capable `session.block_store`. Path
+resolution supplies the tenant URL default, so resume and decision links stay
+with each interaction. An application that already resolves tenants before OAuth
+processing may keep the stock routes.
 
 The shared entry adds an authorization redirect. For PAR it also reads the saved
 request without consuming it; only the selected tenant's authorization route
@@ -2209,28 +2506,22 @@ an established tenant; a tenant-owned machine client can supply its owner at
 the shared token endpoint.
 
 For token-derived API tenancy, select your Passport-driver guard with a global
-user provider. Protect user routes with the complete middleware stack:
+user provider. Protect user routes with the role group and guard middleware:
 
 ```php
-['tenancy.resolve:{role}', 'auth:{guard}', 'tenancy.resolve-token', 'tenancy.access']
+['tenant.{role}', 'auth:{guard}']
 ```
 
-Replace `{role}` and `{guard}` with the configured names. `tenancy.access`
-rechecks the authenticated user's membership, so removing access also rejects
-their unexpired tokens on these routes.
+Replace `{role}` and `{guard}` with the configured names. The role group
+includes `tenancy.access`, which rechecks the authenticated user's membership
+so removing access also rejects their unexpired tokens on these routes.
 
 Machine routes use `EnsureClientIsResourceOwner` instead of `auth:{guard}`,
 since machine tokens have no authenticated user. Tenant-bound browser cookies
 retain Passport's provider and CSRF checks and cannot be used to discover a
 tenant.
 
-Register application authentication and cookie-binding callbacks before tenancy
-initializes. The integration preserves earlier callbacks and inherited grant
-attributes; replacing them afterward removes its policy. Authorization listeners
-use `AuthorizationUserResolved` and `AuthorizationApproved`, preserving other
-listeners' attributes and rechecking the tenant at final approval. Passport
-authentication callbacks may narrow validity, but cannot make an invalid
-credential valid.
+Application client, token, cookie-binding, and inherited grant-attribute callbacks compose with Tenancy regardless of when they are registered during boot; replacing them does not remove tenant checks or `tenant_id` inheritance. Authorization listeners use `AuthorizationUserResolved` and `AuthorizationApproved`, enforcing tenant membership and preserving other listeners' attributes while rechecking the tenant and membership at final approval. Passport authentication callbacks may narrow validity, but cannot make an invalid credential valid.
 
 #### Credential Caching and Data Operations
 
@@ -2309,16 +2600,16 @@ For a shared server, initialize its global keys with ordinary `passport:keys`.
 For separate servers, initialize the landlord and any existing tenants:
 
 ```shell
-php artisan tenants:run "passport:keys" --tenant=landlord
-php artisan tenants:run "passport:keys" --all-tenants
+php artisan tenants:run --tenant=landlord -- passport:keys
+php artisan tenants:run --all-tenants -- passport:keys
 ```
 
 The all-tenants command excludes the landlord. Unlike the idempotent
 provisioning job, `passport:keys` reports failure if keys already exist. Retry a
 tenant whose provisioning failed with `--tenant=<key-or-slug>`. Create each
-tenant-owned personal client with `tenants:run "passport:client --personal"
---tenant=<key-or-slug>`; shared personal clients instead receive explicit access
-grants.
+tenant-owned personal client with `tenants:run --tenant=<key-or-slug> --
+passport:client --personal`; shared personal clients instead receive explicit
+access grants.
 
 Customer uploads call `SigningKeyRepository::import()` inside `forTenant()` and
 outside an application transaction. Uploaded keys activate after the publication
@@ -2335,7 +2626,7 @@ policy when each job runs. Use these policies in a customer-facing settings UI:
 - **Manual:** “Upload replacement keys yourself. We notify you when rotation is
   due; your current key continues working until you replace or revoke it.”
 
-Manual policy emits `PassportKeyRotationDue` with the tenant key, signing-key
+Manual policy emits `Hypervel\Passport\Integrations\Tenancy\Events\PassportKeyRotationDue` with the tenant key, signing-key
 row ID, and activation date. Listeners run in that tenant's context; your app
 controls reminder frequency. A rotation date is not an expiry date. Running
 `passport:keys:rotate --due` for an established tenant honors its policy, while
@@ -2346,28 +2637,37 @@ Passport's rotation schedule, arrange key maintenance through your own scheduler
 ### OpenID Connect
 
 Install `hypervel/oidc` to add identity tokens, UserInfo and relying-party
-logout to the [Passport integration](#passport). Configure that integration's
-models, client layout and server mode first. OIDC uses the same credentials,
-issuer, signing keys and cache; it does not introduce another tenant registry.
-See [OpenID Connect](/docs/{{version}}/oidc) for authentication, claims and logout configuration.
+logout to the [Passport integration](#passport). Configure Passport's client
+layout and server mode first. OIDC uses the same credentials, issuer, signing
+keys and cache; it does not introduce another tenant registry. See
+[OpenID Connect](/docs/{{version}}/oidc) for authentication, claims and logout
+configuration.
 
 #### Models and Migrations
 
-Your UUID user model implements OIDC's `OidcAuthenticatable` contract and may use
-`HasOidcIdentity`, alongside its existing `HasTenantAccess` implementation.
-Add `HasOidcClientMetadata` to the configured Passport client model, and
-`HasOidcContext` to the auth-code, device-code, access-token, refresh-token and
-refresh-family models. These concerns live in `Hypervel\Oidc\Concerns`
-and compose with their existing tenant ownership concerns.
+OIDC automatically selects its combined stock tenant-aware models from
+`Hypervel\Oidc\Integrations\Tenancy\Models` (`TenantClient` or `SharedClient`,
+`TenantAuthCode`, `TenantDeviceCode`, `TenantToken`, `TenantRefreshToken`,
+`TenantRefreshTokenFamily`, and `TenantClientSession`) whenever Passport and
+OIDC are still using their stock defaults, regardless of provider registration
+order. You do not need to define boilerplate subclasses unless your application
+customizes those models.
 
-Configure a relying-party session model:
+Your user model implements OIDC's `OidcAuthenticatable` contract and may use
+`HasOidcIdentity`, alongside its existing `HasTenantAccess` implementation.
+When supplying custom models, add `HasOidcClientMetadata` to your client model,
+add `HasOidcContext` to your auth-code, device-code, access-token,
+refresh-token and refresh-family models (both concerns live in
+`Hypervel\Oidc\Concerns` and compose with Passport's tenant concerns), and
+extend `ClientSession` with `TenantBoundOidcClientSession` if you customize
+relying-party sessions:
 
 ```php
 namespace App\Models\OAuth;
 
 use Hypervel\Oidc\ClientSession as BaseClientSession;
+use Hypervel\Oidc\Integrations\Tenancy\Concerns\TenantBoundOidcClientSession;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Integrations\Oidc\Concerns\TenantBoundOidcClientSession;
 
 class ClientSession extends BaseClientSession implements HasTenantAccess
 {
@@ -2375,27 +2675,22 @@ class ClientSession extends BaseClientSession implements HasTenantAccess
 }
 ```
 
-Register it during provider boot with
+Register custom session models during provider boot with
 `Oidc::useClientSessionModel(App\Models\OAuth\ClientSession::class)`, importing
 `Hypervel\Oidc\Oidc`. Do not add ordinary `TenantScoped` to this model:
 central logout and credential processing must be able to find recorded ownership.
 The model must use `database.default` so participation and credential writes
 commit together.
 
-Publish the replacement identity migrations after configuring the models:
+Publish and run the normal OIDC configuration and migrations:
 
 ```shell
 php artisan vendor:publish --tag=oidc-config
-php artisan vendor:publish --tag=tenancy-oidc-migrations
+php artisan vendor:publish --tag=oidc-migrations
 php artisan migrate
 ```
 
-This group replaces `oidc-migrations`; do not publish both. It adds identity
-metadata to the existing Passport tables and creates tenant-owned participation
-with uniqueness on tenant, sid and client. It selects the matching
-client foreign-key layout automatically. Shared-client schemas must also declare
-the `oidc_client_sessions.client_id` reference to global `oauth_clients` in
-`tenancy.schema.global_references`, as for their other credential references.
+OIDC's migrations add identity metadata to the Passport tables and create tenant-owned participation with uniqueness on tenant, `sid`, and client, matching your configured `passport.tenancy.clients` foreign-key layout automatically. In shared-client mode, OIDC also registers its `oidc_client_sessions.client_id` global archive reference to `oauth_clients` automatically.
 
 Live participation is excluded from export and removed during tenant purge.
 Central session lookup is explicitly exempt from PostgreSQL RLS, like the
@@ -2405,7 +2700,7 @@ logout, and expiry pruning. Import never restores usable browser participation.
 
 #### Server Policy and Routes
 
-With `tenancy.passport.servers = shared`, OIDC policy comes from `config/oidc.php`
+With `passport.tenancy.servers = shared`, OIDC policy comes from `config/oidc.php`
 even while processing a tenant-owned credential. With `tenant`, the selected
 tenant's `settings.oidc` may override `id_token_lifetime` and `scope_claims`.
 Omitted values inherit global defaults. Keep `oidc.pairwise_secret` in deployment
@@ -2427,37 +2722,31 @@ these middleware lists in the corresponding configuration files:
 ```
 
 These lists apply to protocol routes; keep browser-only session, authentication
-and CSRF middleware out of them.
+and CSRF middleware out of them. When Tenancy is enabled, OIDC's stock browser
+logout routes (`oidc.logout` and `oidc.logout.confirm`) automatically attach
+`tenancy.session` (or `tenancy.session:{guard}` when `passport.guard` is
+configured) to verify bound sessions, while intentionally omitting
+`tenancy.access` so non-members or revoked users can still sign out.
 
 For path-based resolution, call `Oidc::ignoreRoutes()` in your application
-provider's `register()` method, then mount the named OIDC routes under the tenant
-path. For example, register these routes outside an automatic `web` group so the
-protocol POST endpoints do not inherit CSRF middleware:
+provider's `register()` method, leave `oidc.middleware` empty (or pass
+`middleware: []`), and mount OIDC's package-owned routes under the tenant path
+outside an automatic `web` group so the protocol POST endpoints do not inherit
+CSRF middleware:
 
 ```php
-use Hypervel\Http\Middleware\FrameGuard;
-use Hypervel\Http\Middleware\SetCacheHeaders;
-use Hypervel\Oidc\Http\Controllers\DiscoveryController;
-use Hypervel\Oidc\Http\Controllers\LogoutController;
-use Hypervel\Oidc\Http\Controllers\UserInfoController;
+use Hypervel\Oidc\Oidc;
 use Hypervel\Support\Facades\Route;
 
-Route::prefix('{tenant}')->middleware(['tenancy.resolve:oauth', 'tenancy.require'])->group(function () {
-    Route::get('/.well-known/openid-configuration', DiscoveryController::class)
-        ->middleware(SetCacheHeaders::using('etag'))->name('oidc.discovery.path');
-
-    Route::prefix('oidc')->name('oidc.')->group(function () {
-        Route::match(['GET', 'POST'], '/userinfo', UserInfoController::class)->name('userinfo');
-        Route::post('/logout', [LogoutController::class, 'store'])->name('logout.store');
-
-        Route::middleware(['web', FrameGuard::class])->group(function () {
-            Route::get('/logout', [LogoutController::class, 'show'])->block()->name('logout');
-            Route::post('/logout/confirm', [LogoutController::class, 'confirm'])->block()->name('logout.confirm');
-        });
+Route::prefix('{tenant}')
+    ->middleware(['tenancy.resolve:oauth', 'tenancy.require'])
+    ->group(function () {
+        Oidc::routes();
     });
-});
 ```
 
+`Oidc::routes()` keeps the same discovery, UserInfo, logout locking, frame
+protection, and guard-aware `tenancy.session` middleware as the stock routes.
 Use the resolver's tenant parameter name. Discovery must be served at the selected
 issuer's canonical URL. Keep each issuer's canonical UserInfo URL in that server's
 resource catalog when using resource indicators.
@@ -2670,6 +2959,13 @@ Clients read the tenant metadata name from `tenancy.resolvers.header.name`
 when they are constructed. Use a valid textual gRPC metadata name without the
 `-bin` suffix.
 
+<a name="mcp"></a>
+### MCP
+
+When Tenancy is enabled, an MCP route in a tenant route group, such as `Mcp::web('/mcp', AppServer::class)->middleware('tenant.app')`, also allows requests from that tenant or landlord domain's own origin. You do not need to list each tenant domain in `mcp.allowed_origins`.
+
+Private cached client responses are kept separate for each tenant. Public responses are still shared.
+
 <a name="scout"></a>
 ### Scout
 
@@ -2791,12 +3087,18 @@ request or job, `$tenancy->hasTenant()` answers a different question: whether
 that operation has a current tenant.
 
 In this example every customer shares the document format catalog. Register
-each global table your package owns with `registerGlobal`. Tenancy recognizes
-tenant-owned tables by their `tenant_id`. Register a [table policy](#schema-classification)
-when a table needs special handling, such as an alternate portable key or an
-archive transformer. Tag an external cleaner if the package must remove state
-outside its tables before rows are purged. Its `clean` method performs a bounded,
-idempotent pass and returns a `TenantExternalStateCleanupResult`.
+each global table your package owns with `registerGlobal`, or register
+package-owned global foreign keys and polymorphic targets with
+`registerGlobalReference` and `registerGlobalMorph` (passing `optional: true`
+when the source table may not be migrated in every application). Call
+`declaresGlobal($table)` when a package needs to check whether a table is
+explicitly declared global in config or through the registrar. Tenancy
+recognizes tenant-owned tables by their `tenant_id`. Register a
+[table policy](#schema-classification) when a table needs special handling, such
+as an alternate portable key or an archive transformer. Tag an external cleaner
+if the package must remove state outside its tables before rows are purged. Its
+`clean` method performs a bounded, idempotent pass and returns a
+`TenantExternalStateCleanupResult`.
 
 Keep migrations in `database/migrations`. When only part of a table differs,
 define the shared columns once. For example, the same document slug can belong
@@ -2827,19 +3129,27 @@ public function up(): void
 ```
 
 The tenant-prefixed unique index covers tenant lookups. Apply the same
-ownership to your queries. For example, a tenant-aware document store can use
-the current owner's key for both reads and inserts:
+ownership to your queries and guard raw writes with
+`ensureTenantWriteAllowed()`, passing the table or model name to include in a
+denied-write error:
 
 ```php
 $owner = $this->tenancy->tenantOrFail()->getTenantKey();
 
 $documents = $this->database->table('documents')->where('tenant_id', $owner)->get();
+
+$this->tenancy->ensureTenantWriteAllowed('documents');
 $this->database->table('documents')->insert(['id' => $id, 'slug' => $slug, 'tenant_id' => $owner]);
 ```
 
 Use the tenant-aware store whenever Tenancy is registered, including in jobs.
 A missing current tenant then fails before a query can access another tenant's
 documents. For model-based integrations, see [tenant-owned models](#tenant-owned-models).
+
+When an adapter needs to verify that a package-configured database connection
+targets the same physical database as `database.default`, use
+`Hypervel\Tenancy\Database\TenantConnectionCompatibility`. Use `forLandlord()`
+for deliberate platform-owned writes.
 
 If a whole table exists only for tenant installations, use the migration's
 `shouldRun` method:
@@ -2874,7 +3184,7 @@ The package registers these command groups:
 
 | Command | Purpose |
 |---|---|
-| `tenancy:install` | Publish configuration and the access-grant migration |
+| `tenancy:install` | Publish configuration and write tenancy environment settings |
 | `tenancy:schema:check` | Validate live schema and data-operation configuration |
 | `tenancy:explain-host` | Explain how a hostname and optional role resolve |
 | `tenancy:rls` | Apply and verify PostgreSQL row-level security |
@@ -2908,17 +3218,25 @@ Use `php artisan help {command}` for each command's arguments and options.
 Tenant arguments accept a canonical UUID or slug. Domain mutation commands use
 the stable domain UUID.
 
-The `tenants:run` command accepts the command and all of its arguments as one
-quoted value:
+The `tenants:run` command forwards the nested command and its arguments as
+tokens after `--`:
 
 ```shell
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --tenant=acme
-php artisan tenants:run 'scout:import App\\Models\\Deploy' --all-tenants
+php artisan tenants:run --tenant=acme -- scout:import 'App\Models\Deploy'
+php artisan tenants:run --all-tenants -- scout:import 'App\Models\Deploy'
 ```
 
-Double any backslashes because the console parses the quoted value a second
-time. Pass `--no-interaction` to `tenants:run` to run the nested command
-without prompts.
+Tokens after `--` are passed straight to the nested command without reparsing
+or double-escaping backslashes. Pass `--no-interaction` to `tenants:run` to run
+the nested command without prompts. When calling `tenants:run` programmatically,
+pass the tokens as an `artisan_command` array:
+
+```php
+Artisan::call('tenants:run', [
+    'artisan_command' => ['scout:import', Deploy::class],
+    '--tenant' => 'acme',
+]);
+```
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands
@@ -2998,7 +3316,15 @@ $this->app->instance(
 
 The package includes factories for tenants, domains, access grants, handoff
 tokens, and impersonation tokens. Prefer their factory states to manually
-changing protected lifecycle columns.
+changing protected lifecycle columns. Use `Tenant::factory()->withDomain()` to
+provision a serving domain and make HTTP requests against its generated URL:
+
+```php
+$tenant = Tenant::factory()->withDomain('acme.example.test')->create();
+
+$this->get(tenant_url($tenant, 'app', '/dashboard'))
+    ->assertOk();
+```
 
 Tests run in fresh coroutines. Tests using an external service should include
 the matching Hypervel testing trait, such as `InteractsWithRedis`,

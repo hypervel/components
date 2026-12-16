@@ -8,6 +8,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\ResolverResultType;
+use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRecord;
@@ -68,7 +69,7 @@ class DomainResolverTest extends TestCase
                 $repository,
             ))->resolve($request);
 
-            $this->assertSame(ResolverResultType::Invalid, $result->type);
+            $this->assertSame(ResolverResultType::NotApplicable, $result->type);
         } finally {
             RequestContext::forget();
         }
@@ -159,5 +160,68 @@ class DomainResolverTest extends TestCase
             '019c011e-37ae-7b82-9611-8fae1c8a9479',
             'landlord',
         ];
+    }
+
+    public function testReturnsNotApplicableForNonRegistrableHost(): void
+    {
+        $request = Request::create('/', server: ['HTTP_HOST' => 'localhost']);
+        $normalizer = Double::for(DomainNormalizer::class)->strict();
+        $normalizer->expects('normalize')
+            ->with('localhost')
+            ->throws(InvalidDomainException::forInput('localhost', 'no public suffix'));
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $repository = Double::for(TenantRepository::class)->strict();
+
+        $result = (new DomainResolver(
+            $normalizer,
+            $surfaces,
+            $repository,
+        ))->resolve($request);
+
+        $this->assertSame(ResolverResultType::NotApplicable, $result->type);
+    }
+
+    public function testRejectsInactiveTenantDomainAsInvalid(): void
+    {
+        $request = Request::create('https://suspended.example.net/');
+        $normalizer = Double::for(DomainNormalizer::class)->strict();
+        $normalizer->expects('normalize')
+            ->with('suspended.example.net')
+            ->returns(new NormalizedDomain(
+                hostname: 'suspended.example.net',
+                registrableDomain: 'example.net',
+            ));
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('isLandlordRegistrableDomain')
+            ->with('example.net')
+            ->returns(false);
+
+        $tenant = new Tenant;
+        $tenant->setRawAttributes([
+            'id' => '019c011e-37ae-7b82-9611-8fae1c8a9479',
+            'status' => 'suspended',
+        ], true);
+
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByHostname')
+            ->with('suspended.example.net')
+            ->returns(new DomainRecord(
+                hostname: 'suspended.example.net',
+                tenantKey: '019c011e-37ae-7b82-9611-8fae1c8a9479',
+                role: 'app',
+                isPrimary: true,
+                canonicalBehavior: DomainCanonicalBehavior::Serve,
+            ));
+        $repository->expects('findByKey')
+            ->with('019c011e-37ae-7b82-9611-8fae1c8a9479')
+            ->returns($tenant);
+
+        $result = (new DomainResolver(
+            $normalizer,
+            $surfaces,
+            $repository,
+        ))->resolve($request);
+
+        $this->assertSame(ResolverResultType::Invalid, $result->type);
     }
 }

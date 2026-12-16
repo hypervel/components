@@ -16,6 +16,7 @@ namespace Hypervel\Support\Facades;
  * @method static void includeUnvalidatedArrayKeys()
  * @method static \Hypervel\Validation\Validator make(array<array-key, mixed> $data, array<array-key, mixed> $rules, array<array-key, array<string, array<string, string>|string>|string> $messages = [], array<array-key, string> $attributes = [])
  * @method static void replacer(string $rule, \Closure|string $replacer)
+ * @method static void resolvePresenceConditionsUsing((\Closure(\Hypervel\Validation\PresenceQuery): ?\Hypervel\Validation\DatabaseConditions) $resolver)
  * @method static void resolver(\Closure $resolver)
  * @method static \Hypervel\Validation\Factory setContainer(\Hypervel\Contracts\Container\Container $container)
  * @method static void setPresenceVerifier(\Hypervel\Validation\PresenceVerifierInterface $presenceVerifier)

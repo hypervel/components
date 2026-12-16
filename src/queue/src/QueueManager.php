@@ -12,6 +12,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Queue\Factory as FactoryContract;
+use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
@@ -710,6 +711,35 @@ class QueueManager implements FactoryContract, MonitorContract
     public function createPayloadUsing(?callable $callback): void
     {
         Queue::createPayloadUsing($callback);
+    }
+
+    /**
+     * Register a callback that establishes execution context before a job attempt runs.
+     *
+     * The callback persists in a static property for the worker lifetime and runs
+     * before JobProcessing on every job attempt across all coroutines. Passing
+     * null clears the registry.
+     *
+     * @param null|Closure(JobContract): ?Closure $callback
+     */
+    #[BootOnly]
+    public function establishJobContextUsing(?Closure $callback): void
+    {
+        Queue::establishJobContextUsing($callback);
+    }
+
+    /**
+     * Register a callback used to scope unique, debounce, and overlap job locks.
+     *
+     * The resolver persists in a static property for the worker lifetime and runs
+     * for every scoped lock key across all coroutines. Passing null clears it.
+     *
+     * @param null|Closure(object, ?string): ?string $resolver
+     */
+    #[BootOnly]
+    public function resolveJobLockScopeUsing(?Closure $resolver): void
+    {
+        Queue::resolveJobLockScopeUsing($resolver);
     }
 
     /**

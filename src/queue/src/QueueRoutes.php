@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReadsClassAttributes;
@@ -35,6 +36,17 @@ class QueueRoutes
      * @var array<array-key, array{null|string, null|string}>
      */
     protected array $forwards = [];
+
+    /**
+     * Resolve the connection configured directly on a queueable or through queue routes.
+     */
+    public function resolveConnection(object $queueable): ?string
+    {
+        $connection = $this->getAttributeValue($queueable, Connection::class, 'connection')
+            ?? $this->getConnection($queueable);
+
+        return $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
+    }
 
     /**
      * Get the queue connection that a given queueable instance should be routed to.

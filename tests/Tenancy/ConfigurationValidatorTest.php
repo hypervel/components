@@ -6,7 +6,10 @@ namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Concerns\HasUlids;
+use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisManager;
@@ -22,6 +25,7 @@ use Hypervel\Tenancy\Enums\DnsValidationOutcome;
 use Hypervel\Tenancy\Enums\DnsVerificationOutcome;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
 use Hypervel\Tenancy\TenancyServiceProvider;
@@ -688,20 +692,67 @@ class ConfigurationValidatorTest extends TestCase
     }
 
     /**
-     * Assert grant-backed authenticatables use UUID-compatible keys.
+     * Assert grant-backed authenticatables match the stock morph key layout.
+     *
+     * @param class-string<Model> $model
      */
-    public function testRejectsIncrementingGrantBackedAuthenticatable(): void
-    {
+    #[DataProvider('grantAuthenticatableKeyLayoutProvider')]
+    public function testValidatesGrantBackedAuthenticatableKeyLayout(
+        string $morphKeyType,
+        string $model,
+        ?string $expectedError,
+    ): void {
+        SchemaBuilder::defaultMorphKeyType($morphKeyType);
         $this->app->make('config')->set([
+            'auth.providers.grants.model' => $model,
+            'auth.guards.web.provider' => 'grants',
+        ]);
+
+        if ($expectedError !== null) {
+            $this->expectException(MisconfigurationException::class);
+            $this->expectExceptionMessage($expectedError);
+        } else {
+            $this->expectNotToPerformAssertions();
+        }
+
+        $this->validate();
+    }
+
+    /**
+     * Provide stock grant-layout compatibility combinations.
+     *
+     * @return iterable<string, array{string, class-string<Model>, ?string}>
+     */
+    public static function grantAuthenticatableKeyLayoutProvider(): iterable
+    {
+        yield 'int model with int morphs' => ['int', IncrementingGrantAuthenticatable::class, null];
+        yield 'int model with uuid morphs' => ['uuid', IncrementingGrantAuthenticatable::class, 'uses [int] primary keys, which conflicts with the configured [uuid] stock morph key layout'];
+        yield 'int model with ulid morphs' => ['ulid', IncrementingGrantAuthenticatable::class, 'uses [int] primary keys, which conflicts with the configured [ulid] stock morph key layout'];
+        yield 'uuid model with uuid morphs' => ['uuid', UuidGrantAuthenticatable::class, null];
+        yield 'uuid model with int morphs' => ['int', UuidGrantAuthenticatable::class, 'Call Schema::morphUsingUuids()'];
+        yield 'uuid model with ulid morphs' => ['ulid', UuidGrantAuthenticatable::class, 'Call Schema::morphUsingUuids()'];
+        yield 'ulid model with ulid morphs' => ['ulid', UlidGrantAuthenticatable::class, null];
+        yield 'ulid model with int morphs' => ['int', UlidGrantAuthenticatable::class, 'Call Schema::morphUsingUlids()'];
+        yield 'ulid model with uuid morphs' => ['uuid', UlidGrantAuthenticatable::class, 'Call Schema::morphUsingUlids()'];
+        yield 'secondary uuid column on int pk with int morphs' => ['int', SecondaryUuidGrantAuthenticatable::class, null];
+        yield 'secondary uuid column on int pk with uuid morphs' => ['uuid', SecondaryUuidGrantAuthenticatable::class, 'uses [int] primary keys, which conflicts with the configured [uuid] stock morph key layout'];
+        yield 'custom string key with int morphs' => ['int', CustomStringGrantAuthenticatable::class, null];
+        yield 'custom string key with uuid morphs' => ['uuid', CustomStringGrantAuthenticatable::class, null];
+    }
+
+    /**
+     * Assert an application-owned access-grants table skips stock morph-layout inference.
+     */
+    public function testSkipsStockGrantLayoutInferenceForCustomGrantsTable(): void
+    {
+        SchemaBuilder::morphUsingUuids();
+        $this->app->make('config')->set([
+            'tenancy.access_grants.model' => CustomTableTenantAccessGrant::class,
             'auth.providers.grants.model' => IncrementingGrantAuthenticatable::class,
             'auth.guards.web.provider' => 'grants',
         ]);
 
-        $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage(
-            'must use a non-incrementing UUID key',
-        );
-
+        $this->expectNotToPerformAssertions();
         $this->validate();
     }
 
@@ -1253,13 +1304,50 @@ class ConfigurationValidatorTest extends TestCase
         $items = $config->all();
 
         // The repository has no public removal API; offsetUnset() writes null.
-        unset($items['cache']['stores']['redis']);
+        unset($items['cache']['stores']['redis'], $items['cache']['stores']['tenant']);
         $config->replaceItems($items);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
             'data_operations.lock_store [redis] does not name a configured cache store',
         );
+
+        $this->validate();
+    }
+
+    /**
+     * Assert password broker errors name ['driver' => 'cache', 'store' => 'tenant'] and explain missing Redis backing.
+     */
+    public function testPasswordBrokerValidationExplainsDefaultTenantCacheStoreAndMissingRedisBacking(): void
+    {
+        $config = $this->app->make(Repository::class);
+        $config->set([
+            'auth.providers.users.model' => TenantOwnedAuthenticatable::class,
+            'auth.passwords.users' => [
+                'driver' => 'database',
+                'provider' => 'users',
+                'table' => 'password_reset_tokens',
+            ],
+        ]);
+
+        try {
+            $this->validate();
+            $this->fail('Expected database password broker for tenant-owned user to fail.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString("['driver' => 'cache', 'store' => 'tenant']", $exception->getMessage());
+        }
+
+        $items = $config->all();
+        unset($items['cache']['stores']['tenant']);
+        $config->replaceItems($items);
+        $config->set('auth.passwords.users', [
+            'driver' => 'cache',
+            'provider' => 'users',
+            'store' => 'tenant',
+        ]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage("cache.stores.redis with driver 'redis'");
 
         $this->validate();
     }
@@ -1305,9 +1393,9 @@ class ConfigurationValidatorTest extends TestCase
     public function testRejectsSharedRlsConnection(): void
     {
         $this->app->make('config')->set([
+            'database.default' => 'pgsql',
             'database.connections.pgsql.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.management_connection' => 'pgsql',
             'tenancy.rls.owner_role' => 'tenancy_owner',
         ]);
@@ -1321,7 +1409,7 @@ class ConfigurationValidatorTest extends TestCase
     }
 
     /**
-     * Assert RLS uses the tenant model's effective connection.
+     * Assert RLS uses the configured default PostgreSQL connection.
      */
     public function testAcceptsMatchingRlsTenantModelConnection(): void
     {
@@ -1330,7 +1418,6 @@ class ConfigurationValidatorTest extends TestCase
             'database.connections.pgsql' => ['url' => 'postgresql://localhost/tenancy'],
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.management_connection' => 'pgsql_management',
             'tenancy.rls.owner_role' => 'tenancy_owner',
         ]);
@@ -1350,7 +1437,6 @@ class ConfigurationValidatorTest extends TestCase
             'database.connections.pgsql_reporting.driver' => 'pgsql',
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.additional_connections' => ['pgsql_reporting'],
             'tenancy.rls.management_connection' => 'pgsql_management',
             'tenancy.rls.owner_role' => 'tenancy_owner',
@@ -1374,7 +1460,6 @@ class ConfigurationValidatorTest extends TestCase
             'database.connections.pgsql.driver' => 'pgsql',
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.additional_connections' => $connections,
             'tenancy.rls.management_connection' => 'pgsql_management',
             'tenancy.rls.owner_role' => 'tenancy_owner',
@@ -1411,7 +1496,6 @@ class ConfigurationValidatorTest extends TestCase
             'database.connections.reporting.driver' => 'mysql',
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.additional_connections' => ['reporting'],
             'tenancy.rls.management_connection' => 'pgsql_management',
             'tenancy.rls.owner_role' => 'tenancy_owner',
@@ -1426,28 +1510,102 @@ class ConfigurationValidatorTest extends TestCase
     }
 
     /**
-     * Assert RLS rejects a connection other than the tenant model's effective connection.
+     * Assert RLS rejects a non-PostgreSQL default database connection.
      */
-    public function testRejectsMismatchedRlsTenantModelConnection(): void
+    public function testRejectsNonPostgresDefaultConnectionForRls(): void
     {
         $this->app->make('config')->set([
             'database.default' => 'testing',
-            'database.connections.pgsql.driver' => 'pgsql',
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => 'pgsql',
             'tenancy.rls.management_connection' => 'pgsql_management',
             'tenancy.rls.owner_role' => 'tenancy_owner',
         ]);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
-            'must match database.default',
-        );
-        $this->expectExceptionMessage(
-            'database.default [testing]',
+            'RLS connection [testing] must name a configured PostgreSQL connection.',
         );
 
+        $this->validate();
+    }
+
+    /**
+     * @param array<string, mixed> $connections
+     */
+    #[DataProvider('mismatchedFailoverCentralProvider')]
+    public function testRejectsFailoverQueueConnectionWithMismatchedCentralSetting(
+        array $connections,
+        string $expectedTarget,
+    ): void {
+        config()->set('queue.connections', [
+            ...config()->array('queue.connections', []),
+            ...$connections,
+        ]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            "failover queue connection [reporting-failover] and target connection [{$expectedTarget}] must have the same [central] setting",
+        );
+
+        $this->validate();
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function mismatchedFailoverCentralProvider(): iterable
+    {
+        yield 'central on failover only' => [
+            [
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'central' => true,
+                    'connections' => ['database', 'deferred'],
+                ],
+            ],
+            'database',
+        ];
+
+        yield 'central on targets only' => [
+            [
+                'central-primary' => ['driver' => 'sync', 'central' => true],
+                'central-fallback' => ['driver' => 'deferred', 'central' => true],
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'connections' => ['central-primary', 'central-fallback'],
+                ],
+            ],
+            'central-primary',
+        ];
+
+        yield 'mixed targets' => [
+            [
+                'central-primary' => ['driver' => 'sync', 'central' => true],
+                'reporting-failover' => [
+                    'driver' => 'failover',
+                    'central' => true,
+                    'connections' => ['central-primary', 'database'],
+                ],
+            ],
+            'database',
+        ];
+    }
+
+    public function testAcceptsFailoverQueueConnectionWithMatchingCentralSettings(): void
+    {
+        config()->set('queue.connections', [
+            ...config()->array('queue.connections', []),
+            'central-primary' => ['driver' => 'sync', 'central' => true],
+            'central-fallback' => ['driver' => 'deferred', 'central' => true],
+            'reporting-failover' => [
+                'driver' => 'failover',
+                'central' => true,
+                'connections' => ['central-primary', 'central-fallback'],
+            ],
+        ]);
+
+        $this->expectNotToPerformAssertions();
         $this->validate();
     }
 
@@ -1502,6 +1660,48 @@ abstract class AbstractGrantAuthenticatable extends Model implements HasTenantAc
 class IncrementingGrantAuthenticatable extends Model implements HasTenantAccess
 {
     use HasTenantAccessGrants;
+}
+
+class UuidGrantAuthenticatable extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+    use HasUuids;
+}
+
+class UlidGrantAuthenticatable extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+    use HasUlids;
+}
+
+class SecondaryUuidGrantAuthenticatable extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+    use HasUuids;
+
+    /**
+     * Restrict UUID generation to a non-primary public identifier column.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['public_id'];
+    }
+}
+
+class CustomStringGrantAuthenticatable extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+
+    public bool $incrementing = false;
+
+    protected string $keyType = 'string';
+}
+
+class CustomTableTenantAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'app_tenant_memberships';
 }
 
 class ConstructorThrowingDnsResolver implements DnsResolver

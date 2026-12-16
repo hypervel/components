@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
@@ -24,21 +23,6 @@ return [
 
     'access_grants' => [
         'model' => TenantAccessGrant::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Passport Authorization Servers
-    |--------------------------------------------------------------------------
-    |
-    | A shared server uses one set of OAuth settings and signing keys. Choose
-    | "tenant" when each tenant operates its own authorization server with
-    | settings and signing keys stored in the database.
-    |
-    */
-
-    'passport' => [
-        'servers' => PassportServers::Shared,
     ],
 
     /*
@@ -77,7 +61,7 @@ return [
             'guard' => 'web',
             'requires_tenant' => true,
             'session' => 'platform',
-            'resolver' => 'domain',
+            'resolver' => env('TENANCY_APP_RESOLVER', 'domain'),
             'port' => null,
             'on_unresolved' => 'abort',
             'canonical_default' => 'redirect',
@@ -139,7 +123,7 @@ return [
     */
 
     'urls' => [
-        'origin_role' => 'app',
+        'origin_role' => env('TENANCY_URL_ORIGIN_ROLE', 'app'),
     ],
 
     /*
@@ -292,7 +276,15 @@ return [
         'dns_resolver' => UnconfiguredDnsResolver::class,
         'reverify_after_hours' => 24,
         'disable_after_failures' => 7,
-        'platform_domains' => [],
+        'platform_domains' => is_string($baseDomain = env('TENANCY_PLATFORM_BASE_DOMAIN')) && $baseDomain !== ''
+            ? [
+                'app' => [
+                    'base_domain' => $baseDomain,
+                    'role' => 'app',
+                    'primary' => true,
+                ],
+            ]
+            : [],
 
         // If you disable these checks, run tenants:domains:check regularly yourself.
         'checks' => [
@@ -401,7 +393,6 @@ return [
 
     'rls' => [
         'enabled' => (bool) env('TENANCY_RLS_ENABLED', false),
-        'connection' => env('DB_CONNECTION', 'sqlite'),
         'additional_connections' => array_values(array_filter(
             array_map(
                 trim(...),
@@ -420,28 +411,17 @@ return [
     | Schema Classification
     |--------------------------------------------------------------------------
     |
-    | Tables with a direct tenant_id column are discovered automatically. Every
-    | other table must be listed as global below, unless the package that owns
-    | it registers it. You may also define foreign key and polymorphic
-    | relationships from tenant-owned data to global records.
+    | Tables with a direct tenant_id column are discovered automatically.
+    | Framework infrastructure tables without tenant_id are treated as global
+    | by default. List any additional application global tables below, unless
+    | the package that owns them registers them. You may also define foreign
+    | key and polymorphic relationships from tenant-owned data to global
+    | records.
     |
     */
 
     'schema' => [
-        'global_tables' => [
-            'cache',
-            'cache_locks',
-            'failed_jobs',
-            'job_batch_deletions',
-            'job_batch_results',
-            'job_batches',
-            'job_outbox',
-            'jobs',
-            'migrations',
-            'password_reset_tokens',
-            'rate_limits',
-            'sessions',
-        ],
+        'global_tables' => [],
         'global_references' => [
             // [
             //     'table' => 'orders',
@@ -499,7 +479,7 @@ return [
     'data_operations' => [
         'chunk_size' => 1000,
         'chunks_per_delivery' => 100,
-        'connection' => env('TENANCY_DATA_OPERATIONS_CONNECTION', 'redis'),
+        'connection' => env('TENANCY_DATA_OPERATIONS_CONNECTION', 'tenancy-data'),
         'queue' => env('TENANCY_DATA_OPERATIONS_QUEUE', 'tenancy-data'),
         'tries' => 15,
         'backoff' => [60, 300],

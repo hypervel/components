@@ -211,12 +211,8 @@ class ToolSearch
         return RequestContext::run($request->toRequest(), function () use ($tools, $name, $request): array {
             $tool = $tools->first(fn (Tool $tool): bool => $tool->name() === $name);
 
-            if (! $tool instanceof Tool) {
+            if (! $tool instanceof Tool || ! $tool->eligibleForRegistration()) {
                 return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] was not found in the catalog.")];
-            }
-
-            if (! $tool->eligibleForRegistration()) {
-                return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] is not available.")];
             }
 
             $toolResponses = (new ToolInvoker(mirrorStructuredContent: false))->invoke($tool, $request);

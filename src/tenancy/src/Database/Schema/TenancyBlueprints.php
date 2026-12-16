@@ -57,19 +57,6 @@ class TenancyBlueprints
                 ?string $name = null,
             ): ForeignKeyDefinition {
                 /** @var Blueprint $this */
-                $hasLocalKey = false;
-
-                foreach ($this->getColumns() as $column) {
-                    if ($column->get('name') === $localKey) {
-                        $hasLocalKey = true;
-                        break;
-                    }
-                }
-
-                if (! $hasLocalKey && $this->creating()) {
-                    $this->uuid($localKey);
-                }
-
                 return $this->foreign(
                     ['tenant_id', $localKey],
                     $name,

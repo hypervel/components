@@ -55,10 +55,12 @@ class RegisteredUserController extends Controller
             static fn (): Registered => new Registered($user),
         );
 
-        Fortify::guard()->login($user, $request->boolean('remember'));
+        if (Fortify::allowsLogin($user)) {
+            Fortify::guard()->login($user, $request->boolean('remember'));
 
-        if ($request->hasSession()) {
-            $request->session()->regenerate();
+            if ($request->hasSession()) {
+                $request->session()->regenerate();
+            }
         }
 
         return $this->container->make(RegisterResponse::class);

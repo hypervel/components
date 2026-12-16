@@ -972,6 +972,14 @@ class Migrator
     }
 
     /**
+     * Get the output implementation used by the console.
+     */
+    public function getOutput(): ?OutputStyle
+    {
+        return $this->output;
+    }
+
+    /**
      * Set the output implementation that should be used by the console.
      *
      * @return $this

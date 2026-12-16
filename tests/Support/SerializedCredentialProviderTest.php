@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Support;
 
 use Aws\Credentials\CredentialProvider;
 use Aws\Credentials\Credentials;
+use Aws\Credentials\CredentialSources;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -238,6 +239,61 @@ class SerializedCredentialProviderTest extends TestCase
         $this->assertInstanceOf(CanceledException::class, $result);
         $this->assertSame($failure, $result->getPrevious());
         $this->assertSame('next', $provider()->wait()->getAccessKeyId());
+    }
+
+    public function testCancellationDuringMemoizedRefreshPropagatesInsteadOfReturningCachedCredentials(): void
+    {
+        $started = new Channel(1);
+        $finished = new Channel(1);
+        $failure = new RuntimeException('The SDK translated an interrupted refresh.');
+        $cached = new class('cached', 'secret', null, time() + 3600, null, CredentialSources::ECS) extends Credentials {
+            public ?int $overrideExpiration = null;
+
+            public function getExpiration(): ?int
+            {
+                return $this->overrideExpiration ?? parent::getExpiration();
+            }
+        };
+        $calls = 0;
+        $provider = new SerializedCredentialProvider(CredentialProvider::memoize(function () use (&$calls, $cached, $started, $failure): PromiseInterface {
+            if (++$calls === 1) {
+                return Create::promiseFor($cached);
+            }
+
+            return new Promise(static function () use ($started, $failure): never {
+                $started->push(true);
+                usleep(2000000);
+
+                throw $failure;
+            });
+        }));
+
+        $this->assertSame($cached, $provider()->wait());
+        $cached->overrideExpiration = time() + 30;
+
+        $owner = go(static function () use ($provider, $finished): void {
+            try {
+                $finished->push($provider()->wait());
+            } catch (CanceledException $exception) {
+                $finished->push($exception);
+            }
+        });
+
+        $this->assertTrue($started->pop(1));
+        usleep(1000);
+        $this->assertTrue(Coroutine::cancelById($owner));
+        $result = $finished->pop(1);
+
+        $this->assertInstanceOf(CanceledException::class, $result);
+    }
+
+    public function testASuccessAfterAHandledCancellationIsNotReportedAsCanceled(): void
+    {
+        $this->handleCancellation();
+        $credentials = new Credentials('after-cancel', 'secret');
+        $provider = new SerializedCredentialProvider(static fn (): PromiseInterface => Create::promiseFor($credentials));
+
+        $this->assertSame($credentials, $provider()->wait());
     }
 
     public function testAFailureAfterAHandledCancellationIsNotReportedAsCanceled(): void

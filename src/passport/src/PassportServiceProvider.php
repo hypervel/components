@@ -14,24 +14,23 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
 use Hypervel\Passport\Contracts\DeniedDeviceAuthorizationResponse as DeniedDeviceAuthorizationResponseContract;
 use Hypervel\Passport\Contracts\ReauthenticationResponse as ReauthenticationResponseContract;
 use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\Passport\Guards\TokenGuard;
-use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Http\Responses\ApprovedDeviceAuthorizationResponse;
 use Hypervel\Passport\Http\Responses\DeniedDeviceAuthorizationResponse;
 use Hypervel\Passport\Http\Responses\ReauthenticationResponse;
+use Hypervel\Passport\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\Cookie;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Request;
-use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\ResourceServer;
@@ -55,6 +54,12 @@ class PassportServiceProvider extends ServiceProvider
         $this->configureRateLimiter();
         $this->scheduleMaintenance();
 
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        } else {
+            Passport::useTenancyIntegration(null);
+        }
+
         $this->app->booted(fn () => $this->validateConfiguration());
     }
 
@@ -63,21 +68,8 @@ class PassportServiceProvider extends ServiceProvider
      */
     protected function registerRoutes(): void
     {
-        if (Passport::$registersRoutes && ! $this->app->routesAreCached()) {
-            Route::get('/.well-known/oauth-authorization-server/{issuerPath?}', [
-                'uses' => ServerMetadataController::class . '@show',
-                'as' => 'passport.metadata',
-                'middleware' => [...config()->array('passport.middleware'), SetCacheHeaders::using('etag')],
-            ])->where('issuerPath', '.*');
-
-            Route::group([
-                'as' => 'passport.',
-                'prefix' => config()->string('passport.path'),
-                'namespace' => 'Hypervel\Passport\Http\Controllers',
-                'middleware' => config()->array('passport.middleware'),
-            ], function (): void {
-                $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
-            });
+        if (Passport::$registersRoutes) {
+            Passport::routes();
         }
     }
 
@@ -123,6 +115,18 @@ class PassportServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/passport.php', 'passport');
+
+        $selectTenantModels = function (): void {
+            if ($this->app->bound(TenancyManager::class)) {
+                TenancyIntegration::selectDefaultModels($this->app->make(Repository::class));
+            }
+        };
+
+        if ($this->app->isBooted()) {
+            $selectTenantModels();
+        } else {
+            $this->app->booting($selectTenantModels);
+        }
 
         $this->registerResponseBindings();
         $this->registerAuthorizationServer();

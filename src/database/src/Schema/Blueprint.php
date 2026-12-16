@@ -1524,6 +1524,20 @@ class Blueprint
     }
 
     /**
+     * Add the key column for the configured morph key type.
+     *
+     * @return TColumnDefinition
+     */
+    public function morphKey(string $column): ColumnDefinition
+    {
+        return match (Builder::$defaultMorphKeyType) {
+            'uuid' => $this->uuid($column),
+            'ulid' => $this->ulid($column),
+            default => $this->unsignedBigInteger($column),
+        };
+    }
+
+    /**
      * Add the proper columns for a polymorphic table.
      */
     public function morphs(string $name, ?string $indexName = null, ?string $after = null): void

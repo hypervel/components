@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
@@ -15,6 +16,11 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Scout\Engines\AlgoliaEngine;
+use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\NullEngine;
+use Hypervel\Scout\ScoutServiceProvider;
+use Hypervel\Scout\Searchable;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -22,6 +28,9 @@ use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Actions\PurgeTenant;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Concerns\TenantScoped;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
@@ -38,6 +47,8 @@ use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
+use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
+use Hypervel\Tenancy\Integrations\Scout\TenantScoutIndexPurger;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
@@ -173,65 +184,97 @@ class TenantPurgerTest extends TestCase
     }
 
     /**
-     * Assert cleanup stops at the first unfinished cleaner in registration order.
+     * Assert every pending cleaner advances once per pass and completed classes checkpoint durably.
      */
     #[DataProvider('unfinishedCleanupResults')]
-    public function testStopsAtTheFirstUnfinishedExternalStateCleaner(
+    public function testAdvancesPendingCleanersInOneBoundedPassAndCheckpointsCompletedClasses(
         TenantExternalStateCleanupResult $cleanupResult,
     ): void {
         $tenant = $this->createTenant(TenantStatus::Provisioning);
         $steps = [];
-        $first = Double::for(TenantExternalStateCleaner::class)->strict();
-        $first->expects('validate')
-            ->resolves(static function () use (&$steps): void {
-                $steps[] = 'first.validate';
-            });
-        $first->expects('clean')
-            ->resolves(static function () use (
-                &$steps,
-                $cleanupResult,
-            ): TenantExternalStateCleanupResult {
-                $steps[] = 'first.clean';
+        $first = new FirstRecordingExternalStateCleaner(
+            [
+                static function () use (&$steps, $cleanupResult): TenantExternalStateCleanupResult {
+                    $steps[] = 'first.clean.1';
 
-                return $cleanupResult;
-            });
-        $second = Double::for(TenantExternalStateCleaner::class)->strict();
-        $second->expects('validate')
-            ->resolves(static function () use (&$steps): void {
+                    return $cleanupResult;
+                },
+                static function () use (&$steps): TenantExternalStateCleanupResult {
+                    $steps[] = 'first.clean.2';
+
+                    return TenantExternalStateCleanupResult::complete();
+                },
+            ],
+            static function () use (&$steps): void {
+                $steps[] = 'first.validate';
+            },
+        );
+        $second = new SecondRecordingExternalStateCleaner(
+            [
+                static function () use (&$steps): TenantExternalStateCleanupResult {
+                    $steps[] = 'second.clean.1';
+
+                    return TenantExternalStateCleanupResult::complete();
+                },
+            ],
+            static function () use (&$steps): void {
                 $steps[] = 'second.validate';
-            });
-        $second->expects('clean')->never();
+            },
+        );
         $this->app->instance('test.first-cleaner', $first);
         $this->app->instance('test.second-cleaner', $second);
-        $this->app->tag(
-            'test.first-cleaner',
-            TenantExternalStateCleaner::TAG,
-        );
-        $this->app->tag(
-            'test.second-cleaner',
-            TenantExternalStateCleaner::TAG,
-        );
+        $this->app->tag('test.first-cleaner', TenantExternalStateCleaner::TAG);
+        $this->app->tag('test.second-cleaner', TenantExternalStateCleaner::TAG);
+
         $externalState = Double::for(TenantExternalStatePurger::class)->strict();
         $externalState->expects('deleteFiles')->never();
         $externalState->expects('deleteExternalState')->never();
 
-        $result = $this->purger($externalState)->purge(
+        $operationUuid = (string) Str::uuid7();
+        $firstPass = $this->purger($externalState)->purge(
             $tenant->getTenantKey(),
-            (string) Str::uuid7(),
+            $operationUuid,
             initial: true,
         );
 
-        $this->assertFalse($result->completed);
-        $this->assertFalse($result->initialStageCompleted);
+        $this->assertFalse($firstPass->completed);
+        $this->assertFalse($firstPass->initialStageCompleted);
         $this->assertSame(
-            $cleanupResult->blocked ? $first::class : null,
-            $result->blockedBy,
+            $cleanupResult->blocked ? FirstRecordingExternalStateCleaner::class : null,
+            $firstPass->blockedBy,
+        );
+        $this->assertSame(
+            [SecondRecordingExternalStateCleaner::class],
+            TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
         );
         $this->assertSame([
             'first.validate',
             'second.validate',
-            'first.clean',
+            'first.clean.1',
+            'second.clean.1',
         ], $steps);
+
+        $externalStateAfter = Double::for(TenantExternalStatePurger::class)->strict();
+        $externalStateAfter->expects('deleteFiles');
+        $externalStateAfter->expects('deleteExternalState');
+
+        $secondPass = $this->purger($externalStateAfter)->purge(
+            $tenant->getTenantKey(),
+            $operationUuid,
+            initial: true,
+        );
+
+        $this->assertTrue($secondPass->completed);
+        $this->assertTrue($secondPass->initialStageCompleted);
+        $this->assertSame(
+            [
+                SecondRecordingExternalStateCleaner::class,
+                FirstRecordingExternalStateCleaner::class,
+            ],
+            TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
+        );
+        $this->assertSame(1, $second->cleanCalls);
+        $this->assertSame(2, $first->cleanCalls);
     }
 
     /**
@@ -243,6 +286,257 @@ class TenantPurgerTest extends TestCase
     {
         yield 'progressed' => [TenantExternalStateCleanupResult::incomplete()];
         yield 'blocked' => [TenantExternalStateCleanupResult::blocked()];
+    }
+
+    /**
+     * Assert registration order does not replay completed Scout cleanup across continuation, duplicate delivery, or resume.
+     */
+    #[DataProvider('cleanerOrders')]
+    public function testCleanerOrderAndDuplicateDeliveriesSkipCompletedCleaners(bool $scoutFirst): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine->expects('deleteByFilter')->times(1);
+        PurgerTestScoutModel::$engine = $engine;
+        config()->set('scout.prefix', '');
+        config()->set('tenancy.scout.models', [
+            PurgerTestScoutModel::class => [],
+        ]);
+
+        try {
+            $scout = $this->app->make(TenantScoutIndexPurger::class);
+            $multiPass = new FirstRecordingExternalStateCleaner([
+                static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+                static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+                static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::complete(),
+            ]);
+
+            $this->app->instance('test.scout-cleaner', $scout);
+            $this->app->instance('test.multipass-cleaner', $multiPass);
+
+            if ($scoutFirst) {
+                $this->app->tag('test.scout-cleaner', TenantExternalStateCleaner::TAG);
+                $this->app->tag('test.multipass-cleaner', TenantExternalStateCleaner::TAG);
+            } else {
+                $this->app->tag('test.multipass-cleaner', TenantExternalStateCleaner::TAG);
+                $this->app->tag('test.scout-cleaner', TenantExternalStateCleaner::TAG);
+            }
+
+            $operationUuid = (string) Str::uuid7();
+            $blockedExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $blockedExternal->expects('deleteFiles')->never();
+            $blockedExternal->expects('deleteExternalState')->never();
+
+            $pass1 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass1->initialStageCompleted);
+            $this->assertSame(
+                [TenantScoutIndexPurger::class],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
+            );
+            $this->assertSame(1, $multiPass->cleanCalls);
+
+            // Duplicate delivery / manual resume with the same operation UUID skips the completed Scout cleaner.
+            $pass2 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass2->initialStageCompleted);
+            $this->assertSame(2, $multiPass->cleanCalls);
+
+            $completingExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $completingExternal->expects('deleteFiles');
+            $completingExternal->expects('deleteExternalState');
+
+            $pass3 = $this->purger($completingExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertTrue($pass3->completed);
+            $this->assertTrue($pass3->initialStageCompleted);
+            $this->assertSame(3, $multiPass->cleanCalls);
+        } finally {
+            PurgerTestScoutModel::$engine = null;
+        }
+    }
+
+    /**
+     * Provide both cleaner registration orders.
+     *
+     * @return iterable<string, array{bool}>
+     */
+    public static function cleanerOrders(): iterable
+    {
+        yield 'scout first' => [true];
+        yield 'scout second' => [false];
+    }
+
+    /**
+     * Assert later external-state cleaners modifying searchable tenant models do not re-sync Scout after index purge.
+     */
+    public function testExternalStateCleanerModelMutationsSuppressScoutSyncAfterIndexPurge(): void
+    {
+        Schema::create('purger_test_scout_models', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->tenantUuid();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $this->app->register(ScoutServiceProvider::class);
+
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine->expects('runUpdate')->times(1);
+        $engine->expects('deleteByFilter')->times(1);
+        PurgerTestScoutModel::$engine = $engine;
+        config()->set('scout.prefix', '');
+        config()->set('scout.queue', false);
+        config()->set('tenancy.scout.models', [
+            PurgerTestScoutModel::class => [],
+        ]);
+
+        try {
+            $this->app->make(ScoutIntegration::class)->initialize();
+
+            $model = $tenancy->forTenant($tenant, static function (): PurgerTestScoutModel {
+                $record = new PurgerTestScoutModel;
+                $record->name = 'before-purge';
+                $record->save();
+
+                return $record;
+            });
+
+            $multiPass = new FirstRecordingExternalStateCleaner([
+                static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+                static function () use ($model): TenantExternalStateCleanupResult {
+                    $record = PurgerTestScoutModel::query()->findOrFail($model->id);
+                    $record->name = 'updated-during-cleanup';
+                    $record->save();
+                    $record->delete();
+
+                    return TenantExternalStateCleanupResult::complete();
+                },
+            ]);
+            $this->app->instance('test.multipass-scout-mutator', $multiPass);
+            $this->app->tag('test.multipass-scout-mutator', TenantExternalStateCleaner::TAG);
+
+            $operationUuid = (string) Str::uuid7();
+            $blockedExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $blockedExternal->expects('deleteFiles')->never();
+            $blockedExternal->expects('deleteExternalState')->never();
+
+            $pass1 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass1->initialStageCompleted);
+            $this->assertSame(
+                [TenantScoutIndexPurger::class],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
+            );
+
+            $completingExternal = Double::for(TenantExternalStatePurger::class)->strict();
+            $completingExternal->expects('deleteFiles');
+            $completingExternal->expects('deleteExternalState');
+
+            $pass2 = $this->purger($completingExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+            $this->assertTrue($pass2->completed);
+            $this->assertTrue($pass2->initialStageCompleted);
+            $this->assertSame(2, $multiPass->cleanCalls);
+        } finally {
+            PurgerTestScoutModel::$engine = null;
+        }
+    }
+
+    /**
+     * Assert blocked cleaners preserve the first blocked class and skip record writes when nothing completed.
+     */
+    public function testNoProgressSkipsRecordSaveAndReportsFirstBlockedCleaner(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $operationUuid = (string) Str::uuid7();
+        $externalState = Double::for(TenantExternalStatePurger::class)->strict();
+        $externalState->expects('deleteFiles')->never();
+        $externalState->expects('deleteExternalState')->never();
+
+        $this->purger($externalState)->fenceForDestruction($tenant, $operationUuid, true);
+
+        $first = new FirstRecordingExternalStateCleaner([
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::blocked(),
+        ]);
+        $second = new SecondRecordingExternalStateCleaner([
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::blocked(),
+        ]);
+        $this->app->instance('test.first-blocked', $first);
+        $this->app->instance('test.second-blocked', $second);
+        $this->app->tag('test.first-blocked', TenantExternalStateCleaner::TAG);
+        $this->app->tag('test.second-blocked', TenantExternalStateCleaner::TAG);
+
+        $recordUpdates = 0;
+        TenantPurgeRecord::updating(static function () use (&$recordUpdates): void {
+            ++$recordUpdates;
+        });
+
+        $result = $this->purger($externalState)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+
+        $this->assertFalse($result->completed);
+        $this->assertFalse($result->initialStageCompleted);
+        $this->assertSame(FirstRecordingExternalStateCleaner::class, $result->blockedBy);
+        $this->assertSame(0, $recordUpdates);
+        $this->assertSame([], TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners);
+    }
+
+    /**
+     * Assert multiple tagged instances of one cleaner class checkpoint only when every instance completes.
+     */
+    public function testRepeatedCleanerClassCheckpointsOnlyAfterAllInstancesComplete(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $operationUuid = (string) Str::uuid7();
+
+        $firstInstance = new FirstRecordingExternalStateCleaner([
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::complete(),
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::complete(),
+        ]);
+        $secondInstance = new FirstRecordingExternalStateCleaner([
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::complete(),
+        ]);
+        $otherCleaner = new SecondRecordingExternalStateCleaner([
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::incomplete(),
+            static fn (): TenantExternalStateCleanupResult => TenantExternalStateCleanupResult::complete(),
+        ]);
+
+        $this->app->instance('test.same-class-1', $firstInstance);
+        $this->app->instance('test.same-class-2', $secondInstance);
+        $this->app->instance('test.other-cleaner', $otherCleaner);
+        $this->app->tag('test.same-class-1', TenantExternalStateCleaner::TAG);
+        $this->app->tag('test.same-class-2', TenantExternalStateCleaner::TAG);
+        $this->app->tag('test.other-cleaner', TenantExternalStateCleaner::TAG);
+
+        $blockedExternal = Double::for(TenantExternalStatePurger::class)->strict();
+        $blockedExternal->expects('deleteFiles')->never();
+        $blockedExternal->expects('deleteExternalState')->never();
+
+        $pass1 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+        $this->assertFalse($pass1->initialStageCompleted);
+        $this->assertSame([], TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners);
+        $this->assertSame(1, $firstInstance->cleanCalls);
+        $this->assertSame(1, $secondInstance->cleanCalls);
+
+        // Pass 2: both instances of FirstRecordingExternalStateCleaner finish while SecondRecordingExternalStateCleaner stays pending.
+        $pass2 = $this->purger($blockedExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+        $this->assertFalse($pass2->initialStageCompleted);
+        $this->assertSame(
+            [FirstRecordingExternalStateCleaner::class],
+            TenantPurgeRecord::query()->findOrFail($operationUuid)->completed_cleaners,
+        );
+        $this->assertSame(2, $firstInstance->cleanCalls);
+        $this->assertSame(2, $secondInstance->cleanCalls);
+
+        // Pass 3: both repeated instances are skipped once their class is checkpointed.
+        $completingExternal = Double::for(TenantExternalStatePurger::class)->strict();
+        $completingExternal->expects('deleteFiles');
+        $completingExternal->expects('deleteExternalState');
+
+        $pass3 = $this->purger($completingExternal)->purge($tenant->getTenantKey(), $operationUuid, initial: true);
+        $this->assertTrue($pass3->completed);
+        $this->assertSame(2, $firstInstance->cleanCalls);
+        $this->assertSame(2, $secondInstance->cleanCalls);
+        $this->assertSame(3, $otherCleaner->cleanCalls);
     }
 
     /**
@@ -388,6 +682,7 @@ class TenantPurgerTest extends TestCase
         Schema::create('purge_tasks', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->uuid('tenant_id');
+            $table->foreignUuid('project_id');
             $table->sameTenantForeign('purge_projects', 'project_id');
             $table->index(['tenant_id', 'project_id']);
         });
@@ -857,6 +1152,39 @@ class TenantPurgerTest extends TestCase
         $this->assertTrue(DB::table('later_items')->where('id', $id)->exists());
     }
 
+    public function testPurgesTenantOwnedTableWithIncrementingPrimaryKey(): void
+    {
+        config()->set('tenancy.data_operations.chunks_per_delivery', 50);
+        Schema::create('purge_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->string('number');
+        });
+
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $other = $this->createTenant(TenantStatus::Active);
+
+        DB::table('purge_incrementing_orders')->insert([
+            ['tenant_id' => $tenant->getTenantKey(), 'number' => 'A-1'],
+            ['tenant_id' => $tenant->getTenantKey(), 'number' => 'A-2'],
+            ['tenant_id' => $other->getTenantKey(), 'number' => 'B-1'],
+        ]);
+
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $external->expects('deleteFiles');
+        $external->expects('deleteExternalState');
+
+        $operation = (string) Str::uuid7();
+        $result = $this->purger($external)->purge($tenant->getTenantKey(), $operation, initial: true);
+
+        $this->assertTrue($result->completed);
+        $this->assertSame(
+            ['B-1'],
+            DB::table('purge_incrementing_orders')->pluck('number')->all(),
+        );
+        $this->assertSame(2, TenantPurgeRecord::query()->findOrFail($operation)->table_stats['purge_incrementing_orders'] ?? null);
+    }
+
     public function testProgressVetoRollsBackTheDeletionChunk(): void
     {
         Schema::create('purge_items', static function (Blueprint $table): void {
@@ -931,6 +1259,7 @@ class TenantPurgerTest extends TestCase
             $this->app->make(DataOperationPreflight::class),
             $externalState,
             $this->app->make(TenantRepository::class),
+            $this->app->make(TenantAccessCache::class),
             $this->app->make(TenancyManager::class),
             $this->app->make(Dispatcher::class),
             $this->app->make(ExceptionHandler::class),
@@ -968,4 +1297,62 @@ class SoftPurgeItem extends Model
     use SoftDeletes;
 
     protected ?string $table = 'purge_soft_items';
+}
+
+abstract class RecordingExternalStateCleaner implements TenantExternalStateCleaner
+{
+    public int $cleanCalls = 0;
+
+    /**
+     * @param list<Closure(Model&TenantContract): TenantExternalStateCleanupResult> $responses
+     * @param null|Closure(): void $onValidate
+     */
+    public function __construct(
+        private array $responses,
+        private ?Closure $onValidate = null,
+    ) {
+    }
+
+    public function validate(): void
+    {
+        if ($this->onValidate !== null) {
+            ($this->onValidate)();
+        }
+    }
+
+    public function clean(TenantContract&Model $tenant): TenantExternalStateCleanupResult
+    {
+        $index = $this->cleanCalls++;
+
+        return ($this->responses[$index])($tenant);
+    }
+}
+
+class FirstRecordingExternalStateCleaner extends RecordingExternalStateCleaner
+{
+}
+
+class SecondRecordingExternalStateCleaner extends RecordingExternalStateCleaner
+{
+}
+
+class PurgerTestScoutModel extends Model
+{
+    use HasUuids;
+    use Searchable;
+    use TenantScoped;
+
+    protected ?string $table = 'purger_test_scout_models';
+
+    public static ?Engine $engine = null;
+
+    public function searchableUsing(): Engine
+    {
+        return static::$engine ?? new NullEngine;
+    }
+
+    public function indexableAs(): string
+    {
+        return 'purger_test_scout_models';
+    }
 }

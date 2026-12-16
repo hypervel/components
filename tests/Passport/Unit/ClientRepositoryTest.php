@@ -95,8 +95,27 @@ class ClientRepositoryTest extends TestCase
         $this->assertNull($repository->find('x'));
         $this->assertNull($repository->find(1));
         $this->assertNull($repository->find('550e8400-e29b-41d4-a716-446655440000'));
+        $this->assertSame($client, $repository->find($id));
+    }
 
-        Passport::resolveClientsUsing(fn () => $this->fail('Native client keys must use the model lookup.'));
+    public function testCustomUniqueIdClientIdsAreNotPassedToTheResolver(): void
+    {
+        Passport::useClientModel(ClientRepositoryTestUlidClient::class);
+        Passport::resolveClientsUsing(fn () => throw new RuntimeException('Unexpected resolver call.'));
+
+        $id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+        $client = new Client;
+        $baseQuery = Double::for(QueryBuilder::class)->strict();
+        $baseQuery->expects('useWritePdo');
+        $query = Double::for(new Builder($baseQuery))->passthru();
+        $query->expects('find')->with($id)->returns($client);
+        ClientRepositoryTestClient::$query = fn () => $query;
+
+        $repository = new ClientRepository;
+
+        $this->assertFalse($repository->isResolvableIdentifier($id));
+        $this->assertTrue($repository->isResolvableIdentifier('550e8400-e29b-41d4-a716-446655440000'));
+        $this->assertTrue($repository->isResolvableIdentifier('https://client.example.com/oauth/metadata.json'));
         $this->assertSame($client, $repository->find($id));
     }
 

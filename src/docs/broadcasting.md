@@ -873,7 +873,7 @@ Broadcaster::authorizeChannelsUsing(function (Request $request, string $channel)
 });
 ```
 
-If the callback returns `null`, the authorization request will be denied. Otherwise, Hypervel will use the returned name to find the matching `Broadcast::channel` definition. The `private-` and `presence-` prefixes have already been removed before the callback is invoked. The original channel name is still used to sign the authorization response.
+If the callback returns `null`, the authorization request will be denied. Otherwise, Hypervel will use the returned name to find the matching `Broadcast::channel` definition. If you return a string, Hypervel searches every registration. You may instead return an `AuthorizedChannel` instance to search only registrations made without the `global` option, or pass `global: true` to search only those made with `['global' => true]`. Its optional `authorizeUser` callback receives the authenticated user and may deny the request before model binding and your channel callback run. The `private-` and `presence-` prefixes have already been removed before the callback is invoked. The original channel name is still used to sign the authorization response.
 
 You should register the callback in the `boot` method of a service provider. The callback is shared by every broadcaster for the lifetime of the worker. During tests, you may remove it by passing `null` to the `authorizeChannelsUsing` method.
 

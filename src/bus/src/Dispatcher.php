@@ -12,7 +12,6 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Pipeline\Pipeline;
-use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Queue\InteractsWithQueue;
@@ -142,9 +141,7 @@ class Dispatcher implements QueueingDispatcher
                 continue;
             }
 
-            $connection = $this->getAttributeValue($job, Connection::class, 'connection')
-                ?? $this->resolveConnectionFromQueueRoute($job)
-                ?? null;
+            $connection = $this->queueRoutes()->resolveConnection($job);
 
             $queue = $this->getAttributeValue($job, QueueAttribute::class, 'queue')
                 ?? $this->resolveQueueFromQueueRoute($job)
@@ -232,9 +229,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function dispatchToQueue(mixed $command): mixed
     {
-        $connection = $this->getAttributeValue($command, Connection::class, 'connection')
-            ?? $this->resolveConnectionFromQueueRoute($command)
-            ?? null;
+        $connection = $this->queueRoutes()->resolveConnection($command);
 
         $queue = call_user_func($this->queueResolver, $connection);
 

@@ -37,6 +37,7 @@ use function array_column;
 use function array_key_exists;
 use function array_map;
 use function Hypervel\Ai\agent;
+use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiCompatibleResponse;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
 use function implode;
 use function json_decode;
@@ -69,7 +70,7 @@ class OpenAiCompatibleTest extends TestCase
             'models' => ['text' => ['default' => 'local-model']],
         ]]);
 
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         agent()->prompt('Hello', provider: 'openai-compatible');
     }
@@ -89,7 +90,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testTextRequestsUseTheConfiguredBaseUrlAndPath(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello from local model')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello from local model')]);
 
         $response = agent()->prompt('Hello', provider: 'openai-compatible');
 
@@ -102,7 +103,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testRequestSendsBearerTokenAuthorization(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         agent()->prompt('Hello', provider: 'openai-compatible');
 
@@ -116,7 +117,7 @@ class OpenAiCompatibleTest extends TestCase
             'key' => null,
         ]]);
 
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         agent()->prompt('Hello', provider: 'openai-compatible');
 
@@ -131,7 +132,7 @@ class OpenAiCompatibleTest extends TestCase
             'models' => ['text' => ['default' => 'local-model']],
         ]]);
 
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         agent()->prompt('Hello', provider: 'openai-compatible');
 
@@ -140,7 +141,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testStructuredOutputDefaultsToJsonSchemaResponseFormat(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('{"symbol": "Au"}')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('{"symbol": "Au"}')]);
 
         (new StructuredAgent)->prompt('What is the symbol for Gold?', provider: 'openai-compatible');
 
@@ -154,7 +155,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testStructuredOutputWithoutStrictAttributeSendsStrictFalseInResponseFormat(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('{"elements": []}')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('{"elements": []}')]);
 
         (new NestedStructuredAgent)->prompt('List elements.', provider: 'openai-compatible');
 
@@ -168,7 +169,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testStructuredResponseIsCorrectlyParsed(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('{"symbol": "Au"}')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('{"symbol": "Au"}')]);
 
         $response = (new StructuredAgent)->prompt('What is the symbol for Gold?', provider: 'openai-compatible');
 
@@ -177,7 +178,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testStructuredResponseToleratesAMarkdownCodeFence(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse("```json\n" . '{"symbol": "Au"}' . "\n```")]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse("```json\n" . '{"symbol": "Au"}' . "\n```")]);
 
         $response = (new StructuredAgent)->prompt('What is the symbol for Gold?', provider: 'openai-compatible');
 
@@ -186,7 +187,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testRequiredToolChoiceForcesTheModelToCallATool(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('42')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('42')]);
 
         (new ToolChoiceAgent('required'))->prompt('Give me a number', provider: 'openai-compatible');
 
@@ -195,7 +196,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testRequiredToolChoiceCanBeSetViaAttribute(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('42')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('42')]);
 
         (new AttributeToolChoiceAgent)->prompt('Give me a number', provider: 'openai-compatible');
 
@@ -218,7 +219,7 @@ class OpenAiCompatibleTest extends TestCase
 
         Http::fake(['*' => Http::sequence([
             Http::response($streamed ? 'data: ' . json_encode($data) . "\n\ndata: [DONE]\n\n" : $data),
-            $streamed ? $this->fakeOpenAiCompatibleStream() : $this->fakeOpenAiCompatibleResponse('Hello'),
+            $streamed ? $this->fakeOpenAiCompatibleStream() : fakeOpenAiCompatibleResponse('Hello'),
         ])]);
 
         $agent = new ToolChoiceAgent(['tool' => 'custom_named_tool']);
@@ -255,7 +256,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testNoneToolChoicePreventsToolCalls(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Sure')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Sure')]);
 
         (new ToolChoiceAgent('none'))->prompt('Just talk', provider: 'openai-compatible');
 
@@ -264,7 +265,7 @@ class OpenAiCompatibleTest extends TestCase
 
     public function testMaxTokensUsesTheMaxTokensFieldByDefault(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         (new AttributeAgent)->prompt('Hello', provider: 'openai-compatible');
 
@@ -437,7 +438,7 @@ class OpenAiCompatibleTest extends TestCase
             'models' => ['text' => ['default' => 'lm-studio-model']],
         ]]);
 
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello from LM Studio')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello from LM Studio')]);
 
         $response = agent()->prompt('Hello', provider: 'lm-studio');
 
@@ -465,7 +466,7 @@ class OpenAiCompatibleTest extends TestCase
             'models' => ['text' => ['default' => 'vllm-model']],
         ]]);
 
-        Http::fake(['*' => $this->fakeOpenAiCompatibleResponse('Hello')]);
+        Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
         $agent = new class implements Agent, HasProviderOptions {
             use Promptable;
@@ -514,7 +515,7 @@ class OpenAiCompatibleTest extends TestCase
                     'finish_reason' => 'stop',
                 ]],
             ])
-            ->pushResponse($this->fakeOpenAiCompatibleResponse('Done'));
+            ->pushResponse(fakeOpenAiCompatibleResponse('Done'));
 
         $response = (new MultiStepToolAgent)->prompt('Generate', provider: 'openai-compatible');
 
@@ -635,24 +636,6 @@ class OpenAiCompatibleTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertSame('call_123', $errors[0]->toolId);
         $this->assertSame('{"min":', $errors[0]->input);
-    }
-
-    /**
-     * Create a chat completion response.
-     */
-    protected function fakeOpenAiCompatibleResponse(string $content): PromiseInterface
-    {
-        return Http::response([
-            'id' => 'chatcmpl-123',
-            'object' => 'chat.completion',
-            'model' => 'local-model',
-            'choices' => [[
-                'index' => 0,
-                'message' => ['role' => 'assistant', 'content' => $content],
-                'finish_reason' => 'stop',
-            ]],
-            'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
-        ]);
     }
 
     /**

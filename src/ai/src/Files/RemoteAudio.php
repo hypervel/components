@@ -14,6 +14,8 @@ use Hypervel\Contracts\Support\Arrayable;
 use InvalidArgumentException;
 use JsonSerializable;
 
+use function trim;
+
 class RemoteAudio extends Audio implements Arrayable, JsonSerializable, StorableFile, TranscribableAudio
 {
     use CanBeUploadedToProvider;
@@ -29,6 +31,14 @@ class RemoteAudio extends Audio implements Arrayable, JsonSerializable, Storable
         }
 
         $this->mime = $mimeType;
+    }
+
+    /**
+     * Get the file's full content type, including any header parameters.
+     */
+    public function contentType(): ?string
+    {
+        return $this->mime ?? (trim($this->response()->header('Content-Type')) ?: null);
     }
 
     /**

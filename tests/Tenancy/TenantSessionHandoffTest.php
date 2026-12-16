@@ -10,13 +10,16 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
+use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
@@ -53,7 +56,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function basename;
 use function bin2hex;
-use function dirname;
 use function hash;
 use function in_array;
 use function is_string;
@@ -560,6 +562,197 @@ class TenantSessionHandoffTest extends TestCase
         $this->assertSame($handoff->id, $consumed->tokenId);
     }
 
+    /**
+     * Assert handoff issues, reloads, and consumes native integer and ULID IDs strictly.
+     */
+    #[DataProvider('nativeIdentifierProvider')]
+    public function testIssuesAndConsumesAcrossNativeIdentifierFamilies(int|string $userId, int|string $hydratedId, string $expectedEventUserId): void
+    {
+        Date::setTestNow('2026-08-01 12:00:00');
+        $tenant = Tenant::factory()->create();
+        $source = $this->servingDomain($tenant, 'source.example.com');
+        $target = $this->servingDomain($tenant, 'target.example.com');
+        $role = $this->role();
+        $this->establish($tenant, $role, $source);
+        $this->setRequest('https://source.example.com/dashboard');
+        $this->registerConsumeRoute('/handoff/{token}');
+
+        $user = $this->userWithId([$tenant->id], $userId);
+        $resolvedUser = $this->userWithId([$tenant->id], $userId);
+        $guard = Double::for(StatefulGuard::class)->strict();
+        $guard->expects('user')->returns($user);
+        $guard->expects('login')->with(Argument::same($resolvedUser));
+        $users = Double::for(UserProvider::class)->strict();
+        if ($userId === $hydratedId) {
+            $users->expects('retrieveById')
+                ->times(2)
+                ->with($userId)
+                ->returns($resolvedUser);
+        } else {
+            $users->expects('retrieveById')
+                ->with($userId)
+                ->returns($resolvedUser);
+            $users->expects('retrieveById')
+                ->with($hydratedId)
+                ->returns($resolvedUser);
+        }
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')
+            ->times(3)
+            ->returns([
+                'guard' => $guard,
+                'provider' => 'users',
+                'users' => $users,
+            ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->with('app')->returns($role);
+        $origins = Double::for(TenantOriginGenerator::class)->strict();
+        $origins->expects('generate')
+            ->with($target->hostname, Argument::same($role))
+            ->returns('https://target.example.com');
+        $issued = null;
+        $consumed = null;
+        $events = $this->app->make(Dispatcher::class);
+        $events->listen(SessionHandoffIssued::class, static function (SessionHandoffIssued $event) use (&$issued): void {
+            $issued = $event;
+        });
+        $events->listen(SessionHandoffConsumed::class, static function (SessionHandoffConsumed $event) use (&$consumed): void {
+            $consumed = $event;
+        });
+
+        $service = $this->service($guards, $roles, $origins, $events);
+        $url = $service->issue($target->hostname, '/billing');
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $handoff = SessionHandoffToken::query()->sole();
+
+        $this->assertSame($hydratedId, $handoff->user_id);
+        $this->assertInstanceOf(SessionHandoffIssued::class, $issued);
+        $this->assertSame($expectedEventUserId, $issued->userId);
+
+        $this->establish($tenant, $role, $target);
+        $consumeRequest = Request::create('https://target.example.com/handoff/' . $token);
+        RequestContext::set($consumeRequest);
+        $service->consume($consumeRequest, $token);
+
+        $this->assertInstanceOf(SessionHandoffConsumed::class, $consumed);
+        $this->assertSame($expectedEventUserId, $consumed->userId);
+    }
+
+    /**
+     * Provide valid native user identifiers across supported families.
+     *
+     * @return iterable<string, array{int|string, int|string, string}>
+     */
+    public static function nativeIdentifierProvider(): iterable
+    {
+        yield 'integer' => [42, 42, '42'];
+        yield 'zero integer' => [0, 0, '0'];
+        yield 'canonical decimal string' => ['42', 42, '42'];
+        yield 'lowercase ulid' => ['01ar3n5ek4tsvxr7x0s8k2d9m1', '01ar3n5ek4tsvxr7x0s8k2d9m1', '01ar3n5ek4tsvxr7x0s8k2d9m1'];
+    }
+
+    /**
+     * Assert unsigned 64-bit decimal identifiers above PHP_INT_MAX are preserved without lossy narrowing.
+     */
+    public function testPreservesOutOfRangeUnsignedDecimalIdentifierWithoutNarrowing(): void
+    {
+        Schema::table('session_handoff_tokens', static function (Blueprint $table): void {
+            $table->string('user_id')->change();
+        });
+
+        $uint64 = '18446744073709551615';
+        $tenant = Tenant::factory()->create();
+        $source = $this->servingDomain($tenant, 'source.example.com');
+        $target = $this->servingDomain($tenant, 'target.example.com');
+        $role = $this->role();
+        $this->establish($tenant, $role, $source);
+        $this->setRequest('https://source.example.com/dashboard');
+        $this->registerConsumeRoute('/handoff/{token}');
+
+        $user = $this->userWithId([$tenant->id], $uint64);
+        $resolvedUser = $this->userWithId([$tenant->id], $uint64);
+        $guard = Double::for(StatefulGuard::class)->strict();
+        $guard->expects('user')->returns($user);
+        $guard->expects('login')->with(Argument::same($resolvedUser));
+        $users = Double::for(UserProvider::class)->strict();
+        $users->expects('retrieveById')
+            ->times(2)
+            ->with($uint64)
+            ->returns($resolvedUser);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')
+            ->times(3)
+            ->returns([
+                'guard' => $guard,
+                'provider' => 'users',
+                'users' => $users,
+            ]);
+        $roles = $this->roleRegistry();
+        $roles->expects('get')->with('app')->returns($role);
+        $origins = Double::for(TenantOriginGenerator::class)->strict();
+        $origins->expects('generate')
+            ->with($target->hostname, Argument::same($role))
+            ->returns('https://target.example.com');
+
+        $service = $this->service($guards, $roles, $origins);
+        $url = $service->issue($target->hostname, '/billing');
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $handoff = SessionHandoffToken::query()->sole();
+
+        $this->assertSame($uint64, $handoff->user_id);
+
+        $this->establish($tenant, $role, $target);
+        $consumeRequest = Request::create('https://target.example.com/handoff/' . $token);
+        RequestContext::set($consumeRequest);
+        $service->consume($consumeRequest, $token);
+
+        $this->assertNotNull($handoff->fresh()?->consumed_at);
+    }
+
+    /**
+     * Assert non-canonical identifiers (uppercase ULID, leading zeros, negatives, trailing newline) are rejected.
+     */
+    #[DataProvider('malformedIdentifierProvider')]
+    public function testIssueRejectsNonCanonicalIdentifiers(int|string $invalidId): void
+    {
+        $tenant = Tenant::factory()->create();
+        $source = $this->servingDomain($tenant, 'source.example.com');
+        $this->establish($tenant, $this->role(), $source);
+        $this->setRequest('https://source.example.com/dashboard');
+        $user = $this->userWithId([$tenant->id], $invalidId);
+        $guard = Double::for(StatefulGuard::class)->strict();
+        $guard->expects('user')->returns($user);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('web')->returns([
+            'guard' => $guard,
+            'provider' => 'users',
+            'users' => Double::for(UserProvider::class)->strict(),
+        ]);
+
+        $this->expectException(SessionHandoffException::class);
+        $this->expectExceptionMessage('canonical integer, lowercase UUID, or lowercase ULID');
+
+        $this->service(
+            $guards,
+            $this->roleRegistry(),
+            Double::for(TenantOriginGenerator::class)->strict(),
+        )->issue('target.example.com');
+    }
+
+    /**
+     * Provide malformed identifiers that must be rejected strictly.
+     *
+     * @return iterable<string, array{int|string}>
+     */
+    public static function malformedIdentifierProvider(): iterable
+    {
+        yield 'negative int' => [-1];
+        yield 'negative decimal string' => ['-1'];
+        yield 'leading zero decimal' => ['01'];
+        yield 'trailing newline' => ["42\n"];
+        yield 'uppercase ulid' => ['01AR3N5EK4TSVXR7X0S8K2D9M1'];
+    }
+
     public function testClaimRequiresAnIndependentCommitBeforeChangingSessionState(): void
     {
         $connection = (new SessionHandoffToken)->getConnection();
@@ -908,15 +1101,16 @@ class TenantSessionHandoffTest extends TestCase
      */
     public function testShippedRouteOwnsItsSessionMiddleware(): void
     {
-        require dirname(__DIR__, 2) . '/src/tenancy/routes/handoff.php';
-
         $routes = $this->app->make(Router::class)->getRoutes();
         $routes->refreshNameLookups();
         $route = $routes->getByName(TenantSessionHandoff::ROUTE_NAME);
 
         $this->assertNotNull($route);
         $this->assertNull($route->getDomain());
-        $this->assertSame(['tenancy.session'], $route->middleware());
+        $this->assertSame(
+            ['web', 'tenancy.resolve-domain', 'tenancy.session'],
+            $route->middleware(),
+        );
         $this->assertSame(
             ConsumeSessionHandoff::class,
             $route->getActionName(),
@@ -1014,7 +1208,10 @@ class TenantSessionHandoffTest extends TestCase
         string $uri,
         ?string $domain = null,
     ): void {
-        $route = $this->app->make(Router::class)
+        $router = $this->app->make(Router::class);
+        $router->setRoutes(new RouteCollection);
+
+        $route = $router
             ->get($uri, static fn (): string => 'consume')
             ->name(TenantSessionHandoff::ROUTE_NAME);
 
@@ -1022,9 +1219,7 @@ class TenantSessionHandoffTest extends TestCase
             $route->domain($domain);
         }
 
-        $this->app->make(Router::class)
-            ->getRoutes()
-            ->refreshNameLookups();
+        $router->getRoutes()->refreshNameLookups();
     }
 
     /**
@@ -1060,6 +1255,20 @@ class TenantSessionHandoffTest extends TestCase
 
         return $user;
     }
+
+    /**
+     * Create an authenticatable with an arbitrary native identifier.
+     *
+     * @param list<string> $tenantKeys
+     */
+    protected function userWithId(array $tenantKeys, int|string $id): NativeIdHandoffUser
+    {
+        $user = new NativeIdHandoffUser;
+        $user->tenantKeys = $tenantKeys;
+        $user->setRawAttributes(['id' => $id], true);
+
+        return $user;
+    }
 }
 
 class HandoffUser extends User implements HasTenantAccess
@@ -1072,6 +1281,28 @@ class HandoffUser extends User implements HasTenantAccess
     /**
      * Determine whether this user may access a tenant.
      */
+    public function belongsToTenant(TenantContract|string $tenant): bool
+    {
+        $tenantKey = is_string($tenant)
+            ? $tenant
+            : $tenant->getTenantKey();
+
+        return in_array($tenantKey, $this->tenantKeys, true);
+    }
+}
+
+class NativeIdHandoffUser extends User implements HasTenantAccess
+{
+    public bool $incrementing = false;
+
+    /** @var list<string> */
+    public array $tenantKeys = [];
+
+    public function getAuthIdentifier(): int|string
+    {
+        return $this->attributes['id'];
+    }
+
     public function belongsToTenant(TenantContract|string $tenant): bool
     {
         $tenantKey = is_string($tenant)

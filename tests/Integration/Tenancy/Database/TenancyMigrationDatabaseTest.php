@@ -14,6 +14,9 @@ use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
+use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -65,15 +68,14 @@ class TenancyMigrationDatabaseTest extends TestCase
      * @var list<string>
      */
     private const array MIGRATIONS = [
-        'migrations/2026_07_23_000000_create_tenants_table.php',
-        'migrations/2026_07_23_000100_create_tenant_domains_table.php',
-        'migrations/2026_07_23_000200_create_session_handoff_tokens_table.php',
-        'migrations/2026_07_23_000300_create_impersonation_tokens_table.php',
-        'migrations/2026_07_23_000400_create_tenant_purge_records_table.php',
-        'publish/2026_07_23_000500_create_tenant_access_grants_table.php',
-        'publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-        'publish/2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php',
-        'migrations/2026_08_10_000000_add_tenant_indexes_to_token_tables.php',
+        'tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php',
+        'tenancy/database/migrations/2026_07_23_000100_create_tenant_domains_table.php',
+        'tenancy/database/migrations/2026_07_23_000200_create_session_handoff_tokens_table.php',
+        'tenancy/database/migrations/2026_07_23_000300_create_impersonation_tokens_table.php',
+        'tenancy/database/migrations/2026_07_23_000400_create_tenant_purge_records_table.php',
+        'tenancy/database/migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
+        'tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
+        'sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php',
     ];
 
     /**
@@ -271,6 +273,75 @@ class TenancyMigrationDatabaseTest extends TestCase
     }
 
     /**
+     * Prove lightweight unclassifiedTables() resolves tenant_id accurately with prefixes across all supported databases.
+     */
+    public function testLightweightUnclassifiedTablesWorksAcrossSupportedDatabasesWithPrefix(): void
+    {
+        $database = $this->app->make(DatabaseManager::class);
+        $config = $this->app->make(ConfigRepository::class);
+        $defaultConnection = $database->getDefaultConnection();
+        $driver = $database->connection()->getDriverName();
+        $runConnection = "tenancy_unclassified_{$driver}_" . bin2hex(random_bytes(4));
+        $configuration = $config->array("database.connections.{$defaultConnection}");
+        $tablePrefix = 'u_' . bin2hex(random_bytes(3)) . '_';
+        $configuration['prefix'] = $tablePrefix;
+        $configuration['prefix_indexes'] = true;
+        $config->set("database.connections.{$runConnection}", $configuration);
+        $database->purge($runConnection);
+
+        $connection = $database->connection($runConnection);
+        $schema = $connection->getSchemaBuilder();
+
+        try {
+            $database->usingConnection($runConnection, function () use ($database, $config, $schema, $runConnection): void {
+                $previousDefault = $config->string('database.default');
+                $config->set('database.default', $runConnection);
+
+                try {
+                    $schema->create('tenants', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                    });
+                    $schema->create('owned_items', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                        $table->uuid('tenant_id');
+                    });
+                    $schema->create('jobs', static function (Blueprint $table): void {
+                        $table->id();
+                    });
+                    $schema->create('unclassified_items', static function (Blueprint $table): void {
+                        $table->uuid('id')->primary();
+                    });
+
+                    $graph = new TenantTableGraph(
+                        $database,
+                        $config,
+                        new TenantTablePolicyRegistrar($config),
+                        $this->app,
+                        new FrameworkGlobalTables($config),
+                    );
+
+                    $unclassified = $graph->unclassifiedTables();
+
+                    $this->assertContains('unclassified_items', $unclassified);
+                    $this->assertNotContains('tenants', $unclassified);
+                    $this->assertNotContains('owned_items', $unclassified);
+                    $this->assertNotContains('jobs', $unclassified);
+                } finally {
+                    $config->set('database.default', $previousDefault);
+                    $this->dropMigrationTables($schema, [
+                        'unclassified_items',
+                        'jobs',
+                        'owned_items',
+                        'tenants',
+                    ]);
+                }
+            });
+        } finally {
+            $database->purge($runConnection);
+        }
+    }
+
+    /**
      * Assert the complete tenancy schema and its portable identifiers.
      */
     private function assertCompleteSchema(
@@ -346,8 +417,9 @@ class TenancyMigrationDatabaseTest extends TestCase
         }
 
         $future = '2040-01-02 03:04:05';
-        $userId = (string) Str::uuid7();
-        $sourceActorId = (string) Str::uuid7();
+        $userId = 1;
+        $sourceActorId = 2;
+        $tokenableId = 3;
         $handoffId = (string) Str::uuid7();
         $impersonationId = (string) Str::uuid7();
 
@@ -381,7 +453,7 @@ class TenancyMigrationDatabaseTest extends TestCase
         ]);
         $connection->table('personal_access_tokens')->insert([
             'tokenable_type' => 'user',
-            'tokenable_id' => $userId,
+            'tokenable_id' => $tokenableId,
             'tenant_id' => Tenant::LANDLORD_KEY,
             'name' => 'Future expiry',
             'token' => hash('sha256', "personal-access-{$driver}"),
@@ -630,7 +702,7 @@ class TenancyMigrationDatabaseTest extends TestCase
     private function migration(string $path): Migration
     {
         $migration = require dirname(__DIR__, 4)
-            . "/src/tenancy/database/{$path}";
+            . "/src/{$path}";
 
         return $migration;
     }

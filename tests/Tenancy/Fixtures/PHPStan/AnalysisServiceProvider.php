@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy\Fixtures\PHPStan;
+
+use Hypervel\Support\ServiceProvider;
+
+use function dirname;
+use function Hypervel\Testbench\default_migration_path;
+
+class AnalysisServiceProvider extends ServiceProvider
+{
+    /**
+     * Load the optional tenant schemas for static analysis.
+     */
+    public function boot(): void
+    {
+        $root = dirname(__DIR__, 4) . '/src';
+        $database = $root . '/tenancy/database';
+
+        $this->loadMigrationsFrom([
+            default_migration_path('notifications'),
+            $root . '/sanctum/database/migrations',
+            $database . '/publish',
+            $database . '/saloon',
+            $root . '/passport/database/migrations',
+            $root . '/oidc/database/migrations',
+        ]);
+    }
+}

@@ -25,6 +25,7 @@ class LoopbackHttpServer
     private function __construct(
         public readonly int $port,
         private readonly Channel $requests,
+        private readonly Socket $server,
     ) {
     }
 
@@ -93,7 +94,15 @@ class LoopbackHttpServer
             }
         });
 
-        return new self($port, $requests);
+        return new self($port, $requests, $server);
+    }
+
+    /**
+     * Stop accepting further loopback requests.
+     */
+    public function close(): void
+    {
+        $this->server->close();
     }
 
     /**

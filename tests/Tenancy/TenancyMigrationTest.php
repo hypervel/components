@@ -6,14 +6,23 @@ namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Testbench\Attributes\WithConfig;
-use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_any;
+use function array_map;
 use function count;
 use function dirname;
+use function glob;
+use function Hypervel\Filesystem\glob_quote;
+use function sort;
+use function strcmp;
 use function strlen;
 
 #[WithConfig('database.default', 'testing')]
@@ -25,16 +34,12 @@ class TenancyMigrationTest extends TestCase
         'tenant_domains',
         'session_handoff_tokens',
         'impersonation_tokens',
+        'tenant_access_grants',
     ];
 
     private const array CORE_TOKEN_TABLE_INDEXES = [
         'session_handoff_tokens' => 'session_handoff_tokens_tenant_id_index',
         'impersonation_tokens' => 'impersonation_tokens_tenant_id_index',
-    ];
-
-    private const array ADDITIVE_TOKEN_TABLE_INDEXES = [
-        'session_handoff_tokens' => 'session_handoff_tokens_tenant_lookup_index',
-        'impersonation_tokens' => 'impersonation_tokens_tenant_lookup_index',
     ];
 
     private const array PORTABLE_IDENTIFIER_TABLES = [
@@ -52,7 +57,7 @@ class TenancyMigrationTest extends TestCase
 
     private const string NOTIFICATION_MIGRATION = '2026_07_23_000600_add_tenant_id_to_notifications_table.php';
 
-    private const string PERSONAL_ACCESS_TOKEN_MIGRATION = '2026_07_23_000700_create_tenant_bound_personal_access_tokens_table.php';
+    private const string SANCTUM_MIGRATION = '2023_08_03_000000_create_personal_access_tokens_table.php';
 
     /**
      * Assert installed tenant-owned tables have a tenant-leading index.
@@ -68,109 +73,110 @@ class TenancyMigrationTest extends TestCase
 
         foreach (self::CORE_TOKEN_TABLE_INDEXES as $table => $index) {
             $this->assertTrue(Schema::hasIndex($table, $index));
-            $this->assertFalse(Schema::hasIndex(
-                $table,
-                self::ADDITIVE_TOKEN_TABLE_INDEXES[$table],
-            ));
+        }
+
+        $this->assertTrue(Schema::hasForeignKey('tenant_access_grants', ['tenant_id']));
+        $this->assertTrue(Schema::hasIndex(
+            'tenant_access_grants',
+            ['tenant_id', 'subject_type', 'subject_id'],
+            'unique',
+        ));
+    }
+
+    /**
+     * Assert the tenant root migration sorts ahead of standard skeleton user migrations and seeds the landlord.
+     */
+    public function testRootMigrationSortsFirstAndSeedsLandlord(): void
+    {
+        $files = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/src/tenancy/database/migrations') . '/*.php') ?: []);
+        sort($files);
+        $skeletonFiles = array_map(basename(...), glob(glob_quote(dirname(__DIR__, 2) . '/skeletons/hypervel/database/migrations') . '/*.php') ?: []);
+        sort($skeletonFiles);
+
+        $this->assertNotEmpty($skeletonFiles);
+        $this->assertSame('0000_00_00_000000_create_tenants_table.php', $files[0] ?? null);
+        $this->assertLessThan(0, strcmp($files[0], $skeletonFiles[0]));
+        $this->assertTrue(DB::table('tenants')->where('id', Tenant::LANDLORD_KEY)->exists());
+    }
+
+    /**
+     * Assert the access-grants migration runs only when the configured model uses the stock table,
+     * and rollback still drops the stock table after a later config change.
+     */
+    public function testAccessGrantsMigrationShouldRunAndRollbackBehavior(): void
+    {
+        $migration = $this->packageMigration(self::ACCESS_GRANT_MIGRATION);
+
+        $this->assertTrue($migration->shouldRun());
+
+        config()->set('tenancy.access_grants.model', CustomTableMigrationAccessGrant::class);
+        $this->assertFalse($migration->shouldRun());
+
+        try {
+            $migration->down();
+            $this->assertFalse(Schema::hasTable('tenant_access_grants'));
+        } finally {
+            config()->set('tenancy.access_grants.model', TenantAccessGrant::class);
+            if (! Schema::hasTable('tenant_access_grants')) {
+                $migration->up();
+            }
         }
     }
 
     /**
-     * Assert the token-table index migration can be reversed and reapplied.
+     * Assert token and access-grant migrations honor the configured morph key type and prefixed indexes.
      */
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testTokenTableIndexMigrationCanBeReversedAndReapplied(bool $partialIndex): void
-    {
-        $migration = $this->tokenTableIndexMigration();
+    #[DataProvider('morphKeyLayoutProvider')]
+    public function testMigrationsFollowConfiguredMorphKeyTypeAndTablePrefixes(
+        string $morphKeyType,
+        string $expectedColumnType,
+    ): void {
+        config()->set('database.connections.tenancy_prefixed', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => 'app_',
+            'prefix_indexes' => true,
+            'foreign_key_constraints' => true,
+        ]);
 
-        $this->dropTokenTableIndexes(self::CORE_TOKEN_TABLE_INDEXES);
+        SchemaBuilder::defaultMorphKeyType($morphKeyType);
+        $previousDefault = config()->string('database.default');
+        config()->set('database.default', 'tenancy_prefixed');
 
         try {
-            if ($partialIndex) {
-                foreach (self::CORE_TOKEN_TABLE_INDEXES as $table => $index) {
-                    Schema::table($table, static function (Blueprint $table) use ($index): void {
-                        $table->index('tenant_id', $index)->whereNotNull('expires_at');
-                    });
-                }
+            foreach ([
+                '0000_00_00_000000_create_tenants_table.php',
+                '2026_07_23_000200_create_session_handoff_tokens_table.php',
+                '2026_07_23_000300_create_impersonation_tokens_table.php',
+                self::ACCESS_GRANT_MIGRATION,
+            ] as $file) {
+                $this->packageMigration($file)->up();
             }
 
-            $migration->up();
+            $schema = Schema::connection('tenancy_prefixed');
 
-            foreach (self::ADDITIVE_TOKEN_TABLE_INDEXES as $table => $index) {
-                $this->assertTrue(Schema::hasIndex($table, $index));
-            }
+            $this->assertSame($expectedColumnType, $schema->getColumnType('session_handoff_tokens', 'user_id'));
+            $this->assertSame($expectedColumnType, $schema->getColumnType('impersonation_tokens', 'user_id'));
+            $this->assertSame($expectedColumnType, $schema->getColumnType('impersonation_tokens', 'source_actor_id'));
+            $this->assertSame($expectedColumnType, $schema->getColumnType('tenant_access_grants', 'subject_id'));
 
-            $migration->down();
-
-            foreach (self::ADDITIVE_TOKEN_TABLE_INDEXES as $table => $index) {
-                $this->assertFalse(Schema::hasIndex($table, $index));
-            }
-
-            $migration->up();
-
-            foreach (self::ADDITIVE_TOKEN_TABLE_INDEXES as $table => $index) {
-                $this->assertTrue(Schema::hasIndex($table, $index));
-            }
+            $this->assertTrue($schema->hasIndex('session_handoff_tokens', 'app_session_handoff_tokens_tenant_id_index'));
+            $this->assertTrue($schema->hasIndex('impersonation_tokens', 'app_impersonation_tokens_tenant_id_index'));
         } finally {
-            $migration->down();
-            if ($partialIndex) {
-                $this->dropTokenTableIndexes(self::CORE_TOKEN_TABLE_INDEXES);
-            }
-            $this->createTokenTableIndexes(self::CORE_TOKEN_TABLE_INDEXES);
+            config()->set('database.default', $previousDefault);
         }
     }
 
     /**
-     * Assert the additive migration preserves existing covering indexes.
+     * Provide morph key layouts and their expected SQLite column type names.
+     *
+     * @return iterable<string, array{string, string}>
      */
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testTokenTableIndexMigrationPreservesExistingCoveringIndexes(bool $expression): void
+    public static function morphKeyLayoutProvider(): iterable
     {
-        $migration = $this->tokenTableIndexMigration();
-        $coveringIndexes = [
-            'session_handoff_tokens' => 'session_handoff_tokens_tenant_expiry_index',
-            'impersonation_tokens' => 'impersonation_tokens_tenant_expiry_index',
-        ];
-
-        $this->dropTokenTableIndexes(self::CORE_TOKEN_TABLE_INDEXES);
-
-        try {
-            foreach ($coveringIndexes as $table => $index) {
-                Schema::table($table, static function (Blueprint $table) use ($index, $expression): void {
-                    if ($expression) {
-                        $table->rawIndex('tenant_id, lower(id)', $index);
-                    } else {
-                        $table->index(['tenant_id', 'expires_at'], $index);
-                    }
-                });
-            }
-
-            $migration->up();
-
-            foreach (self::ADDITIVE_TOKEN_TABLE_INDEXES as $table => $index) {
-                $this->assertFalse(Schema::hasIndex($table, $index));
-            }
-
-            $migration->down();
-
-            foreach ($coveringIndexes as $table => $index) {
-                $this->assertTrue(Schema::hasIndex($table, $index));
-            }
-        } finally {
-            foreach ($coveringIndexes as $table => $index) {
-                if (! Schema::hasIndex($table, $index)) {
-                    continue;
-                }
-
-                Schema::table($table, static function (Blueprint $table) use ($index): void {
-                    $table->dropIndex($index);
-                });
-            }
-
-            $this->createTokenTableIndexes(self::CORE_TOKEN_TABLE_INDEXES);
-        }
+        yield 'integer' => ['int', 'integer'];
+        yield 'uuid' => ['uuid', 'varchar'];
+        yield 'ulid' => ['ulid', 'varchar'];
     }
 
     /**
@@ -186,11 +192,9 @@ class TenancyMigrationTest extends TestCase
 
         try {
             foreach ([
-                self::ACCESS_GRANT_MIGRATION,
-                self::NOTIFICATION_MIGRATION,
-                self::PERSONAL_ACCESS_TOKEN_MIGRATION,
-            ] as $file) {
-                $migration = $this->publishedMigration($file);
+                $this->publishedMigration(self::NOTIFICATION_MIGRATION),
+                $this->sanctumMigration(self::SANCTUM_MIGRATION),
+            ] as $migration) {
                 $migration->up();
                 $applied[] = $migration;
             }
@@ -207,12 +211,6 @@ class TenancyMigrationTest extends TestCase
                 ));
             }
 
-            $this->assertTrue(Schema::hasIndex(
-                'tenant_access_grants',
-                ['tenant_id', 'subject_type', 'subject_id'],
-                'unique',
-            ));
-
             $this->assertTrue(Schema::hasColumn('notifications', 'tenant_id'));
             $this->assertTrue(Schema::hasIndex(
                 'notifications',
@@ -223,7 +221,6 @@ class TenancyMigrationTest extends TestCase
 
             $this->reverseMigrations($applied);
 
-            $this->assertFalse(Schema::hasTable('tenant_access_grants'));
             $this->assertFalse(Schema::hasTable('personal_access_tokens'));
             $this->assertFalse(Schema::hasColumn('notifications', 'tenant_id'));
             $this->assertFalse(Schema::hasIndex(
@@ -274,45 +271,6 @@ class TenancyMigrationTest extends TestCase
     }
 
     /**
-     * Drop the named token-table indexes.
-     *
-     * @param array<string, string> $indexes
-     */
-    private function dropTokenTableIndexes(array $indexes): void
-    {
-        foreach ($indexes as $table => $index) {
-            Schema::table($table, static function (Blueprint $table) use ($index): void {
-                $table->dropIndex($index);
-            });
-        }
-    }
-
-    /**
-     * Create the named token-table tenant indexes.
-     *
-     * @param array<string, string> $indexes
-     */
-    private function createTokenTableIndexes(array $indexes): void
-    {
-        foreach ($indexes as $table => $index) {
-            Schema::table($table, static function (Blueprint $table) use ($index): void {
-                $table->index('tenant_id', $index);
-            });
-        }
-    }
-
-    /**
-     * Load the token-table index migration.
-     */
-    private function tokenTableIndexMigration(): Migration
-    {
-        $migration = require dirname(__DIR__, 2)
-            . '/src/tenancy/database/migrations/2026_08_10_000000_add_tenant_indexes_to_token_tables.php';
-
-        return $migration;
-    }
-
-    /**
      * Reverse applied migrations in dependency order.
      *
      * @param list<Migration> $migrations
@@ -327,6 +285,17 @@ class TenancyMigrationTest extends TestCase
     }
 
     /**
+     * Load a package tenancy migration.
+     */
+    private function packageMigration(string $file): Migration
+    {
+        $migration = require dirname(__DIR__, 2)
+            . "/src/tenancy/database/migrations/{$file}";
+
+        return $migration;
+    }
+
+    /**
      * Load a published tenancy migration.
      */
     private function publishedMigration(string $file): Migration
@@ -336,4 +305,20 @@ class TenancyMigrationTest extends TestCase
 
         return $migration;
     }
+
+    /**
+     * Load a Sanctum migration.
+     */
+    private function sanctumMigration(string $file): Migration
+    {
+        $migration = require dirname(__DIR__, 2)
+            . "/src/sanctum/database/migrations/{$file}";
+
+        return $migration;
+    }
+}
+
+class CustomTableMigrationAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'app_tenant_access_grants';
 }

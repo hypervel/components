@@ -94,6 +94,7 @@ class PusherBroadcaster extends Broadcaster
         Request $request,
         mixed $result,
         string $channel,
+        mixed $user = null,
     ): mixed {
         $channelName = $request->input('channel_name');
         $socketId = $request->input('socket_id');
@@ -105,7 +106,7 @@ class PusherBroadcaster extends Broadcaster
             );
         }
 
-        $user = $this->retrieveUser(
+        $user ??= $this->retrieveUser(
             $request,
             $channel,
         );

@@ -237,6 +237,18 @@ class QueueRoutesTest extends TestCase
         $this->assertSame('Connection', $defaults->getConnection(new FinanceNotification));
         $this->assertSame('1', $defaults->getQueue(new FinanceNotification));
     }
+
+    public function testResolveConnectionFollowsDirectConnectionThenClassRouteThenForwardedQueue(): void
+    {
+        $defaults = new QueueRoutes;
+        $defaults->set(SomeJob::class, 'class-queue', 'class-connection');
+        $defaults->forward('reports', 'audit', 'attribute-connection');
+
+        $direct = (new SomeJob)->onConnection('direct-connection');
+        $this->assertSame('direct-connection', $defaults->resolveConnection($direct));
+        $this->assertSame('class-connection', $defaults->resolveConnection(new SomeJob));
+        $this->assertSame('attribute-connection', $defaults->resolveConnection(new AttributeForwardedJob));
+    }
 }
 
 enum QueueName: string

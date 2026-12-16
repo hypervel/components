@@ -91,7 +91,7 @@ class TenantExporter
             $diskName,
             $path,
         ): ?string {
-            $this->preflight->validate();
+            $this->preflight->validateForExport();
             $disk = $this->preflight->exportDisk($diskName);
             $this->sourceTenant($tenantKey);
             $this->publisher->ensurePathIsAvailable(
@@ -191,7 +191,7 @@ class TenantExporter
             );
         }
 
-        $nodes = $this->preflight->validate();
+        $nodes = $this->preflight->validateForExport();
         $this->sourceTenant($tenantKey);
 
         if ($candidate !== null) {

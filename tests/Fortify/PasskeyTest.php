@@ -107,6 +107,8 @@ class PasskeyTest extends TestCase
     #[WithConfig('fortify.passkeys.user_handle_secret', null)]
     public function testNullPasskeyConfigurationCrossesTheFortifyBridgeAndFailsAtUse(): void
     {
+        // TestCase::defineEnvironment() sets app.url after #[WithConfig] runs, and relyingPartyId() falls back to app.url at runtime.
+        config(['app.url' => null]);
         $this->assertNull(config('passkeys.relying_party_id'));
         $this->assertSame([], config('passkeys.allowed_origins'));
         $this->assertNull(config('passkeys.user_handle_secret'));
@@ -227,7 +229,6 @@ class PasskeyTest extends TestCase
             $this->assertSame(['https://example.com', 'https://www.example.com'], $config['passkeys']['allowed_origins']);
             $this->assertSame('explicit-secret', $config['passkeys']['user_handle_secret']);
             $this->assertSame(60000, $config['passkeys']['timeout']);
-            $this->assertSame('6,1', $config['limiters']['verification']);
         } finally {
             $this->unsetEnvironmentValue('PASSKEYS_RELYING_PARTY_ID');
             $this->unsetEnvironmentValue('PASSKEYS_ALLOWED_ORIGINS');

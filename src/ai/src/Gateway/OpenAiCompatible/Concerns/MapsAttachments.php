@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\OpenAiCompatible\Concerns;
 
+use finfo;
+use Hypervel\Ai\Contracts\Files\StorableFile;
+use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Files\Base64Image;
 use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Files\LocalImage;
@@ -17,6 +20,9 @@ use InvalidArgumentException;
 
 use function base64_encode;
 use function in_array;
+use function str_starts_with;
+use function strtolower;
+use function trim;
 
 trait MapsAttachments
 {
@@ -51,13 +57,76 @@ trait MapsAttachments
                         (string) Storage::disk($attachment->disk)->get($attachment->path)
                     )],
                 ],
+                $attachment instanceof Audio && $attachment instanceof StorableFile && $this->supportsAudioAttachments() => $this->mapAudio(
+                    $attachment->content(),
+                    $attachment->mimeType(),
+                ),
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
                     'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
                 ],
-                default => throw new InvalidArgumentException(Str::of(class_basename($this))->before('Gateway') . ' does not support document attachments. Only image attachments are supported.'),
+                $attachment instanceof UploadedFile && $this->isAudio($attachment) && $this->supportsAudioAttachments() => $this->mapAudio(
+                    $attachment->get(),
+                    $attachment->getClientMimeType(),
+                ),
+                default => throw new InvalidArgumentException(
+                    Str::of(class_basename($this))->before('Gateway') . ' does not support document attachments. ' . ($this->supportsAudioAttachments()
+                        ? 'Only image and audio attachments are supported.'
+                        : 'Only image attachments are supported.')
+                ),
             };
         })->all();
+    }
+
+    /**
+     * Determine if the provider accepts audio attachments as input_audio content parts.
+     */
+    protected function supportsAudioAttachments(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Map raw audio content to a Chat Completions input_audio content part.
+     *
+     * @return array{type: 'input_audio', input_audio: array{data: string, format: string}}
+     */
+    protected function mapAudio(string $content, ?string $mimeType): array
+    {
+        $mimeType = strtolower(trim(Str::before((string) $mimeType, ';')));
+
+        if (! str_starts_with($mimeType, 'audio/')) {
+            $mimeType = (string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
+        }
+
+        $format = $this->audioFormat($mimeType);
+
+        return [
+            'type' => 'input_audio',
+            'input_audio' => [
+                'data' => base64_encode($content),
+                'format' => $format,
+            ],
+        ];
+    }
+
+    /**
+     * Map an audio MIME type to a Chat Completions input_audio format.
+     *
+     * @throws InvalidArgumentException if the MIME type is not an audio type
+     */
+    protected function audioFormat(string $mimeType): string
+    {
+        return match ($mimeType) {
+            'audio/mpeg', 'audio/mp3' => 'mp3',
+            'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave' => 'wav',
+            'audio/mp4', 'audio/m4a', 'audio/x-m4a' => 'm4a',
+            'audio/flac', 'audio/x-flac' => 'flac',
+            'audio/aiff', 'audio/x-aiff' => 'aiff',
+            default => str_starts_with($mimeType, 'audio/')
+                ? Str::after($mimeType, '/')
+                : throw new InvalidArgumentException("Unable to determine the audio format of [{$mimeType}] content."),
+        };
     }
 
     /**
@@ -75,5 +144,13 @@ trait MapsAttachments
             ],
             true
         );
+    }
+
+    /**
+     * Determine if the given uploaded file is an audio file.
+     */
+    protected function isAudio(UploadedFile $attachment): bool
+    {
+        return str_starts_with(strtolower(trim($attachment->getClientMimeType())), 'audio/');
     }
 }

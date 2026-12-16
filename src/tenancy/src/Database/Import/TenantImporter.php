@@ -16,6 +16,7 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -84,6 +85,7 @@ class TenantImporter
         protected TenantPurger $purger,
         protected TenancyManager $tenancy,
         protected TenantRepository $repository,
+        protected TenantAccessCache $accessCache,
         protected Dispatcher $events,
         protected ExceptionHandler $exceptions,
     ) {
@@ -101,7 +103,7 @@ class TenantImporter
             $path,
         ): TenantArchiveManifest {
             $manifest = $this->readManifest($diskName, $path);
-            $nodes = $this->preflight->validateSchemaAndQueue();
+            $nodes = $this->preflight->validateForImport();
             $this->ensureSchemaMatches($manifest, $nodes);
 
             return $manifest;
@@ -187,7 +189,7 @@ class TenantImporter
             $diskName,
             $path,
         );
-        $nodes = $this->preflight->validateSchemaAndQueue();
+        $nodes = $this->preflight->validateForImport();
         $this->ensureSchemaMatches($manifest, $nodes);
 
         return match ($cursor->stage) {
@@ -549,7 +551,7 @@ class TenantImporter
                     mixed $stream,
                     string $objectPath,
                 ) use ($node, $manifest, &$skippedRows): void {
-                    [$keys, $skipped] = $this->connection()->transaction(
+                    [$keys, $accessKeys, $skipped] = $this->connection()->transaction(
                         fn (): array => $this->insertObject(
                             $node,
                             $manifest->tenantKey,
@@ -563,6 +565,10 @@ class TenantImporter
 
                     if ($keys !== []) {
                         $this->repository->forgetMany($keys);
+                    }
+
+                    if ($accessKeys !== []) {
+                        $this->accessCache->forget($accessKeys);
                     }
                 },
                 previous: $previous,
@@ -1056,7 +1062,7 @@ class TenantImporter
      * Insert missing rows and verify rows already committed by a prior delivery.
      *
      * @param list<array<string, mixed>> $archiveRows
-     * @return array{list<string>, int} the cache keys to forget, and how many rows the destination did not keep
+     * @return array{list<string>, list<string>, int} repository cache keys, access-cache keys, and skipped row count
      */
     protected function insertObject(
         TenantTableNode $node,
@@ -1086,6 +1092,11 @@ class TenantImporter
         $existing = $this->existingRows($node, $tenantKey, $prepared);
         $inserts = [];
         $cacheKeys = [];
+        $accessKeys = [];
+        $isDomainTable = $node->table === $this->domainTable();
+        $accessInvalidator = $this->accessCache->tableInvalidator($node->table);
+        $isRootTable = $node->table === $this->rootTable();
+        $deferred = $node->deferredColumns();
 
         $comparisons = [];
         if ($node->driver === 'sqlite' && $existing !== []) {
@@ -1100,7 +1111,7 @@ class TenantImporter
         foreach ($prepared as $index => $row) {
             $actual = $existing[$row['identity']] ?? null;
 
-            if ($node->table === $this->domainTable()) {
+            if ($isDomainTable) {
                 $cacheKeys[] = $this->repository->domainCacheKey(
                     (string) $row['canonical']['domain'],
                 );
@@ -1110,11 +1121,19 @@ class TenantImporter
                 );
             }
 
+            // Bulk inserts bypass observers, so evict cached access decisions for restored and replayed rows.
+            if ($accessInvalidator !== null) {
+                $accessKey = ($accessInvalidator['cacheKey'])($tenantKey, $row['canonical']);
+
+                if ($accessKey !== null) {
+                    $accessKeys[] = $accessKey;
+                }
+            }
+
             $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
 
             // Restore writes all deferred columns together. A replay may see the
             // initial nulls or the exact values already restored from this archive.
-            $deferred = $node->deferredColumns();
             if ($actual === null || array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
                 foreach ($deferred as $column) {
                     $row['canonical'][$column] = null;
@@ -1127,7 +1146,7 @@ class TenantImporter
                 continue;
             }
 
-            if ($node->table === $this->rootTable()) {
+            if ($isRootTable) {
                 throw TenantImportException::staleShellChanged(
                     $tenantKey,
                 );
@@ -1147,7 +1166,7 @@ class TenantImporter
             $this->connection()->table($node->table)->insert($inserts);
         }
 
-        return [$cacheKeys, $skipped];
+        return [$cacheKeys, $accessKeys, $skipped];
     }
 
     /**

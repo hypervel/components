@@ -10,11 +10,15 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Permission\Exceptions\TeamModelNotConfigured;
 use Hypervel\Permission\Exceptions\TeamsNotEnabled;
+use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Tests\Permission\Fixtures\Models\Team;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
+use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 class TeamScopeTest extends TestCase
 {
@@ -98,6 +102,156 @@ class TeamScopeTest extends TestCase
 
         $this->assertCount(2, $teams);
         $this->assertEqualsCanonicalizing([1, 2], $teams->pluck('id')->all());
+    }
+
+    #[DataProvider('teamCallbackCases')]
+    public function testItIsolatesRolesAndPermissionsAndRestoresThemAfterCallbacks(bool $wildcards, bool $throws): void
+    {
+        config()->set('permission.enable_wildcard_permission', $wildcards);
+
+        Team::create(['id' => 1, 'name' => 'Team One']);
+        Team::create(['id' => 2, 'name' => 'Team Two']);
+
+        $user = User::create(['email' => 'user1@test.com']);
+
+        setPermissionsTeamId(1);
+        $user->assignRole('testRole');
+        $user->givePermissionTo('edit-articles');
+
+        setPermissionsTeamId(2);
+        $role = Role::create(['name' => 'team-two-role']);
+        $role->givePermissionTo('edit-blog');
+        $user->assignRole($role);
+        $user->givePermissionTo('edit-news');
+
+        setPermissionsTeamId(1);
+        $user->unsetRelation('roles')->unsetRelation('permissions');
+
+        $this->assertTrue($user->hasRole('testRole'));
+        $this->assertTrue($user->hasPermissionTo('edit-articles'));
+        $this->assertFalse($user->hasPermissionTo('edit-news'));
+        $this->assertFalse($user->hasPermissionTo('edit-blog'));
+
+        $exception = new RuntimeException('Callback failed');
+        $callback = function () use ($user, $throws, $exception): string {
+            $this->assertSame(2, getPermissionsTeamId());
+            $this->assertTrue($user->hasRole('team-two-role'));
+            $this->assertFalse($user->hasRole('testRole'));
+            $this->assertTrue($user->hasPermissionTo('edit-news'));
+            $this->assertTrue($user->hasPermissionTo('edit-blog'));
+            $this->assertFalse($user->hasPermissionTo('edit-articles'));
+
+            if ($throws) {
+                throw $exception;
+            }
+
+            return 'callback result';
+        };
+
+        if ($throws) {
+            try {
+                runOnAnotherTeam(2, $user, $callback);
+                $this->fail('Expected callback exception was not thrown.');
+            } catch (RuntimeException $caught) {
+                $this->assertSame($exception, $caught);
+            }
+        } else {
+            $this->assertSame('callback result', runOnAnotherTeam(2, $user, $callback));
+        }
+
+        $this->assertSame(1, getPermissionsTeamId());
+        $this->assertTrue($user->hasRole('testRole'));
+        $this->assertFalse($user->hasRole('team-two-role'));
+        $this->assertTrue($user->hasPermissionTo('edit-articles'));
+        $this->assertFalse($user->hasPermissionTo('edit-news'));
+        $this->assertFalse($user->hasPermissionTo('edit-blog'));
+    }
+
+    /**
+     * Return wildcard and exception combinations for runOnAnotherTeam().
+     */
+    public static function teamCallbackCases(): array
+    {
+        return [
+            'plain, returns' => [false, false],
+            'plain, throws' => [false, true],
+            'wildcard, returns' => [true, false],
+            'wildcard, throws' => [true, true],
+        ];
+    }
+
+    public function testItAcceptsTeamModelsAndRestoresNestedAndNullContexts(): void
+    {
+        Team::create(['id' => 1, 'name' => 'Team One']);
+        $team = Team::create(['id' => 2, 'name' => 'Team Two']);
+        setPermissionsTeamId(null);
+
+        $teamId = runOnAnotherTeam($team, $this->testUser, function (): int|string|null {
+            $this->assertSame(2, getPermissionsTeamId());
+
+            try {
+                runOnAnotherTeam(1, $this->testUser, function (): never {
+                    $this->assertSame(1, getPermissionsTeamId());
+
+                    throw new RuntimeException('Nested callback failed');
+                });
+                $this->fail('Expected nested callback exception was not thrown.');
+            } catch (RuntimeException $caught) {
+                $this->assertSame('Nested callback failed', $caught->getMessage());
+            }
+
+            return getPermissionsTeamId();
+        });
+
+        $this->assertSame(2, $teamId);
+        $this->assertNull(getPermissionsTeamId());
+    }
+
+    public function testItRejectsAModelThatIsNotTheConfiguredTeamModel(): void
+    {
+        Team::create(['id' => 2, 'name' => 'Team Two']);
+        $user = User::create(['id' => 2, 'email' => 'user2@test.com']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The team must be an instance of the configured team model.');
+
+        runOnAnotherTeam($user, $this->testUser, fn (): null => null);
+    }
+
+    public function testItThrowsWhenTheRequestedTeamDoesNotExist(): void
+    {
+        Team::create(['id' => 1, 'name' => 'Team One']);
+
+        $this->testUser->assignRole('testRole')->load('roles', 'permissions');
+
+        try {
+            runOnAnotherTeam(2, $this->testUser, fn (): never => throw new LogicException('Should not run'));
+            $this->fail('Expected missing team exception was not thrown.');
+        } catch (InvalidArgumentException $caught) {
+            $this->assertSame('Team with ID 2 does not exist.', $caught->getMessage());
+        }
+
+        $this->assertSame(1, getPermissionsTeamId());
+        $this->assertTrue($this->testUser->relationLoaded('roles'));
+        $this->assertTrue($this->testUser->relationLoaded('permissions'));
+    }
+
+    public function testItRequiresTeamsToBeEnabledBeforeRunningATeamCallback(): void
+    {
+        app(PermissionRegistrar::class)->teams = false;
+
+        $this->expectException(TeamsNotEnabled::class);
+
+        runOnAnotherTeam(2, $this->testUser, fn (): null => null);
+    }
+
+    public function testItRequiresAConfiguredTeamModelBeforeRunningATeamCallback(): void
+    {
+        app(PermissionRegistrar::class)->setTeamClass(null);
+
+        $this->expectException(TeamModelNotConfigured::class);
+
+        runOnAnotherTeam(2, $this->testUser, fn (): null => null);
     }
 
     public function testItCanScopeUsersByTeamUsingAnId(): void

@@ -12,8 +12,12 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\Eloquent\Concerns\HasUlids;
+use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Redis\RedisConfig;
+use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\DnsResolver;
@@ -25,6 +29,7 @@ use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
@@ -32,6 +37,7 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\TenantResolverRegistry;
 use InvalidArgumentException;
 use ReflectionClass;
+use UnitEnum;
 use ValueError;
 
 use function array_any;
@@ -44,6 +50,7 @@ use function array_unique;
 use function class_exists;
 use function count;
 use function filter_var;
+use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_a;
@@ -84,6 +91,7 @@ class ConfigurationValidator
     public function validate(): void
     {
         $this->validateTenantModel();
+        $usesStockGrantsTable = $this->validateAccessGrantModel();
         $roles = $this->validateRoles();
         $this->validatePathResolver();
         $this->validatePlatformDomains($roles);
@@ -93,7 +101,7 @@ class ConfigurationValidator
         $this->validateDurations();
         $sessionMode = $this->validateSessions($roles);
         $this->validateAccessDenialStatus();
-        $this->validateAuthenticatableShapes($roles, $sessionMode);
+        $this->validateAuthenticatableShapes($roles, $sessionMode, $usesStockGrantsTable);
         $this->validatePasswordBrokers();
         $this->validateHeaderTrust($roles);
         $this->validateResolutionCacheStore();
@@ -101,6 +109,7 @@ class ConfigurationValidator
         $this->validateTenantDisks();
         $this->validateRedisPurgeConnections();
         $this->validateDataOperationLockStore();
+        $this->validateFailoverQueueConnections();
         $this->validateRls();
         $this->validateSchedules();
     }
@@ -128,6 +137,25 @@ class ConfigurationValidator
                 "tenant_model [{$modelClass}] effective connection [{$modelConnection}] must match database.default [{$defaultConnection}]. Keep the tenant root and every tenant-owned table on the application default connection.",
             );
         }
+    }
+
+    /**
+     * Validate the configured access-grants model and report whether it uses the stock table.
+     */
+    protected function validateAccessGrantModel(): bool
+    {
+        $grantModelClass = $this->config->string('tenancy.access_grants.model');
+
+        if (
+            ! is_a($grantModelClass, TenantAccessGrant::class, true)
+            || ! (new ReflectionClass($grantModelClass))->isInstantiable()
+        ) {
+            throw MisconfigurationException::because(
+                "access_grants.model [{$grantModelClass}] must be an instantiable subclass of [" . TenantAccessGrant::class . '].',
+            );
+        }
+
+        return (new $grantModelClass)->getTable() === 'tenant_access_grants';
     }
 
     /**
@@ -674,6 +702,7 @@ class ConfigurationValidator
     protected function validateAuthenticatableShapes(
         array $roles,
         string $sessionMode,
+        bool $usesStockGrantsTable,
     ): void {
         foreach ($roles as $role) {
             $model = $this->providerModelForGuard($role->guard);
@@ -722,18 +751,74 @@ class ConfigurationValidator
                     );
                 }
 
-                $instance = new $model;
-
-                if (
-                    $instance->getKeyType() !== 'string'
-                    || $instance->getIncrementing()
-                ) {
-                    throw MisconfigurationException::because(
-                        "grant-backed authenticatable [{$model}] must use a non-incrementing UUID key.",
-                    );
+                if ($usesStockGrantsTable) {
+                    $this->validateGrantAuthenticatableKeyLayout(new $model, $traits);
                 }
             }
         }
+    }
+
+    /**
+     * Validate a grant-backed authenticatable against the stock morph key layout.
+     *
+     * @param array<class-string, class-string> $traits
+     */
+    protected function validateGrantAuthenticatableKeyLayout(
+        Model $instance,
+        array $traits,
+    ): void {
+        $family = $this->knownPrimaryKeyFamily($instance, $traits);
+
+        if ($family === null) {
+            return;
+        }
+
+        $expected = match (SchemaBuilder::$defaultMorphKeyType) {
+            'uuid' => 'uuid',
+            'ulid' => 'ulid',
+            default => 'int',
+        };
+
+        if ($family === $expected) {
+            return;
+        }
+
+        $remedy = match ($family) {
+            'uuid' => 'Call Schema::morphUsingUuids() during application boot before migrating, or use an application-owned access-grants table.',
+            'ulid' => 'Call Schema::morphUsingUlids() during application boot before migrating, or use an application-owned access-grants table.',
+            default => 'Use the default integer morph key layout before migrating, or use an application-owned access-grants table.',
+        };
+
+        throw MisconfigurationException::because(
+            'grant-backed authenticatable [' . $instance::class
+            . "] uses [{$family}] primary keys, which conflicts with the configured [{$expected}] stock morph key layout. {$remedy}",
+        );
+    }
+
+    /**
+     * Infer a model's primary-key family when its type or key-generating trait identifies it.
+     *
+     * @param array<class-string, class-string> $traits
+     */
+    protected function knownPrimaryKeyFamily(Model $model, array $traits): ?string
+    {
+        if (in_array(strtolower($model->getKeyType()), ['int', 'integer'], true)) {
+            return 'int';
+        }
+
+        if (! in_array($model->getKeyName(), $model->uniqueIds(), true)) {
+            return null;
+        }
+
+        if (isset($traits[HasUuids::class])) {
+            return 'uuid';
+        }
+
+        if (isset($traits[HasUlids::class])) {
+            return 'ulid';
+        }
+
+        return null;
     }
 
     /**
@@ -769,8 +854,14 @@ class ConfigurationValidator
                 || ! is_string($store)
                 || $this->config->nullableString("cache.stores.{$store}.driver", null) !== 'tenant'
             ) {
+                $hint = ($broker['driver'] ?? null) === 'cache'
+                    && $store === 'tenant'
+                    && $this->config->nullableArray('cache.stores.tenant', null) === null
+                        ? " The default [tenant] cache store requires a configured Redis cache store (cache.stores.redis with driver 'redis'), or define cache.stores.tenant explicitly over a supported backing store."
+                        : " Configure the broker with ['driver' => 'cache', 'store' => 'tenant'] (or another store using the [tenant] driver).";
+
                 throw MisconfigurationException::because(
-                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver with a tenant-scoped cache store.",
+                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver with a tenant-scoped cache store.{$hint}",
                 );
             }
         }
@@ -845,6 +936,8 @@ class ConfigurationValidator
                 "tenancy.cache.store [{$resolutionStore}] must name a cache.stores entry with a non-empty string driver.",
             );
         }
+
+        $this->container->make(TenancyCache::class)->validateStore();
     }
 
     /**
@@ -1064,6 +1157,43 @@ class ConfigurationValidator
     }
 
     /**
+     * Validate failover queue connections agree with their target connections on central policy.
+     */
+    protected function validateFailoverQueueConnections(): void
+    {
+        $connections = $this->config->array('queue.connections', []);
+        $defaultConnection = $this->config->nullableString('queue.default', null);
+
+        foreach ($connections as $name => $connection) {
+            if (
+                ! is_string($name)
+                || ! is_array($connection)
+                || ($connection['driver'] ?? null) !== 'failover'
+                || ! is_array($connection['connections'] ?? null)
+            ) {
+                continue;
+            }
+
+            $expected = $this->config->boolean("queue.connections.{$name}.central", false);
+
+            foreach ($connection['connections'] as $target) {
+                $target = $target instanceof UnitEnum ? (string) enum_value($target) : $target;
+                $target = $target === null || $target === '' ? $defaultConnection : $target;
+
+                if (! is_string($target) || ! is_array($connections[$target] ?? null)) {
+                    continue;
+                }
+
+                if ($this->config->boolean("queue.connections.{$target}.central", false) !== $expected) {
+                    throw MisconfigurationException::because(
+                        "failover queue connection [{$name}] and target connection [{$target}] must have the same [central] setting so job context and locks use the same tenancy policy.",
+                    );
+                }
+            }
+        }
+    }
+
+    /**
      * Validate PostgreSQL RLS connection configuration.
      */
     protected function validateRls(): void
@@ -1072,9 +1202,7 @@ class ConfigurationValidator
             return;
         }
 
-        $connection = $this->nonEmptyString(
-            'tenancy.rls.connection',
-        );
+        $connection = $this->nonEmptyString('database.default');
         $managementConnection = $this->nonEmptyString(
             'tenancy.rls.management_connection',
         );
@@ -1088,17 +1216,10 @@ class ConfigurationValidator
         $bypassVariable = $this->nonEmptyString(
             'tenancy.rls.bypass_variable',
         );
-        $defaultConnection = $this->config->string('database.default');
 
         if ($connection === $managementConnection) {
             throw MisconfigurationException::because(
-                'rls.connection and rls.management_connection must be distinct connection names.',
-            );
-        }
-
-        if ($connection !== $defaultConnection) {
-            throw MisconfigurationException::because(
-                "rls.connection [{$connection}] must match database.default [{$defaultConnection}]. Make the PostgreSQL RLS runtime connection the application default.",
+                'database.default and rls.management_connection must be distinct connection names.',
             );
         }
 

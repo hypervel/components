@@ -66,7 +66,7 @@ class PermissionIntegrationTest extends TestCase
 
     public function testGraphUsesPermissionAssignmentPrimaryKeys(): void
     {
-        $nodes = array_column($this->app->make(TenantTableGraph::class)->tables(), null, 'table');
+        $nodes = array_column($this->app->make(TenantTableGraph::class)->archiveTables(), null, 'table');
 
         $this->assertSame(['tenant_id', 'team_id', 'role_id', 'model_id', 'model_type'], $nodes['model_has_roles']->effectivePortableKey());
         $this->assertSame(['tenant_id', 'team_id', 'permission_id', 'model_id', 'model_type'], $nodes['model_has_permissions']->effectivePortableKey());

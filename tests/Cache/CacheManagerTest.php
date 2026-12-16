@@ -156,6 +156,7 @@ class CacheManagerTest extends TestCase
         $manager = new CacheManager($this->getApp([
             'cache' => ['stores' => [
                 'custom' => ['driver' => 'custom'],
+                'wrapped' => ['driver' => 'custom', 'store' => 'backing'],
                 'alias' => ['driver' => 'named'],
             ]],
         ]));
@@ -164,6 +165,7 @@ class CacheManagerTest extends TestCase
         $manager->extend('named', static fn (): Repository => $named);
 
         $this->assertSame('custom', $manager->store('custom')->getName());
+        $this->assertSame('wrapped', $manager->store('wrapped')->getName());
         $this->assertSame($named, $manager->store('alias'));
         $this->assertSame('original', $named->getName());
         $this->assertNull($manager->repository(new WorkerArrayStore)->getName());

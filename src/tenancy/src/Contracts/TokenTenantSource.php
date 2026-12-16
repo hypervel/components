@@ -8,6 +8,8 @@ use Hypervel\Http\Request;
 
 interface TokenTenantSource
 {
+    public const string TAG = 'tenancy.token-tenant-sources';
+
     /**
      * Return the tenant key carried by the authenticated credential.
      */

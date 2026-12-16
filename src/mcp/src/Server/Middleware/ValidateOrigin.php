@@ -9,6 +9,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Request;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 use Hypervel\Support\Uri;
 use InvalidArgumentException;
@@ -23,6 +24,13 @@ use function substr_count;
 
 class ValidateOrigin
 {
+    /**
+     * The callback used to resolve the proved serving origin for the current request.
+     *
+     * @var null|Closure(): ?string
+     */
+    protected static ?Closure $servingOriginResolver = null;
+
     /**
      * Create the origin middleware.
      */
@@ -62,6 +70,14 @@ class ValidateOrigin
         // Browsers send only a scheme, host and port, so a header with a path, query or fragment is malformed.
         if ($normalized === null || ! $this->isBareOrigin($origin)) {
             return false;
+        }
+
+        $servingOrigin = static::$servingOriginResolver !== null
+            ? (static::$servingOriginResolver)()
+            : null;
+
+        if ($servingOrigin !== null && $normalized === $this->normalize($servingOrigin)) {
+            return true;
         }
 
         // Trust configured origins, never the incoming request's Host header.
@@ -108,5 +124,29 @@ class ValidateOrigin
         }
 
         return $uri->scheme() . '://' . $uri->authority();
+    }
+
+    /**
+     * Register the callback that resolves the proved serving origin.
+     *
+     * The callback persists in shared static state for the worker lifetime and
+     * runs on every browser origin check across all coroutines.
+     *
+     * @internal
+     *
+     * @param null|Closure(): ?string $resolver
+     */
+    #[BootOnly]
+    public static function resolveServingOriginUsing(?Closure $resolver): void
+    {
+        static::$servingOriginResolver = $resolver;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$servingOriginResolver = null;
     }
 }
