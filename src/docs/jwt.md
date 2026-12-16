@@ -732,6 +732,8 @@ Common exceptions include:
 
 The guard's `user`, `check`, and `id` methods treat an invalid, expired, or blacklisted token as unauthenticated instead of throwing. Methods that need the token itself, such as `payload` and `refresh`, throw these exceptions. To keep them out of your logs, ignore them with the [`dontReport`](/docs/{{version}}/errors#ignoring-exceptions-by-type) exception method.
 
+When [`hypervel/tenancy`](/docs/{{version}}/tenancy#jwt) is enabled, guard-issued tokens carry a reserved `tid` claim for the active tenant and direct issuance throws `AuthorizationException` when the user does not belong to that tenant.
+
 <a name="credits"></a>
 ## Credits
 

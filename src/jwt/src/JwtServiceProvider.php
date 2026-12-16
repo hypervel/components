@@ -13,8 +13,10 @@ use Hypervel\Jwt\Contracts\TokenExtractor;
 use Hypervel\Jwt\Http\Parser\Cookie;
 use Hypervel\Jwt\Http\Parser\InputSource;
 use Hypervel\Jwt\Http\Parser\Parser;
+use Hypervel\Jwt\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Jwt\Storage\CacheStorage;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 
 use function array_key_exists;
@@ -29,6 +31,11 @@ class JwtServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/jwt.php', 'jwt');
+
+        $this->app->singletonIf(ClaimFactory::class, static fn (Container $app): ClaimFactory => new ClaimFactory(
+            $app->make('config'),
+            $app->bound(TenancyManager::class) ? $app->make(TenancyIntegration::class) : null,
+        ));
 
         // Hypervel intentionally keeps JWT as an array-based manager/guard package.
         // Upstream object/facade bindings hold mutable request state that does not
@@ -97,6 +104,10 @@ class JwtServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__ . '/../config/jwt.php' => config_path('jwt.php'),
             ], 'jwt-config');
+        }
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
         }
     }
 

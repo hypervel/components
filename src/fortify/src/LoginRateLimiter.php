@@ -18,6 +18,8 @@ use function is_string;
 
 class LoginRateLimiter
 {
+    protected const string LIMITER_NAME = 'fortify-login';
+
     /**
      * Create a new login rate limiter instance.
      */
@@ -32,7 +34,7 @@ class LoginRateLimiter
     public function attempts(Request $request): int
     {
         $policy = $this->limit($request);
-        $result = $this->limiter->inspect($policy);
+        $result = $this->limiter->inspect($policy, self::LIMITER_NAME);
 
         return $result->limit() - $result->remaining();
     }
@@ -42,7 +44,7 @@ class LoginRateLimiter
      */
     public function tooManyAttempts(Request $request): bool
     {
-        return $this->limiter->inspect($this->limit($request))->denied();
+        return $this->limiter->inspect($this->limit($request), self::LIMITER_NAME)->denied();
     }
 
     /**
@@ -50,7 +52,7 @@ class LoginRateLimiter
      */
     public function increment(Request $request): void
     {
-        $this->limiter->consume($this->limit($request));
+        $this->limiter->consume($this->limit($request), self::LIMITER_NAME);
     }
 
     /**
@@ -58,7 +60,7 @@ class LoginRateLimiter
      */
     public function availableIn(Request $request): int
     {
-        return $this->limiter->inspect($this->limit($request))->resetAfter();
+        return $this->limiter->inspect($this->limit($request), self::LIMITER_NAME)->resetAfter();
     }
 
     /**
@@ -66,7 +68,7 @@ class LoginRateLimiter
      */
     public function clear(Request $request): void
     {
-        $this->limiter->clear($this->limit($request));
+        $this->limiter->clear($this->limit($request), self::LIMITER_NAME);
     }
 
     /**

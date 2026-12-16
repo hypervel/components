@@ -25,6 +25,7 @@ use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Http\Responses\ApprovedDeviceAuthorizationResponse;
 use Hypervel\Passport\Http\Responses\DeniedDeviceAuthorizationResponse;
 use Hypervel\Passport\Http\Responses\ReauthenticationResponse;
+use Hypervel\Passport\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\Cookie;
@@ -32,6 +33,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\ResourceServer;
@@ -54,6 +56,12 @@ class PassportServiceProvider extends ServiceProvider
         $this->configureCache();
         $this->configureRateLimiter();
         $this->scheduleMaintenance();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        } else {
+            Passport::useTenancyIntegration(null);
+        }
 
         $this->app->booted(fn () => $this->validateConfiguration());
     }
@@ -123,6 +131,18 @@ class PassportServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/passport.php', 'passport');
+
+        $selectTenantModels = function (): void {
+            if ($this->app->bound(TenancyManager::class)) {
+                TenancyIntegration::selectDefaultModels($this->app->make(Repository::class));
+            }
+        };
+
+        if ($this->app->isBooted()) {
+            $selectTenantModels();
+        } else {
+            $this->app->booting($selectTenantModels);
+        }
 
         $this->registerResponseBindings();
         $this->registerAuthorizationServer();

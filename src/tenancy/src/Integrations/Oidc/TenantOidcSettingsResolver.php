@@ -7,7 +7,7 @@ namespace Hypervel\Tenancy\Integrations\Oidc;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Oidc\ConfigOidcSettingsResolver;
 use Hypervel\Oidc\OidcSettings;
-use Hypervel\Tenancy\Enums\PassportServers;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -30,7 +30,7 @@ class TenantOidcSettingsResolver extends ConfigOidcSettingsResolver
      */
     public function resolve(): OidcSettings
     {
-        if ($this->config->enum('tenancy.passport.servers', PassportServers::class) === PassportServers::Shared) {
+        if ($this->config->enum('passport.tenancy.servers', TenancyMode::class) === TenancyMode::Shared) {
             return parent::resolve();
         }
 

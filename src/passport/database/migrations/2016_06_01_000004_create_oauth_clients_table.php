@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -12,10 +15,23 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::create('oauth_clients', function (Blueprint $table): void {
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+        $tenantClients = $usesTenancy
+            && config()->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Tenant;
+
+        Schema::create('oauth_clients', function (Blueprint $table) use ($tenantClients): void {
             $table->uuid('id')->primary();
             $table->uuid('registration_id')->nullable()->unique();
-            $table->nullableMorphs('owner');
+
+            if ($tenantClients) {
+                $table->tenantUuid(indexed: false);
+                $table->tenantUnique('id');
+                $table->string('owner_type')->nullable();
+                $table->morphKey('owner_id')->nullable();
+            } else {
+                $table->nullableMorphs('owner');
+            }
+
             $table->boolean('third_party')->default(false);
             $table->string('name');
             $table->string('secret')->nullable();
@@ -32,6 +48,10 @@ return new class extends Migration {
             $table->string('application_type')->default('web');
             $table->boolean('revoked');
             $table->timestamps();
+
+            if ($tenantClients) {
+                $table->index(['tenant_id', 'owner_type', 'owner_id']);
+            }
         });
     }
 

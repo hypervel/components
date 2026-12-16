@@ -44,6 +44,13 @@ class EnsureFrontendRequestsAreStateful
     protected static ?Closure $statefulDomainsResolver = null;
 
     /**
+     * The internal fallback closure used when no application resolver is registered.
+     *
+     * @var null|Closure(Request): bool
+     */
+    protected static ?Closure $defaultStatefulRequestResolver = null;
+
+    /**
      * Handle the incoming requests.
      */
     public function handle(Request $request, Closure $next): Response
@@ -105,6 +112,10 @@ class EnsureFrontendRequestsAreStateful
     {
         if (static::$statefulRequestResolver !== null) {
             return (static::$statefulRequestResolver)($request);
+        }
+
+        if (static::$statefulDomainsResolver === null && static::$defaultStatefulRequestResolver !== null) {
+            return (static::$defaultStatefulRequestResolver)($request);
         }
 
         $domain = $request->headers->get('referer') ?: $request->headers->get('origin');
@@ -185,11 +196,28 @@ class EnsureFrontendRequestsAreStateful
     }
 
     /**
+     * Register an internal fallback closure that determines whether a request is stateful.
+     *
+     * Used only when neither resolveStatefulRequestsUsing() nor resolveStatefulDomainsUsing()
+     * is registered. Persists for the worker lifetime.
+     *
+     * @internal
+     *
+     * @param null|Closure(Request): bool $callback
+     */
+    #[BootOnly]
+    public static function resolveDefaultStatefulRequestsUsing(?Closure $callback): void
+    {
+        static::$defaultStatefulRequestResolver = $callback;
+    }
+
+    /**
      * Flush all static state.
      */
     public static function flushState(): void
     {
         static::$statefulRequestResolver = null;
         static::$statefulDomainsResolver = null;
+        static::$defaultStatefulRequestResolver = null;
     }
 }
