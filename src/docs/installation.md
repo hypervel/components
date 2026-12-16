@@ -102,10 +102,13 @@ Xdebug support depends on your PHP and Swoole versions. If you experience corout
 <a name="creating-an-application"></a>
 ### Creating an Application
 
+> [!NOTE]
+> This installs the unreleased Hypervel 0.4 development branch (`0.4.x-dev`) for early testing. Run `composer update` regularly — changes land daily. We don't recommend starting a new 0.3 app at this stage, as 0.4 is a ground-up rewrite with a new architecture and the first alpha is coming soon.
+
 After you have installed PHP, Composer, and Swoole, you are ready to create a new Hypervel application using Composer's `create-project` command:
 
 ```shell
-composer create-project hypervel/hypervel example-app
+composer create-project hypervel/hypervel example-app 0.4.x-dev
 ```
 
 Once the application has been created, you can start Hypervel's local development server using the `serve` Artisan command:
@@ -157,7 +160,7 @@ If you would like a head start when developing your Hypervel application, consid
 For a minimal Blade application, start with the standard Hypervel application skeleton:
 
 ```shell
-composer create-project hypervel/hypervel example-app
+composer create-project hypervel/hypervel example-app 0.4.x-dev
 ```
 
 If you would like to build your frontend using Inertia and React, use the React application starter kit:

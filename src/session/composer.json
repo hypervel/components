@@ -47,7 +47,7 @@
         "hypervel/support": "^0.4",
         "symfony/console": "^8.1.10",
         "symfony/finder": "^8.1",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/http-foundation": "~8.1.15 || ^8.2.2"
     },
     "suggest": {
         "ext-redis": "Required to use the Redis session driver (^6.1); user session tracking requires ^6.3."
