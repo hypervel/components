@@ -141,4 +141,15 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
         return (new PaginatedResourceResponse($this))->toResponse($request);
     }
+
+    /**
+     * Flush all static state.
+     */
+    #[Override]
+    public static function flushState(): void
+    {
+        parent::flushState();
+
+        static::$cachedCollectsAttributes = [];
+    }
 }

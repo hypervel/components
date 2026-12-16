@@ -274,6 +274,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Http\Request::flushState();
         }
         $this->callIfLoaded(\Hypervel\Http\Resources\Json\JsonResource::class);
+        $this->callIfLoaded(\Hypervel\Http\Resources\Json\ResourceCollection::class);
         $this->callIfLoaded(\Hypervel\Http\Resources\JsonApi\JsonApiResource::class);
         $this->callIfLoaded(\Hypervel\Http\Response::class);
         $this->callIfLoaded(\Hypervel\Http\UploadedFile::class);
