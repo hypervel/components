@@ -9,7 +9,6 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\AuthCode;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
@@ -29,6 +28,7 @@ use function basename;
 use function bin2hex;
 use function dirname;
 use function glob;
+use function Hypervel\Filesystem\glob_quote;
 use function ksort;
 use function random_bytes;
 
@@ -61,7 +61,8 @@ abstract class PassportDatabaseTestCase extends TestCase
         $config->set([
             'database.default' => 'passport-test',
             'database.connections.passport-test' => $configuration,
-            'tenancy.passport.servers' => $shared ? 'shared' : 'tenant',
+            'passport.tenancy.clients' => $shared ? 'shared' : 'tenant',
+            'passport.tenancy.servers' => $shared ? 'shared' : 'tenant',
             'passport.key_store' => 'database',
             'cache.default' => 'file',
         ]);
@@ -86,14 +87,18 @@ abstract class PassportDatabaseTestCase extends TestCase
     {
         $paths = [dirname(__DIR__, 4) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php'];
         $passportPaths = [];
-        foreach ($this->app->make(PassportIntegration::class)->migrationPaths() as $directory) {
-            foreach (glob($directory . '/*.php') as $path) {
-                $passportPaths[basename($path)] = $path;
-            }
+        foreach (glob(glob_quote(dirname(__DIR__, 4) . '/src/passport/database/migrations') . '/*.php') as $path) {
+            $passportPaths[basename($path)] = $path;
         }
         ksort($passportPaths);
         foreach ([...$paths, ...array_values($passportPaths)] as $path) {
+            /** @var Migration $migration */
             $migration = require $path;
+
+            if (! $migration->shouldRun()) {
+                continue;
+            }
+
             $this->migrations[] = $migration;
             $migration->up();
         }

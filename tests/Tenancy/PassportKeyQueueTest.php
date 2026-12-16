@@ -54,7 +54,7 @@ class PassportKeyQueueTest extends PassportTestCase
     {
         parent::defineEnvironment($app);
         $app->make('config')->set([
-            'tenancy.passport.servers' => 'tenant',
+            'passport.tenancy.servers' => 'tenant',
             'passport.key_store' => 'database',
             'cache.default' => 'file',
             'queue.default' => 'database',

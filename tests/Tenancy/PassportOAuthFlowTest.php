@@ -64,6 +64,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         Passport::ignoreRoutes();
         if ($this->dataName() === 'shared client') {
             Passport::useClientModel(SharedClient::class);
+            $app->make('config')->set('passport.tenancy.clients', 'shared');
         }
         $app->make('config')->set([
             'tenancy.urls.origin_role' => null,
@@ -162,7 +163,10 @@ class PassportOAuthFlowTest extends PassportTestCase
      */
     protected function useSharedClients(Application $app): void
     {
-        $app->booting(static fn () => Passport::useClientModel(SharedClient::class));
+        $app->booting(static function () use ($app): void {
+            Passport::useClientModel(SharedClient::class);
+            $app->make('config')->set('passport.tenancy.clients', 'shared');
+        });
     }
 
     /**
@@ -210,11 +214,12 @@ class PassportOAuthFlowTest extends PassportTestCase
             ['https://app.example/callback'],
         );
         $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
-        $grants = $this->app->make(TenantAccessGrantManager::class);
-        $grants->grant($user, $tenant);
+        $user->grantTenantAccess($tenant);
         if ($sharedClient) {
-            $grants->grant($client, $tenant);
+            /** @var SharedClient $client */
+            $client->grantTenantAccess($tenant);
         }
+        /** @var SharedClient|User $subject */
         $subject = $sharedClient ? $client : $user;
         $this->actingAs($user, 'web');
         $tenancy->forgetTenant();
@@ -230,7 +235,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertSame($tenant->id, $code->tenant_id);
         $this->assertSame('users', $code->provider);
         $tenancy->setTenant(null);
-        $grants->revoke($subject, $tenant);
+        $subject->revokeTenantAccess($tenant);
         $events = 0;
         Event::listen(AccessTokenCreated::class, function () use (&$events): void {
             ++$events;
@@ -248,7 +253,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertSame(0, Token::count());
         $this->assertSame(0, $events);
         $this->assertNull($tenancy->tenantKey());
-        $grants->grant($subject, $tenant);
+        $subject->grantTenantAccess($tenant);
         $tokens = $this->post('/oauth/token', $exchange)->assertOk()->json();
         $codeExchange = $exchange;
         $this->assertTrue($code->fresh()->revoked);
@@ -256,7 +261,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $refresh = RefreshToken::sole();
         $this->assertSame($tenant->id, $refresh->tenant_id);
         $this->assertSame(1, $events);
-        $grants->revoke($subject, $tenant);
+        $subject->revokeTenantAccess($tenant);
         $exchange = [
             'grant_type' => 'refresh_token',
             'client_id' => $client->id,
@@ -274,7 +279,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertFalse($refresh->fresh()->revoked);
         $this->assertSame(1, Token::count());
         $this->assertSame(1, $events);
-        $grants->grant($subject, $tenant);
+        $subject->grantTenantAccess($tenant);
         $this->post('/oauth/introspect', [
             'client_id' => $client->id, 'client_secret' => $client->plainSecret, 'token' => $tokens['refresh_token'],
         ])->assertOk()->assertJsonPath('active', true);
@@ -330,18 +335,19 @@ class PassportOAuthFlowTest extends PassportTestCase
         $first = $this->tenant('first');
         $second = $this->tenant('second');
         $clients = $this->app->make(ClientRepository::class);
+        /** @var SharedClient $issuer */
         $issuer = $clients->createClientCredentialsGrantClient('Application');
+        /** @var SharedClient $inspector */
         $inspector = $clients->createClientCredentialsGrantClient('Resource server');
-        $grants = $this->app->make(TenantAccessGrantManager::class);
-        $grants->grant($issuer, $second);
-        $grants->grant($inspector, $first);
+        $issuer->grantTenantAccess($second);
+        $inspector->grantTenantAccess($first);
         $token = $this->post('/second/oauth/token', [
             'grant_type' => 'client_credentials', 'client_id' => $issuer->id, 'client_secret' => $issuer->plainSecret,
         ])->assertOk()->json('access_token');
         Passport::authorizeIntrospectionUsing(static fn ($client): bool => $client->id === $inspector->id);
         $form = ['client_id' => $inspector->id, 'client_secret' => $inspector->plainSecret, 'token' => $token];
         $this->post('/oauth/introspect', $form)->assertOk()->assertExactJson(['active' => false]);
-        $grants->grant($inspector, $second);
+        $inspector->grantTenantAccess($second);
         $this->post('/oauth/introspect', $form)->assertOk()->assertJsonPath('active', true);
     }
 
@@ -381,6 +387,7 @@ class PassportOAuthFlowTest extends PassportTestCase
     #[DefineEnvironment('useSharedClients')]
     public function testSharedClientPostReachesTheApplicationChooserThroughAGet(): void
     {
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('Shared', ['https://app.example/callback']);
         $parameters = ['client_id' => $client->id, 'response_type' => 'code', 'state' => ' original state '];
         $location = $this->call('POST', '/oauth/authorize', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: http_build_query($parameters))
@@ -391,7 +398,7 @@ class PassportOAuthFlowTest extends PassportTestCase
             ->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['parameters' => $parameters, 'role' => 'oauth']);
         $this->assertSame(0, AuthCode::count());
         $tenant = $this->tenant('owner');
-        $this->app->make(TenantAccessGrantManager::class)->grant($client, $tenant);
+        $client->grantTenantAccess($tenant);
         $selected = $this->call('POST', '/choose-organization', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: http_build_query([
             ...$parameters, 'organization' => 'owner',
         ]))->assertStatus(303)->headers->get('Location');
@@ -403,6 +410,7 @@ class PassportOAuthFlowTest extends PassportTestCase
     #[DefineEnvironment('useSharedClients')]
     public function testSharedPushedAuthorizationUsesSavedInteractionParametersWithoutConsumingTheReference(): void
     {
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('App', ['https://app.example/callback']);
         $identifier = 'reports.example.com';
         Passport::resolveClientsUsing(static fn (string $id) => $id === $identifier ? $client : null);
@@ -423,7 +431,7 @@ class PassportOAuthFlowTest extends PassportTestCase
             ->assertBadRequest()->assertJsonPath('error', 'invalid_request');
 
         $tenant = $this->tenant('owner');
-        $this->app->make(TenantAccessGrantManager::class)->grant($client, $tenant);
+        $client->grantTenantAccess($tenant);
         $entry = $this->post('/choose-organization', ['organization' => 'owner', 'client_id' => $identifier, 'request_uri' => $pushed])
             ->assertStatus(303)->headers->get('Location');
         $this->assertSame(1, Passport::pushedAuthorizationRequest()->count());
@@ -453,16 +461,16 @@ class PassportOAuthFlowTest extends PassportTestCase
         $first = $this->tenant('first');
         $second = $this->tenant('second');
         $tenancy = $this->app->make(TenancyManager::class);
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient(
             'Shared',
             ['https://app.example/callback'],
         );
         $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
-        $grants = $this->app->make(TenantAccessGrantManager::class);
 
         foreach ([$first, $second] as $tenant) {
-            $grants->grant($client, $tenant);
-            $grants->grant($user, $tenant);
+            $client->grantTenantAccess($tenant);
+            $user->grantTenantAccess($tenant);
         }
 
         $tenancy->setTenant($first);
@@ -552,16 +560,16 @@ class PassportOAuthFlowTest extends PassportTestCase
     public function testSharedDeviceClientsRequireATenantResolvedEndpoint(): void
     {
         $tenant = $this->tenant('owner');
+        /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createDeviceAuthorizationGrantClient('Shared device');
-        $grants = $this->app->make(TenantAccessGrantManager::class);
-        $grants->grant($client, $tenant);
+        $client->grantTenantAccess($tenant);
         $parameters = ['client_id' => $client->id, 'client_secret' => $client->plainSecret];
         $this->post('/oauth/device/code', $parameters)->assertBadRequest()->assertJsonPath('error', 'unauthorized_client')
             ->assertJsonPath('hint', 'Shared clients must request device codes through a tenant-resolved endpoint.');
         $this->assertSame(0, DeviceCode::count());
         $this->post('/owner/oauth/device/code', $parameters)->assertOk();
         $this->assertSame($tenant->id, DeviceCode::sole()->tenant_id);
-        $grants->revoke($client, $tenant);
+        $client->revokeTenantAccess($tenant);
         $this->post('/owner/oauth/device/code', $parameters)->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
         $this->assertSame(1, DeviceCode::count());
     }

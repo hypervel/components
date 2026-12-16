@@ -2301,13 +2301,14 @@ The integration binds each OAuth credential to one tenant while retaining
 [Passport's APIs](/docs/{{version}}/passport). It supports one shared
 authorization server and separate authorization servers for each tenant.
 
-Choose the deployment in `config/tenancy.php`:
+Choose the client ownership and authorization-server layout in `config/passport.php`:
 
 ```php
-use Hypervel\Tenancy\Enums\PassportServers;
+use Hypervel\Passport\Enums\TenancyMode;
 
-'passport' => [
-    'servers' => PassportServers::Shared, // or PassportServers::Tenant
+'tenancy' => [
+    'clients' => TenancyMode::Tenant, // or TenancyMode::Shared
+    'servers' => TenancyMode::Shared, // or TenancyMode::Tenant
 ],
 ```
 
@@ -2380,39 +2381,21 @@ separate for each tenant.
 
 Choose one client layout for the application, independently of server mode:
 
-- `TenantBoundPassportClient` gives each registration one owner. Create it
-  while that tenant is current. Each tenant also needs its own personal access
-  client if it issues personal access tokens.
-- `SharedPassportClient` keeps registrations global. Grant a client access to
-  each intended tenant through `TenantAccessGrantManager`, just as for a global
-  user. Do not add `HasTenantAccessGrants` to a Passport client; its grant-type
-  API conflicts with Passport's OAuth grant-type method.
+- `TenantBoundPassportClient` (`passport.tenancy.clients = tenant`, the default) gives each registration one owner. Create it while that tenant is current. Each tenant also needs its own personal access client if it issues personal access tokens.
+- `SharedPassportClient` (`passport.tenancy.clients = shared`) keeps registrations global. Grant or revoke a client's access to each intended tenant with `$client->grantTenantAccess($tenant)` and `$client->revokeTenantAccess($tenant)`. Do not add `HasTenantAccessGrants` to a Passport client; its grant-type API conflicts with Passport's OAuth grant-type method.
 
-An on-demand Passport client on a separate tenant server belongs to the tenant making the first approval. With tenant-owned clients on a shared server, supply the owner's `tenant_id` when issuing the identifier or returning an unsaved client from the resolver. The public identifier must identify one registration across that server. With shared clients, return a stored client with access grants for the intended tenants.
+An on-demand Passport client on a separate tenant server belongs to the tenant making the first approval. With tenant-owned clients on a shared server, supply the owner's `tenant_id` when issuing the identifier or returning an unsaved client from the resolver. The public identifier must identify one registration across that server. With shared clients, return a stored client with tenant access granted for the intended tenants.
 
-After configuring the models and mode, publish the replacement migrations:
+After configuring the models and tenancy mode, run `passport:install` (or publish Passport's normal config and migrations):
 
 ```shell
-php artisan vendor:publish --tag=passport-config
-php artisan vendor:publish --tag=tenancy-passport-migrations
-php artisan migrate
+php artisan passport:install
 ```
 
-Do not also publish `passport-migrations` or run `passport:install` or
-`install:api --passport`. Those installers publish the stock schema and perform
-tenantless key and personal-client setup. The tenancy publication selects fixed
-migrations for your client layout and server mode, including consent and pushed
-authorization requests.
+Passport's migrations inspect whether Tenancy is enabled and apply the configured `passport.tenancy.clients` and `passport.tenancy.servers` layout automatically, including `oauth_client_tenant` in shared-client mode. `passport:install` runs global `passport:keys` only for shared servers and prompts for a global personal access client only for shared clients.
 
-User IDs and client-owner morph columns use UUIDs. Preserve provider-specific
-ownership when adding application foreign keys; there may be more than one
-user provider. Declare global user/owner morphs in `schema.global_morphs` as
-described under [Schema Classification](#schema-classification). Shared clients
-belong in `schema.global_tables`, with their `client_id` references from
-`oauth_auth_codes`, `oauth_access_tokens`, and `oauth_device_codes` declared in
-`schema.global_references`. Shared-server `oauth_signing_keys` and
-`oauth_pushed_authorization_requests` are also global.
-Run `tenancy:schema:check` after configuring these relationships.
+User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. Declare global user/owner morphs in `schema.global_morphs` as described under [Schema Classification](#schema-classification). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
+Run `tenancy:schema:check` after configuring your application's relationships.
 
 #### Routes and Authentication
 
@@ -2758,20 +2741,15 @@ central logout and credential processing must be able to find recorded ownership
 The model must use `database.default` so participation and credential writes
 commit together.
 
-Publish the replacement identity migrations after configuring the models:
+Publish the normal OIDC configuration and migrations after configuring the models:
 
 ```shell
 php artisan vendor:publish --tag=oidc-config
-php artisan vendor:publish --tag=tenancy-oidc-migrations
+php artisan vendor:publish --tag=oidc-migrations
 php artisan migrate
 ```
 
-This group replaces `oidc-migrations`; do not publish both. It adds identity
-metadata to the existing Passport tables and creates tenant-owned participation
-with uniqueness on tenant, sid and client. It selects the matching
-client foreign-key layout automatically. Shared-client schemas must also declare
-the `oidc_client_sessions.client_id` reference to global `oauth_clients` in
-`tenancy.schema.global_references`, as for their other credential references.
+OIDC's migrations add identity metadata to the Passport tables and create tenant-owned participation with uniqueness on tenant, `sid`, and client, matching your configured `passport.tenancy.clients` foreign-key layout automatically. In shared-client mode, OIDC also registers its `oidc_client_sessions.client_id` global archive reference to `oauth_clients` automatically.
 
 Live participation is excluded from export and removed during tenant purge.
 Central session lookup is explicitly exempt from PostgreSQL RLS, like the
@@ -2781,7 +2759,7 @@ logout, and expiry pruning. Import never restores usable browser participation.
 
 #### Server Policy and Routes
 
-With `tenancy.passport.servers = shared`, OIDC policy comes from `config/oidc.php`
+With `passport.tenancy.servers = shared`, OIDC policy comes from `config/oidc.php`
 even while processing a tenant-owned credential. With `tenant`, the selected
 tenant's `settings.oidc` may override `id_token_lifetime` and `scope_claims`.
 Omitted values inherit global defaults. Keep `oidc.pairwise_secret` in deployment

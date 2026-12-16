@@ -15,6 +15,7 @@ use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Consent;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Enums\KeyStore;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Passport\Events\AuthorizationApproved;
 use Hypervel\Passport\Events\AuthorizationUserResolved;
 use Hypervel\Passport\Events\ClientMetadataValidated;
@@ -28,13 +29,13 @@ use Hypervel\Passport\Token;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\TenantBoundCredential;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Events\CrossTenantTokenAttempt;
 use Hypervel\Tenancy\Events\TenantCreated;
@@ -64,7 +65,6 @@ use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function count;
-use function dirname;
 use function implode;
 use function is_string;
 use function json_encode;
@@ -82,9 +82,18 @@ class PassportIntegration
         protected Dispatcher $events,
         protected TenancyManager $tenancy,
         protected TenantRepository $tenants,
+        protected TenantAccessCache $accessCache,
         protected TenantTablePolicyRegistrar $tablePolicies,
         protected ConfigurationValidator $validator,
     ) {
+    }
+
+    /**
+     * Build the access-cache key for one shared Passport client-tenant pair.
+     */
+    public static function sharedClientAccessCacheKey(string $tenantKey, string $clientId): string
+    {
+        return "tenancy:v1:pc:{$tenantKey}:{$clientId}";
     }
 
     /**
@@ -119,7 +128,7 @@ class PassportIntegration
             }
         });
 
-        if ($this->serverMode() === PassportServers::Tenant) {
+        if ($this->serverMode() === TenancyMode::Tenant) {
             $this->app->singletonIf(ServerSettingsResolver::class, TenantPassportServerSettings::class);
             $this->app->singletonIf(SigningKeyRepository::class, TenantSigningKeyRepository::class);
             $this->events->listen([TenantCreated::class, TenantImported::class], function (TenantCreated|TenantImported $event): void {
@@ -214,26 +223,19 @@ class PassportIntegration
     }
 
     /**
-     * Return the selected replacement migrations after application models are configured.
-     *
-     * @return list<string>
+     * Return the configured client-ownership mode.
      */
-    public function migrationPaths(): array
+    protected function clientMode(): TenancyMode
     {
-        $path = dirname(__DIR__, 3) . '/database/passport';
-        $clients = $this->hasTenantOwnedClients() ? 'tenant-clients' : 'shared-clients';
-        $server = $this->serverMode() === PassportServers::Tenant
-            ? 'tenant-server' : 'shared-server';
-
-        return [$path . '/common', $path . '/' . $clients, $path . '/' . $server];
+        return $this->config->enum('passport.tenancy.clients', TenancyMode::class);
     }
 
     /**
      * Return the configured authorization-server mode.
      */
-    protected function serverMode(): PassportServers
+    protected function serverMode(): TenancyMode
     {
-        return $this->config->enum('tenancy.passport.servers', PassportServers::class);
+        return $this->config->enum('passport.tenancy.servers', TenancyMode::class);
     }
 
     /**
@@ -241,7 +243,7 @@ class PassportIntegration
      */
     protected function hasTenantOwnedClients(): bool
     {
-        return isset(class_uses_recursive(Passport::clientModel())[TenantBoundPassportClient::class]);
+        return $this->clientMode() === TenancyMode::Tenant;
     }
 
     /**
@@ -250,18 +252,33 @@ class PassportIntegration
     protected function validateModels(): void
     {
         $this->validateCredentialModel(Passport::token(), [TenantBoundPassportToken::class]);
-        $this->validateCredentialModel(Passport::client(), [TenantBoundPassportClient::class, SharedPassportClient::class]);
+        $this->validateCredentialModel(
+            Passport::client(),
+            [$this->hasTenantOwnedClients() ? TenantBoundPassportClient::class : SharedPassportClient::class],
+        );
         $this->validateCredentialModel(Passport::consent(), [TenantBoundPassportConsent::class]);
 
         foreach ([Passport::authCode(), Passport::deviceCode(), Passport::refreshToken(), Passport::refreshTokenFamily()] as $model) {
             $this->validateCredentialModel($model, [TenantBoundPassportGrant::class]);
         }
 
-        $this->validateConnection(Passport::signingKey());
+        $signingKey = Passport::signingKey();
+
+        if ($this->serverMode() === TenancyMode::Shared) {
+            $traits = class_uses_recursive($signingKey);
+
+            if (isset($traits[TenantBoundPassportSigningKey::class])
+                || isset($traits[TenantBoundCredential::class])
+                || isset($traits[TenantScoped::class])) {
+                throw MisconfigurationException::because('Shared Passport servers require a server-owned signing key model without tenant scoping.');
+            }
+        }
+
+        $this->validateConnection($signingKey);
 
         $pushed = Passport::pushedAuthorizationRequest();
 
-        if ($this->serverMode() === PassportServers::Tenant) {
+        if ($this->serverMode() === TenancyMode::Tenant) {
             $this->validateCredentialModel($pushed, [TenantBoundPassportPushedAuthorizationRequest::class]);
         } else {
             $traits = class_uses_recursive($pushed);
@@ -279,7 +296,7 @@ class PassportIntegration
      */
     protected function validateServerMode(): void
     {
-        if ($this->serverMode() !== PassportServers::Tenant) {
+        if ($this->serverMode() !== TenancyMode::Tenant) {
             return;
         }
 
@@ -301,7 +318,7 @@ class PassportIntegration
         foreach ($this->app->make(DomainRoleRegistry::class)->all() as $role) {
             if ($role->resolver === 'token'
                 && $this->config->string('auth.guards.' . $role->guard . '.driver') === 'passport') {
-                throw MisconfigurationException::because("Passport role [{$role->name}] must resolve its tenant before token validation when tenancy.passport.servers=tenant. Use a domain, path or trusted header resolver.");
+                throw MisconfigurationException::because("Passport role [{$role->name}] must resolve its tenant before token validation when passport.tenancy.servers=tenant. Use a domain, path or trusted header resolver.");
             }
         }
     }
@@ -365,9 +382,43 @@ class PassportIntegration
                 purge: PurgeStrategy::ViaModel,
                 purgeModel: $client::class,
             ));
+        } else {
+            $clientTable = $client->getTable();
+            $clientKey = $client->getKeyName();
+
+            $this->tablePolicies->registerGlobal(self::class, $clientTable);
+            $this->tablePolicies->register(self::class, new TenantTablePolicy(
+                table: 'oauth_client_tenant',
+                purge: PurgeStrategy::Raw,
+            ));
+            $this->accessCache->registerTable(
+                'oauth_client_tenant',
+                static fn (string $tenantKey, array $row): ?string => is_string($row['client_id'] ?? null) && $row['client_id'] !== ''
+                    ? self::sharedClientAccessCacheKey($tenantKey, $row['client_id'])
+                    : null,
+                rawPurgeColumn: 'client_id',
+            );
+
+            foreach ([
+                'oauth_client_tenant',
+                Passport::authCode()->getTable(),
+                Passport::token()->getTable(),
+                Passport::deviceCode()->getTable(),
+            ] as $table) {
+                $this->tablePolicies->registerGlobalReference(
+                    self::class,
+                    [
+                        'table' => $table,
+                        'columns' => ['client_id'],
+                        'foreign_table' => $clientTable,
+                        'foreign_columns' => [$clientKey],
+                    ],
+                    optional: true,
+                );
+            }
         }
 
-        if ($this->serverMode() === PassportServers::Tenant) {
+        if ($this->serverMode() === TenancyMode::Tenant) {
             $this->tablePolicies->register(self::class, new TenantTablePolicy(
                 table: Passport::pushedAuthorizationRequest()->getTable(),
                 rlsExempt: true,
@@ -378,6 +429,9 @@ class PassportIntegration
                 table: Passport::signingKey()->getTable(),
                 exportExcluded: true,
             ));
+        } else {
+            $this->tablePolicies->registerGlobal(self::class, Passport::signingKey()->getTable());
+            $this->tablePolicies->registerGlobal(self::class, Passport::pushedAuthorizationRequest()->getTable());
         }
     }
 
@@ -402,7 +456,7 @@ class PassportIntegration
 
             // Only a tenant-specific issuer can claim an unowned registration at first approval.
             return ! $client->exists && $client->stateless() && $client->getAttribute('tenant_id') === null
-                && $client::hasGlobalScope(TenantCredentialScope::class) && $this->serverMode() === PassportServers::Tenant;
+                && $client::hasGlobalScope(TenantCredentialScope::class) && $this->serverMode() === TenancyMode::Tenant;
         });
 
         Passport::authenticateAccessTokensUsing(function (Token $token, bool $isValid) use ($tokenCallback): bool {
@@ -451,7 +505,7 @@ class PassportIntegration
         }
 
         $role = $this->tenancy->currentRole();
-        $central = $this->serverMode() === PassportServers::Shared
+        $central = $this->serverMode() === TenancyMode::Shared
             && RequestContext::getOrNull()?->attributes->get(AllowCredentialTenant::ATTRIBUTE) === true;
 
         if (! $central && ($role?->resolver !== 'token'

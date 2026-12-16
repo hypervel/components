@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Tenancy\Database\Postgres;
 
 use Hypervel\Database\PdoConnection;
+use Hypervel\Database\QueryException;
+use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
@@ -15,7 +17,9 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\PassportDatabaseTestCase;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_filter;
@@ -110,6 +114,81 @@ class PassportRlsTest extends PassportDatabaseTestCase
                 $keys->rotateDueKeys();
                 $this->assertEqualsCanonicalizing([$first->id, $second->id], $notified);
                 $this->assertNull($tenancy->tenantKey());
+            });
+        } finally {
+            config(['database.default' => $previousDefault]);
+            DB::purge('passport-runtime');
+            $admin->statement("drop owned by {$role}");
+            $admin->statement("drop role {$role}");
+        }
+    }
+
+    #[TestWith([true])]
+    public function testSharedClientAssociationRestrictsHardClientDeleteEvenWhenRlsHidesRows(bool $shared): void
+    {
+        $admin = DB::connection();
+        $role = 'passport_shared_' . bin2hex(random_bytes(5));
+        $prefix = $admin->getTablePrefix();
+        $pivotTable = '"' . $prefix . 'oauth_client_tenant"';
+        $configuration = config()->array('database.connections.passport-test');
+        $configuration['url'] = null;
+        $configuration['username'] = $role;
+        $configuration['password'] = 'passport-test';
+        $configuration['read'] = [];
+        $configuration['write'] = [];
+        $previousDefault = config()->string('database.default');
+        config([
+            'database.default' => 'passport-runtime',
+            'database.connections.passport-runtime' => $configuration,
+            'tenancy.rls.additional_connections' => [],
+        ]);
+        $tenancy = $this->app->make(TenancyManager::class);
+        PdoConnection::configureSessionUsing(new RlsSessionConfigurator($tenancy, $this->app->make('config')));
+        $admin->statement("create role {$role} login password 'passport-test'");
+
+        try {
+            $admin->statement("grant usage on schema public to {$role}");
+            foreach (['tenants', 'oauth_clients', 'oauth_client_tenant'] as $table) {
+                $admin->statement('grant select, insert, update, delete on "' . $prefix . $table . '" to ' . $role);
+            }
+            $admin->statement("alter table {$pivotTable} enable row level security");
+            $admin->statement("alter table {$pivotTable} force row level security");
+            $admin->statement("create policy tenancy_isolation on {$pivotTable} for all using (
+                case when current_setting('app.tenant_bypass', true)::boolean then true
+                else tenant_id = current_setting('app.current_tenant')::uuid end
+            ) with check (
+                case when current_setting('app.tenant_bypass', true)::boolean then true
+                else tenant_id = current_setting('app.current_tenant')::uuid end
+            )");
+
+            DB::usingConnection('passport-runtime', function () use ($tenancy): void {
+                $first = Tenant::create(['name' => 'First', 'slug' => 'first', 'status' => 'active']);
+                $second = Tenant::create(['name' => 'Second', 'slug' => 'second', 'status' => 'active']);
+                /** @var SharedClient $client */
+                $client = $this->app->make(ClientRepository::class)->createClientCredentialsGrantClient('Shared');
+
+                $client->grantTenantAccess($first);
+                $this->assertTrue($client->belongsToTenant($first));
+                $this->assertFalse($client->belongsToTenant($second));
+
+                // Under tenant B's RLS session, tenant A's pivot row is invisible, yet restrictOnDelete still blocks hard delete.
+                $tenancy->forTenant($second, function () use ($client): void {
+                    $this->assertSame(0, DB::table('oauth_client_tenant')->count());
+
+                    try {
+                        DB::table('oauth_clients')->where('id', $client->id)->delete();
+                        $this->fail('An outstanding oauth_client_tenant row must block hard client deletion under RLS.');
+                    } catch (QueryException) {
+                    }
+                });
+
+                $this->assertTrue(DB::table('oauth_clients')->where('id', $client->id)->exists());
+                $this->assertTrue($client->belongsToTenant($first));
+
+                // Revoking the association allows hard deletion cleanly.
+                $client->revokeTenantAccess($first);
+                $this->assertFalse($client->belongsToTenant($first));
+                $this->assertSame(1, DB::table('oauth_clients')->where('id', $client->id)->delete());
             });
         } finally {
             config(['database.default' => $previousDefault]);

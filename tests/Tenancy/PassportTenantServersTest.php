@@ -42,7 +42,7 @@ class PassportTenantServersTest extends PassportTestCase
         Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
         $app->make('config')->set([
             'app.force_https' => true,
-            'tenancy.passport.servers' => 'tenant',
+            'passport.tenancy.servers' => 'tenant',
             'tenancy.urls.origin_role' => null,
             'passport.key_store' => 'database',
             'passport.path' => '{tenant}/oauth',

@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -12,11 +15,26 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::create('oidc_client_sessions', function (Blueprint $table): void {
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+        $tenantClients = $usesTenancy
+            && config()->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Tenant;
+
+        Schema::create('oidc_client_sessions', function (Blueprint $table) use ($usesTenancy, $tenantClients): void {
             $table->uuid('id')->primary();
+
+            if ($usesTenancy) {
+                $table->tenantUuid(indexed: false);
+            }
+
             $table->string('browser_id', 64);
             $table->string('sid', 43);
-            $table->foreignUuid('client_id');
+
+            if ($usesTenancy && ! $tenantClients) {
+                $table->foreignUuid('client_id')->index();
+            } else {
+                $table->foreignUuid('client_id');
+            }
+
             $table->text('audience');
             $table->string('guard');
             $table->string('provider');
@@ -26,9 +44,26 @@ return new class extends Migration {
             $table->dateTime('expires_at')->index();
             $table->timestamps();
 
-            $table->unique(['sid', 'client_id']);
+            if ($usesTenancy) {
+                $table->unique(['tenant_id', 'sid', 'client_id']);
+
+                if ($tenantClients) {
+                    $table->index(['tenant_id', 'client_id']);
+                }
+            } else {
+                $table->unique(['sid', 'client_id']);
+            }
+
             $table->index(['browser_id', 'guard']);
             $table->index(['provider', 'user_id']);
+
+            if ($usesTenancy) {
+                if ($tenantClients) {
+                    $table->sameTenantForeign('oauth_clients', 'client_id');
+                } else {
+                    $table->foreign('client_id')->references('id')->on('oauth_clients');
+                }
+            }
         });
     }
 

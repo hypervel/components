@@ -14,7 +14,6 @@ use Hypervel\Passport\Passport;
 use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\AuthCode;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Client;
@@ -24,6 +23,8 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshToken;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\RefreshTokenFamily;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+
+use function dirname;
 
 abstract class PassportTestCase extends TestCase
 {
@@ -71,11 +72,11 @@ abstract class PassportTestCase extends TestCase
     }
 
     /**
-     * Load the replacement credential schema.
+     * Load Passport's conditional migrations.
      */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom($this->app->make(PassportIntegration::class)->migrationPaths());
+        $this->loadMigrationsFrom(dirname(__DIR__, 2) . '/src/passport/database/migrations');
     }
 
     /**

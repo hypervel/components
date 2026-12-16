@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\Token;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Passport\PassportIntegration;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -20,9 +21,9 @@ class PassportConfigurationTest extends PassportTestCase
     public function testInvalidConfigurationNamesTheRequiredCorrection(array $configuration, string $message): void
     {
         config($configuration);
-        Passport::useSigningKeyModel(SigningKey::class);
 
-        if (config()->enum('tenancy.passport.servers', PassportServers::class) === PassportServers::Tenant) {
+        if (config()->enum('passport.tenancy.servers', TenancyMode::class) === TenancyMode::Tenant) {
+            Passport::useSigningKeyModel(SigningKey::class);
             Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
         }
 
@@ -38,9 +39,9 @@ class PassportConfigurationTest extends PassportTestCase
     {
         return [
             'separate credential database' => [['passport.connection' => 'other'], 'database.default'],
-            'tenant server with files' => [['tenancy.passport.servers' => 'tenant'], 'passport.key_store=database'],
+            'tenant server with files' => [['passport.tenancy.servers' => 'tenant'], 'passport.key_store=database'],
             'activation before snapshots expire' => [[
-                'tenancy.passport.servers' => 'tenant', 'passport.key_store' => 'database',
+                'passport.tenancy.servers' => 'tenant', 'passport.key_store' => 'database',
                 'passport.key_activation_delay' => 60, 'tenancy.cache.ttl' => 60,
             ], 'must exceed tenancy.cache.ttl'],
             'explicit tenant credential cache' => [[
@@ -52,7 +53,7 @@ class PassportConfigurationTest extends PassportTestCase
                 'cache.stores.tenant-credentials' => ['driver' => 'tenant', 'store' => 'file'],
             ], 'select a shared cache store'],
             'token-derived separate server' => [[
-                'tenancy.passport.servers' => 'tenant', 'passport.key_store' => 'database',
+                'passport.tenancy.servers' => 'tenant', 'passport.key_store' => 'database',
                 'tenancy.roles.machine' => [
                     'guard' => 'passport', 'requires_tenant' => true, 'session' => null,
                     'resolver' => 'token', 'port' => null, 'on_unresolved' => 'abort', 'canonical_default' => 'serve',
@@ -85,11 +86,39 @@ class PassportConfigurationTest extends PassportTestCase
 
     public function testTenantServerRequiresTenantBoundSigningKeys(): void
     {
-        config(['tenancy.passport.servers' => 'tenant', 'passport.key_store' => 'database']);
+        config(['passport.tenancy.servers' => 'tenant', 'passport.key_store' => 'database']);
         Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('TenantBoundPassportSigningKey');
+        $this->app->make(PassportIntegration::class)->initialize();
+    }
+
+    public function testSharedServerRejectsTenantBoundSigningKeys(): void
+    {
+        Passport::useSigningKeyModel(SigningKey::class);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('Shared Passport servers require a server-owned signing key model without tenant scoping.');
+        $this->app->make(PassportIntegration::class)->initialize();
+    }
+
+    public function testTenantClientsConfigRejectsSharedClientModel(): void
+    {
+        config(['passport.tenancy.clients' => 'tenant']);
+        Passport::useClientModel(SharedClient::class);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('TenantBoundPassportClient');
+        $this->app->make(PassportIntegration::class)->initialize();
+    }
+
+    public function testSharedClientsConfigRejectsTenantBoundClientModel(): void
+    {
+        config(['passport.tenancy.clients' => 'shared']);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('SharedPassportClient');
         $this->app->make(PassportIntegration::class)->initialize();
     }
 }

@@ -6,7 +6,10 @@ namespace Hypervel\Tests\Passport\Feature;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Passport\Console\InstallCommand;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command;
@@ -18,6 +21,8 @@ use function array_values;
 
 class InstallCommandTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Supply the package configuration without invoking child installers.
      */
@@ -85,17 +90,81 @@ class InstallCommandTest extends TestCase
         }
     }
 
-    public function testFailedMigrationsStopInstallationAndReturnFailure(): void
+    #[TestWith(['files', 'passport:keys', ['passport:keys']])]
+    #[TestWith(['database', 'vendor:publish', ['vendor:publish']])]
+    #[TestWith(['database', 'migrate', ['vendor:publish', 'vendor:publish', 'migrate']])]
+    #[TestWith(['database', 'passport:keys', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys']])]
+    #[TestWith(['database', 'passport:client', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys', 'passport:client']])]
+    public function testFailedChildCommandsStopInstallationAndReturnFailure(string $store, string $failingCommand, array $expectedCalls): void
     {
-        config(['passport.key_store' => 'database']);
+        config(['passport.key_store' => $store]);
         $command = new RecordingPassportInstallCommand;
-        $command->migrationStatus = Command::FAILURE;
+        $command->statuses[$failingCommand] = Command::FAILURE;
         $tester = $this->tester($command);
-        $tester->setInputs(['yes']);
+        $tester->setInputs(['yes', 'yes']);
         $status = $tester->execute([]);
 
         $this->assertSame(Command::FAILURE, $status);
-        $this->assertSame(['vendor:publish', 'vendor:publish', 'migrate'], array_column($command->calls, 'command'));
+        $this->assertSame($expectedCalls, array_column($command->calls, 'command'));
+    }
+
+    #[TestWith(['shared', 'tenant', 'files', ['passport:keys', 'vendor:publish', 'vendor:publish', 'migrate'], ['yes']])]
+    #[TestWith(['shared', 'tenant', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys'], ['yes']])]
+    #[TestWith(['shared', 'shared', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys', 'passport:client'], ['yes', 'yes']])]
+    #[TestWith(['tenant', 'tenant', 'database', ['vendor:publish', 'vendor:publish', 'migrate'], ['yes']])]
+    #[TestWith(['tenant', 'shared', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:client'], ['yes', 'yes']])]
+    public function testTenancyModesControlGlobalKeyAndPersonalClientInstallation(
+        string $servers,
+        string $clients,
+        string $store,
+        array $expectedCalls,
+        array $inputs,
+    ): void {
+        $this->app->instance(TenancyManager::class, Double::for(TenancyManager::class)->strict());
+        config([
+            'passport.key_store' => $store,
+            'passport.tenancy.servers' => $servers,
+            'passport.tenancy.clients' => $clients,
+        ]);
+
+        $command = new RecordingPassportInstallCommand;
+        $tester = $this->tester($command);
+        $tester->setInputs($inputs);
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+
+        $this->assertSame($expectedCalls, array_column($command->calls, 'command'));
+
+        if ($servers === 'tenant') {
+            $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:keys', $tester->getDisplay());
+        } else {
+            $this->assertStringNotContainsString('-- passport:keys', $tester->getDisplay());
+        }
+
+        if ($clients === 'tenant') {
+            $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:client --personal', $tester->getDisplay());
+        } else {
+            $this->assertStringNotContainsString('-- passport:client --personal', $tester->getDisplay());
+        }
+    }
+
+    public function testWithoutMigrationPromptExplainsTenantCommandsWhenTenancyUsesTenantServersAndClients(): void
+    {
+        $this->app->instance(TenancyManager::class, Double::for(TenancyManager::class)->strict());
+        config([
+            'passport.key_store' => 'files',
+            'passport.tenancy.servers' => 'tenant',
+            'passport.tenancy.clients' => 'tenant',
+        ]);
+
+        $command = new RecordingPassportInstallCommand;
+        $tester = $this->tester($command);
+        $tester->execute(['--without-migration-prompt' => true], ['interactive' => false]);
+        $tester->assertCommandIsSuccessful();
+
+        $this->assertSame(['vendor:publish', 'vendor:publish'], array_column($command->calls, 'command'));
+        $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:keys', $tester->getDisplay());
+        $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:client --personal', $tester->getDisplay());
     }
 
     /**
@@ -116,15 +185,17 @@ class RecordingPassportInstallCommand extends InstallCommand
     /** @var list<array{command: string, arguments: array}> */
     public array $calls = [];
 
-    public int $migrationStatus = Command::SUCCESS;
+    /** @var array<string, int> */
+    public array $statuses = [];
 
     /**
      * Record child commands without modifying the application's published files.
      */
     public function call(Command|string $command, array $arguments = []): int
     {
-        $this->calls[] = ['command' => $command, 'arguments' => $arguments];
+        $name = $command instanceof Command ? (string) $command->getName() : $command;
+        $this->calls[] = ['command' => $name, 'arguments' => $arguments];
 
-        return $command === 'migrate' ? $this->migrationStatus : Command::SUCCESS;
+        return $this->statuses[$name] ?? Command::SUCCESS;
     }
 }

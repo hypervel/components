@@ -7,9 +7,9 @@ namespace Hypervel\Tenancy\Integrations\Passport\Concerns;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Tenancy\Concerns\TenantBoundCredential;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\TenancyManager;
 
 /**
@@ -26,7 +26,7 @@ trait TenantBoundPassportClient
     public function registrationIdFor(string $namespace, string $identifier): string
     {
         $container = Container::getInstance();
-        if ($container->make(Repository::class)->enum('tenancy.passport.servers', PassportServers::class) === PassportServers::Tenant) {
+        if ($container->make(Repository::class)->enum('passport.tenancy.servers', TenancyMode::class) === TenancyMode::Tenant) {
             $tenant = $container->make(TenancyManager::class)->tenantOrFail();
             $identifier = $tenant->getTenantKey() . ':' . $identifier;
         }
