@@ -2,22 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Oidc\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Oidc\OidcServiceProvider;
 use Hypervel\Passport\Passport;
+use Hypervel\Tests\Oidc\Tenancy\Fixtures\User;
 use Hypervel\Tests\Passport\Tenancy\PassportTestCase;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\AuthCode;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\Client;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\DeviceCode;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\RefreshToken;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\RefreshTokenFamily;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\SharedClient;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\Token;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 
 use function dirname;
 
@@ -34,7 +26,7 @@ abstract class OidcTestCase extends PassportTestCase
     }
 
     /**
-     * Compose application-owned models with identity metadata and credential context.
+     * Configure OIDC tenancy defaults and test views.
      */
     protected function defineEnvironment(Application $app): void
     {
@@ -45,13 +37,6 @@ abstract class OidcTestCase extends PassportTestCase
             'passport.tenancy.clients' => $this->sharedClients ? 'shared' : 'tenant',
             'tenancy.urls.origin_role' => null,
         ]);
-        Passport::useClientModel($this->sharedClients ? SharedClient::class : Client::class);
-        Passport::useAuthCodeModel(AuthCode::class);
-        Passport::useDeviceCodeModel(DeviceCode::class);
-        Passport::useTokenModel(Token::class);
-        Passport::useRefreshTokenModel(RefreshToken::class);
-        Passport::useRefreshTokenFamilyModel(RefreshTokenFamily::class);
-        Oidc::useClientSessionModel(ClientSession::class);
         Passport::authorizationView(static fn (array $parameters): array => $parameters);
         Oidc::logoutView(static fn (): string => 'Confirm logout');
     }
@@ -62,6 +47,6 @@ abstract class OidcTestCase extends PassportTestCase
     protected function defineDatabaseMigrations(): void
     {
         parent::defineDatabaseMigrations();
-        $this->loadMigrationsFrom(dirname(__DIR__, 2) . '/src/oidc/database/migrations');
+        $this->loadMigrationsFrom(dirname(__DIR__, 3) . '/src/oidc/database/migrations');
     }
 }

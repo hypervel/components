@@ -57,6 +57,7 @@ class SecurityInvariantCoverageTest extends TestCase
             __DIR__ . '/../Integration/Tenancy',
             __DIR__ . '/../Integration/Passport',
             __DIR__ . '/../Jwt',
+            __DIR__ . '/../Oidc',
             __DIR__ . '/../Passport',
             __DIR__ . '/../Sanctum',
         ] as $directory) {

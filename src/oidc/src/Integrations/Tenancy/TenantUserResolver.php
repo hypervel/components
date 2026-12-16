@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Oidc;
+namespace Hypervel\Oidc\Integrations\Tenancy;
 
 use Closure;
 use Hypervel\Auth\AuthManager;

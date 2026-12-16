@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Oidc;
+namespace Hypervel\Oidc\Integrations\Tenancy;
 
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Oidc\BackChannelLogoutDispatcher;
@@ -28,7 +28,7 @@ class TenantClientSessionRepository extends ClientSessionRepository
     protected function end(Builder $query): int
     {
         // The parent supplies browser/user ownership or an expiry predicate before reaching this boundary.
-        // @phpstan-ignore hypervel.relationExistence (OidcIntegration validates that the configured model uses TenantBoundOidcClientSession, which supplies this relation.)
+        // @phpstan-ignore hypervel.relationExistence (TenancyIntegration validates that the configured model uses TenantBoundOidcClientSession, which supplies this relation.)
         return $this->tenancy->withoutTenantScope(fn (): int => parent::end($query->with('tenant')));
     }
 }

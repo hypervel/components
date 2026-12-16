@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Oidc\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Oidc\Exceptions\IdentityUnavailableException;
+use Hypervel\Oidc\Integrations\Tenancy\TenantUserResolver;
 use Hypervel\Passport\Token;
 use Hypervel\Tenancy\Actions\SuspendTenant;
-use Hypervel\Tenancy\Integrations\Oidc\TenantUserResolver;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
+use Hypervel\Tests\Oidc\Tenancy\Fixtures\User;
 use Hypervel\Tests\Passport\Tenancy\PassportTestCase;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\User;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 

@@ -261,4 +261,41 @@ class PassportTenantServersTest extends PassportTestCase
         $this->assertStringContainsString('/second/oauth/authorize/resume/', $switch->headers->get('Location'));
         $this->assertFalse(Auth::guard('web')->check());
     }
+
+    public function testPathServerDiscoveryResolvesEachTenantRejectsUnknownAndKeepsCachedRouteParity(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $keys = $this->app->make(SigningKeyRepository::class);
+        $settings = $this->app->make(TenantSettings::class);
+
+        foreach (['first', 'second'] as $slug) {
+            $tenant = $this->tenant($slug);
+            $settings->set($tenant, 'passport.issuer', "https://localhost/{$slug}");
+            $tenancy->forTenant($tenant, fn () => $keys->create(2048));
+        }
+
+        $assertDiscovery = function (): void {
+            foreach (['first', 'second'] as $slug) {
+                $this->getJson("https://localhost/.well-known/oauth-authorization-server/{$slug}")
+                    ->assertOk()
+                    ->assertHeader('ETag')
+                    ->assertJsonPath('issuer', "https://localhost/{$slug}")
+                    ->assertJsonPath('authorization_endpoint', "https://localhost/{$slug}/oauth/authorize")
+                    ->assertJsonPath('token_endpoint', "https://localhost/{$slug}/oauth/token")
+                    ->assertJsonPath('jwks_uri', "https://localhost/{$slug}/oauth/jwks");
+            }
+
+            $this->getJson('https://localhost/.well-known/oauth-authorization-server/first/extra')->assertNotFound();
+            $this->getJson('https://localhost/.well-known/oauth-authorization-server/unknown')->assertNotFound();
+            $this->getJson('https://localhost/.well-known/oauth-authorization-server')->assertNotFound();
+        };
+
+        $assertDiscovery();
+
+        // Compile the route collection to verify cached-route parity for path-resolved discovery.
+        $router = $this->app->make(Router::class);
+        $router->setCompiledRoutes($router->getRoutes()->compile());
+
+        $assertDiscovery();
+    }
 }

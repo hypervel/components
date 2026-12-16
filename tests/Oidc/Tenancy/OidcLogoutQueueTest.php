@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Oidc\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
 use Hypervel\Oidc\ClientSessionRepository;
+use Hypervel\Oidc\Integrations\Tenancy\Models\TenantClientSession;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Tenancy\Fixtures\Oidc\ClientSession;
 use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Parser;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -71,7 +71,7 @@ class OidcLogoutQueueTest extends OidcTestCase
         }]);
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('Shared', ['https://rp.example/callback']);
         $client->forceFill(['backchannel_logout_uri' => 'https://rp.example/logout'])->save();
-        $session = $tenancy->forTenant($owner, fn (): ClientSession => ClientSession::factory()->create([
+        $session = $tenancy->forTenant($owner, fn (): TenantClientSession => TenantClientSession::factory()->create([
             'client_id' => $client->id, 'audience' => $audience, 'user_id' => (string) Str::uuid(),
         ]));
         $caller === null ? $tenancy->forgetTenant() : $tenancy->setTenant($caller);

@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Oidc;
+namespace Hypervel\Oidc\Integrations\Tenancy;
 
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Oidc\BackChannelLogoutDispatcher;
 use Hypervel\Oidc\ClientSession;
+use Hypervel\Oidc\Integrations\Tenancy\Jobs\SendBackChannelLogout;
 use Hypervel\Oidc\Jobs\SendBackChannelLogout as OidcLogout;
-use Hypervel\Tenancy\Integrations\Oidc\Jobs\SendBackChannelLogout;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 
