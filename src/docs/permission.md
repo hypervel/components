@@ -82,6 +82,8 @@ $role->givePermissionTo('edit articles');
 $user->assignRole('writer');
 ```
 
+Hypervel Permission is ported from [Spatie Laravel Permission](https://github.com/spatie/laravel-permission) and adapted for Hypervel's coroutine runtime.
+
 Permissions are registered with Hypervel's [authorization gate](/docs/{{version}}/authorization), so you may check them using `can`, `@can`, policies, and authorization middleware as usual:
 
 ```php

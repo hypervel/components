@@ -39,6 +39,8 @@
 
 Hypervel's nested set package provides tools for storing hierarchical data in a relational database. It is useful for category trees, menus, organizational charts, threaded comments, file hierarchies, and other data where you often need to read a full branch of the tree.
 
+Hypervel Nested Set is based on [laravel-nestedset](https://github.com/lazychaser/laravel-nestedset) by Alexander Kalnoy and [Aimeos Laravel Nested Set](https://github.com/aimeos/laravel-nestedset), adapted for Hypervel's coroutine runtime.
+
 A [nested set](https://en.wikipedia.org/wiki/Nested_set_model) gives each node a left and right bound that enclose the bounds of all of its descendants. Finding a node's ancestors or descendants only compares these numbers, while inserting, moving, or deleting a node updates the bounds of other nodes in the tree. Nested sets are therefore best suited to trees that are read much more often than they change.
 
 <a name="installation"></a>

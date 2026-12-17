@@ -38,9 +38,9 @@
 <a name="introduction"></a>
 ## Introduction
 
-Hypervel Activity Log makes it easy to record application activity and Eloquent model events in a queryable database table. The package follows the familiar Spatie Laravel Activity Log API while adapting runtime state and optional buffering for Hypervel's coroutine-based workers.
+Hypervel Activity Log makes it easy to record application activity and Eloquent model events in a queryable database table. You may use the global `activity()` helper to record an activity with a single fluent call.
 
-The package uses `ActivityLog` and `activity-log` casing. You may use the global `activity()` helper to record an activity with a single fluent call.
+Hypervel Activity Log is ported from [Spatie Laravel Activity Log](https://github.com/spatie/laravel-activitylog) and adapted for Hypervel's coroutine runtime, with optional write buffering and `ActivityLog` / `activity-log` casing.
 
 <a name="installation"></a>
 ## Installation
