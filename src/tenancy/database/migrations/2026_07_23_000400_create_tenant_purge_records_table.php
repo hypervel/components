@@ -16,7 +16,7 @@ return new class extends Migration {
             $table->uuid('id')->primary();
             $table->uuid('target_tenant_id')->index();
             $table->jsonb('table_stats');
-            $table->jsonb('completed_cleaners');
+            $table->jsonb('cleaner_progress');
             $table->timestamp('completed_at')->nullable();
         });
     }

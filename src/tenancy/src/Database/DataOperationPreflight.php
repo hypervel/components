@@ -11,6 +11,7 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
@@ -150,12 +151,23 @@ class DataOperationPreflight
     public function externalStateCleaners(): array
     {
         $cleaners = [];
+        $resumableClasses = [];
 
         foreach ($this->container->tagged(TenantExternalStateCleaner::TAG) as $cleaner) {
             if (! $cleaner instanceof TenantExternalStateCleaner) {
                 throw MisconfigurationException::because(
                     'Every service tagged as a tenant external-state cleaner must implement [' . TenantExternalStateCleaner::class . '].',
                 );
+            }
+
+            if ($cleaner instanceof ResumableTenantExternalStateCleaner) {
+                if (isset($resumableClasses[$cleaner::class])) {
+                    throw MisconfigurationException::because(
+                        'Resumable tenant external-state cleaner [' . $cleaner::class . '] may only be registered once.',
+                    );
+                }
+
+                $resumableClasses[$cleaner::class] = true;
             }
 
             $cleaners[] = $cleaner;
