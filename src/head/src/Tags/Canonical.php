@@ -32,6 +32,9 @@ class Canonical extends TagBuilder
     /** @var null|(Closure(): ?string) */
     protected static ?Closure $originResolver = null;
 
+    /** @var null|(Closure(): ?string) */
+    protected static ?Closure $defaultOriginResolver = null;
+
     /**
      * Create a canonical URL definition.
      *
@@ -189,6 +192,20 @@ class Canonical extends TagBuilder
     }
 
     /**
+     * Register an internal fallback origin resolver used when no application resolver is set.
+     *
+     * The callback persists in a static property and affects every request in the worker.
+     *
+     * @internal
+     * @param null|(Closure(): ?string) $resolver
+     */
+    #[BootOnly]
+    public static function resolveDefaultOriginUsing(?Closure $resolver): void
+    {
+        static::$defaultOriginResolver = $resolver;
+    }
+
+    /**
      * Normalize the origin and path without changing the query or fragment.
      */
     protected function normalizeUrl(string $url, ?Request $request, bool $forceHttps, bool $trailingSlash): string
@@ -201,7 +218,8 @@ class Canonical extends TagBuilder
         }
 
         if ($relative || $this->mode === 'auto') {
-            $origin = static::$originResolver !== null ? (static::$originResolver)() : null;
+            $resolver = static::$originResolver ?? static::$defaultOriginResolver;
+            $origin = $resolver !== null ? $resolver() : null;
 
             if ($relative) {
                 $url = rtrim($origin ?? $request?->getSchemeAndHttpHost() ?? '', '/') . '/' . ltrim($url, '/');
@@ -233,5 +251,6 @@ class Canonical extends TagBuilder
     public static function flushState(): void
     {
         static::$originResolver = null;
+        static::$defaultOriginResolver = null;
     }
 }
