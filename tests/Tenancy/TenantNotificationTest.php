@@ -352,6 +352,54 @@ class TenantNotificationTest extends TestCase
         $this->assertInstanceOf(CustomTenantDatabaseNotification::class, $loaded->first());
         $this->assertInstanceOf(CustomTenantDatabaseNotification::class, DatabaseNotification::query()->first());
 
+        // DatabaseNotification::destroy() forwards to the configured model's primary key, stays tenant-scoped, and fires delete events.
+        Schema::create('custom_key_notifications', static function (Blueprint $table): void {
+            $table->uuid('notice_uuid')->primary();
+            $table->tenantUuid();
+            $table->string('type');
+            $table->jsonb('data');
+            $table->timestamps();
+        });
+
+        try {
+            $tenantB = $this->tenant('beta');
+            $tenancy = $this->app->make(TenancyManager::class);
+            DatabaseNotification::useModel(CustomKeyTenantDatabaseNotification::class);
+            $deletedKeys = [];
+            CustomKeyTenantDatabaseNotification::deleting(static function (CustomKeyTenantDatabaseNotification $notification) use (&$deletedKeys): void {
+                $deletedKeys[] = $notification->notice_uuid;
+            });
+
+            $createCustomKey = static function (Tenant $owner, string $message) use ($tenancy): string {
+                $id = (string) Str::uuid7();
+                $tenancy->forTenant($owner, static function () use ($id, $message): void {
+                    CustomKeyTenantDatabaseNotification::create([
+                        'notice_uuid' => $id,
+                        'type' => TenantDatabaseNotification::class,
+                        'data' => ['message' => $message],
+                    ]);
+                });
+
+                return $id;
+            };
+
+            $tenantAId = $createCustomKey($tenant, 'tenant-a');
+            $tenantBId = $createCustomKey($tenantB, 'tenant-b');
+
+            // Put tenant B's ID first so processing the second variadic argument is exercised while B remains protected.
+            $tenancy->setTenant($tenant);
+            $this->assertSame(1, DatabaseNotification::destroy($tenantBId, $tenantAId));
+            $this->assertSame([$tenantAId], $deletedKeys);
+            $this->assertSame(0, CustomKeyTenantDatabaseNotification::query()->count());
+
+            $tenancy->setTenant($tenantB);
+            $this->assertSame([$tenantBId], CustomKeyTenantDatabaseNotification::query()->pluck('notice_uuid')->all());
+        } finally {
+            CustomKeyTenantDatabaseNotification::flushEventListeners();
+            DatabaseNotification::useModel(CustomTenantDatabaseNotification::class);
+            Schema::dropIfExists('custom_key_notifications');
+        }
+
         $this->expectException(InvalidArgumentException::class);
         /* @phpstan-ignore argument.type (testing runtime validation for invalid model class) */
         DatabaseNotification::useModel(stdClass::class);
@@ -367,6 +415,19 @@ class TenantNotificationTest extends TestCase
                 configure: static function (): void {
                     DatabaseNotification::useModel(UnscopedDatabaseNotification::class);
                 },
+            ),
+            MisconfigurationException::class,
+            UnscopedDatabaseNotification::class,
+        );
+
+        // A later booted callback cannot bypass TenantScoped validation via DatabaseNotification::useModel().
+        $this->assertThrows(
+            fn () => $this->withIsolatedApplication(
+                providers: [
+                    DomainParserServiceProvider::class,
+                    TenancyServiceProvider::class,
+                    LateBootedNotificationModelProvider::class,
+                ],
             ),
             MisconfigurationException::class,
             UnscopedDatabaseNotification::class,
@@ -743,5 +804,24 @@ class EarlyNotificationConsumerProvider extends ServiceProvider
         } catch (TenantContextMissingException) {
             self::$relationRejected = true;
         }
+    }
+}
+
+class CustomKeyTenantDatabaseNotification extends DatabaseNotification
+{
+    use TenantScoped;
+
+    protected ?string $table = 'custom_key_notifications';
+
+    protected ?string $primaryKey = 'notice_uuid';
+}
+
+class LateBootedNotificationModelProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        $this->app->booted(static function (): void {
+            DatabaseNotification::useModel(UnscopedDatabaseNotification::class);
+        });
     }
 }

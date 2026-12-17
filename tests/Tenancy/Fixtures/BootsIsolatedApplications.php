@@ -7,8 +7,10 @@ namespace Hypervel\Tests\Tenancy\Fixtures;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Facade;
+use Throwable;
 
 trait BootsIsolatedApplications
 {
@@ -37,6 +39,7 @@ trait BootsIsolatedApplications
         $previousConnectionResolver = Model::getConnectionResolver();
         $previousEventDispatcher = Model::getEventDispatcher();
         $isolatedApp = null;
+        $failure = null;
 
         $this->overridePackageProviders = $providers;
         $this->isolatedEnvironment = $configure;
@@ -47,12 +50,18 @@ trait BootsIsolatedApplications
             if ($callback !== null) {
                 $callback($isolatedApp);
             }
+        } catch (Throwable $throwable) {
+            $failure = $throwable;
         } finally {
             $this->overridePackageProviders = null;
             $this->isolatedEnvironment = null;
 
             if ($isolatedApp !== null) {
-                static::terminateAndFlushApplication($isolatedApp);
+                $cleanupFailure = static::terminateAndFlushApplication($isolatedApp);
+
+                if ($cleanupFailure !== null) {
+                    $failure = Coroutine::preferCancellation($failure, $cleanupFailure);
+                }
             }
 
             Container::setInstance($this->app);
@@ -60,6 +69,10 @@ trait BootsIsolatedApplications
             Facade::setFacadeApplication($this->app);
             Model::setConnectionResolver($previousConnectionResolver);
             Model::setEventDispatcher($previousEventDispatcher);
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 }

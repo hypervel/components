@@ -7,14 +7,17 @@ namespace Hypervel\Notifications;
 use Carbon\CarbonInterface;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Collection as BaseCollection;
 use InvalidArgumentException;
 
 use function array_key_exists;
+use function func_get_args;
 use function is_a;
 
 /**
@@ -103,6 +106,20 @@ class DatabaseNotification extends Model
         }
 
         Container::getInstance()->instance(self::MODEL_BINDING, $model);
+    }
+
+    /**
+     * Destroy the models for the given IDs.
+     *
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
+     */
+    public static function destroy(Collection|BaseCollection|array|int|string $ids): int
+    {
+        if (static::class === self::class && ($modelClass = self::model()) !== self::class) {
+            return $modelClass::destroy(...func_get_args());
+        }
+
+        return parent::destroy(...func_get_args());
     }
 
     /**

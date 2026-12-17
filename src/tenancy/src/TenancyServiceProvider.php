@@ -413,23 +413,27 @@ class TenancyServiceProvider extends ServiceProvider
         TenantTablePolicyRegistrar $policies,
     ): void {
         $stockTable = (new DatabaseNotification)->getTable();
-        $stockGlobal = $policies->declaresGlobal($stockTable);
 
         /** @var class-string<DatabaseNotification> $model */
-        $model = $this->app->make(DatabaseNotification::MODEL_BINDING);
+        $model = $this->app->rebinding(
+            DatabaseNotification::MODEL_BINDING,
+            static function (ContainerContract $app, string $model) use ($policies): void {
+                /** @var class-string<DatabaseNotification> $model */
+                $instance = new $model;
+
+                if (
+                    ! $policies->declaresGlobal($instance->getTable())
+                    && ! isset(class_uses_recursive($model)[TenantScoped::class])
+                ) {
+                    throw MisconfigurationException::because(
+                        "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
+                    );
+                }
+            },
+        );
         $this->app->instance(DatabaseNotification::MODEL_BINDING, $model);
-        $instance = new $model;
 
-        if (
-            ! $policies->declaresGlobal($instance->getTable())
-            && ! isset(class_uses_recursive($model)[TenantScoped::class])
-        ) {
-            throw MisconfigurationException::because(
-                "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
-            );
-        }
-
-        if (! $stockGlobal) {
+        if (! $policies->declaresGlobal($stockTable)) {
             DatabaseNotification::observe(TenantScopedObserver::class);
         }
     }

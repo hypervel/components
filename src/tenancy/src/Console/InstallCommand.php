@@ -226,6 +226,12 @@ class InstallCommand extends Command
             'Integer user primary keys need no ID configuration. If your authenticatable models use UUID or ULID primary keys, call Schema::morphUsingUuids() or Schema::morphUsingUlids() in AppServiceProvider::boot() before running `php artisan migrate`.',
         );
         $this->line(
+            'If you store Saloon connected OAuth accounts, generate the account migration with `php artisan make:oauth-accounts-table`.',
+        );
+        $this->line(
+            'If you use database notifications, keep Hypervel\'s standard Notifiable concern; run `php artisan make:notifications-table` for a fresh table (for an existing notifications table, backfill tenant_id in an application migration or declare `notifications` in tenancy.schema.global_tables).',
+        );
+        $this->line(
             'Run `php artisan migrate`, then verify schema classification and data-operation configuration with `php artisan tenancy:schema:check` (or `php artisan doctor`).',
         );
         $this->line(
@@ -233,12 +239,6 @@ class InstallCommand extends Command
         );
         $this->line(
             'Session handoff and impersonation routes register automatically via Tenancy::routes(); call Tenancy::ignoreRoutes() in AppServiceProvider::register() if you want to mount them manually.',
-        );
-        $this->line(
-            'If you store Saloon connected OAuth accounts, generate the account migration with `php artisan make:oauth-accounts-table`.',
-        );
-        $this->line(
-            'If you use database notifications, keep Hypervel\'s standard Notifiable concern and run `php artisan make:notifications-table` before migrating (declare `notifications` in tenancy.schema.global_tables to keep a global table).',
         );
     }
 }
