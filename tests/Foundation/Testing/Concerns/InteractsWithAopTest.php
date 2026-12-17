@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
+use ArgumentCountError;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Di\Aop\AbstractAspect;
@@ -64,6 +65,23 @@ class InteractsWithAopTest extends TestCase
         $result = $this->callWithAspects(new InteractsWithAopTarget(name: 'Hypervel'), 'instanceName');
 
         $this->assertSame('Hypervel', $result);
+    }
+
+    public function testCallWithAspectsDistinguishesExplicitNullFromAMissingRequiredArgument(): void
+    {
+        $target = new InteractsWithAopTarget;
+        $this->assertNull($this->callWithAspects($target, 'nullable', ['value' => null]));
+
+        $this->expectException(ArgumentCountError::class);
+        $this->callWithAspects($target, 'nullable');
+    }
+
+    public function testCallWithAspectsRejectsMissingArgumentsBeforeAnAspectCanShortCircuit(): void
+    {
+        AspectCollector::setAround(CaptureArgumentsAspect::class, [InteractsWithAopTarget::class . '::greet']);
+
+        $this->expectException(ArgumentCountError::class);
+        $this->callWithAspects(new InteractsWithAopTarget, 'greet');
     }
 
     public function testCallWithAspectsFillsOmittedOptionalParametersFromDefaults(): void
@@ -211,6 +229,11 @@ class InteractsWithAopTarget
     public static function staticName(): string
     {
         return 'static';
+    }
+
+    public function nullable(?int $value): ?int
+    {
+        return $value;
     }
 
     public function withDefaults(int $count = 1, string $label = 'default'): array

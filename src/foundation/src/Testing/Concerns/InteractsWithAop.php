@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Concerns;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Di\Aop\AspectCollector;
 use Hypervel\Di\Aop\ProxyDispatcher;
@@ -55,6 +56,8 @@ trait InteractsWithAop
      * @param object $instance The object instance to call the method on
      * @param string $method The method name to intercept
      * @param array $arguments Method arguments as key => value pairs (parameter names as keys)
+     *
+     * @throws ArgumentCountError if a required argument is missing
      */
     protected function callWithAspects(object $instance, string $method, array $arguments = []): mixed
     {
@@ -153,7 +156,10 @@ trait InteractsWithAop
                 $provided[$name] ??= [];
             } elseif (! array_key_exists($name, $provided)) {
                 if (! $param->isDefaultValueAvailable()) {
-                    continue;
+                    $position = $param->getPosition() + 1;
+                    throw new ArgumentCountError(
+                        "{$method->class}::{$method->name}(): Argument #{$position} (\${$name}) not passed"
+                    );
                 }
 
                 $provided[$name] = $param->getDefaultValue();

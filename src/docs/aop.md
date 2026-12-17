@@ -304,6 +304,8 @@ The `unseal` method reopens registration for this test while keeping the applica
 
 The `callWithAspects` method expects an object that has not already been proxied. If the object is already proxied, call the method normally instead.
 
+Pass arguments by parameter name. If you omit a required argument, `callWithAspects` throws an `ArgumentCountError` before any aspect runs. For a required nullable parameter, pass `null` explicitly.
+
 <a name="credits"></a>
 ## Credits
 
