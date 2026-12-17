@@ -2944,19 +2944,20 @@ to the current tenant automatically:
 - **Conversations and migrations:** The stock AI migration creates `tenant_id`
   columns referencing `tenants`, tenant-leading indexes, and a cascading
   same-tenant foreign key from messages to conversations on the tenant database.
-  AI automatically registers `tenant_id` conversation partitioning and blocks
-  conversation and message writes on archived tenants and import shells while
-  allowing reads. Conversation reads and writes require a current tenant;
+  The built-in database conversation store and models automatically partition
+  conversations by `tenant_id` and block writes on archived tenants and import
+  shells while allowing reads. Their reads and writes require a current tenant;
   central use, including inside central `Tenancy::withoutTenantScope()`, throws
   `TenantContextMissingException`. Competing `Ai::resolveConversationPartitionUsing()`
-  calls are rejected when Tenancy is enabled. Raw and bulk writes remain under
-  caller control: stamp `tenant_id` on inserts, restrict updates and deletes to
-  the current tenant, and call
+  calls are rejected when Tenancy is enabled. Independent custom
+  `ConversationStore` backends and raw or bulk writes remain under caller
+  control: require a current tenant, scope reads and writes to it, and call
   `Tenancy::ensureTenantWriteAllowed('agent_conversations')` (passing the target
-  table or model name) before mutating rows. For global UUID participants that
-  must survive tenant export and import, declare the `participant` morph and its
-  stored morph alias on both configured AI tables (`agent_conversations` and
-  `agent_conversation_messages` by default) in `tenancy.schema.global_morphs`
+  table, model, or store name) before mutating data. For global UUID
+  participants that must survive tenant export and import, declare the
+  `participant` morph and its stored morph alias on both configured AI tables
+  (`agent_conversations` and `agent_conversation_messages` by default) in
+  `tenancy.schema.global_morphs`
   (see [Schema Classification](#schema-classification)).
 - **Deferred streams:** A stream, its tool calls, and its callbacks run in the
   tenant that was current when the stream was created, even when consumed

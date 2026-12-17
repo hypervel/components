@@ -896,7 +896,7 @@ Bind your store to `Hypervel\Ai\Contracts\ConversationStore` in an application s
 <a name="conversation-partitions"></a>
 #### Conversation Partitions
 
-When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, AI partitions conversations by `tenant_id` and blocks writes on archived tenants and import shells. Conversation reads and writes require a current tenant (central use throws `TenantContextMissingException`), and you do not need to call `Ai::resolveConversationPartitionUsing()`. On a fresh installation, the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key without modification (requiring the `tenants` table on the same database connection). If your application already ran the unpartitioned AI migration before enabling Tenancy, convert those tables before switching layouts (see [Tenancy installation](/docs/{{version}}/tenancy#installation)).
+When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, the built-in database conversation store and models partition conversations by `tenant_id` and block writes on archived tenants and import shells. Their reads and writes require a current tenant (central use throws `TenantContextMissingException`), and you do not need to call `Ai::resolveConversationPartitionUsing()`. On a fresh installation, the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key without modification (requiring the `tenants` table on the same database connection). If your existing conversation tables are unpartitioned, convert those tables before switching layouts (see [Tenancy installation](/docs/{{version}}/tenancy#installation)).
 
 Without Tenancy, applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
 
@@ -953,6 +953,8 @@ Without this capability, the SDK calls the store's conversation and message meth
 Resuming stored approvals additionally requires `ClaimsPendingApprovals`. Its `claimPendingApprovals` method must atomically claim the paused turn matching the exact pending tool-call IDs, returning an `ApprovalClaim` or null if unavailable. Its `recordApprovalResult` method must verify that claim and durably merge each outcome before the next approved tool runs. During completion or failure, use `AgentPrompt::approvalClaim()` to settle the same owned turn without losing recorded results, then clear the claim. Never automatically reclaim work just because it is old. See [human tool approval](#human-tool-approval) for interruption and retry behavior.
 
 Stores without `ClaimsPendingApprovals` still support ordinary conversations, but stored approval resumption throws before executing tools. When resuming from caller-supplied history without a store, your application must prevent duplicate submissions itself.
+
+When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, independent `ConversationStore` backends do not inherit the built-in database store's partitioning or write checks. Require a current tenant, scope reads and writes to it, and call `Tenancy::ensureTenantWriteAllowed()` before writes (see [adding Tenancy support](/docs/{{version}}/tenancy#package-development)).
 
 <a name="migrating-conversation-data"></a>
 #### Migrating Conversation Data
