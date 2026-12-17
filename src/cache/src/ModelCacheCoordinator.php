@@ -100,6 +100,7 @@ class ModelCacheCoordinator
      * @param Closure(): Model $source
      * @param Closure(): mixed $read
      * @param null|(Closure(): CacheRepository) $writeCache
+     * @param null|(Closure(): list<string>) $prefetchKeys keys to read in the same round trip, for a memoized repository to answer later
      */
     public function fill(
         CacheRepository $cache,
@@ -110,12 +111,15 @@ class ModelCacheCoordinator
         bool $cacheNull = true,
         ?Closure $writeCache = null,
         ?int $nullTtl = null,
+        ?Closure $prefetchKeys = null,
     ): mixed {
         if ($this->hasApplicableTransaction($source)) {
             return $read();
         }
 
-        $cached = $cache->get($key);
+        $cached = $prefetchKeys !== null && $this->savesRoundTrip($cache->getStore(), $key)
+            ? $cache->many([$key, ...$prefetchKeys()])[$key]
+            : $cache->get($key);
 
         if ($this->isEnvelope($cached)) {
             return $cached[self::ENVELOPE_VALUE_KEY];
@@ -297,6 +301,25 @@ class ModelCacheCoordinator
 
         $store->forgetMemoized($key);
         $store->memoize($key, fn (): array => $envelope);
+    }
+
+    /**
+     * Determine whether reading other keys along with the key saves a later round trip.
+     *
+     * Only a memoized store remembers the other keys. One that already holds the key reads nothing,
+     * and the in-process and file stores read each key of a batch on its own.
+     */
+    private function savesRoundTrip(Store $store, string $key): bool
+    {
+        if (! $store instanceof MemoizedStore || $store->hasMemoized($key)) {
+            return false;
+        }
+
+        $inner = $store->getInnerStore();
+
+        return ! $inner instanceof AbstractArrayStore
+            && ! $inner instanceof SwooleStore
+            && ! $inner instanceof FileStore;
     }
 
     /**
