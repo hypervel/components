@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Client\Guzzle;
 
+use ArrayObject;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\TaskQueue;
 use Hypervel\Context\CoroutineContext;
@@ -44,17 +45,28 @@ class CoroutineState implements NonCopyableContext
     }
 
     /**
-     * Get the current coroutine's state and register owner-exit cleanup.
+     * Get or create the state for the current execution, including outside coroutines.
      */
     public static function forCurrent(): self
     {
-        if (($state = static::current()) !== null) {
-            return $state;
+        return static::current()
+            ?? static::forCurrentCoroutine()
+            ?? CoroutineContext::set(self::CONTEXT_KEY, new self);
+    }
+
+    /**
+     * Get or create the current coroutine's state, or return null outside a coroutine.
+     */
+    public static function forCurrentCoroutine(): ?self
+    {
+        $context = CoroutineContext::getContainer(0);
+        if (! $context instanceof ArrayObject) {
+            return null;
         }
 
-        $state = CoroutineContext::set(self::CONTEXT_KEY, new self);
-
-        if (Coroutine::id() >= 0) {
+        $state = $context[self::CONTEXT_KEY] ?? null;
+        if (! $state instanceof self) {
+            $state = $context[self::CONTEXT_KEY] = new self;
             Coroutine::defer($state->finish(...));
         }
 

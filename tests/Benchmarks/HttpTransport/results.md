@@ -60,3 +60,19 @@ Compared `56462d1c6` plus the empty-write correction with direct reads and the i
 | Read 16 KiB in two 8 KiB chunks, including the sink write | 1,068 → 1,021 | 1,054–1,175 / 1,014–1,030 |
 
 Peak heap was unchanged. The [HTTPS harness](README.md) used eight concurrent requests and no burst gap. For 32 events of 128 bytes spaced 1 ms apart, median client CPU was 1,363 → 1,271 µs per request (48 requests). With no delay it was 556 → 537 µs (256 requests). With 48 chunks of 4 KiB and a 1 ms consumer delay it was 1,139 → 1,141 µs (16 requests). All warm samples reused their connections. CPU and throughput ranges overlapped in each case.
+
+## Guzzle task queues
+
+Compared `512a0b160` plus the cancellation fix with a single coroutine context lookup for queue operations. PHP 8.5.13, Swoole 6.3.1, CLI OPcache on, file update protection zero, JIT off, CPU 2. Ten alternating pairs of fresh processes with a 90 ms sample target. The first-use case includes creating and finishing a coroutine. The other cases reuse the same coroutine.
+
+| Operation | Median µs before → after | Ranges before / after |
+| --- | ---: | --- |
+| First add and drain | 2.59 → 2.36 | 2.45–3.07 / 2.31–2.55 |
+| Check and drain an empty queue | 0.393 → 0.328 | 0.382–0.403 / 0.322–0.334 |
+| Add and drain one callback | 0.518 → 0.448 | 0.508–0.569 / 0.439–0.483 |
+| Add 32 callbacks and drain once | 9.99 → 8.71 | 9.61–11.12 / 8.65–9.68 |
+| Add 1,024 callbacks and drain once | 310.5 → 273.5 | 301.4–320.2 / 267.8–307.0 |
+| Mocked async GET and wait | 28.52 → 27.78 | 27.26–29.79 / 27.02–31.56 |
+| 32 mocked GETs through `Pool::batch()`, concurrency 5 | 1,020 → 983 | 976–1,187 / 956–1,361 |
+
+Peak heap was unchanged. The mocked HTTP timings overlapped. A separate comparison of the cancellation fix alone measured creating, tracking and canceling 32 pending promises at 98.44 → 98.86 µs (95.67–108.85 / 96.01–116.08). Peak heap grew by 24 bytes per promise to distinguish callbacks from earlier batches when PHP reuses an object ID.
