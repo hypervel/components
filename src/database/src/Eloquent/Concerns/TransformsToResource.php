@@ -10,6 +10,7 @@ use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function array_find;
 use function class_exists;
 use function is_string;
 use function sprintf;
@@ -19,6 +20,20 @@ use function sprintf;
  */
 trait TransformsToResource
 {
+    /**
+     * The resource class found from each model class's guessed names, or false when there is none.
+     *
+     * @var array<class-string, class-string<JsonResource>|false>
+     */
+    protected static array $guessedResources = [];
+
+    /**
+     * The resource class named by each class's UseResource attribute, or false when it has none.
+     *
+     * @var array<class-string, class-string<JsonResource>|false>
+     */
+    protected static array $resourceAttributes = [];
+
     /**
      * Create a new resource object for the given resource.
      *
@@ -46,13 +61,16 @@ trait TransformsToResource
             return $resourceClass::make($this);
         }
 
-        foreach (static::guessResourceName() as $resourceClass) {
-            if (is_string($resourceClass) && class_exists($resourceClass)) {
-                return $resourceClass::make($this);
-            }
+        $resourceClass = static::$guessedResources[static::class] ??= array_find(
+            static::guessResourceName(),
+            static fn (mixed $resourceClass): bool => is_string($resourceClass) && class_exists($resourceClass)
+        ) ?? false;
+
+        if ($resourceClass === false) {
+            throw ResourceClassNotFoundException::forModel($this);
         }
 
-        throw ResourceClassNotFoundException::forModel($this);
+        return $resourceClass::make($this);
     }
 
     /**
@@ -92,14 +110,18 @@ trait TransformsToResource
      */
     protected function resolveResourceFromAttribute(string $class): ?string
     {
-        if (! class_exists($class)) {
-            return null;
+        if (! isset(static::$resourceAttributes[$class])) {
+            if (! class_exists($class)) {
+                return null;
+            }
+
+            $attributes = (new ReflectionClass($class))->getAttributes(UseResource::class);
+
+            static::$resourceAttributes[$class] = $attributes !== []
+                ? $attributes[0]->newInstance()->class
+                : false;
         }
 
-        $attributes = (new ReflectionClass($class))->getAttributes(UseResource::class);
-
-        return $attributes !== []
-            ? $attributes[0]->newInstance()->class
-            : null;
+        return static::$resourceAttributes[$class] ?: null;
     }
 }

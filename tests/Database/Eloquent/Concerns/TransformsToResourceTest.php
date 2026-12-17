@@ -41,6 +41,39 @@ class TransformsToResourceTest extends TestCase
         $this->assertSame($model, $resource->resource);
     }
 
+    public function testGuessedResourceIsRememberedForTheModelClass(): void
+    {
+        TransformsToResourceTestCountingModel::$guesses = 0;
+
+        $first = (new TransformsToResourceTestCountingModel)->toResource();
+        $second = (new TransformsToResourceTestCountingModel)->toResource();
+
+        $this->assertInstanceOf(TransformsToResourceTestResource::class, $first);
+        $this->assertInstanceOf(TransformsToResourceTestResource::class, $second);
+        $this->assertSame(1, TransformsToResourceTestCountingModel::$guesses);
+
+        Model::flushState();
+        (new TransformsToResourceTestCountingModel)->toResource();
+
+        $this->assertSame(2, TransformsToResourceTestCountingModel::$guesses);
+    }
+
+    public function testMissingResourceIsRememberedAndStillReportsTheModel(): void
+    {
+        TransformsToResourceTestUnmappedCountingModel::$guesses = 0;
+
+        foreach ([new TransformsToResourceTestUnmappedCountingModel, new TransformsToResourceTestUnmappedCountingModel] as $model) {
+            try {
+                $model->toResource();
+                $this->fail('Expected the resource guess to fail.');
+            } catch (ResourceClassNotFoundException $exception) {
+                $this->assertSame($model, $exception->getModel());
+            }
+        }
+
+        $this->assertSame(1, TransformsToResourceTestUnmappedCountingModel::$guesses);
+    }
+
     public function testGuessResourceNameReturnsEmptyArrayForNonModelsNamespace(): void
     {
         // Model not in a \Models\ namespace
@@ -92,6 +125,30 @@ class TransformsToResourceTestModel extends Model
 class TransformsToResourceTestModelWithAttribute extends Model
 {
     protected ?string $table = 'test_models';
+}
+
+class TransformsToResourceTestCountingModel extends Model
+{
+    public static int $guesses = 0;
+
+    public static function guessResourceName(): array
+    {
+        ++static::$guesses;
+
+        return [TransformsToResourceTestResource::class];
+    }
+}
+
+class TransformsToResourceTestUnmappedCountingModel extends Model
+{
+    public static int $guesses = 0;
+
+    public static function guessResourceName(): array
+    {
+        ++static::$guesses;
+
+        return [];
+    }
 }
 
 class TransformsToResourceTestResource extends JsonResource

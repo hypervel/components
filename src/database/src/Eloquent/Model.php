@@ -3770,6 +3770,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
         static::$guardConfigurations = [];
+        static::$guessedResources = [];
+        static::$resourceAttributes = [];
         self::flushScopeCaches();
         static::$modelsShouldPreventLazyLoading = false;
         static::$modelsShouldAutomaticallyEagerLoadRelationships = false;
