@@ -312,3 +312,7 @@ Rebuilding the index after a registration change cost an extra 0.8–1.0 µs wit
 An optional class argument now checks for a contextual binding before taking its default. This added about 0.34 µs when another consumer had a binding for that same service. All timed calls returned the same results on both sides. Cases where the old lookup missed an explicit replacement are covered by regression tests.
 
 Five alternating pairs of whole requests had overlapping ranges. The plain request took 64.90 → 65.62 µs and the chirps page 788.59 → 779.86 µs. Neither warm request has contextual bindings.
+
+## Checking for a resolved scoped service
+
+`resolvedScoped()` reads the context key that resolving the service already cached instead of building the key again. A check for a service resolved earlier in the worker took 200 → 145 ns across three alternating runs. The check never writes the cache.
