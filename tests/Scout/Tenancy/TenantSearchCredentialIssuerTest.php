@@ -200,6 +200,7 @@ class TenantSearchCredentialIssuerTest extends TestCase
             ScoutConfiguration::TENANT_FIELD . ':=' . self::TENANT_KEY,
             $claims['filter_by'],
         );
+        $this->assertTrue($claims['filter_curated_hits']);
         $this->assertSame(self::EXPIRES_AT, $claims['expires_at']);
         $this->assertSame('typesense', $credentials->driver);
         $this->assertSame([

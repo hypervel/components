@@ -28,8 +28,7 @@ use function array_diff;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
-use function array_unique;
-use function array_values;
+use function array_push;
 use function class_exists;
 use function get_debug_type;
 use function in_array;
@@ -74,9 +73,8 @@ class ScoutConfiguration
      */
     public function validateConfigured(): void
     {
-        $declared = $this->declaredModels();
-        $this->validateModelSet($declared, requirePurgeCapability: false);
-        $this->validateCredentials($declared);
+        $validated = $this->validateModelSet($this->configuredModels(), requirePurgeCapability: false);
+        $this->validateCredentials($validated);
     }
 
     /**
@@ -84,22 +82,22 @@ class ScoutConfiguration
      */
     public function validate(bool $requirePurgeCapability = false): void
     {
-        $models = $this->models();
-        $this->validateModelSet($models, $requirePurgeCapability);
-        $this->validateCredentials($models);
+        $validated = $this->validateModelSet($this->models(), $requirePurgeCapability);
+        $this->validateCredentials($validated);
     }
 
     /**
      * Validate engine capabilities, index prefixes, and per-engine index ownership for a set of models.
      *
      * @param array<class-string<Model&SearchableInterface>, Model&SearchableInterface> $models
-     * @return array<int, array<string, array{0: Model&SearchableInterface, 1: string}>>
+     * @return array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}>
      */
     public function validateModelSet(
         array $models,
         bool $requirePurgeCapability = false,
     ): array {
         $ownersByEngine = [];
+        $validated = [];
         $declarations = $this->declarations();
         $prefix = $this->config->string('scout.prefix');
 
@@ -116,6 +114,13 @@ class ScoutConfiguration
             }
 
             $targets = $this->resolveModelTargets($modelClass, $model, $declarations);
+            $validated[$modelClass] = [
+                'model' => $model,
+                'engine' => $engine,
+                'external' => $isExternal,
+                'write' => $targets['write'],
+                'indexes' => $targets['indexes'],
+            ];
 
             if (! $isExternal) {
                 continue;
@@ -136,21 +141,18 @@ class ScoutConfiguration
 
             foreach ($targets['indexes'] as $index) {
                 if (isset($ownersByEngine[$engineId][$index])) {
-                    $existingClass = $ownersByEngine[$engineId][$index][0]::class;
+                    $existingClass = $ownersByEngine[$engineId][$index];
 
                     throw MisconfigurationException::because(
                         "Scout index [{$index}] is claimed by both [{$existingClass}] and [{$modelClass}]. Give every tenant-searchable index exactly one model owner.",
                     );
                 }
 
-                $ownersByEngine[$engineId][$index] = [
-                    $model,
-                    $index === $targets['write'] ? $modelClass : $index,
-                ];
+                $ownersByEngine[$engineId][$index] = $modelClass;
             }
         }
 
-        return $ownersByEngine;
+        return $validated;
     }
 
     /**
@@ -201,10 +203,10 @@ class ScoutConfiguration
     /**
      * Resolve and validate the shared external engine and unique effective indexes for direct-search credentials.
      *
-     * @param array<class-string<Model&SearchableInterface>, Model&SearchableInterface> $knownModels
+     * @param null|array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}> $validatedModels
      * @return null|array{engine: Engine&IssuesScopedSearchKeys, indexes: non-empty-list<string>}
      */
-    public function resolveCredentialTarget(array $knownModels = []): ?array
+    public function resolveCredentialTarget(?array $validatedModels = null): ?array
     {
         $credentialModels = $this->credentialModelClasses();
 
@@ -212,16 +214,22 @@ class ScoutConfiguration
             return null;
         }
 
-        $declarations = $this->declarations();
+        $validatedModels ??= $this->validateModelSet(
+            $this->configuredModels($credentialModels),
+            requirePurgeCapability: false,
+        );
+
         $credentialEngine = null;
         $indexes = [];
 
         foreach ($credentialModels as $modelClass) {
-            $model = $knownModels[$modelClass] ?? $this->resolveCredentialModel($modelClass, $declarations);
-            $engine = $model->searchableUsing();
-            $isExternal = $this->ensurePartitionedEngine($engine, $modelClass);
+            $entry = $validatedModels[$modelClass]
+                ?? throw MisconfigurationException::because(
+                    "Scout credential model [{$modelClass}] must be in a conventional Models directory or declared in [scout.tenancy.models].",
+                );
+            $engine = $entry['engine'];
 
-            if (! $isExternal || ! $engine instanceof IssuesScopedSearchKeys) {
+            if (! $entry['external'] || ! $engine instanceof IssuesScopedSearchKeys) {
                 throw MisconfigurationException::because(
                     "Scout credential model [{$modelClass}] must use an external engine implementing [" . IssuesScopedSearchKeys::class . '].',
                 );
@@ -234,39 +242,43 @@ class ScoutConfiguration
             }
 
             $credentialEngine = $engine;
-            $indexes = [
-                ...$indexes,
-                ...$this->resolveModelTargets($modelClass, $model, $declarations)['indexes'],
-            ];
+            array_push($indexes, ...$entry['indexes']);
         }
 
         /** @var Engine&IssuesScopedSearchKeys $credentialEngine */
-        /** @var non-empty-list<string> $uniqueIndexes */
-        $uniqueIndexes = array_values(array_unique($indexes));
-
+        /** @var non-empty-list<string> $indexes */
         return [
             'engine' => $credentialEngine,
-            'indexes' => $uniqueIndexes,
+            'indexes' => $indexes,
         ];
     }
 
     /**
-     * Resolve and validate one configured direct-search credential model without walking model directories.
+     * Return explicitly declared models plus any admitted credential models without walking directories.
      *
-     * @param array<mixed, mixed> $declarations
-     * @return Model&SearchableInterface
+     * @param null|list<class-string<Model&SearchableInterface>> $credentialModels
+     * @return array<class-string<Model&SearchableInterface>, Model&SearchableInterface>
      */
-    protected function resolveCredentialModel(string $modelClass, array $declarations): Model
+    protected function configuredModels(?array $credentialModels = null): array
     {
-        if (! array_key_exists($modelClass, $declarations) && ! $this->isInConventionalDirectory($modelClass)) {
-            throw MisconfigurationException::because(
-                "Scout credential model [{$modelClass}] must be in a conventional Models directory or declared in [scout.tenancy.models].",
-            );
+        $models = $this->declaredModels();
+
+        foreach ($credentialModels ?? $this->credentialModelClasses() as $modelClass) {
+            if (isset($models[$modelClass])) {
+                continue;
+            }
+
+            if (! $this->isInConventionalDirectory($modelClass)) {
+                throw MisconfigurationException::because(
+                    "Scout credential model [{$modelClass}] must be in a conventional Models directory or declared in [scout.tenancy.models].",
+                );
+            }
+
+            $validatedClass = $this->validateModelClass($modelClass);
+            $models[$validatedClass] = new $validatedClass;
         }
 
-        $validatedClass = $this->validateModelClass($modelClass);
-
-        return new $validatedClass;
+        return $models;
     }
 
     /**
@@ -395,11 +407,11 @@ class ScoutConfiguration
     /**
      * Validate configured direct-search credential models and TTL.
      *
-     * @param array<class-string<Model&SearchableInterface>, Model&SearchableInterface> $knownModels
+     * @param array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}> $validatedModels
      */
-    protected function validateCredentials(array $knownModels): void
+    protected function validateCredentials(array $validatedModels): void
     {
-        $this->resolveCredentialTarget($knownModels);
+        $this->resolveCredentialTarget($validatedModels);
 
         if ($this->config->integer('scout.tenancy.credentials.ttl_seconds', self::DEFAULT_CREDENTIAL_TTL_SECONDS) <= 0) {
             throw MisconfigurationException::because(

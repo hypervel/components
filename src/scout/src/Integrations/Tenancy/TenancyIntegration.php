@@ -11,6 +11,7 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\Searchable;
@@ -26,7 +27,6 @@ use function class_exists;
 use function is_a;
 use function is_int;
 use function is_string;
-use function spl_object_id;
 
 class TenancyIntegration
 {
@@ -186,6 +186,11 @@ class TenancyIntegration
 
         $builder->wheres = $wheres;
         $builder->where(ScoutConfiguration::TENANT_FIELD, $tenantKey);
+
+        if ($engine instanceof TypesenseEngine && ! $builder->explicitFiltersOnly) {
+            // Typesense skips filter_by on curated and pinned hits unless explicitly enabled.
+            $builder->options['filter_curated_hits'] = true;
+        }
     }
 
     /**
@@ -265,13 +270,26 @@ class TenancyIntegration
      */
     public function prepareSyncIndexSettings(array $indexes, Engine $engine): array
     {
-        $ownersByEngine = $this->scout->validateModelSet(
+        $validated = $this->scout->validateModelSet(
             $this->scout->models(),
             requirePurgeCapability: false,
         );
-        $engineTargets = $ownersByEngine[spl_object_id($engine)] ?? [];
 
-        if ($engineTargets === []) {
+        $owners = [];
+        $targets = [];
+
+        foreach ($validated as $modelClass => $entry) {
+            if (! $entry['external'] || $entry['engine'] !== $engine) {
+                continue;
+            }
+
+            foreach ($entry['indexes'] as $index) {
+                $owners[$index] = $entry['model'];
+                $targets[] = [$index, $index === $entry['write'] ? $modelClass : $index];
+            }
+        }
+
+        if ($owners === []) {
             return [$indexes, []];
         }
 
@@ -289,11 +307,7 @@ class TenancyIntegration
             $existingIndexes[$this->effectiveSettingsIndex($name)] = true;
         }
 
-        $owners = [];
-
-        foreach ($engineTargets as $index => [$model, $settingsKey]) {
-            $owners[$index] = $model;
-
+        foreach ($targets as [$index, $settingsKey]) {
             if (isset($existingIndexes[$index])) {
                 continue;
             }

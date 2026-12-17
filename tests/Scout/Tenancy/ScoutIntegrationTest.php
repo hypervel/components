@@ -16,6 +16,7 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\NullEngine;
+use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
 use Hypervel\Scout\Jobs\MakeSearchable;
@@ -37,6 +38,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
+use Typesense\Client as TypesenseClient;
 
 use function usort;
 
@@ -443,6 +445,40 @@ class ScoutIntegrationTest extends TestCase
         } catch (TenantScoutException) {
             $this->assertTrue($appFlushSawModel);
         }
+    }
+
+    #[Group('tenancy-security-invariant-search-tenant-filter')]
+    public function testTypesenseTenantSearchForcesFilterCuratedHits(): void
+    {
+        $engine = new TypesenseEngine(Double::for(TypesenseClient::class)->strict(), 1_000);
+        ScoutIntegrationModel::$engine = $engine;
+        config()->set('scout.tenancy.models', [
+            ScoutIntegrationModel::class => [],
+        ]);
+        $this->establishTenant();
+
+        Scout::prepareBuilderUsing(static function (Builder $builder): void {
+            $builder->options['filter_curated_hits'] = false;
+        });
+
+        $tenantBuilder = (new Builder(new ScoutIntegrationModel, 'release'))
+            ->options(['pinned_hits' => '99:1', 'filter_curated_hits' => false]);
+        Scout::prepareBuilder($tenantBuilder, $engine);
+
+        $this->assertTrue($tenantBuilder->options['filter_curated_hits']);
+        $this->assertSame('99:1', $tenantBuilder->options['pinned_hits']);
+
+        $bypassedBuilder = (new Builder(new ScoutIntegrationModel, 'release'))
+            ->options(['filter_curated_hits' => false]);
+        $this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn () => Scout::prepareBuilder($bypassedBuilder, $engine),
+        );
+        $this->assertFalse($bypassedBuilder->options['filter_curated_hits']);
+
+        $unscopedBuilder = (new Builder(new ScoutUnscopedIntegrationModel, 'release'))
+            ->options(['filter_curated_hits' => false]);
+        Scout::prepareBuilder($unscopedBuilder, $engine);
+        $this->assertFalse($unscopedBuilder->options['filter_curated_hits']);
     }
 
     #[Group('tenancy-security-invariant-search-tenant-filter')]

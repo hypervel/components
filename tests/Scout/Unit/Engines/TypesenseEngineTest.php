@@ -21,6 +21,7 @@ use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\Scout;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
@@ -44,6 +45,7 @@ use Typesense\Exceptions\ObjectAlreadyExists;
 use Typesense\Exceptions\ObjectNotFound;
 use Typesense\Exceptions\RequestMalformed;
 use Typesense\Exceptions\TypesenseClientError;
+use Typesense\Keys;
 use Typesense\MultiSearch;
 
 use function array_column;
@@ -1754,6 +1756,90 @@ class TypesenseEngineTest extends TestCase
             '(published:=true) && (account_id:=42)',
             'account_id:=42',
         ], $sentFilters);
+    }
+
+    #[DataProvider('scopedSearchKeyLiteralValues')]
+    public function testScopedSearchKeyEncodesLiteralFilterValuesAndFiltersCuratedHits(
+        string $value,
+        string $expectedFilter,
+    ): void {
+        $keys = Double::for(Keys::class)->strict();
+        $keys->expects('generateScopedSearchKey')
+            ->times(1)
+            ->with('search-parent-key', [
+                'filter_by' => $expectedFilter,
+                'filter_curated_hits' => true,
+                'expires_at' => 2_000_000_000,
+            ])
+            ->returns('signed-key');
+
+        $client = Double::for(TypesenseClient::class)->strict();
+        $client->keys = $keys;
+
+        $engine = new TypesenseEngine($client, 1_000, [
+            'search_key' => 'search-parent-key',
+        ]);
+
+        $key = $engine->scopedSearchKey(
+            'partition',
+            $value,
+            ['items'],
+            CarbonImmutable::createFromTimestampUTC(2_000_000_000),
+        );
+
+        $this->assertSame('signed-key', $key->credential);
+    }
+
+    /**
+     * Provide representable literal scoped-key filter values and expected expressions.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function scopedSearchKeyLiteralValues(): array
+    {
+        return [
+            'uuid' => ['018f89b4-8c37-7af8-a207-cc7ca9781391', 'partition:=018f89b4-8c37-7af8-a207-cc7ca9781391'],
+            'integer' => ['42', 'partition:=42'],
+            'bracketed list' => ['[alpha,beta]', 'partition:=[`[alpha,beta]`]'],
+            'comma and spaces' => ['Acme, Inc.', 'partition:=[`Acme, Inc.`]'],
+            'range dots' => ['10..20', 'partition:=[`10..20`]'],
+            'boolean operator' => ['alpha || beta', 'partition:=[`alpha || beta`]'],
+        ];
+    }
+
+    #[DataProvider('unsafeScopedSearchKeyValues')]
+    public function testScopedSearchKeyRejectsUnrepresentableFilterValues(string $value): void
+    {
+        $engine = new TypesenseEngine(
+            Double::for(TypesenseClient::class)->strict(),
+            1_000,
+            ['search_key' => 'search-parent-key'],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $engine->scopedSearchKey(
+            'partition',
+            $value,
+            ['items'],
+            CarbonImmutable::createFromTimestampUTC(2_000_000_000),
+        );
+    }
+
+    /**
+     * Provide scoped-key values Typesense cannot represent as one exact literal.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function unsafeScopedSearchKeyValues(): array
+    {
+        return [
+            'empty' => [''],
+            'whitespace' => ['   '],
+            'backtick' => ['alpha`beta'],
+            'padded trailing wildcard' => ['alpha* '],
+            'padded phrase quotes' => [' "alpha" '],
+        ];
     }
 
     /**

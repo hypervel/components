@@ -69,8 +69,11 @@ use function json_decode;
 use function max;
 use function method_exists;
 use function min;
+use function preg_match;
 use function sprintf;
 use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
 use function trim;
 
 /**
@@ -1077,10 +1080,13 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             );
         }
 
+        $filter = $this->scopedSearchKeyFilter($filterField, $filterValue);
+
         $credential = $this->typesense->keys->generateScopedSearchKey(
             $searchKey,
             [
-                'filter_by' => $this->parseWhereFilter($filterValue, $filterField, '='),
+                'filter_by' => $filter,
+                'filter_curated_hits' => true,
                 'expires_at' => $expiresAt->getTimestamp(),
             ],
         );
@@ -1108,6 +1114,38 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
                 'nodes' => $nodes,
             ],
         );
+    }
+
+    /**
+     * Format one exact literal equality filter for a Typesense scoped search key.
+     */
+    protected function scopedSearchKeyFilter(string $filterField, string $filterValue): string
+    {
+        $trimmed = trim($filterValue);
+
+        if ($trimmed === '') {
+            throw new InvalidArgumentException(
+                'Typesense scoped search keys require a non-empty filter value.',
+            );
+        }
+
+        if (preg_match('/^[A-Za-z0-9._-]+$/', $filterValue) === 1 && ! str_contains($filterValue, '..')) {
+            return "{$filterField}:={$filterValue}";
+        }
+
+        // Typesense cannot escape backticks and still parses trailing `*` prefixes or surrounding `"..."`
+        // phrases inside backtick-quoted list values.
+        if (
+            str_contains($filterValue, '`')
+            || str_ends_with($trimmed, '*')
+            || (str_starts_with($trimmed, '"') && str_ends_with($trimmed, '"'))
+        ) {
+            throw new InvalidArgumentException(
+                'Typesense scoped search keys cannot represent the given filter value as a single exact literal.',
+            );
+        }
+
+        return sprintf('%s:=[`%s`]', $filterField, $filterValue);
     }
 
     /**

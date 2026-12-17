@@ -42,7 +42,6 @@ use Typesense\Client as TypesenseClient;
 
 use function array_keys;
 use function file_put_contents;
-use function spl_object_id;
 
 class ScoutConfigurationTest extends TestCase
 {
@@ -179,12 +178,10 @@ class ScoutConfigurationTest extends TestCase
         ]);
 
         $configuration = $this->app->make(ScoutConfiguration::class);
-        $owners = $configuration->validateModelSet($configuration->declaredModels())[spl_object_id($engine)];
+        $entry = $configuration->validateModelSet($configuration->declaredModels())[ScoutConfigurationDistinctReadModel::class];
 
-        $this->assertSame(['app_write', 'app_read', 'app_archive'], array_keys($owners));
-        $this->assertSame(ScoutConfigurationDistinctReadModel::class, $owners['app_write'][1]);
-        $this->assertSame('app_read', $owners['app_read'][1]);
-        $this->assertSame('app_archive', $owners['app_archive'][1]);
+        $this->assertSame(['app_write', 'app_read', 'app_archive'], $entry['indexes']);
+        $this->assertSame('app_write', $entry['write']);
     }
 
     public function testRejectsAdditionalIndexRepeatingInferredTarget(): void
@@ -246,9 +243,9 @@ class ScoutConfigurationTest extends TestCase
         ]);
 
         $configuration = $this->app->make(ScoutConfiguration::class);
-        $owners = $configuration->validateModelSet($configuration->declaredModels())[spl_object_id($engine)];
+        $entry = $configuration->validateModelSet($configuration->declaredModels())[ScoutConfigurationDistinctReadModel::class];
 
-        $this->assertSame(['app_write', 'app_read'], array_keys($owners));
+        $this->assertSame(['app_write', 'app_read'], $entry['indexes']);
     }
 
     #[DataProvider('algoliaAndMeilisearchDrivers')]
@@ -263,10 +260,10 @@ class ScoutConfigurationTest extends TestCase
         ]);
 
         $configuration = $this->app->make(ScoutConfiguration::class);
-        $owners = $configuration->validateModelSet($configuration->declaredModels())[spl_object_id($engine)];
+        $entry = $configuration->validateModelSet($configuration->declaredModels())[ScoutConfigurationEqualUnprefixedModel::class];
 
-        $this->assertSame(['unprefixed_shared_index'], array_keys($owners));
-        $this->assertSame(ScoutConfigurationEqualUnprefixedModel::class, $owners['unprefixed_shared_index'][1]);
+        $this->assertSame(['unprefixed_shared_index'], $entry['indexes']);
+        $this->assertSame('unprefixed_shared_index', $entry['write']);
     }
 
     /**
@@ -659,6 +656,45 @@ PHP);
                 \Modules\ScoutDiscoveryBilling\Models\ModuleTenantInvoice::class,
             ]);
             $configuration->validateConfigured();
+
+            // Credential issuance preserves configured order, excludes unexposed owners, and rejects collisions without walking directories.
+            ScoutConfigurationModel::$engine = $sharedEngine;
+            config()->set('scout.tenancy.models', [
+                ScoutConfigurationModel::class => [],
+                \App\Models\ConventionalTenantItem::class => [],
+            ]);
+            config()->set('scout.tenancy.credentials.models', [
+                \Modules\ScoutDiscoveryBilling\Models\ModuleTenantInvoice::class,
+                \App\Models\ConventionalTenantItem::class,
+            ]);
+            $this->assertSame(
+                [
+                    'hypervel_module_tenant_invoices',
+                    'hypervel_conventional_tenant_items',
+                ],
+                $configuration->resolveCredentialTarget()['indexes'] ?? null,
+            );
+
+            config()->set('scout.tenancy.models', [
+                ScoutConfigurationModel::class => [
+                    'indexes' => ['hypervel_conventional_tenant_items'],
+                ],
+            ]);
+
+            foreach ([
+                static fn () => $configuration->validateConfigured(),
+                static fn () => $configuration->resolveCredentialTarget(),
+            ] as $check) {
+                try {
+                    $check();
+                    $this->fail('Accepted a conventional credential model colliding with a declared owner.');
+                } catch (MisconfigurationException $exception) {
+                    $this->assertStringContainsString('is claimed by both', $exception->getMessage());
+                }
+            }
+
+            config()->set('scout.tenancy.models', []);
+            config()->set('scout.tenancy.credentials.models', []);
 
             $discovered = array_keys($configuration->models());
             $this->assertContains(\App\Models\ConventionalTenantItem::class, $discovered);

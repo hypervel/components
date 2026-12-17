@@ -3262,7 +3262,9 @@ for purge, settings configuration, or browser credentials).
 You may add filters through Scout's builder methods and `options()`. Low-level
 Scout search callbacks may replace the final search options, so they are
 not allowed on a tenant-scoped model unless you use `withoutTenantScope()`.
-Direct engine and SDK calls receive no tenant protection.
+Direct engine and SDK calls receive no tenant protection. If you configure
+Algolia promotion rules on a shared index, keep "Must match active filters"
+enabled so promoted hits respect the tenant filter.
 
 Calling `removeAllFromSearch()` would clear the shared index, so the
 integration rejects it unless it is forced or called inside
@@ -3307,7 +3309,10 @@ issue browser credentials). Credentials are signed locally without a network
 request. Parent keys must allow searches only and must differ from the
 configured write or admin key. Restrict a Typesense parent key to the exact
 collections you expose, since a scoped key inherits its parent's collection
-permissions.
+permissions. Each exposed index must belong to one model, because a browser
+credential grants search access to that tenant's documents across the entire
+index; run `tenancy:schema:check` before deployment to validate discovered
+index ownership across your application.
 
 Your application should provide the credential endpoint so it can choose the
 appropriate route and guard. Credentials may be issued only for an active,
