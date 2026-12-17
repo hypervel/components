@@ -1058,7 +1058,7 @@ $errors = MenuItem::scoped(['menu_id' => 1])->countErrors();
 MenuItem::scoped(['menu_id' => 1])->fixTree();
 ```
 
-Ordinary Eloquent global scopes only control visibility; they do not create separate nested set trees. Use `getScopeAttributes()` for menu IDs or any other value that partitions the stored boundaries.
+Ordinary Eloquent global scopes only control visibility; they do not create separate nested set trees. Use `getScopeAttributes()` for menu IDs or any other value that partitions the stored boundaries. When using [Hypervel Tenancy](/docs/{{version}}/tenancy#nested-set), use the package's `TenantScopedNode` concern instead of combining `HasNode` and `TenantScoped` manually.
 
 Node operations also respect the database connection, table, and scope. Moving a node between trees will throw a `LogicException`:
 

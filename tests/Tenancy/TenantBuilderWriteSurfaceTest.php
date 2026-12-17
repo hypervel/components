@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\NestedSet\Eloquent\QueryBuilder as NestedSetQueryBuilder;
-use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
+use Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantRootBuilder;
 use Hypervel\Tests\TestCase;

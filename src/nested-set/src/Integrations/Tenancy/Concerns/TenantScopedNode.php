@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\NestedSet\Concerns;
+namespace Hypervel\NestedSet\Integrations\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Query\Builder as BaseQueryBuilder;
 use Hypervel\NestedSet\HasNode;
+use Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\TenancyManager;
 

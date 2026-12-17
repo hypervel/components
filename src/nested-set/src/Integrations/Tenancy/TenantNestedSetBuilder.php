@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\NestedSet;
+namespace Hypervel\NestedSet\Integrations\Tenancy;
 
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as BaseQueryBuilder;

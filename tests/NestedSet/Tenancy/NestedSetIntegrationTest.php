@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy\NestedSetIntegrationTest;
+namespace Hypervel\Tests\NestedSet\Tenancy\NestedSetIntegrationTest;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
@@ -16,6 +16,8 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\NestedSet\Eloquent\Collection;
 use Hypervel\NestedSet\Eloquent\QueryBuilder;
+use Hypervel\NestedSet\Integrations\Tenancy\Concerns\TenantScopedNode;
+use Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder;
 use Hypervel\NestedSet\NestedSetServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -25,8 +27,6 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
-use Hypervel\Tenancy\Integrations\NestedSet\Concerns\TenantScopedNode;
-use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
