@@ -77,10 +77,6 @@
         "symfony/http-kernel": "~8.1.15 || ^8.2.2",
         "symfony/routing": "~8.1.15 || ^8.2.2"
     },
-    "suggest": {
-        "hypervel/sentry": "Required for tenant attribution in Sentry.",
-        "hypervel/telescope": "Required for tenant tags in Telescope."
-    },
     "config": {
         "sort-packages": true
     },

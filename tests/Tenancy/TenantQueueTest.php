@@ -21,8 +21,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Events\CallQueuedListener;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobFailed;
+use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\Events\JobQueued;
 use Hypervel\Queue\Events\JobTimedOut;
 use Hypervel\Queue\InvalidPayloadException;
@@ -1084,6 +1086,22 @@ class TenantQueueTest extends TestCase
         $this->assertSame(1, $timedOutEvents);
         $this->assertFalse($cache->has('timeout-marker-fail'));
         $this->assertSame(0, DB::table('jobs')->count());
+    }
+
+    public function testCentralNoContextJobSkipsLogContextAllocation(): void
+    {
+        $observed = [];
+        $this->app->make(Dispatcher::class)->listen(
+            JobProcessed::class,
+            static function () use (&$observed): void {
+                $observed[] = ContextRepository::hasInstance();
+            },
+        );
+
+        Queue::connection('sync')->push(new CentralTenantCapturingJob);
+
+        $this->assertSame([null], TenantQueueObservation::$handled);
+        $this->assertSame([false], $observed);
     }
 
     /**
