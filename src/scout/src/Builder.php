@@ -135,6 +135,13 @@ class Builder
     public array $options = [];
 
     /**
+     * Indicates that terminal compilation should use only explicit Builder filters and framework policy.
+     *
+     * @internal
+     */
+    public bool $explicitFiltersOnly = false;
+
+    /**
      * Create a new search builder instance.
      *
      * @param TModel $model

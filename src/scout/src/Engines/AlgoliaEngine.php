@@ -10,17 +10,22 @@ use Algolia\AlgoliaSearch\Exceptions\NotFoundException;
 use Algolia\AlgoliaSearch\Model\Search\GetTaskResponse;
 use Algolia\AlgoliaSearch\Model\Search\UpdatedAtResponse;
 use BackedEnum;
+use DateTimeInterface;
 use Hypervel\Context\RequestContext;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Builder;
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
+use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
@@ -29,11 +34,14 @@ use InvalidArgumentException;
 
 use function array_filter;
 use function array_flip;
+use function array_is_list;
 use function array_merge;
+use function array_values;
 use function call_user_func;
 use function count;
 use function filter_var;
 use function in_array;
+use function is_array;
 use function is_bool;
 use function is_finite;
 use function is_float;
@@ -61,15 +69,18 @@ use function trim;
  * cannot work correctly under a persistent-worker model where the engine
  * instance is cached across requests.
  */
-class AlgoliaEngine extends Engine implements DeletesByFilter, UpdatesIndexSettings
+class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, UpdatesIndexSettings
 {
     /**
      * Create a new AlgoliaEngine instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected AlgoliaSearchClient $algolia,
         protected bool $softDelete = false,
-        protected bool $identify = false
+        protected bool $identify = false,
+        protected array $config = [],
     ) {
     }
 
@@ -567,6 +578,92 @@ class AlgoliaEngine extends Engine implements DeletesByFilter, UpdatesIndexSetti
         $settings['attributesForFaceting'][] = 'filterOnly(__soft_deleted)';
 
         return $settings;
+    }
+
+    /**
+     * Configure the given attribute as filter-only within the engine's index settings.
+     */
+    public function configureFilterAttribute(array $settings, string $attribute): array
+    {
+        $attributes = $settings['attributesForFaceting'] ?? [];
+
+        if (! is_array($attributes) || ! array_is_list($attributes)) {
+            throw new ScoutException(
+                "Scout [algolia] setting [attributesForFaceting] must be a list so [{$attribute}] can be configured as filter-only.",
+            );
+        }
+
+        $settings['attributesForFaceting'] = [
+            ...array_values(array_filter(
+                $attributes,
+                fn (mixed $entry): bool => ! is_string($entry)
+                    || $this->unwrapFacetingAttribute($entry) !== $attribute,
+            )),
+            "filterOnly({$attribute})",
+        ];
+
+        return $settings;
+    }
+
+    /**
+     * Issue a short-lived Algolia secured API key restricted to one filter value and index set.
+     */
+    public function scopedSearchKey(
+        string $filterField,
+        string $filterValue,
+        array $indexes,
+        DateTimeInterface $expiresAt,
+    ): ScopedSearchKey {
+        $searchKey = $this->config['search_key'] ?? null;
+
+        if (! is_string($searchKey) || $searchKey === '') {
+            throw new ScoutException(
+                '[scout.algolia.search_key] must contain a search-only parent key.',
+            );
+        }
+
+        $writeKey = $this->config['secret'] ?? null;
+
+        if (is_string($writeKey) && $writeKey === $searchKey) {
+            throw new ScoutException(
+                'The Algolia parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+            );
+        }
+
+        /** @var string $credential */
+        $credential = AlgoliaSearchClient::generateSecuredApiKey($searchKey, [
+            'filters' => $this->equalityFilter($filterField, $filterValue),
+            'restrictIndices' => $indexes,
+            'validUntil' => $expiresAt->getTimestamp(),
+        ]);
+
+        return new ScopedSearchKey(
+            driver: 'algolia',
+            credential: $credential,
+            expiresAt: $expiresAt->getTimestamp(),
+            indexes: $indexes,
+            configuration: [
+                'application_id' => is_string($this->config['id'] ?? null) ? $this->config['id'] : '',
+            ],
+        );
+    }
+
+    /**
+     * Return the innermost Algolia faceting attribute name.
+     */
+    protected function unwrapFacetingAttribute(string $attribute): string
+    {
+        $attribute = trim($attribute);
+
+        while (preg_match(
+            '/^(?:filterOnly|searchable|afterDistinct)\((.*)\)$/',
+            $attribute,
+            $matches,
+        ) === 1) {
+            $attribute = trim($matches[1]);
+        }
+
+        return $attribute;
     }
 
     /**
