@@ -1100,7 +1100,9 @@ trait HasRelationships
     {
         $this->relations[$relation] = $value;
 
-        $this->propagateRelationAutoloadCallbackToRelation($relation, $value);
+        if ($this->relationAutoloadCallback !== null) {
+            $this->propagateRelationAutoloadCallbackToRelation($relation, $value);
+        }
 
         return $this;
     }
