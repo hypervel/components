@@ -11,6 +11,8 @@ use OpenTelemetry\Context\ScopeInterface;
 
 class ConsoleTelemetryState
 {
+    public bool $handled = false;
+
     /**
      * Create console-command telemetry state.
      *
