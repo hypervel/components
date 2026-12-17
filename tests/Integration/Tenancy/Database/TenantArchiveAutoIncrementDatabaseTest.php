@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Tenancy\Database;
 use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
@@ -224,7 +225,9 @@ class TenantArchiveAutoIncrementDatabaseTest extends TestCase
         DB::statement("create schema \"{$schemaName}\"");
 
         try {
-            $base = $config->array("database.connections.{$defaultConnection}");
+            $base = (new ConfigurationUrlParser)->parseConfiguration(
+                $config->array("database.connections.{$defaultConnection}"),
+            );
             $config->set("database.connections.{$prefixedConnection}", [
                 ...$base,
                 'prefix' => $prefix,

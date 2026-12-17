@@ -74,7 +74,7 @@ class TenantExporterTest extends TestCase
         TenantPurgeRecord::create([
             'target_tenant_id' => $tenant->getTenantKey(),
             'table_stats' => [],
-            'completed_cleaners' => [],
+            'cleaner_progress' => [],
         ]);
         $this->exporter()->preflightExport($tenant->getTenantKey(), 'tenancy-export', $path);
 

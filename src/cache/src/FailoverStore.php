@@ -151,6 +151,36 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
+     * Store multiple items on every backing store, throwing if any store fails.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $values
+     */
+    public function putManyAcrossBackends(array $values, int $seconds): bool
+    {
+        if ($this->stores === []) {
+            throw new RuntimeException('All failover cache stores failed.');
+        }
+
+        if ($values === []) {
+            return true;
+        }
+
+        [$results, $exception] = $this->attemptOnEveryStoreWith(
+            static fn (RepositoryContract $repository): bool => $repository instanceof Repository
+                ? $repository->putManyAcrossBackends($values, $seconds)
+                : $repository->put($values, $seconds),
+        );
+
+        if ($exception !== null) {
+            throw $exception;
+        }
+
+        return ! in_array(false, $results, true);
+    }
+
+    /**
      * Store an item in the cache if the key doesn't exist.
      */
     public function add(string $key, mixed $value, int $seconds): bool
@@ -438,6 +468,19 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     protected function attemptOnEveryStore(string $method, array $arguments): array
     {
+        return $this->attemptOnEveryStoreWith(
+            static fn (RepositoryContract $repository): mixed => $repository->{$method}(...$arguments),
+        );
+    }
+
+    /**
+     * Attempt the given callback on every store, recording failures and preserving cancellation.
+     *
+     * @param Closure(RepositoryContract): mixed $callback
+     * @return array{0: list<mixed>, 1: ?Throwable}
+     */
+    private function attemptOnEveryStoreWith(Closure $callback): array
+    {
         $contextKey = self::FAILING_CACHES_CONTEXT_PREFIX . spl_object_id($this);
         $failingCaches = $this->failingCaches($contextKey);
         $results = [];
@@ -447,7 +490,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
         try {
             foreach ($this->stores as $position => $store) {
                 try {
-                    $results[] = $this->store($store)->{$method}(...$arguments);
+                    $results[] = $callback($this->store($store));
                 } catch (Throwable $exception) {
                     if (Coroutine::causedByCancellation($exception)) {
                         throw $exception;

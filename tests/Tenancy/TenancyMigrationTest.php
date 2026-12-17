@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Console\OutputStyle;
 use Hypervel\Database\Migrations\Migration;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -14,6 +16,8 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 use function array_any;
 use function array_map;
@@ -24,6 +28,7 @@ use function Hypervel\Filesystem\glob_quote;
 use function sort;
 use function strcmp;
 use function strlen;
+use function strtolower;
 
 #[WithConfig('database.default', 'testing')]
 class TenancyMigrationTest extends TestCase
@@ -105,15 +110,26 @@ class TenancyMigrationTest extends TestCase
      */
     public function testAccessGrantsMigrationShouldRunAndRollbackBehavior(): void
     {
+        $migrationPath = dirname(__DIR__, 2) . '/src/tenancy/database/migrations/' . self::ACCESS_GRANT_MIGRATION;
         $migration = $this->packageMigration(self::ACCESS_GRANT_MIGRATION);
 
         $this->assertTrue($migration->shouldRun());
 
         config()->set('tenancy.access_grants.model', CustomTableMigrationAccessGrant::class);
         $this->assertFalse($migration->shouldRun());
-        $this->assertSame([], DB::connection()->pretend(static fn () => $migration->up()));
+
+        $output = new BufferedOutput;
+        /** @var Migrator $migrator */
+        $migrator = $this->app->make('migrator');
+        $migrator->setOutput(new OutputStyle(new ArrayInput([]), $output));
 
         try {
+            $migrator->runPending([$migrationPath], ['pretend' => true]);
+            $rendered = $output->fetch();
+            $this->assertStringContainsString($migrator->getMigrationName($migrationPath), $rendered);
+            $this->assertStringContainsString('SKIPPED', $rendered);
+            $this->assertStringNotContainsString('create table', strtolower($rendered));
+
             $migration->down();
             $this->assertFalse(Schema::hasTable('tenant_access_grants'));
         } finally {

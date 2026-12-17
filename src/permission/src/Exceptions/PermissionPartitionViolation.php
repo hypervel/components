@@ -69,6 +69,18 @@ class PermissionPartitionViolation extends LogicException
     }
 
     /**
+     * Create a new permission partition mismatch exception for a captured relation context.
+     */
+    public static function forContextMismatch(PermissionPartition $partition, int|string $current): static
+    {
+        return new static(__('Permission mutation captured partition `:captured` for column `:column`, but the current permission partition is `:current`.', [
+            'captured' => $partition->value,
+            'column' => $partition->column,
+            'current' => (string) $current,
+        ]));
+    }
+
+    /**
      * Describe a partition value without dumping object state.
      */
     protected static function describeValue(mixed $value): string
