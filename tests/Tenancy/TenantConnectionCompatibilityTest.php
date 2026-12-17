@@ -162,7 +162,7 @@ class TenantConnectionCompatibilityTest extends TestCase
             ->returns($tenant);
 
         $this->assertSame([
-            'Workflow database connection [workflow-check] and tenant connection [tenant-check] could not be inspected through their authoritative write sessions.',
+            'Workflow database connection [workflow-check] and tenant connection [tenant-check] could not be inspected through their authoritative write sessions: The MySQL identity query returned an incomplete result.',
         ], $this->checker($database)->errors('Workflow', 'workflow-check'));
     }
 

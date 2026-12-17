@@ -151,8 +151,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         ?Closure $writeGuard = null,
         ?TenancyIntegration $tenancy = null,
     ) {
-        $tenancy?->ensureValidTableName($table);
-
         $this->db = $db;
         $this->connection = $connection;
         $this->table = $table;

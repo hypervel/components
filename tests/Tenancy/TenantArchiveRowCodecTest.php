@@ -138,7 +138,7 @@ class TenantArchiveRowCodecTest extends TestCase
             'ratio' => '125e-2',
             'title' => 'Example',
         ], $exported);
-        $this->assertSame($exported, $this->codec()->import($node, $exported));
+        $this->assertSame($exported, $this->importNode($node, $exported));
     }
 
     /**
@@ -171,7 +171,7 @@ class TenantArchiveRowCodecTest extends TestCase
             ],
             'global reference [currencies.code]',
         ));
-        $this->assertSame($exported, $this->codec()->importColumns(
+        $this->assertSame($exported, $this->codec()->importColumnBindings(
             'sqlite',
             $columns,
             $exported,
@@ -222,7 +222,7 @@ class TenantArchiveRowCodecTest extends TestCase
         );
 
         $this->assertSame($row, $exported);
-        $this->assertSame($row, $codec->importColumns(
+        $this->assertSame($row, $codec->importColumnBindings(
             'sqlite',
             $columns,
             $exported,
@@ -266,7 +266,7 @@ class TenantArchiveRowCodecTest extends TestCase
         }
 
         try {
-            $codec->importColumns('sqlite', $columns, [], 'records');
+            $codec->importColumnBindings('sqlite', $columns, [], 'records');
             $this->fail('The missing archive column was accepted.');
         } catch (TenantImportException $exception) {
             $this->assertStringContainsString(
@@ -498,7 +498,7 @@ class TenantArchiveRowCodecTest extends TestCase
         ]);
 
         try {
-            $this->codec()->import($node, []);
+            $this->importNode($node, []);
             $this->fail('Missing archive fields were accepted.');
         } catch (TenantImportException $exception) {
             $this->assertStringContainsString(
@@ -510,7 +510,7 @@ class TenantArchiveRowCodecTest extends TestCase
         $this->expectException(TenantImportException::class);
         $this->expectExceptionMessage('unknown column [extra]');
 
-        $this->codec()->import($node, [
+        $this->importNode($node, [
             'id' => 'one',
             'extra' => 'two',
         ]);
@@ -527,7 +527,7 @@ class TenantArchiveRowCodecTest extends TestCase
         ]);
 
         try {
-            $this->codec()->import($node, [
+            $this->importNode($node, [
                 'required' => null,
                 'optional' => null,
             ]);
@@ -542,7 +542,7 @@ class TenantArchiveRowCodecTest extends TestCase
         $this->assertSame([
             'optional' => null,
             'required' => 'value',
-        ], $this->codec()->import($node, [
+        ], $this->importNode($node, [
             'required' => 'value',
             'optional' => null,
         ]));
@@ -576,7 +576,7 @@ class TenantArchiveRowCodecTest extends TestCase
         ], $exported);
         $this->assertSame(
             ['contents' => "\x00binary\xff"],
-            $this->codec()->import($node, $exported),
+            $this->importNode($node, $exported),
         );
     }
 
@@ -591,7 +591,7 @@ class TenantArchiveRowCodecTest extends TestCase
 
         $this->assertSame([
             'contents' => '\x0062696e617279ff',
-        ], $this->codec()->import($node, [
+        ], $this->importNode($node, [
             'contents' => [
                 '__hypervel_binary' => [
                     'version' => 1,
@@ -613,7 +613,7 @@ class TenantArchiveRowCodecTest extends TestCase
         $this->expectException(TenantImportException::class);
         $this->expectExceptionMessage('[records.contents]');
 
-        $this->codec()->import($node, [
+        $this->importNode($node, [
             'contents' => [
                 '__hypervel_binary' => [
                     'version' => 1,
@@ -643,7 +643,7 @@ class TenantArchiveRowCodecTest extends TestCase
             $row['document'],
         );
         $this->assertSame('15e-1', $row['number']);
-        $this->assertSame($row, $this->codec()->import($node, $row));
+        $this->assertSame($row, $this->importNode($node, $row));
     }
 
     /**
@@ -807,7 +807,9 @@ class TenantArchiveRowCodecTest extends TestCase
         $row = $codec->export($node, ['amount' => $integer, 'document' => $integer]);
         $this->assertSame(['amount' => '123456789012345678e1', 'document' => (string) $integer], $row);
 
-        $database->prepare('insert into records values (:amount, :document)')->execute($codec->import($node, $row));
+        $database->prepare('insert into records values (:amount, :document)')->execute(
+            $codec->importColumnBindings($node->driver, $node->columns, $row, $node->table),
+        );
         $this->assertSame([$integer, $integer], $database->query('select * from records')->fetch(PDO::FETCH_NUM));
     }
 
@@ -1012,15 +1014,15 @@ class TenantArchiveRowCodecTest extends TestCase
             'optional_payload' => null,
         ];
 
-        $scalar = $this->codec()->importColumns('sqlite', $columns, $archive, 'records');
-        $this->assertSame($rawBytes, $scalar['payload']);
-        $this->assertNull($scalar['optional_payload']);
-
         $sqliteBindings = $this->codec()->importColumnBindings('sqlite', $columns, $archive, 'records');
         $this->assertSame('rec-1', $sqliteBindings['id']);
         $this->assertInstanceOf(BinaryParameter::class, $sqliteBindings['payload']);
         $this->assertSame($rawBytes, $sqliteBindings['payload']->value);
         $this->assertNull($sqliteBindings['optional_payload']);
+
+        $mysqlBindings = $this->codec()->importColumnBindings('mysql', $columns, $archive, 'records');
+        $this->assertSame($rawBytes, $mysqlBindings['payload']);
+        $this->assertNull($mysqlBindings['optional_payload']);
 
         $pgsqlColumns = [
             'id' => $this->column('id', 'varchar', 'varchar'),
@@ -1030,6 +1032,22 @@ class TenantArchiveRowCodecTest extends TestCase
         $pgsqlBindings = $this->codec()->importColumnBindings('pgsql', $pgsqlColumns, $archive, 'records');
         $this->assertSame('\x' . bin2hex($rawBytes), $pgsqlBindings['payload']);
         $this->assertNull($pgsqlBindings['optional_payload']);
+    }
+
+    /**
+     * Import one full node row as SQL bindings.
+     *
+     * @param array<string, mixed> $archiveRow
+     * @return array<string, mixed>
+     */
+    protected function importNode(TenantTableNode $node, array $archiveRow): array
+    {
+        return $this->codec()->importColumnBindings(
+            $node->driver,
+            $node->columns,
+            $archiveRow,
+            $node->table,
+        );
     }
 
     /**

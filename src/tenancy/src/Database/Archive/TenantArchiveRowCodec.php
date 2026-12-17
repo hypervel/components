@@ -225,40 +225,6 @@ class TenantArchiveRowCodec
     }
 
     /**
-     * Convert a canonical archive row to database insert values.
-     *
-     * @param array<string, mixed> $archiveRow
-     * @return array<string, mixed>
-     */
-    public function import(
-        TenantTableNode $node,
-        array $archiveRow,
-    ): array {
-        return $this->importColumns(
-            $node->driver,
-            $node->columns,
-            $archiveRow,
-            $node->table,
-        );
-    }
-
-    /**
-     * Convert a typed canonical column subset to database values.
-     *
-     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
-     * @param array<string, mixed> $archiveRow
-     * @return array<string, mixed>
-     */
-    public function importColumns(
-        string $driver,
-        array $columns,
-        array $archiveRow,
-        string $label,
-    ): array {
-        return $this->importColumnsFor($driver, $columns, $archiveRow, $label, sqlBindings: false);
-    }
-
-    /**
      * Convert a typed canonical column subset to SQL bindings.
      *
      * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
@@ -270,23 +236,6 @@ class TenantArchiveRowCodec
         array $columns,
         array $archiveRow,
         string $label,
-    ): array {
-        return $this->importColumnsFor($driver, $columns, $archiveRow, $label, sqlBindings: true);
-    }
-
-    /**
-     * Convert a typed canonical column subset to database values or SQL bindings.
-     *
-     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
-     * @param array<string, mixed> $archiveRow
-     * @return array<string, mixed>
-     */
-    protected function importColumnsFor(
-        string $driver,
-        array $columns,
-        array $archiveRow,
-        string $label,
-        bool $sqlBindings,
     ): array {
         $this->validateCompleteRow(
             $columns,
@@ -304,7 +253,6 @@ class TenantArchiveRowCodec
                 $label,
                 $column,
                 $archiveRow[$name],
-                $sqlBindings,
             );
         }
 
@@ -608,7 +556,6 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
-        bool $sqlBindings = false,
     ): mixed {
         if ($value === null) {
             if (! $column['nullable']) {
@@ -643,7 +590,6 @@ class TenantArchiveRowCodec
                 $label,
                 $column,
                 $value,
-                $sqlBindings,
             ),
             'string' => $this->importString($label, $column, $value),
         };
@@ -1201,11 +1147,10 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
-        bool $sqlBindings = false,
     ): BinaryParameter|string {
         $decoded = $this->validateBinaryWrapper($label, $column, $value);
 
-        if ($sqlBindings && $driver === 'sqlite') {
+        if ($driver === 'sqlite') {
             return new BinaryParameter($decoded);
         }
 

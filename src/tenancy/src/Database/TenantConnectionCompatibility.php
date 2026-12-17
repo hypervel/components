@@ -103,8 +103,12 @@ class TenantConnectionCompatibility
                 throw $exception;
             }
 
+            $reason = $exception->getMessage();
+
             return [
-                "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
+                $reason !== ''
+                    ? "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions: {$reason}"
+                    : "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
             ];
         }
     }
