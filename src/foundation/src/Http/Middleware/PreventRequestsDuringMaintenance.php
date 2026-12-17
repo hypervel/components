@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Http\MaintenanceModeBypassCookie;
 use Hypervel\Foundation\Http\Middleware\Concerns\ExcludesPaths;
+use Hypervel\Foundation\WorkerCachedMaintenanceMode;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -53,18 +54,27 @@ class PreventRequestsDuringMaintenance
      */
     public function handle(Request $request, Closure $next): mixed
     {
+        $maintenance = $this->app->maintenanceMode();
+
+        // Unlike Laravel, a worker that already knows the application is up skips matching the excluded
+        // paths. Only its cached answer is asked: an excluded path is still served without reading the
+        // driver, so a health check keeps answering while the maintenance store is unreachable.
+        if ($maintenance::class === WorkerCachedMaintenanceMode::class && $maintenance->isKnownInactive()) {
+            return $next($request);
+        }
+
         if ($this->inExceptArray($request)) {
             return $next($request);
         }
 
-        if (! $this->app->maintenanceMode()->active()) {
+        if (! $maintenance->active()) {
             return $next($request);
         }
 
-        $data = $this->app->maintenanceMode()->data();
+        $data = $maintenance->data();
 
         // Maintenance may end between reads; an empty payload alone does not mean it ended.
-        if ($data === [] && ! $this->app->maintenanceMode()->active()) {
+        if ($data === [] && ! $maintenance->active()) {
             return $next($request);
         }
 

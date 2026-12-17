@@ -20,6 +20,8 @@ use Hypervel\Foundation\Events\MaintenanceModeEnabled;
 use Hypervel\Foundation\FileBasedMaintenanceMode;
 use Hypervel\Foundation\Http\MaintenanceModeBypassCookie;
 use Hypervel\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
+use Hypervel\Foundation\WorkerCachedMaintenanceMode;
+use Hypervel\Http\Request;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Exceptions;
@@ -338,6 +340,53 @@ class MaintenanceModeTest extends TestCase
         $this->get('/up')
             ->assertOk()
             ->assertSeeText('Hello World');
+    }
+
+    public function testExcludedUrlsAreServedWithoutReadingTheDriverOfAWorkerWithNoSnapshot(): void
+    {
+        $this->app->instance(PreventRequestsDuringMaintenance::class, new class($this->app) extends PreventRequestsDuringMaintenance {
+            protected array $except = ['/up'];
+        });
+
+        $driver = Double::for(MaintenanceModeContract::class)->strict();
+        $driver->expects('active')->never();
+        $this->app->instance(MaintenanceModeContract::class, new WorkerCachedMaintenanceMode($driver));
+
+        Route::get('/up', fn (): string => 'Hello World')->middleware(PreventRequestsDuringMaintenance::class);
+
+        $this->get('/up')
+            ->assertOk()
+            ->assertSeeText('Hello World');
+    }
+
+    public function testExcludedPathsAreNotMatchedOnceTheWorkerKnowsTheApplicationIsUp(): void
+    {
+        $middleware = new class($this->app) extends PreventRequestsDuringMaintenance {
+            public int $exclusionChecks = 0;
+
+            protected function inExceptArray(Request $request): bool
+            {
+                ++$this->exclusionChecks;
+
+                return parent::inExceptArray($request);
+            }
+        };
+        $this->app->instance(PreventRequestsDuringMaintenance::class, $middleware);
+
+        Route::get('/foo', fn (): string => 'Hello World')->middleware(PreventRequestsDuringMaintenance::class);
+
+        $this->get('/foo')->assertOk();
+        $this->get('/foo')->assertOk();
+
+        $this->assertSame(1, $middleware->exclusionChecks);
+
+        file_put_contents(storage_path('framework/down'), json_encode(['retry' => 60]));
+        WorkerCachedMaintenanceMode::flushCache();
+
+        $this->get('/foo')->assertServiceUnavailable();
+        $this->get('/foo')->assertServiceUnavailable();
+
+        $this->assertSame(3, $middleware->exclusionChecks);
     }
 
     public function testMaintenanceModeCantBeBypassedWithInvalidCookie(): void
