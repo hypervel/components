@@ -86,12 +86,6 @@ class TenantPurgerTest extends TestCase
         parent::defineEnvironment($app);
 
         $app->make(Repository::class)->set([
-            'queue.connections.tenancy-test' => [
-                'driver' => 'redis',
-                'retry_after' => 3900,
-            ],
-            'tenancy.data_operations.connection' => 'tenancy-test',
-            'tenancy.data_operations.queue' => 'tenancy-data',
             'tenancy.data_operations.chunk_size' => 1,
             'tenancy.data_operations.chunks_per_delivery' => 1,
         ]);
@@ -1428,6 +1422,9 @@ class TenantPurgerTest extends TestCase
     #[DefineEnvironment('withDatabaseOnlyNoRedis')]
     public function testPurgesWithoutTouchingRedisWhenTenantCacheAndRedisPurgeAreDisabled(): void
     {
+        $connection = config()->string('tenancy.data_operations.connection');
+        $this->assertSame('database', config()->string("queue.connections.{$connection}.driver"));
+
         $redis = Double::for(RedisFactory::class)->strict();
         $redis->expects('connection')->never();
         $this->app->instance(RedisFactory::class, $redis->instance());
