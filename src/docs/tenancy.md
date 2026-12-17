@@ -3087,7 +3087,7 @@ caller), and use `withoutMiddleware('tenancy.grpc.maintenance')` on routes that
 should remain reachable during maintenance:
 
 ```php
-Grpc::middleware(['tenant.grpc.internal', 'auth'])->service('billing.v1.Billing', function (): void {
+Grpc::middleware(['tenant.grpc.api-token', 'auth'])->service('billing.v1.Billing', function (): void {
     Grpc::unary('GetBalance', [BillingService::class, 'getBalance']);
 });
 ```

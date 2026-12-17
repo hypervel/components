@@ -6,7 +6,9 @@ namespace Hypervel\Ai\Integrations\Tenancy;
 
 use Closure;
 use Hypervel\Ai\AiManager;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
@@ -75,16 +77,14 @@ class TenancyIntegration
     public function captureContext(): Closure
     {
         $captured = $this->tenancy->captureState();
-        $capturedTenant = $captured?->tenant() === null
-            ? null
-            : $captured->replicate()->tenant();
+        $capturedTenant = $captured?->tenant();
 
         if ($capturedTenant === null) {
             return function (Closure $callback) use ($captured): mixed {
                 $state = $this->tenancy->captureState();
 
                 if ($state === null || ($state === $captured && ! $state->bypassed)) {
-                    return $callback();
+                    return $this->runPreservingState($callback);
                 }
 
                 return $this->tenancy->withoutTenant($callback);
@@ -93,19 +93,40 @@ class TenancyIntegration
 
         $capturedKey = $capturedTenant->getTenantKey();
 
-        return function (Closure $callback) use ($capturedTenant, $capturedKey): mixed {
+        if ($capturedTenant->exists) {
+            $resolveTenant = $this->tenancy->lazyTenantResolver($capturedKey);
+        } else {
+            $unsavedTenant = $captured->replicate()->tenant() ?? $capturedTenant;
+            $resolveTenant = static fn (): TenantContract&Model => $unsavedTenant;
+        }
+
+        return function (Closure $callback) use ($capturedKey, $resolveTenant): mixed {
             $state = $this->tenancy->captureState();
 
             if ($state !== null && $state->tenantKey === $capturedKey) {
                 if (! $state->bypassed && ! $state->externalStateCleanup) {
-                    return $callback();
+                    return $this->runPreservingState($callback);
                 }
 
                 // Drop bypass or cleanup privileges while keeping the current frame's refreshed tenant model.
-                return $this->tenancy->forTenant($state->tenant() ?? $capturedTenant, $callback);
+                return $this->tenancy->forTenant($state->tenant() ?? $resolveTenant(), $callback);
             }
 
-            return $this->tenancy->forTenant($capturedTenant, $callback);
+            return $this->tenancy->forTenant($resolveTenant(), $callback);
         };
+    }
+
+    /**
+     * Run a callback while keeping the active frame on entry and restoring it on exit.
+     */
+    protected function runPreservingState(Closure $callback): mixed
+    {
+        $this->tenancy->pushState();
+
+        try {
+            return $callback();
+        } finally {
+            $this->tenancy->popState();
+        }
     }
 }

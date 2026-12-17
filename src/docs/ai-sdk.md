@@ -896,7 +896,7 @@ Bind your store to `Hypervel\Ai\Contracts\ConversationStore` in an application s
 <a name="conversation-partitions"></a>
 #### Conversation Partitions
 
-When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, AI automatically registers `tenant_id` conversation partitioning and write-freeze checks, and the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key automatically (requiring the `tenants` table on the same database connection). Conversation reads and writes require a current tenant (central use throws `TenantContextMissingException`), and you do not need to call `Ai::resolveConversationPartitionUsing()` or modify the migration.
+When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, AI partitions conversations by `tenant_id` and blocks writes on archived tenants and import shells. Conversation reads and writes require a current tenant (central use throws `TenantContextMissingException`), and you do not need to call `Ai::resolveConversationPartitionUsing()`. On a fresh installation, the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key without modification (requiring the `tenants` table on the same database connection). If your application already ran the unpartitioned AI migration before enabling Tenancy, convert those tables before switching layouts (see [Tenancy installation](/docs/{{version}}/tenancy#installation)).
 
 Without Tenancy, applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
 

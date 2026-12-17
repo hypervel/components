@@ -47,20 +47,10 @@ class AiServiceProvider extends ServiceProvider
 
         $this->mergeConfigFrom(__DIR__ . '/../config/ai.php', 'ai');
 
-        $configureManager = function (AiManager $manager): void {
-            if (! $this->app->bound(TenancyManager::class)) {
-                return;
-            }
-
-            $this->app->make(TenancyIntegration::class)->configure($manager);
-        };
-
-        $this->callAfterResolving(AiManager::class, $configureManager);
-
         if (! $this->app->isBooted()) {
-            $ensureConfigured = function () use ($configureManager): void {
-                if ($this->app->resolved(AiManager::class)) {
-                    $configureManager($this->app->make(AiManager::class));
+            $ensureConfigured = function (): void {
+                if ($this->app->bound(TenancyManager::class) && $this->app->resolved(AiManager::class)) {
+                    $this->app->make(TenancyIntegration::class)->configure($this->app->make(AiManager::class));
                 }
             };
 

@@ -36,6 +36,7 @@ use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -72,8 +73,10 @@ use function count;
 use function crc32;
 use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
 use function iterator_to_array;
 use function serialize;
+use function str_contains;
 use function str_repeat;
 use function unserialize;
 use function usleep;
@@ -612,6 +615,160 @@ class AiTenancyIntegrationTest extends TestCase
         $this->assertSame(0, DB::table('agent_conversations')->count());
     }
 
+    public function testDeferredStreamRejectsArchivedTenantWritesAcrossContexts(): void
+    {
+        config()->set('tenancy.data_operations.lock_store', 'array');
+
+        $tenantA = Tenant::factory()->create(['slug' => 'archive-before-a']);
+        $tenantB = Tenant::factory()->create(['slug' => 'archive-before-b']);
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $captureWriteStream = static fn (string $invocation): StreamableAgentResponse => $tenancy->forTenant(
+            $tenantA,
+            static fn (): StreamableAgentResponse => (new StreamableAgentResponse($invocation, static function (): Generator {
+                yield new TextDelta('1', 'msg', 'Hello', 1);
+            }))->usingContext(Ai::captureContext())->then(static function (): void {
+                Conversation::create(['id' => (string) Str::uuid7(), 'title' => 'Should fail after archive']);
+            }),
+        );
+
+        $centralStream = $captureWriteStream('inv-before-archive-central');
+        $foreignStream = $captureWriteStream('inv-before-archive-foreign');
+
+        $suspendedA = $this->app->make(SuspendTenant::class)->handle($tenantA);
+        $this->app->make(ArchiveTenant::class)->handle($suspendedA);
+
+        $this->assertThrows(static fn (): array => iterator_to_array($centralStream), TenantArchivedException::class);
+        $this->assertNull($tenancy->tenantKey());
+
+        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantB, $foreignStream): void {
+            $this->assertThrows(static fn (): array => iterator_to_array($foreignStream), TenantArchivedException::class);
+            $this->assertSame($tenantB->id, $tenancy->tenantKey());
+        });
+
+        $this->assertSame(0, DB::table('agent_conversations')->count());
+    }
+
+    public function testDeferredStreamReusesSingleLookupAcrossDeltasAndReloadsLateThenAfterArchive(): void
+    {
+        config()->set('tenancy.data_operations.lock_store', 'array');
+
+        $tenantA = Tenant::factory()->create(['slug' => 'deltas-a']);
+        $tenantB = Tenant::factory()->create(['slug' => 'deltas-b']);
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $stream = $tenancy->forTenant($tenantA, static fn (): StreamableAgentResponse => (new StreamableAgentResponse('inv-deltas', static function (): Generator {
+            for ($index = 1; $index <= 5; ++$index) {
+                yield new TextDelta((string) $index, 'msg', "chunk-{$index}", $index);
+            }
+        }))->usingContext(Ai::captureContext()));
+
+        $tenantQueries = 0;
+        DB::listen(static function (QueryExecuted $query) use (&$tenantQueries, $tenantA): void {
+            if (str_contains($query->sql, 'tenants') && in_array($tenantA->id, $query->bindings, true)) {
+                ++$tenantQueries;
+            }
+        });
+
+        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantB, $stream, &$tenantQueries): void {
+            $this->assertCount(5, iterator_to_array($stream));
+            $this->assertSame(1, $tenantQueries);
+            $this->assertSame($tenantB->id, $tenancy->tenantKey());
+        });
+
+        $suspendedA = $this->app->make(SuspendTenant::class)->handle($tenantA);
+        $this->app->make(ArchiveTenant::class)->handle($suspendedA);
+
+        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantB, $stream): void {
+            $this->assertThrows(static function () use ($stream): void {
+                $stream->then(static function (): void {
+                    Conversation::create(['id' => (string) Str::uuid7(), 'title' => 'Should fail on late then']);
+                });
+            }, TenantArchivedException::class);
+
+            $this->assertSame($tenantB->id, $tenancy->tenantKey());
+        });
+
+        $this->assertSame(0, DB::table('agent_conversations')->count());
+    }
+
+    public function testReusedDeferredStreamRunnerIsolatesTenantModelsAcrossCoroutines(): void
+    {
+        $tenantA = Tenant::factory()->create(['slug' => 'runner-a']);
+        $tenantB = Tenant::factory()->create(['slug' => 'runner-b']);
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $sharedRunner = $tenancy->forTenant($tenantA, static fn (): ?Closure => Ai::captureContext());
+        $this->assertNotNull($sharedRunner);
+
+        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantA, $tenantB, $sharedRunner): void {
+            $parentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+            $this->assertSame($tenantA->id, $parentModel->getTenantKey());
+            $this->assertSame($tenantB->id, $tenancy->tenantKey());
+
+            [[$childInitialKey, $childModel, $childAfterKey]] = parallel([
+                static function () use ($tenancy, $sharedRunner): array {
+                    $initialKey = $tenancy->tenantKey();
+                    $model = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+
+                    return [$initialKey, $model, $tenancy->tenantKey()];
+                },
+            ]);
+
+            $this->assertSame($tenantB->id, $childInitialKey);
+            $this->assertSame($tenantA->id, $childModel->getTenantKey());
+            $this->assertNotSame($parentModel, $childModel);
+            $this->assertSame($tenantB->id, $childAfterKey);
+            $this->assertSame($tenantB->id, $tenancy->tenantKey());
+        });
+    }
+
+    public function testDeferredStreamRestoresMatchingCallerFrameOnMutationOrFailure(): void
+    {
+        $tenantA = Tenant::factory()->create(['slug' => 'restore-a']);
+        $tenantB = Tenant::factory()->create(['slug' => 'restore-b']);
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $assertRestored = function () use ($tenancy, $tenantB): void {
+            $expected = [$tenancy->tenantKey(), $tenancy->currentRole()];
+            $failure = new RuntimeException('Mutated before throw.');
+            $stream = (new StreamableAgentResponse('inv-mutate', static function () use ($tenancy, $tenantB, $failure): Generator {
+                $tenancy->setTenant($tenantB);
+                yield new TextDelta('1', 'msg', 'Leaked', 1);
+
+                $tenancy->setTenant($tenantB);
+
+                throw $failure;
+            }))->usingContext(Ai::captureContext());
+
+            $observed = [];
+
+            try {
+                foreach ($stream as $event) {
+                    $observed[] = [$tenancy->tenantKey(), $tenancy->currentRole()];
+                }
+
+                $this->fail('Expected failure from mutating stream.');
+            } catch (RuntimeException $caught) {
+                $this->assertSame($failure, $caught);
+            }
+
+            $this->assertSame([$expected], $observed);
+            $this->assertSame($expected, [$tenancy->tenantKey(), $tenancy->currentRole()]);
+        };
+
+        $tenancy->forTenant($tenantA, $assertRestored);
+        $assertRestored();
+
+        $tenancy->setRole(new DomainRole('central', 'web', false, 'platform', 'domain', null, 'abort', DomainCanonicalBehavior::Serve));
+
+        try {
+            $assertRestored();
+        } finally {
+            $tenancy->forgetTenant();
+        }
+    }
+
     public function testConcurrentCoroutinesKeepConversationsIsolated(): void
     {
         $tenantA = Tenant::factory()->create(['slug' => 'concurrent-a']);
@@ -723,6 +880,44 @@ class AiTenancyIntegrationTest extends TestCase
         }
     }
 
+    public function testPrebuiltAiManagerInstalledInBootEnforcesTenantIsolation(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $store = $this->app->make(ConversationStore::class);
+        $tenantA = Tenant::factory()->create(['slug' => 'prebuilt-a']);
+        $tenantB = Tenant::factory()->create(['slug' => 'prebuilt-b']);
+
+        $conversationA = $tenancy->forTenant($tenantA, static function () use ($store): string {
+            $id = $store->storeConversation('users', 42, 'Tenant A');
+            $store->storeUserMessage($id, 'users', 42, AnonymousAgent::class, new UserMessage('Hello A'));
+
+            return $id;
+        });
+        $conversationB = $tenancy->forTenant($tenantB, static function () use ($store): string {
+            $id = $store->storeConversation('users', 42, 'Tenant B');
+            $store->storeUserMessage($id, 'users', 42, AnonymousAgent::class, new UserMessage('Hello B'));
+
+            return $id;
+        });
+
+        $this->app->register(PrebuiltAiManagerBootProvider::class);
+
+        $this->assertSame(
+            $conversationA,
+            $tenancy->forTenant($tenantA, static fn (): ?string => $store->latestConversationId('users', 42, AnonymousAgent::class)),
+        );
+        $this->assertFalse(
+            $tenancy->forTenant($tenantA, static fn (): bool => $store->conversationBelongsTo($conversationB, 'users', 42)),
+        );
+        $this->assertSame(
+            $conversationB,
+            $tenancy->forTenant($tenantB, static fn (): ?string => $store->latestConversationId('users', 42, AnonymousAgent::class)),
+        );
+        $this->assertFalse(
+            $tenancy->forTenant($tenantB, static fn (): bool => $store->conversationBelongsTo($conversationA, 'users', 42)),
+        );
+    }
+
     public function testAiProviderDoesNotAttachTenancyWhenTenancyIsNotBound(): void
     {
         $app = TestbenchApplication::create(options: [
@@ -802,5 +997,13 @@ class CompetingAiPartitionProvider extends ServiceProvider
             'account_id',
             static fn (): string => 'custom',
         );
+    }
+}
+
+class PrebuiltAiManagerBootProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        $this->app->instance(AiManager::class, new AiManager($this->app));
     }
 }

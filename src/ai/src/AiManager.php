@@ -51,8 +51,10 @@ use Hypervel\Ai\Providers\VoyageAiProvider;
 use Hypervel\Ai\Providers\XaiProvider;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\MultipleInstanceManager;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
 
@@ -94,6 +96,18 @@ class AiManager extends MultipleInstanceManager
     protected ?Closure $contextCapture = null;
 
     protected ?TenancyIntegration $tenancy = null;
+
+    /**
+     * Create a new AI manager instance.
+     */
+    public function __construct(Application $app)
+    {
+        parent::__construct($app);
+
+        if ($app->bound(TenancyManager::class)) {
+            $app->make(TenancyIntegration::class)->configure($this);
+        }
+    }
 
     /**
      * Build an on-demand provider instance from the given configuration.

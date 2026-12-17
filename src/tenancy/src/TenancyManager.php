@@ -6,6 +6,7 @@ namespace Hypervel\Tenancy;
 
 use Closure;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\NonCopyableContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Foundation\CachesRoutes;
@@ -35,6 +36,8 @@ use function is_string;
 class TenancyManager
 {
     private const string STACK_CONTEXT_KEY = '__tenancy.state_stack';
+
+    private const string REFRESH_TOKEN_CONTEXT_KEY = '__tenancy.refresh_token';
 
     public const string LOG_CONTEXT_KEY = 'tenancy.tenant_key';
 
@@ -241,6 +244,7 @@ class TenancyManager
         }
 
         CoroutineContext::get(self::STACK_CONTEXT_KEY)?->refreshTenant($tenant);
+        CoroutineContext::forget(self::REFRESH_TOKEN_CONTEXT_KEY);
     }
 
     /**
@@ -553,7 +557,12 @@ class TenancyManager
             return;
         }
 
-        $this->replaceState($stack->pop());
+        $previous = $stack->pop();
+
+        if ($previous !== $this->captureState()) {
+            $this->replaceState($previous);
+        }
+
         if ($stack->isEmpty()) {
             CoroutineContext::forget(self::STACK_CONTEXT_KEY);
         }
@@ -579,6 +588,36 @@ class TenancyManager
     public function restoreState(?TenancyState $state): void
     {
         $this->replaceState($state);
+    }
+
+    /**
+     * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
+     *
+     * @internal
+     *
+     * @return Closure(): (Model&TenantContract)
+     */
+    public function lazyTenantResolver(string $key): Closure
+    {
+        $resolvedToken = null;
+        $resolvedTenant = null;
+
+        return function () use ($key, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
+            $token = CoroutineContext::getOrSet(
+                self::REFRESH_TOKEN_CONTEXT_KEY,
+                static fn (): NonCopyableContext => new class implements NonCopyableContext {},
+            );
+
+            if ($resolvedToken === $token && $resolvedTenant !== null) {
+                return $resolvedTenant;
+            }
+
+            $tenant = $this->loadTenantByKey($key);
+            $resolvedToken = $token;
+            $resolvedTenant = $tenant;
+
+            return $tenant;
+        };
     }
 
     /**
