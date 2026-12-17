@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
+use TypeError;
 use ValueError;
 
 use function bin2hex;
@@ -30,6 +31,7 @@ use function hash;
 use function method_exists;
 use function preg_quote;
 use function random_bytes;
+use function str_replace;
 use function strlen;
 use function strpos;
 use function strrpos;
@@ -95,6 +97,13 @@ PHP, ClassRecordingAspect::class);
     {
         return [func_num_args(), func_get_args(), $first, $second, $rest];
     }
+
+    public function inspectReferences(int $first, int &...$rest): array
+    {
+        $rest[0] = 50;
+
+        return [func_num_args(), func_get_args(), func_get_arg(1)];
+    }
 PHP;
         $nativeClass = $this->className('NativeArgumentShapes');
         $proxyClass = $this->className('ProxyArgumentShapes');
@@ -115,10 +124,158 @@ PHP;
             static fn (object $target): array => $target->inspect('one', 'two', 'three', 'four'),
             static fn (object $target): array => $target->inspect(named: 'value'),
             static fn (object $target): array => $target->inspect('one', named: 'value'),
+            static function (object $target): array {
+                $second = 2;
+                $third = 3;
+
+                return [$target->inspectReferences(1, $second, $third), $second, $third];
+            },
         ];
 
         foreach ($calls as $call) {
             $this->assertSame($call($native), $call($proxy));
+        }
+    }
+
+    public function testWeakSourceCallsTheHelperDirectlyForNonCoercibleTypes(): void
+    {
+        $class = $this->className();
+        $source = $this->classSource($class, <<<'PHP'
+    public function inspect(?\stdClass $event, array|\ArrayObject $options, mixed $value): array
+    {
+        return [$event, $options, $value];
+    }
+
+    public function accept(\Countable&\Iterator $items): int
+    {
+        return count($items);
+    }
+PHP);
+        $source = str_replace('declare(strict_types=1);', '', $source);
+        $generated = $this->generate($class, '/original/WeakObjects.php', $source, ReplaceArgumentsAspect::class);
+        $this->assertStringNotContainsString('::invokeStrict(', $generated);
+        $this->evaluate($generated);
+
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $aspect->arguments = ['event' => null, 'options' => [], 'value' => 2];
+        $this->assertSame([null, [], 2], (new $class)->inspect(null, [], 1));
+
+        $aspect->arguments['options'] = 'invalid';
+        $this->expectException(TypeError::class);
+        (new $class)->inspect(null, [], 1);
+    }
+
+    #[DataProvider('coercibleTypes')]
+    public function testChecksAspectArgumentsStrictlyInWeaklyTypedSource(string $type): void
+    {
+        $class = $this->className();
+        $source = $this->classSource($class, <<<PHP
+    public function enabled({$type} \$value): bool
+    {
+        return (bool) \$value;
+    }
+PHP);
+        $source = str_replace('declare(strict_types=1);', '', $source);
+        $this->evaluate($this->generate($class, '/original/Weak.php', $source, ReplaceArgumentsAspect::class));
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $aspect->arguments = ['value' => 'false'];
+
+        $displayType = str_replace('\\', '', $type);
+        $this->expectException(TypeError::class);
+        $this->expectExceptionMessageIsOrContains("must be of type {$displayType}, string given");
+
+        (new $class)->enabled(false);
+    }
+
+    /**
+     * Supply parameter types that would accept a string at a weak call site.
+     */
+    public static function coercibleTypes(): array
+    {
+        return [
+            ['bool'],
+            ['?bool'],
+            ['array|bool'],
+            ['(\Countable&\Iterator)|bool'],
+        ];
+    }
+
+    public function testCapturesVariadicValuesAfterParameterTypeConversion(): void
+    {
+        $class = $this->proxyClass(<<<'PHP'
+    public function inspect(float ...$values): array
+    {
+        $first = $values[0];
+        $values[0] = 3.0;
+
+        return [$first, func_get_args(), func_get_arg(0)];
+    }
+PHP, ReplaceArgumentsAspect::class);
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $aspect->arguments = ['values' => [2]];
+
+        $this->assertSame([2.0, [2.0], 2.0], (new $class)->inspect(1.0));
+
+        $aspect->arguments = ['values' => [2, 4]];
+        $this->assertSame([2.0, [2.0], 2.0], (new $class)->inspect(1.0));
+
+        $aspect->arguments = ['values' => [2, 'named' => 4]];
+        $this->assertSame([2.0, [2.0], 2.0], (new $class)->inspect(1.0, 5.0));
+    }
+
+    public function testWeakStaticMethodKeepsTheArgumentCountAndNamedVariadics(): void
+    {
+        $class = $this->className();
+        $source = $this->classSource($class, <<<'PHP'
+    public static function inspect(int &$value, float ...$rest): array
+    {
+        ++$value;
+
+        return [func_num_args(), func_get_args(), $rest];
+    }
+PHP);
+        $source = str_replace('strict_types=1', 'strict_types=0', $source);
+        $this->evaluate($this->generate($class, '/original/WeakStatic.php', $source, ReplaceArgumentsAspect::class));
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $aspect->arguments = ['rest' => [3, 'named' => 4], 'value' => 1];
+        $value = 0;
+
+        $this->assertSame([2, [2, 3.0], [3.0, 'named' => 4.0]], $class::inspect($value, 1.0, named: 2.0));
+        $this->assertSame(2, $aspect->arguments['value']);
+    }
+
+    public function testReplacedArgumentMapReceivesReferenceWritesThroughBothContinuations(): void
+    {
+        $class = $this->className();
+        $source = $this->classSource($class, <<<'PHP'
+    public function fill(array &$output): void
+    {
+        $output[] = 1;
+    }
+
+    public function collect(array &$output, int &...$rest): void
+    {
+        $output[] = ++$rest['named'];
+    }
+PHP);
+        $generated = $this->generate($class, '/original/References.php', $source, ReplaceArgumentsAspect::class);
+        $this->assertStringNotContainsString('::invokeStrict(', $generated);
+        $this->evaluate($generated);
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $target = new $class;
+        $output = [];
+        $value = 1;
+
+        foreach ([false, true] as $bypass) {
+            $aspect->bypass = $bypass;
+            $aspect->arguments = ['output' => []];
+            $target->fill($output);
+            $this->assertSame(['output' => [1]], $aspect->arguments);
+
+            $aspect->arguments = ['output' => [], 'rest' => ['named' => 10]];
+            $target->collect($output, named: $value);
+
+            $this->assertSame(['output' => [11], 'rest' => ['named' => 11]], $aspect->arguments);
         }
     }
 
@@ -350,6 +507,26 @@ PHP);
         $this->assertSame(14, (new $className)->target(3));
         $this->assertStringContainsString("__hypervelAopOriginal_{$hash}_1", $generated);
         $this->assertStringContainsString("__hypervelAopCount_{$hash}_1", $generated);
+    }
+
+    public function testArgumentIntrospectionReservesVariablesDeclaredLaterInTheMethod(): void
+    {
+        $class = $this->className();
+        $hash = substr(hash('xxh128', $class . '::inspect'), 0, 12);
+        $source = $this->classSource($class, <<<PHP
+    public function inspect(int ...\$values): array
+    {
+        \$count = func_num_args();
+        \$__hypervelAopCount_{$hash} = 0;
+        \$__hypervelAopVariadic_{$hash} = [];
+        \$values[0] = 100;
+
+        return [\$count, func_get_args(), func_get_arg(0)];
+    }
+PHP);
+        $this->evaluate($this->generate($class, '/original/LateVariables.php', $source));
+
+        $this->assertSame([2, [1, 2], 1], (new $class)->inspect(1, 2));
     }
 
     public function testMarksProxiedTraitsWithoutInjectingMethods(): void
@@ -851,6 +1028,22 @@ PHP;
     private function className(string $prefix = 'GeneratedProxy'): string
     {
         return __NAMESPACE__ . '\Fixtures\\' . $prefix . bin2hex(random_bytes(6)) . '\Target';
+    }
+}
+
+class ReplaceArgumentsAspect extends AbstractAspect
+{
+    public array $arguments;
+
+    public bool $bypass = false;
+
+    public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+    {
+        $proceedingJoinPoint->arguments['keys'] = $this->arguments;
+        $result = $this->bypass ? $proceedingJoinPoint->processOriginalMethod() : $proceedingJoinPoint->process();
+        $this->arguments = $proceedingJoinPoint->arguments['keys'];
+
+        return $result;
     }
 }
 

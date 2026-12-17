@@ -12,8 +12,10 @@ use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Attribute;
 use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ClosureUse;
@@ -27,6 +29,7 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Name\Relative;
+use PhpParser\Node\NullableType;
 use PhpParser\Node\Param;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\MagicConst\Dir as MagicConstDir;
@@ -38,6 +41,7 @@ use PhpParser\Node\Scalar\MagicConst\Trait_ as MagicConstTrait;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\GroupUse;
@@ -47,6 +51,8 @@ use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Trait_;
 use PhpParser\Node\Stmt\TraitUse;
 use PhpParser\Node\Stmt\Use_;
+use PhpParser\Node\UnionType;
+use PhpParser\Node\VariadicPlaceholder;
 use PhpParser\NodeFinder;
 use PhpParser\NodeVisitorAbstract;
 
@@ -82,6 +88,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
     private ?RewriteCollection $rewriteCollection = null;
 
+    private bool $strictTypes = false;
+
     /**
      * @var array<int, bool>
      */
@@ -114,9 +122,11 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
     private string $variadicArgumentsVariable = '';
 
+    private string $argumentMapVariable = '';
+
     private bool $usesArgumentCount = false;
 
-    private bool $usesArgumentValues = false;
+    private ?Param $capturedVariadic = null;
 
     public function __construct(protected VisitorMetadata $visitorMetadata)
     {
@@ -152,6 +162,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         }
 
         $this->targetClassLike = $candidate['node'];
+        $this->strictTypes = $this->declaresStrictTypes($nodes);
         $this->targetNamespace = $candidate['namespace'];
         $this->functionImports = $this->collectFunctionImports($candidate['statements']);
         $this->visitorMetadata->classLike = $candidate['node']::class;
@@ -269,6 +280,11 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $helper->setAttribute('comments', []);
         $helper->params = $this->buildHelperParameters($node->params);
 
+        // Capture after PHP converts the variadic values and before the original body can mutate them.
+        if ($this->capturedVariadic !== null) {
+            array_unshift($helper->stmts, $this->captureVariadicArguments($this->capturedVariadic, count($node->params) - 1));
+        }
+
         $statements = [];
 
         if ($this->usesArgumentCount) {
@@ -317,13 +333,6 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             );
         }
 
-        if ($this->usesArgumentValues) {
-            $helperParameters[] = new Param(
-                new Variable($this->variadicArgumentsVariable),
-                type: new Identifier('array')
-            );
-        }
-
         foreach ($parameters as $parameter) {
             $parameter = clone $parameter;
             $parameter->attrGroups = [];
@@ -336,27 +345,47 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
     /**
      * Build the closure that forwards aspect-adjusted arguments to the helper.
+     *
+     * The closure takes the join point's named argument map, so dispatch does not have to
+     * rebuild a positional argument list for every call.
      */
     private function buildForwardingClosure(ClassMethod $method): Closure
     {
-        $parameters = [];
-
-        foreach ($method->params as $parameter) {
-            $parameter = clone $parameter;
-            $parameter->attrGroups = [];
-            $parameter->default = null;
-            $parameter->flags = 0;
-            $parameters[] = $parameter;
-        }
+        $parameters = [
+            new Param(
+                new Variable($this->argumentMapVariable),
+                type: new Identifier('array'),
+                byRef: array_any($method->params, static fn (Param $parameter): bool => $parameter->byRef)
+            ),
+        ];
 
         $uses = $this->usesArgumentCount
             ? [new ClosureUse(new Variable($this->argumentCountVariable))]
             : [];
 
-        $helperCall = new StaticCall(new Name('self'), $this->helperMethodName, $this->buildHelperArguments($method));
-        $statements = $this->returnsByExpression($method)
-            ? [new Expression($helperCall)]
-            : [new Return_($helperCall)];
+        $statements = [];
+        $variadic = $this->getVariadicParameter($method->params);
+        $needsStrictCaller = ! $this->strictTypes && array_any(
+            $method->params,
+            static fn (Param $parameter): bool => self::allowsScalarCoercion($parameter->type)
+        );
+
+        if ($needsStrictCaller) {
+            $helperCall = $this->buildStrictHelperCall($method, $variadic);
+        } else {
+            $variadicReference = null;
+
+            // Unpacking an array offset copies it. Bind a local so reference writes
+            // also reach entries supplied by an aspect that replaced the entire map.
+            if ($variadic?->byRef) {
+                $variadicReference = new Variable('variadic');
+                $statements[] = new Expression(new AssignRef($variadicReference, $this->buildArgumentMapFetch($variadic)));
+            }
+
+            $helperCall = $this->buildHelperCall($method, $variadicReference);
+        }
+
+        $statements[] = $this->returnsByExpression($method) ? new Expression($helperCall) : new Return_($helperCall);
 
         return new Closure([
             'static' => $method->isStatic(),
@@ -367,50 +396,102 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * Build the arguments passed from the forwarding closure to the helper.
-     *
-     * @return array<int, Arg>
+     * Determine whether a weak call could coerce a value supplied by an aspect.
      */
-    private function buildHelperArguments(ClassMethod $method): array
+    private static function allowsScalarCoercion(?Node $type): bool
     {
-        $arguments = [];
-
-        if ($this->usesArgumentCount) {
-            $arguments[] = new Arg(new Variable($this->argumentCountVariable));
+        if ($type instanceof NullableType) {
+            $type = $type->type;
         }
 
-        if ($this->usesArgumentValues) {
-            $variadic = $this->getVariadicParameter($method->params);
+        if ($type instanceof UnionType) {
+            return array_any($type->types, self::allowsScalarCoercion(...));
+        }
 
-            if ($variadic instanceof Param) {
-                $arguments[] = new Arg(new StaticCall(
-                    new FullyQualified(ProxyDispatcher::class),
-                    'captureVariadicArguments',
-                    [
-                        new Arg(new Variable($variadic->var->name)),
-                        new Arg(new FuncCall(new FullyQualified('max'), [
-                            new Arg(new Int_(0)),
-                            new Arg(new Node\Expr\BinaryOp\Minus(
-                                new Variable($this->argumentCountVariable),
-                                new Int_($this->getFixedParameterCount($method->params))
-                            )),
-                        ])),
-                        new Arg(new ConstFetch(new Name($variadic->byRef ? 'true' : 'false'))),
-                    ]
-                ));
-            } else {
-                $arguments[] = new Arg(new Array_([], ['kind' => Array_::KIND_SHORT]));
+        return $type instanceof Identifier
+            && in_array(strtolower($type->toString()), ['int', 'float', 'string', 'bool'], true);
+    }
+
+    /**
+     * Forward the mapped arguments directly to the original body.
+     */
+    private function buildHelperCall(ClassMethod $method, ?Variable $variadicReference): StaticCall
+    {
+        $arguments = $this->usesArgumentCount ? [new Arg(new Variable($this->argumentCountVariable))] : [];
+
+        foreach ($method->params as $parameter) {
+            $value = $parameter->variadic && $variadicReference !== null
+                ? $variadicReference
+                : $this->buildArgumentMapFetch($parameter);
+            $arguments[] = new Arg($value, unpack: $parameter->variadic);
+        }
+
+        return new StaticCall(new Name('self'), $this->helperMethodName, $arguments);
+    }
+
+    /**
+     * Pass the fixed arguments in declaration order and keep variadic names and references intact.
+     */
+    private function buildStrictHelperCall(ClassMethod $method, ?Param $variadic): StaticCall
+    {
+        $fixed = $this->usesArgumentCount ? [new ArrayItem(new Variable($this->argumentCountVariable))] : [];
+
+        foreach ($method->params as $parameter) {
+            if (! $parameter->variadic) {
+                $fixed[] = new ArrayItem($this->buildArgumentMapFetch($parameter), byRef: $parameter->byRef);
             }
         }
 
-        foreach ($method->params as $parameter) {
-            $arguments[] = new Arg(
-                new Variable($parameter->var->name),
-                unpack: $parameter->variadic
+        $arguments = [
+            new Arg(new StaticCall(new Name('self'), $this->helperMethodName, [new VariadicPlaceholder])),
+            new Arg(new Array_($fixed, ['kind' => Array_::KIND_SHORT])),
+        ];
+
+        if ($variadic !== null) {
+            $arguments[] = new Arg($this->buildArgumentMapFetch($variadic));
+        }
+
+        return new StaticCall(new FullyQualified(ProxyDispatcher::class), 'invokeStrict', $arguments);
+    }
+
+    /**
+     * Preserve positional variadics for func_get_args() and func_get_arg().
+     */
+    private function captureVariadicArguments(Param $variadic, int $fixedCount): Expression
+    {
+        $values = new Variable($variadic->var->name);
+        $limit = new FuncCall(new FullyQualified('max'), [
+            new Arg(new Int_(0)),
+            new Arg(new Node\Expr\BinaryOp\Minus(new Variable($this->argumentCountVariable), new Int_($fixedCount))),
+        ]);
+        $capture = new StaticCall(new FullyQualified(ProxyDispatcher::class), 'captureVariadicArguments', [
+            new Arg($values),
+            new Arg($limit),
+            new Arg(new ConstFetch(new Name($variadic->byRef ? 'true' : 'false'))),
+        ]);
+
+        // PHP has detached references for by-value variadics. Positional lists
+        // can share storage until a write. Readers enforce the original count.
+        if (! $variadic->byRef) {
+            $capture = new Ternary(
+                new FuncCall(new FullyQualified('array_is_list'), [new Arg($values)]),
+                $values,
+                $capture
             );
         }
 
-        return $arguments;
+        return new Expression(new Assign(new Variable($this->variadicArgumentsVariable), $capture));
+    }
+
+    /**
+     * Build the read of one parameter from the forwarding closure's argument map.
+     */
+    private function buildArgumentMapFetch(Param $parameter): ArrayDimFetch
+    {
+        return new ArrayDimFetch(
+            new Variable($this->argumentMapVariable),
+            new String_($parameter->var->name)
+        );
     }
 
     /**
@@ -613,17 +694,22 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function buildArgumentFunctionReplacement(string $function, FuncCall $call): Node\Expr
     {
-        $this->usesArgumentCount = true;
+        if (! $this->usesArgumentCount) {
+            $this->reserveArgumentVariables();
+            $this->usesArgumentCount = true;
+        }
 
         if ($function === 'func_num_args') {
             return new Variable($this->argumentCountVariable, $call->getAttributes());
         }
 
-        $this->usesArgumentValues = true;
+        $this->capturedVariadic = $this->getVariadicParameter($this->activeMethod->params);
         $arguments = [
             new Arg(new Variable($this->argumentCountVariable)),
             new Arg($this->buildCurrentFixedArguments()),
-            new Arg(new Variable($this->variadicArgumentsVariable)),
+            new Arg($this->capturedVariadic === null
+                ? new Array_([], ['kind' => Array_::KIND_SHORT])
+                : new Variable($this->variadicArgumentsVariable)),
         ];
 
         if ($function === 'func_get_arg') {
@@ -737,21 +823,29 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $this->nestedFunctionStack = [];
         $hash = substr(hash('xxh128', $this->targetClassName . '::' . $method->name->toString()), 0, 12);
         $this->helperMethodName = $this->reserveMethodName("__hypervelAopOriginal_{$hash}");
+        $this->argumentCountVariable = "__hypervelAopCount_{$hash}";
+        $this->variadicArgumentsVariable = "__hypervelAopVariadic_{$hash}";
+        $this->argumentMapVariable = "__hypervelAopArguments_{$hash}";
+        $this->usesArgumentCount = false;
+        $this->capturedVariadic = null;
+    }
 
+    /**
+     * Scan the entire method once, only when argument introspection adds locals to its body.
+     */
+    private function reserveArgumentVariables(): void
+    {
         $usedVariables = [];
         $finder = new NodeFinder;
 
-        foreach ($finder->findInstanceOf($method, Variable::class) as $variable) {
+        foreach ($finder->findInstanceOf($this->activeMethod, Variable::class) as $variable) {
             if (is_string($variable->name)) {
                 $usedVariables[$variable->name] = true;
             }
         }
 
-        $this->argumentCountVariable = $this->uniqueVariableName("__hypervelAopCount_{$hash}", $usedVariables);
-        $usedVariables[$this->argumentCountVariable] = true;
-        $this->variadicArgumentsVariable = $this->uniqueVariableName("__hypervelAopVariadic_{$hash}", $usedVariables);
-        $this->usesArgumentCount = false;
-        $this->usesArgumentValues = false;
+        $this->argumentCountVariable = $this->uniqueVariableName($this->argumentCountVariable, $usedVariables);
+        $this->variadicArgumentsVariable = $this->uniqueVariableName($this->variadicArgumentsVariable, $usedVariables);
     }
 
     /**
@@ -764,8 +858,9 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $this->helperMethodName = '';
         $this->argumentCountVariable = '';
         $this->variadicArgumentsVariable = '';
+        $this->argumentMapVariable = '';
         $this->usesArgumentCount = false;
-        $this->usesArgumentValues = false;
+        $this->capturedVariadic = null;
     }
 
     /**
@@ -898,23 +993,31 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function getVariadicParameter(array $parameters): ?Param
     {
-        foreach ($parameters as $parameter) {
-            if ($parameter->variadic) {
-                return $parameter;
-            }
-        }
+        $last = end($parameters);
 
-        return null;
+        return $last && $last->variadic ? $last : null;
     }
 
     /**
-     * Count the fixed parameters before a possible variadic parameter.
+     * Determine whether calls in the proxy source enforce strict parameter types.
      *
-     * @param array<int, Param> $parameters
+     * @param array<Node> $nodes
      */
-    private function getFixedParameterCount(array $parameters): int
+    private function declaresStrictTypes(array $nodes): bool
     {
-        return count($parameters) - ($this->getVariadicParameter($parameters) instanceof Param ? 1 : 0);
+        foreach ($nodes as $node) {
+            if (! $node instanceof Declare_) {
+                continue;
+            }
+
+            foreach ($node->declares as $declare) {
+                if (strtolower($declare->key->toString()) === 'strict_types') {
+                    return $declare->value instanceof Int_ && $declare->value->value === 1;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

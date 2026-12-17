@@ -12,14 +12,14 @@ class ProceedingJoinPointTest extends TestCase
     public function testProcessOriginalMethod(): void
     {
         $obj = new ProceedingJoinPoint(
-            fn () => 1,
+            static fn (array $arguments): array => $arguments,
             ProceedingJoinPointTarget::class,
             'incr',
-            ['keys' => []],
+            ['order' => ['value'], 'keys' => ['value' => 1], 'variadic' => ''],
             null
         );
 
-        $this->assertSame(1, $obj->processOriginalMethod());
+        $this->assertSame(['value' => 1], $obj->processOriginalMethod());
     }
 
     public function testGetArguments(): void

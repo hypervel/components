@@ -94,6 +94,28 @@ class InteractsWithAopTest extends TestCase
         $this->assertSame([2, 'alpha', 'beta'], $result);
     }
 
+    public function testCallWithAspectsKeepsByReferenceWritesVisibleOnTheJoinPoint(): void
+    {
+        AspectCollector::setAround(ArgumentsAfterProcessAspect::class, [InteractsWithAopTarget::class . '::collect']);
+
+        $result = $this->callWithAspects(new InteractsWithAopTarget, 'collect', [
+            'value' => 1,
+            'output' => [],
+            'rest' => [10, 20],
+        ]);
+
+        $this->assertSame(['value' => 1, 'output' => [1], 'rest' => [11, 21]], $result);
+    }
+
+    public function testCallWithAspectsWritesBackToAReplacedArgumentMap(): void
+    {
+        AspectCollector::setAround(ReplaceAndCollectAspect::class, [InteractsWithAopTarget::class . '::collect']);
+
+        $result = $this->callWithAspects(new InteractsWithAopTarget, 'collect', ['value' => 1, 'output' => []]);
+
+        $this->assertSame(['value' => 2, 'output' => [2], 'rest' => ['named' => 11]], $result);
+    }
+
     public function testCallWithAspectsSupportsExactMethodRules(): void
     {
         AspectCollector::setAround(AppendSuffixAspect::class, [InteractsWithAopTarget::class . '::intercepted']);
@@ -192,6 +214,15 @@ class InteractsWithAopTarget
         return array_merge([$id], $values);
     }
 
+    public function collect(int $value, array &$output, int &...$rest): void
+    {
+        $output[] = $value;
+
+        foreach ($rest as &$item) {
+            ++$item;
+        }
+    }
+
     public function intercepted(): string
     {
         return 'intercepted';
@@ -250,6 +281,26 @@ class CaptureArgumentsAspect extends AbstractAspect
     public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
     {
         return $proceedingJoinPoint->getArguments();
+    }
+}
+
+class ArgumentsAfterProcessAspect extends AbstractAspect
+{
+    public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+    {
+        $proceedingJoinPoint->process();
+
+        return $proceedingJoinPoint->arguments['keys'];
+    }
+}
+
+class ReplaceAndCollectAspect extends ArgumentsAfterProcessAspect
+{
+    public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+    {
+        $proceedingJoinPoint->arguments['keys'] = ['value' => 2, 'output' => [], 'rest' => ['named' => 10]];
+
+        return parent::process($proceedingJoinPoint);
     }
 }
 

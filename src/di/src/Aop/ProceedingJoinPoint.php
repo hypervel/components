@@ -20,6 +20,9 @@ class ProceedingJoinPoint
     /**
      * Create an invocation of an intercepted method.
      *
+     * The original method receives the `keys` map and reads its parameters from it by name.
+     *
+     * @param Closure(array<string, mixed>): mixed $originalMethod
      * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
      */
     public function __construct(
@@ -29,6 +32,8 @@ class ProceedingJoinPoint
         public array $arguments,
         protected readonly ?object $instance
     ) {
+        // A forwarding closure may take the map by reference, so it needs a variable even for an empty call.
+        $this->arguments['keys'] ??= [];
     }
 
     /**
@@ -50,9 +55,8 @@ class ProceedingJoinPoint
     public function processOriginalMethod(): mixed
     {
         $this->pipe = null;
-        $closure = $this->originalMethod;
-        $arguments = $this->getArguments();
-        return $closure(...$arguments);
+
+        return ($this->originalMethod)($this->arguments['keys']);
     }
 
     /**
