@@ -60,7 +60,6 @@ jobs:
           TEST_SERVER_HOST: 127.0.0.1
         run: |
           vendor/bin/paratest tests/Integration/Grpc
-          vendor/bin/phpunit tests/Integration/Tenancy/GrpcTenancyFeatureTest.php
 
       - name: Execute grpc-go client against Hypervel
         run: .tmp/grpc-interop/client

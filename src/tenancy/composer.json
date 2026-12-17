@@ -78,8 +78,6 @@
         "symfony/routing": "~8.1.15 || ^8.2.2"
     },
     "suggest": {
-        "hypervel/grpc": "Required for tenant-aware gRPC clients and server middleware.",
-        "hypervel/nested-set": "Required for tenant-partitioned nested set trees.",
         "hypervel/scout": "Required for tenant-isolated search indexes and credentials.",
         "hypervel/sentry": "Required for tenant attribution in Sentry.",
         "hypervel/telescope": "Required for tenant tags in Telescope."

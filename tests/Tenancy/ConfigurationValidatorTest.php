@@ -413,6 +413,18 @@ class ConfigurationValidatorTest extends TestCase
         $this->validate();
     }
 
+    public function testRejectsNonDomainLandlordResolver(): void
+    {
+        config()->set('tenancy.roles.landlord.resolver', 'path');
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'role [landlord] resolves from its configured landlord surface and must use the [domain] resolver.',
+        );
+
+        $this->validate();
+    }
+
     /**
      * Assert unresolved handlers are constructible through their configured path.
      */

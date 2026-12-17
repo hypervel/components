@@ -40,6 +40,7 @@ use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Engine\Channel;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\Ai\Fixtures\Tools\ApprovableNamedTool;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -435,6 +436,7 @@ class CoroutineIsolationTest extends TestCase
     protected function manager(): AiManager
     {
         $application = Double::for(Application::class, override: true)->strict();
+        $application->allows('bound')->with(TenancyManager::class)->returns(false);
         $application->allows('make')->with('config')->returns(new Repository([
             'ai' => [
                 'default' => 'configured',

@@ -117,7 +117,6 @@ use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
@@ -234,7 +233,6 @@ class TenancyServiceProvider extends ServiceProvider
      * Bootstrap tenancy services.
      */
     public function boot(
-        GrpcIntegration $grpc,
         CacheManager $cache,
         FilesystemManager $filesystems,
         TenantFilesystemDriver $tenantFilesystems,
@@ -288,7 +286,6 @@ class TenancyServiceProvider extends ServiceProvider
             $this->app->make(LogSecurityEvent::class)->handle($event);
         });
 
-        $grpc->boot();
         $this->registerCacheDriver($cache, $tenancy);
         $this->registerFilesystemDriver(
             $filesystems,

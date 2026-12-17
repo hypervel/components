@@ -21,6 +21,7 @@ class AnalysisServiceProvider extends ServiceProvider
 
         $this->loadMigrationsFrom([
             default_migration_path('notifications'),
+            $root . '/ai/database/migrations',
             $root . '/sanctum/database/migrations',
             $database . '/publish',
             $root . '/passport/database/migrations',
