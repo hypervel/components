@@ -17,13 +17,12 @@ class AnalysisServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $root = dirname(__DIR__, 4) . '/src';
-        $database = $root . '/tenancy/database';
 
         $this->loadMigrationsFrom([
             default_migration_path('notifications'),
+            $root . '/activity-log/database/publish',
             $root . '/ai/database/migrations',
             $root . '/sanctum/database/migrations',
-            $database . '/publish',
             $root . '/passport/database/migrations',
             $root . '/oidc/database/migrations',
             $root . '/permission/database/migrations',

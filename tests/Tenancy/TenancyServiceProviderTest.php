@@ -298,7 +298,7 @@ class TenancyServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert package configuration and optional migrations are publishable.
+     * Assert package configuration is publishable.
      */
     public function testProviderRegistersPublishGroups(): void
     {
@@ -310,19 +310,6 @@ class TenancyServiceProviderTest extends TestCase
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-config',
-            ),
-        );
-
-        $this->assertSame(
-            [
-                dirname(__DIR__, 2)
-                . '/src/tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
-                    'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-                ),
-            ],
-            ServiceProvider::pathsToPublish(
-                TenancyServiceProvider::class,
-                'tenancy-notification-migrations',
             ),
         );
     }

@@ -3075,6 +3075,65 @@ class SchemaAggregatorTest extends PHPStanTestCase
         });
     }
 
+    #[Test]
+    public function itAggregatesNotificationsAndActivityLogConditionalMigrationsForAllTenancyModes(): void
+    {
+        $notificationsSource = str_replace(
+            '{{table}}',
+            'notifications',
+            (string) file_get_contents(dirname(__DIR__, 3) . '/src/notifications/src/Console/stubs/notifications.stub'),
+        );
+        $activityLogSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/activity-log/database/publish/2026_08_04_000000_create_activity_log_table.php');
+
+        $this->withTenancyBlueprintMacros(function (callable $runSources) use ($notificationsSource, $activityLogSource): void {
+            $defaultConnection = config()->string('database.default');
+            $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
+            $intId = in_array($driver, ['mysql', 'mariadb'], true) ? 'int<0, max>|numeric-string' : 'int';
+
+            // 1. Tenancy disabled: both migrations take their stock non-tenant schemas.
+            $disabled = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$notificationsSource, $activityLogSource]));
+            $disabledNotifications = $this->columns($disabled, 'notifications', $defaultConnection);
+            $disabledActivity = $this->columns($disabled, 'activity_log', $defaultConnection);
+            $this->assertNotNull($disabledNotifications);
+            $this->assertNotNull($disabledActivity);
+            $this->assertTrue($this->table($disabled, 'notifications', $defaultConnection)->complete);
+            $this->assertTrue($this->table($disabled, 'activity_log', $defaultConnection)->complete);
+            $this->assertArrayNotHasKey('tenant_id', $disabledNotifications);
+            $this->assertSame([$intId, false], $disabledNotifications['notifiable_id']);
+            $this->assertArrayNotHasKey('tenant_id', $disabledActivity);
+            $this->assertSame([$intId, false], $disabledActivity['id']);
+
+            // 2. Tenancy enabled (default non-global): both add non-null string tenant_id, activity_log uses UUID string id.
+            $tenant = $this->withTenancyContainer(true, [], static fn (): SchemaAggregator => $runSources([$notificationsSource, $activityLogSource]));
+            $tenantNotifications = $this->columns($tenant, 'notifications', $defaultConnection);
+            $tenantActivity = $this->columns($tenant, 'activity_log', $defaultConnection);
+            $this->assertNotNull($tenantNotifications);
+            $this->assertNotNull($tenantActivity);
+            $this->assertTrue($this->table($tenant, 'notifications', $defaultConnection)->complete);
+            $this->assertTrue($this->table($tenant, 'activity_log', $defaultConnection)->complete);
+            $this->assertSame(['string', false], $tenantNotifications['tenant_id']);
+            $this->assertSame([$intId, false], $tenantNotifications['notifiable_id']);
+            $this->assertSame(['string', false], $tenantActivity['tenant_id']);
+            $this->assertSame(['string', false], $tenantActivity['id']);
+
+            // 3. Tenancy enabled with explicit global opt-out: both revert cleanly to stock schemas.
+            $global = $this->withTenancyContainer(
+                true,
+                ['notifications', 'activity_log'],
+                static fn (): SchemaAggregator => $runSources([$notificationsSource, $activityLogSource]),
+            );
+            $globalNotifications = $this->columns($global, 'notifications', $defaultConnection);
+            $globalActivity = $this->columns($global, 'activity_log', $defaultConnection);
+            $this->assertNotNull($globalNotifications);
+            $this->assertNotNull($globalActivity);
+            $this->assertTrue($this->table($global, 'notifications', $defaultConnection)->complete);
+            $this->assertTrue($this->table($global, 'activity_log', $defaultConnection)->complete);
+            $this->assertArrayNotHasKey('tenant_id', $globalNotifications);
+            $this->assertArrayNotHasKey('tenant_id', $globalActivity);
+            $this->assertSame([$intId, false], $globalActivity['id']);
+        });
+    }
+
     /**
      * Register Tenancy Blueprint macros temporarily and invoke a callback with a source runner and parser.
      *
