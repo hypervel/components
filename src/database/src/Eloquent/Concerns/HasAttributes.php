@@ -319,6 +319,13 @@ trait HasAttributes
     protected const int DIRECT_WITH_KEY_GETTERS = 2;
 
     /**
+     * The mark of a timestamp column that has no accessor, which is read as a date while the model uses timestamps.
+     *
+     * It is falsy, so every other direct read passes it over without a check of its own.
+     */
+    protected const int DIRECT_TIMESTAMP = 0;
+
+    /**
      * The cast and date checks that a direct write and a direct comparison both do without.
      */
     protected const array ATTRIBUTE_CAST_METHODS = [
@@ -405,7 +412,7 @@ trait HasAttributes
     /**
      * The attribute names of each class that are read without an accessor.
      *
-     * A name of a class with a key getter of its own holds the mark in place of true.
+     * A name of a class with a key getter of its own holds the mark in place of true, and a timestamp column its own.
      *
      * @var array<class-string, array<string, bool|int>>
      */
@@ -1510,6 +1517,16 @@ trait HasAttributes
                         return $this->castAttribute($key, $value);
                 }
             }
+
+            // A timestamp column with no cast is a date while the model uses timestamps, as getDates() lists it.
+            if ($direct === self::DIRECT_TIMESTAMP
+                && ! array_key_exists($key, $this->casts)
+                && $key !== $this->primaryKey
+                && ! isset($this->classCastCache[$key])) {
+                $value = $this->attributes[$key];
+
+                return $value === null || ! $this->usesTimestamps() ? $value : $this->asDateTime($value);
+            }
         } elseif (array_key_exists($key, $this->relations)
             && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
             && ! array_key_exists($key, $this->casts)
@@ -1546,7 +1563,7 @@ trait HasAttributes
     /**
      * Determine whether a stored attribute is read without an accessor or a customized conversion method.
      *
-     * The timestamp columns never are: they are dates. A class with a key getter of its own gets the mark in place of true.
+     * The timestamp columns are dates and get a mark of their own. A class with a key getter of its own gets one in place of true.
      */
     protected function readsAttributeDirectly(string $key): bool|int
     {
@@ -1559,12 +1576,12 @@ trait HasAttributes
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
             'isEncryptedCastable', 'isEnumCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
             'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
-        ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key)
-            // Tested after the accessor checks: only a name those have looked up is remembered below.
-            && $key !== static::CREATED_AT && $key !== static::UPDATED_AT;
+        ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
 
-        // The mark is on every name of the class, so nothing remembered depends on one instance's key name.
-        if ($direct && ! (static::$defaultKeyCasts[static::class] ??= static::inheritsModelMethods(self::KEY_CAST_METHODS))) {
+        if ($direct && ($key === static::CREATED_AT || $key === static::UPDATED_AT)) {
+            $direct = self::DIRECT_TIMESTAMP;
+        } elseif ($direct && ! (static::$defaultKeyCasts[static::class] ??= static::inheritsModelMethods(self::KEY_CAST_METHODS))) {
+            // The mark is on every name of the class, so nothing remembered depends on one instance's key name.
             $direct = self::DIRECT_WITH_KEY_GETTERS;
         }
 
@@ -2739,7 +2756,8 @@ trait HasAttributes
      */
     protected function isStandardDateFormat(string $value): bool
     {
-        return (bool) preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value);
+        // The pattern matches ten characters at most, and a line break after them. A stored timestamp is longer.
+        return strlen($value) <= 11 && preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value);
     }
 
     /**

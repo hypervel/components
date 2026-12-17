@@ -1574,3 +1574,29 @@ Three local changes, each compared with the code just before it. Medians in µs 
 | `collection-to-array-zone-100` | 1,965 | 1,840 | 1,933–2,016 / 1,781–1,910 |
 
 Removing the cast reference scan from a verified hydration prototype changed nothing measurable on `hydrate-1` to `hydrate-100`, so it stays.
+
+## Timestamp reads
+
+Compared `df4d2d490` with the changes below. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from five alternating pairs of fresh processes on one pinned core, with the default seven 200 ms samples per case.
+
+A `created_at` or `updated_at` column with no accessor is read straight after the direct attribute check: when it has no cast and the model uses timestamps it goes to `asDateTime()`, without the accessor, cast and `getDates()` lookups of the full path. `isStandardDateFormat()` checks the length before running its pattern, which a stored timestamp is too long to match.
+
+| Scenario | Before, ns (range) | After, ns (range) |
+| --- | ---: | ---: |
+| `model-read-timestamp` | 4,230 (4,210–4,292) | 3,034 (3,003–3,065) |
+| `resource-model-fields-100` | 714,399 (702,051–723,627) | 550,601 (543,938–567,685) |
+| `model-read-casts-first` | 4,906 (4,889–5,106) | 4,732 (4,699–4,787) |
+| `model-read-casts-repeat` | 4,686 (4,608–4,763) | 4,470 (4,394–4,579) |
+| `model-read` | 510.7 (509–512) | 510.2 (507–520) |
+| `model-read-uuid` | 623.1 (620–629) | 626.8 (624–642) |
+| `hydrate-1` | 2,401 (2,381–2,432) | 2,429 (2,393–2,455) |
+| `hydrate-100` | 25,837 (25,553–26,578) | 25,441 (25,219–25,720) |
+| `resource-collection-100` | 411,455 (405,939–415,408) | 411,099 (405,917–416,749) |
+| `collection-to-array-100` | 158,437 (153,603–161,488) | 157,205 (155,984–157,770) |
+| `model-to-array` | 8,135 (8,065–8,290) | 8,210 (8,137–8,498) |
+
+Measured one step at a time, the timestamp read alone took `model-read-timestamp` from 4,337 to 3,220 ns, and the length check took `asDateTime()` on a stored timestamp from 2,681 to 2,563 ns.
+
+A first version marked the timestamp columns as direct reads with a value that is true in a condition, which added a comparison to every read of a plain attribute: 157.9 → 170.0 ns (ranges 156–159 / 170–171). The mark is now one the plain read's own condition already rejects.
+
+What is left of a timestamp read is `asDateTime()`: Carbon's `createFromFormat()` is 1,350 ns against 700 ns for the native call, the connection's date format 420 ns across a chain of eight calls, and the default date factory check about 200 ns. Remembering the date format per class was not tried: the chain is what honors a held connection and a changed default connection.

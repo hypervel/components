@@ -55,6 +55,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `resource-fields`, `resource-merge-named-20`, `resource-merge-list-20` | Resolve a single resource with nested fields or 20 merges of named fields or list items |
 | `resource-rows-1`, `resource-rows-100` | Resolve a collection of one or 100 two-field arrays |
 | `resource-wrap-100`, `resource-collection-100` | Wrap 100 chirps with eager-loaded authors in resources, or resolve the already wrapped collection |
+| `resource-model-fields-100` | Resolve 100 chirps through a resource that names its fields: the key, the text, the creation date and the loaded author |
 | `json-api-1`, `json-api-100` | Wrap and resolve one or 100 chirps as JSON:API resources with authors already loaded and no requested relationships |
 | `json-api-sparse-100`, `json-api-author-100` | Resolve the same 100 chirps with only the text field or with author identifiers |
 | `json-api-included-authors-100`, `json-api-included-chirps-200` | Resolve the included resources and then the data, as a response does: 100 chirps that share ten authors, and ten authors with twenty chirps each |
@@ -62,6 +63,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |
 | `model-read-casts-first`, `model-read-casts-repeat` | Read an object, a collection and a timestamp on a fresh clone or repeatedly on one model |
+| `model-read-timestamp` | Reading `created_at` of one stored model, which has no cast of its own |
 | `model-new` | One new model with no attributes |
 | `model-new-defaults` | The same for a class with its own `defaults()`, which runs every construction step for each instance |
 | `model-new-instance` | `newInstance()` on a model with casts, as a query calls it for the models it builds |

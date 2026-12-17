@@ -23,6 +23,7 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\AuthorResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpFieldsResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CustomizedInstantChirp;
@@ -581,6 +582,14 @@ try {
                 $resources->resolve($request);
             }
         },
+        // Most resources name their fields, so each one reads its model's attributes.
+        'resource-model-fields-100' => static function (int $operations) use ($chirps, &$fixtures): void {
+            [$resources, $request] = $fixtures['field-resources'] ??= [ChirpFieldsResource::collection($chirps(100, true)), Request::create('/')];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $resources->resolve($request);
+            }
+        },
         'collection-json-15' => $json(15),
         'collection-json-100' => $json(100),
         'model-to-array' => static function (int $operations) use ($chirps): void {
@@ -601,6 +610,13 @@ try {
         'model-read-uuid' => $readStored(UuidInstantChirp::class, $uuidChirp),
         'model-read-casts-first' => $readCasts(true),
         'model-read-casts-repeat' => $readCasts(false),
+        'model-read-timestamp' => static function (int $operations) use ($chirps): void {
+            $chirp = $chirps(15, false)->first();
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $chirp->created_at;
+            }
+        },
         'model-new' => static function (int $operations): void {
             for ($index = 0; $index < $operations; ++$index) {
                 new Chirp;
