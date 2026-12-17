@@ -2,6 +2,8 @@
 
 This developer-only harness times calls to methods that aspects intercept, next to the same calls on a class with no aspect. It shows what a change to the generated proxy code or to the dispatch path costs or saves for each shape of method. It is not an application command or part of the PHPUnit suite.
 
+See [recorded measurements](results.md).
+
 Run from the components root on an idle machine:
 
 ```shell
