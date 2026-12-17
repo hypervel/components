@@ -12,6 +12,7 @@ use GuzzleHttp\Handler\ContextualCurlMultiHandler;
 use GuzzleHttp\Handler\CurlMultiHandler;
 use GuzzleHttp\Promise\CancellationException;
 use GuzzleHttp\Promise\Coroutine as PromiseCoroutine;
+use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\Utils;
 use GuzzleHttp\Psr7\Request;
@@ -19,6 +20,7 @@ use GuzzleHttp\Psr7\Response;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
+use Hypervel\Http\Client\Guzzle\CoroutineState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Http\Client\Guzzle\Fixtures\HttpServer;
 use JMac\Testing\Double;
@@ -28,6 +30,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine;
+use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use WeakReference;
 
@@ -126,6 +129,77 @@ class CoroutineStateTest extends TestCase
             'normal exit' => [false],
             'canceled owner' => [true],
         ];
+    }
+
+    public function testCancelIncludesWorkTrackedByCancellationCallbacksAfterAFailure(): void
+    {
+        $state = CoroutineState::forCurrent();
+        $failure = new RuntimeException('cancel failed');
+        $first = Double::for(PromiseInterface::class)->strict();
+        $first->allows('getState')->returns(PromiseInterface::PENDING);
+        $first->expects('then')->returns(new Promise);
+        $first->expects('cancel')->throws($failure);
+        $state->track($first);
+        $state->track($first);
+
+        $retry = new Promise;
+        $state->track(new Promise(null, static fn () => $state->track($retry)));
+
+        try {
+            $state->cancel();
+            $this->fail('The cancellation failure was lost.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+        $this->assertSame(PromiseInterface::REJECTED, $retry->getState());
+    }
+
+    public function testFinishDrainsAfterFailedCancellationAndPreservesCoroutineCancellation(): void
+    {
+        $state = CoroutineState::forCurrent();
+        $first = new Promise(null, static function () use (&$first): void {
+            $first->resolve();
+
+            throw new RuntimeException('late cleanup failure');
+        });
+        $state->track($first);
+        $transfer = (new CurlMultiHandler)(new Request('GET', 'http://127.0.0.1:1'), ['delay' => 60000]);
+        $cancellation = new CanceledException('canceled during cleanup');
+        $state->queue->add(static fn () => throw $cancellation);
+
+        try {
+            $state->finish();
+            $this->fail('The coroutine cancellation was lost.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+        $this->assertSame(PromiseInterface::REJECTED, $transfer->getState());
+        $this->assertTrue($state->queue->isEmpty());
+    }
+
+    public function testSettledWorkNeedsNoCallbacksOrCancellation(): void
+    {
+        $state = CoroutineState::forCurrent();
+        $settled = Double::for(PromiseInterface::class)->strict();
+        $settled->expects('getState')->returns(PromiseInterface::FULFILLED);
+
+        $state->track($settled);
+        $state->finish();
+    }
+
+    public function testLateReleaseCannotDropWorkTrackedAfterCancellation(): void
+    {
+        $state = CoroutineState::forCurrent();
+        $promise = Double::for(PromiseInterface::class)->strict();
+        $promise->allows('getState')->returns(PromiseInterface::PENDING);
+        $promise->expects('then')->times(2)->with(Argument::any(), Argument::capture($release))->returns(new Promise);
+        $promise->expects('cancel')->times(2);
+
+        // Reuse the same double to simulate a retry receiving the canceled promise's object ID.
+        $state->track($promise);
+        $state->queue->add(static fn () => $state->track($promise));
+        $state->queue->add($release);
+        $state->finish();
     }
 
     public function testExitCleanupCancelsTransfersCreatedByRetryCallbacks(): void

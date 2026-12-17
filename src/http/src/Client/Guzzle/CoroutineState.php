@@ -25,6 +25,8 @@ class CoroutineState implements NonCopyableContext
     /** @var array<int, PromiseInterface> */
     protected array $promises = [];
 
+    protected int $generation = 0;
+
     /**
      * Create a queue whose lifetime follows its coroutine rather than the process.
      */
@@ -65,9 +67,17 @@ class CoroutineState implements NonCopyableContext
     public function track(PromiseInterface $promise): void
     {
         $identifier = spl_object_id($promise);
+        if (isset($this->promises[$identifier]) || $promise->getState() !== PromiseInterface::PENDING) {
+            return;
+        }
+
+        // A queued release can outlive its canceled promise and see a retry with the same object ID.
+        $generation = $this->generation;
         $this->promises[$identifier] = $promise;
-        $release = function () use ($identifier): void {
-            unset($this->promises[$identifier]);
+        $release = function () use ($identifier, $generation): void {
+            if ($generation === $this->generation) {
+                unset($this->promises[$identifier]);
+            }
         };
 
         $promise->then($release, $release);
@@ -78,9 +88,24 @@ class CoroutineState implements NonCopyableContext
      */
     public function cancel(): void
     {
-        foreach ($this->promises as $identifier => $promise) {
-            unset($this->promises[$identifier]);
-            $promise->cancel();
+        $failure = null;
+
+        while ($this->promises !== []) {
+            $promises = $this->promises;
+            $this->promises = [];
+            ++$this->generation;
+
+            foreach ($promises as $promise) {
+                try {
+                    $promise->cancel();
+                } catch (Throwable $exception) {
+                    $failure = Coroutine::preferCancellation($failure, $exception);
+                }
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 
@@ -92,9 +117,8 @@ class CoroutineState implements NonCopyableContext
         $failure = null;
 
         do {
-            $this->cancel();
-
             try {
+                $this->cancel();
                 $this->queue->run();
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
