@@ -7,7 +7,8 @@ namespace Hypervel\Http\Resources;
 use Hypervel\Http\Resources\Attributes\PreserveKeys;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Stringable;
+use Hypervel\Support\Str;
+use Hypervel\Support\StrCache;
 use ReflectionClass;
 
 use function array_all;
@@ -315,7 +316,7 @@ trait ConditionallyLoadsAttributes
      */
     public function whenCounted(string $relationship, mixed $value = null, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->finish('_count')->value();
+        $attribute = Str::finish(StrCache::snake($relationship), '_count');
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
@@ -343,7 +344,7 @@ trait ConditionallyLoadsAttributes
      */
     public function whenAggregated(string $relationship, string $column, string $aggregate, mixed $value = null, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->append('_')->append($aggregate)->append('_')->finish($column)->value();
+        $attribute = Str::finish(StrCache::snake($relationship) . '_' . $aggregate . '_', $column);
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
@@ -371,7 +372,7 @@ trait ConditionallyLoadsAttributes
      */
     public function whenExistsLoaded(string $relationship, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->finish('_exists')->value();
+        $attribute = Str::finish(StrCache::snake($relationship), '_exists');
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
