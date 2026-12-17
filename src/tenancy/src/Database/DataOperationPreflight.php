@@ -11,6 +11,8 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
@@ -149,6 +151,7 @@ class DataOperationPreflight
     public function externalStateCleaners(): array
     {
         $cleaners = [];
+        $resumableClasses = [];
 
         foreach ($this->container->tagged(TenantExternalStateCleaner::TAG) as $cleaner) {
             if (! $cleaner instanceof TenantExternalStateCleaner) {
@@ -157,10 +160,44 @@ class DataOperationPreflight
                 );
             }
 
+            if ($cleaner instanceof ResumableTenantExternalStateCleaner) {
+                if (isset($resumableClasses[$cleaner::class])) {
+                    throw MisconfigurationException::because(
+                        'Resumable tenant external-state cleaner [' . $cleaner::class . '] may only be registered once.',
+                    );
+                }
+
+                $resumableClasses[$cleaner::class] = true;
+            }
+
             $cleaners[] = $cleaner;
         }
 
         return $cleaners;
+    }
+
+    /**
+     * Return every registered tenant cache invalidator.
+     *
+     * @internal
+     *
+     * @return list<TenantCacheInvalidator>
+     */
+    public function cacheInvalidators(): array
+    {
+        $invalidators = [];
+
+        foreach ($this->container->tagged(TenantCacheInvalidator::TAG) as $invalidator) {
+            if (! $invalidator instanceof TenantCacheInvalidator) {
+                throw MisconfigurationException::because(
+                    'Every service tagged as a tenant cache invalidator must implement [' . TenantCacheInvalidator::class . '].',
+                );
+            }
+
+            $invalidators[] = $invalidator;
+        }
+
+        return $invalidators;
     }
 
     /**

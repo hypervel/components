@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -33,67 +36,146 @@ return new class extends Migration {
 
         throw_if($teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
 
-        if (! Schema::hasColumn($tableNames['roles'], $teamForeignKey)) {
-            Schema::table($tableNames['roles'], static function (Blueprint $table) use ($teamForeignKey): void {
-                $table->unsignedBigInteger($teamForeignKey)->nullable()->after('id');
-                $table->index($teamForeignKey, 'roles_team_foreign_key_index');
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+        $driver = DB::getDriverName();
 
-                $table->dropUnique('roles_name_guard_name_unique');
-                $table->unique([$teamForeignKey, 'name', 'guard_name']);
+        if (! DB::withoutPretending(static fn (): bool => Schema::hasColumn($tableNames['roles'], $teamForeignKey))) {
+            Schema::table($tableNames['roles'], static function (Blueprint $table) use ($usesTenancy, $teamForeignKey): void {
+                $table->unsignedBigInteger($teamForeignKey)->nullable()->after('id');
+
+                if (! $usesTenancy) {
+                    $table->index($teamForeignKey, 'roles_team_foreign_key_index');
+                }
+
+                $table->dropUnique($usesTenancy ? Schema::qualifyIndexName('roles_tenant_name_guard_uq') : ['name', 'guard_name']);
+
+                if ($usesTenancy) {
+                    $table->tenantUnique([$teamForeignKey, 'name', 'guard_name'], Schema::qualifyIndexName('roles_tenant_team_name_guard_uq'));
+                } else {
+                    $table->unique([$teamForeignKey, 'name', 'guard_name']);
+                }
             });
+        } else {
+            $rolesUpgraded = DB::withoutPretending(static fn (): bool => Schema::hasIndex(
+                $tableNames['roles'],
+                $usesTenancy ? ['tenant_id', $teamForeignKey, 'name', 'guard_name'] : [$teamForeignKey, 'name', 'guard_name'],
+                'unique',
+            ) && ! Schema::hasIndex(
+                $tableNames['roles'],
+                $usesTenancy ? ['tenant_id', 'name', 'guard_name'] : ['name', 'guard_name'],
+                'unique',
+            ) && ($usesTenancy || Schema::hasIndex($tableNames['roles'], [$teamForeignKey])));
+
+            throw_if(
+                ! $rolesUpgraded,
+                RuntimeException::class,
+                'Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.',
+            );
         }
 
-        if (! Schema::hasColumn($tableNames['model_has_permissions'], $teamForeignKey)) {
-            Schema::table($tableNames['model_has_permissions'], static function (Blueprint $table) use ($tableNames, $teamForeignKey, $modelMorphKey, $pivotPermission): void {
-                $table->unsignedBigInteger($teamForeignKey)->default(1);
-                $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
+        // In tenant mode, adding ['tenant_id', $pivot*] before dropping the primary key satisfies both
+        // tenant foreign keys on both model pivot tables without dropping and recreating them.
+        $ensurePivotUpgradeComplete = static function (string $tableKey) use ($tableNames, $usesTenancy, $teamForeignKey, $pivotPermission, $pivotRole, $modelMorphKey): void {
+            $table = $tableNames[$tableKey];
+            $pivotKey = $tableKey === 'model_has_permissions' ? $pivotPermission : $pivotRole;
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->dropForeign([$pivotPermission]);
+            $upgraded = DB::withoutPretending(static fn (): bool => Schema::hasIndex(
+                $table,
+                $usesTenancy
+                    ? ['tenant_id', $teamForeignKey, $pivotKey, $modelMorphKey, 'model_type']
+                    : [$teamForeignKey, $pivotKey, $modelMorphKey, 'model_type'],
+                'primary',
+            )
+                && Schema::hasIndex($table, $usesTenancy ? ['tenant_id', $pivotKey] : [$teamForeignKey])
+                && Schema::hasForeignKey($table, $usesTenancy ? ['tenant_id', $pivotKey] : [$pivotKey])
+                && (! $usesTenancy || Schema::hasForeignKey($table, ['tenant_id'])));
+
+            throw_if(
+                ! $upgraded,
+                RuntimeException::class,
+                "Permission teams upgrade is incomplete on the {$table} table. Repair the primary key, index, and foreign key before retrying.",
+            );
+        };
+
+        if (! DB::withoutPretending(static fn (): bool => Schema::hasColumn($tableNames['model_has_permissions'], $teamForeignKey))) {
+            Schema::table($tableNames['model_has_permissions'], static function (Blueprint $table) use ($usesTenancy, $driver, $tableNames, $teamForeignKey, $modelMorphKey, $pivotPermission): void {
+                $table->unsignedBigInteger($teamForeignKey)->default(1);
+
+                if ($usesTenancy) {
+                    $table->index(['tenant_id', $pivotPermission], Schema::qualifyIndexName('model_has_permissions_tenant_idx'));
+                } else {
+                    $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
+
+                    if ($driver !== 'sqlite') {
+                        $table->dropForeign([$pivotPermission]);
+                    }
                 }
 
                 $table->dropPrimary();
 
-                $table->primary([$teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type'], 'model_has_permissions_permission_model_type_primary');
+                $table->primary(
+                    $usesTenancy
+                        ? ['tenant_id', $teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type']
+                        : [$teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type'],
+                    'model_has_permissions_permission_model_type_primary',
+                );
 
-                if (DB::getDriverName() !== 'sqlite') {
+                if (! $usesTenancy && $driver !== 'sqlite') {
                     $table->foreign($pivotPermission)
                         ->references('id')
                         ->on($tableNames['permissions'])
                         ->cascadeOnDelete();
                 }
             });
+        } else {
+            $ensurePivotUpgradeComplete('model_has_permissions');
         }
 
-        if (! Schema::hasColumn($tableNames['model_has_roles'], $teamForeignKey)) {
-            Schema::table($tableNames['model_has_roles'], static function (Blueprint $table) use ($tableNames, $teamForeignKey, $modelMorphKey, $pivotRole): void {
+        if (! DB::withoutPretending(static fn (): bool => Schema::hasColumn($tableNames['model_has_roles'], $teamForeignKey))) {
+            Schema::table($tableNames['model_has_roles'], static function (Blueprint $table) use ($usesTenancy, $driver, $tableNames, $teamForeignKey, $modelMorphKey, $pivotRole): void {
                 $table->unsignedBigInteger($teamForeignKey)->default(1);
-                $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
 
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->dropForeign([$pivotRole]);
+                if ($usesTenancy) {
+                    $table->index(['tenant_id', $pivotRole], Schema::qualifyIndexName('model_has_roles_tenant_idx'));
+                } else {
+                    $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
+
+                    if ($driver !== 'sqlite') {
+                        $table->dropForeign([$pivotRole]);
+                    }
                 }
 
                 $table->dropPrimary();
 
-                $table->primary([$teamForeignKey, $pivotRole, $modelMorphKey, 'model_type'], 'model_has_roles_role_model_type_primary');
+                $table->primary(
+                    $usesTenancy
+                        ? ['tenant_id', $teamForeignKey, $pivotRole, $modelMorphKey, 'model_type']
+                        : [$teamForeignKey, $pivotRole, $modelMorphKey, 'model_type'],
+                    'model_has_roles_role_model_type_primary',
+                );
 
-                if (DB::getDriverName() !== 'sqlite') {
+                if (! $usesTenancy && $driver !== 'sqlite') {
                     $table->foreign($pivotRole)
                         ->references('id')
                         ->on($tableNames['roles'])
                         ->cascadeOnDelete();
                 }
             });
+        } else {
+            $ensurePivotUpgradeComplete('model_has_roles');
         }
 
-        $cacheStore = config()->string('permission.cache.store', 'default');
-        $cache = app('cache')->store($cacheStore !== 'default' ? $cacheStore : null);
+        if (! DB::pretending()) {
+            DB::afterCommitOrNow(static function () use ($usesTenancy): void {
+                if ($usesTenancy) {
+                    app(TenancyIntegration::class)->evictAllTenantCaches();
 
-        $cache->forget(config()->string('permission.cache.keys.roles', PermissionRegistrar::ROLE_CATALOG_CACHE_KEY));
+                    return;
+                }
 
-        // A new assignment token stops checks without a team from reading assignments cached before teams.
-        $cache->forget(config()->string('permission.cache.keys.model_token', PermissionRegistrar::MODEL_CACHE_TOKEN_KEY));
+                app(PermissionRegistrar::class)->evictConfiguredCaches();
+            });
+        }
     }
 
     /**

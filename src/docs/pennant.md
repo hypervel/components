@@ -64,7 +64,7 @@ Finally, you should run your application's database migrations. This will create
 php artisan migrate
 ```
 
-On MySQL and MariaDB, the migration stores feature names and scopes in binary columns, so names and scopes that differ only by case, accents, or trailing spaces are stored separately.
+On MySQL and MariaDB, the migration stores feature names and scopes in binary columns, so names and scopes that differ only by case, accents, or trailing spaces are stored separately. When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, the same migration automatically creates a tenant-partitioned `features` table with UUID primary keys and portable binary `name` and `scope` columns across all supported database drivers unless that table is configured with `'partitioned' => false` or targeted at an external database.
 
 <a name="configuration"></a>
 ## Configuration
@@ -73,11 +73,11 @@ After publishing Pennant's assets, its configuration file will be located at `co
 
 Pennant includes support for storing resolved feature flag values in an in-memory array via the `array` driver. Or, Pennant can store resolved feature flag values persistently in a relational database via the `database` driver, which is the default storage mechanism used by Pennant.
 
-A `database` store uses the default database connection when its `connection` option is `null`, including a connection selected with `DB::usingConnection()`. Since Pennant stores the first value it resolves for a scope, a store can't use a [`::read` connection](/docs/{{version}}/database#read-and-write-connections).
+A `database` store uses the default database connection when its `connection` option is `null`, including a connection selected with `DB::usingConnection()`. When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, partitioned stores must remain on the tenant database, so switching to another database with `DB::usingConnection()` only applies to unpartitioned stores. Under Tenancy, every built-in `database` store must use an unqualified `table` name matching the migration spelling (select another database or schema through a dedicated `connection` instead), and stores on the tenant database cannot conflict by case. Since Pennant stores the first value it resolves for a scope, a store can't use a [`::read` connection](/docs/{{version}}/database#read-and-write-connections).
 
-Each store reads its configuration once, when it is first used, and keeps it for the life of the worker. Configure your stores before defining features, and don't change `pennant.stores` while handling requests: [configuration](/docs/{{version}}/configuration) is shared by every request a worker handles, so stores that have already been built won't see the change. To store each request's values on a different connection, leave the store's `connection` set to `null` and select the connection with `DB::usingConnection()`. To keep each tenant's values apart in one table, use [partitioning](#partitioning).
+Each store reads its configuration once, when it is first used, and keeps it for the life of the worker. Configure your stores before defining features, and don't change `pennant.stores` while handling requests: [configuration](/docs/{{version}}/configuration) is shared by every request a worker handles, so stores that have already been built won't see the change. For unpartitioned stores (or applications without Tenancy) that need a different database per request, leave the store's `connection` set to `null` and select the connection with `DB::usingConnection()`. To keep each tenant's values apart in one table, use [partitioning](#partitioning).
 
-If you reconfigure stores while your application boots or within a test, call `Feature::forgetDrivers()` and then define your features again, since rebuilt stores start without feature definitions. Forget every store rather than just the one you changed, because database stores reading the same table also use each other's [shared cache](#shared-cache) settings.
+If you reconfigure stores while your application boots or within a test, call `Feature::forgetDrivers()` and then define your features again, since rebuilt stores start without feature definitions. Forget every store rather than just the one you changed, because database stores reading the same table also use each other's [shared cache](#shared-cache) settings. When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, Pennant registers table ownership policies during application boot, so changing a store's partitioning or target table after boot requires a fresh application (including in tests)—`Feature::forgetDrivers()` alone does not replace those policies.
 
 <a name="defining-features"></a>
 ## Defining Features
@@ -973,7 +973,10 @@ Partitioning keeps the feature values of separate tenants, workspaces, or teams 
 <a name="registering-a-partition"></a>
 ### Registering a Partition
 
-You may register a partition using the `Feature` facade's `resolvePartitionUsing` method. Pennant must know about the partition before any store is used, so register it once in the `register` method of one of your application's service providers. Registering it again or after a store has been resolved throws an exception:
+> [!NOTE]
+> When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, Pennant registers the `tenant_id` partition automatically—you do not need to call `Feature::resolvePartitionUsing()`.
+
+In standalone applications without Tenancy, register a partition using the `Feature` facade's `resolvePartitionUsing` method. Pennant must know about the partition before any store is used, so register it once in the `register` method of one of your application's service providers. Registering it again or after a store has been resolved throws an exception:
 
 ```php
 use Hypervel\Pennant\Feature;
@@ -1011,7 +1014,11 @@ Partitioning applies to the built-in `array` and `database` drivers. A [custom d
 <a name="partitioned-schema"></a>
 ### Partitioned Schema
 
-Pennant's migration is not partitioned. When you use partitioning, add a non-null partition column to the published migration and include it in the table's unique index in place of the `name` and `scope` index:
+When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, Pennant automatically registers the `tenant_id` partition, requires partitioned database stores to use the default tenant connection (`null`, `database.default`, or its `::write` route), creates the tenant-partitioned schema in its stock migration (keeping the global schema when `features` is configured with `'partitioned' => false` or targeted at an external database), guards database writes on frozen tenants, requires explicit boolean `'partitioned'` settings on custom drivers, and invalidates tenant caches on purge and import. Leave the stock store's `connection` as `null` or unsuffixed to follow `migrations_connection`. An explicit `::write` also runs the migration on that writer.
+
+If your application already has a populated `features` table from before enabling Tenancy, do not rerun the create migration against it. Either configure that store with `'partitioned' => false` so it stays global, or stop unpartitioned readers and writers before converting the table. In an explicit conversion migration, add a nullable `tenant_id` column and backfill each row's owner before enforcing a non-null UUID column and a foreign key referencing `tenants.id` with restricted deletes, or rebuild the rows into the target schema. Also convert existing `id` values and the primary key to UUIDs, convert existing `name` and `scope` values and columns to binary on PostgreSQL and SQLite (the tenant driver binds binary identifiers, so existing SQLite `TEXT` rows will not match `BLOB` predicates), and replace the unique index with `(tenant_id, name, scope)` before switching the store to partitioned operation.
+
+For standalone applications configuring their own partitioning without Tenancy, Pennant's migration is not partitioned. Add a non-null partition column to the published migration and include it in the table's unique index in place of the `name` and `scope` index:
 
 ```php
 Schema::create('features', function (Blueprint $table) {
@@ -1043,7 +1050,7 @@ Feature::guardWritesUsing(function (string $store, ?FeaturePartition $partition)
 });
 ```
 
-Throw an exception to refuse the write. The callback runs before database mutations, including before resolving a known feature whose value has not been stored yet. Reading existing values, checking unknown features, and using the `array` driver do not invoke it. Custom drivers are responsible for their own write guards.
+Throw an exception to refuse the write. The callback runs before database mutations, including before resolving a known feature whose value has not been stored yet. Reading existing values, checking unknown features, and using the `array` driver do not invoke it. Custom drivers are responsible for their own write guards. When [Tenancy](/docs/{{version}}/tenancy#pennant) is enabled, `Feature::guardWritesUsing()` remains available for your application's own rules and runs alongside Tenancy's frozen-tenant write check.
 
 <a name="shared-cache"></a>
 ## Shared Cache
@@ -1070,9 +1077,9 @@ Updating values through any `database` store invalidates the cached values of ev
 
 After changing the table without Pennant, call `Feature::store('database')->flushSharedCache()` to invalidate the current partition's shared cached values after the transaction commits. Otherwise, readers may keep seeing old values until they expire. This method leaves stored rows and the current coroutine's memoized values intact; also call `flushCache()` if the current coroutine needs to reread values it has already checked. Calling `flushSharedCache()` on a non-database store has no effect.
 
-A store whose `connection` is `null` shares invalidation with stores on every connection, since it may use any connection selected with `DB::usingConnection()`. A connection's `::write` side shares cached values with the connection itself. If several connection names point to the same database, use the same name for all of your Pennant stores, since Pennant can't tell that they share data.
+A store whose `connection` is `null` shares invalidation with stores on every connection, since it may use any connection selected with `DB::usingConnection()`. With [Tenancy](/docs/{{version}}/tenancy#pennant) enabled, a tenant-partitioned store—even with `'connection' => null`—may use only the default tenant connection (or its `::write` route) and excludes unpartitioned global cache profiles. A connection's `::write` side shares cached values with the connection itself. Stores sharing cached rows must use the same `table` spelling and, when several connection names point to the same database, the same connection name.
 
-If invalidating the cache fails after a change has been committed, Pennant throws an exception, and other servers may keep reading the old value until it expires. The same applies if a worker stops between committing a change and invalidating the cache. The `ttl` limits how long such a value may be served. When you use a [cache stack](/docs/{{version}}/cache#building-cache-stacks) with a [Swoole table](/docs/{{version}}/cache#swoole-table-cache) layer, each server's layer may also keep serving a value until that layer's TTL expires, so use a Redis store when changes must reach every server promptly.
+If invalidating the cache fails after a change has been committed, Pennant throws an exception, and other servers may keep reading the old value until it expires. The same applies if a worker stops between committing a change and invalidating the cache. The `ttl` limits how long such a value may be served. When you use a [cache stack](/docs/{{version}}/cache#building-cache-stacks) with a [Swoole table](/docs/{{version}}/cache#swoole-table-cache) layer, each server's layer may also keep serving a value until that layer's TTL expires, so use a Redis store when changes must reach every server promptly. When a store's shared cache uses Hypervel's built-in cache repository with the `failover` driver (directly or inside a `stack`), invalidation writes the rotated generation token to every failover backend even while the primary store is healthy, and surfaces any backend failure so callers can retry instead of serving stale values after failover or recovery. Custom cache `Repository` subclasses that override `put` or `putMany` keep their own write semantics.
 
 <a name="testing"></a>
 ## Testing

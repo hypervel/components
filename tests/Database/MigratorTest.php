@@ -202,9 +202,12 @@ class MigratorTest extends TestCase
         $this->expectTwoColumnDetail('2016_10_04_000000_modify_people_table');
         $this->expectBulletList(['alter table "people" add column "last_name" varchar']);
 
-        $this->subject->run([__DIR__ . '/Fixtures/Migrator'], ['pretend' => true]);
-        $this->assertExpectedOutput();
+        $this->expectTask('2017_10_04_000000_add_age_to_people', 'SKIPPED');
 
+        $this->subject->run([__DIR__ . '/Fixtures/Migrator'], ['pretend' => true]);
+        $output = $this->assertExpectedOutput();
+
+        $this->assertStringNotContainsString('add column "age"', $output);
         $this->assertFalse(DB::getSchemaBuilder()->hasTable('people'));
     }
 
@@ -379,7 +382,7 @@ class MigratorTest extends TestCase
     /**
      * Assert the buffered output contains every expected line.
      */
-    protected function assertExpectedOutput(): void
+    protected function assertExpectedOutput(): string
     {
         $output = $this->output->fetch();
 
@@ -388,5 +391,7 @@ class MigratorTest extends TestCase
         }
 
         $this->expectedLines = [];
+
+        return $output;
     }
 }

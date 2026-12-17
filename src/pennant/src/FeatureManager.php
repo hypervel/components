@@ -6,6 +6,7 @@ namespace Hypervel\Pennant;
 
 use Closure;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pennant\Contracts\Driver;
@@ -15,20 +16,27 @@ use Hypervel\Pennant\Drivers\DatabaseDriver;
 use Hypervel\Pennant\Drivers\Decorator;
 use Hypervel\Pennant\Drivers\StoredValueCache;
 use Hypervel\Pennant\Exceptions\FeaturePartitionNotResolved;
+use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_values;
+use function is_array;
+use function is_bool;
 use function is_int;
 use function is_null;
 use function is_numeric;
 use function is_string;
 use function method_exists;
 use function preg_match;
+use function strtolower;
 use function ucfirst;
 
 /**
@@ -87,6 +95,11 @@ class FeatureManager
     protected ?Closure $writeGuard = null;
 
     /**
+     * The internal tenancy integration adapter.
+     */
+    protected ?TenancyIntegration $tenancy = null;
+
+    /**
      * Create a new Pennant manager instance.
      */
     public function __construct(Container $container)
@@ -131,6 +144,15 @@ class FeatureManager
      */
     protected function resolve(string $name): Decorator
     {
+        if ($this->stores === []
+            && $this->tenancy === null
+            && $this->partitionResolver === null
+            && $this->container instanceof Application
+            && $this->container->bound(TenancyManager::class)
+            && $this->container->getProviders(PennantServiceProvider::class) !== []) {
+            $this->container->make(TenancyIntegration::class)->register($this);
+        }
+
         $config = $this->getConfig($name);
 
         if (is_null($config)) {
@@ -138,6 +160,8 @@ class FeatureManager
         }
 
         if (isset($this->customCreators[$config['driver']])) {
+            $this->tenancy?->ensureExplicitCustomStorePartitioning($name, $config);
+
             $driver = $this->callCustomCreator($config);
         } else {
             $driverMethod = 'create' . ucfirst($config['driver']) . 'Driver';
@@ -185,16 +209,29 @@ class FeatureManager
      */
     public function createDatabaseDriver(array $config, string $name): DatabaseDriver
     {
+        $partitionResolver = $this->partitionResolver($name, $config);
+        $table = $this->databaseTable($config);
+        $connection = $this->databaseConnection($config);
+        $this->tenancy?->validateDatabaseStore($name, $connection, $table, $partitionResolver !== null);
+        $tenantGuard = $partitionResolver !== null ? $this->tenancy : null;
         $writeGuard = $this->writeGuard;
+
+        $composedGuard = ($tenantGuard !== null || $writeGuard !== null)
+            ? static function (?FeaturePartition $partition) use ($tenantGuard, $writeGuard, $name, $table): void {
+                $tenantGuard?->ensureWriteAllowed($table, $partition);
+                $writeGuard?->__invoke($name, $partition);
+            }
+        : null;
 
         return new DatabaseDriver(
             $this->container->make('db'),
-            $this->databaseConnection($config),
-            $this->databaseTable($config),
-            $this->partitionResolver($name, $config),
+            $connection,
+            $table,
+            $partitionResolver,
             $this->storedValueCache($config, $name),
             [],
-            $writeGuard === null ? null : static fn (?FeaturePartition $partition) => $writeGuard($name, $partition),
+            $composedGuard,
+            tenancy: $this->tenancy,
         );
     }
 
@@ -203,7 +240,9 @@ class FeatureManager
      *
      * Writes through any database store must invalidate the values cached by every other store
      * reading the same rows, so each cache configured on an overlapping store is a target. A
-     * null connection overlaps every connection because the runtime default can select any.
+     * null connection overlaps every connection because the runtime default can select any,
+     * except tenant-partitioned stores, which stay on the tenant connection and exclude
+     * unpartitioned global profiles.
      *
      * @param array<string, mixed> $config
      */
@@ -211,6 +250,7 @@ class FeatureManager
     {
         $table = $this->databaseTable($config);
         $connection = $this->databaseConnection($config);
+        $isPartitionedTenantStore = $this->tenancy !== null && $this->isPartitionedStore($name, $config);
         $own = isset($config['cache']) ? $this->cacheProfile($name, $config['cache']) : null;
         $profiles = [];
 
@@ -218,19 +258,26 @@ class FeatureManager
             $profiles["{$own[0]}:{$own[1]}"] = $own;
         }
 
-        foreach ($this->container->make('config')->array('pennant.stores') as $storeName => $storeConfig) {
-            if ($storeConfig['driver'] !== 'database' || ! isset($storeConfig['cache']) || $this->databaseTable($storeConfig) !== $table) {
+        foreach ($this->configuredDatabaseStores() as $storeName => $store) {
+            if ($store['cache'] === null || $store['table'] !== $table) {
                 continue;
             }
 
-            $storeConnection = $this->databaseConnection($storeConfig);
+            $storeIsPartitionedTenant = $this->tenancy !== null && $store['partitioned'];
 
-            if ($connection !== null && $storeConnection !== null
+            if ($isPartitionedTenantStore !== $storeIsPartitionedTenant) {
+                continue;
+            }
+
+            $storeConnection = $store['connection'];
+
+            if ($connection !== null
+                && $storeConnection !== null
                 && ConnectionName::withoutWriteType($connection) !== ConnectionName::withoutWriteType($storeConnection)) {
                 continue;
             }
 
-            $profile = $this->cacheProfile($storeName, $storeConfig['cache']);
+            $profile = $this->cacheProfile((string) $storeName, $store['cache']);
 
             $profiles["{$profile[0]}:{$profile[1]}"] = $profile;
         }
@@ -246,6 +293,74 @@ class FeatureManager
         return $own === null
             ? new StoredValueCache($table, $targets)
             : new StoredValueCache($table, $targets, $cache->store($own[0]), $own[1]);
+    }
+
+    /**
+     * Get all configured Pennant store records through the manager's own getConfig() hook.
+     *
+     * @internal
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function configuredStoreConfigs(): array
+    {
+        $configs = [];
+
+        foreach (array_keys($this->container->make('config')->array('pennant.stores', [])) as $storeName) {
+            $storeName = (string) $storeName;
+            $storeConfig = $this->getConfig($storeName);
+
+            if ($storeConfig !== null) {
+                $configs[$storeName] = $storeConfig;
+            }
+        }
+
+        return $configs;
+    }
+
+    /**
+     * Describe all configured built-in database stores through the manager's own hooks.
+     *
+     * @internal
+     *
+     * @return array<int|string, array{table: string, connection: ?string, partitioned: bool, cache: ?array<string, mixed>}>
+     */
+    public function configuredDatabaseStores(): array
+    {
+        $stores = [];
+
+        foreach ($this->configuredStoreConfigs() as $storeName => $storeConfig) {
+            $storeName = (string) $storeName;
+            $driver = $storeConfig['driver'] ?? null;
+
+            if (! is_string($driver) || ! $this->isBuiltInDriver($driver, 'database')) {
+                continue;
+            }
+
+            $stores[$storeName] = [
+                'table' => $this->databaseTable($storeConfig),
+                'connection' => $this->databaseConnection($storeConfig),
+                'partitioned' => $this->isPartitionedStore($storeName, $storeConfig),
+                'cache' => isset($storeConfig['cache']) && is_array($storeConfig['cache'])
+                    ? $storeConfig['cache']
+                    : null,
+            ];
+        }
+
+        return $stores;
+    }
+
+    /**
+     * Resolve and validate a database store's cache store name and TTL through the manager's cacheProfile() hook.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $cache
+     * @return array{string, int}
+     */
+    public function resolveCacheProfile(string $name, array $cache): array
+    {
+        return $this->cacheProfile($name, $cache);
     }
 
     /**
@@ -288,6 +403,24 @@ class FeatureManager
     protected function databaseTable(array $config): string
     {
         return $config['table'] ?? 'features';
+    }
+
+    /**
+     * Determine whether a store is partitioned, requiring a boolean when explicitly set.
+     *
+     * @param array<string, mixed> $config
+     */
+    protected function isPartitionedStore(string $name, array $config): bool
+    {
+        if (! array_key_exists('partitioned', $config)) {
+            return true;
+        }
+
+        if (! is_bool($config['partitioned'])) {
+            throw new InvalidArgumentException("The partitioned option of Pennant store [{$name}] must be a boolean.");
+        }
+
+        return $config['partitioned'];
     }
 
     /**
@@ -427,6 +560,42 @@ class FeatureManager
     }
 
     /**
+     * Set the internal tenancy integration adapter.
+     *
+     * On the shared manager, the adapter persists for the worker lifetime and
+     * enforces tenant write guards, layout, and connection checks.
+     *
+     * @internal
+     */
+    #[BootOnly(whenShared: true)]
+    public function useTenancyIntegration(?TenancyIntegration $tenancy): void
+    {
+        $this->tenancy = $tenancy;
+    }
+
+    /**
+     * Determine whether the given tenancy integration adapter is already attached.
+     *
+     * @internal
+     */
+    public function hasTenancyIntegration(TenancyIntegration $tenancy): bool
+    {
+        return $this->tenancy === $tenancy;
+    }
+
+    /**
+     * Determine whether a configured driver name dispatches to the given built-in driver.
+     *
+     * Custom creators match by exact driver name first, while built-in methods dispatch case-insensitively.
+     *
+     * @internal
+     */
+    public function isBuiltInDriver(string $driver, string $builtIn): bool
+    {
+        return ! isset($this->customCreators[$driver]) && strtolower($driver) === $builtIn;
+    }
+
+    /**
      * The resolver of a store's current partition.
      *
      * @param array<string, mixed> $config
@@ -434,7 +603,9 @@ class FeatureManager
      */
     protected function partitionResolver(string $name, array $config): ?Closure
     {
-        if ($this->partitionResolver === null || ($config['partitioned'] ?? true) === false) {
+        $partitioned = $this->isPartitionedStore($name, $config);
+
+        if ($this->partitionResolver === null || ! $partitioned) {
             return null;
         }
 

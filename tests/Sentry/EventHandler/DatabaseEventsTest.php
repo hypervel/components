@@ -34,6 +34,16 @@ class DatabaseEventsTest extends TestCase
         $this->assertTrue($this->app->make('config')->boolean('sentry.breadcrumbs.sql_queries'));
 
         $this->dispatchHypervelEvent(new QueryExecuted(
+            'SELECT * FROM pretending_only;',
+            [],
+            null,
+            $this->getMockedConnection(),
+            pretending: true,
+        ));
+
+        $this->assertEmpty($this->getCurrentSentryBreadcrumbs());
+
+        $this->dispatchHypervelEvent(new QueryExecuted(
             $query = 'SELECT * FROM breadcrumbs WHERE bindings = ?;',
             ['1'],
             10,

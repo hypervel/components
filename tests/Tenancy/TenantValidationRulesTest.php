@@ -427,6 +427,14 @@ class TenantValidationRulesTest extends TestCase
         $this->assertTrue($batch->passes());
         $this->assertCount(1, DB::getQueryLog());
         $this->assertStringContainsString('tenant_id', DB::getQueryLog()[0]['query']);
+
+        // Validating the same warmed table under a SQL alias reuses its cached ownership without metadata queries.
+        DB::flushQueryLog();
+        $this->assertTrue(
+            Validator::make(['name' => 'item-0'], ['name' => 'exists:tenant_validation_records as tvr,name'])->passes(),
+        );
+        $this->assertCount(1, DB::getQueryLog());
+        $this->assertStringContainsString('tenant_id', DB::getQueryLog()[0]['query']);
     }
 
     public function testMissingTableIsNotCachedAndFreshResolverSeesSchemaChanges(): void
