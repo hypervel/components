@@ -80,6 +80,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
     private ?ClassLike $targetClassLike = null;
 
+    private ?RewriteCollection $rewriteCollection = null;
+
     /**
      * @var array<int, bool>
      */
@@ -153,6 +155,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $this->targetNamespace = $candidate['namespace'];
         $this->functionImports = $this->collectFunctionImports($candidate['statements']);
         $this->visitorMetadata->classLike = $candidate['node']::class;
+        // Parsing walks every registered rule, so it runs once here and not once per method.
+        $this->rewriteCollection = Aspect::parse($this->visitorMetadata->className);
 
         foreach ($candidate['node']->getMethods() as $method) {
             $this->reservedMethodNames[strtolower($method->name->toString())] = true;
@@ -922,7 +926,6 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             return false;
         }
 
-        return Aspect::parse($this->visitorMetadata->className)
-            ->shouldRewrite($node->name->toString());
+        return $this->rewriteCollection->shouldRewrite($node->name->toString());
     }
 }
