@@ -171,6 +171,30 @@ The [HTTP benchmark](../Http/README.md) generates 20 links to individual chirps 
 
 Registration retained the same heap at 10, 500 and 2,000 resource routes. Using array union for empty binding maps had cost 56 bytes per route. With `array_merge`, the 2,000-route table retained 3,871,400 bytes on both sides. Total startup through warmup took 167.21 → 177.59 ms with overlapping ranges. Swapping the worktrees gave 165.36 → 165.15 ms.
 
+### Request origin and optional parameter names
+
+Compared with `9b7f7eee4` over five alternating pairs of fresh processes with the same PHP settings. The generator keeps the request's scheme and root in the request-scoped value store, which is cleared when the request is replaced, instead of in two context entries it compared against the request on every call. Each generator has its own keys, so generators used outside a request keep their own origin. A route remembers its optional parameter names once a URL needs them, behind `optionalParameterNames()`, so `getOptionalParameterNames()` and route compilation are unchanged. Times are median nanoseconds per call.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | ---: |
+| Plain path | 1,054 | 888 | 1,044–1,121 / 875–898 |
+| Asset | 907 | 761 | 903–911 / 743–773 |
+| Switch scheme with extra segments | 1,700 | 1,580 | 1,676–1,725 / 1,566–1,635 |
+| Static route | 2,320 | 2,186 | 2,308–2,388 / 2,143–2,218 |
+| Positional ID | 4,117 | 3,789 | 4,085–4,267 / 3,647–3,882 |
+| Named ID | 3,504 | 3,308 | 3,392–3,613 / 3,194–3,355 |
+| Model key | 4,813 | 4,446 | 4,635–5,044 / 4,339–4,710 |
+| Model slug | 4,857 | 4,405 | 4,681–4,992 / 4,266–4,527 |
+| Omitted optional parameter | 6,218 | 5,630 | 6,084–6,390 / 5,424–5,725 |
+| Relative URL | 4,420 | 4,143 | 4,252–4,529 / 4,039–4,328 |
+| Query before a fragment | 3,208 | 3,028 | 3,131–3,349 / 3,024–3,209 |
+| Domain and path defaults | 7,903 | 7,334 | 7,678–8,059 / 7,314–7,590 |
+| Mixed parameters | 7,136 | 6,350 | 6,761–7,277 / 6,300–6,604 |
+
+The model key, relative URL and fragment cases overlapped. The optional names alone took the positional ID from 4,106 to 3,887 ns and left named and static routes level. Outside a request, a plain path took 1,064 → 889 ns. Skipping both origin lookups altogether would bring a plain path to about 570 ns; the 300 ns left is three context reads.
+
+A temporary benchmark timed the implicit binding name lookup for an action parameter that is not itself a route parameter. Caching the snake-case form took `teamMember` from 494 to 63 ns. An all-lowercase name took 34 → 65 ns.
+
 ## Reusing compiled matchers
 
 Compared with `b68d0c537` on PHP 8.5.13 and Swoole 6.3.1, CLI OPcache on, JIT off, CPU 2. Seven alternating fresh processes per side ran three 40 ms samples each. The [matching benchmark](README.md#matching) measures matching through parameter binding. Times are medians and ranges of process medians in microseconds. Heap is the peak increase for one operation.

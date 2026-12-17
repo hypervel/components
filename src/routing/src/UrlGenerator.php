@@ -62,14 +62,14 @@ class UrlGenerator implements UrlGeneratorContract
     use Macroable;
 
     /**
-     * Context key for the URL scheme and the request it was computed from.
+     * Request value key prefix for a generator's URL scheme.
      */
-    protected const string CACHED_SCHEME_CONTEXT_KEY = '__routing.url.cached_scheme';
+    protected const string SCHEME_CONTEXT_KEY_PREFIX = '__routing.url.scheme.';
 
     /**
-     * Context key for the root URL and the request it was computed from.
+     * Request value key prefix for a generator's root URL.
      */
-    protected const string CACHED_ROOT_CONTEXT_KEY = '__routing.url.cached_root';
+    protected const string ROOT_CONTEXT_KEY_PREFIX = '__routing.url.root.';
 
     /**
      * Context key for the forced root URL override.
@@ -158,12 +158,36 @@ class UrlGenerator implements UrlGeneratorContract
     protected ?RouteUrlGenerator $routeGenerator = null;
 
     /**
+     * The next worker-unique URL generator identifier.
+     *
+     * This is an identity generator, not resettable state. Resetting it can
+     * alias a new generator to values retained under a destroyed generator's keys.
+     */
+    protected static int $nextGeneratorId = 0;
+
+    /**
+     * The request value key for this generator's URL scheme.
+     *
+     * Without a current request a generator uses its own request, so generators must not share a value.
+     */
+    protected readonly string $schemeContextKey;
+
+    /**
+     * The request value key for this generator's root URL.
+     */
+    protected readonly string $rootContextKey;
+
+    /**
      * Create a new URL generator instance.
      */
     public function __construct(RouteCollectionInterface $routes, Request $request, ?string $assetRoot = null)
     {
         $this->routes = $routes;
         $this->assetRoot = $assetRoot;
+
+        $id = ++self::$nextGeneratorId;
+        $this->schemeContextKey = self::SCHEME_CONTEXT_KEY_PREFIX . $id;
+        $this->rootContextKey = self::ROOT_CONTEXT_KEY_PREFIX . $id;
 
         $this->setRequest($request);
     }
@@ -352,15 +376,8 @@ class UrlGenerator implements UrlGeneratorContract
             return $this->forceScheme;
         }
 
-        $request = $this->getRequest();
-        $cached = CoroutineContext::get(self::CACHED_SCHEME_CONTEXT_KEY);
-
-        if ($cached === null || $cached['request'] !== $request) {
-            $cached = ['request' => $request, 'value' => $request->getScheme() . '://'];
-            CoroutineContext::set(self::CACHED_SCHEME_CONTEXT_KEY, $cached);
-        }
-
-        return $cached['value'];
+        return RequestContext::getValue($this->schemeContextKey)
+            ?? RequestContext::setValue($this->schemeContextKey, $this->getRequest()->getScheme() . '://');
     }
 
     /**
@@ -678,15 +695,8 @@ class UrlGenerator implements UrlGeneratorContract
             return $root;
         }
 
-        $request = $this->getRequest();
-        $cached = CoroutineContext::get(self::CACHED_ROOT_CONTEXT_KEY);
-
-        if ($cached === null || $cached['request'] !== $request) {
-            $cached = ['request' => $request, 'value' => $request->root()];
-            CoroutineContext::set(self::CACHED_ROOT_CONTEXT_KEY, $cached);
-        }
-
-        return $cached['value'];
+        return RequestContext::getValue($this->rootContextKey)
+            ?? RequestContext::setValue($this->rootContextKey, $this->getRequest()->root());
     }
 
     /**
@@ -974,8 +984,8 @@ class UrlGenerator implements UrlGeneratorContract
     {
         $this->request = $request;
 
-        CoroutineContext::forget(self::CACHED_ROOT_CONTEXT_KEY);
-        CoroutineContext::forget(self::CACHED_SCHEME_CONTEXT_KEY);
+        RequestContext::forgetValue($this->rootContextKey);
+        RequestContext::forgetValue($this->schemeContextKey);
 
         tap($this->routeGenerator?->defaultParameters ?: [], function ($defaults) {
             $this->routeGenerator = null;

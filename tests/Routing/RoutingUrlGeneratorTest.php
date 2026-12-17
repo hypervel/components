@@ -78,6 +78,16 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('http://third.example/path', $url->to('path'));
     }
 
+    public function testGeneratorsWithoutACurrentRequestKeepTheirOwnOrigins(): void
+    {
+        $first = new UrlGenerator(new RouteCollection, Request::create('http://first.example/'));
+        $second = new UrlGenerator(new RouteCollection, Request::create('https://second.example/'));
+
+        $this->assertSame('http://first.example/path', $first->to('path'));
+        $this->assertSame('https://second.example/path', $second->to('path'));
+        $this->assertSame('http://first.example/path', $first->to('path'));
+    }
+
     public function testCopiedContextDoesNotReuseAnotherRequestsCachedOrigin(): void
     {
         $request = Request::create('http://parent.example/');
