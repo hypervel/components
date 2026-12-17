@@ -28,6 +28,7 @@ use function array_map;
 use function array_replace;
 use function array_unique;
 use function array_values;
+use function class_exists;
 use function count;
 use function Hypervel\Support\enum_try_from;
 use function in_array;
@@ -57,6 +58,8 @@ class ConnectionConfigResolver
 
     public const string TENANCY_TABLE_POLICY_REGISTRAR = 'Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar';
 
+    public const string PENNANT_TENANCY_INTEGRATION = 'Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration';
+
     /** The PDO options that change the values a query fetches. */
     private const array FETCH_OPTIONS = [
         PDO::ATTR_CASE => true,
@@ -81,6 +84,9 @@ class ConnectionConfigResolver
 
     /** @var array<string, array{service: class-string, result: array{bool, ?string}}> each mapped migration class used, with the service and result of its callback */
     private array $resolvedConnections = [];
+
+    /** @var array<string, array{table: string, connection: ?string, result: ?bool}> each static Pennant table layout decision read during aggregation */
+    private array $pennantTableLayouts = [];
 
     /**
      * Create a connection configuration resolver.
@@ -286,6 +292,51 @@ class ConnectionConfigResolver
     }
 
     /**
+     * Statically determine whether a Pennant migration targeting the given table and connection uses the tenant layout.
+     *
+     * Returns null when tenancy or Pennant's tenancy integration cannot be resolved, or when the configured
+     * connection or table layout is invalid or ambiguous.
+     */
+    public function usesTenantPennantTableLayout(string $table, ?string $targetConnection): ?bool
+    {
+        if (! $this->isTenancyBound()) {
+            return false;
+        }
+
+        $this->config('pennant.stores');
+        $this->config('tenancy.schema.global_tables');
+        $this->config('database.default');
+        $this->config('database.connections');
+
+        $container = $this->getContainer();
+
+        if (! $container->bound(self::PENNANT_TENANCY_INTEGRATION) && ! class_exists(self::PENNANT_TENANCY_INTEGRATION)) {
+            $result = null;
+        } else {
+            $result = $container->make(self::PENNANT_TENANCY_INTEGRATION)
+                ->resolveStaticTableLayout($table, $targetConnection);
+        }
+
+        $this->pennantTableLayouts["{$table}\0" . ($targetConnection ?? '')] = [
+            'table' => $table,
+            'connection' => $targetConnection,
+            'result' => $result,
+        ];
+
+        return $result;
+    }
+
+    /**
+     * Get the static Pennant table layout decisions read during aggregation.
+     *
+     * @return array<string, array{table: string, connection: ?string, result: ?bool}>
+     */
+    public function getPennantTableLayouts(): array
+    {
+        return $this->pennantTableLayouts;
+    }
+
+    /**
      * Get the config keys read so far.
      *
      * @return list<string>
@@ -312,15 +363,16 @@ class ConnectionConfigResolver
             'connections' => array_combine($names, array_map(function (string $name): ?array {
                 $connection = $this->connection($name);
 
-                return $connection === null ? null : [
-                    $connection->owner,
-                    $connection->driver,
-                    $connection->prefix,
-                    $connection->defaultSchema,
-                    $connection->searchPath,
-                    $connection->nativeJson,
-                    $connection->nativeJsonb,
-                ];
+                if ($connection !== null) {
+                    return $this->schemaConnectionFingerprint($connection);
+                }
+
+                $roles = array_filter([
+                    'read' => $this->schemaConnectionFingerprint($this->connection("{$name}::read")),
+                    'write' => $this->schemaConnectionFingerprint($this->connection("{$name}::write")),
+                ], static fn (?array $fingerprint): bool => $fingerprint !== null);
+
+                return $roles === [] ? null : $roles;
             }, $names)),
             'morphKeyType' => Builder::$defaultMorphKeyType,
             'migrationConnections' => $this->migrationConnections,
@@ -341,6 +393,24 @@ class ConnectionConfigResolver
         }
 
         return $configuration;
+    }
+
+    /**
+     * Get the schema-relevant configuration fields for one resolved connection.
+     *
+     * @return null|array{string, string, string, ?string, list<string>, bool, bool}
+     */
+    private function schemaConnectionFingerprint(?ConnectionConfig $connection): ?array
+    {
+        return $connection === null ? null : [
+            $connection->owner,
+            $connection->driver,
+            $connection->prefix,
+            $connection->defaultSchema,
+            $connection->searchPath,
+            $connection->nativeJson,
+            $connection->nativeJsonb,
+        ];
     }
 
     /**
@@ -404,6 +474,7 @@ class ConnectionConfigResolver
 
         return new ConnectionConfig(
             owner: $owner,
+            base: $connectionName->base,
             driver: $driver,
             prefix: (string) $record['prefix'],
             defaultSchema: match ($driver) {

@@ -106,6 +106,17 @@ class DoctorDiagnosticsTest extends TestCase
             $this->assertSame(Status::Fail, $outcome->result->status);
             $this->assertSame('tenant-schema-is-valid.invalid', $outcome->result->code);
             $this->assertStringContainsString('auto-increment column [doctor_incrementing_orders.id]', (string) $outcome->result->details);
+
+            config()->set('tenancy.export.disk', '');
+            $outcome = $doctor->only(TenantSchemaIsValid::class)->run()->diagnostics()[0];
+            $this->assertSame(Status::Fail, $outcome->result->status);
+            $this->assertSame('tenant-schema-is-valid.invalid', $outcome->result->code);
+            $this->assertStringContainsString('auto-increment column [doctor_incrementing_orders.id]', (string) $outcome->result->details);
+
+            config()->set('tenancy.export.disk', []);
+            $outcome = $doctor->only(TenantSchemaIsValid::class)->run()->diagnostics()[0];
+            $this->assertSame(Status::Fail, $outcome->result->status);
+            $this->assertSame('tenant-schema-is-valid.invalid', $outcome->result->code);
         } finally {
             Schema::dropIfExists('doctor_incrementing_orders');
         }

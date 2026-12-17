@@ -1738,7 +1738,7 @@ php artisan make:oauth-accounts-table
 php artisan migrate
 ```
 
-The `oauth-accounts:table` alias is also available. The migration creates `oauth_accounts` with a UUID key and a polymorphic owner. Add `HasOAuthAccounts` to the owning model:
+The `oauth-accounts:table` alias is also available. The migration creates `oauth_accounts` with a UUID key and a polymorphic owner. When [Tenancy](/docs/{{version}}/tenancy#saloon) is enabled, the generated migration automatically adds `tenant_id` and tenant-prefixed indexes using your application's configured morph key type, and Saloon selects its tenant-aware account model automatically. Add `HasOAuthAccounts` to the owning model:
 
 ```php
 use Hypervel\Saloon\Traits\HasOAuthAccounts;
@@ -2129,6 +2129,39 @@ public function boot(): void
 The callback runs when a cacheable operation resolves its key. It must resolve the current tenant at invocation time; do not capture one tenant while the worker boots. Returning null deliberately allows sharing for connectors where a separate scope is not needed.
 
 Authentication state already separates tenant-owned credentials, and the final URI separates tenant-specific endpoints. A cache scope expresses an additional application policy, such as preventing tenants with shared platform credentials from sharing provider responses. It is applied to reads, writes, invalidation, clearing, and custom keys.
+
+When [Tenancy](/docs/{{version}}/tenancy#saloon) is enabled, Saloon automatically includes the active tenant in cached response keys alongside any callback registered with `Saloon::resolveCacheScopeUsing()`. To share a genuinely common response across tenants, override `sharesCacheAcrossTenants()` on the cacheable request or connector:
+
+```php
+use Hypervel\Saloon\Cache\Contracts\Cacheable;
+use Hypervel\Saloon\Cache\Traits\HasCaching;
+use Hypervel\Saloon\Enums\Method;
+use Hypervel\Saloon\Http\Request;
+
+class FetchPublicCatalog extends Request implements Cacheable
+{
+    use HasCaching;
+
+    protected Method $method = Method::GET;
+
+    public function resolveEndpoint(): string
+    {
+        return '/catalog';
+    }
+
+    public function cacheFor(): int
+    {
+        return 300;
+    }
+
+    protected function sharesCacheAcrossTenants(): bool
+    {
+        return true;
+    }
+}
+```
+
+Returning `true` suppresses only the automatic tenant scope while preserving any application cache scope.
 
 <a name="api-pagination"></a>
 ## API Pagination
@@ -2603,7 +2636,7 @@ $response = $crm->send(new ListContacts);
 
 Do not mutate application config or a worker-shared connector during request handling. The connector's authentication and final URI become part of the default cache identity, so different BYO credentials and tenant endpoints are isolated without extra cache configuration.
 
-For shared credentials, decide whether provider responses may be shared. Register a [cache scope](#cache-scopes) only when your application requires another tenant boundary. Likewise, use a [rate-limiter key scope](#tenant-and-service-limits) for tenant-plan limits and a `globally` policy for provider-wide capacity.
+For shared credentials, decide whether provider responses may be shared. When `hypervel/tenancy` is enabled, cached responses are tenant-scoped by default and may opt into sharing via `sharesCacheAcrossTenants()`; otherwise, register a [cache scope](#cache-scopes) when your application requires a tenant boundary. Likewise, use a [rate-limiter key scope](#tenant-and-service-limits) for tenant-plan limits and a `globally` policy for provider-wide capacity.
 
 <a name="telescope"></a>
 ## Telescope

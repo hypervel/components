@@ -403,6 +403,8 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
             throw new RuntimeException("The [{$this->name}] driver does not support listing stored features.");
         }
 
+        $this->partitionKey();
+
         return $this->driver->stored();
     }
 

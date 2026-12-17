@@ -168,7 +168,10 @@ class TenantTablePolicyRegistrar
      */
     public function globalTables(): array
     {
-        return array_keys($this->globalTables);
+        return array_map(
+            static fn (int|string $table): string => (string) $table,
+            array_keys($this->globalTables),
+        );
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Passport\Fixtures;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Passport\PassportServiceProvider;
@@ -42,7 +43,9 @@ abstract class PassportDatabaseTestCase extends TestCase
         $shared = $this->providedData()[0] ?? false;
         $config = $app->make('config');
         $connection = $config->string('database.default');
-        $configuration = $config->array("database.connections.{$connection}");
+        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$connection}"),
+        );
         $configuration['prefix'] = 'p_' . bin2hex(random_bytes(3)) . '_';
         $configuration['prefix_indexes'] = true;
         $configuration['foreign_key_constraints'] = true;

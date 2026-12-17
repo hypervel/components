@@ -44,7 +44,6 @@ use Hypervel\Log\Listeners\LogSecurityEvent;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
@@ -119,8 +118,6 @@ use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
-use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
-use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
@@ -202,9 +199,6 @@ class TenancyServiceProvider extends ServiceProvider
         });
 
         $this->app->singleton(TenancyManager::class);
-
-        $this->app->make(PermissionIntegration::class)->register();
-        $this->app->make(SaloonIntegration::class)->register();
 
         $this->app->bind(
             TenantContract::class,
@@ -392,16 +386,6 @@ class TenancyServiceProvider extends ServiceProvider
                     'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
                 ),
             ], 'tenancy-notification-migrations');
-
-            $this->app->booted(function (): void {
-                if ($this->app->providerIsLoaded(SaloonServiceProvider::class)) {
-                    $this->publishesMigrations([
-                        dirname(__DIR__) . '/database/saloon/2026_10_25_000000_create_oauth_accounts_table.php' => database_path(
-                            'migrations/2026_10_25_000000_create_oauth_accounts_table.php',
-                        ),
-                    ], 'tenancy-saloon-migrations');
-                }
-            });
         }
 
         $this->registerSchedule($config);

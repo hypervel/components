@@ -9,18 +9,19 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\Passkeys;
-use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Concerns\TenantScoped;
+use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\Tenant;
-use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
 
+use function array_key_last;
 use function array_values;
+use function count;
 use function is_array;
 use function is_string;
 use function is_subclass_of;
 
-class TenantPasskeyPurger implements TenantExternalStateCleaner
+class TenantPasskeyPurger implements ResumableTenantExternalStateCleaner
 {
     /**
      * Create the tenant passkey cleaner.
@@ -38,9 +39,11 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
     }
 
     /**
-     * Remove passkeys belonging to this tenant's tenant-scoped owner models.
+     * Remove passkeys belonging to this tenant's tenant-scoped owner models in bounded chunks.
+     *
+     * @param array<string, mixed> $cursor
      */
-    public function clean(Model&Tenant $tenant): TenantExternalStateCleanupResult
+    public function clean(Model&Tenant $tenant, array $cursor = []): TenantExternalStateCleanupResult
     {
         $ownerClasses = $this->tenantScopedPasskeyOwnerClasses();
 
@@ -60,29 +63,61 @@ class TenantPasskeyPurger implements TenantExternalStateCleaner
         }
 
         $chunkSize = $this->config->integer('tenancy.data_operations.chunk_size');
+        $remainingChunks = $this->config->integer('tenancy.data_operations.chunks_per_delivery');
         $tenantKey = $tenant->getTenantKey();
 
-        // Cleaners have no cursor, and owner models may live on a different connection than passkeys.
+        // Owners stay present until every cleaner finishes and may live on a different connection than passkeys.
         foreach ($ownerClasses as $ownerClass) {
+            if (($cursor[$ownerClass] ?? null) === true) {
+                continue;
+            }
+
+            /** @var null|int|string $lastKey */
+            $lastKey = $cursor[$ownerClass] ?? null;
+
             /** @var Model $owner */
             $owner = new $ownerClass;
+            $ownerConnection = $owner->getConnection();
+            $ownerTable = $owner->getTable();
             $ownerKeyName = $owner->getKeyName();
             $morphClass = $owner->getMorphClass();
 
-            $owner->getConnection()
-                ->table($owner->getTable())
-                ->useWritePdo()
-                ->where('tenant_id', $tenantKey)
-                ->select([$ownerKeyName])
-                ->chunkById($chunkSize, static function (Collection $owners) use ($passkeyConnection, $passkeyTable, $morphClass, $ownerKeyName): void {
-                    $ownerIds = $owners->pluck($ownerKeyName)->all();
+            while ($remainingChunks > 0) {
+                $ownerIds = $ownerConnection
+                    ->table($ownerTable)
+                    ->useWritePdo()
+                    ->where('tenant_id', $tenantKey)
+                    ->forPageAfterId($chunkSize, $lastKey, $ownerKeyName)
+                    ->pluck($ownerKeyName)
+                    ->all();
 
-                    $passkeyConnection
-                        ->table($passkeyTable)
-                        ->where('user_type', $morphClass)
-                        ->whereIn('user_id', $ownerIds)
-                        ->delete();
-                }, $ownerKeyName);
+                if ($ownerIds === []) {
+                    $cursor[$ownerClass] = true;
+
+                    break;
+                }
+
+                $passkeyConnection
+                    ->table($passkeyTable)
+                    ->where('user_type', $morphClass)
+                    ->whereIn('user_id', $ownerIds)
+                    ->delete();
+
+                /** @var int|string $lastKey */
+                $lastKey = $ownerIds[array_key_last($ownerIds)];
+                $cursor[$ownerClass] = $lastKey;
+                --$remainingChunks;
+
+                if (count($ownerIds) < $chunkSize) {
+                    $cursor[$ownerClass] = true;
+
+                    break;
+                }
+            }
+
+            if (($cursor[$ownerClass] ?? null) !== true) {
+                return TenantExternalStateCleanupResult::incomplete($cursor);
+            }
         }
 
         return TenantExternalStateCleanupResult::complete();
