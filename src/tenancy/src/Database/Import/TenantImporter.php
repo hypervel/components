@@ -696,6 +696,22 @@ class TenantImporter
         string $manifestHash,
         TenantImportCursor $cursor,
     ): ImportDeliveryResult {
+        $invalidators = $this->preflight->cacheInvalidators();
+
+        if ($invalidators !== []) {
+            $tenant = $this->findTenant($manifest->tenantKey);
+
+            if (
+                $tenant !== null
+                && $tenant->getTenantStatus() === TenantStatus::Provisioning
+                && $tenant->imported_manifest_hash === $manifestHash
+            ) {
+                foreach ($invalidators as $invalidator) {
+                    $invalidator->invalidateTenantCache($manifest->tenantKey);
+                }
+            }
+        }
+
         $alreadyFinalized = $this->connection()->transaction(function () use (
             $manifest,
             $manifestHash,
@@ -955,7 +971,7 @@ class TenantImporter
                 );
             }
 
-            $databaseIdentities[] = $this->codec->importColumns(
+            $databaseIdentities[] = $this->codec->importColumnBindings(
                 $node->driver,
                 $identityColumns,
                 $identity,
@@ -1156,9 +1172,11 @@ class TenantImporter
                 $row['archive'],
                 $row['canonical'],
             );
-            $inserts[] = $this->codec->import(
-                $node,
+            $inserts[] = $this->codec->importColumnBindings(
+                $node->driver,
+                $node->columns,
                 $row['canonical'],
+                $node->table,
             );
         }
 
@@ -1213,7 +1231,7 @@ class TenantImporter
                 $tenantKey,
                 $transformed['canonical'],
             );
-            $databaseValues = $this->codec->importColumns(
+            $databaseValues = $this->codec->importColumnBindings(
                 $node->driver,
                 $deferredMetadata,
                 $values,
@@ -1295,7 +1313,7 @@ class TenantImporter
                     $node->columns,
                     array_flip($foreignKey['columns']),
                 );
-                $databaseValues = $this->codec->importColumns(
+                $databaseValues = $this->codec->importColumnBindings(
                     $node->driver,
                     $sourceMetadata,
                     $values,
@@ -1358,7 +1376,7 @@ class TenantImporter
         $databaseKeys = [];
 
         foreach ($rows as $row) {
-            $databaseKeys[] = $this->codec->importColumns(
+            $databaseKeys[] = $this->codec->importColumnBindings(
                 $node->driver,
                 $keyMetadata,
                 array_intersect_key(
@@ -1549,7 +1567,7 @@ class TenantImporter
     ): array {
         $columns = array_intersect_key($node->columns, $canonical);
 
-        return $this->codec->importColumns(
+        return $this->codec->importColumnBindings(
             $node->driver,
             $columns,
             $canonical,
@@ -1929,7 +1947,7 @@ class TenantImporter
             $node->columns,
             array_flip($node->effectivePortableKey()),
         );
-        $values = $this->codec->importColumns(
+        $values = $this->codec->importColumnBindings(
             $node->driver,
             $metadata,
             array_intersect_key($canonicalRow, $metadata),

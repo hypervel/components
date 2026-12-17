@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Support\Number;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalReference;
@@ -224,31 +225,13 @@ class TenantArchiveRowCodec
     }
 
     /**
-     * Convert a canonical archive row to database insert values.
-     *
-     * @param array<string, mixed> $archiveRow
-     * @return array<string, mixed>
-     */
-    public function import(
-        TenantTableNode $node,
-        array $archiveRow,
-    ): array {
-        return $this->importColumns(
-            $node->driver,
-            $node->columns,
-            $archiveRow,
-            $node->table,
-        );
-    }
-
-    /**
-     * Convert a typed canonical column subset to database values.
+     * Convert a typed canonical column subset to SQL bindings.
      *
      * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $columns
      * @param array<string, mixed> $archiveRow
      * @return array<string, mixed>
      */
-    public function importColumns(
+    public function importColumnBindings(
         string $driver,
         array $columns,
         array $archiveRow,
@@ -1164,8 +1147,12 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
-    ): string {
+    ): BinaryParameter|string {
         $decoded = $this->validateBinaryWrapper($label, $column, $value);
+
+        if ($driver === 'sqlite') {
+            return new BinaryParameter($decoded);
+        }
 
         // PostgreSQL parses raw strings as escape-format bytea: NUL truncates
         // and backslash sequences can fail. Hex input is unambiguous.

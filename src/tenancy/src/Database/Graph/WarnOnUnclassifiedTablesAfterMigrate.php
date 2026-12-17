@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy\Database\Graph;
 use Hypervel\Console\View\Components\Warn;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Events\MigrationEnded;
 use Hypervel\Database\Events\MigrationsEnded;
 use Hypervel\Database\Events\MigrationsStarted;
@@ -93,13 +94,14 @@ class WarnOnUnclassifiedTablesAfterMigrate
         $tenantClass = $this->config->string('tenancy.tenant_model');
         $tenant = new $tenantClass;
 
-        $tenantConnection = Migrator::resolveMigrationConnectionName(
-            $tenant->getConnectionName() ?? $this->config->string('database.default'),
-        );
+        $rawTenantConnection = $tenant->getConnectionName() ?? $this->config->string('database.default');
+        $tenantConnection = Migrator::resolveMigrationConnectionName($rawTenantConnection);
         $batchConnection = Migrator::resolveMigrationConnectionName(
             $this->migrator->getConnection(),
         );
+        $normalizedBatch = ConnectionName::withoutWriteType($batchConnection);
 
-        return $batchConnection === $tenantConnection;
+        return $normalizedBatch === ConnectionName::withoutWriteType($tenantConnection)
+            || $normalizedBatch === ConnectionName::withoutWriteType($rawTenantConnection);
     }
 }

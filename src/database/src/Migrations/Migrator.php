@@ -267,30 +267,34 @@ class Migrator
 
         $name = $this->getMigrationName($file);
 
+        // Unlike Laravel, evaluate shouldRun() before pretend mode so skipped
+        // migrations do not print SQL that a real migrate run would not execute.
+        $shouldRunMigration = $migration instanceof Migration
+            ? $migration->shouldRun()
+            : true;
+
+        if (! $shouldRunMigration) {
+            if (! $pretend && $this->hasMigrationEventListeners(MigrationSkipped::class)) {
+                $this->fireMigrationEvent(new MigrationSkipped($name));
+            }
+
+            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
+
+            return;
+        }
+
         if ($pretend) {
             $this->pretendToRun($migration, 'up');
 
             return;
         }
 
-        $shouldRunMigration = $migration instanceof Migration
-            ? $migration->shouldRun()
-            : true;
+        $this->writeMigrationTask($name, fn () => $this->runMigration($migration, 'up', $name));
 
-        if (! $shouldRunMigration) {
-            if ($this->hasMigrationEventListeners(MigrationSkipped::class)) {
-                $this->fireMigrationEvent(new MigrationSkipped($name));
-            }
-
-            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
-        } else {
-            $this->writeMigrationTask($name, fn () => $this->runMigration($migration, 'up', $name));
-
-            // Once we have run a migrations class, we will log that it was run in this
-            // repository so that we don't try to run it next time we do a migration
-            // in the application. A migration repository keeps the migrate order.
-            $this->repository->log($name, $batch);
-        }
+        // Once we have run a migrations class, we will log that it was run in this
+        // repository so that we don't try to run it next time we do a migration
+        // in the application. A migration repository keeps the migrate order.
+        $this->repository->log($name, $batch);
     }
 
     /**

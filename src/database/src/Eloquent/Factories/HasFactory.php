@@ -39,7 +39,7 @@ trait HasFactory
      */
     protected static function newFactory(): ?Factory
     {
-        // @phpstan-ignore staticProperty.notFound (models may define the optional $factory property)
+        // @phpstan-ignore staticProperty.notFound (models may define the optional $factory property), property.staticAccess (virtual DB columns or unknown schemas appear as instance properties)
         if (isset(static::$factory)) {
             return static::$factory::new();
         }

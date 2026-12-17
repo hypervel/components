@@ -10,6 +10,7 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
@@ -117,18 +118,16 @@ class RlsManagerTest extends TestCase
 
         $config = $app->make('config');
         $this->adminConnection = $config->string('database.default');
-        $base = $config->array(
-            "database.connections.{$this->adminConnection}",
+        $base = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$this->adminConnection}"),
         );
         $runtime = $base;
-        $runtime['url'] = null;
         $runtime['username'] = $this->runtimeRole;
         $runtime['password'] = 'tenancy-test';
         $runtime['search_path'] = ['$user', $this->schema];
         $runtime['read'] = [];
         $runtime['write'] = [];
         $management = $base;
-        $management['url'] = null;
         $management['username'] = $this->managementRole;
         $management['password'] = 'tenancy-test';
         $management['search_path'] = ['$user', $this->schema];
@@ -535,7 +534,7 @@ class RlsManagerTest extends TestCase
                 id uuid primary key,
                 target_tenant_id uuid not null,
                 table_stats jsonb not null default '{}',
-                completed_cleaners jsonb not null default '[]',
+                cleaner_progress jsonb not null default '{}',
                 completed_at timestamp null,
                 created_at timestamp null,
                 updated_at timestamp null

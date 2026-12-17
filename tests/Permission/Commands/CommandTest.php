@@ -6,16 +6,19 @@ namespace Hypervel\Tests\Permission\Commands;
 
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Permission\Commands\UpgradeForTeamsCommand;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_diff;
 use function array_values;
@@ -177,6 +180,7 @@ class CommandTest extends TestCase
         config()->set('permission.teams', true);
 
         $this->artisan('permission:setup-teams')
+            ->expectsOutputToContain('The teams feature setup is going to add a migration.')
             ->expectsQuestion('Proceed with the migration creation?', 'yes')
             ->expectsOutputToContain('Migration created successfully.')
             ->assertExitCode(0);
@@ -196,6 +200,16 @@ class CommandTest extends TestCase
         $role = Role::where('name', 'new-role')->first();
         $this->assertNotNull($role);
         $this->assertSame(1, (int) $role->team_test_id);
+
+        // Dropping the upgraded unique index leaves a partial state that a retry must reject.
+        Schema::table('roles', static function (Blueprint $table): void {
+            $table->dropUnique(['team_test_id', 'name', 'guard_name']);
+        });
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Permission teams upgrade is incomplete on the roles table.');
+
+        $addTeamsFields->up();
     }
 
     public function testItFailsToSetupTeamsWhenTheTeamsFeatureIsDisabled(): void

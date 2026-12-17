@@ -235,10 +235,10 @@ class InstallCommand extends Command
             'Session handoff and impersonation routes register automatically via Tenancy::routes(); call Tenancy::ignoreRoutes() in AppServiceProvider::register() if you want to mount them manually.',
         );
         $this->line(
-            'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
+            'If you store Saloon connected OAuth accounts, generate the account migration with `php artisan make:oauth-accounts-table`.',
         );
         $this->line(
-            'If you store Saloon connected accounts, publish the [tenancy-saloon-migrations] tag instead of running make:oauth-accounts-table.',
+            'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
         );
     }
 }

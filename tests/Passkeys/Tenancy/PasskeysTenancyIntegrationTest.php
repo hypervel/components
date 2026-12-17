@@ -27,15 +27,20 @@ use Hypervel\Passkeys\Support\WebAuthn;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
+use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
+use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Models\TenantPurgeRecord;
 use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
@@ -121,7 +126,7 @@ class PasskeysTenancyIntegrationTest extends TestCase
 
         Schema::create('passkey_tenant_users', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->uuid('tenant_id');
+            $table->tenantUuid();
             $table->string('name');
             $table->string('email');
             $table->softDeletes();
@@ -364,9 +369,12 @@ class PasskeysTenancyIntegrationTest extends TestCase
         ]);
     }
 
-    public function testPurgerDeletesOnlyTargetTenantsScopedPasskeysAndSkipsQueriesForSharedUsers(): void
+    public function testPurgerDeletesOnlyTargetTenantsScopedPasskeysAcrossBoundedDeliveriesAndSkipsQueriesForSharedUsers(): void
     {
-        $tenantA = Tenant::factory()->create(['slug' => 'alpha']);
+        $tenantA = Tenant::factory()->create([
+            'slug' => 'alpha',
+            'status' => TenantStatus::Provisioning,
+        ]);
         $tenantB = Tenant::factory()->create(['slug' => 'beta']);
         $tenancy = $this->app->make(TenancyManager::class);
 
@@ -380,15 +388,33 @@ class PasskeysTenancyIntegrationTest extends TestCase
             ]);
             $globalPasskey = $this->createPasskey($globalUser, 'cred-global');
 
-            $userA = $tenancy->forTenant($tenantA, static fn (): PasskeyTenantScopedUser => PasskeyTenantScopedUser::create([
-                'name' => 'A Active',
-                'email' => 'a@example.test',
-            ]));
+            $ownerWithoutPasskeys = $tenancy->forTenant($tenantA, static function (): PasskeyTenantScopedUser {
+                $user = new PasskeyTenantScopedUser([
+                    'name' => 'A Empty',
+                    'email' => 'empty@example.test',
+                ]);
+                $user->id = '00000000-0000-7000-8000-000000000001';
+                $user->save();
+
+                return $user;
+            });
+            $userA = $tenancy->forTenant($tenantA, static function (): PasskeyTenantScopedUser {
+                $user = new PasskeyTenantScopedUser([
+                    'name' => 'A Active',
+                    'email' => 'a@example.test',
+                ]);
+                $user->id = '00000000-0000-7000-8000-000000000002';
+                $user->save();
+
+                return $user;
+            });
             $softDeletedA = $tenancy->forTenant($tenantA, static function (): PasskeyTenantScopedUser {
-                $user = PasskeyTenantScopedUser::create([
+                $user = new PasskeyTenantScopedUser([
                     'name' => 'A Trashed',
                     'email' => 'trashed@example.test',
                 ]);
+                $user->id = '00000000-0000-7000-8000-000000000003';
+                $user->save();
                 $user->delete();
 
                 return $user;
@@ -416,17 +442,70 @@ class PasskeysTenancyIntegrationTest extends TestCase
             $this->assertTrue($sharedResult->completed);
             $this->assertSame([], $sharedQueries);
 
-            // Configured TenantScoped PasskeyUser provider deletes A's active + soft-deleted users' passkeys across chunks.
+            // TenantPurger resumes TenantPasskeyPurger across bounded deliveries using durable cursor progress.
             config([
                 'auth.providers' => [
                     'global' => ['driver' => 'eloquent', 'model' => PasskeyGlobalMemberUser::class],
                     'tenant' => ['driver' => 'eloquent', 'model' => PasskeyTenantScopedUser::class],
                 ],
+                'queue.connections.tenancy-test' => [
+                    'driver' => 'redis',
+                    'retry_after' => 3900,
+                ],
+                'tenancy.data_operations.connection' => 'tenancy-test',
+                'tenancy.data_operations.queue' => 'tenancy-data',
                 'tenancy.data_operations.chunk_size' => 1,
+                'tenancy.data_operations.chunks_per_delivery' => 1,
+                'tenancy.schema.global_tables' => ['passkey_global_users'],
             ]);
-            $result = $this->app->make(TenantPasskeyPurger::class)->clean($tenantA);
-            $this->assertTrue($result->completed);
 
+            $externalState = Double::for(TenantExternalStatePurger::class)->strict();
+            $externalState->expects('deleteFiles');
+            $externalState->expects('deleteExternalState');
+            $this->instance(TenantExternalStatePurger::class, $externalState->instance());
+
+            $purger = $this->app->make(TenantPurger::class);
+            $operationUuid = (string) Str::uuid7();
+
+            $pass1 = $purger->purge($tenantA->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass1->initialStageCompleted);
+            $this->assertSame(
+                [TenantPasskeyPurger::class => [PasskeyTenantScopedUser::class => $ownerWithoutPasskeys->getKey()]],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->cleaner_progress,
+            );
+            $this->assertDatabaseHas('passkeys', ['id' => $passkeyA->getKey()]);
+            $this->assertDatabaseHas('passkeys', ['id' => $passkeyTrashedA->getKey()]);
+
+            $pass2 = $purger->purge($tenantA->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass2->initialStageCompleted);
+            $this->assertSame(
+                [TenantPasskeyPurger::class => [PasskeyTenantScopedUser::class => $userA->getKey()]],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->cleaner_progress,
+            );
+            $this->assertDatabaseMissing('passkeys', ['id' => $passkeyA->getKey()]);
+            $this->assertDatabaseHas('passkeys', ['id' => $passkeyTrashedA->getKey()]);
+
+            $pass3 = $purger->purge($tenantA->getTenantKey(), $operationUuid, initial: true);
+            $this->assertFalse($pass3->initialStageCompleted);
+            $this->assertSame(
+                [TenantPasskeyPurger::class => [PasskeyTenantScopedUser::class => $softDeletedA->getKey()]],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->cleaner_progress,
+            );
+            $this->assertDatabaseMissing('passkeys', ['id' => $passkeyTrashedA->getKey()]);
+
+            $result = $purger->purge($tenantA->getTenantKey(), $operationUuid, initial: true);
+            $this->assertTrue($result->initialStageCompleted);
+            $this->assertSame(
+                [TenantPasskeyPurger::class => true],
+                TenantPurgeRecord::query()->findOrFail($operationUuid)->cleaner_progress,
+            );
+
+            for ($delivery = 0; ! $result->completed && $delivery < 10; ++$delivery) {
+                $result = $purger->purge($tenantA->getTenantKey(), $operationUuid);
+            }
+
+            $this->assertTrue($result->completed);
+            $this->assertNull(Tenant::query()->find($tenantA->getTenantKey()));
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyA->getKey()]);
             $this->assertDatabaseMissing('passkeys', ['id' => $passkeyTrashedA->getKey()]);
             $this->assertDatabaseHas('passkeys', ['id' => $passkeyB->getKey()]);

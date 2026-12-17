@@ -39,6 +39,7 @@ use function is_array;
 use function is_null;
 use function is_string;
 use function method_exists;
+use function strtolower;
 
 /**
  * @mixin Repository
@@ -474,6 +475,20 @@ class CacheManager implements FactoryContract
     }
 
     /**
+     * Resolve the normalized built-in driver name when no exact custom creator shadows it.
+     */
+    protected function builtInDriverName(mixed $driver): ?string
+    {
+        if (! is_string($driver) || isset($this->customCreators[$driver])) {
+            return null;
+        }
+
+        $normalized = strtolower(Str::studly($driver));
+
+        return method_exists($this, 'create' . $normalized . 'Driver') ? $normalized : null;
+    }
+
+    /**
      * Get the names of the stores backing a built-in stack or failover store.
      *
      * @param array<string, mixed> $config
@@ -481,10 +496,9 @@ class CacheManager implements FactoryContract
      */
     protected function childStoreNames(array $config): array
     {
-        $driver = $config['driver'] ?? null;
+        $driver = $this->builtInDriverName($config['driver'] ?? null);
 
         if (! in_array($driver, ['stack', 'failover'], true)
-            || isset($this->customCreators[$driver])
             || ! is_array($config['stores'] ?? null)) {
             return [];
         }
@@ -505,18 +519,41 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Find stores of the given driver backing the default cache without opening connections.
+     * Find stores of the given built-in driver backing the default cache without opening connections.
      *
      * @internal
      * @return list<string>
      */
     public function getDefaultStoreNamesForDriver(string $driver): array
     {
-        if (isset($this->customCreators[$driver])) {
+        return $this->collectStoreNamesForDriver($driver, null, matchBuiltIn: true);
+    }
+
+    /**
+     * Find stores of the given exact driver backing a named cache store without opening connections.
+     *
+     * @internal
+     * @return list<string>
+     */
+    public function getStoreNamesForDriver(string $driver, ?string $store = null): array
+    {
+        return $this->collectStoreNamesForDriver($driver, $store, matchBuiltIn: false);
+    }
+
+    /**
+     * Traverse a named or default cache store and collect stores matching a built-in or exact driver.
+     *
+     * @return list<string>
+     */
+    private function collectStoreNamesForDriver(string $driver, ?string $store, bool $matchBuiltIn): array
+    {
+        $target = $matchBuiltIn ? strtolower(Str::studly($driver)) : $driver;
+
+        if ($matchBuiltIn && ! method_exists($this, 'create' . $target . 'Driver')) {
             return [];
         }
 
-        $pending = [$this->getDefaultDriver()];
+        $pending = [$store ?? $this->getDefaultDriver()];
         $visited = [];
         $stores = [];
 
@@ -529,8 +566,13 @@ class CacheManager implements FactoryContract
 
             $visited[$name] = true;
             $config = $this->getConfig($name) ?? [];
+            $configuredDriver = $config['driver'] ?? null;
 
-            if (($config['driver'] ?? null) === $driver) {
+            $matches = $matchBuiltIn
+                ? $this->builtInDriverName($configuredDriver) === $target
+                : $configuredDriver === $target;
+
+            if ($matches) {
                 $stores[] = $name;
             } else {
                 array_push($pending, ...array_reverse($this->childStoreNames($config)));

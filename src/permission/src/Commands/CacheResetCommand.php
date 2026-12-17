@@ -20,12 +20,16 @@ class CacheResetCommand extends Command
      */
     public function handle(PermissionRegistrar $permissionRegistrar): int
     {
-        $cacheExists = $permissionRegistrar->getCacheRepository()->has($permissionRegistrar->getCacheKey());
-
         if ($permissionRegistrar->forgetCachedPermissions()) {
             $this->info('Permission cache flushed.');
-        } elseif ($cacheExists) {
+
+            return self::SUCCESS;
+        }
+
+        if ($permissionRegistrar->getCacheRepository()->has($permissionRegistrar->getCacheKey())) {
             $this->error('Unable to flush cache.');
+
+            return self::FAILURE;
         }
 
         return self::SUCCESS;

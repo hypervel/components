@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\Configured;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\UnclassifiedTablesException;
+use InvalidArgumentException;
 
 class TenantSchemaIsValid extends Diagnostic
 {
@@ -22,6 +23,7 @@ class TenantSchemaIsValid extends Diagnostic
      */
     public function __construct(
         protected DataOperationPreflight $preflight,
+        protected Repository $config,
     ) {
         parent::__construct();
     }
@@ -60,12 +62,12 @@ class TenantSchemaIsValid extends Diagnostic
     public function check(): DiagnosticResult
     {
         try {
-            $exportDiskConfigured = Configured::string('tenancy.export.disk') !== null;
+            $exportDiskConfigured = $this->config->nullableString('tenancy.export.disk', null) !== null;
             $this->preflight->validateSchema(forArchive: $exportDiskConfigured);
         } catch (UnclassifiedTablesException $exception) {
             return $this->fail('unclassified')
                 ->withDetails($exception->getMessage());
-        } catch (MisconfigurationException $exception) {
+        } catch (MisconfigurationException|InvalidArgumentException $exception) {
             return $this->fail('invalid')
                 ->withDetails($exception->getMessage());
         }
