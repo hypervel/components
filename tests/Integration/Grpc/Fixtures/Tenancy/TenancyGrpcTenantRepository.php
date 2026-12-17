@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc;
+namespace Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy;
 
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;

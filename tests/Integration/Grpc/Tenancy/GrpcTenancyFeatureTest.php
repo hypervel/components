@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy;
+namespace Hypervel\Tests\Integration\Grpc\Tenancy;
 
 use Closure;
 use Google\Protobuf\StringValue;
@@ -17,13 +17,13 @@ use Hypervel\Grpc\Client\BaseClient;
 use Hypervel\Grpc\Client\ServerStreamingCall;
 use Hypervel\Grpc\Client\UnaryCall;
 use Hypervel\Grpc\Exceptions\RpcException;
+use Hypervel\Grpc\Integrations\Tenancy\Client\TenantAwareClient;
 use Hypervel\Grpc\Metadata;
 use Hypervel\Grpc\StatusCode;
-use Hypervel\Tenancy\Integrations\Grpc\Client\TenantAwareClient;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc\TenancyGrpcTenantRepository;
+use Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy\TenancyGrpcTenantRepository;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;

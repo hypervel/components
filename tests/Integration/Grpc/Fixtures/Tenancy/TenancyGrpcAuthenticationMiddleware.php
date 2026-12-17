@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc;
+namespace Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy;
 
 use Closure;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;

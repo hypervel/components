@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Grpc\Middleware;
+namespace Hypervel\Grpc\Integrations\Tenancy\Middleware;
 
 use Hypervel\Grpc\Exceptions\RpcException;
+use Hypervel\Grpc\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess as HttpVerifyTenantAccess;
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 
 class VerifyTenantAccess extends HttpVerifyTenantAccess
 {
@@ -31,7 +31,7 @@ class VerifyTenantAccess extends HttpVerifyTenantAccess
         throw new RpcException(
             $status,
             $status === StatusCode::NotFound
-                ? GrpcIntegration::TENANT_NOT_FOUND_MESSAGE
+                ? TenancyIntegration::TENANT_NOT_FOUND_MESSAGE
                 : 'The caller cannot access the current tenant.',
         );
     }

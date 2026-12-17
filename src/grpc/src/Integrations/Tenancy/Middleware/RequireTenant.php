@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Grpc\Middleware;
+namespace Hypervel\Grpc\Integrations\Tenancy\Middleware;
 
 use Hypervel\Grpc\Exceptions\RpcException;
+use Hypervel\Grpc\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tenancy\Http\Middleware\RequireTenant as HttpRequireTenant;
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 
 class RequireTenant extends HttpRequireTenant
 {
@@ -18,7 +18,7 @@ class RequireTenant extends HttpRequireTenant
     {
         throw new RpcException(
             StatusCode::NotFound,
-            GrpcIntegration::TENANT_NOT_FOUND_MESSAGE,
+            TenancyIntegration::TENANT_NOT_FOUND_MESSAGE,
         );
     }
 }

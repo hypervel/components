@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Grpc\Tenancy;
 
 use Google\Protobuf\Internal\Message;
 use Google\Protobuf\StringValue;
@@ -17,19 +17,19 @@ use Hypervel\Grpc\Client\ClientStreamingCall;
 use Hypervel\Grpc\Client\RetryPolicy;
 use Hypervel\Grpc\Client\ServerStreamingCall;
 use Hypervel\Grpc\Client\UnaryCall;
+use Hypervel\Grpc\Integrations\Tenancy\Client\TenantAwareClient;
+use Hypervel\Grpc\Integrations\Tenancy\Client\TenantRequiredClient;
 use Hypervel\Grpc\Metadata;
 use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
-use Hypervel\Tenancy\Integrations\Grpc\Client\TenantAwareClient;
-use Hypervel\Tenancy\Integrations\Grpc\Client\TenantRequiredClient;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
-use Hypervel\Tests\Tenancy\Fixtures\Grpc\ClientCallClient;
-use Hypervel\Tests\Tenancy\Fixtures\Grpc\ClientCallClientFactory;
+use Hypervel\Tests\Grpc\Fixtures\ClientCallClient;
+use Hypervel\Tests\Grpc\Fixtures\ClientCallClientFactory;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;

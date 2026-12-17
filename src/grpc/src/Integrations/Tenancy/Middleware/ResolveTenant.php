@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Grpc\Middleware;
+namespace Hypervel\Grpc\Integrations\Tenancy\Middleware;
 
 use Closure;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
@@ -10,13 +10,13 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Grpc\Exceptions\RpcException;
+use Hypervel\Grpc\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\ResolverResultType;
 use Hypervel\Tenancy\Events\TenantResolutionFailed;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\Concerns\EstablishesResolvedTenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
@@ -148,7 +148,7 @@ class ResolveTenant
 
         throw new RpcException(
             StatusCode::NotFound,
-            GrpcIntegration::TENANT_NOT_FOUND_MESSAGE,
+            TenancyIntegration::TENANT_NOT_FOUND_MESSAGE,
         );
     }
 }

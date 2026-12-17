@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Support;
 
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
@@ -15,7 +14,6 @@ class TenancyRuntimeInitializer
      * Create the optional integration initializer.
      */
     public function __construct(
-        protected GrpcIntegration $grpc,
         protected TelescopeIntegration $telescope,
         protected SentryIntegration $sentry,
         protected ScoutIntegration $scout,
@@ -27,7 +25,6 @@ class TenancyRuntimeInitializer
      */
     public function initialize(): void
     {
-        $this->grpc->initialize();
         $this->telescope->initialize();
         $this->sentry->initialize();
         $this->scout->initialize();

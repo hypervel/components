@@ -12,9 +12,9 @@ use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc\TenancyGrpcTenantHeaderTrust;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc\TenancyGrpcTenantRepository;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc\TenancyGrpcTokenTenantSource;
+use Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy\TenancyGrpcTenantHeaderTrust;
+use Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy\TenancyGrpcTenantRepository;
+use Hypervel\Tests\Integration\Grpc\Fixtures\Tenancy\TenancyGrpcTokenTenantSource;
 use Swoole\Constant;
 
 use function Hypervel\Support\swoole_hook_flags;
@@ -47,7 +47,7 @@ $config = $app->make('config');
 $config->set('server.servers', []);
 
 // Merge gRPC defaults while its listener is disabled, then register
-// the enabled provider before tenancy wires route middleware.
+// the enabled provider with tenancy active.
 (new GrpcServiceProvider($app))->register();
 $config->set('grpc.server', array_replace_recursive(
     $config->array('grpc.server'),
@@ -145,8 +145,8 @@ $app->singleton(
 );
 
 $app->register(DomainParserServiceProvider::class);
-$app->register(GrpcServiceProvider::class);
 $app->register(TenancyServiceProvider::class);
+$app->register(GrpcServiceProvider::class);
 
 $config->set('server.mode', SWOOLE_BASE);
 $config->set(

@@ -256,6 +256,20 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         ], $groups['tenant.landlord']);
     }
 
+    #[DefineEnvironment('configurePathLandlordRole')]
+    public function testLandlordGroupOmitsPathCorsMiddleware(): void
+    {
+        $groups = $this->app->make(Router::class)->getMiddlewareGroups();
+
+        $this->assertSame([
+            'tenancy.resolve:landlord',
+            'tenancy.session',
+            'tenancy.require',
+            'tenancy.access',
+            'tenancy.maintenance',
+        ], $groups['tenant.landlord']);
+    }
+
     #[DefineEnvironment('configureSharedSessionMode')]
     public function testSharedSessionModeOmitsSessionMiddlewareFromPlatformRoles(): void
     {
@@ -638,6 +652,11 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $this->assertSame('auth/_tenancy/handoff/{token}', $handoffRoute->uri());
         $this->assertNotNull($impersonationRoute);
         $this->assertSame('auth/_tenancy/impersonation/{token}', $impersonationRoute->uri());
+    }
+
+    protected function configurePathLandlordRole(Application $app): void
+    {
+        $app->make('config')->set('tenancy.roles.landlord.resolver', 'path');
     }
 
     protected function disableAutomaticRoutes(Application $app): void

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Grpc\Client;
+namespace Hypervel\Grpc\Integrations\Tenancy\Client;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;

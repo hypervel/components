@@ -2,24 +2,26 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy;
+namespace Hypervel\Tests\Grpc\Tenancy;
 
 use Closure;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Grpc\Exceptions\RpcException;
+use Hypervel\Grpc\Integrations\Tenancy\Middleware\CheckTenantMaintenance;
+use Hypervel\Grpc\Integrations\Tenancy\Middleware\RequireTenant;
+use Hypervel\Grpc\Integrations\Tenancy\Middleware\ResolveTenant;
+use Hypervel\Grpc\Integrations\Tenancy\Middleware\ResolveTenantFromToken;
+use Hypervel\Grpc\Integrations\Tenancy\Middleware\VerifyTenantAccess;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
+use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantResolutionFailed;
 use Hypervel\Tenancy\Events\TenantResolved;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Grpc\Middleware\RequireTenant;
-use Hypervel\Tenancy\Integrations\Grpc\Middleware\ResolveTenant;
-use Hypervel\Tenancy\Integrations\Grpc\Middleware\ResolveTenantFromToken;
-use Hypervel\Tenancy\Integrations\Grpc\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
@@ -893,6 +895,30 @@ class GrpcMiddlewareTest extends TestCase
             true,
             true,
         ];
+    }
+
+    public function testMaintenanceMiddlewareOmitsRetryPushbackWhenUnconfigured(): void
+    {
+        $tenant = (new Tenant)->forceFill([
+            'id' => self::TENANT_A,
+            'status' => TenantStatus::Maintenance,
+            'settings' => [],
+        ]);
+        $tenancy = Double::for(TenancyManager::class)->strict();
+        $tenancy->expects('tenant')->returns($tenant);
+        $middleware = new CheckTenantMaintenance($tenancy);
+
+        try {
+            $middleware->handle(
+                Request::create('http://service.test'),
+                static fn (): string => 'next',
+            );
+            $this->fail('Expected gRPC Unavailable status for maintenance tenant.');
+        } catch (RpcException $exception) {
+            $this->assertSame(StatusCode::Unavailable, $exception->status()->code());
+            $this->assertSame('Service Unavailable', $exception->status()->message());
+            $this->assertNull($exception->retryPushbackMilliseconds());
+        }
     }
 
     /**
