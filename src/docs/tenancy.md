@@ -2887,15 +2887,18 @@ external database.
 Accessing a partitioned store without an active tenant throws
 `FeaturePartitionNotResolved`. Partitioned database stores must use the default
 tenant database connection (`null`, `database.default`, or its `::write` route).
-For flags shared across all tenants, define a separate store with
-`'partitioned' => false` on its own table as shown in
+Leave the stock `database` store's connection `null` or unsuffixed when your
+tenant connection uses `migrations_connection`. An explicit `::write` also runs
+the migration on that writer. For flags shared across all tenants, define a
+separate store with `'partitioned' => false` on its own physical table as shown in
 [Pennant's partitioning documentation](/docs/{{version}}/pennant#partitioning).
-Tenancy registers that table as global automatically when the store uses the
-tenant connection, its configured `migrations_connection`, or the same SQLite
-file; if an unpartitioned store points at the tenant database through another
-MySQL or PostgreSQL connection alias, use the tenant connection or declare the
-table in `tenancy.schema.global_tables`. Two database stores on the same
-physical table cannot mix partitioned and unpartitioned layouts; see
+Tenancy treats `null`, `database.default`, its `::write` route, and its
+configured `migrations_connection` as the tenant database, automatically
+registering unpartitioned stores on those connections as global and rejecting
+stores that mix partitioned and unpartitioned layouts on the same table. Other
+connection names are treated as independent external databases—schema checks
+cannot detect an undeclared alias to the tenant database, so use the tenant
+connection (or `migrations_connection`) for shared tables on it. See
 [Pennant's configuration documentation](/docs/{{version}}/pennant#configuration)
 for database store `table` naming rules under Tenancy.
 

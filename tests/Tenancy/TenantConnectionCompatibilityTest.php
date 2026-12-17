@@ -284,32 +284,57 @@ class TenantConnectionCompatibilityTest extends TestCase
         $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
     }
 
-    public function testSharesDatabaseStaticallyDistinguishesSqliteMismatchesAndServerAliases(): void
+    public function testPostgresConnectViaOverridesMatchDirectPoolerAndLogicalEndpointsAndIgnoreUnixSocket(): void
     {
-        $this->configureConnections(
-            ['driver' => 'mysql', 'host' => 'database.internal', 'port' => 3306, 'database' => 'application', 'prefix' => ''],
-            ['driver' => 'mysql', 'host' => 'database.internal', 'port' => 3306, 'database' => 'application', 'prefix' => ''],
-        );
-        config()->set('database.connections.other-mysql', [
-            'driver' => 'mysql',
+        $base = [
+            'driver' => 'pgsql',
             'host' => 'database.internal',
-            'port' => 3306,
-            'database' => 'analytics',
+            'port' => 5432,
+            'database' => 'application',
             'prefix' => '',
+        ];
+        $pooled = [
+            ...$base,
+            'connect_via_port' => 6432,
+            'connect_via_database' => 'app_pool',
+            'unix_socket' => '/tmp/ignored-by-pgsql.sock',
+        ];
+        $directPooler = [
+            ...$base,
+            'port' => 6432,
+            'database' => 'app_pool',
+        ];
+
+        $this->configureConnections($pooled, $directPooler);
+        config()->set([
+            'database.connections.direct-logical' => $base,
+            'database.connections.partial-overlap' => [...$directPooler, 'host' => ['database.internal', 'standby.internal']],
+            'database.connections.unrelated-pgsql' => [...$base, 'port' => 5433, 'database' => 'analytics'],
         ]);
 
-        $checker = $this->checker();
-        $this->assertTrue($checker->sharesDatabaseStatically('tenant-check'));
-        $this->assertFalse($checker->sharesDatabaseStatically('other-mysql'));
-        $this->assertNull($checker->sharesDatabaseStatically('workflow-check'));
-        $this->assertTrue($checker->sharesDatabaseStatically('other-mysql', 'other-mysql'));
-        $this->assertFalse($checker->sharesDatabaseStatically('workflow-check', 'other-mysql'));
-
-        $this->configureConnections(
-            ['driver' => 'sqlite', 'database' => 'file:static-check?mode=memory&cache=shared', 'prefix' => ''],
-            ['driver' => 'sqlite', 'database' => 'file:static-check?mode=memory&cache=shared', 'prefix' => ''],
+        $database = Double::for(DatabaseManager::class)->strict();
+        $identity = [
+            'database_name' => 'application',
+            'schema_name' => 'public',
+            'system_identifier' => 'cluster-1',
+        ];
+        $database->expects('connection')->with('workflow-check')->returns($this->serverConnection('', $identity));
+        $database->expects('connection')->with('direct-logical')->returns($this->serverConnection('', $identity));
+        $database->expects('connection')->with('tenant-check')->times(2)->returns(
+            $this->serverConnection('', $identity),
+            $this->serverConnection('', $identity),
         );
-        $this->assertTrue($this->checker()->sharesDatabaseStatically('workflow-check'));
+
+        $checker = $this->checker($database);
+        $this->assertSame([], $checker->errors('Workflow', 'workflow-check'));
+        $this->assertSame([], $checker->errors('Workflow', 'direct-logical'));
+        // An unmatched second writer fails configured validation before opening any connection.
+        $this->assertSame([
+            'Workflow database connection [partial-overlap] and tenant connection [tenant-check] differ in [write endpoint].',
+        ], $checker->errors('Workflow', 'partial-overlap'));
+        $this->assertSame([
+            'Workflow database connection [unrelated-pgsql] and tenant connection [tenant-check] differ in [write endpoint].',
+        ], $checker->errors('Workflow', 'unrelated-pgsql'));
     }
 
     public function testLiveIdentityChecksRunWithoutPretendingAndRestorePretendMode(): void

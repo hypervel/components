@@ -548,7 +548,16 @@ class SchemaAggregator
         $name = $name === null || $name === '' ? $this->connectionConfigResolver->getDefaultConnectionName() : $name;
         $connection = $name === null ? null : $this->connectionConfigResolver->connection($name);
 
-        return $connection === null ? null : $this->connectionConfigResolver->connection($connection->owner);
+        if ($connection === null) {
+            return null;
+        }
+
+        // Explicit connection roles (such as ::write) stay on that route instead of following migrations_connection.
+        if ($name !== $connection->base) {
+            return $connection;
+        }
+
+        return $this->connectionConfigResolver->connection($connection->owner);
     }
 
     /**
@@ -1444,7 +1453,7 @@ class SchemaAggregator
                     return null;
                 }
 
-                $targetConnection = $migrationConnection->owner;
+                $targetConnection = $migrationConnection->base;
             } else {
                 $targetConnection = $this->resolveConfiguredString($connectionArg);
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Container\Container;
-use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -21,8 +20,6 @@ use Hypervel\PHPStan\Properties\SchemaTable;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
-use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
-use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\PHPStan\TenancyBlueprintMacros;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\Database\Fixtures\Models\EloquentModelUsingIntegerKeyType;
@@ -2661,45 +2658,23 @@ class SchemaAggregatorTest extends PHPStanTestCase
                     $this->assertSame(['string', false], $probeColumns['null_arg_is_tenant']);
                 });
 
-                // SQLite alias sharing the tenant file resolves statically to the global schema offline.
-                $sharedSqlite = 'file:phpstan-pennant-alias?mode=memory&cache=shared';
+                // Conflicting partitioned and unpartitioned stores on the tenant table join both layouts conservatively offline.
                 $this->withConfig([
-                    'database.default' => 'sqlite_primary',
-                    'database.connections.sqlite_primary' => ['driver' => 'sqlite', 'database' => $sharedSqlite, 'prefix' => ''],
-                    'database.connections.sqlite_alias' => ['driver' => 'sqlite', 'database' => $sharedSqlite, 'prefix' => ''],
                     'pennant.stores' => [
-                        'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
-                        'alias_global' => ['driver' => 'database', 'connection' => 'sqlite_alias', 'table' => 'features', 'partitioned' => false],
+                        'database' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
+                        'conflicting_global' => ['driver' => 'database', 'table' => 'features', 'partitioned' => false],
                     ],
-                ], function () use ($runSources, $pennantSource): void {
-                    $aggregator = $runSources([$pennantSource]);
-                    $columns = $this->columns($aggregator, 'features', 'sqlite_primary');
-                    $this->assertNotNull($columns);
-                    $this->assertSame(['int', false], $columns['id']);
-                    $this->assertArrayNotHasKey('tenant_id', $columns);
-                });
-
-                // Ambiguous same-endpoint MySQL alias without tenancy.schema.global_tables joins both layouts conservatively without querying the DB.
-                $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
-                $this->withConfig([
-                    'database.default' => 'mysql_primary',
-                    'database.connections.mysql_primary' => $mysqlConfig,
-                    'database.connections.mysql_alias' => $mysqlConfig,
-                    'pennant.stores' => [
-                        'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
-                        'alias_global' => ['driver' => 'database', 'connection' => 'mysql_alias', 'table' => 'features', 'partitioned' => false],
-                    ],
-                ], function () use ($runSources, $pennantSource): void {
+                ], function () use ($runSources, $pennantSource, $defaultConnection): void {
                     $resolver = null;
                     $aggregator = $runSources([$pennantSource], $resolver);
-                    $columns = $this->columns($aggregator, 'features', 'mysql_primary');
+                    $columns = $this->columns($aggregator, 'features', $defaultConnection);
                     $this->assertNotNull($columns);
                     $this->assertSame([null, true], $columns['id']);
                     $this->assertSame([null, true], $columns['tenant_id']);
                     $this->assertSame(['string', false], $columns['value']);
                     $this->assertSame(
-                        ['table' => 'features', 'connection' => 'mysql_primary', 'result' => null],
-                        $resolver->getPennantTableLayouts()["features\0mysql_primary"] ?? null,
+                        ['table' => 'features', 'connection' => $defaultConnection, 'result' => null],
+                        $resolver->getPennantTableLayouts()["features\0{$defaultConnection}"] ?? null,
                     );
                 });
 
@@ -2741,6 +2716,26 @@ class SchemaAggregatorTest extends PHPStanTestCase
                         $this->assertNotNull($globalColumns);
                         $this->assertSame(['int', false], $globalColumns['id']);
                         $this->assertArrayNotHasKey('tenant_id', $globalColumns);
+                    });
+
+                    // An explicit ::write route preserves the pooled connection's own prefix and base name rather than redirecting to migrations_connection.
+                    $this->withConfig([
+                        'database.connections.pgsql-pooled.prefix' => 'app_',
+                        'pennant.stores' => [
+                            'database' => ['driver' => 'database', 'connection' => 'pgsql-pooled::write', 'table' => 'features'],
+                        ],
+                    ], function () use ($runSources, $pennantSource): void {
+                        $writeResolver = null;
+                        $writeAggregator = $runSources([$pennantSource], $writeResolver);
+                        $writeColumns = $this->columns($writeAggregator, 'features', 'pgsql-pooled');
+                        $this->assertNotNull($writeColumns);
+                        $this->assertSame(['string', false], $writeColumns['id']);
+                        $this->assertSame(['string', false], $writeColumns['tenant_id']);
+                        $this->assertNull($this->columns($writeAggregator, 'features', 'pgsql'));
+                        $this->assertSame(
+                            ['table' => 'features', 'connection' => 'pgsql-pooled', 'result' => true],
+                            $writeResolver->getPennantTableLayouts()["features\0pgsql-pooled"] ?? null,
+                        );
                     });
                 });
             });
@@ -3091,7 +3086,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
         $keys = [
             TenancyManager::class,
             TenantTablePolicyRegistrar::class,
-            TenantConnectionCompatibility::class,
             FeatureManager::class,
             PennantTenancyIntegration::class,
         ];
@@ -3106,7 +3100,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
         try {
             return $this->withConfig([
                 'tenancy.schema.global_tables' => $globalTables,
-                'tenancy.tenant_model' => Tenant::class,
             ], static function () use ($container, $bound, $keys, $callback): mixed {
                 foreach ($keys as $key) {
                     $container->forgetInstance($key);
@@ -3114,12 +3107,10 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
                 if ($bound) {
                     $tenancyManager = Double::for(TenancyManager::class)->strict();
-                    $databaseManager = Double::for(DatabaseManager::class)->strict();
                     $config = $container->make('config');
 
                     $container->instance(TenancyManager::class, $tenancyManager);
                     $container->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($config));
-                    $container->instance(TenantConnectionCompatibility::class, new TenantConnectionCompatibility($databaseManager, $config));
                 }
 
                 return $callback();

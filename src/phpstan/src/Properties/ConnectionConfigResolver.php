@@ -363,15 +363,16 @@ class ConnectionConfigResolver
             'connections' => array_combine($names, array_map(function (string $name): ?array {
                 $connection = $this->connection($name);
 
-                return $connection === null ? null : [
-                    $connection->owner,
-                    $connection->driver,
-                    $connection->prefix,
-                    $connection->defaultSchema,
-                    $connection->searchPath,
-                    $connection->nativeJson,
-                    $connection->nativeJsonb,
-                ];
+                if ($connection !== null) {
+                    return $this->schemaConnectionFingerprint($connection);
+                }
+
+                $roles = array_filter([
+                    'read' => $this->schemaConnectionFingerprint($this->connection("{$name}::read")),
+                    'write' => $this->schemaConnectionFingerprint($this->connection("{$name}::write")),
+                ], static fn (?array $fingerprint): bool => $fingerprint !== null);
+
+                return $roles === [] ? null : $roles;
             }, $names)),
             'morphKeyType' => Builder::$defaultMorphKeyType,
             'migrationConnections' => $this->migrationConnections,
@@ -392,6 +393,24 @@ class ConnectionConfigResolver
         }
 
         return $configuration;
+    }
+
+    /**
+     * Get the schema-relevant configuration fields for one resolved connection.
+     *
+     * @return null|array{string, string, string, ?string, list<string>, bool, bool}
+     */
+    private function schemaConnectionFingerprint(?ConnectionConfig $connection): ?array
+    {
+        return $connection === null ? null : [
+            $connection->owner,
+            $connection->driver,
+            $connection->prefix,
+            $connection->defaultSchema,
+            $connection->searchPath,
+            $connection->nativeJson,
+            $connection->nativeJsonb,
+        ];
     }
 
     /**
@@ -455,6 +474,7 @@ class ConnectionConfigResolver
 
         return new ConnectionConfig(
             owner: $owner,
+            base: $connectionName->base,
             driver: $driver,
             prefix: (string) $record['prefix'],
             defaultSchema: match ($driver) {

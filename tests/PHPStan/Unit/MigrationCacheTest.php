@@ -7,7 +7,6 @@ namespace Hypervel\Tests\PHPStan\Unit;
 use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Filesystem\Filesystem;
@@ -22,8 +21,6 @@ use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtensionWithInputs;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
-use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
-use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
@@ -506,16 +503,17 @@ class MigrationCacheTest extends PHPStanTestCase
         $this->assertSame(2, $aggregations);
     }
 
-    public function testPennantTableLayoutChangesIncludingAmbiguousAliasesInvalidateTheCache(): void
+    public function testPennantTableLayoutChangesInvalidateTheCache(): void
     {
-        $mysqlConfig = ['driver' => 'mysql', 'host' => 'db.internal', 'port' => 3306, 'database' => 'app', 'prefix' => ''];
+        $pgsqlConfig = ['driver' => 'pgsql', 'host' => 'db.internal', 'port' => 5432, 'database' => 'app', 'prefix' => ''];
         $this->config->set([
-            'database.default' => 'mysql_primary',
+            'database.default' => 'pgsql_pooled',
             'database.connections' => [
-                'mysql_primary' => $mysqlConfig,
-                'mysql_alias' => $mysqlConfig,
+                'pgsql_pooled' => [...$pgsqlConfig, 'port' => 6432, 'migrations_connection' => 'pgsql'],
+                'pgsql' => $pgsqlConfig,
+                'external_pgsql' => [...$pgsqlConfig, 'database' => 'analytics'],
+                'other_direct' => [...$pgsqlConfig, 'port' => 5433],
             ],
-            'tenancy.tenant_model' => Tenant::class,
             'tenancy.schema.global_tables' => [],
             'pennant.stores' => [
                 'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
@@ -531,12 +529,10 @@ class MigrationCacheTest extends PHPStanTestCase
 
             try {
                 $tenancyManager = Double::for(TenancyManager::class)->strict();
-                $databaseManager = Double::for(DatabaseManager::class)->strict();
 
                 $app->instance('config', $this->config);
                 $app->instance(TenancyManager::class, $tenancyManager);
                 $app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->config));
-                $app->instance(TenantConnectionCompatibility::class, new TenantConnectionCompatibility($databaseManager, $this->config));
 
                 $resolver = new ConnectionConfigResolver([]);
                 $resolver->setContainer($app);
@@ -547,7 +543,7 @@ class MigrationCacheTest extends PHPStanTestCase
                     [],
                     static function () use ($resolver, &$aggregations, &$decisions): array {
                         ++$aggregations;
-                        $decisions[] = $resolver->usesTenantPennantTableLayout('features', 'mysql_primary');
+                        $decisions[] = $resolver->usesTenantPennantTableLayout('features', 'pgsql');
 
                         return self::schema([]);
                     },
@@ -569,22 +565,28 @@ class MigrationCacheTest extends PHPStanTestCase
         $this->assertContains('pennant.stores', $hitResolver->getConsumedKeys());
         $this->assertContains('tenancy.schema.global_tables', $hitResolver->getConsumedKeys());
 
-        // Adding an ambiguous MySQL alias global store switches the layout from true to null and invalidates the cache.
-        $this->config->set('pennant.stores.alias_global', [
+        // Adding a global store on the configured migration target flips the layout to false and invalidates the cache.
+        $this->config->set('pennant.stores.direct_global', [
             'driver' => 'database',
-            'connection' => 'mysql_alias',
+            'connection' => 'pgsql',
             'table' => 'features',
             'partitioned' => false,
         ]);
         $remember();
         $this->assertSame(2, $aggregations);
-        $this->assertSame([true, null], $decisions);
+        $this->assertSame([true, false], $decisions);
 
-        // Changing the alias host makes it external (back to true) and invalidates the cache again.
-        $this->config->set('database.connections.mysql_alias.host', 'other.internal');
+        // Moving that store to an external named connection restores the tenant layout and invalidates the cache.
+        $this->config->set('pennant.stores.direct_global.connection', 'external_pgsql');
         $remember();
         $this->assertSame(3, $aggregations);
-        $this->assertSame([true, null, true], $decisions);
+        $this->assertSame([true, false, true], $decisions);
+
+        // Retargeting migrations_connection makes pgsql an external target (false) and invalidates the cache.
+        $this->config->set('database.connections.pgsql_pooled.migrations_connection', 'other_direct');
+        $remember();
+        $this->assertSame(4, $aggregations);
+        $this->assertSame([true, false, true, false], $decisions);
     }
 
     /**

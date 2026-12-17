@@ -14,7 +14,6 @@ use Hypervel\Pennant\FeatureManager;
 use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -24,7 +23,6 @@ use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 
 use function array_column;
@@ -36,7 +34,6 @@ use function implode;
 use function random_bytes;
 use function sort;
 use function str_repeat;
-use function touch;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql', 'sqlite'])]
 class TenantPennantDatabaseTest extends TestCase
@@ -143,92 +140,58 @@ class TenantPennantDatabaseTest extends TestCase
         }, 'pn_');
     }
 
-    public function testRenamedDefaultStoreWithGlobalAliasOnMigrationTargetBuildsGlobalSchema(): void
+    public function testRenamedDefaultStoreWithGlobalStoreOnMigrationTargetBuildsGlobalSchema(): void
     {
         $database = $this->app->make(DatabaseManager::class);
         $config = $this->app->make(ConfigRepository::class);
-        $defaultDriver = $database->connection()->getDriverName();
-        $tempDir = null;
-        $sourceConnection = null;
 
-        if ($defaultDriver === 'sqlite') {
-            // Separate SQLite :memory: connection names do not share storage; use a shared file for the alias pair.
-            $tempDir = ParallelTesting::tempDir('PennantMigrationAlias-' . Str::uuid7());
-            $this->app->make('files')->ensureDirectoryExists($tempDir);
-            $sqliteFile = $tempDir . '/shared.sqlite';
-            touch($sqliteFile);
-            $sourceConnection = 'pennant_alias_file_source';
-            $config->set("database.connections.{$sourceConnection}", [
-                'driver' => 'sqlite',
-                'database' => $sqliteFile,
-                'prefix' => '',
+        $this->withIsolatedTenantSchema(function (string $runConnection, string $driver) use ($database, $config): void {
+            $pooledConnection = "pennant_pooled_{$driver}_" . bin2hex(random_bytes(4));
+            $config->set([
+                "database.connections.{$pooledConnection}" => [
+                    ...$config->array("database.connections.{$runConnection}"),
+                    'migrations_connection' => $runConnection,
+                ],
+                'database.default' => $pooledConnection,
+                'pennant.stores.database.table' => 'tenant_flags',
+                'pennant.stores.direct_global' => [
+                    'driver' => 'database',
+                    'connection' => $runConnection,
+                    'table' => 'features',
+                    'partitioned' => false,
+                ],
             ]);
-        }
 
-        try {
-            $this->withIsolatedTenantSchema(function (string $runConnection, string $driver) use ($database, $config): void {
-                $aliasConnection = "pennant_alias_{$driver}_" . bin2hex(random_bytes(4));
-                $config->set([
-                    "database.connections.{$aliasConnection}" => $config->array("database.connections.{$runConnection}"),
-                    'pennant.stores.database.table' => 'tenant_flags',
-                    'pennant.stores.alias_global' => [
-                        'driver' => 'database',
-                        'connection' => $aliasConnection,
-                        'table' => 'features',
-                        'partitioned' => false,
-                    ],
-                ]);
+            $registrar = new TenantTablePolicyRegistrar($config);
+            $this->app->instance(TenantTablePolicyRegistrar::class, $registrar);
+            $this->app->make(TenancyIntegration::class)->initialize();
+            $this->app->make(FeatureManager::class)->forgetDrivers();
 
-                $registrar = new TenantTablePolicyRegistrar($config);
-                $registrar->registerGlobal('test-core', 'tenant_purge_records');
-                $this->app->instance(TenantTablePolicyRegistrar::class, $registrar);
-                $this->app->make(TenancyIntegration::class)->initialize();
-                $this->app->make(FeatureManager::class)->forgetDrivers();
+            $this->assertTrue($registrar->declaresGlobal('features'));
 
-                $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
+            $migration = require dirname(__DIR__, 4) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php';
 
-                if ($driver !== 'sqlite') {
-                    // On MySQL/MariaDB/PostgreSQL, an ambiguous same-endpoint alias fails closed until declared global.
-                    try {
-                        $migration->up();
-                        $this->fail('Expected MisconfigurationException for ambiguous same-endpoint global alias.');
-                    } catch (MisconfigurationException $exception) {
-                        $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
-                    }
-
-                    $config->set('tenancy.schema.global_tables', ['features']);
-                }
-
-                // Cold pretend resolves the global layout from config without live identity queries.
+            try {
+                // Cold pretend resolves the global layout on the declared migrations_connection without live queries.
                 $pretendQueries = $database->connection($runConnection)->pretend(static fn () => $migration->up());
                 $ddlSql = implode("\n", array_column($pretendQueries, 'query'));
                 $this->assertStringContainsString('features', $ddlSql);
                 $this->assertStringNotContainsString('tenant_id', $ddlSql);
                 $this->assertFalse(Schema::hasTable('features'));
 
-                try {
-                    $migration->up();
+                $migration->up();
 
-                    $this->assertTrue(Schema::hasTable('features'));
-                    $this->assertFalse(Schema::hasColumn('features', 'tenant_id'));
+                $this->assertTrue(Schema::hasTable('features'));
+                $this->assertFalse(Schema::hasColumn('features', 'tenant_id'));
 
-                    Feature::store('alias_global')->for('user-1')->activate('alias-flag', 'global-alias-value');
-                    Feature::store('alias_global')->flushCache();
-                    $this->assertSame('global-alias-value', Feature::store('alias_global')->for('user-1')->value('alias-flag'));
-                } finally {
-                    $config->set('tenancy.schema.global_tables', []);
-                    $migration->down();
-                    $database->purge($aliasConnection);
-                }
-            }, 'pn_', $sourceConnection);
-        } finally {
-            if ($sourceConnection !== null) {
-                $database->purge($sourceConnection);
+                Feature::store('direct_global')->for('user-1')->activate('direct-flag', 'global-direct-value');
+                Feature::store('direct_global')->flushCache();
+                $this->assertSame('global-direct-value', Feature::store('direct_global')->for('user-1')->value('direct-flag'));
+            } finally {
+                $migration->down();
+                $database->purge($pooledConnection);
             }
-            if ($tempDir !== null) {
-                $this->app->make('files')->deleteDirectory($tempDir);
-            }
-        }
+        }, 'pn_');
     }
 
     public function testContradictoryGlobalTableDeclarationIsRejectedForPartitionedStore(): void

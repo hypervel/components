@@ -54,7 +54,6 @@ use function array_column;
 use function dirname;
 use function json_encode;
 use function str_repeat;
-use function touch;
 
 #[WithConfig('database.default', 'testing')]
 class PennantIntegrationTest extends TestCase
@@ -514,16 +513,9 @@ class PennantIntegrationTest extends TestCase
                 'port' => 6432,
                 'database' => 'app',
                 'prefix' => '',
-                'migrations_connection' => 'pgsql',
+                'migrations_connection' => 'pgsql::write',
             ],
             'database.connections.pgsql' => [
-                'driver' => 'pgsql',
-                'host' => '127.0.0.1',
-                'port' => 5432,
-                'database' => 'app',
-                'prefix' => '',
-            ],
-            'database.connections.pgsql_direct_copy' => [
                 'driver' => 'pgsql',
                 'host' => '127.0.0.1',
                 'port' => 5432,
@@ -544,43 +536,13 @@ class PennantIntegrationTest extends TestCase
 
         $integration = $this->app->make(TenancyIntegration::class);
 
-        // Migrator routes pgsql-pooled (port 6432) migrations to direct pgsql (port 5432),
-        // so migration layout and unpartitioned ownership recognize both while partitioned runtime stores stay strict.
+        // Migrator routes pgsql-pooled migrations to configured migrations_connection (normalizing ::write),
+        // while any other named connection is treated as an external database.
         $this->assertTrue($integration->usesTenantTableLayout('features', 'pgsql'));
+        $this->assertTrue($integration->usesTenantTableLayout('features', 'pgsql::write'));
         $this->assertTrue($integration->resolveStaticTableLayout('features', 'pgsql'));
         $this->assertFalse($integration->usesTenantTableLayout('features', 'other_pgsql'));
         $this->assertFalse($integration->resolveStaticTableLayout('features', 'other_pgsql'));
-
-        // Another connection matching the direct migration endpoint (port 5432) is ambiguous, not external.
-        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_direct_copy'));
-
-        try {
-            $integration->usesTenantTableLayout('features', 'pgsql_direct_copy');
-            $this->fail('Expected MisconfigurationException for ambiguous direct migration target alias.');
-        } catch (MisconfigurationException $exception) {
-            $this->assertStringContainsString('migrations_connection', $exception->getMessage());
-        }
-
-        config([
-            'pennant.stores' => [
-                'database' => ['driver' => 'database', 'connection' => null, 'table' => 'tenant_flags'],
-                'direct_copy_global' => ['driver' => 'database', 'connection' => 'pgsql_direct_copy', 'table' => 'features', 'partitioned' => false],
-            ],
-            'tenancy.schema.global_tables' => [],
-        ]);
-        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql'));
-
-        try {
-            $integration->usesTenantTableLayout('features', 'pgsql');
-            $this->fail('Expected MisconfigurationException for ambiguous global store matching direct migration endpoint.');
-        } catch (MisconfigurationException $exception) {
-            $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
-        }
-
-        config(['tenancy.schema.global_tables' => ['features']]);
-        $this->assertFalse($integration->usesTenantTableLayout('features', 'pgsql'));
-        $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql'));
-        config(['tenancy.schema.global_tables' => []]);
 
         config([
             'pennant.stores' => [
@@ -602,6 +564,14 @@ class PennantIntegrationTest extends TestCase
         $this->assertTrue($directRegistrar->declaresGlobal('features'));
         $this->assertFalse($integration->usesTenantTableLayout('features', 'pgsql'));
         $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql'));
+
+        // Case-only spelling differences are rejected uniformly, including on PostgreSQL.
+        try {
+            $integration->usesTenantTableLayout('FEATURES', 'pgsql');
+            $this->fail('Expected MisconfigurationException for case-only table conflict on PostgreSQL.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('differing only by case', $exception->getMessage());
+        }
 
         config([
             'pennant.stores' => [
@@ -772,102 +742,81 @@ class PennantIntegrationTest extends TestCase
 
     public function testOverlappingStoreConflictsAreBlockedAtDriverCreationBootAndMigration(): void
     {
-        $tempDir = ParallelTesting::tempDir('PennantOverlap-' . Str::uuid7());
-        $this->app->make('files')->ensureDirectoryExists($tempDir);
-        $sqliteFile = $tempDir . '/shared.sqlite';
-        touch($sqliteFile);
-
         config([
-            'database.connections.live_a' => ['driver' => 'sqlite', 'database' => $sqliteFile, 'prefix' => ''],
-            'database.connections.live_b' => ['driver' => 'sqlite', 'database' => $sqliteFile, 'prefix' => ''],
-            'database.default' => 'live_a',
             'pennant.stores' => [
-                'primary' => ['driver' => 'database', 'connection' => 'live_a', 'table' => 'features', 'partitioned' => true],
+                'primary' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'features', 'partitioned' => true],
                 'external_global' => ['driver' => 'database', 'connection' => 'other_sqlite', 'table' => 'features', 'partitioned' => false],
             ],
         ]);
-        DB::setDefaultConnection('live_a');
 
-        try {
-            (require dirname(__DIR__, 3) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php')->up();
-            (require dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php')->up();
+        DB::connection('other_sqlite')->getSchemaBuilder()->create('features', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('scope');
+            $table->text('value');
+            $table->timestamps();
+            $table->unique(['name', 'scope']);
+        });
 
-            DB::connection('other_sqlite')->getSchemaBuilder()->create('features', static function (Blueprint $table): void {
-                $table->id();
-                $table->string('name');
-                $table->string('scope');
-                $table->text('value');
-                $table->timestamps();
-                $table->unique(['name', 'scope']);
-            });
+        $tenancy = $this->app->make(TenancyManager::class);
+        $first = $this->tenant('conflict-a');
+        $second = $this->tenant('conflict-b');
 
-            $tenancy = $this->app->make(TenancyManager::class);
-            $first = Tenant::factory()->create(['slug' => 'alias-a']);
-            $second = Tenant::factory()->create(['slug' => 'alias-b']);
+        $earlyIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+        $earlyManager = new FeatureManager($this->app);
+        $earlyIntegration->register($earlyManager);
 
-            // Populate two tenants before introducing overlapping unpartitioned stores on the same SQLite file.
-            $earlyIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-            $earlyManager = new FeatureManager($this->app);
-            $earlyIntegration->register($earlyManager);
+        $tenancy->forTenant($first, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'first-row'));
+        $tenancy->forTenant($second, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'second-row'));
 
-            $tenancy->forTenant($first, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'first-row'));
-            $tenancy->forTenant($second, static fn () => $earlyManager->store('primary')->for('user-1')->activate('flag', 'second-row'));
+        // A genuinely external global store on another database with the same table name stays usable.
+        $earlyManager->store('external_global')->for('user-1')->activate('external-flag', 'external-ok');
+        $this->assertSame('external-ok', $earlyManager->store('external_global')->for('user-1')->value('external-flag'));
 
-            // A genuinely external global store on another database with the same table name stays usable.
-            $earlyManager->store('external_global')->for('user-1')->activate('external-flag', 'external-ok');
-            $this->assertSame('external-ok', $earlyManager->store('external_global')->for('user-1')->value('external-flag'));
+        foreach ([
+            'write_route_global' => ['connection' => 'testing::write', 'table' => 'features', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
+            'case_conflict_global' => ['connection' => 'testing', 'table' => 'FEATURES', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
+            'partitioned_external' => ['connection' => 'other_sqlite', 'table' => 'features', 'partitioned' => true, 'message' => 'does not match the default tenant database connection'],
+            'qualified_global' => ['connection' => 'testing', 'table' => 'main.features', 'partitioned' => false, 'message' => 'unqualified table name'],
+            'sql_alias_global' => ['connection' => 'testing', 'table' => 'features as f', 'partitioned' => false, 'message' => 'unqualified table name'],
+        ] as $badStore => $spec) {
+            config([
+                'pennant.stores' => [
+                    'primary' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'features', 'partitioned' => true],
+                    $badStore => ['driver' => 'database', 'connection' => $spec['connection'], 'table' => $spec['table'], 'partitioned' => $spec['partitioned']],
+                ],
+            ]);
 
-            foreach ([
-                'alias_global' => ['connection' => 'live_b', 'table' => 'features', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
-                'case_alias_global' => ['connection' => 'live_b', 'table' => 'FEATURES', 'partitioned' => false, 'message' => 'both partitioned and unpartitioned'],
-                'partitioned_alias' => ['connection' => 'live_b', 'table' => 'features', 'partitioned' => true, 'message' => 'does not match the default tenant database connection'],
-                'qualified_global' => ['connection' => 'live_a', 'table' => 'main.features', 'partitioned' => false, 'message' => 'unqualified table name'],
-                'sql_alias_global' => ['connection' => 'live_a', 'table' => 'features as f', 'partitioned' => false, 'message' => 'unqualified table name'],
-            ] as $badStore => $spec) {
-                config([
-                    'pennant.stores' => [
-                        'primary' => ['driver' => 'database', 'connection' => 'live_a', 'table' => 'features', 'partitioned' => true],
-                        $badStore => ['driver' => 'database', 'connection' => $spec['connection'], 'table' => $spec['table'], 'partitioned' => $spec['partitioned']],
-                    ],
-                ]);
+            $isolatedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+            $isolatedManager = new FeatureManager($this->app);
+            $isolatedIntegration->register($isolatedManager);
 
-                $isolatedIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-                $isolatedManager = new FeatureManager($this->app);
-                $isolatedIntegration->register($isolatedManager);
-
-                try {
-                    $isolatedManager->store($badStore);
-                    $this->fail("Expected MisconfigurationException for [{$badStore}] during early store resolution.");
-                } catch (MisconfigurationException $exception) {
-                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
-                }
-
-                $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
-
-                try {
-                    $isolatedIntegration->initialize();
-                    $this->fail("Expected MisconfigurationException for [{$badStore}] during initialize().");
-                } catch (MisconfigurationException $exception) {
-                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
-                }
-
-                try {
-                    $isolatedIntegration->usesTenantTableLayout('features', 'live_a');
-                    $this->fail("Expected MisconfigurationException for [{$badStore}] during usesTenantTableLayout().");
-                } catch (MisconfigurationException $exception) {
-                    $this->assertStringContainsString($spec['message'], $exception->getMessage());
-                }
+            try {
+                $isolatedManager->store($badStore);
+                $this->fail("Expected MisconfigurationException for [{$badStore}] during early store resolution.");
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString($spec['message'], $exception->getMessage());
             }
 
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $first->id)->count());
-            $this->assertSame(1, DB::connection('live_a')->table('features')->where('tenant_id', $second->id)->count());
-        } finally {
-            DB::setDefaultConnection('testing');
-            config(['database.default' => 'testing']);
-            DB::purge('live_a');
-            DB::purge('live_b');
-            $this->app->make('files')->deleteDirectory($tempDir);
+            $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
+
+            try {
+                $isolatedIntegration->initialize();
+                $this->fail("Expected MisconfigurationException for [{$badStore}] during initialize().");
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString($spec['message'], $exception->getMessage());
+            }
+
+            try {
+                $isolatedIntegration->usesTenantTableLayout('features', 'testing');
+                $this->fail("Expected MisconfigurationException for [{$badStore}] during usesTenantTableLayout().");
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString($spec['message'], $exception->getMessage());
+            }
         }
+
+        $this->assertSame(1, DB::table('features')->where('tenant_id', $first->id)->count());
+        $this->assertSame(1, DB::table('features')->where('tenant_id', $second->id)->count());
     }
 
     public function testBaseAndWriteRoutesShareCacheIdentityAndDbUsingConnectionIsProtectedOnTenantStoresOnly(): void
@@ -1081,7 +1030,7 @@ class PennantIntegrationTest extends TestCase
         }
     }
 
-    public function testNumericStoreNamesMixedDriverCasingAndAmbiguousAliasLayoutDiscovery(): void
+    public function testNumericStoreNamesMixedDriverCasingAndGlobalTableLayoutDiscovery(): void
     {
         $integration = $this->app->make(TenancyIntegration::class);
         $manager = $this->app->make(FeatureManager::class);
@@ -1114,51 +1063,23 @@ class PennantIntegrationTest extends TestCase
         $integration->register($manager);
         $this->assertTrue($integration->resolveStaticTableLayout('features'));
 
-        // An ambiguous same-endpoint global store targeting features fails closed live and returns null offline
-        // until features is declared in tenancy.schema.global_tables or the alias moves to another host.
-        $pgsqlConfig = [
-            'driver' => 'pgsql',
-            'host' => '127.0.0.1',
-            'port' => '5432',
-            'database' => 'app_db',
-            'username' => 'postgres',
-            'password' => '',
-            'prefix' => '',
-        ];
+        // An unpartitioned store on another named connection is independent; explicit global_tables opts the stock table out.
         config([
-            'database.default' => 'pgsql_primary',
-            'database.connections.pgsql_primary' => $pgsqlConfig,
-            'database.connections.pgsql_alias' => $pgsqlConfig,
             'tenancy.schema.global_tables' => [],
             'pennant.stores' => [
-                'database' => ['driver' => 'database', 'connection' => 'pgsql_primary', 'table' => 'tenant_flags', 'partitioned' => true],
-                'alias_global' => ['driver' => 'database', 'connection' => 'pgsql_alias', 'table' => 'features', 'partitioned' => false],
+                'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+                'external_global' => ['driver' => 'database', 'connection' => 'other_sqlite', 'table' => 'features', 'partitioned' => false],
             ],
         ]);
-        $manager->forgetDrivers();
-
-        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
-
-        try {
-            $integration->usesTenantTableLayout('features', 'pgsql_primary');
-            $this->fail('Expected MisconfigurationException for ambiguous same-endpoint global store targeting features.');
-        } catch (MisconfigurationException $exception) {
-            $this->assertStringContainsString('tenancy.schema.global_tables', $exception->getMessage());
-        }
+        $this->assertTrue($integration->usesTenantTableLayout('features'));
+        $this->assertTrue($integration->resolveStaticTableLayout('features'));
 
         config(['tenancy.schema.global_tables' => ['features']]);
-        $this->assertFalse($integration->usesTenantTableLayout('features', 'pgsql_primary'));
-        $this->assertFalse($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
-
-        config([
-            'tenancy.schema.global_tables' => [],
-            'database.connections.pgsql_alias.host' => 'other.internal',
-        ]);
-        $this->assertTrue($integration->usesTenantTableLayout('features', 'pgsql_primary'));
-        $this->assertTrue($integration->resolveStaticTableLayout('features', 'pgsql_primary'));
+        $this->assertFalse($integration->usesTenantTableLayout('features'));
+        $this->assertFalse($integration->resolveStaticTableLayout('features'));
     }
 
-    public function testTableNamingAndDriverCaseCollisionRulesPreservePostgresExactAndRejectQualifiedSingleStore(): void
+    public function testTableNamingAndUniformCaseCollisionRulesRejectInvalidAndConflictingTables(): void
     {
         $tenancy = $this->app->make(TenancyManager::class);
 
@@ -1196,147 +1117,76 @@ class PennantIntegrationTest extends TestCase
             $this->assertNull($integration->resolveStaticTableLayout('features'));
         }
 
-        // Ordinary spaces in unqualified table names stay valid.
+        // Ordinary spaces and mixed-case exact spellings stay valid and preserve original spelling.
         config([
             'pennant.stores' => [
-                'database' => ['driver' => 'database', 'table' => 'tenant features', 'partitioned' => true],
+                'database' => ['driver' => 'database', 'table' => 'Tenant Features', 'partitioned' => true],
+                'central' => ['driver' => 'database', 'table' => 'GlobalFlags', 'partitioned' => false],
             ],
         ]);
-        $spaceRegistrar = new TenantTablePolicyRegistrar($this->app->make('config'));
-        $this->app->instance(TenantTablePolicyRegistrar::class, $spaceRegistrar);
-        $spaceIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-        $spaceIntegration->initialize();
-        $this->assertArrayHasKey('tenant features', $spaceRegistrar->policies());
-        $this->assertTrue($spaceIntegration->usesTenantTableLayout('tenant features'));
-        $this->assertTrue($spaceIntegration->resolveStaticTableLayout('tenant features'));
+        $registrar = new TenantTablePolicyRegistrar($this->app->make('config'));
+        $this->app->instance(TenantTablePolicyRegistrar::class, $registrar);
+        $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
+        $integration->initialize();
+        $this->assertArrayHasKey('Tenant Features', $registrar->policies());
+        $this->assertContains('GlobalFlags', $registrar->globalTables());
+        $this->assertTrue($integration->usesTenantTableLayout('Tenant Features'));
+        $this->assertFalse($integration->usesTenantTableLayout('GlobalFlags'));
 
-        // On SQLite/MySQL (including when a MySQL URL overrides a raw pgsql driver), a global store or global_tables
-        // entry differing only by case from the stock migration target is rejected live and unknown offline.
-        $mysqlConnection = ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => '3306', 'database' => 'app_db', 'prefix' => ''];
-
-        foreach ([
-            'sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'mysql' => $mysqlConnection,
-            'pgsql_overridden_by_mysql_url' => ['driver' => 'pgsql', 'url' => 'mysql://root@127.0.0.1:3306/app_db', 'prefix' => ''],
-        ] as $connectionName => $connectionConfig) {
-            config([
-                'database.default' => $connectionName,
-                "database.connections.{$connectionName}" => $connectionConfig,
-                'tenancy.schema.global_tables' => [],
-                'pennant.stores' => [
-                    'central' => ['driver' => 'database', 'table' => 'FEATURES', 'partitioned' => false],
-                ],
-            ]);
-
-            $integration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-            $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
-            $this->assertNull($integration->resolveStaticTableLayout('features', $connectionName));
-
-            $caseMigrationException = null;
-
-            try {
-                $integration->usesTenantTableLayout('features', $connectionName);
-            } catch (MisconfigurationException $exception) {
-                $caseMigrationException = $exception;
-            }
-
-            $this->assertInstanceOf(MisconfigurationException::class, $caseMigrationException);
-            $this->assertStringContainsString('differing only by case', $caseMigrationException->getMessage());
-
-            // An explicit tenancy.schema.global_tables entry differing only by case also conflicts on non-PostgreSQL drivers.
-            config([
-                'tenancy.schema.global_tables' => ['FEATURES'],
-                'pennant.stores' => [
-                    'primary' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
-                ],
-            ]);
-            $this->assertNull($integration->resolveStaticTableLayout('features', $connectionName));
-
-            $globalTableMigrationException = null;
-
-            try {
-                $integration->usesTenantTableLayout('features', $connectionName);
-            } catch (MisconfigurationException $exception) {
-                $globalTableMigrationException = $exception;
-            }
-
-            $this->assertInstanceOf(MisconfigurationException::class, $globalTableMigrationException);
-            $this->assertStringContainsString('differing only by case', $globalTableMigrationException->getMessage());
-
-            $globalTableInitException = null;
-
-            try {
-                $integration->initialize();
-            } catch (MisconfigurationException $exception) {
-                $globalTableInitException = $exception;
-            }
-
-            $this->assertInstanceOf(MisconfigurationException::class, $globalTableInitException);
-            $this->assertStringContainsString('conflicts with global table [FEATURES] differing only by case', $globalTableInitException->getMessage());
-
-            // Same-mode duplicate spellings differing only by case on the tenant DB are also rejected.
-            config([
-                'tenancy.schema.global_tables' => [],
-                'pennant.stores' => [
-                    'primary' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
-                    'duplicate_case' => ['driver' => 'database', 'table' => 'FEATURES', 'partitioned' => true],
-                ],
-            ]);
-
-            $duplicateCaseException = null;
-
-            try {
-                $integration->initialize();
-            } catch (MisconfigurationException $exception) {
-                $duplicateCaseException = $exception;
-            }
-
-            $this->assertInstanceOf(MisconfigurationException::class, $duplicateCaseException);
-            $this->assertStringContainsString('differ only by case', $duplicateCaseException->getMessage());
-        }
-
-        // On PostgreSQL (including a URL-only connection with no raw driver key), quoted identifiers are case-sensitive:
-        // a global FEATURES store and global_tables entry leave the stock features migration in tenant layout.
+        // Case-only spelling differences conflict uniformly across drivers (including PostgreSQL).
         config([
             'database.default' => 'pgsql_exact',
             'database.connections.pgsql_exact' => [
-                'url' => 'pgsql://postgres@127.0.0.1:5432/app_db',
+                'driver' => 'pgsql',
+                'host' => '127.0.0.1',
+                'port' => '5432',
+                'database' => 'app_db',
                 'prefix' => '',
             ],
-            'tenancy.schema.global_tables' => ['FEATURES'],
-            'pennant.stores' => [
-                'database' => ['driver' => 'database', 'connection' => 'pgsql_exact', 'table' => 'features', 'partitioned' => true],
-                'central' => ['driver' => 'database', 'connection' => 'pgsql_exact', 'table' => 'FEATURES', 'partitioned' => false],
-            ],
-        ]);
-        $pgsqlRegistrar = new TenantTablePolicyRegistrar($this->app->make('config'));
-        $this->app->instance(TenantTablePolicyRegistrar::class, $pgsqlRegistrar);
-        $pgsqlIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-        $pgsqlIntegration->initialize();
-
-        $this->assertArrayHasKey('features', $pgsqlRegistrar->policies());
-        $this->assertContains('FEATURES', $pgsqlRegistrar->globalTables());
-        $this->assertTrue($pgsqlIntegration->usesTenantTableLayout('features', 'pgsql_exact'));
-        $this->assertTrue($pgsqlIntegration->resolveStaticTableLayout('features', 'pgsql_exact'));
-
-        // On MySQL, an unresolved alias carrying a case-only variant keeps the offline layout unknown even when
-        // an exact global store already exists on the tenant connection, while a separate host stays global (false).
-        config([
-            'database.default' => 'mysql_primary',
-            'database.connections.mysql_primary' => $mysqlConnection,
-            'database.connections.mysql_alias' => $mysqlConnection,
             'tenancy.schema.global_tables' => [],
             'pennant.stores' => [
-                'central' => ['driver' => 'database', 'connection' => 'mysql_primary', 'table' => 'features', 'partitioned' => false],
-                'alias_case' => ['driver' => 'database', 'connection' => 'mysql_alias', 'table' => 'FEATURES', 'partitioned' => false],
+                'central' => ['driver' => 'database', 'table' => 'FEATURES', 'partitioned' => false],
             ],
         ]);
         $this->app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->app->make('config')));
-        $mysqlIntegration = new TenancyIntegration($this->app, $this->app->make('config'), $tenancy);
-        $this->assertNull($mysqlIntegration->resolveStaticTableLayout('features', 'mysql_primary'));
+        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_exact'));
 
-        config(['database.connections.mysql_alias.host' => 'other.internal']);
-        $this->assertFalse($mysqlIntegration->resolveStaticTableLayout('features', 'mysql_primary'));
+        try {
+            $integration->usesTenantTableLayout('features', 'pgsql_exact');
+            $this->fail('Expected MisconfigurationException for case-only migration conflict.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('differing only by case', $exception->getMessage());
+        }
+
+        config([
+            'tenancy.schema.global_tables' => ['FEATURES'],
+            'pennant.stores' => [
+                'primary' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
+            ],
+        ]);
+        $this->assertNull($integration->resolveStaticTableLayout('features', 'pgsql_exact'));
+
+        try {
+            $integration->initialize();
+            $this->fail('Expected MisconfigurationException for case-only global_tables conflict.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('conflicts with global table [FEATURES] differing only by case', $exception->getMessage());
+        }
+
+        config([
+            'tenancy.schema.global_tables' => [],
+            'pennant.stores' => [
+                'primary' => ['driver' => 'database', 'table' => 'features', 'partitioned' => true],
+                'duplicate_case' => ['driver' => 'database', 'table' => 'FEATURES', 'partitioned' => true],
+            ],
+        ]);
+
+        try {
+            $integration->initialize();
+            $this->fail('Expected MisconfigurationException for same-mode case-only duplicate.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString('differ only by case', $exception->getMessage());
+        }
     }
 
     /**

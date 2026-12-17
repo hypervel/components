@@ -240,7 +240,9 @@ class FeatureManager
      *
      * Writes through any database store must invalidate the values cached by every other store
      * reading the same rows, so each cache configured on an overlapping store is a target. A
-     * null connection overlaps every connection because the runtime default can select any.
+     * null connection overlaps every connection because the runtime default can select any,
+     * except tenant-partitioned stores, which stay on the tenant connection and exclude
+     * unpartitioned global profiles.
      *
      * @param array<string, mixed> $config
      */
