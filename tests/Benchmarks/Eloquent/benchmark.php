@@ -491,7 +491,7 @@ try {
         // Every account has a cast its class does not, as withCasts() and withExists() give each model of a query.
         'collection-to-array-merged-casts-100' => $accounts('merged-casts', change: static fn (Collection $accounts) => $accounts->each->mergeCasts(['name' => 'string'])),
         'collection-to-array-made-hidden-100' => $accounts('made-hidden', change: static fn (Collection $accounts) => $accounts->makeHidden('email')),
-        // In a zone other than UTC no stored date serializes directly, so every date takes the date parser.
+        // In a zone other than UTC every stored date is converted to UTC.
         'collection-to-array-zone-100' => static function (int $operations) use ($accounts): void {
             $timezone = date_default_timezone_get();
             date_default_timezone_set('Asia/Tokyo');

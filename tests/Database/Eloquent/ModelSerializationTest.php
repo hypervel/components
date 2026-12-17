@@ -24,6 +24,7 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use WeakReference;
 
@@ -91,8 +92,37 @@ class ModelSerializationTest extends TestCase
         }
     }
 
-    public function testStoredDatesConsultATestClockLikeParsedDates(): void
+    #[DataProvider('storedDates')]
+    #[DataProvider('storedDatesAtClockChanges')]
+    public function testStoredDatesOutsideUtcSerializeLikeParsedDates(string $value): void
     {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('America/New_York');
+
+        try {
+            $this->assertDatesSerializeLikeParsedDates($value);
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function storedDatesAtClockChanges(): array
+    {
+        return [
+            'skipped hour' => ['2026-03-08 02:30:00'],
+            'repeated hour' => ['2026-11-01 01:30:00'],
+        ];
+    }
+
+    #[TestWith(['UTC'])]
+    #[TestWith(['Asia/Tokyo'])]
+    public function testStoredDatesConsultATestClockLikeParsedDates(string $zone): void
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set($zone);
         $now = CarbonImmutable::parse('2030-05-05 12:00:00', 'Asia/Tokyo');
         $calls = 0;
         Date::setTestNow(function () use ($now, &$calls) {
@@ -112,23 +142,36 @@ class ModelSerializationTest extends TestCase
             $this->assertSame($expectedCalls, $calls);
         } finally {
             Date::setTestNow();
+            date_default_timezone_set($timezone);
         }
     }
 
-    public function testStoredDatesFollowACustomDateClass(): void
+    #[TestWith(['UTC'])]
+    #[TestWith(['Asia/Tokyo'])]
+    public function testStoredDatesFollowACustomDateClass(string $zone): void
     {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set($zone);
         DateFactory::useClass(LabelledDate::class);
 
         $attributes = ['created_at' => '2026-01-02 03:04:05', 'published_at' => '2026-01-02 03:04:05'];
 
-        $this->assertSame(
-            ['created_at' => 'labelled', 'published_at' => 'labelled'],
-            (new Post)->setRawAttributes($attributes)->toArray(),
-        );
+        try {
+            $this->assertSame(
+                ['created_at' => 'labelled', 'published_at' => 'labelled'],
+                (new Post)->setRawAttributes($attributes)->toArray(),
+            );
+        } finally {
+            date_default_timezone_set($timezone);
+        }
     }
 
-    public function testStoredDatesFollowAReplacedDateFactory(): void
+    #[TestWith(['UTC', '2000-04-20T05:00:00.000000Z'])]
+    #[TestWith(['Asia/Tokyo', '2000-04-19T20:00:00.000000Z'])]
+    public function testStoredDatesFollowAReplacedDateFactory(string $zone, string $expected): void
     {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set($zone);
         Date::swap(new class extends DateFactory {
             public function createFromFormat(mixed ...$arguments): CarbonImmutable
             {
@@ -138,33 +181,39 @@ class ModelSerializationTest extends TestCase
 
         try {
             $this->assertSame(
-                ['created_at' => '2000-04-20T05:00:00.000000Z'],
+                ['created_at' => $expected],
                 (new Post)->setRawAttributes(['created_at' => '2026-01-02 03:04:05'])->toArray(),
             );
         } finally {
             Date::clearResolvedInstance('date');
+            date_default_timezone_set($timezone);
         }
     }
 
     #[DataProvider('dayFirstModels')]
-    public function testStoredDatesFollowTheModelDateFormat(string $model): void
+    public function testStoredDatesFollowTheModelDateFormat(string $model, string $zone, string $expected): void
     {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set($zone);
         $post = (new $model)->setRawAttributes(['created_at' => '2026-02-01 00:00:00', 'published_at' => '2026-02-01 00:00:00']);
 
-        $this->assertSame([
-            'created_at' => '2026-01-02T00:00:00.000000Z',
-            'published_at' => '2026-01-02T00:00:00.000000Z',
-        ], $post->toArray());
+        try {
+            $this->assertSame(['created_at' => $expected, 'published_at' => $expected], $post->toArray());
+        } finally {
+            date_default_timezone_set($timezone);
+        }
     }
 
     /**
-     * @return array<string, array{class-string<Model>}>
+     * @return array<string, array{class-string<Model>, string, string}>
      */
     public static function dayFirstModels(): array
     {
         return [
-            'date format property' => [DayFirstPost::class],
-            'connection date format' => [ConnectionDayFirstPost::class],
+            'date format property' => [DayFirstPost::class, 'UTC', '2026-01-02T00:00:00.000000Z'],
+            'connection date format' => [ConnectionDayFirstPost::class, 'UTC', '2026-01-02T00:00:00.000000Z'],
+            'date format property outside UTC' => [DayFirstPost::class, 'Asia/Tokyo', '2026-01-01T15:00:00.000000Z'],
+            'connection date format outside UTC' => [ConnectionDayFirstPost::class, 'Asia/Tokyo', '2026-01-01T15:00:00.000000Z'],
         ];
     }
 
@@ -212,18 +261,26 @@ class ModelSerializationTest extends TestCase
         $this->assertSame(['created_at' => '2026-01-02T00:00:00.000000Z'], $post->toArray());
     }
 
-    public function testDatesInOtherStoredFormsSerializeWithoutAConnection(): void
+    #[TestWith(['UTC', '2026-02-01T00:00:00.000000Z'])]
+    #[TestWith(['Asia/Tokyo', '2026-01-31T15:00:00.000000Z'])]
+    public function testDatesInOtherStoredFormsSerializeWithoutAConnection(string $zone, string $expected): void
     {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set($zone);
         Model::unsetConnectionResolver();
 
-        $this->assertSame(
-            ['created_at' => '2026-02-01T00:00:00.000000Z'],
-            (new Post)->setRawAttributes(['created_at' => '2026-02-01'])->toArray(),
-        );
-        $this->assertSame(
-            ['published_at' => '2023-11-14T22:13:20.000000Z'],
-            (new Post)->setRawAttributes(['published_at' => '1700000000'])->toArray(),
-        );
+        try {
+            $this->assertSame(
+                ['created_at' => $expected],
+                (new Post)->setRawAttributes(['created_at' => '2026-02-01'])->toArray(),
+            );
+            $this->assertSame(
+                ['published_at' => '2023-11-14T22:13:20.000000Z'],
+                (new Post)->setRawAttributes(['published_at' => '1700000000'])->toArray(),
+            );
+        } finally {
+            date_default_timezone_set($timezone);
+        }
     }
 
     public function testDateCastsDeclaredInAnotherCaseKeepTheirDateInstances(): void
@@ -515,10 +572,14 @@ class ModelSerializationTest extends TestCase
     {
         $attributes = ['created_at' => $value, 'updated_at' => $value, 'published_at' => $value, 'reviewed_at' => $value];
 
-        $this->assertSame(
-            (new ParsedDatesPost)->setRawAttributes($attributes)->toArray(),
-            (new Post)->setRawAttributes($attributes)->toArray(),
-        );
+        $expected = (new ParsedDatesPost)->setRawAttributes($attributes)->toArray();
+
+        $this->assertSame($expected, (new Post)->setRawAttributes($attributes)->toArray());
+        $this->assertSame($expected, (new GeneralPost)->setRawAttributes($attributes)->toArray());
+        $this->assertSame([$expected, $expected], (new Collection([
+            (new Post)->setRawAttributes($attributes),
+            (new Post)->setRawAttributes($attributes),
+        ]))->toArray());
     }
 }
 
@@ -562,6 +623,17 @@ class ParsedDatesPost extends Post
     protected function serializeDate(DateTimeInterface $date): string
     {
         return parent::serializeDate($date);
+    }
+}
+
+class GeneralPost extends Post
+{
+    /**
+     * Get an attribute array of all arrayable values.
+     */
+    protected function getArrayableItems(array $values): array
+    {
+        return parent::getArrayableItems($values);
     }
 }
 

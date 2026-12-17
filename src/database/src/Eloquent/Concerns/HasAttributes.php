@@ -93,6 +93,7 @@ use function filter_var;
 use function func_get_args;
 use function func_num_args;
 use function get_class_methods;
+use function gmdate;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
 use function implode;
@@ -122,6 +123,7 @@ use function str_starts_with;
 use function strcmp;
 use function strlen;
 use function strtolower;
+use function strtotime;
 use function substr;
 use function trim;
 use function var_export;
@@ -753,8 +755,7 @@ trait HasAttributes
                     continue;
                 }
 
-                $date = $this->asDateTime($value);
-                $row[$key] = $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
+                $row[$key] = $this->serializeFallbackDate($value, $cast, $pass);
             }
 
             foreach ($plan->scalars as $key => $cast) {
@@ -871,9 +872,7 @@ trait HasAttributes
                     continue;
                 }
 
-                // Any other date takes the date parser, as the general date and cast steps send it.
-                $date = $this->asDateTime($value);
-                $attributes[$key] = $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
+                $attributes[$key] = $this->serializeFallbackDate($value, $cast, $pass);
             }
         }
 
@@ -941,7 +940,8 @@ trait HasAttributes
             // Unlike Laravel, a stored UTC timestamp becomes its JSON form without a date instance,
             // since parsing and formatting one per date dominated the cost of serializing a model.
             // The value's shape is checked first: other date forms never need the connection's format.
-            if (is_string($value)
+            if ($direct !== false
+                && is_string($value)
                 && ($serialized = static::serializeStoredDate($value)) !== null
                 && ($direct ??= $this->serializesStoredDatesDirectly())) {
                 $attributes[$key] = $serialized;
@@ -949,9 +949,7 @@ trait HasAttributes
                 continue;
             }
 
-            $attributes[$key] = $this->serializeDate(
-                $this->asDateTime($value)
-            );
+            $attributes[$key] = $this->serializeFallbackDate($value);
         }
 
         return $attributes;
@@ -1020,7 +1018,8 @@ trait HasAttributes
 
         // A connection's format is shared by name. A model without a connection name follows the default
         // connection, which can change within a pass, and a model with its own format does not use the connection's.
-        // plannedAttributesToArray() reads the two answers a pass holds by the same rule, so keep them in step.
+        // plannedAttributesToArray() reads the two answers a pass holds by the same rule, and
+        // serializeFallbackDate() repeats it to spare this method a call per model, so keep them in step.
         if ($pass === null
             || $this->dateFormat
             || ($connection = $this->getConnectionName()) === null
@@ -1087,6 +1086,53 @@ trait HasAttributes
         $value[10] = 'T';
 
         return $value . '.000000Z';
+    }
+
+    /**
+     * Serialize a date that is not a stored UTC timestamp.
+     */
+    private function serializeFallbackDate(mixed $value, ?string $cast = null, ?SerializationPass $pass = null): string
+    {
+        // A stored timestamp in another zone converts to the same JSON without a date instance.
+        if (is_string($value)
+            && (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS))) {
+            $pass ??= SerializationPass::current();
+
+            // In UTC a stored timestamp never reaches this method.
+            if (! $pass?->createsDefaultDates) {
+                $createsDefaultZoneDates = $pass?->createsDefaultZoneDates;
+
+                if ($createsDefaultZoneDates === null) {
+                    $createsDefaultZoneDates = date_default_timezone_get() !== 'UTC'
+                        && self::usesDefaultDateFactory()
+                        && ! CarbonImmutable::hasTestNow();
+
+                    if ($pass !== null) {
+                        $pass->createsDefaultZoneDates = $createsDefaultZoneDates;
+                    }
+                }
+
+                // The value's shape is checked before the format: a date in another form must not need a connection.
+                if ($createsDefaultZoneDates && static::serializeStoredDate($value) !== null) {
+                    // The format rule of serializesStoredDatesDirectly().
+                    $standardFormat = $pass === null
+                        || $this->dateFormat
+                        || ($connection = $this->getConnectionName()) === null
+                        || $connection === ''
+                        || ! (static::$defaultDateFormats[static::class] ?? $this->usesDefaultDateFormatResolution())
+                        ? $this->getDateFormat() === 'Y-m-d H:i:s'
+                        : ($pass->standardDateFormats[$connection] ??= $this->getConnectionDateFormat() === 'Y-m-d H:i:s');
+
+                    if ($standardFormat && ($timestamp = strtotime($value)) !== false) {
+                        return gmdate('Y-m-d\TH:i:s', $timestamp) . '.000000Z';
+                    }
+                }
+            }
+        }
+
+        $date = $this->asDateTime($value);
+
+        return $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
     }
 
     /**
@@ -1161,13 +1207,18 @@ trait HasAttributes
                         continue 2;
                     case 'datetime':
                     case 'immutable_datetime':
-                        if (is_string($attribute)
+                        if ($direct !== false
+                            && is_string($attribute)
                             && ($serialized = static::serializeStoredDate($attribute)) !== null
                             && ($direct ??= $this->serializesStoredDatesDirectly())) {
                             $attributes[$key] = $serialized;
 
                             continue 2;
                         }
+
+                        $attributes[$key] = $attribute === null ? null : $this->serializeFallbackDate($attribute, $value);
+
+                        continue 2;
                 }
             }
 
@@ -2673,7 +2724,9 @@ trait HasAttributes
         // the database connection and use that format to create the Carbon object
         // that is returned back out to the developers after we convert it here.
         try {
-            $date = Date::createFromFormat($format, $value);
+            $date = self::usesDefaultDateFactory()
+                ? CarbonImmutable::createFromFormat($format, $value)
+                : Date::createFromFormat($format, $value);
         } catch (InvalidFormatException) {
             $date = null;
         }
