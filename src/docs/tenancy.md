@@ -1453,8 +1453,11 @@ backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
 application has not defined `cache.stores.tenant` itself. To use a different
 backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
 store. If your application does not run Redis, set `cache.stores.tenant` to
-`null`; otherwise purging a tenant tries to flush the unused Redis store. A
-worker-local store cannot be cleared across workers when a tenant is purged.
+`null` and `tenancy.redis.purge_connections` to `[]` alongside non-Redis
+`tenancy.cache.store`, `tenancy.data_operations.lock_store`, and durable
+`tenancy.data_operations.connection` settings; otherwise purging a tenant tries
+to flush the unused Redis store or connections. A worker-local store cannot be
+cleared across workers when a tenant is purged.
 
 ```php
 'stores' => [
@@ -1835,11 +1838,11 @@ Redis keys. It stops if the schema or purge plan has changed.
 
 Each purge has a `TenantPurgeRecord` keyed by its operation UUID. Its
 `table_stats` records the number of rows deleted from each table, and its
-`completed_cleaners` records the external-state cleaner classes confirmed
-complete for that operation. Each deletion chunk commits its counts with the
-rows it deletes. The record's `completed_at` stays null until the tenant row is
-deleted. An interrupted operation keeps its progress, including an empty count
-if the first job could not be dispatched.
+`cleaner_progress` records each external-state cleaner's saved cursor or
+confirmed completion for that operation. Each deletion chunk commits its counts
+with the rows it deletes. The record's `completed_at` stays null until the
+tenant row is deleted. An interrupted operation keeps its progress, including an
+empty count if the first job could not be dispatched.
 
 Once a purge starts, the tenant cannot be exported, even if the purge is
 interrupted. A replacement import that stops while removing an unfinished
@@ -1849,8 +1852,14 @@ The landlord can never be purged. The tenant row is deleted only after all of
 its other resources have been removed successfully.
 
 Applications may implement `TenantExternalStateCleaner` for resources that
-must be removed before tenant credentials or rows disappear. Register the
-cleaner with the contract's tag during provider registration or boot:
+must be removed before tenant credentials or rows disappear. Cleaners that need
+to resume paginated cleanup across deliveries may implement
+`ResumableTenantExternalStateCleaner` instead; `clean()` receives the cleaner's
+last JSON-serializable cursor as its second argument (initially `[]`), returns
+`TenantExternalStateCleanupResult::incomplete($cursor)` to checkpoint progress,
+preserves the saved cursor when returning `blocked()`, and may be registered at
+most once per class. Register the cleaner with the contract's tag during
+provider registration or boot:
 
 ```php
 $this->app->tag(
@@ -1863,19 +1872,20 @@ Both `validate()` and `clean()` must be bounded and idempotent. The tenant is
 the current scope while `clean()` runs, so ordinary tenant-scoped queries stay
 isolated and the cleaner may update that archived tenant's rows.
 
-Each delivery runs every unfinished cleaner once. A cleaner that completes is
-not run again for that purge, and a blocked cleaner does not hold up the
-others. File and row deletion start only after every cleaner completes. When
-any cleaner remains unfinished, the next delivery waits for the first
-configured data-operation backoff. Return `incomplete()` when cleanup made
-progress but requires another bounded pass. Return `blocked()` when the pass
-could not make progress. Tenancy continues retrying. Prolonged blocked cleanup
-produces its first warning after at least the configured data-operation
-timeout. The warning names the first blocking cleaner, then repeats at
-exponentially wider intervals rather than every pass. Throw an exception only
-when automatic purge should stop, such as for invalid configuration. Cleaners
-run for ordinary purge only; discarding an incomplete import does not invoke
-them.
+Each delivery runs every unfinished cleaner once. Completion is tracked per
+cleaner class, so once a class completes it is not run again for that purge,
+while multiple ordinary registrations of the same class can replay until all of
+them complete in one pass. A blocked cleaner does not hold up the others. File
+and row deletion start only after every cleaner completes. When any cleaner
+remains unfinished, the next delivery waits for the first configured
+data-operation backoff. Return `incomplete()` when cleanup made progress but
+requires another bounded pass. Return `blocked()` when the pass could not make
+progress. Tenancy continues retrying. Prolonged blocked cleanup produces its
+first warning after at least the configured data-operation timeout. The warning
+names the first blocking cleaner, then repeats at exponentially wider intervals
+rather than every pass. Throw an exception only when automatic purge should
+stop, such as for invalid configuration. Cleaners run for ordinary purge only;
+discarding an incomplete import does not invoke them.
 
 <a name="export-and-import"></a>
 ### Export and Import
