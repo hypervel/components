@@ -47,7 +47,7 @@ Use these rules when choosing a lifetime.
 5. **Keep mutable state with its owner.** Pass a local value through internal calls when possible. Use `CoroutineContext` or a scoped binding for shared execution state. Group fields read together when that saves repeated lookups or array copies. For copied child contexts decide explicitly what is shared, replicated via `ReplicableContext` or excluded via `NonCopyableContext`. A worker-wide flag cannot tell which request is active.
 6. **Define ownership outside coroutines.** Trace CLI commands, synchronous tests and tasks that enter and leave a coroutine. Define who replaces and releases state when there is no coroutine teardown. Keep lookups consistent with ownership through failed replacement and callbacks that install a new owner under the same name.
 7. **Check first use under concurrency.** If preparing a shared value can yield or re-enter the same code, trace what a second caller observes. Publish complete state. Determine who owns a failed or canceled build and what waiters receive. Coordinate only where overlap is reachable and harmful.
-8. **Design the end of the operation too.** Trace return, exception, cancellation and nested cleanup. Release only what the operation still owns. Preserve transactions, pins and cancellation semantics. Return idle resources before unrelated long waits where safe. Test the next borrower or job.
+8. **Design the end of the operation too.** Trace return, exception, cancellation and nested cleanup. Release only what the operation still owns. Preserve transactions, pins and cancellation semantics. Return idle resources before unrelated long waits where safe. Return a borrowed connection once the operation no longer needs it. A callback or object wakeup hook may need the same pool. Test with a pool of one. Test the next borrower or job.
 
 **Fork boundaries matter.** Keep live client sockets, PDO, Redis and cURL handles, coroutine channels and closures capturing them out of inherited worker state. Create them in the owning process or release them before the fork, as the database and HTTP providers do in `BeforeServerFork`. For deliberately shared `Swoole\Table` storage, create tables in `BeforeServerStart`, seal named table managers there and destroy tables only in the creating process.
 
@@ -67,13 +67,14 @@ Choose the questions that apply to the measured cost.
 
 - **Can the step disappear?** Skip an empty pipeline, avoid creating an event nobody can receive, remove an intermediate collection, avoid converting a row to an object only to cast it back. Verify what the skipped layer does for callbacks, exception handling and cleanup.
 - **Can the producer supply the right representation?** Normalize options when accepting a definition. Build the lookup table in the form the reader uses. Pass an already resolved value down the existing call chain. Avoid repeated parsing, string assembly, hashing, array merging and copying.
+- **Can we update data in place?** Copying a growing PHP array on each write can make a loop quadratic. Update it where it lives. Avoid holding an `&` reference to an element across callbacks that copy the array. The copy shares that element.
 - **Can we decide once how to execute?** Move stable choices out of loops and inner closures. Go beyond caching reflection objects when every call still interprets the same metadata. Compare a few prepared values with a small per-class plan. Keep the dynamic part explicit.
 - **Can we share work across a batch?** Gather keys while traversing rows, deduplicate once, group compatible queries, share results within one conversion. Check order, identity, duplicates, empty inputs, partial failures and how much memory a large batch needs. Preserve streaming where callers depend on it.
 - **Can we reduce waits?** Count database, Redis and network calls. Try doing less, combining operations or using a suitable native primitive before adding concurrency. For parallel I/O, trace session ownership, pool capacity, parent and child context, callback order, atomicity, errors and cancellation. Test throughput under contention as well as single-request latency.
-- **Can we remove work at teardown?** Look for reference cycles, closures retaining requests, repeated full-context scans, pool resets and deferred callbacks. Measure what survives after many operations and how long the worker pauses.
+- **Can we remove work at teardown?** Look for reference cycles, closures retaining requests, repeated full-context scans, pool resets and deferred callbacks. Check what a worker still holds while blocked. Release the last job or message batch before waiting for the next one. Measure what survives after many operations and how long the worker pauses.
 - **Can a previous optimization now go away?** Recheck old descriptors, guards, indexes and duplicated paths after changing the layer underneath. Remove redundant machinery when the simpler path wins.
 
-Prefer one implementation. If specialization still pays, put the choice at the outermost point where it is valid. Share the parts that establish behavior, especially callbacks, ordering, error handling and cleanup. Keep the general path usable for supported cases the shortcut cannot serve. Measure the cost paid by everyone who misses.
+Prefer one implementation. If specialization still pays, put the choice at the outermost point where it is valid. Share the parts that establish behavior, especially callbacks, ordering, error handling and cleanup. Keep the general path usable for supported cases the shortcut cannot serve. Measure the cost paid by everyone who misses. If a shortcut stops applying partway through, resume from the work already done. Restarting can repeat queries or run callbacks twice.
 
 ### 3. Decide what is worth trading
 
@@ -119,12 +120,12 @@ Follow the relevant benchmark README and any active plan for baselines, run coun
 
 - Compare first use and warm use, single and alternating classes, small and large inputs, hits and misses. Time the caller as well as the operation. Verify the same work is done on both sides. A micro gain can be real even when application throughput is within noise.
 - For retained state, exercise a working set to saturation, then vary inputs. Distinguish peak heap per operation from retained heap, process memory, live references and collector pauses between operations. Repeat with a populated worker. A stable warmup has a plateau.
-- Use a real server and services for overlapping requests, sockets or pool contention. Check throughput at capacity, CPU per operation, tail latency at a fixed load, errors and pool waits where relevant. Repeat after failures. Use a job or message workload when HTTP would miss the change.
+- Use a real server and services for overlapping requests, sockets or pool contention. Check throughput at capacity, CPU per operation, tail latency at a fixed load, errors and pool waits where relevant. For streams, measure time to first event and gaps between events alongside total duration and throughput. Repeat after failures. Use a job or message workload when HTTP would miss the change.
 - Remeasure affected paths on the final code. Report regressions and uncertainty alongside improvements. Revert failed experiments and record the reason. Never add percentages from separate comparisons.
 
 ### Examples that set the standard
 
-These are individual comparisons from the framework's benchmark records. Use them to calibrate decisions, never as targets for another workload.
+These are individual comparisons from the framework's benchmark records. Use them to calibrate decisions, never as targets for another workload. The [performance investigation](../plans/2026-12-11-0422-hypervel-performance-optimizations.md) covers more examples, rejected designs and measurement pitfalls.
 
 | Evidence | Lesson |
 | --- | --- |
