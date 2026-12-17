@@ -361,6 +361,8 @@ public function register(): void
 
 In the dashboard, clicking a tag shows entries with that exact tag. To find entries with any of several tags, enter a comma-separated list in the search field.
 
+When `hypervel/tenancy` is enabled, Telescope tags tenant entries with `tenant:{uuid}` (controlled by `TELESCOPE_TENANCY_TAG_ENTRIES`) and classifies its database monitoring tables as global on the tenant database; see [Tenancy Telescope](/docs/{{version}}/tenancy#telescope).
+
 <a name="available-watchers"></a>
 ## Available Watchers
 
