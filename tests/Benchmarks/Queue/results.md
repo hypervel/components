@@ -189,3 +189,27 @@ The Redis runs processed 2,000 preloaded jobs with empty handlers at concurrency
 | Redis worker | 7 | 2,850 → 2,913 | 2,630–2,889 / 2,760–3,062 |
 | Redis worker with Horizon | 7 | 1,272 → 1,273 | 1,216–1,291 / 1,243–1,287 |
 | Outbox relay | 10 | 12,324 → 12,550 | 11,738–12,996 / 10,452–13,132 |
+
+## Worker lifecycle waits
+
+Compared with `2619f7a82` on PHP 8.5.13, Swoole 6.3.1 and Redis 8.12.2 over a local Unix socket, with CLI OPcache on and JIT off. Besides each job's own coroutine, the daemon runs its run check, stop check and pop in short-lived coroutines through `Waiter::wait()`, five per job at concurrency one. The waiter now joins the child instead of receiving the result through a channel, and a child coroutine only clears the detached marker when it was given one.
+
+Nine alternating pairs of a tight loop inside a booted application, 15 samples of 5,000 operations each:
+
+| Operation | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| `Coroutine::create()` and join | 1.71 → 1.40 | 1.58–1.79 / 1.30–1.51 |
+| `Waiter::wait()` | 3.80 → 1.84 | 3.48–3.90 / 1.77–1.91 |
+| `WaitConcurrent::create()` | 3.29 → 2.98 | 3.15–3.44 / 2.89–3.07 |
+
+A bare Swoole create and join took 0.70 µs on both sides. A separate `Worker::daemon()` probe consumed 5,000 preloaded jobs with empty handlers at concurrency one, over eleven alternating pairs:
+
+| Measure | Median before → after | Ranges before / after |
+| --- | ---: | --- |
+| Wall time per job (µs) | 258.1 → 232.9 | 237.5–277.5 / 221.0–237.7 |
+| CPU time per job (µs) | 213.9 → 190.6 | 198.6–229.7 / 182.3–195.0 |
+| Jobs/s | 3,874 → 4,294 | 3,604–4,211 / 4,207–4,525 |
+
+In the loop a waiter costs about three times its tight-loop time. Replacing the waiters with a bare create and join, which handles neither errors nor cancellation, measured 265 → 230 µs per job as the bound.
+
+Checked and dropped: having a full worker wait for its slot right after starting a job, so that each job costs one run check, one pop and one stop check. CPU time fell 4.5% and wall time rose 2% over eleven pairs with overlapping ranges, because the checks otherwise run while the job waits on Redis. Guarding `CoroutineContext::setMany()` for an empty context as well measured 1.47 → 1.45 µs with overlapping ranges.

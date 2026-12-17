@@ -206,7 +206,9 @@ class Coroutine
         }
 
         // Detachment affects startup inheritance, not the child's own descendants.
-        CoroutineContext::forget(self::DETACHED_CONTEXT_KEY);
+        if (isset($context[self::DETACHED_CONTEXT_KEY])) {
+            CoroutineContext::forget(self::DETACHED_CONTEXT_KEY);
+        }
 
         $callable();
     }
