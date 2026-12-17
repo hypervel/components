@@ -18,6 +18,7 @@ use Hypervel\Validation\RuleCompiler;
 use Hypervel\Validation\Rules\Confirmed;
 use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\Unique;
+use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 use WeakMap;
 
@@ -25,10 +26,22 @@ class ValidationRuleCompilerTest extends TestCase
 {
     private const array NUMERIC_RULES = ['Numeric', 'Integer', 'Decimal'];
 
-    public function testRequiredProducesDelegatedCheck(): void
+    public function testRequiredProducesInlineCheck(): void
     {
         $plan = $this->compile(['required']);
 
+        $this->assertCount(1, $plan->checks);
+        $this->assertInstanceOf(InlineCheck::class, $plan->checks[0]);
+        $this->assertSame(CheckType::Required, $plan->checks[0]->type);
+    }
+
+    #[TestWith([['sometimes', 'required']])]
+    #[TestWith([['required', 'sometimes']])]
+    public function testRequiredWithSometimesProducesDelegatedCheck(array $rules): void
+    {
+        $plan = $this->compile($rules);
+
+        $this->assertTrue($plan->sometimes);
         $this->assertCount(1, $plan->checks);
         $this->assertInstanceOf(DelegatedCheck::class, $plan->checks[0]);
         $this->assertSame('Required', $plan->checks[0]->ruleName);
@@ -437,8 +450,8 @@ class ValidationRuleCompilerTest extends TestCase
             }
         }
 
-        $this->assertSame(2, $inlineCount);
-        $this->assertSame(2, $delegatedCount);
+        $this->assertSame(3, $inlineCount);
+        $this->assertSame(1, $delegatedCount);
     }
 
     public function testExistsRuleStoresItsCapturedDeclaration(): void

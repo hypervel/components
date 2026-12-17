@@ -24,6 +24,9 @@ namespace Hypervel\Validation\Enums;
  */
 enum CheckType
 {
+    // Presence checks
+    case Required;
+
     // Type checks
     case TypeString;
     case TypeNumeric;
@@ -102,6 +105,8 @@ enum CheckType
     public function ruleName(): string
     {
         return match ($this) {
+            self::Required => 'Required',
+
             self::TypeString => 'String',
             self::TypeNumeric => 'Numeric',
             self::TypeInteger,
