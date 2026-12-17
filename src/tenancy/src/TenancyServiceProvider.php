@@ -41,6 +41,7 @@ use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Request;
 use Hypervel\Log\Listeners\LogSecurityEvent;
+use Hypervel\Notifications\DatabaseNotification;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
@@ -119,6 +120,8 @@ use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Models\TenantNotification;
+use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\Queue\TenantJobContext;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
@@ -224,6 +227,14 @@ class TenancyServiceProvider extends ServiceProvider
             ),
         );
 
+        $this->app->bindIf(
+            DatabaseNotification::MODEL_BINDING,
+            static fn ($app): string => $app->make(TenantTablePolicyRegistrar::class)
+                ->declaresGlobal((new DatabaseNotification)->getTable())
+                    ? DatabaseNotification::class
+                    : TenantNotification::class,
+        );
+
         $this->registerTablePolicies(
             $this->app->make(TenantTablePolicyRegistrar::class),
         );
@@ -264,6 +275,10 @@ class TenancyServiceProvider extends ServiceProvider
                     $this->app->make(RlsSessionConfigurator::class),
                 );
             }
+
+            $this->configureDatabaseNotifications(
+                $this->app->make(TenantTablePolicyRegistrar::class),
+            );
         });
         $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
 
@@ -376,13 +391,6 @@ class TenancyServiceProvider extends ServiceProvider
                     'tenancy.php',
                 ),
             ], 'tenancy-config');
-
-            $this->publishesMigrations([
-                dirname(__DIR__)
-                . '/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
-                    'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-                ),
-            ], 'tenancy-notification-migrations');
         }
 
         $this->registerSchedule($config);
@@ -396,6 +404,34 @@ class TenancyServiceProvider extends ServiceProvider
     protected function mergeableOptions(string $name): array
     {
         return $name === 'filesystems' ? ['disks'] : [];
+    }
+
+    /**
+     * Configure tenant-aware database notifications for the application.
+     */
+    protected function configureDatabaseNotifications(
+        TenantTablePolicyRegistrar $policies,
+    ): void {
+        $stockTable = (new DatabaseNotification)->getTable();
+        $stockGlobal = $policies->declaresGlobal($stockTable);
+
+        /** @var class-string<DatabaseNotification> $model */
+        $model = $this->app->make(DatabaseNotification::MODEL_BINDING);
+        $this->app->instance(DatabaseNotification::MODEL_BINDING, $model);
+        $instance = new $model;
+
+        if (
+            ! $policies->declaresGlobal($instance->getTable())
+            && ! isset(class_uses_recursive($model)[TenantScoped::class])
+        ) {
+            throw MisconfigurationException::because(
+                "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
+            );
+        }
+
+        if (! $stockGlobal) {
+            DatabaseNotification::observe(TenantScopedObserver::class);
+        }
     }
 
     /**

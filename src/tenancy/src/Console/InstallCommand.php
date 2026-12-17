@@ -238,7 +238,7 @@ class InstallCommand extends Command
             'If you store Saloon connected OAuth accounts, generate the account migration with `php artisan make:oauth-accounts-table`.',
         );
         $this->line(
-            'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
+            'If you use database notifications, keep Hypervel\'s standard Notifiable concern and run `php artisan make:notifications-table` before migrating (declare `notifications` in tenancy.schema.global_tables to keep a global table).',
         );
     }
 }
