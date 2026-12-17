@@ -105,6 +105,26 @@ Plain batches read the connection settings once. A tagged batch uses one cached 
 
 The reverse index confirms current membership before listing, deleting or pruning. Standalone Redis checks a whole chunk in one script. Cluster requires separate checks across slots. A local comparison of 100 values took 81 µs for an unchecked MGET, 186 µs with a scripted check and 3,458 µs with sequential checks. The checks affect tag operations only. Cluster cannot make changes across slots atomic.
 
+### Redis Cluster tag batches
+
+Compared with `10dd72fa1`, which already checked membership. The same 100 small arrays belonged to two cache tags. Each sample timed a flush of one tag separately from the writes. Listing ran before the flush. Pruning ran separately and checked both tags. The stale case flushed the other tag first and reused one key without tags.
+
+The probe used PHP 8.5.13 with CLI OPcache on and JIT off, PhpRedis 6.3.0 and Redis 8.12.2. Standalone used a Unix socket and the three Cluster nodes used loopback TCP. Seven alternating pairs of fresh processes each ran one warmup followed by three samples on Cluster or 25 on standalone. Times are medians of process medians.
+
+| Flush one tag | Median ms before → after | Ranges before / after (ms) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Standalone | 0.479 → 0.463 | 0.466–0.554 / 0.450–0.487 | 56,400 → 56,496 |
+| Cluster, ordinary keys | 19.00 → 13.35 | 17.57–20.85 / 12.64–15.51 | 31,696 → 30,904 |
+| Cluster, ordinary keys, all stale | 6.37 → 7.11 | 6.18–7.99 / 6.79–7.58 | 30,808 → 30,904 |
+| Cluster, ten Redis hash tags | 18.61 → 1.67 | 17.49–20.85 / 1.57–1.89 | 34,984 → 38,152 |
+| Cluster, distinct hash tag per key | 17.75 → 8.47 | 17.40–21.37 / 7.58–9.30 | 34,992 → 63,072 |
+| Cluster, hash tag in the store prefix | 5.51 → 0.60 | 5.45–6.24 / 0.55–0.64 | 37,632 → 59,848 |
+| Cluster, 500 keys across ten hash tags | 88.61 → 3.55 | 84.88–94.48 / 3.39–4.57 | 188,208 → 183,560 |
+
+For ordinary keys, the membership check and index deletion share one script. A match still needs a separate value deletion. A stale index saves no calls and pays for the script. Reversing the starting order with five samples per process gave 6.43 → 7.15 ms for stale entries.
+
+Redis hash tags such as `{account:42}` put related keys in one slot. Grouping existing tags within each batch lets a script handle several pairs without moving keys. With ten groups, listing keys took 6.65 → 1.23 ms, listing values 12.52 → 1.40 ms and pruning 23.66 → 2.61 ms. With one group per key, listing keys still uses native membership checks. Its ranges overlapped, as did pruning ordinary keys, and the direction reversed on the second run for both.
+
 ## Swoole table reads and cached class policy
 
 Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each. The batch cases read strings via `Repository::many()`. A separate probe read a small array with an ID, title and two categories. It used the default LRU policy unless marked otherwise.

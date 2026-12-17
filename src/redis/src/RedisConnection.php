@@ -53,7 +53,6 @@ use function method_exists;
 use function sha1;
 use function sprintf;
 use function str_contains;
-use function strpos;
 use function strtolower;
 use function swoole_clear_error;
 use function ucfirst;
@@ -1071,15 +1070,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public static function hasHashTag(string $key): bool
     {
-        $open = strpos($key, '{');
-
-        if ($open === false) {
-            return false;
-        }
-
-        $close = strpos($key, '}', $open + 1);
-
-        return $close !== false && $close - $open > 1;
+        return ClusterHashTag::extract($key) !== '';
     }
 
     /**

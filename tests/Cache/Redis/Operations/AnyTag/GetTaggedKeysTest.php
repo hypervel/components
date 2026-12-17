@@ -61,9 +61,7 @@ class GetTaggedKeysTest extends RedisCacheTestCase
         $connection->client()->expects('hlen')
             ->with('prefix:_any:tag:nonexistent:entries')
             ->returns(0);
-        $connection->client()->expects('hkeys')
-            ->with('prefix:_any:tag:nonexistent:entries')
-            ->returns([]);
+        $connection->client()->expects('hkeys')->never();
 
         $redis = $this->createStore($connection);
         $redis->setTagMode('any');

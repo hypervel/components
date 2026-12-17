@@ -30,9 +30,13 @@ class RemoveEmptyTags
         $tagKeys = array_map($this->context->tagHashKey(...), $tags);
         $registryKey = $this->context->registryKey();
 
-        if (! $connection->isCluster()) {
+        if (! $this->context->spansSlots($connection)) {
             /** @var array{int, int} $result */
-            $result = $connection->evalWithShaCache($this->removeEmptyTagsScript(), [$registryKey, ...$tagKeys], $tags);
+            $result = $connection->evalWithShaCache(
+                $this->removeEmptyTagsScript(),
+                [$registryKey, ...$tagKeys],
+                $this->context->anyTagMembers($connection, $tags),
+            );
 
             return ['empty' => $result[0], 'removed' => $result[1]];
         }
