@@ -533,8 +533,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     protected function handleMissingTranslationKey(string $key, array $replace, ?string $locale, bool $fallback): string
     {
-        if (! $this->shouldHandleMissingTranslationKeys()
-            || ! isset($this->missingTranslationKeyCallback)
+        if (! isset($this->missingTranslationKeyCallback)
+            || ! $this->shouldHandleMissingTranslationKeys()
         ) {
             return $key;
         }

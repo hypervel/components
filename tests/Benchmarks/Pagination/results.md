@@ -54,3 +54,5 @@ Compared with `9b7f7eee4` over five alternating process pairs with the default s
 | `translate-literal` | 1,223 | 1,221 | 1,212–1,245 / 1,213–1,233 |
 
 Native string checks in place of `Str::contains()` in the loader's input validation gave overlapping ranges and were left out.
+
+In the same comparison, checking for a missing-key callback before reading the coroutine context took `translate-missing` from 1,430 to 1,260 ns (1,422–1,442 / 1,242–1,320).
