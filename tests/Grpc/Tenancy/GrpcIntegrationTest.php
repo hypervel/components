@@ -129,7 +129,6 @@ class GrpcIntegrationTest extends TestCase
             'on_unresolved' => 'abort',
             'canonical_default' => 'serve',
         ];
-        $roles['landlord']['resolver'] = 'token';
 
         $config->set([
             'tenancy.roles' => $roles,
@@ -269,14 +268,12 @@ class GrpcIntegrationTest extends TestCase
             'tenancy.grpc.maintenance',
         ], $groups['tenant.grpc.grpc-optional-token']);
 
-        // Landlord resolves from surface even if resolver is configured as token.
         $this->assertSame([
             'tenancy.grpc.resolve:landlord',
             'tenancy.grpc.require',
             'tenancy.grpc.access',
             'tenancy.grpc.maintenance',
         ], $groups['tenant.grpc.landlord']);
-        $this->assertNotContains('tenancy.resolve-token', $groups['tenant.landlord']);
 
         // Non-landlord domain and path roles are HTTP-only and have no gRPC group.
         $this->assertArrayNotHasKey('tenant.grpc.app', $groups);

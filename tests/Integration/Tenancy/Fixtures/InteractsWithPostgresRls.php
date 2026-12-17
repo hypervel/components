@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\PdoConnection;
+use Hypervel\Database\QueryException;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\TenancyManager;
@@ -85,19 +86,13 @@ trait InteractsWithPostgresRls
                 $admin->statement("grant select, insert, update, delete on {$schemaName}.{$table} to {$role}");
             }
 
+            $policyExpression = "CASE WHEN (current_setting('{$bypassVariable}'::text, true))::boolean THEN true ELSE (tenant_id = (current_setting('{$tenantVariable}'::text))::uuid) END";
+
             foreach ($protectedTables as $table) {
                 $admin->statement("grant select, insert, update, delete on {$schemaName}.{$table} to {$role}");
                 $admin->statement("alter table {$schemaName}.{$table} enable row level security");
                 $admin->statement("alter table {$schemaName}.{$table} force row level security");
-                $admin->statement("create policy tenancy_isolation on {$schemaName}.{$table} using (
-                    case when current_setting('{$bypassVariable}', true) = 'true' then true
-                    else tenant_id::text = nullif(current_setting('{$tenantVariable}', true), '')
-                    end
-                ) with check (
-                    case when current_setting('{$bypassVariable}', true) = 'true' then true
-                    else tenant_id::text = nullif(current_setting('{$tenantVariable}', true), '')
-                    end
-                )");
+                $admin->statement("create policy tenancy_isolation on {$schemaName}.{$table} as permissive for all to public using ({$policyExpression})");
             }
 
             $admin->statement("grant usage, select on all sequences in schema {$schemaName} to {$role}");
@@ -114,6 +109,21 @@ trait InteractsWithPostgresRls
             $database->purge($adminSchemaConnectionName);
             $admin->statement("drop schema if exists {$schemaName} cascade");
             $admin->statement("drop role if exists {$role}");
+        }
+    }
+
+    /**
+     * Assert that PostgreSQL RLS rejects an unscoped query without a tenant (SQLSTATE 22P02).
+     *
+     * @param callable(): mixed $query
+     */
+    protected function assertRlsRejectsUnscopedQuery(callable $query): void
+    {
+        try {
+            $query();
+            $this->fail('Expected protected access without tenant context to fail under PostgreSQL RLS.');
+        } catch (QueryException $exception) {
+            $this->assertSame('22P02', $exception->getCode(), $exception->getMessage());
         }
     }
 }

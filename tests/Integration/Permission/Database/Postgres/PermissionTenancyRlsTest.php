@@ -97,9 +97,8 @@ class PermissionTenancyRlsTest extends TestCase
                 $sharedUser->save();
                 $this->assertNull($tenancy->tenantKey());
 
-                // Prove RLS blocks unscoped reads centrally after the flush completes.
-                $this->assertSame(0, DB::table('model_has_roles')->count());
-                $this->assertSame(0, DB::table('model_has_permissions')->count());
+                $this->assertRlsRejectsUnscopedQuery(static fn (): int => DB::table('model_has_roles')->count());
+                $this->assertRlsRejectsUnscopedQuery(static fn (): int => DB::table('model_has_permissions')->count());
 
                 $tenancy->forTenant($tenantA, function () use ($sharedUser): void {
                     $this->assertSame(['rls-editor-a'], $sharedUser->getRoleNames()->all());

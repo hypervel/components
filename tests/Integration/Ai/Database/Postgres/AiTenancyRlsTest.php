@@ -106,8 +106,8 @@ class AiTenancyRlsTest extends TestCase
                 $this->assertSame($tenantA->id, $thenSession['tenant']);
                 $this->assertSame('false', $thenSession['bypass']);
 
-                $this->assertSame(0, DB::table('agent_conversations')->count());
-                $this->assertSame(0, DB::table('agent_conversation_messages')->count());
+                $this->assertRlsRejectsUnscopedQuery(static fn (): int => DB::table('agent_conversations')->count());
+                $this->assertRlsRejectsUnscopedQuery(static fn (): int => DB::table('agent_conversation_messages')->count());
 
                 $tenancy->forTenant($tenantA, function (): void {
                     $this->assertSame(1, DB::table('agent_conversations')->count());

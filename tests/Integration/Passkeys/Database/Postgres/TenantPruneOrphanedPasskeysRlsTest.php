@@ -95,8 +95,7 @@ class TenantPruneOrphanedPasskeysRlsTest extends TestCase
 
                 $tenancy->forTenant($tenantA, static fn () => RlsPasskeyUser::query()->whereKey($orphanUser->id)->delete());
 
-                // Prove RLS blocks direct unscoped reads without bypass.
-                $this->assertSame(0, RlsPasskeyUser::query()->withoutGlobalScopes()->count());
+                $this->assertRlsRejectsUnscopedQuery(static fn (): int => RlsPasskeyUser::query()->withoutGlobalScopes()->count());
 
                 // Dry-run counts only the orphan and leaves all passkeys intact.
                 $this->artisan('passkeys:prune-orphans', ['--dry-run' => true])

@@ -942,11 +942,11 @@ class TenancyServiceProvider extends ServiceProvider
         foreach ($roles->all() as $role) {
             $middleware = ["tenancy.resolve:{$role->name}"];
 
-            if (! $role->isLandlord() && $role->resolver === 'path') {
+            if ($role->resolver === 'path') {
                 $middleware[] = 'tenancy.cors';
             }
 
-            if (! $role->isLandlord() && $role->resolver === 'token') {
+            if ($role->resolver === 'token') {
                 $middleware[] = 'tenancy.resolve-token';
             }
 

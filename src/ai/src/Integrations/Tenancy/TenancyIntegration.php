@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\AiManager;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 use LogicException;
 
@@ -36,11 +37,12 @@ class TenancyIntegration
         try {
             $manager->resolveConversationPartitionUsing(
                 'tenant_id',
-                fn (): ?string => $this->tenancy->tenantKey(),
+                fn (): string => $this->tenancy->tenantKey()
+                    ?? throw TenantContextMissingException::forCurrentTenant(),
             );
         } catch (LogicException $exception) {
             throw MisconfigurationException::because(
-                'AI conversation partitioning must be registered by tenancy before conversations are used. Remove competing Ai::resolveConversationPartitionUsing() calls and register TenancyServiceProvider before code that uses AI conversations.',
+                'Tenancy partitions AI conversations by [tenant_id]. Remove competing Ai::resolveConversationPartitionUsing() calls.',
                 $exception,
             );
         }
@@ -61,6 +63,7 @@ class TenancyIntegration
      */
     public function ensureWriteAllowed(string $target): void
     {
+        $this->tenancy->tenantOrFail();
         $this->tenancy->ensureTenantWriteAllowed($target);
     }
 
@@ -77,8 +80,10 @@ class TenancyIntegration
             : $captured->replicate()->tenant();
 
         if ($capturedTenant === null) {
-            return function (Closure $callback): mixed {
-                if ($this->tenancy->captureState() === null) {
+            return function (Closure $callback) use ($captured): mixed {
+                $state = $this->tenancy->captureState();
+
+                if ($state === null || ($state === $captured && ! $state->bypassed)) {
                     return $callback();
                 }
 

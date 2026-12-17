@@ -141,7 +141,7 @@ class TenancyIntegration
 
             $middleware = ["tenancy.grpc.resolve:{$role->name}"];
 
-            if (! $role->isLandlord() && $role->resolver === 'token') {
+            if ($role->resolver === 'token') {
                 $middleware[] = 'tenancy.grpc.resolve-token';
             }
 

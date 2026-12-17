@@ -1715,8 +1715,11 @@ Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and
 `global_morphs` (or register them from a package with
 `registerGlobalReference()` and `registerGlobalMorph()`), including any columns
-used to match records during an import. These options describe relationships
-for data operations; they do not change which tables are tenant-owned.
+used to match records during an import. `global_morphs` requires UUID morph ID
+columns (such as `Schema::morphUsingUuids()` or `uuidMorphs()`) targeting a
+non-null unique UUID key; integer and ULID global identities need application
+archive mapping for portability. These options describe relationships for data
+operations; they do not change which tables are tenant-owned.
 
 Register a `TenantTablePolicy` during provider boot when a table needs custom
 purge handling, should be excluded from exports, uses portable identifiers,
@@ -2427,7 +2430,7 @@ php artisan passport:install
 
 Passport's migrations inspect whether Tenancy is enabled and apply the configured `passport.tenancy.clients` and `passport.tenancy.servers` layout automatically, including `oauth_client_tenant` in shared-client mode. `passport:install` runs global `passport:keys` only for shared servers and prompts for a global personal access client only for shared clients.
 
-User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. Declare global user/owner morphs in `schema.global_morphs` as described under [Schema Classification](#schema-classification). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
+User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. For global UUID client owners on tenant-owned `oauth_clients` that must survive tenant export and import, declare the `owner` morph in `tenancy.schema.global_morphs` (see [Schema Classification](#schema-classification)). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
 Run `tenancy:schema:check` after configuring your application's relationships.
 
 #### Routes and Authentication
@@ -2835,8 +2838,9 @@ Permission's stock migration creates the five-table tenant-partitioned schema
 automatically, with UUID primary keys, composite same-tenant foreign keys,
 tenant-leading unique keys, and `model_id` matching your application's
 configured morph key type (integer, UUID, or ULID). For assignments to global
-models that must survive tenant export and import, declare the subject in
-`tenancy.schema.global_morphs`. If you enable teams later,
+UUID models that must survive tenant export and import, declare the subject in
+`tenancy.schema.global_morphs` (see
+[Schema Classification](#schema-classification)). If you enable teams later,
 `php artisan permission:setup-teams` generates a tenant-aware upgrade migration
 that preserves custom table and column names and invalidates affected partition
 caches after commit.
@@ -2942,16 +2946,24 @@ to the current tenant automatically:
   same-tenant foreign key from messages to conversations on the tenant database.
   AI automatically registers `tenant_id` conversation partitioning and blocks
   conversation and message writes on archived tenants and import shells while
-  allowing reads. Custom partition callbacks registered through
-  `Ai::resolveConversationPartitionUsing()` are rejected when Tenancy is active,
-  and raw or bulk query-builder inserts remain under caller control.
-- **Deferred streams:** `Ai::captureContext()` captures the active tenant (or
-  central no-tenant state) alongside any application callback registered with
-  `Ai::captureContextUsing()`, restores it whenever a deferred stream resumes,
-  and restores the caller on completion, exception, or nested stream
-  consumption without inheriting caller bypass or purge-cleanup privileges.
+  allowing reads. Conversation reads and writes require a current tenant;
+  central use, including inside central `Tenancy::withoutTenantScope()`, throws
+  `TenantContextMissingException`. Competing `Ai::resolveConversationPartitionUsing()`
+  calls are rejected when Tenancy is enabled. Raw and bulk writes remain under
+  caller control: stamp `tenant_id` on inserts, restrict updates and deletes to
+  the current tenant, and call
+  `Tenancy::ensureTenantWriteAllowed('agent_conversations')` (passing the target
+  table or model name) before mutating rows. For global UUID participants that
+  must survive tenant export and import, declare the `participant` morph and its
+  stored morph alias on both configured AI tables (`agent_conversations` and
+  `agent_conversation_messages` by default) in `tenancy.schema.global_morphs`
+  (see [Schema Classification](#schema-classification)).
+- **Deferred streams:** A stream, its tool calls, and its callbacks run in the
+  tenant that was current when the stream was created, even when consumed
+  elsewhere; streams created centrally run without a tenant. Scope bypass and
+  cleanup privileges are not carried into the stream.
 - **Cached embeddings:** Cached embedding requests automatically include the
-  active tenant in their cache key alongside provider credentials, model,
+  current tenant in their cache key alongside provider credentials, model,
   dimensions, options, and any scope from
   `Ai::resolveEmbeddingsCacheScopeUsing()`. Call `cacheAcrossTenants()` when an
   embedding is safe to share across tenants (see

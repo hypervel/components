@@ -46,11 +46,14 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ArchiveTenant;
 use Hypervel\Tenancy\Actions\SuspendTenant;
+use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -206,12 +209,22 @@ class AiTenancyIntegrationTest extends TestCase
             }
         };
 
-        try {
-            $store->storeConversation('user', 1, 'Central');
-            $this->fail('Expected missing tenant to reject conversation write.');
-        } catch (LogicException $exception) {
-            $this->assertStringContainsString('could not be resolved', $exception->getMessage());
-        }
+        $this->assertThrows(
+            static fn () => $store->storeConversation('user', 1, 'Central'),
+            TenantContextMissingException::class,
+            'Tenancy::forTenant()',
+        );
+
+        $tenancy->withoutTenantScope(function () use ($store): void {
+            $this->assertThrows(
+                static fn () => Conversation::query()->count(),
+                TenantContextMissingException::class,
+            );
+            $this->assertThrows(
+                static fn () => $store->latestConversationId('user', 1, AnonymousAgent::class),
+                TenantContextMissingException::class,
+            );
+        });
 
         [$conversationA, $pausedResponse] = $tenancy->forTenant($tenantA, function () use ($store): array {
             $id = (string) Str::uuid7();
@@ -467,6 +480,38 @@ class AiTenancyIntegrationTest extends TestCase
 
         $this->assertSame([null, false, 'marker-central'], $observedCentral['produce']);
 
+        $centralRole = new DomainRole('central', 'web', false, 'platform', 'domain', null, 'abort', DomainCanonicalBehavior::Serve);
+        $tokenRole = new DomainRole('api', 'api', false, null, 'token', null, 'abort', DomainCanonicalBehavior::Serve);
+
+        $tenancy->setRole($centralRole);
+
+        try {
+            $sameRoleRunner = Ai::captureContext();
+            $this->assertNotNull($sameRoleRunner);
+            $this->assertSame($centralRole, $sameRoleRunner(static fn () => $tenancy->currentRole()));
+            $this->assertSame($centralRole, $tenancy->currentRole());
+        } finally {
+            $tenancy->forgetTenant();
+        }
+
+        $rolelessRunner = Ai::captureContext();
+        $this->assertNotNull($rolelessRunner);
+        $tenancy->setRole($tokenRole);
+
+        try {
+            $this->assertNull($rolelessRunner(static fn () => $tenancy->currentRole()));
+            $this->assertSame($tokenRole, $tenancy->currentRole());
+        } finally {
+            $tenancy->forgetTenant();
+        }
+
+        $tenancy->withoutTenantScope(function () use ($tenancy): void {
+            $centralBypassRunner = Ai::captureContext();
+            $this->assertNotNull($centralBypassRunner);
+            $this->assertFalse($centralBypassRunner(static fn (): bool => $tenancy->isBypassed()));
+            $this->assertTrue($tenancy->isBypassed());
+        });
+
         $nestedObserved = [];
         $innerStream = $tenancy->forTenant($tenantB, static function () use (&$nestedObserved, $tenancy): StreamableAgentResponse {
             return (new StreamableAgentResponse('inv-inner', static function () use (&$nestedObserved, $tenancy): Generator {
@@ -648,7 +693,7 @@ class AiTenancyIntegrationTest extends TestCase
     public function testCompetingPartitionRegisteredBeforeTenancyFailsWithMisconfiguration(): void
     {
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('AI conversation partitioning must be registered by tenancy');
+        $this->expectExceptionMessage('Tenancy partitions AI conversations by [tenant_id]. Remove competing Ai::resolveConversationPartitionUsing() calls.');
 
         try {
             TestbenchApplication::create(

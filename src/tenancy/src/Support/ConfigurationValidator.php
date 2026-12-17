@@ -207,6 +207,12 @@ class ConfigurationValidator
                 );
             }
 
+            if ($role->isLandlord() && $role->resolver !== 'domain') {
+                throw MisconfigurationException::because(
+                    "role [{$name}] resolves from its configured landlord surface and must use the [domain] resolver.",
+                );
+            }
+
             if (! in_array($role->session, [
                 null,
                 'platform',

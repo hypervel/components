@@ -902,17 +902,9 @@ class AiManager extends MultipleInstanceManager
      *
      * @internal
      */
-    public function ensureConversationWriteAllowed(string $target, bool $resolvePartition = true): void
+    public function ensureConversationWriteAllowed(string $target): void
     {
-        if ($this->tenancy === null) {
-            return;
-        }
-
-        if ($resolvePartition) {
-            $this->conversationPartition();
-        }
-
-        $this->tenancy->ensureWriteAllowed($target);
+        $this->tenancy?->ensureWriteAllowed($target);
     }
 
     /**

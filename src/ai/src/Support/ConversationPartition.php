@@ -36,7 +36,7 @@ readonly class ConversationPartition
         $value = $manager->conversationPartition();
 
         if ($writeTarget !== null) {
-            $manager->ensureConversationWriteAllowed($writeTarget, resolvePartition: false);
+            $manager->ensureConversationWriteAllowed($writeTarget);
         }
 
         return new self($column, $value);
