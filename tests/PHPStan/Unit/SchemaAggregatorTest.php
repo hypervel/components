@@ -3035,6 +3035,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
         $this->withTenancyBlueprintMacros(function (callable $runSources) use ($aiSource): void {
             $defaultConnection = config()->string('database.default');
+            $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
+            $intId = in_array($driver, ['mysql', 'mariadb'], true) ? 'int<0, max>|numeric-string' : 'int';
 
             // Stock AI without Tenancy: no tenant_id column, participant_id follows morph key type.
             $stock = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$aiSource]));
@@ -3047,8 +3049,8 @@ class SchemaAggregatorTest extends PHPStanTestCase
             $this->assertArrayNotHasKey('tenant_id', $stockConversations);
             $this->assertArrayNotHasKey('tenant_id', $stockMessages);
             $this->assertSame(['string', false], $stockConversations['id']);
-            $this->assertSame(['int', true], $stockConversations['participant_id']);
-            $this->assertSame(['int', true], $stockMessages['participant_id']);
+            $this->assertSame([$intId, true], $stockConversations['participant_id']);
+            $this->assertSame([$intId, true], $stockMessages['participant_id']);
 
             // AI with Tenancy bound and custom table names: adds non-null string tenant_id on both tables.
             $this->withConfig([

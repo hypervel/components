@@ -74,6 +74,7 @@ class ConversationMigrationTest extends TestCase
 
     public function testTenantMigrationBoundsIndexAndForeignKeyNamesForLongTables(): void
     {
+        config()->set('tenancy', require dirname(__DIR__, 5) . '/src/tenancy/config/tenancy.php');
         config()->set([
             'tenancy.cache.store' => 'array',
             'tenancy.data_operations.lock_store' => 'database',
