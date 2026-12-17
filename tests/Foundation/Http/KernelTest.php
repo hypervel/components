@@ -414,6 +414,36 @@ class KernelTest extends TestCase
         $this->assertSame(1, $nonTerminable->resolved);
     }
 
+    public function testTerminableMiddlewareWithParametersIsResolvedByItsNameOnEveryRequest(): void
+    {
+        $app = new Application;
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+        $kernel = new Kernel($app, new Router($events, $app));
+
+        $terminable = fn (): object => new class {
+            public int $terminated = 0;
+
+            public function terminate(Request $request, Response $response): void
+            {
+                ++$this->terminated;
+            }
+        };
+
+        $app->instance('terminable-middleware', $first = $terminable());
+        $kernel->setGlobalMiddleware(['terminable-middleware:admin,editor']);
+
+        $kernel->terminate(new Request, new Response);
+        $kernel->terminate(new Request, new Response);
+
+        $app->instance('terminable-middleware', $second = $terminable());
+
+        $kernel->terminate(new Request, new Response);
+
+        $this->assertSame(2, $first->terminated);
+        $this->assertSame(1, $second->terminated);
+    }
+
     public function testHandleReportsAndRendersRouterFailures(): void
     {
         $app = new Application;
