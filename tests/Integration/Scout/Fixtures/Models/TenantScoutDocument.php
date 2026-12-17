@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
+namespace Hypervel\Tests\Integration\Scout\Fixtures\Models;
 
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Searchable;

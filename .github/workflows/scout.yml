@@ -60,7 +60,6 @@ jobs:
           MEILISEARCH_KEY: secret
         run: |
           vendor/bin/paratest tests/Integration/Scout/Meilisearch
-          vendor/bin/paratest tests/Integration/Tenancy/Scout/Meilisearch
 
   typesense:
     runs-on: ubuntu-latest
@@ -103,7 +102,6 @@ jobs:
           TYPESENSE_PROTOCOL: http
         run: |
           vendor/bin/paratest tests/Integration/Scout/Typesense
-          vendor/bin/paratest tests/Integration/Tenancy/Scout/Typesense
 
   algolia:
     runs-on: ubuntu-latest
@@ -147,7 +145,6 @@ jobs:
           ALGOLIA_SECRET: ${{ secrets.ALGOLIA_SECRET }}
         run: |
           vendor/bin/paratest tests/Integration/Scout/Algolia
-          vendor/bin/paratest tests/Integration/Tenancy/Scout/Algolia
 
       - name: Skip note (credentials not configured)
         if: steps.creds.outputs.present != 'true'

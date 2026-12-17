@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Support;
 
-use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
 
@@ -16,7 +15,6 @@ class TenancyRuntimeInitializer
     public function __construct(
         protected TelescopeIntegration $telescope,
         protected SentryIntegration $sentry,
-        protected ScoutIntegration $scout,
     ) {
     }
 
@@ -27,6 +25,5 @@ class TenancyRuntimeInitializer
     {
         $this->telescope->initialize();
         $this->sentry->initialize();
-        $this->scout->initialize();
     }
 }

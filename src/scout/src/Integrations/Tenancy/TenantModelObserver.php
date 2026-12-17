@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Scout;
+namespace Hypervel\Scout\Integrations\Tenancy;
 
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\ModelObserver;

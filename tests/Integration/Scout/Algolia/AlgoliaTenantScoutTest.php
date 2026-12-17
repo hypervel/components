@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Scout\Algolia;
+namespace Hypervel\Tests\Integration\Scout\Algolia;
 
 use Algolia\AlgoliaSearch\Api\SearchClient;
 use Algolia\AlgoliaSearch\Model\Search\SearchResponse;
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithAlgolia;
-use Hypervel\Tenancy\Integrations\Scout\ScoutConfiguration;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentials;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
-use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
+use Hypervel\Tests\Integration\Scout\Fixtures\Models\TenantScoutDocument;
+use Hypervel\Tests\Integration\Scout\TenantScoutIntegrationTestCase;
 use JsonSerializable;
 use Throwable;
 
@@ -54,8 +54,8 @@ class AlgoliaTenantScoutTest extends TenantScoutIntegrationTestCase
         ) {
             $app->make('config')->set([
                 'scout.driver' => 'null',
-                'tenancy.scout.models' => [],
-                'tenancy.scout.credentials.models' => [],
+                'scout.tenancy.models' => [],
+                'scout.tenancy.credentials.models' => [],
             ]);
 
             return;
@@ -155,7 +155,7 @@ class AlgoliaTenantScoutTest extends TenantScoutIntegrationTestCase
         try {
             $this->algolia->waitForApiKey($key, 'add');
             config()->set(
-                'tenancy.scout.credentials.algolia.parent_key',
+                'scout.algolia.search_key',
                 $key,
             );
         } catch (Throwable $exception) {
@@ -177,7 +177,7 @@ class AlgoliaTenantScoutTest extends TenantScoutIntegrationTestCase
     /**
      * Search Algolia through the issued secured API key.
      */
-    protected function searchWithCredentials(TenantSearchCredentials $credentials): array
+    protected function searchWithCredentials(ScopedSearchKey $credentials): array
     {
         $client = SearchClient::create(
             env('ALGOLIA_APP_ID', ''),

@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Exceptions;
+namespace Hypervel\Scout\Integrations\Tenancy\Exceptions;
+
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
+use Hypervel\Scout\Contracts\DeletesByFilter;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Tenancy\Exceptions\TenancyException;
 
 class TenantScoutException extends TenancyException
 {
@@ -11,7 +17,7 @@ class TenantScoutException extends TenancyException
      */
     public static function undeclaredModel(string $model): self
     {
-        return new self("Tenant-scoped Scout model [{$model}] is not declared in [tenancy.scout.models]. Declare the model and deploy its tenant-aware index settings before searching or indexing it.");
+        return new self("Tenant-scoped Scout model [{$model}] is neither in a conventional Models directory nor declared in [scout.tenancy.models]. Place the model in a conventional Models directory or declare it in [scout.tenancy.models] and deploy its tenant-aware index settings before searching or indexing it.");
     }
 
     /**
@@ -21,7 +27,27 @@ class TenantScoutException extends TenancyException
         string $model,
         string $engine,
     ): self {
-        return new self("Tenant-scoped Scout model [{$model}] uses unsupported engine [{$engine}]. Use Algolia, Meilisearch, Typesense, Database, Collection, or Null so tenancy can enforce the engine's document and filter boundaries.");
+        return new self("Tenant-scoped Scout model [{$model}] uses unsupported engine [{$engine}]. Use a local engine or an engine implementing [" . PreparesPartitionedSearch::class . '] so tenancy can enforce document and filter isolation.');
+    }
+
+    /**
+     * Create an exception for an engine that cannot purge tenant documents by filter.
+     */
+    public static function unsupportedPurgeEngine(
+        string $model,
+        string $engine,
+    ): self {
+        return new self("Tenant-scoped Scout model [{$model}] uses engine [{$engine}] which does not implement [" . DeletesByFilter::class . '] and cannot purge tenant documents.');
+    }
+
+    /**
+     * Create an exception for an engine that cannot configure the reserved tenant filter attribute.
+     */
+    public static function unsupportedSettingsEngine(
+        string $model,
+        string $engine,
+    ): self {
+        return new self("Tenant-scoped Scout model [{$model}] uses engine [{$engine}] which does not implement [" . ConfiguresFilterAttributes::class . '] and cannot configure the reserved [' . ScoutConfiguration::TENANT_FIELD . '] filter attribute.');
     }
 
     /**
@@ -54,17 +80,6 @@ class TenantScoutException extends TenancyException
     public static function missingDocumentOwner(string $model): self
     {
         return new self("Scout document for tenant model [{$model}] requires a non-empty string [tenant_id]. Index an ordinarily hydrated tenant-owned model, or repair the source row before indexing it.");
-    }
-
-    /**
-     * Create an exception for invalid reserved-field settings.
-     */
-    public static function invalidSettings(
-        string $driver,
-        string $index,
-        string $setting,
-    ): self {
-        return new self("Scout [{$driver}] index [{$index}] setting [{$setting}] must be a list so tenancy can install its reserved [__tenant_id] entry without replacing application settings.");
     }
 
     /**

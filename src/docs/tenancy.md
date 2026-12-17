@@ -3218,12 +3218,18 @@ Private cached client responses are kept separate for each tenant. Public respon
 <a name="scout"></a>
 ### Scout
 
-Tenant-scoped Scout models share an index or collection. The package adds a
-reserved `__tenant_id` field to each document and limits every search to the
-current tenant. List each searchable model in `tenancy.scout.models`:
+Tenant-scoped Scout models share an index or collection. Scout's Tenancy
+integration adds a reserved `__tenant_id` field to each document and limits
+every search to the current tenant. Models using both `Searchable` and
+`TenantScoped` in your application's `app/Models` directory or an enabled
+module's `Models` directory are discovered automatically. List models in
+`config/scout.php` under `tenancy.models` only when they live outside those
+directories or declare additional indexes beyond `indexableAs()` and
+`searchableAs()`:
 
 ```php
-'scout' => [
+// config/scout.php
+'tenancy' => [
     'models' => [
         App\Models\Deploy::class => [
             'indexes' => [
@@ -3234,53 +3240,57 @@ current tenant. List each searchable model in `tenancy.scout.models`:
 ],
 ```
 
-The model must use Scout's `Searchable` trait and tenancy's `TenantScoped`
-trait. The package discovers the indexes returned by `indexableAs()` and
-`searchableAs()` automatically. Add any other indexes to the model's `indexes`
-array using their complete names, including `scout.prefix` when it is
-configured. For Algolia and Meilisearch, a different `searchableAs()` index
-must also include the prefix.
+Add any extra index names using their full effective names, including
+`scout.prefix` when configured. For engines that sync index settings through
+`scout:sync-index-settings` (such as Algolia and Meilisearch), a distinct
+`searchableAs()` index must also include the prefix. The sync command composes
+missing tenant targets automatically when it runs without modifying your
+configuration.
 
-When Scout writes a model, the package adds the tenant key from that model.
-When Scout searches, it combines the current tenant with any filters added by
-your application. This applies to normal results, raw results, keys, totals,
-highlights, pagination, and model hydration. Algolia, Meilisearch, and
-Typesense continue to use their native filter syntax.
+When Scout writes a model, the integration stamps the tenant key from that
+model. When Scout searches, it combines the current tenant with any filters
+added by your application. Application hooks registered through
+`Scout::prepareBuilderUsing()`, `Scout::prepareSearchableDocumentUsing()`,
+`Scout::prepareIndexSettingsUsing()`, and `Scout::guardModelFlushUsing()` run
+first, and tenant isolation is enforced last. Algolia, Meilisearch, Typesense,
+and Turbopuffer all enforce these boundaries out of the box, while local
+engines (`database`, `collection`, and `null`) rely on Eloquent scoping. Custom
+external engines must implement `PreparesPartitionedSearch` (and independently
+`DeletesByFilter`, `ConfiguresFilterAttributes`, or `IssuesScopedSearchKeys`
+for purge, settings configuration, or browser credentials).
 
 You may add filters through Scout's builder methods and `options()`. Low-level
 Scout search callbacks may replace the final search options, so they are
 not allowed on a tenant-scoped model unless you use `withoutTenantScope()`.
 Direct engine and SDK calls receive no tenant protection.
 
-Calling `removeAllFromSearch()` would clear the shared index, so the package
-rejects it unless it is forced or called inside `withoutTenantScope()`. The
-global `scout:flush` command forces this operation. Do not use
-`scout:import --fresh` with tenant-scoped models. To rebuild an index, run one
-global flush, then run normal `scout:import` commands through `tenants:run`.
+Calling `removeAllFromSearch()` would clear the shared index, so the
+integration rejects it unless it is forced or called inside
+`withoutTenantScope()`. The global `scout:flush` command forces this operation.
+Do not use `scout:import --fresh` with tenant-scoped models. To rebuild an
+index, run one global flush, then run normal `scout:import` commands through
+`tenants:run`.
 
-Purging a tenant deletes only that tenant's documents from each declared
-model's primary write index. Algolia replicas follow their primary index. If
-your application writes to another index itself, it must also prepare that
-index, configure its filters, and remove its tenant documents during purge.
+Purging a tenant deletes only that tenant's documents from each discovered or
+declared model's primary write index (including soft-deleted documents, without
+applying model or application default search filters). Algolia replicas follow
+their primary index. If your application writes to another index itself, it
+must also prepare that index, configure its filters, and remove its tenant
+documents during purge.
 
-For browser or mobile search, expose native short-lived credentials through
-`TenantSearchCredentialIssuer`:
+For browser or mobile search, expose short-lived credentials through
+`Hypervel\Scout\Integrations\Tenancy\TenantSearchCredentialIssuer`. List the
+models browsers may query under `tenancy.credentials` in `config/scout.php` and
+set the matching search-only parent key environment variables for your driver
+(`ALGOLIA_SEARCH_KEY`, `MEILISEARCH_SEARCH_KEY` and
+`MEILISEARCH_SEARCH_KEY_UID`, or `TYPESENSE_SEARCH_KEY`):
 
 ```php
-'scout' => [
+// config/scout.php
+'tenancy' => [
     'credentials' => [
         'models' => [App\Models\Deploy::class],
         'ttl_seconds' => 300,
-        'algolia' => [
-            'parent_key' => env('TENANCY_SCOUT_ALGOLIA_SEARCH_KEY'),
-        ],
-        'meilisearch' => [
-            'parent_key' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY'),
-            'parent_key_uid' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY_UID'),
-        ],
-        'typesense' => [
-            'parent_key' => env('TENANCY_SCOUT_TYPESENSE_SEARCH_KEY'),
-        ],
     ],
 ],
 ```
@@ -3291,9 +3301,10 @@ $credentials = $issuer->issue();
 return $credentials->toArray();
 ```
 
-The issuer returns an Algolia secured key, Meilisearch tenant token, or
-Typesense scoped search key. These credentials are signed locally without a
-network request. Parent keys must allow searches only and must differ from the
+The issuer returns a `ScopedSearchKey` containing an Algolia secured key,
+Meilisearch tenant token, or Typesense scoped search key (Turbopuffer does not
+issue browser credentials). Credentials are signed locally without a network
+request. Parent keys must allow searches only and must differ from the
 configured write or admin key. Restrict a Typesense parent key to the exact
 collections you expose, since a scoped key inherits its parent's collection
 permissions.
@@ -3486,6 +3497,18 @@ Artisan::call('tenants:run', [
     '--tenant' => 'acme',
 ]);
 ```
+
+Model pruning follows the same rule: `model:prune` rejects tenant-scoped
+`Prunable` and `MassPrunable` models when no tenant is active, while global
+models keep pruning centrally. Run tenant-scoped model pruning through
+`tenants:run` with explicit `--model` selection:
+
+```shell
+php artisan tenants:run --all-tenants -- model:prune --model='App\Models\Invoice'
+```
+
+Tenancy's own `tenancy:prune-credentials` command stays a central command and
+rejects execution inside a tenant context.
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands

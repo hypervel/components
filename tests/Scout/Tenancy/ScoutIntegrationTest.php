@@ -2,31 +2,43 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Tenancy\ScoutIntegrationTest;
+namespace Hypervel\Tests\Scout\Tenancy\ScoutIntegrationTest;
 
 use Algolia\AlgoliaSearch\Api\SearchClient;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Scout\Builder;
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
+use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\NullEngine;
+use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Scout\Jobs\MakeSearchable;
+use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
-use Hypervel\Tenancy\Exceptions\TenantScoutException;
-use Hypervel\Tenancy\Integrations\Scout\ScoutConfiguration;
-use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tests\Scout\Fixtures\FilterDeleteEngine;
+use Hypervel\Tests\Scout\Fixtures\PartitionedSettingsEngine;
 use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
+
+use function usort;
 
 class ScoutIntegrationTest extends TestCase
 {
@@ -56,9 +68,6 @@ class ScoutIntegrationTest extends TestCase
         ScoutUnscopedIntegrationModel::$engine = null;
     }
 
-    /**
-     * Assert terminal preparation injects and deduplicates the owner equality.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testPreparesExternalBuilderForCurrentTenant(): void
     {
@@ -88,9 +97,6 @@ class ScoutIntegrationTest extends TestCase
         $this->assertSame($queryCallback, $builder->queryCallback);
     }
 
-    /**
-     * Assert a caller cannot name a different owner equality.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testRejectsConflictingTenantEquality(): void
     {
@@ -107,9 +113,6 @@ class ScoutIntegrationTest extends TestCase
         Scout::prepareBuilder($builder, $engine);
     }
 
-    /**
-     * Assert a prepared Builder explains how to search under another tenant.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testReexecutingPreparedBuilderForAnotherTenantFailsWithFreshSearchRemediation(): void
     {
@@ -125,9 +128,6 @@ class ScoutIntegrationTest extends TestCase
         Scout::prepareBuilder($builder, $engine);
     }
 
-    /**
-     * Assert the reserved owner dimension cannot use non-equality filters.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testRejectsNonEqualityTenantFilter(): void
     {
@@ -142,9 +142,6 @@ class ScoutIntegrationTest extends TestCase
         Scout::prepareBuilder($builder, $engine);
     }
 
-    /**
-     * Assert set-valued owner filters are rejected in either direction.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testRejectsSetValuedTenantFilters(): void
     {
@@ -170,9 +167,6 @@ class ScoutIntegrationTest extends TestCase
         }
     }
 
-    /**
-     * Assert raw callbacks require the explicit global bypass.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testRawCallbacksRequireTenantScopeBypass(): void
     {
@@ -200,9 +194,6 @@ class ScoutIntegrationTest extends TestCase
         );
     }
 
-    /**
-     * Assert external searches require an ambient tenant.
-     */
     public function testExternalSearchRequiresTenantContext(): void
     {
         $engine = $this->initializeExternalScout();
@@ -215,9 +206,6 @@ class ScoutIntegrationTest extends TestCase
         );
     }
 
-    /**
-     * Assert local engines retain Scout's stock query behavior.
-     */
     public function testLocalEngineDoesNotRequireDeclarationOrContext(): void
     {
         $builder = (new Builder(new ScoutIntegrationModel, 'release'))
@@ -235,15 +223,11 @@ class ScoutIntegrationTest extends TestCase
         ], $builder->wheres);
     }
 
-    /**
-     * Assert undeclared tenant models fail at every external model boundary.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testUndeclaredExternalModelFailsLoudly(): void
     {
         $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
         ScoutIntegrationModel::$engine = $engine;
-        $this->app->make(ScoutIntegration::class)->initialize();
         $model = (new ScoutIntegrationModel)->setRawAttributes([
             'tenant_id' => self::TENANT_KEY,
         ], true);
@@ -265,21 +249,17 @@ class ScoutIntegrationTest extends TestCase
                 $this->fail('Scout accepted an undeclared tenant model.');
             } catch (TenantScoutException $exception) {
                 $this->assertStringContainsString(
-                    'is not declared',
+                    'conventional Models directory nor declared',
                     $exception->getMessage(),
                 );
             }
         }
     }
 
-    /**
-     * Assert ordinary external Scout models retain stock behavior.
-     */
     public function testUnscopedExternalModelIsNotChanged(): void
     {
         $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
         ScoutUnscopedIntegrationModel::$engine = $engine;
-        $this->app->make(ScoutIntegration::class)->initialize();
         $model = new ScoutUnscopedIntegrationModel;
         $builder = (new Builder($model, 'release'))->where(
             'status',
@@ -301,9 +281,6 @@ class ScoutIntegrationTest extends TestCase
         Scout::guardModelFlush($model, $engine, false);
     }
 
-    /**
-     * Assert final external documents derive ownership from the model.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testExternalDocumentOwnerCannotBeOmittedOrSpoofed(): void
     {
@@ -334,9 +311,6 @@ class ScoutIntegrationTest extends TestCase
         }
     }
 
-    /**
-     * Assert local documents retain their application-owned shape.
-     */
     public function testLocalDocumentIsNotStamped(): void
     {
         $document = ['name' => 'Release'];
@@ -351,9 +325,6 @@ class ScoutIntegrationTest extends TestCase
         );
     }
 
-    /**
-     * Assert an external shared index needs an explicit global flush.
-     */
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testExternalFlushRequiresForceOrTenantScopeBypass(): void
     {
@@ -379,6 +350,203 @@ class ScoutIntegrationTest extends TestCase
         Scout::guardModelFlush($model, new NullEngine, false);
     }
 
+    #[Group('tenancy-security-invariant-search-tenant-filter')]
+    public function testRejectsEngineWithoutPreparesPartitionedSearchBeforeDispatching(): void
+    {
+        $engine = Double::for(FilterDeleteEngine::class)->strict();
+        ScoutIntegrationModel::$engine = $engine;
+        config()->set('scout.tenancy.models', [
+            ScoutIntegrationModel::class => [],
+        ]);
+        $this->establishTenant();
+
+        $model = (new ScoutIntegrationModel)->setRawAttributes([
+            'id' => 1,
+            'tenant_id' => self::TENANT_KEY,
+        ], true);
+        $models = new EloquentCollection([$model]);
+
+        foreach ([
+            static fn () => $model->searchableSync(),
+            static fn () => $model->unsearchableSync(),
+            static fn () => (new MakeSearchable($models))->handle(),
+            static fn () => (new RemoveFromSearch($models))->handle(),
+            static fn () => ScoutIntegrationModel::search('release')->raw(),
+            static fn () => ScoutIntegrationModel::search('release')->paginate(),
+            static fn () => ScoutIntegrationModel::removeAllFromSearch(force: true),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Scout dispatched a tenant operation to an unpartitioned engine.');
+            } catch (TenantScoutException $exception) {
+                $this->assertStringContainsString(PreparesPartitionedSearch::class, $exception->getMessage());
+            }
+        }
+
+        $engine->unused();
+    }
+
+    #[Group('tenancy-security-invariant-search-tenant-filter')]
+    public function testAppCallbacksRunBeforeTenancyAndCannotWeakenIsolation(): void
+    {
+        $engine = $this->initializeExternalScout();
+        $this->establishTenant();
+        $model = (new ScoutIntegrationModel)->setRawAttributes([
+            'id' => 1,
+            'tenant_id' => self::TENANT_KEY,
+        ], true);
+
+        Scout::prepareBuilderUsing(static function (Builder $builder): void {
+            $builder->where('account_id', 7);
+        });
+        $builder = new Builder($model, 'release');
+        Scout::prepareBuilder($builder, $engine);
+        $this->assertSame([
+            ['field' => 'account_id', 'operator' => '=', 'value' => 7],
+            ['field' => ScoutConfiguration::TENANT_FIELD, 'operator' => '=', 'value' => self::TENANT_KEY],
+        ], $builder->wheres);
+
+        Scout::prepareBuilderUsing(static function (Builder $builder): void {
+            $builder->where(ScoutConfiguration::TENANT_FIELD, '018f89b4-8c37-7af8-a207-cc7ca9781392');
+        });
+        try {
+            Scout::prepareBuilder(new Builder($model, 'release'), $engine);
+            $this->fail('App builder callback overrode the tenant filter.');
+        } catch (TenantMismatchException) {
+        }
+
+        Scout::prepareSearchableDocumentUsing(static function (array $document): array {
+            $document['custom'] = true;
+            $document[ScoutConfiguration::TENANT_FIELD] = 'spoofed';
+
+            return $document;
+        });
+        $document = Scout::prepareSearchableDocument(['name' => 'Release'], $model, $engine);
+        $this->assertTrue($document['custom']);
+        $this->assertSame(self::TENANT_KEY, $document[ScoutConfiguration::TENANT_FIELD]);
+
+        Scout::prepareIndexSettingsUsing(static function (array $settings): array {
+            $settings['attributesForFaceting'] = ['category', ScoutConfiguration::TENANT_FIELD];
+
+            return $settings;
+        });
+        $settings = Scout::prepareIndexSettings([], $model, $engine, $model->indexableAs());
+        $this->assertSame(['category', 'filterOnly(__tenant_id)'], $settings['attributesForFaceting']);
+
+        $appFlushSawModel = false;
+        Scout::guardModelFlushUsing(static function () use (&$appFlushSawModel): void {
+            $appFlushSawModel = true;
+        });
+        try {
+            Scout::guardModelFlush($model, $engine, false);
+            $this->fail('App flush callback bypassed Tenancy flush protection.');
+        } catch (TenantScoutException) {
+            $this->assertTrue($appFlushSawModel);
+        }
+    }
+
+    #[Group('tenancy-security-invariant-search-tenant-filter')]
+    public function testScoutImportIndexesOnlyCurrentTenantStampedDocuments(): void
+    {
+        Schema::create('scout_integration_models', static function (Blueprint $table): void {
+            $table->id();
+            $table->uuid('tenant_id');
+            $table->string('name');
+        });
+
+        try {
+            $otherTenantKey = '018f89b4-8c37-7af8-a207-cc7ca9781392';
+            DB::table('scout_integration_models')->insert([
+                ['id' => 1, 'tenant_id' => self::TENANT_KEY, 'name' => 'Alpha'],
+                ['id' => 2, 'tenant_id' => $otherTenantKey, 'name' => 'Foreign'],
+                ['id' => 3, 'tenant_id' => self::TENANT_KEY, 'name' => 'Beta'],
+            ]);
+
+            $indexed = [];
+            $seenTenants = [];
+            $tenancy = $this->app->make(TenancyManager::class);
+            $client = Double::for(SearchClient::class)->strict();
+            $client->expects('saveObjects')->times(2)->resolves(
+                static function (string $index, array $objects) use (&$indexed, &$seenTenants, $tenancy): array {
+                    $seenTenants[] = $tenancy->tenantKey();
+                    foreach ($objects as $object) {
+                        $indexed[] = ['index' => $index, 'object' => $object];
+                    }
+
+                    return [];
+                },
+            );
+
+            ScoutIntegrationModel::$engine = new AlgoliaEngine($client);
+            config()->set('scout.tenancy.models', [
+                ScoutIntegrationModel::class => [],
+            ]);
+            $this->establishTenant();
+
+            $this->artisan('scout:import', [
+                'model' => ScoutIntegrationModel::class,
+                '--chunk' => 1,
+            ])->assertExitCode(0);
+
+            $this->assertSame([self::TENANT_KEY, self::TENANT_KEY], $seenTenants);
+            $this->assertCount(2, $indexed);
+            usort($indexed, static fn (array $left, array $right): int => $left['object']['objectID'] <=> $right['object']['objectID']);
+
+            $this->assertSame([
+                [
+                    'index' => 'hypervel_scout_integration_models',
+                    'object' => [
+                        'id' => 1,
+                        'tenant_id' => self::TENANT_KEY,
+                        'name' => 'Alpha',
+                        'objectID' => 1,
+                        ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
+                    ],
+                ],
+                [
+                    'index' => 'hypervel_scout_integration_models',
+                    'object' => [
+                        'id' => 3,
+                        'tenant_id' => self::TENANT_KEY,
+                        'name' => 'Beta',
+                        'objectID' => 3,
+                        ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
+                    ],
+                ],
+            ], $indexed);
+        } finally {
+            Schema::dropIfExists('scout_integration_models');
+        }
+    }
+
+    public function testIndexCommandFailsBeforeCreateIndexOnUnsupportedEngines(): void
+    {
+        $manager = $this->app->make(EngineManager::class);
+        config()->set('scout.tenancy.models', [
+            ScoutIntegrationModel::class => [],
+        ]);
+
+        foreach ([
+            ['unpartitioned', FilterDeleteEngine::class, PreparesPartitionedSearch::class],
+            ['no-filter-config', PartitionedSettingsEngine::class, ConfiguresFilterAttributes::class],
+        ] as [$driver, $engineClass, $expectedMessage]) {
+            $engine = Double::for($engineClass)->strict();
+            $engine->expects('setOperationRunner')->times(1)->returns($engine);
+
+            $manager->extend($driver, static fn (): Engine => $engine);
+            $manager->forgetEngine($driver);
+            config()->set('scout.driver', $driver);
+            ScoutIntegrationModel::$engine = $engine;
+
+            try {
+                $this->artisan('scout:index', ['name' => ScoutIntegrationModel::class]);
+                $this->fail("scout:index created an index on unsupported driver [{$driver}].");
+            } catch (TenantScoutException $exception) {
+                $this->assertStringContainsString($expectedMessage, $exception->getMessage());
+            }
+        }
+    }
+
     /**
      * Initialize the integration with one declared external model.
      */
@@ -386,10 +554,9 @@ class ScoutIntegrationTest extends TestCase
     {
         $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
         ScoutIntegrationModel::$engine = $engine;
-        config()->set('tenancy.scout.models', [
+        config()->set('scout.tenancy.models', [
             ScoutIntegrationModel::class => [],
         ]);
-        $this->app->make(ScoutIntegration::class)->initialize();
 
         return $engine;
     }

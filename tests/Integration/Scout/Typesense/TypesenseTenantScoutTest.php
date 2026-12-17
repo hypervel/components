@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Scout\Typesense;
+namespace Hypervel\Tests\Integration\Scout\Typesense;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTypesense;
-use Hypervel\Tenancy\Integrations\Scout\ScoutConfiguration;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentials;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
-use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
+use Hypervel\Tests\Integration\Scout\Fixtures\Models\TenantScoutDocument;
+use Hypervel\Tests\Integration\Scout\TenantScoutIntegrationTestCase;
 use Typesense\Client as TypesenseClient;
 
 use function array_map;
@@ -137,7 +137,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
             'collections' => $indexes,
         ]);
         config()->set(
-            'tenancy.scout.credentials.typesense.parent_key',
+            'scout.typesense.search_key',
             $key['value'],
         );
 
@@ -153,7 +153,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
     /**
      * Search Typesense through the issued scoped key.
      */
-    protected function searchWithCredentials(TenantSearchCredentials $credentials): array
+    protected function searchWithCredentials(ScopedSearchKey $credentials): array
     {
         $client = new TypesenseClient([
             ...$this->getTypesenseClientSettings(),
