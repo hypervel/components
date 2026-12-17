@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Testing\ParallelTesting;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_any;
 use function str_contains;
@@ -338,7 +339,10 @@ class MigrationSchemaWarningTest extends TestCase
         }
     }
 
-    public function testMigrationsConnectionRoutingMatchesTenantDatabase(): void
+    #[TestWith([null, true], 'default')]
+    #[TestWith(['tenant_pooled_alias::write', true], 'write route')]
+    #[TestWith(['tenant_pooled_alias::read', false], 'read route')]
+    public function testMigrationsConnectionRoutingMatchesTenantDatabase(?string $databaseOption, bool $expectsWarning): void
     {
         $defaultConnection = config('database.default');
         $database = $this->app->make(DatabaseManager::class);
@@ -392,16 +396,27 @@ class MigrationSchemaWarningTest extends TestCase
                 PHP,
         ]);
 
+        $arguments = [
+            '--path' => $path,
+            '--realpath' => true,
+        ];
+
+        if ($databaseOption !== null) {
+            $arguments['--database'] = $databaseOption;
+        }
+
         try {
-            $exitCode = Artisan::call('migrate', [
-                '--path' => $path,
-                '--realpath' => true,
-            ]);
+            $exitCode = Artisan::call('migrate', $arguments);
             $output = Artisan::output();
 
             $this->assertSame(0, $exitCode);
-            $this->assertStringContainsString('routed_unclassified', $output);
-            $this->assertStringNotContainsString('custom_routed_jobs', $output);
+
+            if ($expectsWarning) {
+                $this->assertStringContainsString('routed_unclassified', $output);
+                $this->assertStringNotContainsString('custom_routed_jobs', $output);
+            } else {
+                $this->assertStringNotContainsString('Unclassified tables found', $output);
+            }
         } finally {
             config()->set('database.default', $defaultConnection);
             $database->purge('tenant_pooled_alias');

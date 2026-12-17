@@ -41,7 +41,7 @@ class QueryWatcher extends Watcher
      */
     public function recordQuery(QueryExecuted $event): void
     {
-        if (! Telescope::isRecording()) {
+        if (! Telescope::isRecording() || $event->pretending) {
             return;
         }
 

@@ -50,6 +50,10 @@ class Listener
      */
     public function onQueryExecuted(QueryExecuted $event): void
     {
+        if ($event->pretending) {
+            return;
+        }
+
         // Append in place without copying the growing log. Subclasses may override queries().
         $context = static::class === self::class ? Coroutine::getContextFor() : null;
         $queries = $context === null ? $this->queries() : [];

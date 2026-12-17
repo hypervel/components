@@ -6,6 +6,8 @@ namespace Hypervel\Tests\PHPStan;
 
 use PHPUnit\Framework\Attributes\Large;
 
+use function copy;
+use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
@@ -401,5 +403,106 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
         // 5. Unbinding Tenancy again skips the conditional branch.
         file_put_contents($bootstrapPath, $originalBootstrap);
         $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+    }
+
+    public function testHasFactoryAndSearchableStaticPropertyLookupsWorkWithRealColumnsAndUnknownSchema(): void
+    {
+        $applicationPath = $this->copyApplication();
+
+        file_put_contents($applicationPath . '/app/TrackedItem.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App;
+
+            use Hypervel\Database\Eloquent\Factories\HasFactory;
+            use Hypervel\Database\Eloquent\Model;
+            use Hypervel\Scout\Searchable;
+
+            final class TrackedItem extends Model
+            {
+                use HasFactory;
+                use Searchable;
+            }
+            PHP);
+
+        file_put_contents($applicationPath . '/app/TrackedItemUsage.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App;
+
+            /**
+             * @return array{string, string}
+             */
+            function readTrackedItemColumns(TrackedItem $item): array
+            {
+                return [$item->factory, $item->scoutBuilder];
+            }
+            PHP);
+
+        copy(dirname(__DIR__, 2) . '/src/scout/config/scout.php', $applicationPath . '/config/scout.php');
+
+        $traitPaths = [
+            dirname(__DIR__, 2) . '/src/database/src/Eloquent/Factories/HasFactory.php',
+            dirname(__DIR__, 2) . '/src/scout/src/Searchable.php',
+        ];
+
+        // Real database columns named `factory` and `scoutBuilder` keep instance inference intact
+        // without triggering property.staticAccess inside HasFactory or Searchable.
+        file_put_contents($applicationPath . '/database/migrations/2026_01_05_000000_create_tracked_items_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    Schema::create('tracked_items', function (Blueprint $table): void {
+                        $table->id();
+                        $table->string('factory');
+                        $table->string('scoutBuilder');
+                    });
+                }
+            };
+            PHP);
+
+        $this->assertSame(
+            ['Usage.php:14 property.notFound'],
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 1),
+        );
+
+        // Unknown schema facts on the connection also pass cleanly without property.staticAccess.
+        file_put_contents($applicationPath . '/database/migrations/2026_01_06_000000_dynamic_unknown_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $table = getenv('DYNAMIC_TABLE') ?: 'other';
+
+                    Schema::create($table, function (Blueprint $table): void {
+                        $table->id();
+                    });
+                }
+            };
+            PHP);
+
+        $this->assertSame(
+            [],
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 0),
+        );
     }
 }

@@ -984,7 +984,7 @@ trait HasPermissions
         $model = $this;
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $permissions = $this->collectPermissions($permissions, $context->partition);
 
         if ($permissions === []) {
@@ -1380,28 +1380,32 @@ trait HasPermissions
      */
     protected function attachQueuedPermissionAssignments(array $assignments): void
     {
+        $registrar = $this->permissionRegistrar();
+
         foreach ($assignments as $assignment) {
-            $relation = $this->permissionAssignmentRelation($assignment['context']);
+            $registrar->withPartitionWriteContext($assignment['context']->partition, function () use ($assignment): void {
+                $relation = $this->permissionAssignmentRelation($assignment['context']);
 
-            if ($assignment['pivotClass'] !== Pivot::class) {
-                $relation->using($assignment['pivotClass']);
-            }
+                if ($assignment['pivotClass'] !== Pivot::class) {
+                    $relation->using($assignment['pivotClass']);
+                }
 
-            foreach ([false, true] as $isDenied) {
-                $permissions = [];
+                foreach ([false, true] as $isDenied) {
+                    $permissions = [];
 
-                foreach ($assignment['permissions'] as $permission) {
-                    if ($permission['is_denied'] === $isDenied) {
-                        $permissions[] = $permission['id'];
+                    foreach ($assignment['permissions'] as $permission) {
+                        if ($permission['is_denied'] === $isDenied) {
+                            $permissions[] = $permission['id'];
+                        }
+                    }
+
+                    if ($permissions !== []) {
+                        $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
                     }
                 }
 
-                if ($permissions !== []) {
-                    $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
-                }
-            }
-
-            $relation->touchIfTouching();
+                $relation->touchIfTouching();
+            });
         }
     }
 
@@ -1478,7 +1482,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
 
         $allowedIds = $this->collectPermissions($allowed, $context->partition);
         $deniedIds = $this->collectPermissions($denied, $context->partition);
@@ -1539,7 +1543,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $storedPermission = $this->getStoredPermission($permission, $context->partition);
         $permissions = $this->collectPermissions($storedPermission, $context->partition);
 
@@ -1931,6 +1935,16 @@ trait HasPermissions
         }
 
         return $permissions;
+    }
+
+    /**
+     * Get the assignment table targeted by permission mutations on this model.
+     */
+    private function permissionAssignmentTable(): string
+    {
+        return $this instanceof Role
+            ? Config::roleHasPermissionsTable()
+            : Config::modelHasPermissionsTable();
     }
 
     /**

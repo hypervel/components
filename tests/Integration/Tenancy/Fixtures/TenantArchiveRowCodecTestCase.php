@@ -74,7 +74,12 @@ abstract class TenantArchiveRowCodecTestCase extends TestCase
             );
 
             $destination->table($destinationTable)->insert(
-                $codec->import($destinationNode, $archiveRow),
+                $codec->importColumnBindings(
+                    $destinationNode->driver,
+                    $destinationNode->columns,
+                    $archiveRow,
+                    $destinationNode->table,
+                ),
             );
             $destinationRow = $destination
                 ->table($destinationTable)

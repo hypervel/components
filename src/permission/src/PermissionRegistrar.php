@@ -6,7 +6,9 @@ namespace Hypervel\Permission;
 
 use ArrayObject;
 use Closure;
+use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
+use Hypervel\Cache\NullStore;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Access\Gate;
@@ -15,6 +17,7 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Collection;
@@ -31,6 +34,7 @@ use Hypervel\Permission\Exceptions\PermissionPartitionModelNotSupported;
 use Hypervel\Permission\Exceptions\PermissionPartitionNotResolved;
 use Hypervel\Permission\Exceptions\PermissionPartitionViolation;
 use Hypervel\Permission\Exceptions\TeamNotSelected;
+use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\Support\PermissionCacheSettlement;
@@ -41,8 +45,10 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use WeakMap;
 use WeakReference;
 
@@ -126,6 +132,8 @@ class PermissionRegistrar
 
     protected static bool $initialized = false;
 
+    protected static ?TenancyIntegration $tenancy = null;
+
     protected string $permissionClass;
 
     protected string $roleClass;
@@ -174,6 +182,15 @@ class PermissionRegistrar
         protected Container $app,
         protected ModelCacheCoordinator $modelCacheCoordinator,
     ) {
+        if (! static::$initialized
+            && static::$partitionResolver === null
+            && static::$tenancy === null
+            && $this->app instanceof Application
+            && $this->app->bound(TenancyManager::class)
+            && $this->app->getProviders(PermissionServiceProvider::class) !== []) {
+            $this->app->make(TenancyIntegration::class)->register();
+        }
+
         static::$initialized = true;
         $this->loadedRelationProvenance = new WeakMap;
         $this->initializeCache();
@@ -221,6 +238,30 @@ class PermissionRegistrar
     public static function partitionColumn(): ?string
     {
         return static::$partitionColumn;
+    }
+
+    /**
+     * Set the internal tenancy integration adapter.
+     *
+     * The adapter persists in static worker-lifetime state and enables
+     * tenant UUID defaults and frozen-tenant write guards.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public static function useTenancyIntegration(?TenancyIntegration $tenancy): void
+    {
+        static::$tenancy = $tenancy;
+    }
+
+    /**
+     * Determine whether the tenancy integration adapter is active.
+     *
+     * @internal
+     */
+    public static function usesTenantIntegration(): bool
+    {
+        return static::$tenancy !== null;
     }
 
     /**
@@ -728,6 +769,45 @@ class PermissionRegistrar
     }
 
     /**
+     * Ensure a permission mutation is allowed for the active partition and team.
+     *
+     * @internal
+     */
+    public function ensureMutationAllowed(?PermissionRelationContext $context = null, string $target = 'permissions'): void
+    {
+        $this->ensurePartitionWriteAllowed($context?->partition, $target);
+        $this->ensureTeamIsSelectedForMutation($context);
+    }
+
+    /**
+     * Ensure writes are allowed for the target permission partition.
+     *
+     * @internal
+     */
+    public function ensurePartitionWriteAllowed(?PermissionPartition $partition = null, string $target = 'permissions'): void
+    {
+        static::$tenancy?->ensureWriteAllowed($partition, $target);
+    }
+
+    /**
+     * Run a callback in the target permission partition's write context.
+     *
+     * @internal
+     *
+     * @param Closure(): void $callback
+     */
+    public function withPartitionWriteContext(?PermissionPartition $partition, Closure $callback): void
+    {
+        if ($partition === null || static::$tenancy === null) {
+            $callback();
+
+            return;
+        }
+
+        static::$tenancy->runForPartition($partition, $callback);
+    }
+
+    /**
      * Register the permission check method on the gate.
      */
     public function registerPermissions(Gate $gate): bool
@@ -766,12 +846,141 @@ class PermissionRegistrar
     public function forgetCachedPermissionsFor(?PermissionPartition $partition): bool
     {
         $partition = $this->resolvedPartitionArgument($partition);
-        $this->rotateModelAssignmentCacheTokenAfterMutation($partition);
-
-        return $this->settleCacheMutation(
+        $forgotten = $this->settleCacheMutation(
             $this->partitionedCacheKey($this->cacheKey, $partition),
             fn () => $this->clearPermissionRuntimeStateFor($partition),
         );
+        $this->rotateModelAssignmentCacheTokenAfterMutation($partition);
+
+        return $forgotten;
+    }
+
+    /**
+     * Evict one partition's cached catalog and assignment token without writing a replacement token.
+     *
+     * @internal
+     */
+    public function evictPartitionCache(?PermissionPartition $partition): void
+    {
+        $partition = $this->resolvedPartitionArgument($partition);
+        $this->clearPermissionRuntimeStateFor($partition);
+
+        $catalogKey = $this->partitionedCacheKey($this->cacheKey, $partition);
+        $tokenKey = $this->partitionedCacheKey($this->modelCacheTokenKey, $partition);
+
+        $cache = $this->cacheRepository();
+        $unconfirmed = [];
+
+        if (! $this->modelCacheCoordinator->invalidate($cache, $catalogKey)) {
+            $unconfirmed[] = $catalogKey;
+        }
+
+        if (! $cache->forget($tokenKey)) {
+            $unconfirmed[] = $tokenKey;
+        }
+
+        if ($unconfirmed !== []) {
+            $this->ensureKeysEvicted($this->configuredCacheRepository(), $unconfirmed);
+        }
+    }
+
+    /**
+     * Evict cached catalog and assignment-token keys for a bounded batch of partitions.
+     *
+     * @internal
+     *
+     * @param iterable<PermissionPartition> $partitions
+     */
+    public function evictPartitionCaches(iterable $partitions): void
+    {
+        $this->clearAllPermissionRuntimeState();
+
+        $memoized = $this->cacheRepository()->getStore();
+        $memoStore = $memoized instanceof MemoizedStore ? $memoized : null;
+        $keys = [];
+
+        foreach ($partitions as $partition) {
+            $partition = $this->resolvedPartitionArgument($partition);
+
+            foreach ([
+                $this->partitionedCacheKey($this->cacheKey, $partition),
+                $this->partitionedCacheKey($this->modelCacheTokenKey, $partition),
+            ] as $key) {
+                $memoStore?->forgetMemoized($key);
+                $keys[] = $key;
+            }
+        }
+
+        if ($keys === []) {
+            return;
+        }
+
+        $this->evictCacheKeys($this->configuredCacheRepository(), $keys);
+    }
+
+    /**
+     * Evict the configured catalog and assignment-token keys using fresh configuration.
+     *
+     * @internal
+     */
+    public function evictConfiguredCaches(): void
+    {
+        $this->clearAllPermissionRuntimeState();
+
+        $configuredStore = $this->config->string('permission.cache.store', 'default');
+        $storeName = $configuredStore !== 'default' ? $configuredStore : null;
+        $keys = [
+            $this->config->string('permission.cache.keys.roles', self::ROLE_CATALOG_CACHE_KEY),
+            $this->config->string('permission.cache.keys.model_token', self::MODEL_CACHE_TOKEN_KEY),
+        ];
+
+        /** @var CacheFactory $cacheManager */
+        $cacheManager = $this->app->make('cache');
+        $memoized = $cacheManager->memo($storeName)->getStore();
+
+        if ($memoized instanceof MemoizedStore) {
+            foreach ($keys as $key) {
+                $memoized->forgetMemoized($key);
+            }
+        }
+
+        $this->evictCacheKeys($cacheManager->store($storeName), $keys, $configuredStore);
+    }
+
+    /**
+     * Evict a list of keys from a backing cache repository and confirm none survive.
+     *
+     * @param list<string> $keys
+     */
+    protected function evictCacheKeys(
+        Repository $cache,
+        array $keys,
+        ?string $storeLabel = null,
+    ): void {
+        if (! $cache->deleteMultiple($keys)) {
+            $this->ensureKeysEvicted($cache, $keys, $storeLabel);
+        }
+    }
+
+    /**
+     * Confirm that ambiguous cache deletion results did not leave entries readable.
+     *
+     * @param list<string> $keys
+     */
+    protected function ensureKeysEvicted(
+        Repository $cache,
+        array $keys,
+        ?string $storeLabel = null,
+    ): void {
+        foreach ($cache->many($keys) as $key => $value) {
+            if ($value !== null) {
+                throw new RuntimeException(sprintf(
+                    'Unable to evict permission cache key [%s] from store [%s].',
+                    $key,
+                    $cache->getName() ?? $storeLabel ?? $this->cacheStoreName ?? 'default',
+                ));
+            }
+        }
     }
 
     /**
@@ -799,10 +1008,18 @@ class PermissionRegistrar
             $cacheKey,
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
                 $this->advanceCacheRevision();
-                $this->cacheRepository()->forever(
+                $cache = $this->cacheRepository();
+
+                if (! $cache->forever(
                     $cacheKey,
                     $this->newModelAssignmentCacheToken(),
-                );
+                ) && ! ($this->getCacheStore() instanceof NullStore)) {
+                    throw new RuntimeException(sprintf(
+                        'Unable to rotate permission assignment cache token [%s] in store [%s].',
+                        $cacheKey,
+                        $cache->getName() ?? $this->cacheStoreName ?? 'default',
+                    ));
+                }
             },
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
                 $this->advanceCacheRevision();
@@ -1868,7 +2085,8 @@ class PermissionRegistrar
         $this->permissionClass = $permissionClass;
         $this->config->set('permission.models.permission', $permissionClass);
         $this->app->bind(PermissionContract::class, $permissionClass);
-        $this->forgetCachedPermissions();
+        $this->assignmentPivotClasses = [];
+        $this->resetCacheAfterBootConfigurationChange();
 
         return $this;
     }
@@ -1898,7 +2116,8 @@ class PermissionRegistrar
         $this->roleClass = $roleClass;
         $this->config->set('permission.models.role', $roleClass);
         $this->app->bind(RoleContract::class, $roleClass);
-        $this->forgetCachedPermissions();
+        $this->assignmentPivotClasses = [];
+        $this->resetCacheAfterBootConfigurationChange();
 
         return $this;
     }
@@ -1945,9 +2164,31 @@ class PermissionRegistrar
     {
         $this->teamClass = $teamClass;
         $this->config->set('permission.models.team', $teamClass);
-        $this->forgetCachedPermissions();
+        $this->resetCacheAfterBootConfigurationChange();
 
         return $this;
+    }
+
+    /**
+     * Reset cached permission state after changing boot-time model configuration.
+     */
+    protected function resetCacheAfterBootConfigurationChange(): void
+    {
+        if (! static::partitioningEnabled()) {
+            $this->forgetCachedPermissions();
+
+            return;
+        }
+
+        $value = (static::$partitionResolver)();
+
+        if ($value === null || $value === '') {
+            $this->clearAllPermissionRuntimeState();
+
+            return;
+        }
+
+        $this->forgetCachedPermissionsFor(new PermissionPartition(static::$partitionColumn, $value));
     }
 
     /**
@@ -2283,5 +2524,6 @@ class PermissionRegistrar
         static::$partitionColumn = null;
         static::$partitionResolver = null;
         static::$initialized = false;
+        static::$tenancy = null;
     }
 }
