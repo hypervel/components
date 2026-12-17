@@ -60,13 +60,30 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
     {
         $this->withConfig([
             'database.connections.pooled' => ['driver' => 'mysql', 'database' => 'app', 'read' => ['host' => 'replica'], 'write' => ['host' => 'primary']],
-            'database.connections.diverging' => ['driver' => 'mysql', 'database' => 'app', 'read' => ['database' => 'reporting'], 'write' => ['host' => 'primary']],
+            'database.connections.diverging' => ['driver' => 'mysql', 'database' => 'app', 'read' => ['database' => 'reporting'], 'write' => ['host' => 'primary', 'prefix' => 'app_']],
         ], function (): void {
             $resolver = new ConnectionConfigResolver([]);
 
             $this->assertSame('app', $this->connection($resolver, 'pooled')->defaultSchema);
             $this->assertNull($resolver->connection('diverging'));
             $this->assertSame('reporting', $this->connection($resolver, 'diverging::read')->defaultSchema);
+            $this->assertSame('app_', $this->connection($resolver, 'diverging::write')->prefix);
+
+            $before = $resolver->getSchemaConfiguration()['connections']['diverging'];
+
+            $this->withConfig([
+                'database.connections.diverging.write.options' => [PDO::ATTR_STRINGIFY_FETCHES => true],
+            ], function () use ($before): void {
+                $sameSchema = (new ConnectionConfigResolver([]))->getSchemaConfiguration()['connections']['diverging'];
+                $this->assertSame($before, $sameSchema);
+            });
+
+            $this->withConfig([
+                'database.connections.diverging.write.prefix' => 'new_',
+            ], function () use ($before): void {
+                $after = (new ConnectionConfigResolver([]))->getSchemaConfiguration()['connections']['diverging'];
+                $this->assertNotSame($before, $after);
+            });
         });
     }
 

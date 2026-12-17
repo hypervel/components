@@ -2,33 +2,30 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Saloon;
+namespace Hypervel\Saloon\Integrations\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Saloon\Http\PendingRequest;
+use Hypervel\Saloon\Integrations\Tenancy\Models\OAuthAccount;
 use Hypervel\Saloon\OAuthAccount as BaseOAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Integrations\Saloon\Models\OAuthAccount;
 use Hypervel\Tenancy\TenancyManager;
 use LogicException;
 
-use function class_exists;
-
-class SaloonIntegration
+class TenancyIntegration
 {
     /**
-     * Create the Saloon integration.
+     * Create the Saloon tenancy integration.
      */
     public function __construct(
         protected Application $app,
         protected TenancyManager $tenancy,
-        protected TenantTablePolicyRegistrar $tablePolicies,
     ) {
     }
 
@@ -40,10 +37,6 @@ class SaloonIntegration
     #[BootOnly]
     public function register(): void
     {
-        if (! class_exists(OAuthAccounts::class)) {
-            return;
-        }
-
         try {
             OAuthAccounts::resolvePartitionUsing('tenant_id', fn (): ?string => $this->tenancy->tenantKey());
         } catch (LogicException $exception) {
@@ -59,14 +52,21 @@ class SaloonIntegration
     }
 
     /**
-     * Validate the selected model and register its data policy.
+     * Register booted validation for the Saloon tenancy integration.
      */
+    public function boot(): void
+    {
+        $this->app->booted(fn () => $this->initialize());
+    }
+
+    /**
+     * Validate the selected model and register its data policy.
+     *
+     * Registers a shared table policy on the worker-lifetime registrar.
+     */
+    #[BootOnly]
     public function initialize(): void
     {
-        if (! $this->app->providerIsLoaded(SaloonServiceProvider::class)) {
-            return;
-        }
-
         $model = OAuthAccounts::accountModel();
 
         if (! isset(class_uses_recursive($model)[TenantScoped::class])) {
@@ -77,12 +77,24 @@ class SaloonIntegration
 
         $account = new $model;
 
-        $this->tablePolicies->register(self::class, new TenantTablePolicy(
+        $this->app->make(TenantTablePolicyRegistrar::class)->register(self::class, new TenantTablePolicy(
             table: $account->getTable(),
             exportExcluded: true,
             purge: PurgeStrategy::ViaModel,
             purgeModel: $model,
             optional: true,
         ));
+    }
+
+    /**
+     * Resolve the tenant response cache scope for a pending request.
+     */
+    public function resolveCacheScope(PendingRequest $pendingRequest): ?string
+    {
+        if ($pendingRequest->sharesCacheAcrossTenants()) {
+            return null;
+        }
+
+        return $this->tenancy->tenantKey();
     }
 }

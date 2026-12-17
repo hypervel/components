@@ -13,6 +13,7 @@ use Hypervel\Di\Aop\ProceedingJoinPoint;
 use Hypervel\Di\Aop\ProxyDispatcher;
 use Hypervel\Tests\Di\Fixtures\Aspect\NoProcessAspect;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use ValueError;
 use WeakReference;
@@ -32,7 +33,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'combine',
             $this->arguments(['value' => 'first', 'rest' => ['second', 'named' => 'third']]),
-            $target->combine(...),
+            static fn (array $arguments): array => $target->combine($arguments['value'], ...$arguments['rest']),
             $target
         );
 
@@ -57,7 +58,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $arguments,
-            $target->number(...),
+            $this->number($target),
             $target
         ));
         $chain = AspectManager::get(ProxyDispatcherTarget::class, 'number');
@@ -66,7 +67,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $arguments,
-            $target->number(...),
+            $this->number($target),
             $target
         ));
         $this->assertSame($chain, AspectManager::get(ProxyDispatcherTarget::class, 'number'));
@@ -79,7 +80,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $this->arguments(['value' => 2]),
-            $target->number(...),
+            $this->number($target),
             $target
         );
 
@@ -122,7 +123,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $this->arguments(['value' => 2]),
-            $target->number(...),
+            $this->number($target),
             $target
         );
 
@@ -183,7 +184,7 @@ class ProxyDispatcherTest extends TestCase
                     ProxyDispatcherTarget::class,
                     'number',
                     $this->arguments(['value' => 2]),
-                    $target->number(...),
+                    $this->number($target),
                     $target
                 );
 
@@ -195,7 +196,7 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $this->arguments(['value' => 3]),
-            $target->number(...),
+            $this->number($target),
             $target
         ));
     }
@@ -216,7 +217,7 @@ class ProxyDispatcherTest extends TestCase
                 ProxyDispatcherTarget::class,
                 'number',
                 $this->arguments(['value' => 1]),
-                static fn (int $value): never => throw $exception,
+                static fn (): never => throw $exception,
                 null
             );
             $this->fail('The original exception must propagate.');
@@ -229,16 +230,68 @@ class ProxyDispatcherTest extends TestCase
             ProxyDispatcherTarget::class,
             'number',
             $this->arguments(['value' => 2]),
-            $target->number(...),
+            $this->number($target),
             $target
         ));
         $this->assertSame(4, ProxyDispatcher::dispatch(
             ProxyDispatcherTarget::class,
             'number',
             $this->arguments(['value' => 3]),
-            $target->number(...),
+            $this->number($target),
             $target
         ));
+    }
+
+    #[DataProvider('failedFirstAttempts')]
+    public function testAspectMayContinueAgainAfterTheChainThrows(bool $innerAspectFails): void
+    {
+        AspectCollector::setAround(DispatcherCallbackAspect::class, [ProxyDispatcherTarget::class . '::number'], 20);
+        AspectCollector::setAround(DispatcherInnerCallbackAspect::class, [ProxyDispatcherTarget::class . '::number'], 10);
+        $innerRuns = 0;
+        $originalRuns = 0;
+        Container::getInstance()->instance(DispatcherCallbackAspect::class, new DispatcherCallbackAspect(
+            static function (ProceedingJoinPoint $point): mixed {
+                try {
+                    return $point->process();
+                } catch (RuntimeException) {
+                    return $point->process();
+                }
+            }
+        ));
+        Container::getInstance()->instance(DispatcherInnerCallbackAspect::class, new DispatcherInnerCallbackAspect(
+            static function (ProceedingJoinPoint $point) use (&$innerRuns, $innerAspectFails): mixed {
+                if (++$innerRuns === 1 && $innerAspectFails) {
+                    throw new RuntimeException('The first attempt failed.');
+                }
+
+                return $point->process() + 1;
+            }
+        ));
+
+        $result = ProxyDispatcher::dispatch(
+            ProxyDispatcherTarget::class,
+            'number',
+            $this->arguments(['value' => 2]),
+            static function (array $arguments) use (&$originalRuns, $innerAspectFails): int {
+                if (++$originalRuns === 1 && ! $innerAspectFails) {
+                    throw new RuntimeException('The first attempt failed.');
+                }
+
+                return $arguments['value'];
+            },
+            null
+        );
+
+        $this->assertSame(3, $result);
+        $this->assertSame(2, $innerRuns);
+    }
+
+    public static function failedFirstAttempts(): array
+    {
+        return [
+            'an inner aspect throws' => [true],
+            'the original method throws' => [false],
+        ];
     }
 
     public function testShortCircuitedInvocationIsNotRetainedByTheCachedChain(): void
@@ -296,6 +349,27 @@ class ProxyDispatcherTest extends TestCase
         ProxyDispatcher::resolveArgument(1, ['first'], [], 1);
     }
 
+    public function testResolvesPositionsAcrossFixedAndVariadicArguments(): void
+    {
+        $this->assertNull(ProxyDispatcher::resolveArgument(3, [null], ['second', 'third'], 0));
+        $this->assertSame('second', ProxyDispatcher::resolveArgument(3, [null], ['second', 'third'], 1));
+        $this->assertSame('third', ProxyDispatcher::resolveArgument(3, [null], ['second', 'third'], 2));
+        $this->assertSame('second', ProxyDispatcher::resolveArgument(2, [5 => 'first', 0 => 'second'], [], 1));
+        $this->assertSame('second', ProxyDispatcher::resolveArgument(2, ['first'], [3 => 'second'], 1));
+    }
+
+    public function testCapturingByValueDetachesReferencesAndExcludesNamedArguments(): void
+    {
+        $first = 1;
+        $arguments = [&$first, 2];
+        $captured = ProxyDispatcher::captureVariadicArguments($arguments, 2, false);
+        $first = 3;
+
+        $this->assertSame([1, 2], $captured);
+        $named = ['named' => 4];
+        $this->assertSame([], ProxyDispatcher::captureVariadicArguments($named, 0, false));
+    }
+
     public function testCapturesOnlyOriginalPositionalVariadicsByValue(): void
     {
         $arguments = ['first', 'second', 'named' => 'third'];
@@ -331,6 +405,16 @@ class ProxyDispatcherTest extends TestCase
             'keys' => $values,
             'variadic' => array_key_exists('rest', $values) ? 'rest' : '',
         ];
+    }
+
+    /**
+     * Build the original-method closure for number(), reading its parameter from the named map as generated proxies do.
+     *
+     * @return Closure(array<string, mixed>): int
+     */
+    private function number(ProxyDispatcherTarget $target): Closure
+    {
+        return static fn (array $arguments): int => $target->number($arguments['value']);
     }
 }
 
@@ -388,6 +472,10 @@ class DispatcherCallbackAspect extends AbstractAspect
     {
         return ($this->callback)($proceedingJoinPoint);
     }
+}
+
+class DispatcherInnerCallbackAspect extends DispatcherCallbackAspect
+{
 }
 
 class DispatcherScopedAspect extends AbstractAspect

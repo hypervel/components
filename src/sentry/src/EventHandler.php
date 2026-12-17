@@ -179,6 +179,10 @@ class EventHandler
      */
     protected function queryExecutedHandler(DatabaseEvents\QueryExecuted $query): void
     {
+        if ($query->pretending) {
+            return;
+        }
+
         $data = ['connectionName' => $query->connectionName];
 
         if ($query->time !== null) {

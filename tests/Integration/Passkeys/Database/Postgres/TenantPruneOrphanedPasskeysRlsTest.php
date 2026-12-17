@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Passkeys\Database\Postgres;
 use Hypervel\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -53,32 +54,34 @@ class TenantPruneOrphanedPasskeysRlsTest extends TestCase
         $role = "passkeys_runtime_{$suffix}";
         $adminConnectionName = $database->getDefaultConnection();
         $runtimeConnectionName = "passkeys-runtime-{$suffix}";
-        $base = config()->array("database.connections.{$adminConnectionName}");
+        $base = (new ConfigurationUrlParser)->parseConfiguration(
+            config()->array("database.connections.{$adminConnectionName}"),
+        );
         $runtime = $base;
-        $runtime['url'] = null;
         $runtime['username'] = $role;
         $runtime['password'] = 'passkeys-test';
-        $runtime['search_path'] = ['$user', $schemaName];
+        $runtime['search_path'] = [$schemaName];
         $runtime['read'] = [];
         $runtime['write'] = [];
 
-        $admin->statement("create role {$role} login password 'passkeys-test'");
-        $admin->statement("create schema {$schemaName}");
-        $admin->statement("grant usage on schema {$schemaName} to {$role}");
-
         $adminSchemaConfig = $base;
-        $adminSchemaConfig['search_path'] = ['$user', $schemaName];
+        $adminSchemaConfig['search_path'] = [$schemaName];
         $adminSchemaConnectionName = "passkeys-admin-{$suffix}";
-        config([
-            "database.connections.{$adminSchemaConnectionName}" => $adminSchemaConfig,
-            "database.connections.{$runtimeConnectionName}" => $runtime,
-            'tenancy.rls.enabled' => true,
-            'tenancy.rls.additional_connections' => [],
-        ]);
-
         $previousDefault = config()->string('database.default');
 
+        $admin->statement("create role {$role} login password 'passkeys-test'");
+
         try {
+            $admin->statement("create schema {$schemaName}");
+            $admin->statement("grant usage on schema {$schemaName} to {$role}");
+
+            config([
+                "database.connections.{$adminSchemaConnectionName}" => $adminSchemaConfig,
+                "database.connections.{$runtimeConnectionName}" => $runtime,
+                'tenancy.rls.enabled' => true,
+                'tenancy.rls.additional_connections' => [],
+            ]);
+
             $database->usingConnection($adminSchemaConnectionName, static function (): void {
                 $tenantsMigration = require dirname(__DIR__, 5) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php';
                 $tenantsMigration->up();

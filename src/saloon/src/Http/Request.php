@@ -147,6 +147,16 @@ abstract class Request implements Transient
     }
 
     /**
+     * Determine whether cached responses for this request are shared across tenants.
+     *
+     * @internal
+     */
+    final public function resolveSharesCacheAcrossTenants(): bool
+    {
+        return $this->sharesCacheAcrossTenants();
+    }
+
+    /**
      * Determine if the request's rate limits apply to an operation.
      *
      * @internal
@@ -215,6 +225,14 @@ abstract class Request implements Transient
     public function resolveRateLimitCooldownFor(Response $response): ?int
     {
         return null;
+    }
+
+    /**
+     * Determine whether cached responses for this request may be shared across tenants.
+     */
+    protected function sharesCacheAcrossTenants(): bool
+    {
+        return false;
     }
 
     /**

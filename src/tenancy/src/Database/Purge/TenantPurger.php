@@ -12,6 +12,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
@@ -236,13 +237,17 @@ class TenantPurger
 
         $this->externalState->deleteExternalState($tenant);
 
+        foreach ($this->preflight->cacheInvalidators() as $invalidator) {
+            $invalidator->invalidateTenantCache($tenantKey);
+        }
+
         return $record === null
             ? $this->finalizeDiscard($tenant, $rootTable)
             : $this->finalizePurge($tenant, $record, $rootTable);
     }
 
     /**
-     * Advance pending external-state cleaners once, checkpointing each completed class.
+     * Advance pending external-state cleaners once, checkpointing each completed class or cursor.
      *
      * @return null|PurgeDeliveryResult null when every cleaner completed,
      *                                  otherwise the unfinished delivery
@@ -251,8 +256,7 @@ class TenantPurger
         Tenant $tenant,
         TenantPurgeRecord $record,
     ): ?PurgeDeliveryResult {
-        $completed = $record->completed_cleaners;
-        $completedSet = array_fill_keys($completed, true);
+        $progress = $record->cleaner_progress;
 
         /** @var array<class-string<TenantExternalStateCleaner>, list<TenantExternalStateCleaner>> $pendingByClass */
         $pendingByClass = [];
@@ -260,7 +264,7 @@ class TenantPurger
         foreach ($this->preflight->externalStateCleaners() as $cleaner) {
             $class = $cleaner::class;
 
-            if (isset($completedSet[$class])) {
+            if (($progress[$class] ?? null) === true) {
                 continue;
             }
 
@@ -276,14 +280,18 @@ class TenantPurger
 
         foreach ($pendingByClass as $class => $cleaners) {
             $classCompleted = true;
+            $progressChanged = false;
+            /** @var array<string, mixed> $savedCursor */
+            $savedCursor = $progress[$class] ?? [];
 
             foreach ($cleaners as $cleaner) {
                 $result = $this->tenancy->forTenant(
                     $tenant,
                     fn (): TenantExternalStateCleanupResult => $this->tenancy
                         ->withExternalStateCleanup(
-                            fn (): TenantExternalStateCleanupResult => $cleaner
-                                ->clean($tenant),
+                            fn (): TenantExternalStateCleanupResult => $cleaner instanceof ResumableTenantExternalStateCleaner
+                                ? $cleaner->clean($tenant, $savedCursor)
+                                : $cleaner->clean($tenant),
                         ),
                 );
 
@@ -291,15 +299,26 @@ class TenantPurger
                     $classCompleted = false;
                     $allCompleted = false;
 
-                    if ($result->blocked && $firstBlockedBy === null) {
-                        $firstBlockedBy = $class;
+                    if ($result->blocked) {
+                        $firstBlockedBy ??= $class;
+                    } elseif (
+                        $cleaner instanceof ResumableTenantExternalStateCleaner
+                        && $result->cursor !== null
+                        && $result->cursor !== $savedCursor
+                    ) {
+                        $progress[$class] = $result->cursor;
+                        $progressChanged = true;
                     }
                 }
             }
 
             if ($classCompleted) {
-                $completed[] = $class;
-                $record->completed_cleaners = $completed;
+                $progress[$class] = true;
+                $progressChanged = true;
+            }
+
+            if ($progressChanged) {
+                $record->cleaner_progress = $progress;
                 ModelPersistence::save($record);
             }
         }
@@ -394,7 +413,7 @@ class TenantPurger
             $record = $ordinaryPurge
                 ? TenantPurgeRecord::on($connection->getName())->firstOrNew(
                     ['id' => $operationUuid, 'target_tenant_id' => $locked->getTenantKey()],
-                    ['table_stats' => [], 'completed_cleaners' => []],
+                    ['table_stats' => [], 'cleaner_progress' => []],
                 )
                 : null;
 

@@ -8,10 +8,13 @@ final readonly class TenantExternalStateCleanupResult
 {
     /**
      * Create an external-state cleanup result.
+     *
+     * @param null|array<string, mixed> $cursor
      */
     private function __construct(
         public bool $completed,
         public bool $blocked,
+        public ?array $cursor = null,
     ) {
     }
 
@@ -28,12 +31,15 @@ final readonly class TenantExternalStateCleanupResult
 
     /**
      * Request another bounded cleanup delivery.
+     *
+     * @param null|array<string, mixed> $cursor
      */
-    public static function incomplete(): self
+    public static function incomplete(?array $cursor = null): self
     {
         return new self(
             completed: false,
             blocked: false,
+            cursor: $cursor,
         );
     }
 

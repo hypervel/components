@@ -8,13 +8,19 @@ use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 class DatabaseSchemaProxyTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Configure isolated in-memory connections.
      */
@@ -108,5 +114,30 @@ class DatabaseSchemaProxyTest extends TestCase
 
         $this->assertSame(['local_users'], $localTables);
         $this->assertSame(['other_users', 'default_users'], $defaultTables);
+    }
+
+    public function testStaticBuilderConfigurationDoesNotOpenDatabaseConnections(): void
+    {
+        $db = Double::for(DatabaseManager::class)->strict();
+        $db->expects('connection')->never();
+        $this->app->instance('db', $db);
+
+        Schema::morphUsingUuids();
+        $this->assertSame('uuid', Builder::$defaultMorphKeyType);
+
+        Schema::morphUsingUlids();
+        $this->assertSame('ulid', Builder::$defaultMorphKeyType);
+
+        Schema::defaultStringLength(191);
+        $this->assertSame(191, Builder::$defaultStringLength);
+
+        Schema::defaultTimePrecision(3);
+        $this->assertSame(3, Builder::$defaultTimePrecision);
+
+        Schema::macro('customCheck', static fn (): bool => true);
+        $this->assertTrue(Schema::hasMacro('customCheck'));
+
+        Schema::flushMacros();
+        $this->assertFalse(Schema::hasMacro('customCheck'));
     }
 }

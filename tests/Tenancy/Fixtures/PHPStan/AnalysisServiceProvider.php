@@ -23,9 +23,10 @@ class AnalysisServiceProvider extends ServiceProvider
             default_migration_path('notifications'),
             $root . '/sanctum/database/migrations',
             $database . '/publish',
-            $database . '/saloon',
             $root . '/passport/database/migrations',
             $root . '/oidc/database/migrations',
+            $root . '/permission/database/migrations',
+            $root . '/pennant/database/migrations',
         ]);
     }
 }

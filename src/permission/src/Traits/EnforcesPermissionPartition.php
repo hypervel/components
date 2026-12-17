@@ -52,6 +52,20 @@ trait EnforcesPermissionPartition
     }
 
     /**
+     * Format attachment records once for the batch after verifying mutation permissions.
+     *
+     * @param array<array-key, mixed> $ids
+     * @param array<string, mixed> $attributes
+     * @return list<array<string, mixed>>
+     */
+    protected function formatAttachRecords(array $ids, array $attributes): array
+    {
+        $this->ensureMutationAllowedForPivot();
+
+        return parent::formatAttachRecords($ids, $attributes);
+    }
+
+    /**
      * Format an attachment record without allowing partition overrides.
      */
     protected function formatAttachRecord(
@@ -60,7 +74,6 @@ trait EnforcesPermissionPartition
         array $attributes,
         bool $hasTimestamps,
     ): array {
-        $this->ensureTeamIsSelectedForPivotMutation();
         $partition = $this->permissionRelationContext->partition;
 
         if (! $partition) {
@@ -81,7 +94,7 @@ trait EnforcesPermissionPartition
      */
     public function updateExistingPivot(mixed $id, array $attributes, bool $touch = true): int
     {
-        $this->ensureTeamIsSelectedForPivotMutation();
+        $this->ensureMutationAllowedForPivot();
         $partition = $this->permissionRelationContext->partition;
 
         if (! $partition) {
@@ -99,7 +112,7 @@ trait EnforcesPermissionPartition
      */
     public function detach(mixed $ids = null, bool $touch = true): int
     {
-        $this->ensureTeamIsSelectedForPivotMutation();
+        $this->ensureMutationAllowedForPivot();
 
         return parent::detach($ids, $touch);
     }
@@ -164,12 +177,13 @@ trait EnforcesPermissionPartition
     }
 
     /**
-     * Ensure a team-scoped pivot mutation has a selected team.
+     * Ensure a pivot mutation is allowed for the captured partition and team.
      */
-    private function ensureTeamIsSelectedForPivotMutation(): void
+    private function ensureMutationAllowedForPivot(): void
     {
-        $this->permissionPartitionRegistrar->ensureTeamIsSelectedForMutation(
+        $this->permissionPartitionRegistrar->ensureMutationAllowed(
             $this->permissionRelationContext,
+            $this->table,
         );
     }
 }

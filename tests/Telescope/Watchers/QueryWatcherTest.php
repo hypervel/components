@@ -23,6 +23,7 @@ use JMac\Testing\DoubleInterface;
 use ReflectionClass;
 use TypeError;
 
+use function array_column;
 use function array_fill;
 use function array_map;
 use function count;
@@ -79,6 +80,24 @@ class QueryWatcherTest extends FeatureTestCase
         $this->assertSame('select count(*) as "aggregate" from "telescope_entries"', $entry->content['sql']);
         $this->assertSame('testing', $entry->content['connection']);
         $this->assertSame('sqlite', $entry->content['driver']);
+    }
+
+    public function testQueryWatcherIgnoresPretendingQueriesAndStillRecordsLiveReads(): void
+    {
+        $preview = DB::pretend(static function (): void {
+            DB::select('select 1 as pretended');
+            DB::withoutPretending(static fn (): int => EntryModel::count());
+        });
+
+        $this->assertSame([
+            'select 1 as pretended',
+            'select count(*) as "aggregate" from "telescope_entries"',
+        ], array_column($preview, 'query'));
+
+        $entries = $this->loadTelescopeEntries();
+
+        $this->assertCount(1, $entries);
+        $this->assertSame('select count(*) as "aggregate" from "telescope_entries"', $entries->first()->content['sql']);
     }
 
     public function testQueryWatcherCanTagSlowQueries(): void

@@ -30,7 +30,6 @@ use Hypervel\Http\Response;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Routing\Router;
-use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
@@ -230,7 +229,6 @@ class TenancyServiceProviderTest extends TestCase
             $app->instance(ExceptionHandler::class, $this->app->make(ExceptionHandler::class));
 
             PermissionRegistrar::flushState();
-            OAuthAccounts::flushState();
             (new TenancyServiceProvider($app))->register();
 
             return [$app, $config];
@@ -325,14 +323,6 @@ class TenancyServiceProviderTest extends TestCase
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-notification-migrations',
-            ),
-        );
-
-        $this->assertSame(
-            [],
-            ServiceProvider::pathsToPublish(
-                TenancyServiceProvider::class,
-                'tenancy-sanctum-migrations',
             ),
         );
     }
@@ -469,18 +459,15 @@ class TenancyServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert an unloaded Permission provider receives only its inert partition resolver.
+     * Assert an unloaded Permission provider does not enable row partitioning.
      */
-    public function testProviderOnlyRegistersThePartitionResolverForUnloadedPermission(): void
+    public function testProviderDoesNotEnablePartitioningForUnloadedPermission(): void
     {
         $this->assertFalse(
             $this->app->providerIsLoaded(PermissionServiceProvider::class),
         );
-        $this->assertTrue(PermissionRegistrar::partitioningEnabled());
-        $this->assertSame(
-            'tenant_id',
-            PermissionRegistrar::partitionColumn(),
-        );
+        $this->assertFalse(PermissionRegistrar::partitioningEnabled());
+        $this->assertNull(PermissionRegistrar::partitionColumn());
         $this->assertFalse(
             $this->app->bound(PermissionRegistrar::class),
         );
