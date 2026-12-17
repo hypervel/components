@@ -6,6 +6,8 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 class Increment extends Counter
 {
+    private const string COMMAND_SCRIPT = "local command = 'INCRBY'\n" . self::SCRIPT;
+
     /**
      * Increment the counter and replace its tag memberships.
      *
@@ -23,6 +25,6 @@ class Increment extends Counter
      */
     protected function incrementWithTagsScript(): string
     {
-        return "local command = 'INCRBY'\n" . self::SCRIPT;
+        return self::COMMAND_SCRIPT;
     }
 }
