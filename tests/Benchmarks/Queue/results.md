@@ -213,3 +213,27 @@ A bare Swoole create and join took 0.70 µs on both sides. A separate `Worker::d
 In the loop a waiter costs about three times its tight-loop time. Replacing the waiters with a bare create and join, which handles neither errors nor cancellation, measured 265 → 230 µs per job as the bound.
 
 Checked and dropped: having a full worker wait for its slot right after starting a job, so that each job costs one run check, one pop and one stop check. CPU time fell 4.5% and wall time rose 2% over eleven pairs with overlapping ranges, because the checks otherwise run while the job waits on Redis. Guarding `CoroutineContext::setMany()` for an empty context as well measured 1.47 → 1.45 µs with overlapping ranges.
+
+## Horizon pop in one script
+
+Compared with the code above. Horizon's queue now uses the base queue's script, which migrates due jobs and reserves the next one in one round trip. With a `JobsMigrated` listener the script also returns the jobs it moved, and Horizon dispatches both migration events before `JobReserved`. Subclasses of Horizon's queue keep the separate migration and retrieval calls.
+
+Five alternating pairs of `redis.php --operations=500 --samples=3`:
+
+| Scenario | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| `empty` | 58.1 → 58.4 | 56.4–67.0 / 56.5–69.9 |
+| `ready` | 71.2 → 70.1 | 70.6–79.0 / 69.3–76.4 |
+| `no-retry` | 56.6 → 58.3 | 56.4–62.9 / 55.9–69.6 |
+| `expired` | 73.8 → 75.9 | 72.2–75.7 / 73.9–87.3 |
+| `horizon-empty` | 183.3 → 73.9 | 179.7–203.3 / 73.1–90.2 |
+| `horizon-ready` | 198.3 → 88.0 | 194.1–227.5 / 85.7–117.7 |
+
+The `Worker::daemon()` probe with Horizon's listeners processed 3,000 preloaded jobs over nine alternating pairs. Without Horizon it processed 5,000 over thirteen:
+
+| Workload | Median µs per job before → after | Ranges before / after (µs) | Median jobs/s before → after |
+| --- | ---: | --- | ---: |
+| Redis worker with Horizon | 746.3 → 613.9 | 731.3–809.0 / 588.2–637.9 | 1,340 → 1,629 |
+| Redis worker | 234.6 → 234.8 | 222.7–254.7 / 228.5–254.3 | 4,263 → 4,258 |
+
+A Horizon job still makes five round trips against two on the base queue: the pop, the reserved listener's write, the delete, the completion write and the metrics script. With those three listeners doing nothing the same probe took 505 µs per job, and Horizon's own PHP was flat, with no frame above 2% of a profile.

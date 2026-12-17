@@ -305,7 +305,35 @@ class QueueProcessingTest extends IntegrationTestCase
         $this->assertSame(0, Redis::connection('default')->llen("{$queueKey}:notify"));
     }
 
-    public function testMigrationListenerFailureLeavesTheNextJobReady(): void
+    public function testMigratedJobsAreReportedBeforeTheReservedJob(): void
+    {
+        /** @var RedisQueue $queue */
+        $queue = Queue::connection('redis');
+        $queueKey = $this->getQueueRedisKey($queue);
+        $expired = Queue::push(new BasicJob);
+        $queue->pop();
+        $reserved = Redis::connection('default')->zrange("{$queueKey}:reserved", 0, 0)[0];
+        Redis::connection('default')->zadd("{$queueKey}:reserved", 0, $reserved);
+        $delayed = Queue::later(CarbonImmutable::now()->addSeconds(0), new BasicJob);
+
+        $events = [];
+        Event::listen(JobsMigrated::class, function (JobsMigrated $event) use (&$events): void {
+            $events[] = ['migrated', $event->payloads->map->id()->all()];
+        });
+        Event::listen(JobReserved::class, function (JobReserved $event) use (&$events): void {
+            $events[] = ['reserved', $event->payload->id()];
+        });
+
+        $queue->pop();
+
+        $this->assertSame([
+            ['migrated', [$delayed]],
+            ['migrated', [$expired]],
+            ['reserved', $delayed],
+        ], $events);
+    }
+
+    public function testMigrationListenerFailureLeavesTheJobReserved(): void
     {
         $queue = Queue::connection('redis');
         $queue->push(new BasicJob);
@@ -314,8 +342,8 @@ class QueueProcessingTest extends IntegrationTestCase
 
         $this->assertThrows(fn () => $queue->pop(), static fn (RuntimeException $caught) => $caught === $failure);
 
-        $this->assertSame(1, $queue->pendingSize());
-        $this->assertSame(0, $queue->reservedSize());
+        $this->assertSame(0, $queue->pendingSize());
+        $this->assertSame(1, $queue->reservedSize());
     }
 
     public function testMigratedTelemetryRetainsValidPayloadsFromMixedInput(): void

@@ -178,6 +178,33 @@ class RedisQueue extends BaseQueue
     }
 
     /**
+     * Migrate due jobs and reserve the next job.
+     *
+     * @return array{false|string, false|string, false|int}
+     */
+    #[Override]
+    protected function reserveNextJob(string $queue, bool $block): array
+    {
+        if (static::class !== self::class) {
+            return parent::reserveNextJob($queue, $block);
+        }
+
+        if (! $this->hasEventListeners(JobsMigrated::class)) {
+            return $this->migrateAndPop($queue, $block);
+        }
+
+        return $this->migrateAndPop($queue, $block, function (array $delayed, array $expired) use ($queue): void {
+            $name = CoroutineContext::get(static::POPPING_QUEUE_CONTEXT_KEY, $queue);
+
+            $this->event($name, new JobsMigrated($delayed));
+
+            if ($this->retryAfter !== null) {
+                $this->event($name, new JobsMigrated($expired));
+            }
+        });
+    }
+
+    /**
      * Migrate the delayed jobs that are ready to the regular queue.
      *
      * @param string $from the formatted Redis source key, already resolved through queue forwarding
