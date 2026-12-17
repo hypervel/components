@@ -11,7 +11,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Routing\Exceptions\BackedEnumCaseNotFoundException;
 use Hypervel\Support\Reflector;
-use Hypervel\Support\Str;
+use Hypervel\Support\StrCache;
 use ReflectionNamedType;
 use WeakMap;
 
@@ -191,7 +191,7 @@ class ImplicitRouteBinding
             return $name;
         }
 
-        if (array_key_exists($snakedName = Str::snake($name), $parameters)) {
+        if (array_key_exists($snakedName = StrCache::snake($name), $parameters)) {
             return $snakedName;
         }
 
