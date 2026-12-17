@@ -59,6 +59,7 @@ class TelescopeIntegrationTest extends TestCase
         parent::defineEnvironment($app);
 
         $app->make('config')->set([
+            'database.default' => 'testing',
             'tenancy.cache.store' => 'array',
             'telescope.enabled' => false,
             'telescope.storage.database.connection' => 'testing',
