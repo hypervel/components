@@ -21,6 +21,7 @@ use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
@@ -274,9 +275,15 @@ class TenancyIntegration
     ): mixed {
         $coLocated ??= $this->sharesTenantDatabase($activityConnection);
 
+        if (! $coLocated && $activityConnection->hasApplicableTransaction()) {
+            throw new TenancyException(
+                "Separate-database activity writes for [{$target}] cannot run inside an open activity transaction because tenant owner locks cannot be held past its commit.",
+            );
+        }
+
         $tenantModel = $this->newTenantModel();
         $tenantConnectionName = $coLocated
-            ? ($activityConnection->getWritableName() ?? $this->config->string('database.default'))
+            ? ($activityConnection->getNameWithReadWriteType() ?? $this->config->string('database.default'))
             : ($tenantModel->getConnectionName() ?? $this->config->string('database.default'));
         $tenantModel->setConnection($tenantConnectionName);
         $tenantQuery = $tenantModel->newQuery();
@@ -289,7 +296,6 @@ class TenancyIntegration
                     $tenantQuery,
                     $target,
                     $ownerKeys,
-                    $coLocated,
                     $requireAllWritable,
                 );
 
@@ -312,7 +318,6 @@ class TenancyIntegration
         EloquentBuilder $tenantQuery,
         string $target,
         array $ownerKeys,
-        bool $coLocated,
         bool $requireAllWritable,
     ): array {
         if ($ownerKeys === []) {
@@ -322,8 +327,8 @@ class TenancyIntegration
         $tenantModel = $tenantQuery->getModel();
         $keyName = $tenantModel->getKeyName();
 
-        if (! $coLocated && $tenantConnection->getDriverName() === 'sqlite') {
-            // SQLite DEFERRED transactions drop FOR SHARE and let WAL writers commit unless promoted to a writer lock first.
+        if ($tenantConnection->getDriverName() === 'sqlite') {
+            // SQLite DEFERRED transactions drop FOR SHARE and open a read snapshot in WAL mode unless promoted to a writer lock first.
             $wrappedKey = $tenantConnection->getQueryGrammar()->wrap($keyName);
 
             $tenantConnection->table($tenantModel->getTable())

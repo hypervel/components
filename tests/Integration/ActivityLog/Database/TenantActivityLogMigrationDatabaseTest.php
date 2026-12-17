@@ -75,8 +75,8 @@ class TenantActivityLogMigrationDatabaseTest extends TestCase
                 $this->assertFalse($columns['id']['auto_increment']);
 
                 $expectedIdType = match ($driver) {
-                    'pgsql' => 'uuid',
-                    'mysql', 'mariadb' => 'char',
+                    'pgsql', 'mariadb' => 'uuid',
+                    'mysql' => 'char',
                     default => 'varchar',
                 };
                 $this->assertSame($expectedIdType, $columns['id']['type_name']);

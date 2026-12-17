@@ -11,6 +11,7 @@ use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 
 use function array_keys;
@@ -49,76 +50,21 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
     }
 
     /**
-     * Delete old activities in bounded batches while respecting tenant write freezes.
+     * Delete old activities in bounded cursor pages while locking owners through commit.
      */
     protected function deleteOldActivities(string $cutOffDate, ?string $logName): int
     {
         $activity = $this->configuration->activityModelInstance();
+        $central = $this->tenancy->isBypassed();
 
-        if (! $this->tenancy->isBypassed()) {
-            if ($this->tenancy->hasTenant()) {
-                $this->tenancy->ensureTenantWriteAllowed($activity::class);
-            }
-
-            return parent::deleteOldActivities($cutOffDate, $logName);
+        if (! $central && ! $this->tenancy->hasTenant()) {
+            throw TenantContextMissingException::forQuery($activity::class);
         }
 
-        if ($this->tenancyIntegration->sharesTenantDatabase($activity->getConnection())) {
-            return parent::deleteOldActivities($cutOffDate, $logName);
+        if (! $central) {
+            $this->tenancy->ensureTenantWriteAllowed($activity::class);
         }
 
-        return $this->deleteOldActivitiesOnSeparateConnection($activity, $cutOffDate, $logName);
-    }
-
-    /**
-     * Create a fresh query for activities eligible for deletion.
-     *
-     * @return EloquentBuilder<Model>
-     */
-    protected function newEligibleQuery(
-        Model $activity,
-        string $createdAtColumn,
-        string $cutOffDate,
-        ?string $logName,
-    ): EloquentBuilder {
-        $query = parent::newEligibleQuery($activity, $createdAtColumn, $cutOffDate, $logName);
-
-        if (! $this->tenancy->isBypassed()) {
-            return $query;
-        }
-
-        $tenantModel = $this->tenancyIntegration->newTenantModel();
-        $tenantTable = $tenantModel->getTable();
-        $tenantKey = $tenantModel->getKeyName();
-        $activityTenantColumn = $activity->qualifyColumn('tenant_id');
-
-        $query->whereExists(static function (QueryBuilder $subquery) use (
-            $tenantTable,
-            $tenantKey,
-            $activityTenantColumn,
-        ): void {
-            $subquery->selectRaw('1')
-                ->from($tenantTable)
-                ->whereColumn("{$tenantTable}.{$tenantKey}", $activityTenantColumn)
-                ->where("{$tenantTable}.status", '!=', TenantStatus::Archived->value)
-                ->whereNull("{$tenantTable}.purge_started_at")
-                ->where(static function (QueryBuilder $nested) use ($tenantTable): void {
-                    $nested->where("{$tenantTable}.status", '!=', TenantStatus::Provisioning->value)
-                        ->orWhereNull("{$tenantTable}.imported_manifest_hash");
-                });
-        });
-
-        return $query;
-    }
-
-    /**
-     * Clean expired activities on a separate database connection using raw cursor pages and locked owner checks.
-     */
-    protected function deleteOldActivitiesOnSeparateConnection(
-        Model $activity,
-        string $cutOffDate,
-        ?string $logName,
-    ): int {
         $createdAtColumn = $activity->getCreatedAtColumn()
             ?? throw InvalidConfiguration::activityModelDoesNotHaveCreatedAtColumn(
                 $activity::class,
@@ -127,6 +73,7 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
             ?? throw InvalidConfiguration::activityModelDoesNotHavePrimaryKey($activity::class);
         $batchSize = $this->configuration->cleanBatchSize();
         $connection = $activity->getConnection();
+        $coLocated = $this->tenancyIntegration->sharesTenantDatabase($connection);
         $qualifiedCreatedAt = $activity->qualifyColumn($createdAtColumn);
         $qualifiedKey = $activity->qualifyColumn($key);
         $qualifiedTenant = $activity->qualifyColumn('tenant_id');
@@ -135,12 +82,18 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
         $cursor = null;
 
         while (true) {
-            $cursorQuery = parent::newEligibleQuery(
+            $eligible = $this->newEligibleQuery(
                 $activity,
                 $createdAtColumn,
                 $cutOffDate,
                 $logName,
-            )
+            );
+
+            if ($central && $coLocated) {
+                $this->whereWritableTenantExists($eligible, $qualifiedTenant);
+            }
+
+            $cursorQuery = $eligible
                 ->useWritePdo()
                 ->toBase();
 
@@ -209,7 +162,7 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
                         return 0;
                     }
 
-                    return parent::newEligibleQuery(
+                    return $this->newEligibleQuery(
                         $activity,
                         $createdAtColumn,
                         $cutOffDate,
@@ -218,11 +171,39 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
                         ->whereKey($deletableIds)
                         ->delete();
                 },
-                requireAllWritable: false,
-                coLocated: false,
+                requireAllWritable: ! $central,
+                coLocated: $coLocated,
             );
         }
 
         return $deleted;
+    }
+
+    /**
+     * Restrict a co-located central candidate query to currently writable owners so frozen history is skipped in SQL.
+     *
+     * @param EloquentBuilder<Model> $query
+     */
+    protected function whereWritableTenantExists(EloquentBuilder $query, string $activityTenantColumn): void
+    {
+        $tenantModel = $this->tenancyIntegration->newTenantModel();
+        $tenantTable = $tenantModel->getTable();
+        $tenantKey = $tenantModel->getKeyName();
+
+        $query->whereExists(static function (QueryBuilder $subquery) use (
+            $tenantTable,
+            $tenantKey,
+            $activityTenantColumn,
+        ): void {
+            $subquery->selectRaw('1')
+                ->from($tenantTable)
+                ->whereColumn("{$tenantTable}.{$tenantKey}", $activityTenantColumn)
+                ->where("{$tenantTable}.status", '!=', TenantStatus::Archived->value)
+                ->whereNull("{$tenantTable}.purge_started_at")
+                ->where(static function (QueryBuilder $nested) use ($tenantTable): void {
+                    $nested->where("{$tenantTable}.status", '!=', TenantStatus::Provisioning->value)
+                        ->orWhereNull("{$tenantTable}.imported_manifest_hash");
+                });
+        });
     }
 }

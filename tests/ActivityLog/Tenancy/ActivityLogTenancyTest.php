@@ -17,6 +17,7 @@ use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
@@ -25,6 +26,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\Events\TransactionCommitting;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
@@ -35,6 +37,7 @@ use Hypervel\Notifications\Notifiable;
 use Hypervel\Notifications\Notification;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
@@ -43,6 +46,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
@@ -187,10 +191,10 @@ class ActivityLogTenancyTest extends TestCase
 
         // Scoped queries, relations, and property reads stay isolated per tenant.
         $tenancy->setTenant($tenantA);
-        $this->assertSame(['created', 'manual-a'], Activity::query()->orderBy('created_at')->pluck('description')->all());
+        $this->assertEqualsCanonicalizing(['created', 'manual-a'], Activity::query()->pluck('description')->all());
         $this->assertSame($loggedA->id, Activity::find($loggedA->id)?->id);
         $this->assertNull(Activity::find($loggedB->id));
-        $this->assertSame(['created', 'manual-a'], $articleA->activitiesAsSubject->pluck('description')->all());
+        $this->assertEqualsCanonicalizing(['created', 'manual-a'], $articleA->activitiesAsSubject->pluck('description')->all());
         $this->assertSame(['manual-a'], $user->activitiesAsCauser->pluck('description')->all());
 
         // Route binding resolves same-tenant UUIDs, rejects foreign tenant UUIDs, and rejects non-UUIDs.
@@ -327,6 +331,34 @@ class ActivityLogTenancyTest extends TestCase
         ]);
         $this->assertSame('custom-key-001', $customKey->id);
         $this->assertSame($tenantA->id, $customKey->tenant_id);
+
+        // Tenant-owned subclasses explicitly declaring an integer primary key keep incrementing integer inserts.
+        Schema::create('integer_tenant_activities', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->string('log_name')->nullable();
+            $table->text('description');
+            $table->timestamps();
+        });
+
+        try {
+            foreach ([
+                'attributed-key-type' => AttributedKeyTypeIntegerTenantActivity::class,
+                'property-incrementing' => PropertyIncrementingIntegerTenantActivity::class,
+            ] as $description => $activityClass) {
+                $integerActivity = $activityClass::create([
+                    'log_name' => 'default',
+                    'description' => $description,
+                ]);
+                $this->assertFalse($integerActivity->usesUniqueIds());
+                $this->assertTrue($integerActivity->getIncrementing());
+                $this->assertSame('int', $integerActivity->getKeyType());
+                $this->assertIsInt($integerActivity->id);
+                $this->assertSame($tenantA->id, $integerActivity->tenant_id);
+            }
+        } finally {
+            Schema::dropIfExists('integer_tenant_activities');
+        }
 
         // Subclass targeting an explicitly declared global table keeps auto-incrementing int keys and global access.
         Schema::create('global_custom_activities', function (Blueprint $table): void {
@@ -526,6 +558,8 @@ class ActivityLogTenancyTest extends TestCase
     #[DefineEnvironment('configureCoLocatedWriteRoleModel')]
     public function testCoLocatedExplicitWriteConnectionRunsOwnerLockInsideInsertTransaction(): void
     {
+        DB::connection('tenancy_write_role')->statement('PRAGMA journal_mode = WAL');
+
         config()->set([
             'activity-log.buffer.enabled' => true,
             'activity-log.buffer.batch_size' => 10,
@@ -571,6 +605,38 @@ class ActivityLogTenancyTest extends TestCase
         $this->assertSame(1, $lockQueries[0]['transaction_level']);
         $this->assertSame(1, $insertQueries[0]['transaction_level']);
         $this->assertSame(1, DB::connection('tenancy_write_role::write')->table('activity_log')->count());
+
+        // A co-located ::read alias with no configured read pool runs the owner lock on its own connection
+        // and promotes SQLite WAL to a writer lock before any activity write executes.
+        $databasePath = config()->string('database.connections.tenancy_write_role.database');
+        $readFallbackConnection = DB::connection('tenancy_read_fallback::read');
+        $externalPdo = new PDO('sqlite:' . $databasePath);
+        $externalPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $externalPdo->exec('PRAGMA busy_timeout = 50');
+
+        $lockQueries = [];
+
+        $this->app->make(TenancyIntegration::class)->withinOwnerTransaction(
+            $readFallbackConnection,
+            Activity::class,
+            [$tenant->id],
+            function () use ($externalPdo, $tenant): void {
+                $statement = $externalPdo->prepare('UPDATE tenants SET name = ? WHERE id = ?');
+                $this->assertThrows(
+                    static fn () => $statement->execute(['Blocked Before Write', $tenant->id]),
+                    PDOException::class,
+                    'locked',
+                );
+            },
+        );
+
+        $this->assertCount(1, $lockQueries);
+        $this->assertSame($readFallbackConnection, $lockQueries[0]['connection']);
+        $this->assertSame('tenancy_read_fallback::read', $lockQueries[0]['connection']->getNameWithReadWriteType());
+        $this->assertSame(1, $lockQueries[0]['transaction_level']);
+
+        $externalPdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute(['After Commit', $tenant->id]);
+        unset($externalPdo);
     }
 
     #[DefineEnvironment('configureSeparateWalActivityModel')]
@@ -624,25 +690,52 @@ class ActivityLogTenancyTest extends TestCase
         $externalPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $externalPdo->exec('PRAGMA busy_timeout = 50');
 
-        $writerBlockedDuringFlush = false;
+        $commitObserved = false;
+        $commitCheckId = (string) Str::uuid7();
 
-        DB::usingConnection('activity_wal', static function () use ($integration, $activityConnection, $externalPdo, $activeA, &$writerBlockedDuringFlush): void {
+        Event::listen(
+            TransactionCommitting::class,
+            function (TransactionCommitting $event) use (
+                $activityConnection,
+                $externalPdo,
+                $activeA,
+                &$commitObserved,
+            ): void {
+                if ($commitObserved || $event->connection !== $activityConnection) {
+                    return;
+                }
+
+                $commitObserved = true;
+                $statement = $externalPdo->prepare('UPDATE tenants SET purge_started_at = ? WHERE id = ?');
+                $this->assertThrows(
+                    static fn () => $statement->execute(['2026-01-01 00:00:00', $activeA->id]),
+                    PDOException::class,
+                    'locked',
+                );
+            },
+        );
+
+        DB::usingConnection('activity_wal', static function () use ($integration, $activityConnection, $activeA, $commitCheckId): void {
             $integration->withinOwnerTransaction(
                 $activityConnection,
                 CustomDateFormatActivity::class,
                 [$activeA->id],
-                static function () use ($externalPdo, $activeA, &$writerBlockedDuringFlush): void {
-                    try {
-                        $statement = $externalPdo->prepare('UPDATE tenants SET purge_started_at = ? WHERE id = ?');
-                        $statement->execute(['2026-01-01 00:00:00', $activeA->id]);
-                    } catch (PDOException $exception) {
-                        $writerBlockedDuringFlush = str_contains(strtolower($exception->getMessage()), 'locked');
-                    }
+                static function () use ($activityConnection, $activeA, $commitCheckId): void {
+                    $now = CarbonImmutable::now()->format('Y/m/d H:i:s');
+                    $activityConnection->table('activity_log')->insert([
+                        'id' => $commitCheckId,
+                        'tenant_id' => $activeA->id,
+                        'log_name' => 'default',
+                        'description' => 'wal-commit-lock-check',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
                 },
             );
         });
 
-        $this->assertTrue($writerBlockedDuringFlush, 'Expected SQLite WAL tenant writer lock to hold through activity commit.');
+        $this->assertTrue($commitObserved, 'Expected TransactionCommitting event on the activity connection.');
+        $activityConnection->table('activity_log')->where('id', $commitCheckId)->delete();
 
         $externalPdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute(['After Commit', $activeA->id]);
         unset($externalPdo);
@@ -694,6 +787,32 @@ class ActivityLogTenancyTest extends TestCase
             'missing-old',
             'active-fresh',
         ], $remaining);
+
+        // Separate-database cleanup rejects an open outer activity transaction so tenant locks cannot release before commit.
+        $activityConnection->table('activity_log')->insert([
+            'id' => '01900000-0000-7000-8000-000000000008',
+            'tenant_id' => $activeA->id,
+            'log_name' => 'default',
+            'description' => 'outer-tx-expired',
+            'created_at' => $day10,
+            'updated_at' => $day10,
+        ]);
+
+        $activityConnection->beginTransaction();
+
+        try {
+            $action = $this->app->make(ActivityLogConfiguration::class)->cleanActivityLogAction();
+            $this->assertThrows(
+                static fn (): int => $action->executeForMaintenance(7),
+                TenancyException::class,
+            );
+        } finally {
+            $activityConnection->rollBack();
+        }
+
+        $this->assertTrue(
+            $activityConnection->table('activity_log')->where('description', 'outer-tx-expired')->exists(),
+        );
     }
 
     public function testActivityLogCleanEnforcesTenantScopeWriteFreezeCentralEligibilityAndCustomActions(): void
@@ -788,6 +907,55 @@ class ActivityLogTenancyTest extends TestCase
             ['a-fresh', 'archived-old', 'import-old', 'purging-old'],
             DB::table('activity_log')->orderBy('description')->pluck('description')->all(),
         );
+
+        // Selected-tenant cleanup rejects a stale active snapshot once the tenant is archived in the database.
+        $staleSelected = $this->tenant('stale-selected');
+        $insert($staleSelected->id, 'stale-selected-old', $old);
+        $tenancy->setTenant($staleSelected);
+        DB::table('tenants')->where('id', $staleSelected->id)->update([
+            'status' => TenantStatus::Archived->value,
+            'archived_at' => CarbonImmutable::now(),
+            'purge_eligible_at' => CarbonImmutable::now()->addDay(),
+        ]);
+
+        try {
+            $this->assertThrows(
+                fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->run(),
+                TenantArchivedException::class,
+            );
+        } finally {
+            $tenancy->forgetTenant();
+        }
+
+        $this->assertTrue(DB::table('activity_log')->where('description', 'stale-selected-old')->exists());
+
+        // Central cleanup preserves an owner frozen between page selection and owner locking while cleaning writable peers.
+        $frozenMidBatch = $this->tenant('frozen-mid-batch');
+        $writablePeer = $this->tenant('writable-peer');
+        $insert($frozenMidBatch->id, 'mid-batch-frozen-old', $old);
+        $insert($writablePeer->id, 'mid-batch-writable-old', $old);
+
+        $frozeBetweenSelectAndLock = false;
+        DB::listen(static function (QueryExecuted $query) use ($frozenMidBatch, &$frozeBetweenSelectAndLock): void {
+            if ($frozeBetweenSelectAndLock || ! str_contains($query->sql, '__cursor_tenant_id')) {
+                return;
+            }
+
+            $frozeBetweenSelectAndLock = true;
+            DB::table('tenants')->where('id', $frozenMidBatch->id)->update([
+                'status' => TenantStatus::Archived->value,
+                'archived_at' => CarbonImmutable::now(),
+                'purge_eligible_at' => CarbonImmutable::now()->addDay(),
+            ]);
+        });
+
+        $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
+            ->expectsOutputToContain('Deleted 1 record(s)')
+            ->assertSuccessful();
+
+        $this->assertTrue($frozeBetweenSelectAndLock);
+        $this->assertTrue(DB::table('activity_log')->where('description', 'mid-batch-frozen-old')->exists());
+        $this->assertFalse(DB::table('activity_log')->where('description', 'mid-batch-writable-old')->exists());
 
         // Both custom clean_log config subclasses and explicit container bindings are preserved.
         foreach ([
@@ -992,22 +1160,27 @@ class ActivityLogTenancyTest extends TestCase
         $databasePath = $this->separateDbDir . '/shared.sqlite';
         touch($databasePath);
 
+        $sharedSqlite = [
+            'driver' => 'sqlite',
+            'database' => $databasePath,
+            'foreign_key_constraints' => true,
+            'pool' => [
+                'testing_enabled' => true,
+                'min_retained_connections' => 0,
+                'max_connections' => 2,
+                'wait_timeout' => 0.1,
+                'heartbeat_interval' => null,
+                'idle_check_interval' => null,
+            ],
+        ];
+
         $app->make('config')->set([
             'database.connections.tenancy_write_role' => [
-                'driver' => 'sqlite',
-                'database' => $databasePath,
+                ...$sharedSqlite,
                 'read' => [],
                 'write' => [],
-                'foreign_key_constraints' => true,
-                'pool' => [
-                    'testing_enabled' => true,
-                    'min_retained_connections' => 0,
-                    'max_connections' => 2,
-                    'wait_timeout' => 0.1,
-                    'heartbeat_interval' => null,
-                    'idle_check_interval' => null,
-                ],
             ],
+            'database.connections.tenancy_read_fallback' => $sharedSqlite,
             'database.default' => 'tenancy_write_role',
             'activity-log.activity_model' => ExplicitWriteRoleActivity::class,
         ]);
@@ -1150,6 +1323,18 @@ class CustomKeyTenantActivity extends Activity
 class GlobalCustomTableActivity extends Activity
 {
     protected ?string $table = 'global_custom_activities';
+}
+
+#[Table('integer_tenant_activities', keyType: 'int')]
+class AttributedKeyTypeIntegerTenantActivity extends Activity
+{
+}
+
+class PropertyIncrementingIntegerTenantActivity extends Activity
+{
+    protected ?string $table = 'integer_tenant_activities';
+
+    public bool $incrementing = true;
 }
 
 class ExplicitWriteRoleActivity extends Activity

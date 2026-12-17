@@ -179,6 +179,32 @@ class PermissionIntegrationTest extends TestCase
         $this->assertTrue($intOverrideRole->getIncrementing());
         $this->assertSame('int', $intOverrideRole->getKeyType());
 
+        Schema::create('integer_permission_roles', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+        });
+
+        try {
+            foreach ([
+                'attributed-incrementing' => AttributedIncrementingIntegerPermissionRole::class,
+                'property-key-type' => PropertyKeyTypeIntegerPermissionRole::class,
+            ] as $name => $roleClass) {
+                $integerRole = new $roleClass(['name' => $name]);
+                $integerRole->setTable('integer_permission_roles');
+                $integerRole->save();
+                $this->assertFalse($integerRole->usesUniqueIds());
+                $this->assertTrue($integerRole->getIncrementing());
+                $this->assertSame('int', $integerRole->getKeyType());
+                $this->assertIsInt($integerRole->id);
+                $this->assertSame($tenant->id, $integerRole->tenant_id);
+            }
+        } finally {
+            Schema::dropIfExists('integer_permission_roles');
+        }
+
         $nullableRole = new NullableCustomIdPermissionRole;
         $this->assertSame('custom-nullable-id', $nullableRole->newUniqueId());
         $this->assertSame($role->id, $role->resolveRouteBindingQuery(Role::query(), $role->id)->first()?->id);
@@ -1206,6 +1232,16 @@ class ExplicitIntegerPermissionRole extends Role
     {
         return false;
     }
+}
+
+#[Table(incrementing: true)]
+class AttributedIncrementingIntegerPermissionRole extends Role
+{
+}
+
+class PropertyKeyTypeIntegerPermissionRole extends Role
+{
+    protected string $keyType = 'int';
 }
 
 class NullableCustomIdPermissionRole extends Role

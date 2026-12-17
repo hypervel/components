@@ -197,6 +197,10 @@ trait HasActivityTenancy
             return false;
         }
 
+        if (static::class !== Activity::class && static::hasExplicitPrimaryKeySettings()) {
+            return false;
+        }
+
         return $this->activityTenancyIntegration()?->ownsModel($this) ?? false;
     }
 
