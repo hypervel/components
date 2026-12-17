@@ -896,7 +896,9 @@ Bind your store to `Hypervel\Ai\Contracts\ConversationStore` in an application s
 <a name="conversation-partitions"></a>
 #### Conversation Partitions
 
-Applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
+When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, AI automatically registers `tenant_id` conversation partitioning and write-freeze checks, and the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key automatically (requiring the `tenants` table on the same database connection). You do not need to call `Ai::resolveConversationPartitionUsing()` or modify the migration.
+
+Without Tenancy, applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
 
 ```php
 use Hypervel\Ai\Ai;
@@ -913,7 +915,7 @@ public function boot(): void
 
 Add the account ID to [Context](/docs/{{version}}/context) in your application's middleware before using conversations. Context carries it into queued jobs, including model restoration. The resolver may return an integer or string. Once partitioning is configured, a null or empty value throws instead of reading unpartitioned data. The database store and conversation models scope their reads and writes to that value. Partitioning does not replace authorization between users within the same account.
 
-The published migration is unpartitioned. Before running it, add your partition column to both tables, using the same type as your account key. Prepend it to each conversation and message lookup index. Reuse the migration's `$indexName` closure when naming indexes and foreign keys so names remain distinct and fit database limits. For UUID accounts, the relevant additions to the conversation table are:
+Without Tenancy, the published migration is unpartitioned. Before running it, add your partition column to both tables, using the same type as your account key. Prepend it to each conversation and message lookup index. Reuse the migration's `$indexName` closure when naming indexes and foreign keys so names remain distinct and fit database limits. For UUID accounts, the relevant additions to the conversation table are:
 
 ```php
 $table->uuid('account_id');
@@ -3245,6 +3247,15 @@ Ai::resolveEmbeddingsCacheScopeUsing(function (): ?string {
 ```
 
 The scope is resolved for each generation attempt that uses caching. Returning null allows accounts using the same provider configuration to share cached embeddings; an empty string is invalid. If your application requires an account for every operation, throw when it is missing instead of returning null. Scope values must remain stable across workers that share a cache. Credentials are hashed, not written into cache keys.
+
+When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, cached embeddings automatically include the active tenant alongside any application cache scope. To share a cached embedding for common content across tenants while preserving provider configuration and any application cache scope, call `cacheAcrossTenants`:
+
+```php
+$response = Embeddings::for(['Shared product documentation.'])
+    ->cache(seconds: 3600)
+    ->cacheAcrossTenants()
+    ->generate();
+```
 
 <a name="reranking"></a>
 ## Reranking

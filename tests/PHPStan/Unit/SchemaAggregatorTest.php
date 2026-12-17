@@ -3028,6 +3028,51 @@ class SchemaAggregatorTest extends PHPStanTestCase
         });
     }
 
+    #[Test]
+    public function itAggregatesAiConditionalMigrationForBothTenancyModes(): void
+    {
+        $aiSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/ai/database/migrations/2026_01_11_000001_create_agent_conversations_table.php');
+
+        $this->withTenancyBlueprintMacros(function (callable $runSources) use ($aiSource): void {
+            $defaultConnection = config()->string('database.default');
+
+            // Stock AI without Tenancy: no tenant_id column, participant_id follows morph key type.
+            $stock = $this->withTenancyContainer(false, [], static fn (): SchemaAggregator => $runSources([$aiSource]));
+            $stockConversations = $this->columns($stock, 'agent_conversations', $defaultConnection);
+            $stockMessages = $this->columns($stock, 'agent_conversation_messages', $defaultConnection);
+            $this->assertNotNull($stockConversations);
+            $this->assertNotNull($stockMessages);
+            $this->assertTrue($this->table($stock, 'agent_conversations', $defaultConnection)->complete);
+            $this->assertTrue($this->table($stock, 'agent_conversation_messages', $defaultConnection)->complete);
+            $this->assertArrayNotHasKey('tenant_id', $stockConversations);
+            $this->assertArrayNotHasKey('tenant_id', $stockMessages);
+            $this->assertSame(['string', false], $stockConversations['id']);
+            $this->assertSame(['int', true], $stockConversations['participant_id']);
+            $this->assertSame(['int', true], $stockMessages['participant_id']);
+
+            // AI with Tenancy bound and custom table names: adds non-null string tenant_id on both tables.
+            $this->withConfig([
+                'ai.conversations.tables.conversations' => 'custom_conversations',
+                'ai.conversations.tables.messages' => 'custom_messages',
+            ], function () use ($runSources, $aiSource, $defaultConnection): void {
+                $resolver = null;
+                $tenant = $this->withTenancyContainer(true, [], static function () use ($runSources, $aiSource, &$resolver): SchemaAggregator {
+                    return $runSources([$aiSource], $resolver);
+                });
+                $tenantConversations = $this->columns($tenant, 'custom_conversations', $defaultConnection);
+                $tenantMessages = $this->columns($tenant, 'custom_messages', $defaultConnection);
+                $this->assertNotNull($tenantConversations);
+                $this->assertNotNull($tenantMessages);
+                $this->assertTrue($this->table($tenant, 'custom_conversations', $defaultConnection)->complete);
+                $this->assertTrue($this->table($tenant, 'custom_messages', $defaultConnection)->complete);
+                $this->assertSame(['string', false], $tenantConversations['tenant_id']);
+                $this->assertSame(['string', false], $tenantMessages['tenant_id']);
+                $this->assertArrayHasKey('ai.conversations.tables.conversations', $resolver->getConfiguredNames());
+                $this->assertArrayHasKey('ai.conversations.tables.messages', $resolver->getConfiguredNames());
+            });
+        });
+    }
+
     /**
      * Register Tenancy Blueprint macros temporarily and invoke a callback with a source runner and parser.
      *

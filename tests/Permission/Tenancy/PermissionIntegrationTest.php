@@ -475,7 +475,7 @@ class PermissionIntegrationTest extends TestCase
         // Provisioning import shells are also read-only.
         $shell = Tenant::factory()->create(['slug' => 'shell', 'status' => TenantStatus::Provisioning]);
         DB::table('tenants')->where('id', $shell->id)->update([
-            'imported_manifest_hash' => str_repeat('a', 64),
+            'imported_manifest_hash' => str_repeat('a', 32),
         ]);
         $shell = Tenant::query()->findOrFail($shell->id);
         $tenancy->setTenant($shell);

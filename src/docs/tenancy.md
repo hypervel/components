@@ -58,6 +58,7 @@
     - [OpenID Connect](#openid-connect)
     - [Permission](#permission)
     - [Pennant](#pennant)
+    - [AI SDK](#ai-sdk)
     - [Nested Set](#nested-set)
     - [Telescope and Sentry](#telescope-and-sentry)
     - [gRPC](#grpc)
@@ -101,7 +102,7 @@ The package automatically applies the current tenant to the following areas:
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, AI SDK conversations and cached embeddings, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -142,7 +143,7 @@ skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
 For fresh installations, stock migrations for Sanctum, Passport, OpenID Connect,
-Permission, and Pennant automatically create tenant-aware schemas when Tenancy is
+Permission, Pennant, and the AI SDK automatically create tenant-aware schemas when Tenancy is
 enabled—publish and run them normally without replacement migrations. If your
 application already migrated any of those tables before enabling Tenancy, write
 an explicit conversion migration rather than rerunning create migrations (for an
@@ -2930,6 +2931,33 @@ php artisan tenants:run --all-tenants -- pennant:purge new-api
 php artisan pennant:purge new-api --store=central
 ```
 
+<a name="ai-sdk"></a>
+### AI SDK
+
+When Hypervel AI SDK is enabled, conversations and cached embeddings are scoped
+to the current tenant automatically:
+
+- **Conversations and migrations:** The stock AI migration creates `tenant_id`
+  columns referencing `tenants`, tenant-leading indexes, and a cascading
+  same-tenant foreign key from messages to conversations on the tenant database.
+  AI automatically registers `tenant_id` conversation partitioning and blocks
+  conversation and message writes on archived tenants and import shells while
+  allowing reads. Custom partition callbacks registered through
+  `Ai::resolveConversationPartitionUsing()` are rejected when Tenancy is active,
+  and raw or bulk query-builder inserts remain under caller control.
+- **Deferred streams:** `Ai::captureContext()` captures the active tenant (or
+  central no-tenant state) alongside any application callback registered with
+  `Ai::captureContextUsing()`, restores it whenever a deferred stream resumes,
+  and restores the caller on completion, exception, or nested stream
+  consumption without inheriting caller bypass or purge-cleanup privileges.
+- **Cached embeddings:** Cached embedding requests automatically include the
+  active tenant in their cache key alongside provider credentials, model,
+  dimensions, options, and any scope from
+  `Ai::resolveEmbeddingsCacheScopeUsing()`. Call `cacheAcrossTenants()` when an
+  embedding is safe to share across tenants (see
+  [AI SDK caching embeddings](/docs/{{version}}/ai-sdk#embedding-cache-scopes)).
+  Provider configuration and API keys remain under application control.
+
 <a name="nested-set"></a>
 ### Nested Set
 
@@ -2944,7 +2972,7 @@ namespace App\Models;
 
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Tenancy\Integrations\NestedSet\Concerns\TenantScopedNode;
+use Hypervel\NestedSet\Integrations\Tenancy\Concerns\TenantScopedNode;
 
 class Category extends Model
 {
@@ -3003,7 +3031,8 @@ Tenancy::withoutTenantScope(
 );
 ```
 
-A custom builder for the model must extend `TenantNestedSetBuilder` so it keeps
+A custom builder for the model must extend
+`Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder` so it keeps
 these checks.
 
 <a name="telescope-and-sentry"></a>
@@ -3027,30 +3056,42 @@ Disable either convenience integration when needed:
 
 Tenant-aware gRPC calls send only the current tenant UUID. The receiving
 application loads the tenant itself and applies its configured role, trust,
-tenant requirement, and access checks.
+tenant requirement, access, and maintenance checks.
 
-The package registers these gRPC middleware aliases when Hypervel gRPC is
-loaded:
+Hypervel gRPC registers these middleware aliases and a `tenant.grpc.{role}`
+middleware group for each gRPC-compatible role (header, token, and landlord):
 
 | Alias | Purpose |
 |---|---|
-| `tenancy.grpc.resolve:{role}` | Resolve a trusted header role |
+| `tenancy.grpc.resolve:{role}` | Resolve a trusted header role or select a token role and guard |
 | `tenancy.grpc.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.grpc.resolve` selected a token role |
 | `tenancy.grpc.require` | Require an established tenant |
-| `tenancy.grpc.access` | Apply `HasTenantAccess` |
+| `tenancy.grpc.access` | Apply `HasTenantAccess` to authenticated callers (`:optional` allows an unresolved central request through) |
+| `tenancy.grpc.maintenance` | Reject calls for tenants in maintenance with `StatusCode::Unavailable` and optional `grpc-retry-pushback-ms` metadata |
+
+Attach a role group alongside `auth` on protected RPCs (`tenancy.grpc.access`
+allows guests through unless an authentication middleware authenticates the
+caller), and use `withoutMiddleware('tenancy.grpc.maintenance')` on routes that
+should remain reachable during maintenance:
+
+```php
+Grpc::middleware(['tenant.grpc.internal', 'auth'])->service('billing.v1.Billing', function (): void {
+    Grpc::unary('GetBalance', [BillingService::class, 'getBalance']);
+});
+```
 
 Every tenant-aware route must name a role. A header role uses the configured
 `TenantHeaderTrust`, while a token role obtains the tenant from the
 authenticated credential and verifies any supplied metadata against it.
 Metadata alone never selects a tenant. Invalid tenant input returns `NotFound`,
-while access denial returns the configured `NotFound` or `PermissionDenied`
-status.
+access denial returns the configured `NotFound` or `PermissionDenied` status,
+and maintenance mode returns `Unavailable`.
 
 Generated application clients opt in by extending `TenantAwareClient` or
 `TenantRequiredClient`:
 
 ```php
-use Hypervel\Tenancy\Integrations\Grpc\Client\TenantRequiredClient;
+use Hypervel\Grpc\Integrations\Tenancy\Client\TenantRequiredClient;
 
 class BillingClient extends TenantRequiredClient
 {

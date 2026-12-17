@@ -13,6 +13,7 @@ use Hypervel\Ai\Console\Commands\MakeAgentMiddlewareCommand;
 use Hypervel\Ai\Console\Commands\MakeToolCommand;
 use Hypervel\Ai\Contracts\ConversationStore;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\AudioResponse;
 use Hypervel\Ai\Responses\Data\BooleanAnswer;
@@ -24,6 +25,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
+use Hypervel\Tenancy\TenancyManager;
 use Override;
 
 use function is_array;
@@ -44,6 +46,27 @@ class AiServiceProvider extends ServiceProvider
         ));
 
         $this->mergeConfigFrom(__DIR__ . '/../config/ai.php', 'ai');
+
+        $configureManager = function (AiManager $manager): void {
+            if (! $this->app->bound(TenancyManager::class)) {
+                return;
+            }
+
+            $this->app->make(TenancyIntegration::class)->configure($manager);
+        };
+
+        $this->callAfterResolving(AiManager::class, $configureManager);
+
+        if (! $this->app->isBooted()) {
+            $ensureConfigured = function () use ($configureManager): void {
+                if ($this->app->resolved(AiManager::class)) {
+                    $configureManager($this->app->make(AiManager::class));
+                }
+            };
+
+            $this->app->registered($ensureConfigured);
+            $this->app->booting($ensureConfigured);
+        }
     }
 
     /**

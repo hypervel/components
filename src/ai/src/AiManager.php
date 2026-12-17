@@ -28,6 +28,7 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Gateway\Anthropic\AnthropicGateway;
 use Hypervel\Ai\Gateway\Gemini\GeminiGateway;
 use Hypervel\Ai\Gateway\OpenAi\OpenAiGateway;
+use Hypervel\Ai\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Ai\Providers\AnthropicProvider;
 use Hypervel\Ai\Providers\AzureOpenAiProvider;
 use Hypervel\Ai\Providers\BedrockProvider;
@@ -91,6 +92,8 @@ class AiManager extends MultipleInstanceManager
 
     /** @var null|Closure(): ?Closure */
     protected ?Closure $contextCapture = null;
+
+    protected ?TenancyIntegration $tenancy = null;
 
     /**
      * Build an on-demand provider instance from the given configuration.
@@ -845,7 +848,71 @@ class AiManager extends MultipleInstanceManager
      */
     public function captureContext(): ?Closure
     {
-        return $this->contextCapture === null ? null : ($this->contextCapture)();
+        $tenantRunner = $this->tenancy?->captureContext();
+        $appRunner = $this->contextCapture === null ? null : ($this->contextCapture)();
+
+        if ($tenantRunner === null) {
+            return $appRunner;
+        }
+
+        if ($appRunner === null) {
+            return $tenantRunner;
+        }
+
+        return static fn (Closure $callback): mixed => $tenantRunner(
+            static fn (): mixed => $appRunner($callback),
+        );
+    }
+
+    /**
+     * Register the tenancy integration adapter on this manager.
+     *
+     * On the shared manager, the adapter applies to every subsequent AI operation.
+     *
+     * @internal
+     */
+    #[BootOnly(whenShared: true)]
+    public function useTenancyIntegration(TenancyIntegration $tenancy): void
+    {
+        $this->tenancy = $tenancy;
+    }
+
+    /**
+     * Determine whether the tenancy integration adapter is attached.
+     *
+     * @internal
+     */
+    public function usesTenancyIntegration(): bool
+    {
+        return $this->tenancy !== null;
+    }
+
+    /**
+     * Resolve the tenancy-contributed embeddings cache scope.
+     *
+     * @internal
+     */
+    public function tenantEmbeddingsCacheScope(): ?string
+    {
+        return $this->tenancy?->embeddingsCacheScope();
+    }
+
+    /**
+     * Guard a conversation write against the active tenancy context and lifecycle.
+     *
+     * @internal
+     */
+    public function ensureConversationWriteAllowed(string $target, bool $resolvePartition = true): void
+    {
+        if ($this->tenancy === null) {
+            return;
+        }
+
+        if ($resolvePartition) {
+            $this->conversationPartition();
+        }
+
+        $this->tenancy->ensureWriteAllowed($target);
     }
 
     /**
