@@ -40,3 +40,17 @@ Each comparison below used seven process pairs with five 40 ms samples per proce
 - Building numbered links in one pass and reusing the previous and next URLs brought a filtered page from 18.64 to 15.94 µs. The public `linkCollection()` call for the middle window took 11.10 → 10.27 µs.
 - Encoding each cursor once took a populated page from 8.87 to 5.90 µs. Subclasses keep their cursor and URL calls. An empty page cost 17 ns more in the combined comparison and again with the worktrees swapped. Its peak heap was unchanged. A separate probe of Hypervel Data on a page of arrays took 4.37 → 2.70 µs for cursor metadata (42 ms samples).
 - Building the ordinary locale list directly reduced `translate-label` from 1.63 to 1.36 µs. Simpler key parsing took it from 1.35 to 1.28 µs, and direct item lookup from 1.28 to 1.16 µs. Looking up literal dotted keys before walking nested arrays took 1.40 → 1.27 µs compared with checking only undotted keys directly. With the worktrees swapped it took 1.41 → 1.24 µs (44 ms samples).
+
+## Translation files
+
+Compared with `9b7f7eee4` over five alternating process pairs with the default samples. The file loader reads each language directory once per worker, so a missing group or JSON file no longer costs a disk check per language path in every request. Each `files-` operation runs in a new coroutine. Times are median nanoseconds.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | ---: |
+| `files-coroutine` | 1,367 | 1,346 | 1,329–1,448 / 1,332–1,372 |
+| `files-first` | 6,796 | 4,478 | 6,712–7,207 / 4,448–4,744 |
+| `files-untranslated` | 87,061 | 51,318 | 85,412–91,226 / 50,521–51,745 |
+| `translate-label` | 1,103 | 1,112 | 1,098–1,109 / 1,094–1,127 |
+| `translate-literal` | 1,223 | 1,221 | 1,212–1,245 / 1,213–1,233 |
+
+Native string checks in place of `Str::contains()` in the loader's input validation gave overlapping ranges and were left out.

@@ -4,12 +4,15 @@
 declare(strict_types=1);
 
 use Hypervel\Container\Container;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Hypervel\Translation\ArrayLoader;
+use Hypervel\Translation\FileLoader;
 use Hypervel\Translation\Translator;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
@@ -102,4 +105,33 @@ foreach ([
     };
 }
 
-MicroBenchmark::run($scenarios);
+$langPath = sys_get_temp_dir() . '/hypervel-translation-benchmark-' . getmypid();
+mkdir($langPath . '/app/en', 0777, true);
+mkdir($langPath . '/framework');
+file_put_contents($langPath . '/app/en/messages.php', "<?php return ['hello' => 'Hello'];");
+
+$fileTranslator = new Translator(new FileLoader(new Filesystem, [$langPath . '/framework', $langPath . '/app']), 'en');
+$fileTranslator->setFallback('en');
+$fileTranslator->get('messages.hello');
+
+foreach ([
+    'coroutine' => [],
+    'first' => ['messages.hello'],
+    'untranslated' => array_map(static fn (int $number): string => "Welcome back {$number}", range(1, 20)),
+] as $name => $keys) {
+    $scenarios["files-{$name}"] = static function (int $operations) use ($fileTranslator, $keys): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Coroutine::create(static function () use ($fileTranslator, $keys): void {
+                foreach ($keys as $key) {
+                    $fileTranslator->get($key);
+                }
+            });
+        }
+    };
+}
+
+try {
+    MicroBenchmark::run($scenarios);
+} finally {
+    (new Filesystem)->deleteDirectory($langPath);
+}

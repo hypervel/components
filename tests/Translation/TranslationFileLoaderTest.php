@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Translation;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\FileLoader;
 use InvalidArgumentException;
@@ -14,10 +15,30 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 use function array_slice;
+use function dirname;
+use function file_put_contents;
 
 class TranslationFileLoaderTest extends TestCase
 {
     use VerifiesDoubles;
+
+    protected string $langPath;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->langPath = ParallelTesting::tempDir('TranslationFileLoaderTest');
+        (new Filesystem)->deleteDirectory($this->langPath);
+        mkdir($this->langPath, 0777, true);
+    }
+
+    protected function tearDown(): void
+    {
+        (new Filesystem)->deleteDirectory($this->langPath);
+
+        parent::tearDown();
+    }
 
     public function testLoadMethodLoadsTranslationsFromAddedPath(): void
     {
@@ -372,6 +393,61 @@ class TranslationFileLoaderTest extends TestCase
         $this->assertSame(['untranslated' => null], $loader->load('en', '*', '*'));
     }
 
+    #[DataProvider('filesystemProvider')]
+    public function testLoadMethodReadsRealDirectories(Filesystem $files): void
+    {
+        $lang = $this->makeLangDirectory([
+            'lang/en/messages.php' => "<?php return ['foo' => 'bar'];",
+            'lang/en/nested/deep.php' => "<?php return ['inner' => 'value'];",
+            'lang/en.json' => '{"Hello":"Hi"}',
+            'lang/vendor/package/en/messages.php' => "<?php return ['foo' => 'overridden'];",
+            'package/en/messages.php' => "<?php return ['foo' => 'package', 'baz' => 'qux'];",
+        ]);
+        $loader = new FileLoader($files, [$lang . '/lang', $lang . '/missing']);
+        $loader->addNamespace('package', $lang . '/package');
+
+        $this->assertSame(['foo' => 'bar'], $loader->load('en', 'messages'));
+        $this->assertSame(['inner' => 'value'], $loader->load('en', 'nested/deep'));
+        $this->assertSame(['Hello' => 'Hi'], $loader->load('en', '*', '*'));
+        $this->assertSame(['foo' => 'overridden', 'baz' => 'qux'], $loader->load('en', 'messages', 'package'));
+        $this->assertSame([], $loader->load('en', 'absent'));
+        $this->assertSame([], $loader->load('en', 'absent/deep'));
+        $this->assertSame([], $loader->load('fr', 'messages'));
+        $this->assertSame([], $loader->load('fr', '*', '*'));
+        $this->assertSame(['foo' => 'bar'], $loader->load('en', 'messages'));
+    }
+
+    /**
+     * @return array<string, array{Filesystem}>
+     */
+    public static function filesystemProvider(): array
+    {
+        return [
+            'stock' => [new Filesystem],
+            'subclass' => [new class extends Filesystem {}],
+        ];
+    }
+
+    public function testFilesCreatedAfterTheirDirectoryIsReadAreNotLoaded(): void
+    {
+        $lang = $this->makeLangDirectory(['en/messages.php' => "<?php return ['foo' => 'bar'];"]);
+        $loader = new FileLoader(new Filesystem, $lang);
+
+        $this->assertSame([], $loader->load('en', 'late'));
+
+        file_put_contents($lang . '/en/late.php', "<?php return ['foo' => 'bar'];");
+
+        $this->assertSame([], $loader->load('en', 'late'));
+    }
+
+    public function testGroupsWithDotSegmentsAreNotRead(): void
+    {
+        $lang = $this->makeLangDirectory(['en/messages.php' => "<?php return ['foo' => 'bar'];"]);
+        $loader = new FileLoader(new Filesystem, $lang);
+
+        $this->assertSame([], $loader->load('en', './messages'));
+    }
+
     public function testAllRegisteredNamespaceReturnProperly(): void
     {
         $loader = new FileLoader(Double::for(Filesystem::class)->strict(), __DIR__);
@@ -398,5 +474,18 @@ class TranslationFileLoaderTest extends TestCase
         $loader->addPath($path1);
         $loader->addPath($path2);
         $this->assertEquals([$path1, $path2], array_slice($loader->paths(), 1));
+    }
+
+    /**
+     * @param array<string, string> $files
+     */
+    protected function makeLangDirectory(array $files): string
+    {
+        foreach ($files as $file => $contents) {
+            (new Filesystem)->ensureDirectoryExists(dirname($this->langPath . '/' . $file));
+            file_put_contents($this->langPath . '/' . $file, $contents);
+        }
+
+        return $this->langPath;
     }
 }
