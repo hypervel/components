@@ -59,6 +59,7 @@
     - [Permission](#permission)
     - [Pennant](#pennant)
     - [AI SDK](#ai-sdk)
+    - [Activity Log](#activity-log)
     - [Nested Set](#nested-set)
     - [Telescope and Sentry](#telescope-and-sentry)
     - [gRPC](#grpc)
@@ -102,7 +103,7 @@ The package automatically applies the current tenant to the following areas:
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, AI SDK conversations and cached embeddings, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Database notifications, Activity Log, Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, AI SDK conversations and cached embeddings, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -143,8 +144,9 @@ skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
 For fresh installations, stock migrations for Sanctum, Passport, OpenID Connect,
-Permission, Pennant, and the AI SDK automatically create tenant-aware schemas when Tenancy is
-enabled—publish and run them normally without replacement migrations. If your
+Permission, Pennant, AI SDK, and Activity Log automatically create tenant-aware
+schemas when Tenancy is enabled—publish and run them normally without replacement
+migrations. If your
 application already migrated any of those tables before enabling Tenancy, write
 an explicit conversion migration rather than rerunning create migrations (for an
 existing global Pennant `features` table, either keep that store global with
@@ -154,7 +156,9 @@ the table before switching layouts; see
 `passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
 [Passport](#passport)). For fresh Saloon connected accounts, generate the account
 migration with `php artisan make:oauth-accounts-table` (see [Saloon](#saloon)).
-For database notifications, follow the [notifications setup](#database-notifications).
+For fresh database notifications, generate the migration with
+`php artisan make:notifications-table` and keep Hypervel's standard `Notifiable`
+concern (see [Database Notifications](#database-notifications)).
 After publishing the migrations your application needs, migrate and check the schema:
 
 ```shell
@@ -1218,42 +1222,73 @@ records without deleting them.
 <a name="database-notifications"></a>
 ## Database Notifications
 
-Replace Hypervel's `Notifiable` concern with `TenantNotifiable` on models that
-receive database notifications:
+Keep Hypervel's standard `Notifiable` concern on models that receive database
+notifications:
 
 ```php
-use Hypervel\Tenancy\Concerns\TenantNotifiable;
+use Hypervel\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use TenantNotifiable;
+    use Notifiable;
 }
 ```
 
-`TenantNotifiable` includes Hypervel's standard notification behavior but uses
-the tenant-scoped `TenantNotification` model for database notifications. New
-notifications receive the current tenant UUID and can only be queried by that
-tenant. A write throws when no tenant is current or the tenant is read-only.
-
-If your application doesn't have a notifications table, create it first:
+Generate and run the notifications migration normally:
 
 ```shell
 php artisan make:notifications-table
 php artisan migrate
 ```
 
-Then publish the migration that adds the required `tenant_id` foreign key:
+When Tenancy is enabled and `notifications` is not declared global, the
+generated migration adds `tenant_id` referencing `tenants`, honors the
+configured morph key type (`int`, `uuid`, or `ulid`), and creates a single
+composite `(tenant_id, notifiable_type, notifiable_id, created_at)` index. If
+your application already migrated a global `notifications` table before enabling
+Tenancy, write an explicit migration to backfill `tenant_id` on existing rows
+before making the column required and adding the foreign key.
 
-```shell
-php artisan vendor:publish --tag=tenancy-notification-migrations
+At boot, Tenancy routes `DatabaseNotification::model()` to `TenantNotification`
+for the application container. Standard `$user->notify()`, `$user->notifications()`,
+`$user->unreadNotifications()`, `$user->readNotifications()`, queued database
+notifications, and `DatabaseNotification::query()` automatically stamp and
+filter by the current tenant, while non-database channels continue to work
+centrally. Missing tenant context fails closed, and archived tenants or import
+shells reject writes while still allowing reads. If you switch tenants in memory
+on an already-loaded shared user, call `$user->unsetRelations()` or query
+`$user->notifications()` directly so cached relation collections from the
+previous tenant are not reused.
+
+To send or read platform-owned database notifications outside tenant routes, run
+under the landlord tenant:
+
+```php
+$tenancy->forLandlord(function () use ($user, $notice) {
+    $user->notify($notice);
+});
+
+$platformNotifications = $tenancy->forLandlord(
+    fn () => $user->notifications()->get(),
+);
 ```
 
-If the table already contains notifications, edit the migration to assign a
-tenant to each row before making the column required. Then run:
+To customize database notification storage:
 
-```shell
-php artisan migrate
-```
+- **Custom tenant notification model:** Call `DatabaseNotification::useModel(AppNotification::class)`
+  during application boot. Models targeting a non-global table must use
+  `TenantScoped` (or extend `TenantNotification`).
+- **Independent global inbox:** Override `routeNotificationForDatabase()` on the
+  notifiable model to deliver to a separate global notification model and table,
+  and read from the matching custom relation (`routeNotificationForDatabase()`
+  changes delivery routing only).
+- **Global opt-out:** Add `'notifications'` to `tenancy.schema.global_tables`
+  before migrating to keep the stock schema and unscoped `DatabaseNotification`
+  model.
+- **Archive export and import:** When shared global UUID notifiables must
+  survive tenant export and import, declare the `notifiable` morph on
+  `notifications` in `tenancy.schema.global_morphs` (see
+  [Schema Classification](#schema-classification)).
 
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
@@ -2970,6 +3005,54 @@ to the current tenant automatically:
   embedding is safe to share across tenants (see
   [AI SDK caching embeddings](/docs/{{version}}/ai-sdk#embedding-cache-scopes)).
   Provider configuration and API keys remain under application control.
+
+<a name="activity-log"></a>
+### Activity Log
+
+When Hypervel Activity Log is installed and `activity_log` is not declared
+global, activity records are tenant-owned automatically:
+
+- **Migration and UUID keys:** Publishing and running the stock Activity Log
+  migration creates a UUID primary key, a non-null `tenant_id` foreign key
+  referencing `tenants`, and a `(tenant_id, created_at, id)` index alongside the
+  stock retention indexes. The built-in `Activity` model (and subclasses that do
+  not define their own key strategy) automatically generates UUIDv7 primary keys
+  for both immediate and buffered writes.
+- **Scoping and lifecycle guards:** `activity()`, `LogsActivity`,
+  `CausesActivity`, `Activity::query()`, route model binding, and direct saves
+  automatically stamp and filter by the current tenant and reject writes on
+  archived tenants and import shells while allowing reads. `activity()` and
+  `ActivityBuffer` always require a current tenant, even inside central
+  `Tenancy::withoutTenantScope()`, whereas direct `Activity::query()` and model
+  saves follow `TenantScope` and `TenantScopedObserver` and honor an explicit
+  bypass. If you switch tenants in memory on an already-loaded shared subject or
+  causer, call `unsetRelations()` before reusing cached relation properties.
+- **Operator audit records:** Log platform-level audit events (such as tenant
+  archival or purge records) inside `$tenancy->forLandlord(...)` so purging a
+  customer tenant removes only that customer's activity log while preserving
+  the landlord's audit trail.
+- **Buffered writes:** `ActivityBuffer` validates and stamps ownership when
+  each entry is added, discards staged entries on transaction rollback, and
+  locks the batch's distinct owners through flush commit so deferred batches
+  cannot write after a purge write fence. When PostgreSQL RLS is enabled on the
+  activity connection, the buffer flushes each consecutive owner group in its
+  own restricted RLS session inside a single database transaction without
+  bypassing RLS.
+- **Cleanup (`activity-log:clean`):** Running `activity-log:clean` under a
+  selected tenant (such as through `tenants:run`) cleans only that tenant and
+  enforces its write freeze. Running it centrally without a tenant cleans
+  expired rows for writable owners including the landlord while preserving rows
+  owned by archived, purge-started, and import-frozen tenants. Calling
+  `CleanActivityLogAction::execute()` programmatically still requires a tenant.
+  Custom `activity-log.actions.clean_log` subclasses and container bindings are
+  preserved.
+- **Global opt-out and archives:** Add `'activity_log'` to
+  `tenancy.schema.global_tables` before migrating to keep the stock incrementing
+  ID schema, unscoped `Activity` model, and stock `CleanActivityLogAction`. For
+  global UUID causers or subjects that must survive tenant export and import,
+  declare the `causer` or `subject` morph on `activity_log` in
+  `tenancy.schema.global_morphs` (see
+  [Schema Classification](#schema-classification)).
 
 <a name="nested-set"></a>
 ### Nested Set
