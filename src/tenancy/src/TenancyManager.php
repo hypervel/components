@@ -14,8 +14,8 @@ use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Facades\Context;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenancyException;
@@ -591,6 +591,26 @@ class TenancyManager
     }
 
     /**
+     * Reconcile the hydrated log context with the active tenant frame.
+     *
+     * @internal
+     */
+    public function reconcileLogContext(ContextRepository $context): void
+    {
+        $tenantKey = $this->tenantKey();
+
+        if ($tenantKey === null) {
+            $context->forget(self::LOG_CONTEXT_KEY);
+
+            return;
+        }
+
+        if ($context->get(self::LOG_CONTEXT_KEY) !== $tenantKey) {
+            $context->add(self::LOG_CONTEXT_KEY, $tenantKey);
+        }
+    }
+
+    /**
      * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
      *
      * @internal
@@ -644,17 +664,14 @@ class TenancyManager
     {
         if ($state === null) {
             CoroutineContext::forget(TenancyState::CONTEXT_KEY);
-            Context::forget(self::LOG_CONTEXT_KEY);
-
-            return;
+        } else {
+            CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
         }
 
-        CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
-
-        if ($state->tenantKey === null) {
-            Context::forget(self::LOG_CONTEXT_KEY);
-        } else {
-            Context::add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+        if ($state?->tenantKey !== null) {
+            ContextRepository::getInstance()->add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+        } elseif (ContextRepository::hasInstance()) {
+            ContextRepository::getInstance()->forget(self::LOG_CONTEXT_KEY);
         }
     }
 

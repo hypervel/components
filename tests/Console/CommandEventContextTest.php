@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Console;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Engine\Coroutine;
@@ -27,11 +28,11 @@ class CommandEventContextTest extends TestCase
         $eventCoroutineIds = [];
         $eventInputs = [];
         $this->app->make(Dispatcher::class)->listen(
-            static function (BeforeHandle|AfterHandle|AfterExecute $event) use (&$eventCoroutineIds, &$eventInputs): void {
+            static function (BeforeExecute|BeforeHandle|AfterHandle|AfterExecute $event) use (&$eventCoroutineIds, &$eventInputs): void {
                 $commandId = spl_object_id($event->command);
                 $eventCoroutineIds[$commandId][] = Coroutine::id();
 
-                if ($event instanceof BeforeHandle || $event instanceof AfterExecute) {
+                if ($event instanceof BeforeExecute || $event instanceof BeforeHandle || $event instanceof AfterExecute) {
                     $eventInputs[$commandId][] = $event->input;
                 }
             },
@@ -46,10 +47,10 @@ class CommandEventContextTest extends TestCase
         $this->assertSame(Command::SUCCESS, $ownCoroutine->run($ownInput, new NullOutput));
         $this->assertGreaterThan(0, $ownCoroutine->handleCoroutineId);
         $this->assertSame(
-            array_fill(0, 3, $ownCoroutine->handleCoroutineId),
+            array_fill(0, 4, $ownCoroutine->handleCoroutineId),
             $eventCoroutineIds[spl_object_id($ownCoroutine)],
         );
-        $this->assertSame([$ownInput, $ownInput], $eventInputs[spl_object_id($ownCoroutine)]);
+        $this->assertSame([$ownInput, $ownInput, $ownInput], $eventInputs[spl_object_id($ownCoroutine)]);
 
         $inline = new CommandEventContextTestCommand(coroutine: false);
         $inline->setHypervel($this->app);
@@ -58,10 +59,10 @@ class CommandEventContextTest extends TestCase
         $this->assertSame(Command::SUCCESS, $inline->run($inlineInput, new NullOutput));
         $this->assertSame(-1, $inline->handleCoroutineId);
         $this->assertSame(
-            [-1, -1, -1],
+            [-1, -1, -1, -1],
             $eventCoroutineIds[spl_object_id($inline)],
         );
-        $this->assertSame([$inlineInput, $inlineInput], $eventInputs[spl_object_id($inline)]);
+        $this->assertSame([$inlineInput, $inlineInput, $inlineInput], $eventInputs[spl_object_id($inline)]);
 
         $nested = new CommandEventContextTestCommand;
         $nested->setHypervel($this->app);
@@ -76,10 +77,10 @@ class CommandEventContextTest extends TestCase
         $this->assertGreaterThan(0, $invocationCoroutineId);
         $this->assertSame($invocationCoroutineId, $nested->handleCoroutineId);
         $this->assertSame(
-            array_fill(0, 3, $invocationCoroutineId),
+            array_fill(0, 4, $invocationCoroutineId),
             $eventCoroutineIds[spl_object_id($nested)],
         );
-        $this->assertSame([$nestedInput, $nestedInput], $eventInputs[spl_object_id($nested)]);
+        $this->assertSame([$nestedInput, $nestedInput, $nestedInput], $eventInputs[spl_object_id($nested)]);
     }
 }
 
