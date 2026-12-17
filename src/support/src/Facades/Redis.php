@@ -327,6 +327,7 @@ class Redis extends Facade
             'close',
             'connect',
             'discardTransaction',
+            'flushState',
             'getActiveConnection',
             'getConnection',
             'getCreatedAt',

@@ -347,6 +347,13 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     protected Redis|RedisCluster|null $connection = null;
 
+    /**
+     * The SHA-1 digest of each Lua script this worker has run.
+     *
+     * @var array<string, string>
+     */
+    private static array $scriptDigests = [];
+
     protected float $createdAt = 0.0;
 
     protected ?float $lifetimeExpiresAt = null;
@@ -2121,7 +2128,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             }
 
             // Try evalSha first - uses cached compiled script
-            $result = $this->connection->evalSha(sha1($script), $combinedArgs, $numKeys);
+            $result = $this->connection->evalSha(self::$scriptDigests[$script] ??= sha1($script), $combinedArgs, $numKeys);
 
             if ($result === false) {
                 $error = $this->connection->getLastError();
@@ -2218,5 +2225,14 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function flushByPattern(string $pattern): int
     {
         return (new FlushByPattern($this))->execute($pattern);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::flushMacros();
+        self::$scriptDigests = [];
     }
 }

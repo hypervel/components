@@ -3138,6 +3138,21 @@ class RedisConnectionTest extends TestCase
         $this->assertEquals('mykey', $result);
     }
 
+    public function testEvalWithShaCacheSendsEachScriptItsOwnDigestOnRepeatedCalls(): void
+    {
+        $connection = $this->mockRedisConnection();
+        $connection->nativeClientForTest()->allows('clearLastError')->returns(true);
+        $connection->nativeClientForTest()->expects('evalSha')->with(sha1('return 1'), [], 0)->times(2)->returns(1);
+        $connection->nativeClientForTest()->expects('evalSha')->with(sha1('return 2'), [], 0)->times(2)->returns(2);
+
+        $this->assertSame([1, 2, 1, 2], [
+            $connection->evalWithShaCache('return 1'),
+            $connection->evalWithShaCache('return 2'),
+            $connection->evalWithShaCache('return 1'),
+            $connection->evalWithShaCache('return 2'),
+        ]);
+    }
+
     public function testEvalWithShaCacheThrowsOnNonNoscriptError(): void
     {
         $connection = $this->mockRedisConnection();
