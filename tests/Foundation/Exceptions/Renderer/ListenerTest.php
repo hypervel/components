@@ -62,6 +62,18 @@ class ListenerTest extends TestCase
         $this->assertEquals(['foo'], $query['bindings']);
     }
 
+    public function testPretendingQueriesAreIgnored(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('getName')->returns('testing');
+        $connection->expects('prepareBindings')->never();
+
+        $listener = new Listener;
+        $listener->onQueryExecuted(new QueryExecuted('select 1', [], null, $connection, pretending: true));
+
+        $this->assertSame([], $listener->queries());
+    }
+
     public function testListenerCapsAt100Queries(): void
     {
         $listener = new Listener;
