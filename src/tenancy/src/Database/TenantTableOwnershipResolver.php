@@ -57,7 +57,10 @@ class TenantTableOwnershipResolver
             return false;
         }
 
-        $cacheKey = "{$effectiveConnection}\0{$table}";
+        $target = stripos($table, ' as ') !== false
+            ? preg_split('/\s+as\s+/i', $table, 2)[0]
+            : $table;
+        $cacheKey = "{$effectiveConnection}\0{$target}";
 
         if (isset($this->tables[$cacheKey])) {
             return $this->tables[$cacheKey];
@@ -69,9 +72,6 @@ class TenantTableOwnershipResolver
         }
 
         $schema = $this->database->connection($effectiveConnection)->getSchemaBuilder();
-        $target = stripos($table, ' as ') !== false
-            ? preg_split('/\s+as\s+/i', $table, 2)[0]
-            : $table;
         [$explicitSchema, $logicalTable] = $schema->parseSchemaAndTable($target);
 
         if ($explicitSchema !== null

@@ -1315,10 +1315,6 @@ class SchemaAggregator
             return $tenancyDecision;
         }
 
-        if ($this->isFacadeCall($expr, DB::class, 'pretending') && $expr->getRawArgs() === []) {
-            return false;
-        }
-
         if ($this->isFacadeCall($expr, DB::class, 'withoutpretending')
             && count($expr->getRawArgs()) === 1
             && ($callback = $this->getArgument($expr, 0, 'callback')) instanceof PhpParser\Node\Expr\ArrowFunction

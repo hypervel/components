@@ -49,6 +49,10 @@ class Listener
      */
     public function onQueryExecuted(QueryExecuted $event): void
     {
+        if ($event->pretending) {
+            return;
+        }
+
         $queries = $this->queries();
 
         if (count($queries) >= self::MAX_QUERIES) {

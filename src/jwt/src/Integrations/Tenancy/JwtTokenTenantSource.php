@@ -8,7 +8,6 @@ use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Http\Request;
 use Hypervel\Jwt\JwtGuard;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
-use Hypervel\Tenancy\Models\Tenant;
 
 use function is_string;
 
@@ -38,8 +37,6 @@ class JwtTokenTenantSource implements TokenTenantSource
 
         $tenantKey = $guard->getPayload()[TenancyIntegration::TENANT_CLAIM] ?? null;
 
-        return is_string($tenantKey) && Tenant::isCanonicalKey($tenantKey)
-            ? $tenantKey
-            : null;
+        return is_string($tenantKey) ? $tenantKey : null;
     }
 }

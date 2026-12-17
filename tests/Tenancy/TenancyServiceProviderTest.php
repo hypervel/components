@@ -325,14 +325,6 @@ class TenancyServiceProviderTest extends TestCase
                 'tenancy-notification-migrations',
             ),
         );
-
-        $this->assertSame(
-            [],
-            ServiceProvider::pathsToPublish(
-                TenancyServiceProvider::class,
-                'tenancy-sanctum-migrations',
-            ),
-        );
     }
 
     /**

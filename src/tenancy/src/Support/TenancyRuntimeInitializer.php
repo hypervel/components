@@ -30,7 +30,6 @@ class TenancyRuntimeInitializer
         $this->grpc->initialize();
         $this->telescope->initialize();
         $this->sentry->initialize();
-        // Package cleaners may need several passes. Register Scout last to avoid erasing indexes on every pass.
         $this->scout->initialize();
     }
 }

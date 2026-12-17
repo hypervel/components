@@ -2460,10 +2460,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
             }
             PHP;
         $guardedBody = <<<'PHP'
-            if (DB::pretending() && ! $this->shouldRun()) {
-                return;
-            }
-
             Schema::create('oauth_key_pivot', function (Blueprint $table): void {
                 $table->uuid('tenant_id');
             });
