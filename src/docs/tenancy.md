@@ -3045,8 +3045,10 @@ global, activity records are tenant-owned automatically:
   owned by archived, purge-started, and import-frozen tenants. Calling
   `CleanActivityLogAction::execute()` programmatically still requires a tenant.
   Custom `activity-log.actions.clean_log` subclasses and container bindings are
-  preserved. Extend `TenantCleanActivityLogAction` for central cleanup. Use
-  `tenants:run` to run a custom action in each selected tenant's context.
+  preserved. To customize which records are deleted, extend
+  `TenantCleanActivityLogAction` and override `newEligibleQuery()`. This keeps
+  tenant rows locked until each batch commits, both centrally and when you run
+  `activity-log:clean` for a selected tenant.
 - **Global opt-out and archives:** Add `'activity_log'` to
   `tenancy.schema.global_tables` before migrating to keep the stock incrementing
   ID schema, unscoped `Activity` model, and stock `CleanActivityLogAction`. For
