@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Di\Exceptions\Exception;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionMethod;
+use Throwable;
 
 use function is_string;
 
@@ -20,6 +21,9 @@ class ProceedingJoinPoint
     /**
      * Create an invocation of an intercepted method.
      *
+     * The original method receives the `keys` map and reads its parameters from it by name.
+     *
+     * @param Closure(array<string, mixed>): mixed $originalMethod
      * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
      */
     public function __construct(
@@ -29,10 +33,15 @@ class ProceedingJoinPoint
         public array $arguments,
         protected readonly ?object $instance
     ) {
+        // A forwarding closure may take the map by reference, so it needs a variable even for an empty call.
+        $this->arguments['keys'] ??= [];
     }
 
     /**
      * Delegate to the next aspect in the chain.
+     *
+     * An aspect may call this again after it throws, to retry the rest of the chain.
+     * Calling it again after it has returned is not supported.
      */
     public function process(): mixed
     {
@@ -41,7 +50,15 @@ class ProceedingJoinPoint
             throw new Exception('The pipe is not instanceof \Closure');
         }
 
-        return $closure($this);
+        try {
+            return $closure($this);
+        } catch (Throwable $throwable) {
+            // Inner links have already advanced the pipe. Point it back at this aspect's
+            // continuation so the aspect can call process() again after a failure.
+            $this->pipe = $closure;
+
+            throw $throwable;
+        }
     }
 
     /**
@@ -50,9 +67,8 @@ class ProceedingJoinPoint
     public function processOriginalMethod(): mixed
     {
         $this->pipe = null;
-        $closure = $this->originalMethod;
-        $arguments = $this->getArguments();
-        return $closure(...$arguments);
+
+        return ($this->originalMethod)($this->arguments['keys']);
     }
 
     /**
@@ -68,6 +84,10 @@ class ProceedingJoinPoint
             if (($this->arguments['variadic'] ?? '') !== $order) {
                 $result[] = &$this->arguments['keys'][$order];
 
+                continue;
+            }
+
+            if (! isset($this->arguments['keys'][$order])) {
                 continue;
             }
 

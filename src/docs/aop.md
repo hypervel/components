@@ -133,6 +133,21 @@ $result = $proceedingJoinPoint->processOriginalMethod();
 
 Most aspects should call `process` so other matching aspects still run.
 
+If `process` throws an exception, you may call it again to retry the remaining aspects and the original method:
+
+```php
+public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+{
+    try {
+        return $proceedingJoinPoint->process();
+    } catch (ConnectionException) {
+        return $proceedingJoinPoint->process();
+    }
+}
+```
+
+Calling `process` again after it has returned is not supported.
+
 <a name="working-with-arguments"></a>
 ### Working with Arguments
 
@@ -163,6 +178,8 @@ public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
     return $proceedingJoinPoint->process();
 }
 ```
+
+For a variadic parameter such as `...$tags`, the `tags` entry contains an array of values. If your aspect replaces the argument map and omits `tags`, the method receives an empty array for that parameter.
 
 <a name="aspect-priority"></a>
 ### Aspect Priority
@@ -286,6 +303,8 @@ class ProfileReportsTest extends TestCase
 The `unseal` method reopens registration for this test while keeping the application's existing aspects. It does not change classes that have already been loaded, so only use it in tests. Aspects registered by a test are removed before the next test runs.
 
 The `callWithAspects` method expects an object that has not already been proxied. If the object is already proxied, call the method normally instead.
+
+Pass arguments by parameter name. If you omit a required argument, `callWithAspects` throws an `ArgumentCountError` before any aspect runs. For a required nullable parameter, pass `null` explicitly.
 
 <a name="credits"></a>
 ## Credits
