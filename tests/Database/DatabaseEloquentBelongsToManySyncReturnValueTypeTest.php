@@ -4,23 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\DatabaseEloquentBelongsToManySyncReturnValueTypeTest;
 
-use DateTimeImmutable;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
-use function date_default_timezone_get;
-use function date_default_timezone_set;
 use function gettype;
 
 class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
@@ -188,117 +182,6 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['2025-01-01 00:00:00']));
     }
 
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testSyncKeepsDistinctTimestampKeysWithinASecond(bool $custom): void
-    {
-        $relation = $this->snapshots();
-        if ($custom) {
-            $relation->using(NativeDatePivot::class);
-        }
-
-        $second = '2025-01-01 00:00:00';
-        $fraction = $second . '.123456';
-        $zero = $second . '.000000';
-        $relation->attach([$fraction, $zero]);
-
-        $changes = $relation->sync([$second => ['note' => 'updated'], $fraction]);
-
-        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => [$zero]], $changes);
-        $this->assertSame('updated', $relation->newPivotQuery()->where('created_at', $zero)->value('note'));
-
-        $relation->attach($second);
-        $this->assertEqualsCanonicalizing([$zero, $fraction], $relation->sync([$second])['detached']);
-        $this->assertSame([$second], $relation->newPivotQuery()->pluck('created_at')->all());
-    }
-
-    #[TestWith(['2025-01-01', '2025-01-01 00:00:00'])]
-    #[TestWith(['2025-01-01 00:00:00+00', '2025-01-01 00:00:00'])]
-    #[TestWith(['2025-01-01 00:00:00+02', '2024-12-31 22:00:00'])]
-    public function testSyncKeepsPivotValuesWhenTheDatabaseFormatsTheTimestampKey(string $stored, string $requested): void
-    {
-        $relation = $this->snapshots();
-        $relation->attach($stored, ['note' => 'keep']);
-
-        $timezone = date_default_timezone_get();
-        date_default_timezone_set('UTC');
-        try {
-            $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$requested]));
-        } finally {
-            date_default_timezone_set($timezone);
-        }
-
-        $this->assertSame('keep', $relation->newPivotStatementForId($stored)->value('note'));
-    }
-
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testSyncMatchesTimestampKeysUsingThePivotDateFormat(bool $customRelation): void
-    {
-        $relation = $this->snapshots($customRelation);
-        if (! $customRelation) {
-            $relation->using(DayFirstPivot::class);
-        }
-
-        $stored = '02/03/2025 04:05:06.000000';
-        $relation->attach($stored, ['note' => 'March']);
-
-        $changes = $relation->syncWithoutDetaching(['2025-02-03 04:05:06' => ['note' => 'February']]);
-
-        $this->assertSame(['2025-02-03 04:05:06'], $changes['attached']);
-        $this->assertSame('March', $relation->newPivotStatementForId($stored)->value('note'));
-
-        $changes = $relation->syncWithoutDetaching(['2025-03-02 04:05:06' => ['note' => 'updated']]);
-
-        $this->assertSame([$stored], $changes['updated']);
-        $this->assertSame('updated', $relation->newPivotStatementForId($stored)->value('note'));
-    }
-
-    public function testSyncDoesNotMatchAStoredFractionRoundedByAnAccessor(): void
-    {
-        $relation = $this->snapshots()->using(RoundedDatePivot::class);
-        $second = '2025-01-01 00:00:00';
-        $fraction = $second . '.123456';
-        $relation->attach($fraction);
-
-        $this->assertSame([$second], $relation->syncWithoutDetaching([$second])['attached']);
-        $this->assertEqualsCanonicalizing([$second, $fraction], $relation->newPivotQuery()->pluck('created_at')->all());
-    }
-
-    public function testSyncRejectsAmbiguousTimestampKeysBeforeDetaching(): void
-    {
-        $relation = $this->snapshots();
-        $second = '2025-01-01 00:00:00';
-        $stored = [$second . '.0', $second . '.000000'];
-        $relation->attach($stored);
-
-        try {
-            $relation->sync([$second]);
-            $this->fail('Expected an ambiguous pivot key to be rejected.');
-        } catch (InvalidArgumentException $exception) {
-            $this->assertStringContainsString($second, $exception->getMessage());
-        }
-
-        $this->assertEqualsCanonicalizing($stored, $relation->newPivotQuery()->pluck('created_at')->all());
-
-        $relation->attach($second);
-        $this->assertEqualsCanonicalizing($stored, $relation->sync([$second])['detached']);
-    }
-
-    /**
-     * Create a relation with a timestamp as the related pivot key.
-     */
-    private function snapshots(bool $customRelation = false): BelongsToMany
-    {
-        $this->connection()->statement('create table user_snapshots (user_id integer, created_at text, updated_at text, note text)');
-
-        $user = new User(['id' => 1]);
-
-        return $customRelation
-            ? new DayFirstRelation(Article::query(), $user, 'user_snapshots', 'user_id', 'created_at', 'id', 'id', 'snapshots')
-            : $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
-    }
-
     public function testSyncWithPivotDefaultsReturnValueType(): void
     {
         $this->seedData();
@@ -361,33 +244,6 @@ class Article extends Eloquent
     protected array $fillable = ['id', 'title'];
 }
 
-class NativeDatePivot extends Pivot
-{
-    /**
-     * Return a date without a string representation.
-     */
-    public function getCreatedAtAttribute(string $value): DateTimeImmutable
-    {
-        return new DateTimeImmutable($value);
-    }
-}
-
-#[Table(dateFormat: 'd/m/Y H:i:s.u')]
-class DayFirstPivot extends Pivot
-{
-}
-
-class RoundedDatePivot extends Pivot
-{
-    /**
-     * Display the timestamp without fractional seconds.
-     */
-    public function getCreatedAtAttribute(string $value): CarbonImmutable
-    {
-        return CarbonImmutable::parse($value)->startOfSecond();
-    }
-}
-
 class VisibleArticlePivot extends Pivot
 {
     /**
@@ -422,16 +278,5 @@ class DirectArticleKeyRelation extends CustomArticleRelation
     protected function canReadPivotKeysDirectly(): bool
     {
         return true;
-    }
-}
-
-class DayFirstRelation extends DirectArticleKeyRelation
-{
-    /**
-     * Read stored timestamps in day-first order.
-     */
-    public function newExistingPivot(array $attributes = []): Eloquent
-    {
-        return parent::newExistingPivot($attributes)->setDateFormat('d/m/Y H:i:s.u');
     }
 }

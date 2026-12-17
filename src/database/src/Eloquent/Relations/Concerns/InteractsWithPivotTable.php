@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
-use DateMalformedStringException;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -15,7 +12,6 @@ use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection as BaseCollection;
-use InvalidArgumentException;
 use ReflectionMethod;
 use Throwable;
 
@@ -29,7 +25,6 @@ use function array_merge;
 use function array_replace;
 use function array_values;
 use function count;
-use function date;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
@@ -146,7 +141,14 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        [$current, $records] = $this->resolvePivotKeysForSync($records);
+        // Unlike Laravel, the keys of ordinary pivots are read without building pivot models.
+        // A timestamp key and a custom pivot still go through the model's conversions.
+        $current = $this->createsDefaultPivots()
+            && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
+                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
+            ], true)
+            ? $this->newPivotQuery()->pluck($this->relatedPivotKey)->all()
+            : $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -581,93 +583,6 @@ trait InteractsWithPivotTable
     {
         return $this->getCurrentlyAttachedPivotsForIds($ids)
             ->reduce(fn (int $carry, Model $record): int => $carry + $record->delete(), 0);
-    }
-
-    /**
-     * Match the requested records to stored keys, preserving custom pivot accessors.
-     *
-     * @param array<int|string, array<string, mixed>> $records
-     * @return array{array<int, mixed>, array<int|string, array<string, mixed>>}
-     */
-    private function resolvePivotKeysForSync(array $records): array
-    {
-        $defaultPivots = $this->createsDefaultPivots();
-
-        // Timestamp keys need the pivot's date conversion as well as the exact stored value.
-        if ($defaultPivots
-            && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
-                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
-            ], true)) {
-            return [$this->newPivotQuery()->pluck($this->relatedPivotKey)->all(), $records];
-        }
-
-        // Custom relations can set a different format on each pivot they load.
-        $sharedFormat = $defaultPivots && in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true)
-            ? $this->getPivotConnection()->getQueryGrammar()->getDateFormat()
-            : null;
-        $current = $aliases = [];
-
-        foreach ($this->getCurrentlyAttachedPivots() as $pivot) {
-            $value = $pivot->getAttribute($this->relatedPivotKey);
-
-            if ($value instanceof DateTimeInterface && is_string($raw = $pivot->getRawOriginal($this->relatedPivotKey))) {
-                $second = isset($records[$raw]) ? null : $this->wholeSecondPivotKey($raw, $sharedFormat ?? $pivot->getDateFormat());
-
-                if ($second !== null && isset($records[$second])) {
-                    $aliases[$second] = isset($aliases[$second]) && $aliases[$second] !== $raw ? false : $raw;
-                }
-
-                $value = $raw;
-            }
-
-            $current[] = $value;
-        }
-
-        if ($aliases === []) {
-            return [$current, $records];
-        }
-
-        // An exact match wins even if several stored values represent the same second.
-        foreach ($current as $key) {
-            if (is_string($key)) {
-                unset($aliases[$key]);
-            }
-        }
-
-        $matched = [];
-        foreach ($records as $key => $attributes) {
-            $stored = $aliases[$key] ?? $key;
-
-            if ($stored === false) {
-                throw new InvalidArgumentException("Multiple pivot keys match [{$key}]. Supply the exact timestamp including fractional seconds.");
-            }
-
-            $matched[$stored] = $attributes;
-        }
-
-        return [$current, $matched];
-    }
-
-    /**
-     * Get the whole second represented by a stored key, before an accessor can round or shift it.
-     */
-    private function wholeSecondPivotKey(string $raw, string $format): ?string
-    {
-        if ($raw === '') {
-            return null;
-        }
-
-        try {
-            // PHP already understands standard timestamps with database offsets or fractions.
-            // For custom formats, reset omitted time fields to midnight.
-            $date = $format === 'Y-m-d H:i:s' ? false : DateTimeImmutable::createFromFormat('!' . $format, $raw);
-            $date = $date ?: new DateTimeImmutable($raw);
-        } catch (DateMalformedStringException) {
-            // A custom cast may use a storage format that only supports exact matches.
-            return null;
-        }
-
-        return $date->format('u') === '000000' ? date('Y-m-d H:i:s', $date->getTimestamp()) : null;
     }
 
     /**

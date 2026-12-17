@@ -178,7 +178,6 @@ class BelongsToManyPivotHydrationTest extends TestCase
 
         $this->assertSame($stamp, $pivot->getRawOriginal('updated_at'));
         $this->assertSame(['built' => 'built 1'], $pivot->getDirty());
-        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$stamp]));
     }
 
     public function testFactoryChangingATimestampKeyStillSavesToTheOriginalRow(): void
