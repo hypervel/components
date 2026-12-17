@@ -146,3 +146,40 @@ Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternat
 The store prepares one seeded hash options array at construction. One LRU hit recovers the extra setup time. Expiry and last use share one timestamp per read. With the class policy change alone, decoding the small array took 472 → 441 ns and peak heap fell from 13,600 to 13,224 bytes. Passing an empty options array slowed unrestricted reads, so they still call `unserialize()` with one argument.
 
 With the trees swapped and 85 ms samples, decoding an allowed object took 675 → 644 ns and a refused object took 594 → 567 ns. Unrestricted reads after boot (405 → 410 ns) and with a directly constructed policy (421 → 434 ns) had overlapping ranges. The LFU, TTL and write ranges also overlapped in both comparisons.
+
+## Script digests and pool checkout
+
+Compared with `a3aa64787` using the same PHP settings, a local Redis 8.12.2 on a Unix socket and a temporary probe. Each case ran 200 times per sample; numbers are medians of seven alternating pairs of fresh processes, in µs.
+
+`RedisConnection::evalWithShaCache()` hashed its script with `sha1()` on every call. The hash costs 0.4 µs for a 150-byte script, 3.2 µs for the fixed-window rate limiter script, 7.0 µs for the sliding-window one, 5.1 µs for the Redis session write and 16 µs for the rate limiter's group script. The digest is now kept per script for the worker. A lookup by a constant takes 13 ns. The two tagged counter scripts were joined on every call, which made the lookup hash 1.5 KB each time (0.5 µs); they are class constants now.
+
+| Operation | Before → after (µs) | Ranges before / after | CPU before → after |
+| --- | ---: | --- | ---: |
+| 3 KB script on a held connection | 41.0 → 34.8 | 40.6–41.7 / 34.2–35.3 | 23.1 → 16.8 |
+| Short script on a held connection | 34.8 → 33.9 | 34.2–35.4 / 33.8–35.1 | 17.5 → 16.9 |
+| Fixed-window `consume()` | 70.2 → 64.6 | 67.6–79.2 / 63.1–65.4 | 45.3 → 38.2 |
+| Sliding-window `consume()` | 75.9 → 67.4 | 75.1–88.2 / 66.7–75.0 | 47.8 → 37.5 |
+| Pool borrow and release, no command | 0.78 → 0.68 | 0.76–0.79 / 0.66–0.79 | 0.82 → 0.70 |
+| `withConnection()` with no command | 2.35 → 2.23 | 2.22–2.41 / 2.14–3.75 | 2.38 → 2.23 |
+| `withConnection()` with one `GET` | 41.4 → 41.7 | 40.4–44.4 / 40.4–42.3 | 26.2 → 26.9 |
+
+The pool now works out its wait deadline when it first has to wait. Most borrows find an idle connection and never need it. The gain shows in a tight loop and is too small to separate around a real command.
+
+### A checkout between real commands
+
+A `GET` took 31.0 µs on the native client, 33.4 µs on a held `RedisConnection` and 41.4 µs through the pool, with the same system calls per command. A checkout and release alone took 2.35 µs in a tight loop. Putting pieces of it between commands on a held connection showed where the rest goes:
+
+| Added between commands | Alone, in a tight loop | Added per command |
+| --- | ---: | ---: |
+| Empty loop | 2.5 | 2.5–3.4 |
+| Getter calls | 1.6 | 2.3–3.5 |
+| Channel push and pop | 0.3 | 0.3 |
+| Pool borrow and release | 0.8 | 2.5–3.0 |
+| Borrow, connection check and release | 1.5 | 5 |
+| Whole `withConnection()` checkout | 2.4 | 8 |
+
+Call-heavy code that runs once between two waits cost about three times its tight-loop time. The rate limiter's PHP showed the same: 3.1 µs in a tight loop and 11 µs around a real script call.
+
+Holding a connection for the coroutine, as the database does, would save about 7 µs a command after the first. A request with a Redis session reads at its start and writes at its end, so every request would hold a pool slot for its whole life. `withPinnedConnection()` covers a burst of commands.
+
+Also measured and left: a two-key `many()` through a memoized repository over the array store took 3.7 µs cold against 2.8 µs for two `get()` calls, and 1.0 against 0.6 µs warm. The Redis store adds 3.5 µs to a read and the repository 1.5 µs.
