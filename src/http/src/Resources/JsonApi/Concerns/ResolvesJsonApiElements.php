@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Resources\JsonApi\Concerns;
 
+use ArrayObject;
 use Generator;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -12,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Http\Resources\Exceptions\ResourceClassNotFoundException;
 use Hypervel\Http\Resources\JsonApi\Exceptions\ResourceIdentificationException;
 use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
@@ -21,7 +23,7 @@ use Hypervel\Http\Resources\MissingValue;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Stringable;
+use Hypervel\Support\StrCache;
 use JsonSerializable;
 use LogicException;
 use ReflectionMethod;
@@ -37,6 +39,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_push;
+use function basename;
 use function count;
 use function explode;
 use function get_object_vars;
@@ -95,6 +98,14 @@ trait ResolvesJsonApiElements
     protected array $loadedRelationshipIdentifiers = [];
 
     /**
+     * The identities the response already holds in full, shared by its primary resources.
+     *
+     * @internal
+     * @var null|ArrayObject<string, true>
+     */
+    protected ?ArrayObject $resolvedIdentities = null;
+
+    /**
      * Whether each resource class uses the default relationship loader.
      *
      * @var array<class-string, bool>
@@ -127,7 +138,9 @@ trait ResolvesJsonApiElements
      */
     protected function resolveResourceObject(JsonApiRequest $request): array
     {
-        static::prepareResourceRelationships(new Collection([$this]), $request);
+        if ($this->loadedRelationshipsMap === null) {
+            static::prepareResourceRelationships(new Collection([$this]), $request);
+        }
 
         $resourceType = $this->resolveResourceType($request);
 
@@ -179,7 +192,7 @@ trait ResolvesJsonApiElements
         }
 
         if (static::class !== JsonApiResource::class) {
-            return (new Stringable(static::class))->classBasename()->basename('Resource')->snake()->pluralStudly()->value();
+            return StrCache::pluralStudly(StrCache::snake(basename(class_basename(static::class), 'Resource')));
         }
 
         if (! $this->resource instanceof Model) {
@@ -190,9 +203,9 @@ trait ResolvesJsonApiElements
 
         $morphMap = Relation::getMorphAlias($modelClassName);
 
-        return (new Stringable(
-            $morphMap !== $modelClassName ? $morphMap : class_basename($modelClassName)
-        ))->snake()->pluralStudly()->value();
+        return StrCache::pluralStudly(StrCache::snake(
+            $morphMap !== $modelClassName ? (string) $morphMap : class_basename($modelClassName)
+        ));
     }
 
     /**
@@ -275,7 +288,13 @@ trait ResolvesJsonApiElements
             return;
         }
 
-        $this->resource->loadMissing(array_map(strval(...), $resourceRelationships->keys()->all()));
+        foreach ($resourceRelationships as $name => $resolver) {
+            if (! $this->resource->relationLoaded((string) $name)) {
+                $this->resource->loadMissing(array_map(strval(...), $resourceRelationships->keys()->all()));
+
+                break;
+            }
+        }
 
         $this->loadedRelationshipsMap = [];
         $identifiers = [];
@@ -404,6 +423,7 @@ trait ResolvesJsonApiElements
         $resource = clone $resource;
         $resource->loadedRelationshipsMap = null;
         $resource->loadedRelationshipIdentifiers = [];
+        $resource->resolvedIdentities = null;
         $resource->includedResources = null;
 
         return $resource;
@@ -625,31 +645,34 @@ trait ResolvesJsonApiElements
     public static function prepareResourceRelationships(Collection $resources, JsonApiRequest $request): void
     {
         while ($resources->isNotEmpty()) {
-            $groups = [];
+            // A lone resource has nothing to batch; compiling it loads what is missing.
+            if ($resources->count() > 1) {
+                $groups = [];
 
-            foreach ($resources as $resource) {
-                if (! $resource->resource instanceof Model || $resource->loadedRelationshipsMap !== null) {
-                    continue;
-                }
-
-                $model = $resource->resource;
-
-                foreach ($resource->getResourceRelationships($request) as $resolver) {
-                    $relationship = $resolver->relationName;
-
-                    if ($model->relationLoaded($relationship)) {
+                foreach ($resources as $resource) {
+                    if (! $resource->resource instanceof Model || $resource->loadedRelationshipsMap !== null) {
                         continue;
                     }
 
-                    // Eager loading uses the first model's class and connection for the whole group.
-                    $key = serialize([$model::class, $model->getConnectionName(), $relationship]);
-                    $groups[$key] ??= [$model->newCollection(), $relationship];
-                    $groups[$key][0]->push($model);
-                }
-            }
+                    $model = $resource->resource;
 
-            foreach ($groups as [$models, $relationship]) {
-                $models->loadMissing($relationship);
+                    foreach ($resource->getResourceRelationships($request) as $resolver) {
+                        $relationship = $resolver->relationName;
+
+                        if ($model->relationLoaded($relationship)) {
+                            continue;
+                        }
+
+                        // Eager loading uses the first model's class and connection for the whole group.
+                        $key = serialize([$model::class, $model->getConnectionName(), $relationship]);
+                        $groups[$key] ??= [$model->newCollection(), $relationship];
+                        $groups[$key][0]->push($model);
+                    }
+                }
+
+                foreach ($groups as [$models, $relationship]) {
+                    $models->loadMissing($relationship);
+                }
             }
 
             $next = new Collection;
@@ -684,7 +707,13 @@ trait ResolvesJsonApiElements
             return new Collection;
         }
 
-        static::prepareResourceRelationships(new Collection([$this]), $request);
+        if ($this->loadedRelationshipsMap === null) {
+            static::prepareResourceRelationships(new Collection([$this]), $request);
+        }
+
+        if ($this->loadedRelationshipsMap === []) {
+            return new Collection;
+        }
 
         $relations = new Collection;
         $index = 0;
@@ -749,9 +778,21 @@ trait ResolvesJsonApiElements
                 $resourceInstance->includesPreviouslyLoadedRelationships = false;
             }
 
-            $relationsData = $visited
-                ? ['data' => ['relationships' => $resourceInstance->resolveResourceRelationshipIdentifiers($request)]]
-                : $resourceInstance->includePreviouslyLoadedRelationships()->resolve($request);
+            $uniqueKey = $id . ':' . $type;
+            $resolved = ! $visited && isset($this->resolvedIdentities[$uniqueKey]);
+
+            if ($visited) {
+                $data = ['relationships' => $resourceInstance->resolveResourceRelationshipIdentifiers($request)];
+            } elseif ($resolved) {
+                // Only the first copy's attributes, links and meta reach the response; later copies add linkage.
+                $data = ['relationships' => $resourceInstance->includePreviouslyLoadedRelationships()->resolveResourceRelationshipIdentifiers($request)];
+            } else {
+                $data = $resourceInstance->includePreviouslyLoadedRelationships()->resolve($request)['data'];
+
+                if ($this->resolvedIdentities !== null) {
+                    $this->resolvedIdentities[$uniqueKey] = true;
+                }
+            }
 
             if ($underlyingResource instanceof Model && $visitedObjects[$underlyingResource][$type] !== true) {
                 $visitedObjects[$underlyingResource][$type][$resourceInstance::class]
@@ -761,15 +802,20 @@ trait ResolvesJsonApiElements
 
             array_push($this->loadedRelationshipsMap, ...($resourceInstance->loadedRelationshipsMap ?? []));
 
+            if ($resolved && $data['relationships'] === []) {
+                ++$index;
+                continue;
+            }
+
             $relations->push([
                 'id' => $id,
                 'type' => $type,
-                '_uniqueKey' => $id . ':' . $type,
+                '_uniqueKey' => $uniqueKey,
                 ...array_filter([
-                    'attributes' => Arr::get($relationsData, 'data.attributes'),
-                    'relationships' => Arr::get($relationsData, 'data.relationships'),
-                    'links' => Arr::get($relationsData, 'data.links'),
-                    'meta' => Arr::get($relationsData, 'data.meta'),
+                    'attributes' => Arr::get($data, 'attributes'),
+                    'relationships' => Arr::get($data, 'relationships'),
+                    'links' => Arr::get($data, 'links'),
+                    'meta' => Arr::get($data, 'meta'),
                 ]),
             ]);
 
@@ -793,49 +839,66 @@ trait ResolvesJsonApiElements
         static::prepareResourceRelationships($resources, $request);
 
         $roots = [];
+        /** @var ArrayObject<string, true> $resolvedIdentities */
+        $resolvedIdentities = new ArrayObject;
 
         foreach ($resources as $resource) {
             if ($resource->resource instanceof Model) {
-                $roots[$resource->resolveResourceType($request)][$resource->resolveResourceIdentifier($request)] = $resource;
+                $type = $resource->resolveResourceType($request);
+                $id = $resource->resolveResourceIdentifier($request);
+
+                $roots[$type][$id] = $resource;
+                $resolvedIdentities[$id . ':' . $type] = true;
             }
         }
 
-        $included = [];
-        $positions = [];
-        $identifiers = [];
+        // The included models share one serialization pass, as a collection's resources do.
+        return SerializationPass::run(static function () use ($resources, $request, $roots, $resolvedIdentities, $jsonOptions): array {
+            $included = [];
+            $positions = [];
+            $identifiers = [];
 
-        foreach ($resources as $resource) {
-            foreach ($resource->resolveIncludedResourceObjects($request) as $entry) {
-                $key = $entry['_uniqueKey'];
-                $relationships = (array) ($entry['relationships'] ?? []);
-                $root = $roots[$entry['type']][$entry['id']] ?? null;
+            foreach ($resources as $resource) {
+                $resource->resolvedIdentities = $resolvedIdentities;
 
-                if ($root !== null) {
-                    $identifiers[$key] ??= [];
-                    static::mergeResourceRelationships($root->loadedRelationshipIdentifiers, $relationships, $identifiers[$key], $jsonOptions);
-                } elseif (isset($positions[$key])) {
-                    $position = $positions[$key];
-                    $identifiers[$key] ??= [];
-                    static::mergeResourceRelationships($included[$position]['relationships'], $relationships, $identifiers[$key], $jsonOptions);
-                } else {
-                    $positions[$key] = count($included);
-                    $entry['relationships'] = $relationships;
-                    unset($entry['_uniqueKey']);
-                    $included[] = $entry;
+                try {
+                    $entries = $resource->resolveIncludedResourceObjects($request);
+                } finally {
+                    $resource->resolvedIdentities = null;
+                }
+
+                foreach ($entries as $entry) {
+                    $key = $entry['_uniqueKey'];
+                    $relationships = (array) ($entry['relationships'] ?? []);
+                    $root = $roots[$entry['type']][$entry['id']] ?? null;
+
+                    if ($root !== null) {
+                        $identifiers[$key] ??= [];
+                        static::mergeResourceRelationships($root->loadedRelationshipIdentifiers, $relationships, $identifiers[$key], $jsonOptions);
+                    } elseif (isset($positions[$key])) {
+                        $position = $positions[$key];
+                        $identifiers[$key] ??= [];
+                        static::mergeResourceRelationships($included[$position]['relationships'], $relationships, $identifiers[$key], $jsonOptions);
+                    } else {
+                        $positions[$key] = count($included);
+                        $entry['relationships'] = $relationships;
+                        unset($entry['_uniqueKey']);
+                        $included[] = $entry;
+                    }
                 }
             }
-        }
 
-        foreach ($included as &$entry) {
-            if ($entry['relationships'] === []) {
-                unset($entry['relationships']);
-            } else {
-                $entry['relationships'] = (object) $entry['relationships'];
+            foreach ($included as &$entry) {
+                if ($entry['relationships'] === []) {
+                    unset($entry['relationships']);
+                } else {
+                    $entry['relationships'] = (object) $entry['relationships'];
+                }
             }
-        }
-        unset($entry);
+            unset($entry);
 
-        return $included;
+            return $included;
+        });
     }
 
     /**

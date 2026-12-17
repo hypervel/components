@@ -20,6 +20,7 @@ use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\AuthorResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
@@ -382,6 +383,18 @@ try {
         };
     };
 
+    // The included resources are resolved before the data, as a response resolves them.
+    $jsonApiIncluded = static fn (string $resource, Closure $models, string $url): Closure => static function (int $operations) use ($resource, $models, $url): void {
+        $request = JsonApiRequest::create($url);
+        $models = $models();
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $collection = $resource::collection($models);
+            $collection->with($request);
+            $collection->resolve($request);
+        }
+    };
+
     $named = ['id' => 1];
     $list = ['a'];
 
@@ -545,6 +558,14 @@ try {
         'json-api-100' => $jsonApi(100),
         'json-api-sparse-100' => $jsonApi(100, '/?fields[chirps]=text'),
         'json-api-author-100' => $jsonApi(100, '/?include=author'),
+        'json-api-included-authors-100' => $jsonApiIncluded(ChirpResource::class, static fn () => $chirps(100, true), '/?include=author'),
+        'json-api-included-chirps-200' => $jsonApiIncluded(
+            AuthorResource::class,
+            static function () use (&$fixtures): Collection {
+                return $fixtures['nested'] ??= Author::query()->with('chirps')->get();
+            },
+            '/?include=chirps'
+        ),
         'resource-wrap-100' => static function (int $operations) use ($chirps): void {
             $models = $chirps(100, true);
 

@@ -1438,6 +1438,57 @@ Capturing just the relationship name in the default resolver removed a cycle. Wi
 
 For ordinary JSON resources, comparing the entire change with `37da5e33e` gave overlapping ranges for 100 rows (45.0 → 45.4 µs) and the HTTP request (732 → 747 µs). One nested resource took 405 → 425 ns. Skipping key preservation checks on intact lists brought 20 list merges from 20.28 to 16.71 µs.
 
+### Repeated work per resource
+
+Compared `7112cb3bd` with the changes below. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from five alternating pairs of fresh processes on one pinned core, with the default seven 200 ms samples per case. The two `json-api-included-*` cases resolve the included resources and then the data, as a response does.
+
+| Operation | Before, µs (range) | After, µs (range) |
+| --- | ---: | ---: |
+| `json-api-1` | 32.1 (31.7–32.6) | 24.0 (23.6–25.0) |
+| `json-api-100` | 2,020 (1,966–2,041) | 921 (919–934) |
+| `json-api-sparse-100` | 2,071 (2,006–2,140) | 918 (910–966) |
+| `json-api-author-100` | 4,698 (4,572–4,711) | 1,774 (1,726–1,792) |
+| `json-api-included-authors-100` | 8,776 (8,645–9,136) | 2,603 (2,571–2,667) |
+| `json-api-included-chirps-200` | 8,139 (8,065–8,211) | 4,447 (4,282–4,514) |
+| `request-json-api` | 5,380 (5,235–5,504) | 2,271 (2,213–2,394) |
+
+`resource-collection-100` (417 → 412 µs), `request-resources` (730 → 741 µs) and `request-chirps-page` (678 → 679 µs) had overlapping ranges.
+
+Each step was measured against the one before it, five pairs each:
+
+| Step | Case | Before, µs | After, µs |
+| --- | --- | ---: | ---: |
+| Skip preparing the relationships of a resource its collection already prepared | `json-api-100` | 2,041 | 1,723 |
+| Take the type name from `StrCache` | `json-api-100` | 1,721 | 1,217 |
+| Resolve a collection's resources in one serialization pass | `json-api-100` | 1,230 | 906 |
+| Call `loadMissing()` only when a relationship is not loaded | `json-api-author-100` | 2,982 | 1,835 |
+| Resolve an included resource in full once per response | `request-json-api` | 3,152 | 2,642 |
+| Resolve the included resources in one serialization pass | `json-api-included-chirps-200` | 6,122 | 5,287 |
+| Skip the batching step when one resource is prepared on its own | `json-api-included-chirps-200` | 5,282 | 4,856 |
+| Read an included resource's members without dotted keys | `json-api-included-authors-100` | 3,034 | 2,924 |
+| Drop empty linkage for a resource the response already holds | `json-api-included-authors-100` | 2,906 | 2,765 |
+| Compile a later copy's relationships without the preparation step | `json-api-included-authors-100` | 2,763 | 2,657 |
+| Return at once for a resource with no related resources | 100 chirps, nothing included | 1,136 | 1,083 |
+
+Before these changes each primary resource resolved every resource it included, and all but the first copy's attributes, links and meta were discarded. Later copies now resolve only their relationships. All ranges separated except the dotted-key step on `json-api-included-chirps-200` (4,760 → 4,596 µs).
+
+A model's resource class was looked up again on every `toResource()` call. Remembering the class its `UseResource` attribute names and which guessed name exists gave, per call:
+
+| Model | Before, ns | After, ns |
+| --- | ---: | ---: |
+| With a `UseResource` attribute | 832 | 259 |
+| With a resource class found by name | 480 | 320 |
+| In a `Models` namespace, no resource class | 2,186 | 565 |
+| Outside a `Models` namespace, no resource class | 832 | 652 |
+
+The first two rows are the attribute lookup alone; the last two include the guessed names. What is left for a model without a resource class is the exception the fallback catches.
+
+Checked and dropped:
+
+- Removing the two skips once a lone resource no longer runs the batching step: `json-api-100` went from 912 to 1,098 µs.
+- Remembering the whole guess per model class: an override of `resolveResourceFromAttribute()` that answers per instance would be ignored.
+- Skipping resources the preparation step has already prepared, so a second call does not walk them again: overlapping ranges on every case, including ten authors with `include=chirps.author` (6,969 → 6,953 µs).
+
 ## Reading serialized arrays
 
 Compared `get()->toArray()` with `asArray()->get()->all()` on the same queries. The final three micro cases keep their existing calls on both sides. The HTTP controller added `asArray()` before `paginate(50)` and `find($id)`. Both requests produced identical SQL, bindings and response bodies.

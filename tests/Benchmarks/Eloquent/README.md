@@ -57,6 +57,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `resource-wrap-100`, `resource-collection-100` | Wrap 100 chirps with eager-loaded authors in resources, or resolve the already wrapped collection |
 | `json-api-1`, `json-api-100` | Wrap and resolve one or 100 chirps as JSON:API resources with authors already loaded and no requested relationships |
 | `json-api-sparse-100`, `json-api-author-100` | Resolve the same 100 chirps with only the text field or with author identifiers |
+| `json-api-included-authors-100`, `json-api-included-chirps-200` | Resolve the included resources and then the data, as a response does: 100 chirps that share ten authors, and ten authors with twenty chirps each |
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |
