@@ -29,6 +29,7 @@ jobs:
 
     env:
       HYPERVEL_APP_DIR: ${{ github.workspace }}/.tmp/skeleton-app
+      TENANCY_APP_DIR: ${{ github.workspace }}/.tmp/skeleton-tenancy-app
       COMPOSER_MEMORY_LIMIT: '-1'
 
     steps:
@@ -100,3 +101,87 @@ jobs:
           SERVER_PORT: 18080
           SERVER_WORKERS: 2
         run: bash "$GITHUB_WORKSPACE/.github/scripts/check-skeleton-startup.sh"
+
+      - name: Install optional Tenancy-aware packages without Tenancy
+        if: ${{ !inputs.published }}
+        working-directory: ${{ env.HYPERVEL_APP_DIR }}
+        env:
+          OTEL_TRACES_EXPORTER: none
+          OTEL_METRICS_EXPORTER: none
+          OTEL_LOGS_EXPORTER: none
+        run: |
+          composer config allow-plugins.php-http/discovery true
+          composer config allow-plugins.tbachert/spi true
+          composer require --prefer-dist --no-interaction --no-progress \
+            hypervel/activity-log:0.4.x-dev \
+            hypervel/ai:0.4.x-dev \
+            hypervel/fortify:0.4.x-dev \
+            hypervel/grpc:0.4.x-dev \
+            hypervel/horizon:0.4.x-dev \
+            hypervel/jwt:0.4.x-dev \
+            hypervel/mcp:0.4.x-dev \
+            hypervel/nested-set:0.4.x-dev \
+            hypervel/oidc:0.4.x-dev \
+            hypervel/opentelemetry:0.4.x-dev \
+            hypervel/passkeys:0.4.x-dev \
+            hypervel/passport:0.4.x-dev \
+            hypervel/pennant:0.4.x-dev \
+            hypervel/permission:0.4.x-dev \
+            hypervel/saloon:0.4.x-dev \
+            hypervel/sanctum:0.4.x-dev \
+            hypervel/scout:0.4.x-dev \
+            hypervel/sentry:0.4.x-dev \
+            hypervel/telescope:0.4.x-dev
+          php artisan jwt:secret --no-interaction
+          php artisan migrate --force --no-interaction
+
+      - name: Verify optional packages without Tenancy
+        if: ${{ !inputs.published }}
+        working-directory: ${{ env.HYPERVEL_APP_DIR }}
+        env:
+          OTEL_TRACES_EXPORTER: none
+          OTEL_METRICS_EXPORTER: none
+          OTEL_LOGS_EXPORTER: none
+        run: |
+          cp "$GITHUB_WORKSPACE/.github/scripts/tenancy-skeleton/TenancyDisabledPackagesTest.php" tests/Feature/TenancyDisabledPackagesTest.php
+          php artisan config:cache
+          php artisan route:cache
+          php artisan about
+          php artisan config:clear
+          php artisan route:clear
+          composer analyse
+          vendor/bin/phpunit
+
+      - name: Copy the checked-out skeleton for isolated Tenancy verification
+        if: ${{ !inputs.published }}
+        run: |
+          mkdir -p "$TENANCY_APP_DIR"
+          cp -a skeletons/hypervel/. "$TENANCY_APP_DIR/"
+          php .github/scripts/use-local-packages.php "$TENANCY_APP_DIR" 0.4.x-dev
+
+      - name: Install and configure Tenancy in isolated skeleton
+        if: ${{ !inputs.published }}
+        working-directory: ${{ env.TENANCY_APP_DIR }}
+        run: |
+          composer run-script post-root-package-install --no-interaction
+          composer require hypervel/tenancy:0.4.x-dev --prefer-dist --no-interaction --no-progress
+          php artisan key:generate --ansi
+          touch database/database.sqlite
+          php artisan tenancy:install --no-interaction --resolver=domain --domain=app.example.test --users=shared
+          php "$GITHUB_WORKSPACE/.github/scripts/configure-tenancy-skeleton.php" "$TENANCY_APP_DIR"
+          cp "$GITHUB_WORKSPACE/.github/scripts/tenancy-skeleton/TenancyEnabledMembershipTest.php" tests/Feature/TenancyEnabledMembershipTest.php
+          php artisan migrate --force --no-interaction
+
+      - name: Verify Tenancy schema, caches, analysis, and membership
+        if: ${{ !inputs.published }}
+        working-directory: ${{ env.TENANCY_APP_DIR }}
+        run: |
+          php artisan tenancy:schema:check
+          php artisan config:cache
+          php artisan route:cache
+          php artisan tenancy:schema:check
+          php artisan about
+          php artisan config:clear
+          php artisan route:clear
+          composer analyse
+          TENANCY_CACHE_STORE=array vendor/bin/phpunit
