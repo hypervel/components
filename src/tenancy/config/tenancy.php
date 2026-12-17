@@ -326,22 +326,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Observability Integrations
-    |--------------------------------------------------------------------------
-    |
-    | When their service providers are loaded, the following integrations may
-    | add tenant context to supported observability tools. Security
-    | integrations are enabled automatically and are not controlled here.
-    |
-    */
-
-    'integrations' => [
-        'telescope' => true,
-        'sentry' => true,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | PostgreSQL Row-Level Security
     |--------------------------------------------------------------------------
     |

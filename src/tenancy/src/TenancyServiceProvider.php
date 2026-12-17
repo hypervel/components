@@ -40,6 +40,7 @@ use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Request;
+use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Log\Listeners\LogSecurityEvent;
 use Hypervel\Notifications\DatabaseNotification;
 use Hypervel\Queue\Queue;
@@ -129,7 +130,6 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
-use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Validation\Factory as ValidationFactory;
@@ -280,7 +280,6 @@ class TenancyServiceProvider extends ServiceProvider
                 $this->app->make(TenantTablePolicyRegistrar::class),
             );
         });
-        $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
 
         $events->listen(BeforeMainServerStart::class, function (): void {
             $domain = $this->app->make(SurfaceMatcher::class)->landlordRegistrableDomain();
@@ -324,6 +323,7 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $this->registerBroadcasting($channels);
         $this->registerQueueContext($jobs, $tenancy);
+        ContextRepository::reconcileHydratedUsing($tenancy->reconcileLogContext(...));
         $this->registerValidationPresenceConditions();
         $this->registerAuthCacheKeyResolver($tenancy);
         $rateLimiter->resolveKeyScopeUsing(

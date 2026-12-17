@@ -113,6 +113,14 @@ class SentryConfig
     }
 
     /**
+     * Determine whether captured Sentry events should include the active tenant tag.
+     */
+    public function shouldTagTenant(): bool
+    {
+        return $this->config->boolean($this->root . '.tenancy.tag_events');
+    }
+
+    /**
      * Retrieve the merged Sentry configuration.
      *
      * @return array<string, mixed>

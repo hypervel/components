@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Sentry\Features;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Database\QueryException;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Sentry\Features\ConsoleIntegration;
@@ -111,7 +111,7 @@ class ConsoleIntegrationTest extends TestCase
             ],
         ];
 
-        $this->dispatchHypervelEvent(new BeforeHandle($command, $input));
+        $this->dispatchHypervelEvent(new BeforeExecute($command, $input));
 
         $this->assertSame(['input' => $expectedInput], $this->getLastSentryBreadcrumb()->getMetadata());
 
@@ -224,14 +224,14 @@ class ConsoleIntegrationTest extends TestCase
         $inner = new NestedConsoleIntegrationCommand;
         $input = new ArgvInput(['artisan']);
 
-        $dispatcher->listen(BeforeHandle::class, [$integration, 'beforeHandle']);
+        $dispatcher->listen(BeforeExecute::class, [$integration, 'beforeExecute']);
         $dispatcher->listen(AfterExecute::class, static function (AfterExecute $event) use ($inner): ?bool {
             return $event->command === $inner ? false : null;
         });
         $dispatcher->listen(AfterExecute::class, [$integration, 'afterExecute']);
 
-        $dispatcher->dispatch(new BeforeHandle($outer, $input));
-        $dispatcher->dispatch(new BeforeHandle($inner, $input));
+        $dispatcher->dispatch(new BeforeExecute($outer, $input));
+        $dispatcher->dispatch(new BeforeExecute($inner, $input));
         $innerScope = $this->getCurrentSentryScope();
 
         $dispatcher->dispatch(new AfterExecute($inner, null, $input, 0));
@@ -288,13 +288,13 @@ class ConsoleIntegrationTest extends TestCase
         $inner = new NestedConsoleIntegrationCommand;
         $input = new ArgvInput(['artisan', '--foo=bar']);
 
-        $integration->beforeHandle(new BeforeHandle($outer, $input));
+        $integration->beforeExecute(new BeforeExecute($outer, $input));
         $outerScope = $this->getCurrentSentryScope();
 
         $dispatcher = new Dispatcher($this->app);
-        $dispatcher->listen(BeforeHandle::class, static fn (): bool => false);
-        $dispatcher->listen(BeforeHandle::class, [$integration, 'beforeHandle']);
-        $dispatcher->dispatch(new BeforeHandle($inner, $input));
+        $dispatcher->listen(BeforeExecute::class, static fn (): bool => false);
+        $dispatcher->listen(BeforeExecute::class, [$integration, 'beforeExecute']);
+        $dispatcher->dispatch(new BeforeExecute($inner, $input));
 
         $integration->afterExecute(new AfterExecute($inner, null, $input, 0));
 
@@ -329,7 +329,7 @@ class ConsoleIntegrationTest extends TestCase
      */
     private function dispatchCommandStartEvent(Command $command, bool $withValue = false): void
     {
-        $this->dispatchHypervelEvent(new BeforeHandle(
+        $this->dispatchHypervelEvent(new BeforeExecute(
             $command,
             $this->commandInput($command, $withValue),
         ));

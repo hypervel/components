@@ -66,6 +66,13 @@ class Repository implements ReplicableContext
     protected static ?Closure $handleUnserializeExceptionsUsing = null;
 
     /**
+     * The callback that reconciles hydrated context with framework-owned state.
+     *
+     * @var null|(Closure(self): void)
+     */
+    protected static ?Closure $reconcileHydratedUsing = null;
+
+    /**
      * Create a new context repository instance.
      */
     public function __construct(
@@ -614,12 +621,19 @@ class Repository implements ReplicableContext
     }
 
     /**
-     * Flush all static state.
+     * Set the framework callback that reconciles hydrated context before ContextHydrated fires.
+     *
+     * The callback persists in a static property for the worker lifetime and
+     * runs on every subsequent context hydration.
+     *
+     * @internal
+     *
+     * @param null|(Closure(self): void) $callback
      */
-    public static function flushState(): void
+    #[BootOnly]
+    public static function reconcileHydratedUsing(?Closure $callback): void
     {
-        static::$handleUnserializeExceptionsUsing = null;
-        static::flushMacros();
+        static::$reconcileHydratedUsing = $callback;
     }
 
     // --- Internal transport ---
@@ -670,43 +684,51 @@ class Repository implements ReplicableContext
      */
     public function hydrate(?array $context): static
     {
-        $unserialize = function (string $value, string $key, bool $hidden): mixed {
-            try {
-                return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value) {
-                    if ($value instanceof __PHP_Incomplete_Class) {
-                        // Report only the missing class name so hidden context properties are not written to logs.
-                        $class = ((array) $value)['__PHP_Incomplete_Class_Name'] ?? null;
+        if ($context === null) {
+            $this->flush();
+        } else {
+            $unserialize = function (string $value, string $key, bool $hidden): mixed {
+                try {
+                    return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value) {
+                        if ($value instanceof __PHP_Incomplete_Class) {
+                            // Report only the missing class name so hidden context properties are not written to logs.
+                            $class = ((array) $value)['__PHP_Incomplete_Class_Name'] ?? null;
 
-                        throw new RuntimeException('Value is incomplete class: ' . (is_string($class) && $class !== '' ? $class : 'unknown'));
-                    }
-                });
-            } catch (Throwable $exception) {
-                if (static::$handleUnserializeExceptionsUsing !== null) {
-                    return (static::$handleUnserializeExceptionsUsing)($exception, $key, $value, $hidden);
-                }
-
-                if ($exception instanceof ModelNotFoundException) {
-                    if (function_exists('report')) {
-                        report($exception);
+                            throw new RuntimeException('Value is incomplete class: ' . (is_string($class) && $class !== '' ? $class : 'unknown'));
+                        }
+                    });
+                } catch (Throwable $exception) {
+                    if (static::$handleUnserializeExceptionsUsing !== null) {
+                        return (static::$handleUnserializeExceptionsUsing)($exception, $key, $value, $hidden);
                     }
 
-                    return null;
+                    if ($exception instanceof ModelNotFoundException) {
+                        if (function_exists('report')) {
+                            report($exception);
+                        }
+
+                        return null;
+                    }
+
+                    throw $exception;
                 }
+            };
 
-                throw $exception;
-            }
-        };
+            [$data, $hidden] = [
+                (new Collection($context['data'] ?? []))
+                    ->map(fn (string $value, string $key) => $unserialize($value, $key, false))
+                    ->all(),
+                (new Collection($context['hidden'] ?? []))
+                    ->map(fn (string $value, string $key) => $unserialize($value, $key, true))
+                    ->all(),
+            ];
 
-        [$data, $hidden] = [
-            (new Collection($context['data'] ?? []))
-                ->map(fn (string $value, string $key) => $unserialize($value, $key, false))
-                ->all(),
-            (new Collection($context['hidden'] ?? []))
-                ->map(fn (string $value, string $key) => $unserialize($value, $key, true))
-                ->all(),
-        ];
+            $this->flush()->add($data)->addHidden($hidden);
+        }
 
-        $this->flush()->add($data)->addHidden($hidden);
+        if (static::$reconcileHydratedUsing !== null) {
+            (static::$reconcileHydratedUsing)($this);
+        }
 
         if ($this->events->hasListeners(ContextHydrated::class)) {
             $this->events->dispatch(new ContextHydrated($this));
@@ -733,5 +755,15 @@ class Repository implements ReplicableContext
     {
         return ! $this->hasHidden($key)
             || (is_array($this->hidden[$key]) && array_is_list($this->hidden[$key]));
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$handleUnserializeExceptionsUsing = null;
+        static::$reconcileHydratedUsing = null;
+        static::flushMacros();
     }
 }

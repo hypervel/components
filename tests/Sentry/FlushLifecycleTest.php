@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Sentry;
 use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event as ScheduledEvent;
@@ -204,7 +204,7 @@ class FlushLifecycleTest extends TestCase
             $command = new FlushLifecycleCommand;
             $input = new ArrayInput([]);
 
-            $feature->beforeHandle(new BeforeHandle($command, $input));
+            $feature->beforeExecute(new BeforeExecute($command, $input));
             $feature->afterExecute(new AfterExecute($command, null, $input, 0));
         });
     }
