@@ -6,7 +6,6 @@ use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Passport\Enums\TenancyMode;
-use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -24,10 +23,6 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        if (DB::pretending() && ! $this->shouldRun()) {
-            return;
-        }
-
         $tenantClients = config()->enum('passport.tenancy.clients', TenancyMode::class) === TenancyMode::Tenant;
 
         foreach (['oauth_auth_codes', 'oauth_access_tokens'] as $name) {

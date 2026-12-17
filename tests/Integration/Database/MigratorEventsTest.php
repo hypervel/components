@@ -157,6 +157,10 @@ class MigratorEventsTest extends TestCase
                 && isset($event->options['pretend'])
                 && $event->options['pretend'] === true;
         });
+
+        Event::assertNotDispatched(MigrationSkipped::class);
+        Event::assertNotDispatched(MigrationStarted::class);
+        Event::assertNotDispatched(MigrationEnded::class);
     }
 
     public function testMigrationEventsContainTheMigrationAndMethod(): void

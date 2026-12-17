@@ -7,7 +7,10 @@ namespace Hypervel\Pennant;
 use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Pennant\Commands\FeatureMakeCommand;
 use Hypervel\Pennant\Commands\PurgeCommand;
+use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\View\Compilers\BladeCompiler;
 use UnitEnum;
 
@@ -21,6 +24,27 @@ class PennantServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/pennant.php', 'pennant');
+
+        $configureManager = function (FeatureManager $manager): void {
+            if (! $this->app->bound(TenancyManager::class)) {
+                return;
+            }
+
+            $this->app->make(TenancyIntegration::class)->register($manager);
+        };
+
+        $this->callAfterResolving(FeatureManager::class, $configureManager);
+
+        if (! $this->app->isBooted()) {
+            $ensureConfigured = function () use ($configureManager): void {
+                if ($this->app->resolved(FeatureManager::class)) {
+                    $configureManager($this->app->make(FeatureManager::class));
+                }
+            };
+
+            $this->app->registered($ensureConfigured);
+            $this->app->booting($ensureConfigured);
+        }
     }
 
     /**
@@ -60,6 +84,11 @@ class PennantServiceProvider extends ServiceProvider
         });
 
         $this->listenForEvents();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+            $this->app->tag([TenancyIntegration::class], TenantCacheInvalidator::TAG);
+        }
     }
 
     /**

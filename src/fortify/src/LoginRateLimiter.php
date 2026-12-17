@@ -18,7 +18,7 @@ use function is_string;
 
 class LoginRateLimiter
 {
-    protected const string LIMITER_NAME = 'fortify-login';
+    private const string LIMITER_NAME = 'fortify-login';
 
     /**
      * Create a new login rate limiter instance.
