@@ -133,6 +133,21 @@ $result = $proceedingJoinPoint->processOriginalMethod();
 
 Most aspects should call `process` so other matching aspects still run.
 
+If `process` throws an exception, you may call it again to retry the remaining aspects and the original method:
+
+```php
+public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+{
+    try {
+        return $proceedingJoinPoint->process();
+    } catch (ConnectionException) {
+        return $proceedingJoinPoint->process();
+    }
+}
+```
+
+Calling `process` again after it has returned is not supported.
+
 <a name="working-with-arguments"></a>
 ### Working with Arguments
 

@@ -13,6 +13,7 @@ use Hypervel\Di\Aop\ProceedingJoinPoint;
 use Hypervel\Di\Aop\ProxyDispatcher;
 use Hypervel\Tests\Di\Fixtures\Aspect\NoProcessAspect;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use ValueError;
 use WeakReference;
@@ -241,6 +242,58 @@ class ProxyDispatcherTest extends TestCase
         ));
     }
 
+    #[DataProvider('failedFirstAttempts')]
+    public function testAspectMayContinueAgainAfterTheChainThrows(bool $innerAspectFails): void
+    {
+        AspectCollector::setAround(DispatcherCallbackAspect::class, [ProxyDispatcherTarget::class . '::number'], 20);
+        AspectCollector::setAround(DispatcherInnerCallbackAspect::class, [ProxyDispatcherTarget::class . '::number'], 10);
+        $innerRuns = 0;
+        $originalRuns = 0;
+        Container::getInstance()->instance(DispatcherCallbackAspect::class, new DispatcherCallbackAspect(
+            static function (ProceedingJoinPoint $point): mixed {
+                try {
+                    return $point->process();
+                } catch (RuntimeException) {
+                    return $point->process();
+                }
+            }
+        ));
+        Container::getInstance()->instance(DispatcherInnerCallbackAspect::class, new DispatcherInnerCallbackAspect(
+            static function (ProceedingJoinPoint $point) use (&$innerRuns, $innerAspectFails): mixed {
+                if (++$innerRuns === 1 && $innerAspectFails) {
+                    throw new RuntimeException('The first attempt failed.');
+                }
+
+                return $point->process() + 1;
+            }
+        ));
+
+        $result = ProxyDispatcher::dispatch(
+            ProxyDispatcherTarget::class,
+            'number',
+            $this->arguments(['value' => 2]),
+            static function (array $arguments) use (&$originalRuns, $innerAspectFails): int {
+                if (++$originalRuns === 1 && ! $innerAspectFails) {
+                    throw new RuntimeException('The first attempt failed.');
+                }
+
+                return $arguments['value'];
+            },
+            null
+        );
+
+        $this->assertSame(3, $result);
+        $this->assertSame(2, $innerRuns);
+    }
+
+    public static function failedFirstAttempts(): array
+    {
+        return [
+            'an inner aspect throws' => [true],
+            'the original method throws' => [false],
+        ];
+    }
+
     public function testShortCircuitedInvocationIsNotRetainedByTheCachedChain(): void
     {
         AspectCollector::setAround(DispatcherCallbackAspect::class, [ProxyDispatcherTarget::class . '::name']);
@@ -419,6 +472,10 @@ class DispatcherCallbackAspect extends AbstractAspect
     {
         return ($this->callback)($proceedingJoinPoint);
     }
+}
+
+class DispatcherInnerCallbackAspect extends DispatcherCallbackAspect
+{
 }
 
 class DispatcherScopedAspect extends AbstractAspect

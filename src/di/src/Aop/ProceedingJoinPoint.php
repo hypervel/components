@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Di\Exceptions\Exception;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionMethod;
+use Throwable;
 
 use function is_string;
 
@@ -38,6 +39,9 @@ class ProceedingJoinPoint
 
     /**
      * Delegate to the next aspect in the chain.
+     *
+     * An aspect may call this again after it throws, to retry the rest of the chain.
+     * Calling it again after it has returned is not supported.
      */
     public function process(): mixed
     {
@@ -46,7 +50,15 @@ class ProceedingJoinPoint
             throw new Exception('The pipe is not instanceof \Closure');
         }
 
-        return $closure($this);
+        try {
+            return $closure($this);
+        } catch (Throwable $throwable) {
+            // Inner links have already advanced the pipe. Point it back at this aspect's
+            // continuation so the aspect can call process() again after a failure.
+            $this->pipe = $closure;
+
+            throw $throwable;
+        }
     }
 
     /**
