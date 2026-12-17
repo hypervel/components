@@ -7,13 +7,14 @@ namespace Hypervel\Tenancy\Database;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConfigurationUrlParser;
-use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_any;
 use function array_filter;
 use function array_merge;
 use function array_values;
@@ -40,15 +41,15 @@ class TenantConnectionCompatibility
      */
     public function sharesDatabase(string $connection): bool
     {
-        $connection = ConnectionName::parse($connection)->base;
+        $base = ConnectionName::parse($connection)->base;
         $tenantConnection = $this->tenantConnectionName();
 
-        if ($connection === $tenantConnection) {
+        if ($base === $tenantConnection) {
             return true;
         }
 
         [$driver, $mismatch] = $this->compareConfiguredLocations(
-            $connection,
+            $base,
             $tenantConnection,
         );
 
@@ -57,8 +58,8 @@ class TenantConnectionCompatibility
         }
 
         return $this->liveIdentityErrors(
-            $connection,
-            $connection,
+            $base,
+            $base,
             $tenantConnection,
             $driver,
         ) === [];
@@ -177,23 +178,23 @@ class TenantConnectionCompatibility
     }
 
     /**
-     * Return normalized authoritative locations for one connection.
+     * Return normalized authoritative locations grouped per writer for one connection.
      *
      * @param list<array<string, mixed>> $candidates
-     * @return list<array{driver: string, endpoint: string, database: string, prefix: string}>
+     * @return list<non-empty-list<array{driver: string, endpoint: string, database: string, prefix: string}>>
      */
     protected function locationIdentities(
         string $connection,
         array $candidates,
     ): array {
-        $identities = [];
+        $groups = [];
 
         foreach ($candidates as $candidate) {
             $driver = $candidate['driver'] ?? null;
             $prefix = (string) ($candidate['prefix'] ?? '');
 
             if ($driver === 'sqlite') {
-                $identities[] = [
+                $group = [[
                     'driver' => 'sqlite',
                     'endpoint' => $this->sqliteDatabaseIdentity(
                         $connection,
@@ -201,7 +202,11 @@ class TenantConnectionCompatibility
                     ),
                     'database' => '',
                     'prefix' => $prefix,
-                ];
+                ]];
+
+                if (! in_array($group, $groups, true)) {
+                    $groups[] = $group;
+                }
 
                 continue;
             }
@@ -209,63 +214,87 @@ class TenantConnectionCompatibility
             $family = in_array($driver, ['mysql', 'mariadb'], true)
                 ? 'mysql'
                 : $driver;
-            $database = (string) ($candidate['database'] ?? '');
-            $port = (string) ($candidate['port'] ?? match ($family) {
+            $logicalDatabase = (string) ($candidate['database'] ?? '');
+            $logicalPort = (string) ($candidate['port'] ?? match ($family) {
                 'mysql' => 3306,
                 'pgsql' => 5432,
                 default => '',
             });
             $socket = (string) ($candidate['unix_socket'] ?? '');
 
-            if ($socket !== '') {
-                $identities[] = [
-                    'driver' => (string) $family,
+            if ($family === 'mysql' && $socket !== '') {
+                $group = [[
+                    'driver' => 'mysql',
                     'endpoint' => 'socket:' . $socket,
-                    'database' => $database,
+                    'database' => $logicalDatabase,
                     'prefix' => $prefix,
-                ];
+                ]];
+
+                if (! in_array($group, $groups, true)) {
+                    $groups[] = $group;
+                }
 
                 continue;
             }
+
+            $effectiveDatabase = $family === 'pgsql'
+                ? (string) ($candidate['connect_via_database'] ?? $candidate['database'] ?? '')
+                : $logicalDatabase;
+            $effectivePort = $family === 'pgsql'
+                ? (string) ($candidate['connect_via_port'] ?? $candidate['port'] ?? 5432)
+                : $logicalPort;
 
             $hosts = $candidate['host'] ?? '';
             $hosts = is_array($hosts) ? $hosts : [$hosts];
 
             foreach ($hosts as $host) {
-                $identity = [
+                $normalizedHost = strtolower((string) $host);
+                $group = [[
                     'driver' => (string) $family,
-                    'endpoint' => strtolower((string) $host) . ':' . $port,
-                    'database' => $database,
+                    'endpoint' => $normalizedHost . ':' . $effectivePort,
+                    'database' => $effectiveDatabase,
                     'prefix' => $prefix,
-                ];
+                ]];
 
-                if (! in_array($identity, $identities, true)) {
-                    $identities[] = $identity;
+                // Preserve logical pool-to-direct PostgreSQL matches alongside the effective DSN route.
+                if ($family === 'pgsql' && ($effectivePort !== $logicalPort || $effectiveDatabase !== $logicalDatabase)) {
+                    $group[] = [
+                        'driver' => 'pgsql',
+                        'endpoint' => $normalizedHost . ':' . $logicalPort,
+                        'database' => $logicalDatabase,
+                        'prefix' => $prefix,
+                    ];
+                }
+
+                if (! in_array($group, $groups, true)) {
+                    $groups[] = $group;
                 }
             }
         }
 
-        return $identities;
+        return $groups;
     }
 
     /**
      * Return the first configured location property that differs.
      *
-     * @param list<array{driver: string, endpoint: string, database: string, prefix: string}> $locations
-     * @param list<array{driver: string, endpoint: string, database: string, prefix: string}> $tenantLocations
+     * @param list<non-empty-list<array{driver: string, endpoint: string, database: string, prefix: string}>> $locations
+     * @param list<non-empty-list<array{driver: string, endpoint: string, database: string, prefix: string}>> $tenantLocations
      */
     protected function locationMismatchProperty(
         array $locations,
         array $tenantLocations,
     ): ?string {
-        foreach ($locations as $location) {
-            if (in_array($location, $tenantLocations, true)) {
+        $referenceLocations = array_merge(...$tenantLocations);
+
+        foreach ($locations as $group) {
+            if (array_any($group, static fn (array $location): bool => in_array($location, $referenceLocations, true))) {
                 continue;
             }
 
             $matchingDriver = array_filter(
-                $tenantLocations,
-                static fn (array $tenantLocation): bool => $tenantLocation['driver'] === $location['driver'],
+                $referenceLocations,
+                static fn (array $tenantLocation): bool => $tenantLocation['driver'] === $group[0]['driver'],
             );
 
             if ($matchingDriver === []) {
@@ -274,7 +303,10 @@ class TenantConnectionCompatibility
 
             $matchingEndpoint = array_filter(
                 $matchingDriver,
-                static fn (array $tenantLocation): bool => $tenantLocation['endpoint'] === $location['endpoint'],
+                static fn (array $tenantLocation): bool => array_any(
+                    $group,
+                    static fn (array $location): bool => $tenantLocation['endpoint'] === $location['endpoint'],
+                ),
             );
 
             if ($matchingEndpoint === []) {
@@ -283,7 +315,11 @@ class TenantConnectionCompatibility
 
             $matchingDatabase = array_filter(
                 $matchingEndpoint,
-                static fn (array $tenantLocation): bool => $tenantLocation['database'] === $location['database'],
+                static fn (array $tenantLocation): bool => array_any(
+                    $group,
+                    static fn (array $location): bool => $tenantLocation['endpoint'] === $location['endpoint']
+                        && $tenantLocation['database'] === $location['database'],
+                ),
             );
 
             return $matchingDatabase === [] ? 'database' : 'table prefix';
@@ -350,8 +386,8 @@ class TenantConnectionCompatibility
      */
     protected function postgresIdentityErrors(
         string $label,
-        ConnectionInterface $engine,
-        ConnectionInterface $tenant,
+        Connection $engine,
+        Connection $tenant,
     ): array {
         $engineIdentity = $this->postgresIdentity($engine);
         $tenantIdentity = $this->postgresIdentity($tenant);
@@ -382,16 +418,16 @@ class TenantConnectionCompatibility
      * @return array{database: string, schema: string, system_identifier: string}
      */
     protected function postgresIdentity(
-        ConnectionInterface $connection,
+        Connection $connection,
     ): array {
-        $row = (array) $connection->selectOne(
+        $row = $this->selectIdentityRow(
+            $connection,
             <<<'SQL'
                 select
                     current_database() as database_name,
                     current_schema() as schema_name,
                     (pg_control_system()).system_identifier::text as system_identifier
                 SQL,
-            useReadPdo: false,
         );
 
         if (($row['database_name'] ?? '') === ''
@@ -414,8 +450,8 @@ class TenantConnectionCompatibility
      */
     protected function mysqlIdentityErrors(
         string $label,
-        ConnectionInterface $engine,
-        ConnectionInterface $tenant,
+        Connection $engine,
+        Connection $tenant,
     ): array {
         $engineDatabase = $this->currentMysqlDatabase($engine);
         $tenantDatabase = $this->currentMysqlDatabase($tenant);
@@ -436,11 +472,11 @@ class TenantConnectionCompatibility
      * Return one live MySQL or MariaDB database selection.
      */
     protected function currentMysqlDatabase(
-        ConnectionInterface $connection,
+        Connection $connection,
     ): string {
-        $row = (array) $connection->selectOne(
+        $row = $this->selectIdentityRow(
+            $connection,
             'select database() as database_name',
-            useReadPdo: false,
         );
 
         if (($row['database_name'] ?? '') === '') {
@@ -448,5 +484,19 @@ class TenantConnectionCompatibility
         }
 
         return (string) $row['database_name'];
+    }
+
+    /**
+     * Run a read-only identity query on the writer even when the connection is pretending.
+     *
+     * @return array<string, mixed>
+     */
+    protected function selectIdentityRow(
+        Connection $connection,
+        string $query,
+    ): array {
+        return $connection->withoutPretending(
+            static fn (): array => (array) $connection->selectOne($query, useReadPdo: false),
+        );
     }
 }

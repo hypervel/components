@@ -700,6 +700,61 @@ class CacheFailoverStoreTest extends TestCase
         $store->lock('my-lock', 30);
     }
 
+    public function testPutManyAcrossBackendsWritesAllBackendsHandlesPartialFailureAndRejectsEmptyList(): void
+    {
+        $empty = new FailoverStore(Double::for(CacheManager::class)->strict(), new EventDispatcher, []);
+
+        try {
+            (new Repository($empty))->putManyAcrossBackends(['k' => 'v'], 60);
+            $this->fail('Expected empty failover store to reject putManyAcrossBackends.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('All failover cache stores failed.', $exception->getMessage());
+        }
+
+        $primary = new ArrayStore;
+        $fallback = new ArrayStore;
+        $upper = new ArrayStore;
+
+        $failover = $this->makeFailoverStore([
+            'primary' => $primary,
+            'fallback' => $fallback,
+        ]);
+        $nestedRepo = new Repository(new MemoizedStore('nested', new Repository(new StackStore([$upper, $failover]))));
+
+        $this->assertTrue($nestedRepo->putManyAcrossBackends(['token' => 'gen-1'], 60));
+        $this->assertSame('gen-1', $primary->get('token')['value']);
+        $this->assertSame('gen-1', $fallback->get('token')['value']);
+        $this->assertSame('gen-1', $upper->get('token')['value']);
+
+        // When primary throws inside a nested stack, upper and fallback still receive the new value while failure propagates.
+        $outage = new RuntimeException('Primary unavailable.');
+        $failingPrimary = Double::for(Store::class)->strict();
+        $failingPrimary->expects('putMany')->throws($outage);
+
+        $events = new EventDispatcher;
+        $failedEvents = [];
+        $events->listen(CacheFailedOver::class, static function (CacheFailedOver $event) use (&$failedEvents): void {
+            $failedEvents[] = $event->storeName;
+        });
+
+        $degradedFailover = $this->makeFailoverStore([
+            'primary' => $failingPrimary,
+            'fallback' => $fallback,
+        ], $events);
+        $degradedRepo = new Repository(new StackStore([$upper, $degradedFailover]));
+
+        try {
+            $degradedRepo->putManyAcrossBackends(['token' => 'gen-2'], 60);
+            $this->fail('Expected partial failover outage to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($outage, $exception);
+        }
+
+        $this->assertSame(['primary'], $failedEvents);
+        $this->assertSame('gen-2', $upper->get('token')['value']);
+        $this->assertSame('gen-2', $fallback->get('token')['value']);
+    }
+
     /**
      * Create a failover store with the given named backing stores.
      *

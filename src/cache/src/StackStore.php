@@ -151,14 +151,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         return $this->callStores(
             // Like put(), each layer's expiration starts when that layer is written, matching its TTL.
-            static function (StackStoreProxy $store) use ($values, $seconds): bool {
-                $expiration = CarbonImmutable::now()->getTimestamp() + $seconds;
-
-                return $store->putMany(
-                    array_map(static fn (mixed $value): array => ['value' => $value, 'expiration' => $expiration], $values),
-                    $seconds,
-                );
-            },
+            fn (StackStoreProxy $store): bool => $store->putMany($this->wrapManyValues($values, $seconds), $seconds),
             static function (StackStoreProxy $store) use ($values): void {
                 $cancellation = null;
 
@@ -183,6 +176,42 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
             },
             // A layer can store some keys before its batch write reports failure.
             rollbackFailedStore: true,
+        );
+    }
+
+    /**
+     * Store multiple items across every layer and every failover backend without rolling back healthy layers.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $values
+     */
+    public function putManyAcrossBackends(array $values, int $seconds): bool
+    {
+        if ($values === []) {
+            return true;
+        }
+
+        $records = $this->wrapManyValues($values, $seconds);
+
+        return $this->callAllStores(
+            static fn (StackStoreProxy $store): bool => $store->putManyAcrossBackends($records, $seconds),
+        );
+    }
+
+    /**
+     * Wrap a batch of values in stack records with a shared expiration timestamp.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, array{value: mixed, expiration: int}>
+     */
+    private function wrapManyValues(array $values, int $seconds): array
+    {
+        $expiration = CarbonImmutable::now()->getTimestamp() + $seconds;
+
+        return array_map(
+            static fn (mixed $value): array => ['value' => $value, 'expiration' => $expiration],
+            $values,
         );
     }
 
@@ -288,6 +317,28 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         return $bottom instanceof self
             ? $bottom->supportsCoordinatedFills()
             : ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
+    }
+
+    /**
+     * Determine whether any layer in this stack contains a failover store.
+     *
+     * @internal
+     */
+    public function containsFailoverStore(): bool
+    {
+        foreach ($this->stores as $layer) {
+            $store = $layer->getStore();
+
+            while ($store instanceof MemoizedStore) {
+                $store = $store->getInnerStore();
+            }
+
+            if ($store instanceof FailoverStore || ($store instanceof self && $store->containsFailoverStore())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

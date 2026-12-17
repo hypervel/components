@@ -283,6 +283,16 @@ abstract class Connector
     }
 
     /**
+     * Determine whether cached responses for this connector are shared across tenants.
+     *
+     * @internal
+     */
+    final public function resolveSharesCacheAcrossTenants(): bool
+    {
+        return $this->sharesCacheAcrossTenants();
+    }
+
+    /**
      * Determine if the connector's rate limits apply to an operation.
      *
      * @internal
@@ -369,6 +379,14 @@ abstract class Connector
     protected function cacheableMethods(): array
     {
         return [Method::GET, Method::HEAD, Method::OPTIONS, Method::QUERY];
+    }
+
+    /**
+     * Determine whether cached responses for this connector may be shared across tenants.
+     */
+    protected function sharesCacheAcrossTenants(): bool
+    {
+        return false;
     }
 
     /**

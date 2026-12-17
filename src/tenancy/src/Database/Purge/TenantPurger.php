@@ -236,6 +236,10 @@ class TenantPurger
 
         $this->externalState->deleteExternalState($tenant);
 
+        foreach ($this->preflight->cacheInvalidators() as $invalidator) {
+            $invalidator->invalidateTenantCache($tenantKey);
+        }
+
         return $record === null
             ? $this->finalizeDiscard($tenant, $rootTable)
             : $this->finalizePurge($tenant, $record, $rootTable);
