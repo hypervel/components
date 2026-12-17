@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Scout;
+namespace Hypervel\Tests\Integration\Scout;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
@@ -11,16 +11,16 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Integrations\Tenancy\TenantScoutIndexPurger;
+use Hypervel\Scout\Integrations\Tenancy\TenantSearchCredentialIssuer;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Integrations\Scout\TenantScoutIndexPurger;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentialIssuer;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentials;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
+use Hypervel\Tests\Integration\Scout\Fixtures\Models\TenantScoutDocument;
 use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -62,14 +62,14 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
             'scout.driver' => $driver,
             'scout.prefix' => $prefix,
             'scout.queue.enabled' => false,
-            'tenancy.scout.models' => [
+            'scout.tenancy.models' => [
                 TenantScoutDocument::class => [
                     'indexes' => [
                         $credentialIndexes[1],
                     ],
                 ],
             ],
-            'tenancy.scout.credentials.models' => [
+            'scout.tenancy.credentials.models' => [
                 TenantScoutDocument::class,
             ],
             "scout.{$driver}.index-settings" => [
@@ -260,6 +260,7 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
         );
 
         try {
+            $this->app->make(EngineManager::class)->forgetEngine($this->searchDriver());
             $credentials = $this->app
                 ->make(TenantSearchCredentialIssuer::class)
                 ->issue();
@@ -331,7 +332,7 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
      *
      * @return array<string, list<int>>
      */
-    abstract protected function searchWithCredentials(TenantSearchCredentials $credentials): array;
+    abstract protected function searchWithCredentials(ScopedSearchKey $credentials): array;
 
     /**
      * Return service-specific raw search options.

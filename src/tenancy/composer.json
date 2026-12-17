@@ -78,7 +78,6 @@
         "symfony/routing": "~8.1.15 || ^8.2.2"
     },
     "suggest": {
-        "hypervel/scout": "Required for tenant-isolated search indexes and credentials.",
         "hypervel/sentry": "Required for tenant attribution in Sentry.",
         "hypervel/telescope": "Required for tenant tags in Telescope."
     },

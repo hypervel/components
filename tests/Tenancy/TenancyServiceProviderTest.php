@@ -170,7 +170,6 @@ class TenancyServiceProviderTest extends TestCase
         );
         $this->assertSame('stack', $config->string('tenancy.cache.store'));
         $this->assertSame('tenancy-data', $config->string('tenancy.data_operations.connection'));
-        $this->assertSame(300, $config->integer('tenancy.scout.credentials.ttl_seconds'));
         $this->assertSame('9 2 * * *', $config->string('tenancy.credential_pruning.schedule'));
         $this->assertSame('32 * * * *', $config->string('tenancy.domains.checks.schedule'));
 

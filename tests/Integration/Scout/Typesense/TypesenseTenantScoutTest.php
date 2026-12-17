@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Scout\Typesense;
+namespace Hypervel\Tests\Integration\Scout\Typesense;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTypesense;
-use Hypervel\Tenancy\Integrations\Scout\ScoutConfiguration;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentials;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
-use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
+use Hypervel\Tests\Integration\Scout\Fixtures\Models\TenantScoutDocument;
+use Hypervel\Tests\Integration\Scout\TenantScoutIntegrationTestCase;
+use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
 use function array_map;
@@ -20,6 +21,8 @@ use function sort;
 class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
 {
     use InteractsWithTypesense;
+
+    protected string $foreignDocumentId;
 
     /**
      * Share the Scout prefix with Typesense cleanup.
@@ -105,6 +108,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
         TenantScoutDocument $firstDocument,
         TenantScoutDocument $secondDocument,
     ): Closure {
+        $this->foreignDocumentId = (string) $secondDocument->id;
         $indexes = $this->expectedCredentialIndexes();
         $sideIndex = $indexes[1];
         $this->typesense->collections->create([
@@ -137,7 +141,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
             'collections' => $indexes,
         ]);
         config()->set(
-            'tenancy.scout.credentials.typesense.parent_key',
+            'scout.typesense.search_key',
             $key['value'],
         );
 
@@ -153,7 +157,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
     /**
      * Search Typesense through the issued scoped key.
      */
-    protected function searchWithCredentials(TenantSearchCredentials $credentials): array
+    protected function searchWithCredentials(ScopedSearchKey $credentials): array
     {
         $client = new TypesenseClient([
             ...$this->getTypesenseClientSettings(),
@@ -165,7 +169,12 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
             $result = $client
                 ->collections[$index]
                 ->documents
-                ->search(['q' => '*', 'query_by' => 'title']);
+                ->search([
+                    'q' => '*',
+                    'query_by' => 'title',
+                    // Verify the scoped key enforces filter_curated_hits against client-supplied pinned_hits.
+                    'pinned_hits' => $this->foreignDocumentId . ':1',
+                ]);
             $ids = array_map(
                 static fn (array $hit): int => (int) $hit['document']['id'],
                 $result['hits'],
@@ -175,6 +184,26 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
         }
 
         return $results;
+    }
+
+    #[Group('tenancy-security-invariant-search-tenant-filter')]
+    public function testBackendRawSearchFiltersPinnedCuratedHitsToCurrentTenant(): void
+    {
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $firstDocument = $this->document($first, 'Shared title', 'allowed');
+        $secondDocument = $this->document($second, 'Shared title', 'allowed');
+        $this->index([$firstDocument, $secondDocument]);
+        $this->establish($first);
+
+        $result = TenantScoutDocument::search('Shared title')
+            ->options([
+                'pinned_hits' => $secondDocument->id . ':1',
+                'filter_curated_hits' => false,
+            ])
+            ->raw();
+
+        $this->assertTenantRawResult($result, [$firstDocument->id]);
     }
 
     /**

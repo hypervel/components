@@ -56,8 +56,9 @@ class SecurityInvariantCoverageTest extends TestCase
             __DIR__,
             __DIR__ . '/../Grpc',
             __DIR__ . '/../Integration/Grpc',
-            __DIR__ . '/../Integration/Tenancy',
             __DIR__ . '/../Integration/Passport',
+            __DIR__ . '/../Integration/Scout',
+            __DIR__ . '/../Integration/Tenancy',
             __DIR__ . '/../Jwt',
             __DIR__ . '/../NestedSet',
             __DIR__ . '/../Oidc',
@@ -66,6 +67,7 @@ class SecurityInvariantCoverageTest extends TestCase
             __DIR__ . '/../Permission',
             __DIR__ . '/../Saloon',
             __DIR__ . '/../Sanctum',
+            __DIR__ . '/../Scout',
         ] as $directory) {
             $files = new RecursiveIteratorIterator(
                 new RecursiveDirectoryIterator(

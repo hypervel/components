@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Integration\Tenancy\Scout\Meilisearch;
+namespace Hypervel\Tests\Integration\Scout\Meilisearch;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithMeilisearch;
-use Hypervel\Tenancy\Integrations\Scout\ScoutConfiguration;
-use Hypervel\Tenancy\Integrations\Scout\TenantSearchCredentials;
+use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tests\Integration\Tenancy\Fixtures\TenantScoutDocument;
-use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
+use Hypervel\Tests\Integration\Scout\Fixtures\Models\TenantScoutDocument;
+use Hypervel\Tests\Integration\Scout\TenantScoutIntegrationTestCase;
 use Meilisearch\Client as MeilisearchClient;
 use Throwable;
 
@@ -141,8 +141,8 @@ class MeilisearchTenantScoutTest extends TenantScoutIntegrationTestCase
             $secret = $key->getKey();
             $this->assertNotNull($secret);
             config()->set([
-                'tenancy.scout.credentials.meilisearch.parent_key' => $secret,
-                'tenancy.scout.credentials.meilisearch.parent_key_uid' => $uid,
+                'scout.meilisearch.search_key' => $secret,
+                'scout.meilisearch.search_key_uid' => $uid,
             ]);
 
             return function () use ($sideIndex, $uid): void {
@@ -169,7 +169,7 @@ class MeilisearchTenantScoutTest extends TenantScoutIntegrationTestCase
     /**
      * Search Meilisearch through the issued tenant token.
      */
-    protected function searchWithCredentials(TenantSearchCredentials $credentials): array
+    protected function searchWithCredentials(ScopedSearchKey $credentials): array
     {
         $client = new MeilisearchClient(
             $this->getMeilisearchHost(),

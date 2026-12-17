@@ -342,43 +342,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Tenant Search
-    |--------------------------------------------------------------------------
-    |
-    | Here you may list each tenant-scoped searchable model and any index names
-    | Scout cannot discover from indexableAs() or searchableAs(). When a Scout
-    | prefix is configured, every additional index name must include it. For
-    | Algolia and Meilisearch, a different index returned by searchableAs()
-    | must also include the prefix. Direct search credentials use separate
-    | search-only parent keys, and a Typesense parent key must cover exactly
-    | the collections exposed by the listed models.
-    |
-    */
-
-    'scout' => [
-        'models' => [
-            // App\Models\Deploy::class => ['indexes' => ['myapp_deploys_popularity_desc']],
-        ],
-        'credentials' => [
-            'models' => [
-                // App\Models\Deploy::class,
-            ],
-            'ttl_seconds' => 300,
-            'algolia' => [
-                'parent_key' => env('TENANCY_SCOUT_ALGOLIA_SEARCH_KEY'),
-            ],
-            'meilisearch' => [
-                'parent_key' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY'),
-                'parent_key_uid' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY_UID'),
-            ],
-            'typesense' => [
-                'parent_key' => env('TENANCY_SCOUT_TYPESENSE_SEARCH_KEY'),
-            ],
-        ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | PostgreSQL Row-Level Security
     |--------------------------------------------------------------------------
     |

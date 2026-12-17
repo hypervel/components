@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Scout;
+namespace Hypervel\Scout;
 
 use Hypervel\Contracts\Support\Arrayable;
 
 /**
  * @implements Arrayable<array<string, mixed>>
  */
-class TenantSearchCredentials implements Arrayable
+final readonly class ScopedSearchKey implements Arrayable
 {
     /**
      * Create a direct-search credential response.
@@ -18,11 +18,11 @@ class TenantSearchCredentials implements Arrayable
      * @param array<string, mixed> $configuration
      */
     public function __construct(
-        public readonly string $driver,
-        public readonly string $credential,
-        public readonly int $expiresAt,
-        public readonly array $indexes,
-        public readonly array $configuration,
+        public string $driver,
+        public string $credential,
+        public int $expiresAt,
+        public array $indexes,
+        public array $configuration = [],
     ) {
     }
 

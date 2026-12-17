@@ -1380,13 +1380,16 @@ class MeilisearchEngineTest extends TestCase
     {
         $client = Double::for(Client::class)->strict();
         $engine = new MeilisearchEngine($client);
+        $wildcardRule = [
+            'attributePatterns' => ['*'],
+            'features' => ['filter' => ['equality' => false, 'comparison' => true]],
+        ];
 
         $settings = $engine->configureSoftDeleteFilter([
-            'filterableAttributes' => ['status'],
+            'filterableAttributes' => [$wildcardRule, 'status', '__soft_deleted'],
         ]);
 
-        $this->assertContains('__soft_deleted', $settings['filterableAttributes']);
-        $this->assertContains('status', $settings['filterableAttributes']);
+        $this->assertSame(['__soft_deleted', $wildcardRule, 'status'], $settings['filterableAttributes']);
     }
 
     public function testEngineForwardsCallsToMeilisearchClient(): void

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tenancy\Integrations\Scout;
+namespace Hypervel\Scout\Integrations\Tenancy;
 
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\DeletesByFilter;
-use Hypervel\Scout\Engines\TypesenseEngine;
+use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
@@ -23,11 +23,11 @@ class TenantScoutIndexPurger implements TenantExternalStateCleaner
     }
 
     /**
-     * Validate declared search-index ownership and engine support.
+     * Validate search-index ownership and purge engine capabilities.
      */
     public function validate(): void
     {
-        $this->scout->validate();
+        $this->scout->validate(requirePurgeCapability: true);
     }
 
     /**
@@ -38,33 +38,27 @@ class TenantScoutIndexPurger implements TenantExternalStateCleaner
      */
     public function clean(Model&Tenant $tenant): TenantExternalStateCleanupResult
     {
-        foreach ($this->scout->declaredModels() as $modelClass => $model) {
+        foreach ($this->scout->models() as $modelClass => $model) {
             $engine = $model->searchableUsing();
-            $driver = $this->scout->externalDriver(
-                $engine,
-                $modelClass,
-            );
 
-            if ($driver === null) {
+            if (! $this->scout->ensurePartitionedEngine($engine, $modelClass)) {
                 continue;
             }
 
-            /** @var DeletesByFilter $engine */
-            // Purge must include soft-deleted documents, so it bypasses Model::search().
-            $builder = new Builder(
+            if (! $engine instanceof DeletesByFilter) {
+                throw TenantScoutException::unsupportedPurgeEngine($modelClass, $engine::class);
+            }
+
+            // Purge must include soft-deleted documents and ignore app or model search defaults.
+            $builder = (new Builder(
                 model: $model,
                 query: '',
                 softDelete: false,
-            );
-            $builder->where(
+            ))->where(
                 ScoutConfiguration::TENANT_FIELD,
                 $tenant->getTenantKey(),
             );
-
-            if ($engine instanceof TypesenseEngine) {
-                // A model-level search filter must not narrow tenant erasure.
-                $builder->options(['filter_by' => '']);
-            }
+            $builder->explicitFiltersOnly = true;
 
             $engine->deleteByFilter($builder);
         }

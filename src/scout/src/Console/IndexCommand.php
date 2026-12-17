@@ -13,7 +13,6 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Scout;
-use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
@@ -62,6 +61,8 @@ class IndexCommand extends Command
 
         $name = $this->indexName($modelName, $config);
 
+        $owner = Scout::guardIndexCreation($model, $engine, $name);
+
         $this->createIndex($engine, $name, $options);
 
         if ($engine instanceof UpdatesIndexSettings) {
@@ -71,13 +72,13 @@ class IndexCommand extends Command
                 ?? $config->nullableArray("scout.{$driver}.index-settings.{$name}", null)
                 ?? [];
 
-            if ($model !== null
+            if ($owner instanceof Model
                 && $config->boolean('scout.soft_delete')
-                && in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
+                && in_array(SoftDeletes::class, class_uses_recursive($owner), true)) {
                 $settings = $engine->configureSoftDeleteFilter($settings);
             }
 
-            $settings = Scout::prepareIndexSettings($settings, $model, $engine, $name);
+            $settings = Scout::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $name);
 
             if ($settings) {
                 $engine->updateIndexSettings($name, $settings);
@@ -108,12 +109,6 @@ class IndexCommand extends Command
      */
     protected function indexName(string $name, Repository $config): string
     {
-        if (class_exists($name)) {
-            return (new $name)->indexableAs();
-        }
-
-        $prefix = $config->string('scout.prefix');
-
-        return ! Str::startsWith($name, $prefix) ? $prefix . $name : $name;
+        return Scout::resolveIndexName($name, $config);
     }
 }
