@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Support\SplPriorityQueue;
 use ValueError;
 
+use function array_is_list;
 use function array_merge;
 use function array_reverse;
 use function array_slice;
@@ -22,7 +23,10 @@ class ProxyDispatcher
     /**
      * Dispatch an intercepted method through its aspect chain.
      *
+     * The original method receives the `keys` map and reads its parameters from it by name.
+     *
      * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
+     * @param Closure(array<string, mixed>): mixed $originalMethod
      */
     public static function dispatch(
         string $className,
@@ -38,10 +42,25 @@ class ProxyDispatcher
             $arguments,
             $instance
         );
+        // Leave the join point as the sole owner so passing the map by reference avoids a copy.
+        unset($arguments);
 
         $chain = AspectManager::get($className, $methodName) ?? self::compile($className, $methodName);
 
         return $chain($proceedingJoinPoint);
+    }
+
+    /**
+     * Invoke from a strict call site and unpack variadics from a variable to preserve references.
+     *
+     * @internal
+     *
+     * @param list<mixed> $fixed
+     * @param array<array-key, mixed> $variadic
+     */
+    public static function invokeStrict(Closure $method, array $fixed, array &$variadic = []): mixed
+    {
+        return $method(...$fixed, ...$variadic);
     }
 
     /**
@@ -80,6 +99,20 @@ class ProxyDispatcher
             );
         }
 
+        // Generated proxies supply lists. Preserve positional reindexing for
+        // sparse inputs and the existing resolver for subclasses.
+        if (static::class === self::class) {
+            $fixedCount = count($fixed);
+            if ($position < $fixedCount && array_is_list($fixed)) {
+                return $fixed[$position];
+            }
+
+            $offset = $position - $fixedCount;
+            if ($offset >= 0 && $offset < count($variadic) && array_is_list($variadic)) {
+                return $variadic[$offset];
+            }
+        }
+
         return static::resolveArguments($count, $fixed, $variadic)[$position];
     }
 
@@ -91,6 +124,10 @@ class ProxyDispatcher
      */
     public static function captureVariadicArguments(array &$arguments, int $limit, bool $byReference): array
     {
+        if ($limit === 0) {
+            return [];
+        }
+
         $captured = [];
 
         foreach ($arguments as $key => &$argument) {
@@ -145,7 +182,12 @@ class ProxyDispatcher
             $queue->next();
         }
 
-        $chain = static fn (ProceedingJoinPoint $point): mixed => $point->processOriginalMethod();
+        // Mirrors ProceedingJoinPoint::processOriginalMethod() without the extra call.
+        $chain = static function (ProceedingJoinPoint $point): mixed {
+            $point->pipe = null;
+
+            return ($point->originalMethod)($point->arguments['keys']);
+        };
 
         foreach (array_reverse($resolvedAspects) as $aspect) {
             $next = $chain;
