@@ -244,6 +244,43 @@ PHP);
         $this->assertSame(2, $aspect->arguments['value']);
     }
 
+    #[DataProvider('variadicForwardingModes')]
+    public function testReplacedArgumentMapMayOmitVariadics(bool $strict, bool $byReference): void
+    {
+        $class = $this->className();
+        $reference = $byReference ? '&' : '';
+        $source = $this->classSource($class, <<<PHP
+    public function collect(int \$id, string {$reference}...\$rest): array
+    {
+        return [\$id, \$rest];
+    }
+PHP);
+        if (! $strict) {
+            $source = str_replace('strict_types=1', 'strict_types=0', $source);
+        }
+
+        $this->evaluate($this->generate($class, '/original/Variadics.php', $source, ReplaceArgumentsAspect::class));
+        $aspect = Container::getInstance()->make(ReplaceArgumentsAspect::class);
+        $target = new $class;
+        $value = 'discarded';
+
+        foreach ([false, true] as $bypass) {
+            $aspect->bypass = $bypass;
+            $aspect->arguments = ['id' => 2];
+            $this->assertSame([2, []], $target->collect(1, $value));
+        }
+    }
+
+    public static function variadicForwardingModes(): array
+    {
+        return [
+            'strict by value' => [true, false],
+            'strict by reference' => [true, true],
+            'weak by value' => [false, false],
+            'weak by reference' => [false, true],
+        ];
+    }
+
     public function testReplacedArgumentMapReceivesReferenceWritesThroughBothContinuations(): void
     {
         $class = $this->className();

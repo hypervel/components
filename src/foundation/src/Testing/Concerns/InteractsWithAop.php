@@ -106,6 +106,10 @@ trait InteractsWithAop
                     continue;
                 }
 
+                if (! isset($arguments[$name])) {
+                    continue;
+                }
+
                 foreach ($arguments[$name] as $key => &$value) {
                     if (is_string($key)) {
                         $resolved[$key] = &$value;

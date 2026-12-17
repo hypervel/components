@@ -179,6 +179,8 @@ public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
 }
 ```
 
+For a variadic parameter such as `...$tags`, the `tags` entry contains an array of values. If your aspect replaces the argument map and omits `tags`, the method receives an empty array for that parameter.
+
 <a name="aspect-priority"></a>
 ### Aspect Priority
 

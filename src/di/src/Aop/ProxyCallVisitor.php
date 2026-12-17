@@ -15,6 +15,7 @@ use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp\Coalesce as CoalesceAssign;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
 use PhpParser\Node\Expr\Closure;
@@ -370,6 +371,15 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             static fn (Param $parameter): bool => self::allowsScalarCoercion($parameter->type)
         );
 
+        // An aspect may omit the variadic entry. Reference binding and invokeStrict()
+        // require a variable, so initialize the entry before passing it by reference.
+        if ($variadic !== null && ($needsStrictCaller || $variadic->byRef)) {
+            $statements[] = new Expression(new CoalesceAssign(
+                $this->buildArgumentMapFetch($variadic),
+                new Array_([], ['kind' => Array_::KIND_SHORT])
+            ));
+        }
+
         if ($needsStrictCaller) {
             $helperCall = $this->buildStrictHelperCall($method, $variadic);
         } else {
@@ -420,9 +430,11 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $arguments = $this->usesArgumentCount ? [new Arg(new Variable($this->argumentCountVariable))] : [];
 
         foreach ($method->params as $parameter) {
-            $value = $parameter->variadic && $variadicReference !== null
-                ? $variadicReference
-                : $this->buildArgumentMapFetch($parameter);
+            $value = $this->buildArgumentMapFetch($parameter);
+            if ($parameter->variadic) {
+                $value = $variadicReference ?? new Coalesce($value, new Array_([], ['kind' => Array_::KIND_SHORT]));
+            }
+
             $arguments[] = new Arg($value, unpack: $parameter->variadic);
         }
 

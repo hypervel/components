@@ -94,6 +94,15 @@ class InteractsWithAopTest extends TestCase
         $this->assertSame([2, 'alpha', 'beta'], $result);
     }
 
+    public function testCallWithAspectsAcceptsAReplacementWithoutVariadics(): void
+    {
+        AspectCollector::setAround(OmitVariadicsAspect::class, [InteractsWithAopTarget::class . '::withVariadic']);
+
+        $result = $this->callWithAspects(new InteractsWithAopTarget, 'withVariadic', ['values' => ['discarded']]);
+
+        $this->assertSame([2], $result);
+    }
+
     public function testCallWithAspectsKeepsByReferenceWritesVisibleOnTheJoinPoint(): void
     {
         AspectCollector::setAround(ArgumentsAfterProcessAspect::class, [InteractsWithAopTarget::class . '::collect']);
@@ -281,6 +290,16 @@ class CaptureArgumentsAspect extends AbstractAspect
     public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
     {
         return $proceedingJoinPoint->getArguments();
+    }
+}
+
+class OmitVariadicsAspect extends AbstractAspect
+{
+    public function process(ProceedingJoinPoint $proceedingJoinPoint): mixed
+    {
+        $proceedingJoinPoint->arguments['keys'] = ['id' => 2];
+
+        return $proceedingJoinPoint->process();
     }
 }
 

@@ -51,6 +51,10 @@ class ProceedingJoinPointTest extends TestCase
         );
         $this->assertSame([1, 2, 'foo' => 3], $obj->getArguments());
 
+        $obj->arguments['keys'] = ['id' => 2];
+        $this->assertSame([2], $obj->getArguments());
+        $this->assertArrayNotHasKey('variadic', $obj->arguments['keys']);
+
         $obj = new ProceedingJoinPoint(
             fn () => 1,
             ProceedingJoinPointTarget::class,

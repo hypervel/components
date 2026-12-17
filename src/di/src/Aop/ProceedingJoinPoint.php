@@ -87,6 +87,10 @@ class ProceedingJoinPoint
                 continue;
             }
 
+            if (! isset($this->arguments['keys'][$order])) {
+                continue;
+            }
+
             foreach ($this->arguments['keys'][$order] as $key => &$value) {
                 if (is_string($key)) {
                     $result[$key] = &$value;
