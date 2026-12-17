@@ -37,6 +37,7 @@ use function array_column;
 use function array_diff_key;
 use function array_filter;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_values;
@@ -1706,17 +1707,17 @@ trait HasPermissions
         $roleIds = $this->roleKeySet($roles);
         $registrar = $this->permissionRegistrar();
 
-        return $registrar
-            ->getPermissions([], false, $this->getPermissionClass())
-            ->flatMap(
-                fn (Model $permission): Collection => $this->relationCollection($permission, 'roles')
-                    ->filter(fn (Model $role): bool => isset($roleIds[(string) $role->getKey()]))
-                    ->map(fn (Model $role): Model => $this->permissionWithRolePivot(
-                        $permission,
-                        $role,
-                        $registrar,
-                    ))
-            );
+        $permissions = [];
+
+        foreach ($registrar->getPermissionsForRoles(array_keys($roleIds), $this->getPermissionClass()) as $permission) {
+            foreach ($this->relationCollection($permission, 'roles') as $role) {
+                if (isset($roleIds[(string) $role->getKey()])) {
+                    $permissions[] = $this->permissionWithRolePivot($permission, $role, $registrar);
+                }
+            }
+        }
+
+        return new Collection($permissions);
     }
 
     /**

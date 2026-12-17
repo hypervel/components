@@ -38,6 +38,8 @@ use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\Support\PermissionCacheSettlement;
+use Hypervel\Permission\Support\PermissionCatalog;
+use Hypervel\Permission\Support\PermissionCatalogModels;
 use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Support\PermissionRelationContext;
 use Hypervel\Support\Arr;
@@ -78,15 +80,6 @@ use function str_starts_with;
 use function strlen;
 use function strspn;
 
-/**
- * @phpstan-type ModelIndex array{
- *     models: Collection<int, Model>,
- *     byKey: array<array-key, int>,
- *     names: null|array<array-key, array<array-key, int|list<int>>>,
- *     keyLookups: bool
- * }
- * @phpstan-type PermissionCatalog array{permissions: ModelIndex, roles: ModelIndex, hasDeniedRolePermissions: bool}
- */
 class PermissionRegistrar
 {
     public const string DEFAULT_ROLE_PIVOT_KEY = 'role_id';
@@ -168,6 +161,13 @@ class PermissionRegistrar
      * @var array<class-string<Model>, array<string, class-string<Pivot>>>
      */
     protected array $assignmentPivotClasses = [];
+
+    /**
+     * The prototypes of the package's own role and permission models, kept for the worker.
+     *
+     * @var array<class-string<Model>, Model>
+     */
+    protected array $catalogPrototypes = [];
 
     /**
      * @var WeakMap<Model, array<string, array{collection: WeakReference, context: PermissionRelationContext}>>
@@ -404,6 +404,7 @@ class PermissionRegistrar
         $this->cacheStoreName = $cacheStore === 'default' ? null : $cacheStore;
 
         $this->assignmentPivotClasses = [];
+        $this->catalogPrototypes = [];
         $this->clearAllPermissionRuntimeState();
         $this->validateModelClasses();
         $this->validateCacheColumnExclusions();
@@ -522,10 +523,12 @@ class PermissionRegistrar
      * Remember a shared value unless its transaction-local view is dirty.
      *
      * @param Closure(): mixed $read
+     * @param null|(Closure(): list<string>) $prefetchKeys keys the request reads next, fetched in the same round trip
      */
     private function rememberSharedOrDirtyValue(
         string $cacheKey,
         Closure $read,
+        ?Closure $prefetchKeys = null,
     ): mixed {
         if (! $this->cacheKeyIsDirty($cacheKey)) {
             $permissionClass = $this->permissionClass;
@@ -536,6 +539,7 @@ class PermissionRegistrar
                 $cacheKey,
                 $this->cacheExpirationTime,
                 $read,
+                prefetchKeys: $prefetchKeys,
             );
         }
 
@@ -1189,7 +1193,11 @@ class PermissionRegistrar
 
         $revision = $this->cacheRevision();
         $cacheKey = $this->modelCacheKey($this->modelRolesCacheKeyPrefix, $model);
-        $assignments = $this->rememberSharedOrDirtyValue($cacheKey, $callback);
+        $assignments = $this->rememberSharedOrDirtyValue(
+            $cacheKey,
+            $callback,
+            fn (): array => [$this->modelCacheKey($this->modelPermissionsCacheKeyPrefix, $model)],
+        );
         $this->publishRuntimeValue(self::MODEL_ROLE_ASSIGNMENTS_CONTEXT_KEY, $key, $revision, $assignments);
 
         return $assignments;
@@ -1209,6 +1217,7 @@ class PermissionRegistrar
         return $this->rememberSharedOrDirtyValue(
             $cacheKey,
             $callback,
+            fn (): array => [$this->modelCacheKey($this->modelRolesCacheKeyPrefix, $model)],
         );
     }
 
@@ -1642,17 +1651,14 @@ class PermissionRegistrar
     }
 
     /**
-     * Get the hydrated permission catalog.
-     *
-     * @return PermissionCatalog
+     * Get the permission catalog, whose models are hydrated as lookups ask for them.
      */
-    private function permissionCatalog(): array
+    private function permissionCatalog(): PermissionCatalog
     {
         $contextKey = $this->getCacheKey();
         $catalog = CoroutineContext::get(self::PERMISSION_CATALOG_CONTEXT_KEY, [])[$contextKey] ?? null;
 
-        if (is_array($catalog)) {
-            /** @var PermissionCatalog */
+        if ($catalog !== null) {
             return $catalog;
         }
 
@@ -1661,16 +1667,14 @@ class PermissionRegistrar
         $payload = $this->rememberSharedOrDirtyValue(
             $contextKey,
             fn (): array => $this->getSerializedPermissionsForCache(),
+            fn (): array => [$this->partitionedCacheKey($this->modelCacheTokenKey)],
         );
 
-        $roles = $this->indexModels($this->getHydratedRoleCollection($payload['roles']));
-        $permissions = $this->getHydratedPermissionCollection($payload['permissions'], $roles);
-
-        $catalog = [
-            'roles' => $roles,
-            'permissions' => $this->indexModels($permissions),
-            'hasDeniedRolePermissions' => (bool) $payload['hasDeniedRolePermissions'],
-        ];
+        $catalog = new PermissionCatalog(
+            $payload,
+            new PermissionRelationContext($this->resolvePartition(), false, null),
+            Model::getConnectionResolver()->getDefaultConnection(),
+        );
 
         $this->publishRuntimeValue(self::PERMISSION_CATALOG_CONTEXT_KEY, $contextKey, $revision, $catalog);
 
@@ -1714,7 +1718,51 @@ class PermissionRegistrar
             return $indexed;
         }
 
-        return $this->filterModels($this->permissionCatalog()['permissions']['models'], $params, $onlyOne);
+        return $this->filterModels($this->allCatalogModels($this->permissionCatalog(), false), $params, $onlyOne);
+    }
+
+    /**
+     * Get the permissions assigned to any of the given roles, in catalog order.
+     *
+     * @internal
+     *
+     * @param array<int, int|string> $roleKeys
+     */
+    public function getPermissionsForRoles(array $roleKeys, ?string $permissionClass = null): Collection
+    {
+        if ($permissionClass !== null && $permissionClass !== $this->permissionClass) {
+            return $this->getPermissions([], false, $permissionClass);
+        }
+
+        $catalog = $this->permissionCatalog();
+        $index = $this->catalogIndex($catalog, false);
+
+        if ($catalog->rolePermissions === null) {
+            $catalog->rolePermissions = [];
+
+            foreach ($index->items as $position => $item) {
+                foreach ((array) $item['roles'] as $roleKey) {
+                    $catalog->rolePermissions[$roleKey][] = $position;
+                }
+            }
+        }
+
+        $positions = [];
+
+        foreach ($roleKeys as $roleKey) {
+            foreach ($catalog->rolePermissions[$roleKey] ?? [] as $position) {
+                $positions[$position] = true;
+            }
+        }
+
+        ksort($positions);
+        $permissions = [];
+
+        foreach ($positions as $position => $_) {
+            $permissions[] = $index->models[$position] ?? $this->hydrateCatalogModel($catalog, false, $position);
+        }
+
+        return new Collection($permissions);
     }
 
     /**
@@ -1755,7 +1803,7 @@ class PermissionRegistrar
         }
 
         return $this->filterModels(
-            $this->teamScopedRoles($this->permissionCatalog()['roles']['models']),
+            $this->teamScopedRoles($this->allCatalogModels($this->permissionCatalog(), true)),
             $params,
             $onlyOne,
         );
@@ -1830,9 +1878,9 @@ class PermissionRegistrar
         }
 
         $isRole = $modelType === 'role';
-        $index = $this->permissionCatalog()[$isRole ? 'roles' : 'permissions'];
+        $catalog = $this->permissionCatalog();
+        $index = $this->catalogIndex($catalog, $isRole);
         $keyName = Guard::getModelKeyName($isRole ? $this->roleClass : $this->permissionClass);
-        $models = $index['models']->all();
         $hasGuard = array_key_exists('guard_name', $params);
         $count = count($params);
 
@@ -1840,20 +1888,20 @@ class PermissionRegistrar
             && ($count === 1 || ($count === 2 && $hasGuard && $keyName !== 'guard_name'))) {
             $ids = Arr::wrap($params[$keyName]);
 
-            if (! $index['keyLookups'] || ! self::indexableLookupValues($ids)) {
+            if (! $index->keyLookups || ! self::indexableLookupValues($ids)) {
                 return null;
             }
 
             $matches = [];
 
             foreach ($ids as $id) {
-                $position = $index['byKey'][$id] ?? null;
+                $position = $index->byKey[$id] ?? null;
 
                 if ($position === null) {
                     continue;
                 }
 
-                $model = $models[$position];
+                $model = $index->models[$position] ?? $this->hydrateCatalogModel($catalog, $isRole, $position);
 
                 if ($hasGuard && ! self::attributeMatches($model->getAttribute('guard_name'), $params['guard_name'])) {
                     continue;
@@ -1873,14 +1921,14 @@ class PermissionRegistrar
             $names = Arr::wrap($params['name']);
             $guards = Arr::wrap($params['guard_name']);
 
-            if ($index['names'] === null || ! self::indexableLookupValues($names) || ! self::indexableLookupValues($guards)) {
+            if ($index->names === null || ! self::indexableLookupValues($names) || ! self::indexableLookupValues($guards)) {
                 return null;
             }
 
             $matches = [];
 
             foreach ($guards as $guardName) {
-                $positions = $index['names'][$guardName] ?? null;
+                $positions = $index->names[$guardName] ?? null;
                 if ($positions === null) {
                     continue;
                 }
@@ -1888,7 +1936,7 @@ class PermissionRegistrar
                 foreach ($names as $name) {
                     $entry = $positions[$name] ?? null;
                     if (is_int($entry)) {
-                        $model = $models[$entry];
+                        $model = $index->models[$entry] ?? $this->hydrateCatalogModel($catalog, $isRole, $entry);
                         if (! $isRole || $this->roleMatchesCurrentTeam($model)) {
                             $matches[$entry] = $model;
                         }
@@ -1897,7 +1945,7 @@ class PermissionRegistrar
                     }
 
                     foreach ($entry ?? [] as $position) {
-                        $model = $models[$position];
+                        $model = $index->models[$position] ?? $this->hydrateCatalogModel($catalog, $isRole, $position);
 
                         if (! $isRole || $this->roleMatchesCurrentTeam($model)) {
                             $matches[$position] = $model;
@@ -2278,75 +2326,53 @@ class PermissionRegistrar
      */
     public function hasDeniedRolePermissions(): bool
     {
-        return (bool) $this->permissionCatalog()['hasDeniedRolePermissions'];
+        return $this->permissionCatalog()->hasDeniedRolePermissions;
     }
 
     /**
-     * Get the hydrated permission collection.
-     *
-     * @param array<int, array<string, mixed>> $permissions
-     * @param ModelIndex $roleIndex
+     * Get every role or permission of a catalog in cached order.
      */
-    private function getHydratedPermissionCollection(array $permissions, array $roleIndex): Collection
+    private function allCatalogModels(PermissionCatalog $catalog, bool $roles): Collection
     {
-        $roleModels = $roleIndex['models']->all();
-        $rolePositions = $roleIndex['byKey'];
-        $permissionInstance = $this->newCatalogModelPrototype($this->getPermissionClass());
-        $context = new PermissionRelationContext($this->resolvePartition(), false, null);
+        $index = $this->catalogIndex($catalog, $roles);
 
-        // Each role-permission pivot is cloned from this one, which costs far less than building a pivot model per pivot.
-        $pivotInstance = Pivot::fromRawAttributes(
-            $permissionInstance,
-            [],
-            $this->config->string('permission.table_names.role_has_permissions'),
-            true,
-        )->setPivotKeys($this->pivotPermission, $this->pivotRole);
+        if (! $index->complete) {
+            foreach ($index->items as $position => $item) {
+                if (! isset($index->models[$position])) {
+                    $this->hydrateCatalogModel($catalog, $roles, $position);
+                }
+            }
 
-        if ($context->partition) {
-            $pivotInstance->setPivotConstraints([[
-                ['where', [
-                    $context->partition->column,
-                    '=',
-                    $context->partition->value,
-                ]],
-            ]]);
+            // Earlier lookups hydrated their own positions first.
+            ksort($index->models);
+            $index->complete = true;
         }
 
-        return Collection::make(array_map(
-            function (array $item) use ($permissionInstance, $roleModels, $rolePositions, $context, $pivotInstance): Model {
-                $permission = (clone $permissionInstance)->setRawAttributes((array) $item['attributes'], true);
-                $roles = $this->getHydratedPermissionRoleCollection(
-                    $permission,
-                    (array) $item['roles'],
-                    (array) $item['denied_roles'],
-                    $roleModels,
-                    $rolePositions,
-                    $pivotInstance,
-                    $context->partition,
-                );
-
-                $permission->setRelation('roles', $roles);
-                $this->markLoadedRelation($permission, 'roles', $roles, $context);
-
-                return $permission;
-            },
-            $permissions,
-        ));
+        return new Collection($index->models);
     }
 
     /**
-     * Get the hydrated role collection.
-     *
-     * @param array<int, array<string, mixed>> $roles
+     * Hydrate the role or permission at a position of an indexed catalog.
      */
-    private function getHydratedRoleCollection(array $roles): Collection
+    private function hydrateCatalogModel(PermissionCatalog $catalog, bool $roles, int $position): Model
     {
-        $roleInstance = $this->newCatalogModelPrototype($this->getRoleClass());
+        $index = $roles ? $catalog->roles : $catalog->permissions;
+        $item = $index->items[$position];
+        $model = (clone $index->prototype)->setRawAttributes((array) $item['attributes'], true);
 
-        return Collection::make(array_map(
-            fn (array $item): Model => (clone $roleInstance)->setRawAttributes((array) $item['attributes'], true),
-            $roles,
-        ));
+        if (! $roles) {
+            $permissionRoles = $this->getHydratedPermissionRoleCollection(
+                $catalog,
+                $model,
+                (array) $item['roles'],
+                (array) $item['denied_roles'],
+            );
+
+            $model->setRelation('roles', $permissionRoles);
+            $this->markLoadedRelation($model, 'roles', $permissionRoles, $catalog->context);
+        }
+
+        return $index->models[$position] = $model;
     }
 
     /**
@@ -2354,13 +2380,19 @@ class PermissionRegistrar
      *
      * @param class-string<Model> $class
      */
-    private function newCatalogModelPrototype(string $class): Model
+    private function newCatalogModelPrototype(string $class, ?string $defaultConnection): Model
     {
-        $model = (new $class)->newInstance([], true);
+        // Constructing the package's own models reads their table from the configuration and nothing from the
+        // request, so one of each serves the worker. A custom model's constructor or trait initializers may
+        // read the request, so its prototype is built for each catalog.
+        $model = $class === Permission::class || $class === Role::class
+            // @phpstan-ignore hypervel.workerSharedState (the kept models hold no request state and are only ever cloned)
+            ? clone ($this->catalogPrototypes[$class] ??= (new $class)->newInstance([], true))
+            : (new $class)->newInstance([], true);
         $connection = $model->getConnectionName();
 
         if ($connection === null || $connection === '') {
-            $connection = $model::getConnectionResolver()->getDefaultConnection();
+            $connection = $defaultConnection;
         }
 
         $connectionName = ConnectionName::parse($connection);
@@ -2374,32 +2406,41 @@ class PermissionRegistrar
     }
 
     /**
-     * Index catalog positions by primary key and by guard and name.
+     * Get the roles or permissions of a catalog, indexed by primary key and by guard and name.
      *
      * Lookups use the key and name indexes only when reading those attributes returns their
-     * stored values, so indexed and filtered lookups agree. The name index is built from raw
-     * attributes so loading never runs name or guard accessors. Positions keep the original
-     * order even when a key accessor later returns a different value.
-     *
-     * @return ModelIndex
+     * stored values, so indexed and filtered lookups agree. The indexes are built from the cached
+     * attributes, so no model is hydrated and no name or guard accessor runs until a lookup asks.
      */
-    private function indexModels(Collection $models): array
+    private function catalogIndex(PermissionCatalog $catalog, bool $roles): PermissionCatalogModels
     {
-        $byKey = [];
-        $prototype = $models->first();
-        $names = $prototype === null
-            || (self::readsStoredValue($prototype, 'name') && self::readsStoredValue($prototype, 'guard_name'))
+        $index = $roles ? $catalog->roles : $catalog->permissions;
+
+        if ($index->prototype !== null) {
+            return $index;
+        }
+
+        $prototype = $this->newCatalogModelPrototype(
+            $roles ? $this->getRoleClass() : $this->getPermissionClass(),
+            $catalog->defaultConnection,
+        );
+        $keyName = $prototype->getKeyName();
+        $keyLookups = self::readsStoredValue($prototype, $keyName, $prototype->getKeyType());
+        $names = self::readsStoredValue($prototype, 'name') && self::readsStoredValue($prototype, 'guard_name')
             ? []
             : null;
+        $byKey = [];
 
-        foreach ($models as $position => $model) {
-            $byKey[(string) $model->getKey()] = $position;
+        foreach ($index->items as $position => $item) {
+            $attributes = (array) $item['attributes'];
+            $byKey[(string) ($keyLookups
+                ? $attributes[$keyName]
+                : (clone $prototype)->setRawAttributes($attributes, true)->getKey())] = $position;
 
             if ($names === null) {
                 continue;
             }
 
-            $attributes = $model->getAttributes();
             $guard = $attributes['guard_name'];
             $name = $attributes['name'];
 
@@ -2413,13 +2454,12 @@ class PermissionRegistrar
             }
         }
 
-        return [
-            'models' => $models,
-            'byKey' => $byKey,
-            'names' => $names,
-            'keyLookups' => $prototype === null
-                || self::readsStoredValue($prototype, $prototype->getKeyName(), $prototype->getKeyType()),
-        ];
+        $index->byKey = $byKey;
+        $index->names = $names;
+        $index->keyLookups = $keyLookups;
+        $index->prototype = $prototype;
+
+        return $index;
     }
 
     /**
@@ -2453,18 +2493,40 @@ class PermissionRegistrar
      *
      * @param array<int, int|string> $roleKeys
      * @param array<int, int|string> $deniedRoleKeys
-     * @param array<int, Model> $roleModels
-     * @param array<array-key, int> $rolePositions
      */
     private function getHydratedPermissionRoleCollection(
+        PermissionCatalog $catalog,
         Model $permission,
         array $roleKeys,
         array $deniedRoleKeys,
-        array $roleModels,
-        array $rolePositions,
-        Pivot $pivotInstance,
-        ?PermissionPartition $partition,
     ): Collection {
+        if ($roleKeys === []) {
+            return new Collection;
+        }
+
+        $roleIndex = $this->catalogIndex($catalog, true);
+        $partition = $catalog->context->partition;
+
+        if ($catalog->pivotPrototype === null) {
+            // Each role-permission pivot is cloned from this one, which costs far less than building a pivot model per pivot.
+            $catalog->pivotPrototype = Pivot::fromRawAttributes(
+                $catalog->permissions->prototype,
+                [],
+                $this->config->string('permission.table_names.role_has_permissions'),
+                true,
+            )->setPivotKeys($this->pivotPermission, $this->pivotRole);
+
+            if ($partition) {
+                $catalog->pivotPrototype->setPivotConstraints([[
+                    ['where', [
+                        $partition->column,
+                        '=',
+                        $partition->value,
+                    ]],
+                ]]);
+            }
+        }
+
         $denied = $deniedRoleKeys === [] ? [] : array_flip(array_map(strval(...), $deniedRoleKeys));
         $basePivotAttributes = [
             $this->pivotPermission => $permission->getKey(),
@@ -2479,7 +2541,7 @@ class PermissionRegistrar
         $roles = [];
 
         foreach ($roleKeys as $roleKey) {
-            $position = $rolePositions[$roleKey] ?? null;
+            $position = $roleIndex->byKey[$roleKey] ?? null;
 
             if ($position === null) {
                 continue;
@@ -2489,11 +2551,13 @@ class PermissionRegistrar
             $pivotAttributes[$this->pivotRole] = $roleKey;
             $pivotAttributes['is_denied'] = isset($denied[(string) $roleKey]);
 
-            $role = clone $roleModels[$position];
+            // Cloned from a role no lookup returns, so a change a caller made to a looked-up role stays out.
+            $role = clone ($catalog->pivotRoles[$position] ??= (clone $roleIndex->prototype)
+                ->setRawAttributes((array) $roleIndex->items[$position]['attributes'], true));
             // The pivot keeps the prototype's parent, which only supplies timestamp column names, and no related
             // model, which nothing reads. Pointing them at this permission and role would make each request's
             // catalog cyclic, so only the garbage collector could free it.
-            $role->setRelation('pivot', (clone $pivotInstance)->setRawAttributes($pivotAttributes, true));
+            $role->setRelation('pivot', (clone $catalog->pivotPrototype)->setRawAttributes($pivotAttributes, true));
             $roles[] = $role;
         }
 
