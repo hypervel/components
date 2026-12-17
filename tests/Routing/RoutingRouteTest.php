@@ -530,6 +530,10 @@ class RoutingRouteTest extends TestCase
         $route->setAction(['uses' => fn () => null]);
         $this->assertSame(['entry'], $route->parameterNames());
         $this->assertSame(['entry' => 'uuid'], $route->bindingFields());
+
+        $this->assertSame([], $route->optionalParameterNames());
+        $route->setUri('entries/{entry}/{tab?}');
+        $this->assertSame(['tab' => null], $route->optionalParameterNames());
     }
 
     public function testMacro(): void
