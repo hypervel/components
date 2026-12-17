@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Log;
 
 use Closure;
+use DateTimeImmutable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
@@ -13,6 +14,7 @@ use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Traits\Conditionable;
 use Monolog\Logger as Monolog;
+use Monolog\LogRecord;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use stdClass;
@@ -34,6 +36,13 @@ class Logger implements LoggerInterface
      * Named variants share a key until the last wrapper for this channel is released.
      */
     private readonly object $family;
+
+    /**
+     * The partial records handlers are asked about, by PSR-3 level name.
+     *
+     * @var array<string, LogRecord>
+     */
+    private array $levelRecords = [];
 
     /**
      * Create a new log writer instance.
@@ -162,7 +171,10 @@ class Logger implements LoggerInterface
      */
     protected function writeLog(string $level, Arrayable|Jsonable|Stringable|array|string $message, array $context): void
     {
-        if (method_exists($this->logger, 'isHandling') && ! $this->logger->isHandling($level)) {
+        if ($this->logger::class === Monolog::class
+            ? ! $this->hasHandlerFor($this->logger, $level)
+            : method_exists($this->logger, 'isHandling') && ! $this->logger->isHandling($level)
+        ) {
             return;
         }
 
@@ -197,6 +209,35 @@ class Logger implements LoggerInterface
     }
 
     /**
+     * Determine whether a handler of the stock Monolog logger accepts the given level.
+     *
+     * Monolog's own check builds a date and a record on every call. Handlers only read the level.
+     */
+    private function hasHandlerFor(Monolog $logger, string $level): bool
+    {
+        $record = $this->levelRecords[$level] ?? null;
+
+        if ($record === null) {
+            // Other spellings Monolog accepts share the record of the level they name.
+            $monologLevel = Monolog::toMonologLevel($level);
+            $record = $this->levelRecords[$monologLevel->toPsrLogLevel()] ??= new LogRecord(
+                new DateTimeImmutable,
+                $logger->getName(),
+                $monologLevel,
+                '',
+            );
+        }
+
+        foreach ($logger->getHandlers() as $handler) {
+            if ($handler->isHandling($record)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Return a named variant of the logger.
      *
      * @throws RuntimeException
@@ -209,6 +250,7 @@ class Logger implements LoggerInterface
 
         $logger = clone $this;
         $logger->logger = $this->logger->withName($name);
+        $logger->levelRecords = [];
 
         return $logger;
     }
