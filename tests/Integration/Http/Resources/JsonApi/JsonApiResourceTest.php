@@ -387,6 +387,42 @@ class JsonApiResourceTest extends TestCase
         ], $data['data']['relationships']['profile']['data']);
     }
 
+    public function testNumericRelationshipAndIdentifierMetadataNamesSurviveLoadingAndSerialization(): void
+    {
+        User::resolveRelationUsing('123', fn (User $user) => $user->profile());
+        $user = User::factory()->create()->setRelation('0', null);
+        $profile = Profile::factory()->create(['user_id' => $user->getKey()]);
+        $resource = new class($user) extends JsonApiResource {
+            /**
+             * Declare numeric relationships with and without a custom resolver.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return [
+                    '123' => fn (User $user) => new class($user->getRelation('123')) extends ProfileResource {
+                        /**
+                         * Get metadata for the profile identifier.
+                         */
+                        #[Override]
+                        public function toIdentifierMeta(Request $request): array
+                        {
+                            return ['456' => true];
+                        }
+                    },
+                    '0' => null,
+                ];
+            }
+        };
+
+        $data = $resource->toResponse(JsonApiRequest::create('/?include=123,0'))->getData()->data;
+
+        $this->assertSame((string) $profile->getKey(), $data->relationships->{'123'}->data->id);
+        $this->assertTrue($data->relationships->{'123'}->data->meta->{'456'});
+        $this->assertNull($data->relationships->{'0'}->data);
+        $this->assertObjectNotHasProperty('123', $data->attributes);
+    }
+
     public function testDefaultRelatedResourcesDoNotReportMissingResourceClasses(): void
     {
         Exceptions::fake();
@@ -1294,6 +1330,143 @@ class JsonApiResourceTest extends TestCase
         $this->getJson($uri . '?include=')->assertOk()->assertJsonPath('included', []);
     }
 
+    public function testIgnoringTheQueryStringKeepsLoadedRelationshipsAndTheirFields(): void
+    {
+        $user = User::factory()->create();
+        Profile::factory()->create(['user_id' => $user->getKey()]);
+        Post::factory()->create(['user_id' => $user->getKey()]);
+        $request = JsonApiRequest::create('/?include=comments&fields[users]=name&fields[profiles]=timezone&fields[posts]=title');
+
+        $data = $user->toResource()->ignoreFieldsAndIncludesInQueryString()->toResponse($request)->getData(true);
+        $this->assertArrayNotHasKey('included', $data);
+        $this->assertArrayNotHasKey('relationships', $data['data']);
+        $this->assertSame($user->email, $data['data']['attributes']['email']);
+        $this->assertFalse($user->relationLoaded('comments'));
+
+        $data = $user->load('profile', 'posts')->toResource()
+            ->ignoreFieldsAndIncludesInQueryString()->includePreviouslyLoadedRelationships()
+            ->toResponse($request)->getData(true);
+
+        $attributes = array_column($data['included'], 'attributes', 'type');
+        $this->assertArrayHasKey('date_of_birth', $attributes['profiles']);
+        $this->assertArrayHasKey('content', $attributes['posts']);
+
+        $resource = new class($user) extends UserResource {
+            /**
+             * Supply a resource that respects the requested profile fields.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return ['profile' => fn (User $user) => new ProfileResource($user->profile)];
+            }
+        };
+
+        $data = $resource->ignoreFieldsAndIncludesInQueryString()->includePreviouslyLoadedRelationships()
+            ->toResponse($request)->getData(true);
+        $this->assertSame(['timezone' => $user->profile->timezone], $data['included'][0]['attributes']);
+    }
+
+    public function testRelatedResourceIgnoringTheQueryStringSkipsRequestedDescendantsButKeepsLoadedOnes(): void
+    {
+        $user = User::factory()->create();
+        $post = Post::factory()->create(['user_id' => $user->getKey()]);
+        Comment::factory()->create(['user_id' => $user->getKey(), 'post_id' => $post->getKey()]);
+        $request = JsonApiRequest::create('/?include=posts.comments&fields[posts]=title');
+
+        $parent = new class($user) extends UserResource {
+            protected array $relationships = ['posts' => OptedOutPostJsonApiResource::class];
+        };
+
+        $data = $parent->toResponse($request)->getData(true);
+        $this->assertSame(['posts'], array_column($data['included'], 'type'));
+        $this->assertArrayHasKey('content', $data['included'][0]['attributes']);
+        $this->assertFalse($user->posts->first()->relationLoaded('comments'));
+
+        $loadedUser = User::with('posts.comments')->findOrFail($user->getKey());
+        $data = (new ($parent::class)($loadedUser))->toResponse($request)->getData(true);
+        $this->assertSame(['posts', 'comments'], array_column($data['included'], 'type'));
+
+        // To-one callback opt-out also stops nested includes while keeping full attributes.
+        $freshPost = Post::findOrFail($post->getKey());
+        $singleParent = new class($freshPost) extends PostResource {
+            /**
+             * Return an opted-out author resource from a to-one relationship.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return ['author' => fn (Post $post) => (new UserResource($post->author))->ignoreFieldsAndIncludesInQueryString()];
+            }
+        };
+        $data = $singleParent->toResponse(JsonApiRequest::create('/?include=author.posts&fields[users]=name'))->getData(true);
+        $this->assertSame(['users'], array_column($data['included'], 'type'));
+        $this->assertArrayHasKey('email', $data['included'][0]['attributes']);
+        $this->assertFalse($freshPost->author->relationLoaded('posts'));
+
+        // Reconstructible custom-loader collection exercises the recursive preload guard.
+        $customUser = User::findOrFail($user->getKey());
+        $customClassParent = new class($customUser) extends UserResource {
+            /** @var list<class-string> */
+            public array $loadedModelClasses = [];
+
+            protected array $relationships = ['posts' => OptedOutPostJsonApiResource::class];
+
+            /**
+             * Record preloaded model classes while delegating to the default loader.
+             */
+            #[Override]
+            protected function loadMissingRequestedRelationships(
+                JsonApiRequest $request,
+                Collection $relatedModels,
+                ?string $resourceClass,
+                array $requestedRelationships
+            ): void {
+                $this->loadedModelClasses[] = $relatedModels->first()::class;
+
+                parent::loadMissingRequestedRelationships($request, $relatedModels, $resourceClass, $requestedRelationships);
+            }
+        };
+        $collection = new AnonymousResourceCollection(new Collection([$customClassParent]), $customClassParent::class);
+        $data = $collection->toResponse(JsonApiRequest::create('/?include=posts.comments'))->getData(true);
+        $this->assertSame([User::class, Post::class, Post::class], $customClassParent->loadedModelClasses);
+        $this->assertSame(['posts'], array_column($data['included'], 'type'));
+        $this->assertFalse($customUser->posts->first()->relationLoaded('comments'));
+
+        // Custom-loader single root with callback-returned opted-out posts skips nested preloading.
+        $callbackUser = User::findOrFail($user->getKey());
+        $callbackParent = new class($callbackUser) extends UserResource {
+            /**
+             * Return opted-out post resources from a relationship callback.
+             */
+            #[Override]
+            public function toRelationships(Request $request): array
+            {
+                return [
+                    'posts' => fn (User $user) => $user->posts->map(
+                        fn (Post $post) => (new PostResource($post))->ignoreFieldsAndIncludesInQueryString()
+                    ),
+                ];
+            }
+
+            /**
+             * Delegate to the default relationship loader.
+             */
+            #[Override]
+            protected function loadMissingRequestedRelationships(
+                JsonApiRequest $request,
+                Collection $relatedModels,
+                ?string $resourceClass,
+                array $requestedRelationships
+            ): void {
+                parent::loadMissingRequestedRelationships($request, $relatedModels, $resourceClass, $requestedRelationships);
+            }
+        };
+        $data = $callbackParent->toResponse(JsonApiRequest::create('/?include=posts.comments'))->getData(true);
+        $this->assertSame(['posts'], array_column($data['included'], 'type'));
+        $this->assertFalse($callbackUser->posts->first()->relationLoaded('comments'));
+    }
+
     public function testSameModelOnDifferentResourcesIsNotDeduplicated(): void
     {
         $user = User::factory()->create();
@@ -1388,5 +1561,19 @@ class ConstructorStateJsonApiResource extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         return ['label' => $this->label];
+    }
+}
+
+class OptedOutPostJsonApiResource extends PostResource
+{
+    protected bool $usesRequestQueryString = false;
+
+    /**
+     * Use the standard posts type so fields[posts] targets this resource.
+     */
+    #[Override]
+    public function toType(Request $request): string
+    {
+        return 'posts';
     }
 }

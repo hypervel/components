@@ -29,9 +29,7 @@ use OpenTelemetry\SemConv\Metrics\DbMetrics;
 use Throwable;
 use UnexpectedValueException;
 
-use function array_filter;
 use function is_string;
-use function mb_substr;
 use function round;
 use function strtoupper;
 
@@ -236,12 +234,17 @@ class RedisInstrumentation extends AbstractInstrumentation
      */
     protected function attributes(string $operation, string $connection, ?string $errorType): array
     {
-        return array_filter([
+        $attributes = [
             DbAttributes::DB_SYSTEM_NAME => self::DB_SYSTEM_NAME_REDIS,
             DbAttributes::DB_OPERATION_NAME => $operation,
             self::CONNECTION_ATTRIBUTE => $connection,
-            ErrorAttributes::ERROR_TYPE => $errorType,
-        ], static fn (mixed $value): bool => $value !== null);
+        ];
+
+        if ($errorType !== null) {
+            $attributes[ErrorAttributes::ERROR_TYPE] = $errorType;
+        }
+
+        return $attributes;
     }
 
     /**
@@ -279,10 +282,6 @@ class RedisInstrumentation extends AbstractInstrumentation
             }
         }
 
-        if ($queryText === null || $this->queryTextMaxLength === null) {
-            return $queryText;
-        }
-
-        return mb_substr($queryText, 0, $this->queryTextMaxLength, 'UTF-8');
+        return $queryText === null ? null : self::limitText($queryText, $this->queryTextMaxLength);
     }
 }

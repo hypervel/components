@@ -27,6 +27,50 @@ class BroadcastEventTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testMagicFieldsDoNotConfigureTheBroadcastJob(): void
+    {
+        $event = new class extends TestBroadcastEvent {
+            public function __isset(string $name): bool
+            {
+                return $name === 'uniqueId' || $name === 'afterCommit';
+            }
+
+            public function __get(string $name): string|bool
+            {
+                return $name === 'uniqueId' ? 'dynamic' : true;
+            }
+        };
+
+        $job = new UniqueBroadcastEvent($event);
+        $this->assertSame('', $job->uniqueId);
+        $this->assertNull($job->afterCommit);
+    }
+
+    public function testUniqueBroadcastDefaultsOnlyUnsetOptions(): void
+    {
+        $event = new class extends TestBroadcastEventWithUniqueForAttribute {
+            public ?bool $afterCommit;
+
+            public string $uniqueId;
+
+            public function uniqueFor(): ?int
+            {
+                return null;
+            }
+        };
+
+        $job = new UniqueBroadcastEvent($event);
+        $this->assertNull($job->afterCommit);
+        $this->assertSame('', $job->uniqueId);
+        $this->assertSame(0, $job->uniqueFor);
+
+        $event->afterCommit = false;
+        $event->uniqueId = '0';
+        $job = new UniqueBroadcastEvent($event);
+        $this->assertFalse($job->afterCommit);
+        $this->assertSame('0', $job->uniqueId);
+    }
+
     public function testUniqueBroadcastEventReadsUniqueForAttribute(): void
     {
         $job = new UniqueBroadcastEvent(new TestBroadcastEventWithUniqueForAttribute);

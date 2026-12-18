@@ -119,6 +119,24 @@ class JsonApiResourceTest extends TestCase
         ], $resource->resolveResourceData($request));
     }
 
+    public function testNumericAttributeNamesSurviveFilteringWithoutPreservingGapsInNestedLists(): void
+    {
+        $resource = new class((object) ['123' => 'value']) extends JsonApiResourceWithCustomIdentifier {
+            /**
+             * Select a numeric property and a computed list.
+             */
+            #[Override]
+            public function toAttributes(Request $request): array
+            {
+                return ['123', '456' => fn () => [$this->when(false, 'omit'), 'keep']];
+            }
+        };
+
+        $data = $resource->resolveResourceData(new JsonApiRequest);
+
+        $this->assertSame([123 => 'value', 456 => ['keep']], (array) $data['attributes']);
+    }
+
     public function testJsonSerializableAttributesCanReturnACollection(): void
     {
         $resource = new class([]) extends JsonApiResourceWithCustomIdentifier {

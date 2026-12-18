@@ -83,7 +83,7 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
         if (self::hasPreserveKeysAttribute()) {
             $collection->preserveKeys = true;
         } elseif (property_exists(static::class, 'preserveKeys')) {
-            $collection->preserveKeys = (new static([]))->preserveKeys === true; /* @phpstan-ignore property.notFound (guarded by property_exists) */
+            $collection->preserveKeys = ((new static([]))->preserveKeys ?? false) === true;
         }
 
         return $collection;

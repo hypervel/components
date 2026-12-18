@@ -28,6 +28,7 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Http\Resources\Json\ResourceCollection;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Http\Response as HttpResponse;
 use Hypervel\Http\UploadedFile;
@@ -236,6 +237,17 @@ class AfterEachTestSubscriberTest extends TestCase
         } finally {
             Request::flushState();
         }
+    }
+
+    public function testFrameworkCleanupClearsCachedResourceCollectionAttributes(): void
+    {
+        new ResourceCollection([]);
+        $attributes = new ReflectionProperty(ResourceCollection::class, 'cachedCollectsAttributes');
+        $this->assertArrayHasKey(ResourceCollection::class, $attributes->getValue());
+
+        (new AfterEachTestSubscriber)->flushStateAfterTest();
+
+        $this->assertSame([], $attributes->getValue());
     }
 
     public function testFrameworkCleanupFlushesValidationDataPlaceholderState(): void

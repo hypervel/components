@@ -1317,9 +1317,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public static function with(array|string $relations): Builder
     {
-        return static::query()->with(
-            is_string($relations) ? func_get_args() : $relations
-        );
+        return static::query()->with(Builder::eagerLoadArguments(func_get_args()));
     }
 
     /**
@@ -1330,9 +1328,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function load(array|string $relations): static
     {
-        $query = $this->newQueryWithoutRelationships()->with(
-            is_string($relations) ? func_get_args() : $relations
-        );
+        $query = $this->newQueryWithoutRelationships()->with(Builder::eagerLoadArguments(func_get_args()));
 
         $query->eagerLoadRelations([$this]);
 
@@ -1366,9 +1362,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function loadMissing(array|string $relations): static
     {
-        $relations = is_string($relations) ? func_get_args() : $relations;
-
-        $this->newCollection([$this])->loadMissing($relations);
+        $this->newCollection([$this])->loadMissing(Builder::eagerLoadArguments(func_get_args()));
 
         return $this;
     }
@@ -1394,9 +1388,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function loadCount(array|string $relations): static
     {
-        $relations = is_string($relations) ? func_get_args() : $relations;
-
-        return $this->loadAggregate($relations, '*', 'count');
+        return $this->loadAggregate(Builder::eagerLoadArguments(func_get_args()), '*', 'count');
     }
 
     /**
@@ -2868,7 +2860,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         return $this->setKeysForSelectQuery($this->newQueryWithoutScopes())
             ->useWritePdo()
-            ->with(is_string($with) ? func_get_args() : $with)
+            ->with(Builder::eagerLoadArguments(func_get_args()))
             ->first();
     }
 
@@ -2917,10 +2909,19 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 ->attributes
         );
 
-        $this->load((new BaseCollection($this->relations))->reject(
-            fn (mixed $relation): bool => $relation instanceof Pivot
-                || (is_object($relation) && isset(class_uses_recursive($relation)[AsPivot::class]))
-        )->keys()->all());
+        $names = [];
+
+        foreach ($this->relations as $name => $relation) {
+            if ($relation instanceof Pivot || (is_object($relation) && isset(class_uses_recursive($relation)[AsPivot::class]))) {
+                continue;
+            }
+
+            if (is_string($name) || $this->isRelation((string) $name)) {
+                $names[] = (string) $name;
+            }
+        }
+
+        $this->load($names);
 
         $this->syncOriginal();
 

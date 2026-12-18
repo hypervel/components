@@ -39,14 +39,16 @@ final class LogContextScope
         }
 
         $context = Repository::getInstance();
+        $hadTraceId = $context->has($traceIdKey);
+        $hadSpanId = $context->has($spanIdKey);
         $scope = new self(
             $context,
             $traceIdKey,
             $spanIdKey,
-            $context->has($traceIdKey),
-            $context->get($traceIdKey),
-            $context->has($spanIdKey),
-            $context->get($spanIdKey),
+            $hadTraceId,
+            $hadTraceId ? $context->get($traceIdKey) : null,
+            $hadSpanId,
+            $hadSpanId ? $context->get($spanIdKey) : null,
         );
         $context->add([
             $traceIdKey => $spanContext->getTraceId(),

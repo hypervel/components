@@ -10,13 +10,13 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\OpenTelemetry\Support\SchedulerTelemetryState;
+use Hypervel\OpenTelemetry\Support\TelemetryStacks;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\CounterInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
@@ -29,15 +29,13 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 
-use function array_key_last;
 use function array_pop;
+use function end;
 use function preg_split;
 use function trim;
 
 class SchedulerInstrumentation extends AbstractInstrumentation
 {
-    protected const string STATE_CONTEXT_KEY = '__opentelemetry.scheduler_states';
-
     protected const string DURATION_METRIC = 'hypervel.scheduler.task.duration';
 
     protected const string EXECUTIONS_METRIC = 'hypervel.scheduler.task.executions';
@@ -144,7 +142,6 @@ class SchedulerInstrumentation extends AbstractInstrumentation
         $context = Context::getRoot();
         $span = null;
         $scope = null;
-        $logContextScope = null;
         $attributes = [self::TASK_ATTRIBUTE => $task];
 
         if ($this->tracer !== null) {
@@ -160,21 +157,22 @@ class SchedulerInstrumentation extends AbstractInstrumentation
                 OperationOrigin::SCHEDULE,
             );
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
         }
 
-        /** @var list<SchedulerTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $states[] = new SchedulerTelemetryState(
+        $state = new SchedulerTelemetryState(
             $event->task,
             $startedAt,
             $context,
             $span,
             $scope,
-            $logContextScope,
+            null,
             $attributes,
         );
-        CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
+        TelemetryStacks::current()->tasks[] = $state;
+
+        if ($span !== null) {
+            $state->logContextScope = $this->logContextScopes->activate($span->getContext());
+        }
     }
 
     /**
@@ -333,21 +331,14 @@ class SchedulerInstrumentation extends AbstractInstrumentation
      */
     protected function takeState(Event $task): ?SchedulerTelemetryState
     {
-        /** @var list<SchedulerTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $last = array_key_last($states);
+        $stacks = TelemetryStacks::existing();
 
-        if ($last === null || $states[$last]->task !== $task) {
+        if ($stacks === null || $stacks->tasks === [] || end($stacks->tasks)->task !== $task) {
             return null;
         }
 
-        $state = array_pop($states);
-
-        if ($states === []) {
-            CoroutineContext::forget(self::STATE_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
-        }
+        $state = array_pop($stacks->tasks);
+        $stacks->forgetIfEmpty();
 
         return $state;
     }

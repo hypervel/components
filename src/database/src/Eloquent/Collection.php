@@ -149,11 +149,7 @@ class Collection extends BaseCollection implements QueueableCollection
     public function load(array|string $relations): static
     {
         if ($this->isNotEmpty()) {
-            if (is_string($relations)) {
-                $relations = func_get_args();
-            }
-
-            $query = $this->first()->newQueryWithoutRelationships()->with($relations);
+            $query = $this->first()->newQueryWithoutRelationships()->with(Builder::eagerLoadArguments(func_get_args()));
 
             $this->items = $query->eagerLoadRelations($this->items);
         }
@@ -238,7 +234,7 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function loadCount(array|string $relations): static
     {
-        return $this->loadAggregate($relations, '*', 'count');
+        return $this->loadAggregate(Builder::eagerLoadArguments(func_get_args()), '*', 'count');
     }
 
     /**
@@ -323,13 +319,14 @@ class Collection extends BaseCollection implements QueueableCollection
     public function loadMissing(array|string $relations): static
     {
         if (is_string($relations)) {
-            $relations = func_get_args();
+            $relations = Builder::eagerLoadArguments(func_get_args());
         }
 
         if ($this->isNotEmpty() && $relations !== []) {
             $query = $this->first()->newQueryWithoutRelationships()->with($relations);
 
             foreach ($query->getEagerLoads() as $key => $value) {
+                $key = (string) $key;
                 $segments = explode('.', explode(':', $key)[0]);
 
                 if (str_contains($key, ':')) {
@@ -386,13 +383,13 @@ class Collection extends BaseCollection implements QueueableCollection
      * Load a relationship path if it is not already eager loaded.
      *
      * @param Collection<int, TModel> $models
-     * @param array<int, array<string, callable|string>> $path
+     * @param array<int, array<array-key, callable|string>> $path
      */
     protected function loadMissingRelation(self $models, array $path): void
     {
         $relation = array_shift($path);
 
-        $name = explode(':', key($relation))[0];
+        $name = explode(':', (string) key($relation))[0];
 
         if (is_string(reset($relation))) {
             $relation = reset($relation);
@@ -610,7 +607,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $model = $this->first();
 
         $freshModels = $model->newQueryWithoutScopes()
-            ->with(is_string($with) ? func_get_args() : $with)
+            ->with(Builder::eagerLoadArguments(func_get_args()))
             ->whereIn($model->getKeyName(), array_values($modelKeys))
             ->get()
             ->getDictionary();

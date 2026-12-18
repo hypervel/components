@@ -109,7 +109,7 @@ class SendQueuedNotifications implements ShouldQueue
         if ($notification instanceof ShouldQueueAfterCommit) {
             $this->afterCommit = true;
         } else {
-            $this->afterCommit = property_exists($notification, 'afterCommit') ? $notification->afterCommit : null;
+            $this->afterCommit = property_exists($notification, 'afterCommit') ? ($notification->afterCommit ?? null) : null;
         }
 
         if (isset($notification->viaOutbox)) {

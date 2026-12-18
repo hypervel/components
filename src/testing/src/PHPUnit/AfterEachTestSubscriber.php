@@ -175,6 +175,8 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Console\Scheduling\Event::class);
         $this->callIfLoaded(\Hypervel\Console\Scheduling\Schedule::class);
         $this->callIfLoaded(\Hypervel\Container\BoundMethod::class);
+        // Close coroutine-backed resources before the container drops its references.
+        $this->callIfLoaded(\Hypervel\Support\CoroutineCleanup::class);
         if (class_exists(\Hypervel\Container\Container::class, false)) {
             \Hypervel\Container\Container::flushState();
             \Hypervel\Container\Container::setInstance(null);
@@ -272,6 +274,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Http\Request::flushState();
         }
         $this->callIfLoaded(\Hypervel\Http\Resources\Json\JsonResource::class);
+        $this->callIfLoaded(\Hypervel\Http\Resources\Json\ResourceCollection::class);
         $this->callIfLoaded(\Hypervel\Http\Resources\JsonApi\JsonApiResource::class);
         $this->callIfLoaded(\Hypervel\Http\Response::class);
         $this->callIfLoaded(\Hypervel\Http\UploadedFile::class);

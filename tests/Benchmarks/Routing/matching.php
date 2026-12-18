@@ -8,6 +8,7 @@ namespace Hypervel\Tests\Benchmarks\Routing;
 use Hypervel\Container\Container;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Request;
+use Hypervel\Routing\CompiledRouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use RuntimeException;
@@ -68,6 +69,47 @@ foreach (['plain', 'domains'] as $table) {
         $scenarios["{$table}-{$mode}-index"] = static function (int $operations) use ($routes): void {
             for ($index = 0; $index < $operations; ++$index) {
                 $routes->get('GET');
+            }
+        };
+    }
+}
+
+foreach (['mixed', 'ports'] as $table) {
+    $container = new Container;
+    $router = new Router(new Dispatcher($container), $container);
+    $router->get('items', static fn (): string => 'index')->name('index');
+    $reader = $table === 'ports' ? $router->port(8001) : $router;
+    $writer = $table === 'ports' ? $router->port(8002) : $router;
+    $reader->get('items/{id}', $action)->name('show');
+    $writer->post('items/{id}', $action)->name('update');
+    $router->match(['PROPFIND'], 'items/{id}', $action)->name('custom');
+
+    $compiled = $router->getRoutes()->compile();
+    $scenarios["{$table}-construct"] = static function (int $operations) use ($compiled): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            new CompiledRouteCollection($compiled['compiled'], $compiled['attributes']);
+        }
+    };
+
+    $router->setCompiledRoutes($compiled);
+    $router->warmUp();
+    $routes = $router->getRoutes();
+
+    foreach ([
+        'index' => ['GET', '8001/items'],
+        'show' => ['GET', '8001/items/42'],
+        'update' => ['POST', '8002/items/42'],
+        'custom' => ['PROPFIND', '8003/items/42'],
+    ] as $name => [$method, $target]) {
+        $request = Request::create("http://example.test:{$target}", $method);
+        $route = $routes->match($request);
+        if ($route->getName() !== $name || $route->parameters() !== ($name === 'index' ? [] : ['id' => '42'])) {
+            throw new RuntimeException("Unexpected route for [{$table}-{$name}].");
+        }
+
+        $scenarios["{$table}-{$name}"] = static function (int $operations) use ($routes, $request): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                $routes->match($request);
             }
         };
     }

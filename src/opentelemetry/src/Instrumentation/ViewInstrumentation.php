@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Instrumentation;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
+use Hypervel\OpenTelemetry\Support\TelemetryStacks;
 use Hypervel\OpenTelemetry\Support\ViewTelemetryState;
 use Hypervel\View\Factory;
 use OpenTelemetry\API\Common\Time\ClockInterface;
@@ -20,13 +20,11 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 
-use function array_key_last;
 use function array_pop;
+use function end;
 
 class ViewInstrumentation extends AbstractInstrumentation
 {
-    protected const string STATE_CONTEXT_KEY = '__opentelemetry.view_states';
-
     protected const string DURATION_METRIC = 'hypervel.view.render.duration';
 
     protected const string VIEW_ATTRIBUTE = 'hypervel.view.name';
@@ -107,7 +105,6 @@ class ViewInstrumentation extends AbstractInstrumentation
         $context = $parent;
         $span = null;
         $scope = null;
-        $logContextScope = null;
         $attributes = [self::VIEW_ATTRIBUTE => $viewName];
 
         if ($this->tracer !== null) {
@@ -120,21 +117,22 @@ class ViewInstrumentation extends AbstractInstrumentation
                 ->startSpan();
             $context = $span->storeInContext($parent);
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
         }
 
-        /** @var list<ViewTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $states[] = new ViewTelemetryState(
+        $state = new ViewTelemetryState(
             $view,
             $startedAt,
             $context,
             $span,
             $scope,
-            $logContextScope,
+            null,
             $attributes,
         );
-        CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
+        TelemetryStacks::current()->views[] = $state;
+
+        if ($span !== null) {
+            $state->logContextScope = $this->logContextScopes->activate($span->getContext());
+        }
     }
 
     /**
@@ -189,21 +187,14 @@ class ViewInstrumentation extends AbstractInstrumentation
      */
     protected function takeState(ViewContract $view): ?ViewTelemetryState
     {
-        /** @var list<ViewTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $last = array_key_last($states);
+        $stacks = TelemetryStacks::existing();
 
-        if ($last === null || $states[$last]->view !== $view) {
+        if ($stacks === null || $stacks->views === [] || end($stacks->views)->view !== $view) {
             return null;
         }
 
-        $state = array_pop($states);
-
-        if ($states === []) {
-            CoroutineContext::forget(self::STATE_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
-        }
+        $state = array_pop($stacks->views);
+        $stacks->forgetIfEmpty();
 
         return $state;
     }

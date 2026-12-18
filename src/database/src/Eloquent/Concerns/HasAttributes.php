@@ -712,7 +712,7 @@ trait HasAttributes
      * @internal
      *
      * @param array<int, array<string, mixed>> $rows
-     * @param array<string, array<int, ?Model>> $relations
+     * @param array<array-key, array<int, ?Model>> $relations
      * @return array<int, array<string, mixed>>
      */
     public function serializeAttributeRows(array $rows, SerializationPlan $plan, array $relations, ?SerializationPass $pass): array

@@ -193,7 +193,7 @@ The `pass` and `warn` methods build results from the diagnostic's named messages
 
 Doctor ships with a focused suite of diagnostics that cover common configuration, environment, dependency, database, queue, and storage problems. The default suite includes:
 
-- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, and [CLI OPcache in production](/docs/{{version}}/deployment#php-configuration).
+- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, and [CLI OPcache and PHP assertions in production](/docs/{{version}}/deployment#php-configuration).
 - **Composer** — installed dependencies, optimized autoload validation, an [authoritative class map in production](/docs/{{version}}/deployment#autoloader-optimization), lock-file consistency, and local repairs for eligible dependency problems.
 - **Configuration** — application and enabled local module configuration files can be loaded and cached, configuration values required by the active drivers are set, and bootstrap cache files are reported when their presence does not match the current environment.
 - **Modules** — local [modules](/docs/{{version}}/modules) are installed and in sync with Composer (with an automatic `module:sync` fix in local environments), and `modules.disabled` does not list unrecognized module names.

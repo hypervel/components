@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh;
 
+use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Ssh\Console\BenchmarkCommand;
 use Hypervel\Ssh\Console\SoakCommand;
 use Hypervel\Ssh\Contracts\Factory;
+use Hypervel\Ssh\Pool\PoolManager;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\ServiceProvider;
 
 use function dirname;
@@ -30,6 +33,12 @@ class SshServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->make('events')->listen(BeforeServerFork::class, function (): void {
+            if ($this->app->resolved(PoolManager::class)) {
+                CoroutineCleanup::run($this->app->make(PoolManager::class)->purgeAll(...));
+            }
+        });
+
         if ($this->app->runningInConsole()) {
             $this->commands([
                 BenchmarkCommand::class,

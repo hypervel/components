@@ -135,20 +135,20 @@ trait BroadcastsEvents
     }
 
     /**
-     * Create a new broadcastable model event event.
+     * Create a new broadcastable model event.
      */
     public function newBroadcastableModelEvent(string $event): BroadcastableModelEventOccurred
     {
         return tap($this->newBroadcastableEvent($event), function ($event) {
             $event->connection = property_exists($this, 'broadcastConnection')
-                ? $this->broadcastConnection
+                ? ($this->broadcastConnection ?? null)
                 : $this->broadcastConnection();
 
             $event->queue = property_exists($this, 'broadcastQueue')
-                ? $this->broadcastQueue
+                ? ($this->broadcastQueue ?? null)
                 : $this->broadcastQueue();
 
-            $event->afterCommit = property_exists($this, 'broadcastAfterCommit')
+            $event->afterCommit = property_exists($this, 'broadcastAfterCommit') && isset($this->broadcastAfterCommit)
                 ? $this->broadcastAfterCommit
                 : $this->broadcastAfterCommit();
         });

@@ -18,6 +18,8 @@ Run `matching.php` with the same PHP settings to compare the live collection wit
 
 The first, middle and last cases bind the same ID at different positions. The miss includes handling a 404. The index case reads the public GET list separately from matching.
 
+The smaller `mixed` and `ports` tables combine a static index with GET, POST and PROPFIND routes that take an ID. The `ports` table assigns GET and POST to different listeners. PROPFIND uses the shared table for other ports. Both sets check the matched name and parameters before timing. The `construct` cases measure building the collection from compiled data, excluding route registration and regex compilation.
+
 ```shell
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Routing/matching.php --scenarios=domains-live-first,domains-compiled-first
 ```

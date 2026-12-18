@@ -38,13 +38,14 @@ class OpcacheIsEnabledForCliTest extends TestCase
         bool $enable,
         bool $enableCli,
         int $fileUpdateProtection,
+        bool $validateTimestamps,
         string $status,
         string $summary,
         ?string $details,
     ): void {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $diagnostic = new class($loaded, $enable, $enableCli, $fileUpdateProtection) extends OpcacheIsEnabledForCli {
+        $diagnostic = new class($loaded, $enable, $enableCli, $fileUpdateProtection, $validateTimestamps) extends OpcacheIsEnabledForCli {
             /**
              * Create a diagnostic with controlled OPcache runtime state.
              */
@@ -53,6 +54,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 private bool $enable,
                 private bool $enableCli,
                 private int $fileUpdateProtection,
+                private bool $validateTimestamps,
             ) {
                 parent::__construct();
             }
@@ -73,7 +75,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 return match ($option) {
                     'opcache.enable' => $this->enable,
                     'opcache.enable_cli' => $this->enableCli,
-                    default => false,
+                    'opcache.validate_timestamps' => $this->validateTimestamps,
                 };
             }
 
@@ -99,7 +101,12 @@ class OpcacheIsEnabledForCliTest extends TestCase
             $this->assertEquals([Link::docs('deployment', 'php-configuration')], $result->links);
         } elseif ($status === 'warn') {
             $this->assertNotNull($result->remediation);
-            $this->assertStringContainsString('opcache.file_update_protection=0', $result->remediation);
+            if ($fileUpdateProtection !== 0) {
+                $this->assertStringContainsString('opcache.file_update_protection=0', $result->remediation);
+            }
+            if ($validateTimestamps) {
+                $this->assertStringContainsString('opcache.validate_timestamps=0', $result->remediation);
+            }
             $this->assertEquals([Link::docs('deployment', 'php-configuration')], $result->links);
         } else {
             $this->assertNull($result->remediation);
@@ -110,7 +117,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
     /**
      * Provide production OPcache extension and INI states.
      *
-     * @return array<string, array{bool, bool, bool, int, string, string, ?string}>
+     * @return array<string, array{bool, bool, bool, int, bool, string, string, ?string}>
      */
     public static function productionStates(): array
     {
@@ -120,6 +127,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 false,
                 false,
                 2,
+                true,
                 'fail',
                 'The Zend OPcache extension is not loaded in production.',
                 null,
@@ -129,6 +137,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 false,
                 true,
                 2,
+                true,
                 'fail',
                 'OPcache is not enabled for the PHP CLI in production.',
                 "- opcache.enable = 0\n- opcache.enable_cli = 1",
@@ -138,6 +147,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 true,
                 false,
                 2,
+                true,
                 'fail',
                 'OPcache is not enabled for the PHP CLI in production.',
                 "- opcache.enable = 1\n- opcache.enable_cli = 0",
@@ -147,6 +157,7 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 true,
                 true,
                 0,
+                false,
                 'pass',
                 'OPcache is enabled for the PHP CLI.',
                 null,
@@ -156,9 +167,30 @@ class OpcacheIsEnabledForCliTest extends TestCase
                 true,
                 true,
                 2,
+                false,
                 'warn',
                 'OPcache is enabled for the PHP CLI, but does not cache files written after the server starts.',
                 '- opcache.file_update_protection = 2',
+            ],
+            'timestamp validation enabled' => [
+                true,
+                true,
+                true,
+                0,
+                true,
+                'warn',
+                'OPcache checks file timestamps in production.',
+                '- opcache.validate_timestamps = 1',
+            ],
+            'timestamp validation and file update protection enabled' => [
+                true,
+                true,
+                true,
+                2,
+                true,
+                'warn',
+                'OPcache checks file timestamps and skips files written after the server starts.',
+                "- opcache.validate_timestamps = 1\n- opcache.file_update_protection = 2",
             ],
         ];
     }

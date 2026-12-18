@@ -11,6 +11,10 @@ use OpenTelemetry\SemConv\Version;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function mb_check_encoding;
+use function mb_substr;
+use function strlen;
+
 abstract class AbstractInstrumentation implements Instrumentation
 {
     protected InstrumentationOptions $options;
@@ -28,6 +32,18 @@ abstract class AbstractInstrumentation implements Instrumentation
      * Register listeners, observers, and instruments.
      */
     abstract protected function registerInstrumentation(): void;
+
+    /**
+     * Limit text by character count, preserving mb_substr's handling of malformed UTF-8.
+     */
+    protected static function limitText(string $value, ?int $limit): string
+    {
+        if ($limit === null || (strlen($value) <= $limit && mb_check_encoding($value, 'UTF-8'))) {
+            return $value;
+        }
+
+        return mb_substr($value, 0, $limit, 'UTF-8');
+    }
 
     /**
      * Determine whether trace output is enabled.

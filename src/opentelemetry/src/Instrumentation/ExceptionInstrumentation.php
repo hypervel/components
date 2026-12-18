@@ -27,7 +27,6 @@ use OpenTelemetry\SemConv\Attributes\CodeAttributes;
 use OpenTelemetry\SemConv\Attributes\ExceptionAttributes;
 use Throwable;
 
-use function array_filter;
 use function is_array;
 use function is_string;
 use function method_exists;
@@ -137,10 +136,11 @@ class ExceptionInstrumentation extends AbstractInstrumentation
         }
 
         $origin ??= $this->origins->resolve($context ?? $currentContext, $this->identity);
-        $metricAttributes = array_filter([
-            ExceptionAttributes::EXCEPTION_TYPE => $exception::class,
-            'hypervel.exception.origin' => $origin,
-        ], static fn (mixed $value): bool => $value !== null);
+        $metricAttributes = [ExceptionAttributes::EXCEPTION_TYPE => $exception::class];
+
+        if ($origin !== null) {
+            $metricAttributes['hypervel.exception.origin'] = $origin;
+        }
 
         $this->exceptions?->add(1, $metricAttributes);
 

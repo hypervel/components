@@ -12,6 +12,7 @@ Use `--scenarios=class-method,observer` to select cases. The shared runner accep
 
 | Scenarios | Work per operation |
 | --- | --- |
+| `broadcast` | Build a broadcast job and prepare its public fields without sending it |
 | `unhandled` | Dispatch an event with no receivers |
 | `first-dispatch` | Create a dispatcher, register a class method, dispatch once and forget the listener |
 | `class`, `class-method`, `class-array`, `closure` | Dispatch to one exact listener using each registration form |

@@ -13,9 +13,14 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\JsonResponse;
+use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
+use Hypervel\OpenTelemetry\Instrumentation\RuntimeInstrumentation;
+use Hypervel\OpenTelemetry\OpenTelemetryManager;
+use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
+use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\Routing\Router;
 use Hypervel\Sentry\Features\CacheIntegration;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
@@ -23,12 +28,17 @@ use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
+use Hypervel\Tests\Benchmarks\Http\Fixtures\TelemetryExporters;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
 use Hypervel\View\View;
+use OpenTelemetry\API\Trace\SpanKind;
+use OpenTelemetry\SDK\Trace\SpanDataInterface;
 use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
@@ -50,10 +60,39 @@ if ($databasePath === false) {
 }
 
 $application = null;
+$telemetry = null;
 
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
     ChirpsDatabase::create($application, $databasePath);
+    $mode = getenv('BENCHMARK_OTEL');
+
+    if ($mode !== false) {
+        $config = $application->make('config');
+        $config->set('opentelemetry.enabled', $mode !== 'disabled');
+        $application->register(OpenTelemetryServiceProvider::class);
+        $runtime = 'opentelemetry.instrumentation.' . RuntimeInstrumentation::class . '.metrics';
+        $config->set([
+            'opentelemetry.traces.sampler' => $mode === 'unsampled' ? 'always_off' : 'parentbased_always_on',
+            'opentelemetry.traces.exporter' => [$mode === 'metrics' ? 'none' : 'local'],
+            'opentelemetry.metrics.exporter' => [$mode === 'traces' ? 'none' : 'local'],
+            'opentelemetry.logs.exporter' => ['none'],
+            'opentelemetry.exporters.local' => ['driver' => 'local'],
+            // There is no listening Swoole server in this process.
+            $runtime => array_replace($config->array($runtime), array_fill_keys([
+                'hypervel.server.connections',
+                'hypervel.server.requests',
+                'hypervel.server.tasks.active',
+                'hypervel.server.task_queue.size',
+                'hypervel.worker.requests',
+            ], false)),
+        ]);
+        $exporters = new TelemetryExporters;
+        $telemetry = $application->make(OpenTelemetryManager::class);
+        $telemetry->extend('local', static fn () => $exporters);
+        $telemetry->bind(ProcessIdentity::eventWorker(0));
+    }
+
     $sentry = getenv('BENCHMARK_SENTRY');
 
     if ($sentry !== false) {
@@ -117,6 +156,12 @@ try {
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show'])->name('chirps.show');
+        $router->get('/v1/resources', static fn () => JsonResource::collection(
+            Chirp::query()->with('author')->orderByDesc('id')->limit(50)->get()
+        ));
+        $router->get('/v1/json-api', static fn () => ChirpResource::collection(
+            Chirp::query()->orderByDesc('id')->limit(50)->get()
+        ));
         $router->get('/v1/links', static fn (): array => array_map(
             static fn (int $id): string => route('chirps.show', $id),
             range(1, 20)
@@ -221,6 +266,25 @@ try {
                     && $page['data'][0]['author']['username'] === 'author10';
             },
         ],
+        'request-resources' => [
+            $parse("GET /api/v1/resources HTTP/1.1\r\n" . $client),
+            static function (NullResponse $response): bool {
+                $rows = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR)['data'];
+
+                return count($rows) === 50 && $rows[0]['id'] === 200 && $rows[0]['author']['username'] === 'author10';
+            },
+        ],
+        'request-json-api' => [
+            $parse("GET /api/v1/json-api?include=author&fields[chirps]=text HTTP/1.1\r\n" . $client),
+            static function (NullResponse $response): bool {
+                $page = json_decode($response->content, true, flags: JSON_THROW_ON_ERROR);
+
+                return count($page['data']) === 50 && count($page['included']) === 10
+                    && $page['data'][0]['attributes'] === ['text' => 'Chirp 200']
+                    && $page['data'][0]['relationships']['author']['data']['id'] === '10'
+                    && $page['included'][0]['attributes']['username'] === 'author10';
+            },
+        ],
         'request-chirp' => [
             $parse("GET /api/v1/chirps/150 HTTP/1.1\r\n" . $client),
             static fn (NullResponse $response): bool => (json_decode($response->content, true)['author']['username'] ?? null) === 'author10',
@@ -280,6 +344,35 @@ try {
 
         if ($response->status !== 200 || ! $accepts($response)) {
             throw new RuntimeException("{$name} returned {$response->status}: " . substr($response->content, 0, 300));
+        }
+    }
+
+    if ($telemetry !== null) {
+        $telemetry->flush();
+        $spans = $exporters->spans->getStorage()->exchangeArray([]);
+        $servers = array_filter($spans, static fn (SpanDataInterface $span): bool => $span->getKind() === SpanKind::KIND_SERVER);
+        $sampled = in_array($mode, ['sampled', 'traces'], true);
+        $metrics = in_array($mode, ['sampled', 'unsampled', 'metrics'], true);
+
+        if (count($servers) !== ($sampled ? count($requests) : 0)
+            || ($exporters->metrics->collect(true) !== []) !== $metrics) {
+            throw new RuntimeException('Unexpected OpenTelemetry output.');
+        }
+
+        unset($servers, $spans);
+
+        // Drain before the SDK's bounded queue fills, even when a sample runs faster than the export timer.
+        if ($sampled) {
+            foreach ($scenarios as $name => $scenario) {
+                $scenarios[$name] = static function (int $operations) use ($scenario, $telemetry, $exporters): void {
+                    while ($operations > 0) {
+                        $scenario(min(64, $operations));
+                        $operations -= 64;
+                        $telemetry->flushSignals(['traces']);
+                        $exporters->spans->getStorage()->exchangeArray([]);
+                    }
+                };
+            }
         }
     }
 
@@ -391,6 +484,7 @@ try {
     MicroBenchmark::run($scenarios);
 } finally {
     try {
+        $telemetry?->shutdown();
         $application?->make(PoolManager::class)->purgeAll();
         $application?->terminate();
     } finally {

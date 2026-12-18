@@ -29,6 +29,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Aws\SerializedCredentialProvider;
 use Hypervel\Support\ConfigurationUrlParser;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
@@ -43,16 +44,17 @@ use Symfony\Component\Mailer\Transport\RoundRobinTransport;
 use Symfony\Component\Mailer\Transport\SendmailTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransportFactory;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use UnitEnum;
 
+use function array_any;
 use function array_key_exists;
 use function array_merge;
 use function array_search;
 use function array_slice;
-use function call_user_func;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
@@ -302,13 +304,23 @@ class MailManager implements FactoryContract
     {
         $transport = $config['transport'];
 
-        if (isset($this->customCreators[$transport])) {
-            return call_user_func($this->customCreators[$transport], $config);
+        $creator = $this->customCreators[$transport] ?? null;
+
+        if ($creator !== null) {
+            $instance = $creator($config);
+        } else {
+            $method = 'create' . ucfirst(Str::camel($transport)) . 'Transport';
+            $instance = $this->{$method}($config);
         }
 
-        $method = 'create' . ucfirst(Str::camel($transport)) . 'Transport';
+        if ($instance instanceof SmtpTransport || $instance instanceof SendmailTransport
+            || ($creator !== null && $instance instanceof RoundRobinTransport)) {
+            CoroutineCleanup::register($instance, static function (SmtpTransport|SendmailTransport|RoundRobinTransport $transport): void {
+                $transport->stop();
+            });
+        }
 
-        return $this->{$method}($config);
+        return $instance;
     }
 
     /**
@@ -675,7 +687,14 @@ class MailManager implements FactoryContract
             $transports[] = $this->createSymfonyTransportFromConstructionConfig($childConfig);
         }
 
-        return new $class($transports, $config['retry_after'] ?? 60, $this->app->make(LoggerInterface::class));
+        $composite = new $class($transports, $config['retry_after'] ?? 60, $this->app->make(LoggerInterface::class));
+
+        // Calling stop on the composite would stop its registered children twice.
+        if (array_any($transports, CoroutineCleanup::isRegistered(...))) {
+            CoroutineCleanup::register($composite);
+        }
+
+        return $composite;
     }
 
     /**
@@ -809,6 +828,9 @@ class MailManager implements FactoryContract
             if ($transport instanceof TransportPoolProxy) {
                 $transport->invalidatePool();
             }
+
+            // Leave the final reference with the mailer for coroutine cleanup.
+            unset($transport);
 
             return;
         }

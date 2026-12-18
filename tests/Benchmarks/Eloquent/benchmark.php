@@ -14,6 +14,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\MergeValue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -21,6 +22,7 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CustomizedInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\DefaultedChirp;
@@ -234,6 +236,15 @@ try {
         }
     });
 
+    $parseLoads = static fn (array|string $relations): Closure => static function (int $operations) use (&$fixtures, $relations): void {
+        $builder = $fixtures['parse-loads'] ??= Chirp::query();
+
+        for ($index = 0; $index < $operations; ++$index) {
+            (clone $builder)->with($relations);
+        }
+    };
+    $names = array_map(static fn (int $index): string => "relation{$index}", range(1, 100));
+
     // One relation loaded onto models that are already in memory: the constraints, the query and the match.
     $eagerLoad = static fn (string $model, string $relation, int $count): Closure => $withoutSqliteHook(static function (int $operations) use (&$fixtures, $model, $relation, $count): void {
         [$builder, $models] = $fixtures["eager-load-{$model}-{$relation}-{$count}"] ??= [
@@ -349,13 +360,24 @@ try {
         }
     };
 
-    $resource = static function (array $fields): Closure {
-        $resource = new JsonResource($fields);
+    $resource = static function (JsonResource $resource): Closure {
         $request = Request::create('/');
 
         return static function (int $operations) use ($resource, $request): void {
             for ($index = 0; $index < $operations; ++$index) {
                 $resource->resolve($request);
+            }
+        };
+    };
+
+    $jsonApi = static function (int $count, string $url = '/') use ($chirps): Closure {
+        $request = JsonApiRequest::create($url);
+
+        return static function (int $operations) use ($request, $chirps, $count): void {
+            $models = $chirps($count, true);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                ChirpResource::collection($models)->resolve($request);
             }
         };
     };
@@ -420,6 +442,10 @@ try {
                 $relation->match($chirps, $authors, 'author');
             }
         },
+        'eager-parse-one' => $parseLoads('author'),
+        'eager-parse-nested' => $parseLoads('author.chirps.author'),
+        'eager-parse-wide' => $parseLoads($names),
+        'eager-parse-parents' => $parseLoads(array_fill_keys($names, ['contacts'])),
         'eager-load-belongs-to-50' => $eagerLoad(Chirp::class, 'author', 50),
         // The steps of a hasMany eager load around its query, for 100 parents with two children each.
         'eager-steps-has-many-100' => static function (int $operations) use (&$fixtures): void {
@@ -507,9 +533,25 @@ try {
                 $collection->toArray();
             }
         },
-        'resource-fields' => $resource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false]),
-        'resource-merge-named-20' => $resource($named),
-        'resource-merge-list-20' => $resource($list),
+        'resource-fields' => $resource(new JsonResource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false])),
+        'resource-merge-named-20' => $resource(new JsonResource($named)),
+        'resource-merge-list-20' => $resource(new JsonResource($list)),
+        'resource-rows-1' => $resource(JsonResource::collection([['id' => 1, 'text' => 'Chirp 1']])),
+        'resource-rows-100' => $resource(JsonResource::collection(array_map(
+            static fn (int $id): array => ['id' => $id, 'text' => "Chirp {$id}"],
+            range(1, 100)
+        ))),
+        'json-api-1' => $jsonApi(1),
+        'json-api-100' => $jsonApi(100),
+        'json-api-sparse-100' => $jsonApi(100, '/?fields[chirps]=text'),
+        'json-api-author-100' => $jsonApi(100, '/?include=author'),
+        'resource-wrap-100' => static function (int $operations) use ($chirps): void {
+            $models = $chirps(100, true);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                JsonResource::collection($models);
+            }
+        },
         // Resources without a toArray() of their own return their model's array.
         'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
             [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];

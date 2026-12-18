@@ -61,3 +61,18 @@ One matching prefix took 30% less time. With twelve prefixes, both a hit and a m
 Registering both a listener and an observer for each prefix retained 416 extra bytes for one prefix, 1,176 for twelve and 81,016 for 1,000. Dispatching 20,000 matching and 20,000 unrelated names left the registration counts unchanged and released the payloads. Forgetting the patterns cleared the stored prefixes.
 
 Combining patterns into one regex sped up misses but added 10–15% to hits with four or twelve patterns. Caching the resolved listeners per object class sped up repeated interface dispatches but added 8–16% to common class and closure listeners in the version that kept the cache separate from public listener lookup.
+
+## Broadcast jobs and queue options
+
+Broadcast jobs reuse class metadata to find public properties. Queue option reads look up defaults only when the object has a value and check inheritance only when an attribute is present. Seven alternating pairs of fresh processes on PHP 8.5.13 ran three 40 ms samples each with CLI OPcache on and JIT off. Both revisions include the fixes for uninitialized queue options.
+
+| Scenario | Median ns before → after | Ranges before / after | Peak bytes before → after |
+| --- | ---: | ---: | ---: |
+| `broadcast` | 2,873 → 1,884 | 2,823–3,120 / 1,866–2,097 | 1,584 → 760 |
+| [Queue](../Queue/README.md) `payload-none` | 8,512 → 7,364 | 8,313–8,872 / 6,966–7,736 | 5,328 → 5,328 |
+| Queue `payload-schedule` | 8,950 → 7,937 | 8,816–9,238 / 7,415–8,388 | 5,400 → 5,400 |
+| Queue `payload-job` | 12,428 → 11,116 | 11,877–13,161 / 10,710–11,765 | 5,440 → 5,440 |
+
+Separate probes measured broadcast construction with no queue attributes (2,039 → 1,337 ns), one inherited attribute with a child property (2,464 → 1,881 ns) and all five attributes present (4,382 → 4,368 ns, overlapping ranges). Preparing the payload alone took 886 → 554 ns, or 913 → 821 ns with 16 private fields. Using the reflection cache to instantiate a queued listener took 94 ns versus 80 ns for direct reflection, so that path stayed unchanged.
+
+For 128 loaded event classes, retained heap after building jobs and reading payloads rose from 181,416 to 431,272 bytes. Ten more passes added no memory and all event instances were released. The HTTP controls had overlapping ranges for plain JSON (59.8 → 58.1 µs) and the chirps page (677.6 → 678.2 µs).

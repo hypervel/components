@@ -1226,7 +1226,7 @@ class Dispatcher implements DispatcherContract
             if ($listener instanceof ShouldQueueAfterCommit) {
                 $job->afterCommit = true;
             } else {
-                $job->afterCommit = property_exists($listener, 'afterCommit') ? $listener->afterCommit : null;
+                $job->afterCommit = property_exists($listener, 'afterCommit') ? ($listener->afterCommit ?? null) : null;
             }
 
             if (isset($listener->viaOutbox)) {

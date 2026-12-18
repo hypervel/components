@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Instrumentation;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
+use Hypervel\OpenTelemetry\Support\TelemetryStacks;
 use Hypervel\OpenTelemetry\Support\WebSocketTelemetryState;
 use Hypervel\WebSocketServer\Events\ConnectionClosed;
 use Hypervel\WebSocketServer\Events\ConnectionOpened;
@@ -26,13 +26,11 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Swoole\WebSocket\Frame;
 
-use function array_key_last;
 use function array_pop;
+use function end;
 
 class WebSocketInstrumentation extends AbstractInstrumentation
 {
-    protected const string STATE_CONTEXT_KEY = '__opentelemetry.websocket_states';
-
     protected const string DURATION_METRIC = 'hypervel.websocket.message.duration';
 
     protected const string MESSAGES_METRIC = 'hypervel.websocket.messages';
@@ -154,7 +152,6 @@ class WebSocketInstrumentation extends AbstractInstrumentation
         $context = $parent;
         $span = null;
         $scope = null;
-        $logContextScope = null;
         $attributes = $this->messageAttributes($event->frame, $event->server);
 
         if ($this->tracer !== null) {
@@ -170,21 +167,22 @@ class WebSocketInstrumentation extends AbstractInstrumentation
                 OperationOrigin::WEBSOCKET,
             );
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
         }
 
-        /** @var list<WebSocketTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $states[] = new WebSocketTelemetryState(
+        $state = new WebSocketTelemetryState(
             $event->frame,
             $startedAt,
             $context,
             $span,
             $scope,
-            $logContextScope,
+            null,
             $attributes,
         );
-        CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
+        TelemetryStacks::current()->messages[] = $state;
+
+        if ($span !== null) {
+            $state->logContextScope = $this->logContextScopes->activate($span->getContext());
+        }
     }
 
     /**
@@ -253,21 +251,14 @@ class WebSocketInstrumentation extends AbstractInstrumentation
      */
     protected function takeState(Frame $frame): ?WebSocketTelemetryState
     {
-        /** @var list<WebSocketTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $last = array_key_last($states);
+        $stacks = TelemetryStacks::existing();
 
-        if ($last === null || $states[$last]->frame !== $frame) {
+        if ($stacks === null || $stacks->messages === [] || end($stacks->messages)->frame !== $frame) {
             return null;
         }
 
-        $state = array_pop($states);
-
-        if ($states === []) {
-            CoroutineContext::forget(self::STATE_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
-        }
+        $state = array_pop($stacks->messages);
+        $stacks->forgetIfEmpty();
 
         return $state;
     }

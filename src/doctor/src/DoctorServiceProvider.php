@@ -25,6 +25,7 @@ use Hypervel\Doctor\Diagnostics\FilesystemDisksAreReachable;
 use Hypervel\Doctor\Diagnostics\MigrationsAreUpToDate;
 use Hypervel\Doctor\Diagnostics\ModulesAreInSync;
 use Hypervel\Doctor\Diagnostics\OpcacheIsEnabledForCli;
+use Hypervel\Doctor\Diagnostics\PhpAssertionsAreDisabled;
 use Hypervel\Doctor\Diagnostics\PhpVersionSatisfiesComposerRequirement;
 use Hypervel\Doctor\Diagnostics\PublicStorageLinkExists;
 use Hypervel\Doctor\Diagnostics\QueueConnectionIsAsynchronous;
@@ -57,6 +58,7 @@ class DoctorServiceProvider extends ServiceProvider
                 RequiredPhpExtensionsAreLoaded::class,
                 RecommendedPhpExtensionsAreLoaded::class,
                 OpcacheIsEnabledForCli::class,
+                PhpAssertionsAreDisabled::class,
                 // ApplicationTimezoneIsValid is omitted: Hypervel rejects invalid timezones during boot.
                 ComposerAutoloadIsValid::class,
                 ComposerAutoloadIsAuthoritative::class,

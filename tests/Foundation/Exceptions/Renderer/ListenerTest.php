@@ -12,6 +12,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_column;
 use function array_fill;
 use function implode;
 use function mb_check_encoding;
@@ -60,6 +61,18 @@ class ListenerTest extends TestCase
         $this->assertSame(5.2, $query['time']);
         $this->assertSame('select * from users where id = ?', $query['sql']);
         $this->assertEquals(['foo'], $query['bindings']);
+    }
+
+    public function testAppendingAQueryPreservesEntriesProvidedByAnOverride(): void
+    {
+        $listener = Double::for(new Listener)->passthru();
+        $listener->expects('queries')->returns([
+            ['connectionName' => 'testing', 'time' => 1.0, 'sql' => 'select 1', 'bindings' => []],
+        ]);
+
+        $listener->onQueryExecuted(new QueryExecuted('select 2', [], 2.0, $this->getRealConnection()));
+
+        $this->assertSame(['select 1', 'select 2'], array_column((new Listener)->queries(), 'sql'));
     }
 
     public function testPretendingQueriesAreIgnored(): void

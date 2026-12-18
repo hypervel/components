@@ -565,7 +565,6 @@ class QueueInstrumentation extends AbstractInstrumentation
         $context = $ambient;
         $span = null;
         $scope = null;
-        $logContextScope = null;
         $queue = null;
         $attributes = [];
 
@@ -598,37 +597,42 @@ class QueueInstrumentation extends AbstractInstrumentation
             $span = $builder->startSpan();
             $context = $this->origins->withOrigin($span->storeInContext($parent), OperationOrigin::JOB);
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
-
-            if ($span->isRecording()) {
-                if (($uuid = $event->job->uuid()) !== null) {
-                    $span->setAttribute(self::MESSAGE_ID_ATTRIBUTE, $uuid);
-                }
-
-                $span->setAttribute(
-                    self::MESSAGE_ENVELOPE_SIZE_ATTRIBUTE,
-                    strlen($event->job->getRawBody()),
-                );
-                $this->tenancy?->attachToQueueConsumerSpan($span);
-            }
         } elseif ($producerSpanContext?->isValid()) {
             $context = $this->origins->withOrigin($producerContext, OperationOrigin::JOB);
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($producerSpanContext);
         }
 
-        $this->consumedMessages?->add(1, $attributes, $context);
-
-        if ($span !== null || $scope !== null || $this->processDuration !== null) {
-            $this->consumerStates[$event->job] = new QueueConsumerState(
+        // JobAttempted must be able to close the scope if a job accessor throws.
+        if ($scope !== null || $this->processDuration !== null) {
+            $state = $this->consumerStates[$event->job] = new QueueConsumerState(
                 $startedAt,
                 $context,
                 $span,
                 $scope,
-                $logContextScope,
+                null,
                 $attributes,
             );
+
+            if ($span !== null) {
+                $state->logContextScope = $this->logContextScopes->activate($span->getContext());
+            } elseif ($producerSpanContext?->isValid()) {
+                $state->logContextScope = $this->logContextScopes->activate($producerSpanContext);
+            }
         }
+
+        if ($span?->isRecording()) {
+            if (($uuid = $event->job->uuid()) !== null) {
+                $span->setAttribute(self::MESSAGE_ID_ATTRIBUTE, $uuid);
+            }
+
+            $span->setAttribute(
+                self::MESSAGE_ENVELOPE_SIZE_ATTRIBUTE,
+                strlen($event->job->getRawBody()),
+            );
+            $this->tenancy?->attachToQueueConsumerSpan($span);
+        }
+
+        $this->consumedMessages?->add(1, $attributes, $context);
     }
 
     /**
@@ -780,13 +784,17 @@ class QueueInstrumentation extends AbstractInstrumentation
         string $operation,
         string $operationType,
     ): array {
-        return array_filter([
-            self::SYSTEM_NAME_ATTRIBUTE => $this->connectionDrivers[$connection] ?? 'unknown',
-            self::DESTINATION_NAME_ATTRIBUTE => $queue,
-            self::OPERATION_NAME_ATTRIBUTE => $operation,
-            self::OPERATION_TYPE_ATTRIBUTE => $operationType,
-            self::CONNECTION_ATTRIBUTE => $connection,
-        ], static fn (?string $value): bool => $value !== null);
+        $attributes = [self::SYSTEM_NAME_ATTRIBUTE => $this->connectionDrivers[$connection] ?? 'unknown'];
+
+        if ($queue !== null) {
+            $attributes[self::DESTINATION_NAME_ATTRIBUTE] = $queue;
+        }
+
+        $attributes[self::OPERATION_NAME_ATTRIBUTE] = $operation;
+        $attributes[self::OPERATION_TYPE_ATTRIBUTE] = $operationType;
+        $attributes[self::CONNECTION_ATTRIBUTE] = $connection;
+
+        return $attributes;
     }
 
     /**

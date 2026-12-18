@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Http\Resources;
 
 use Hypervel\Http\Resources\Attributes\PreserveKeys;
+use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
 
+use function array_all;
 use function array_is_list;
 use function array_key_exists;
 use function array_merge;
@@ -45,6 +47,12 @@ trait ConditionallyLoadsAttributes
 
             if (is_array($value)) {
                 $data[$key] = $this->filter($value);
+
+                // JSON:API filters object members at the top level. Only nested arrays can be lists.
+                if ($this instanceof JsonApiResource && ! array_is_list($data[$key])
+                    && array_all($data[$key], static fn ($item, $key) => is_numeric($key))) {
+                    $data[$key] = $this->reindexNumericKeys($data[$key]);
+                }
 
                 continue;
             }
@@ -108,15 +116,27 @@ trait ConditionallyLoadsAttributes
             }
         }
 
-        if (! $numericKeys) {
+        if (! $numericKeys || array_is_list($data) || $this instanceof JsonApiResource) {
             return $data;
         }
 
+        return $this->reindexNumericKeys($data);
+    }
+
+    /**
+     * Close gaps in a numeric array unless the resource preserves keys.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function reindexNumericKeys(array $data): array
+    {
         if (self::hasPreserveKeysAttribute()) {
             return $data;
         }
 
-        if (property_exists($this, 'preserveKeys') && $this->preserveKeys === true) {
+        // Without the declaration check, the resource can forward preserveKeys to a model attribute.
+        if (property_exists($this, 'preserveKeys') && ($this->preserveKeys ?? false) === true) {
             return $data;
         }
 

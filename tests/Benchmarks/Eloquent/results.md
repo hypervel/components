@@ -1260,6 +1260,27 @@ The hydration cases include copying fresh models on a warm relation. Temporary c
 
 Extracting fields in isolation keeps an extra list of column names for wide rows. Peak heap fell for the full hydration and query cases. The bookmarks request improved by 3.7%. Both regular chirps request ranges overlapped.
 
+## Parsing eager loads
+
+The base builder adds only missing parent paths to the result as it goes. This avoids copying a growing array and creating a placeholder for a constraint that is already available. Subclasses still receive every name through `addNestedWiths()`.
+
+Compared `efb6b2be6` with the numeric name and argument fixes plus the parser changes. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges over seven alternating pairs of fresh processes on one pinned core, with three 40 ms samples per process. Parsing includes cloning a builder. Separate probes cover two positional arguments and an inherited builder.
+
+| Operation | Before, ns (range) | After, ns (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| `eager-parse-one` | 1,210 (1,197–1,244) | 1,024 (1,012–1,050) | 4,152 → 3,320 |
+| `eager-parse-nested` | 1,597 (1,571–1,646) | 1,425 (1,414–1,470) | 5,176 → 4,240 |
+| `eager-parse-wide` | 89,182 (87,723–90,899) | 41,369 (40,437–42,347) | 165,736 → 159,216 |
+| `eager-parse-parents` | 330,715 (327,708–342,455) | 98,726 (97,029–105,380) | 230,504 → 217,872 |
+| `with('author', 'author.chirps')` | 1,955 (1,948–2,068) | 1,596 (1,572–1,622) | 6,048 → 4,784 |
+| Subclass, one name | 1,201 (1,182–1,243) | 1,225 (1,209–1,266) | 4,152 → 3,752 |
+| Subclass, three levels | 1,574 (1,560–1,655) | 1,561 (1,546–1,634) | 5,176 → 4,640 |
+| `query-author-50` | 270,186 (259,196–286,700) | 264,785 (251,859–303,481) | 109,616 |
+| `request-chirp` | 379,214 (372,580–403,452) | 383,309 (375,401–413,917) | 42,888 |
+| `request-chirps-page` | 694,100 (685,231–731,696) | 701,056 (691,553–750,099) | 172,664 |
+
+In a second comparison with the correctness fixes on both sides, parsing one name took 1,298 → 1,031 ns, a three-level path 1,726 → 1,435 ns and 100 parents with one child each 322,550 → 97,481 ns. The full query and request ranges overlapped in both comparisons.
+
 ## Eager loading and relation names
 
 Built-in `BelongsTo` relations read the foreign key as a model property. That keeps casts, accessors and property hooks intact. A prototype that read raw keys in bulk took 13.52 µs instead of 22.64 µs for 100 ordinary models, but needed 32.96 µs instead of 22.89 µs when only the last model overrode `__get()`. Reusing the keys read so far still slowed public properties by 14.7%.
@@ -1381,6 +1402,45 @@ Compared with `4c2218f2b` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians
 | Preserve sparse numeric keys | 313.3 | 300.3 | 309.1–318.7 / 296.1–325.5 | 0 |
 
 Resolving 100 resources took 11% less time. The single-model and hydration controls overlapped. Recursive filtering keeps the order of subclass calls and preserves key precedence. In a separate comparison, combining the two list merges into one three-argument call took 23.18 µs for 20 merges, up from 20.03 µs.
+
+## Mapping resource collections
+
+For a plain collection, `ResourceCollection::toArray()` maps the values directly, keeping their keys without building a separate key array or wrapping the results in another collection. Subclasses still control mapping. Each resource resolves before the next one starts, and the outer resource still filters the result.
+
+Compared `c8674ec52` plus the uninitialized key flag and test cleanup fixes on both sides. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Each row gives the median and range over seven alternating pairs of fresh processes on one pinned core, with three 40 ms samples per process. The empty, sparse and subclass cases used separate probes.
+
+| Operation | Before, µs (range) | After, µs (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| Empty collection | 1.08 (1.05–1.10) | 0.73 (0.70–0.77) | 1,960 → 1,648 |
+| `resource-rows-1` | 1.84 (1.79–1.87) | 1.38 (1.37–1.44) | 2,128 → 1,864 |
+| `resource-rows-100` | 47.95 (46.28–57.15) | 44.96 (44.54–46.15) | 7,152 → 5,232 |
+| 100 rows with sparse keys preserved | 49.10 (48.64–50.27) | 46.48 (45.80–47.68) | 17,912 → 16,496 |
+| 100 rows in a collection subclass | 47.87 (46.34–48.50) | 47.09 (46.45–50.32) | 7,152 |
+| `resource-wrap-100` | 14.94 (14.69–16.28) | 15.12 (14.78–16.60) | 17,480 |
+| `resource-collection-100` | 411.25 (393.31–421.06) | 417.06 (396.80–464.49) | 96,512 |
+| `request-resources` | 751.36 (740.14–822.72) | 754.40 (745.56–787.07) | 183,568 |
+
+Resolving one two-field row took 25% less time and 100 took 6% less. The ranges overlapped for wrapping, model-backed resources, the subclass and the complete HTTP request. Separate output checks matched for eight collections, including custom fields and nested authors.
+
+## JSON:API resources
+
+Compare `37da5e33e` plus the numeric name and query selection fixes with direct array assembly. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from seven alternating pairs of fresh processes, each measuring three 40 ms samples per case. The micro cases wrap fresh resources around models with authors loaded. The HTTP case includes the queries and response encoding.
+
+| Operation | Before, µs (range) | After, µs (range) | Peak heap, bytes |
+| --- | ---: | ---: | ---: |
+| `json-api-1` | 47.4 (46.6–48.2) | 32.1 (31.8–35.4) | 6,392 → 5,384 |
+| `json-api-100` | 3,271 (3,179–3,282) | 2,035 (2,005–2,169) | 243,272 → 133,760 |
+| `json-api-sparse-100` | 3,336 (3,282–3,545) | 2,035 (2,011–2,198) | 232,184 → 122,672 |
+| `json-api-author-100` | 6,389 (6,270–6,508) | 4,779 (4,630–5,130) | 507,808 → 398,088 |
+| `request-json-api` | 7,258 (7,171–7,515) | 5,560 (5,457–5,665) | 398,152 → 340,552 |
+
+The complete request took 23% less time. Eight response bodies matched byte for byte across one and 100 rows, with and without field selection and author inclusion. A separate five-pair check on cloned requests with fields and nested includes took 13.21 → 4.67 µs. Repeating those selections on a warm request took 2.20 → 0.71 µs.
+
+Compared with building a resolver for every declaration, selecting one of ten names took 3.03 → 1.06 µs and selecting all ten took 3.56 → 3.49 µs with overlapping ranges. Selecting one of ten explicit resource classes took 3.37 → 1.36 µs, including validation of all ten classes.
+
+Capturing just the relationship name in the default resolver removed a cycle. With automatic garbage collection disabled, resolving 20 collections of 100 rows left 8,000 objects for the collector before and none after. Sharing one converted request across items in a direct `resolve()` call let one resource's changes affect the next, so each keeps its own conversion.
+
+For ordinary JSON resources, comparing the entire change with `37da5e33e` gave overlapping ranges for 100 rows (45.0 → 45.4 µs) and the HTTP request (732 → 747 µs). One nested resource took 405 → 425 ns. Skipping key preservation checks on intact lists brought 20 list merges from 20.28 to 16.71 µs.
 
 ## Reading serialized arrays
 

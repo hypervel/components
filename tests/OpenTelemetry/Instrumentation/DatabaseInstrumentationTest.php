@@ -50,6 +50,7 @@ use RuntimeException;
 use function array_replace;
 use function array_values;
 use function count;
+use function mb_substr;
 
 class DatabaseInstrumentationTest extends TestCase
 {
@@ -112,6 +113,16 @@ class DatabaseInstrumentationTest extends TestCase
         Context::setStorage($this->previousStorage);
 
         parent::tearDown();
+    }
+
+    public function testZeroIsAValidDatabaseName(): void
+    {
+        $this->instrumentation()->register($this->options());
+        $this->events->dispatch(new QueryExecuted('select 1', [], 1.0, $this->connection('sqlite', '0')));
+
+        $span = $this->spanExporter->getSpans()[0];
+        $this->assertSame('SELECT 0', $span->getName());
+        $this->assertSame('0', $span->getAttributes()->get(DbAttributes::DB_NAMESPACE));
     }
 
     public function testRecordsSuccessfulQueriesWithExactEventTimingAndControlledAttributes(): void
@@ -281,6 +292,12 @@ class DatabaseInstrumentationTest extends TestCase
         $this->assertSame(
             'SELECT 😀',
             $spans[0]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT),
+        );
+
+        $this->events->dispatch(new QueryExecuted("a\xffb", [], 1, $connection, 'write'));
+        $this->assertSame(
+            mb_substr("a\xffb", 0, 8, 'UTF-8'),
+            $this->spanExporter->getSpans()[1]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT),
         );
     }
 

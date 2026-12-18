@@ -205,7 +205,7 @@ The `inheritStdio` method lets a process inherit the current process's standard 
 Process::forever()->inheritStdio()->run('php artisan inspire');
 ```
 
-Inheriting standard streams requires `symfony/process` 8.2 or later and cannot be combined with `tty()` or `idleTimeout()`.
+Inheriting standard streams cannot be combined with `tty()` or `idleTimeout()`.
 
 <a name="extending-pending-processes"></a>
 ### Extending Pending Processes

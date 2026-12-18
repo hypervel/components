@@ -76,3 +76,17 @@ The factory updates one coroutine-local object. A nested render saves the caller
 The temporary `append-*` cases buffered 128 bytes at a time with `startSection()` and `appendSection()`, checked the final length and cleared the sections. Appending in place cut the time for 500 chunks by 66%.
 
 A single view took 14.5% less time and the 500-row loop took 15.7% less. The ranges overlapped for includes, component renders and whole requests. Giving the compiler's path stack a separate object also produced overlapping ranges, so the compiler keeps its array.
+
+## Mail rendering
+
+Each mailable class keeps a list of the public properties it contributes to the view. Each message supplies the values, including values from property hooks. Seven alternating pairs of fresh PHP 8.5.13 processes ran three 40 ms samples each with CLI OPcache on and JIT off.
+
+| Scenario | Median ns before → after | Ranges before / after | Peak bytes before → after |
+| --- | ---: | ---: | ---: |
+| `mail-data` | 3,208 → 391 | 3,172–3,423 / 381–405 | 4,808 → 1,576 |
+| `cold-mail-data` | 3,263 → 2,061 | 3,232–3,466 / 2,031–2,331 | 4,808 → 2,376 |
+| `mail-render` | 25,942 → 22,499 | 25,627–27,699 / 21,871–23,045 | 21,512 → 21,512 |
+
+The first render, including compilation and mailer resolution, took 20.71 → 20.61 ms in a separate receipt probe. The ranges overlapped. Once the template was warm, rendering took 13% less time.
+
+After loading 128 receipt subclasses, preparing their view data retained 238,648 extra bytes. Ten more passes added no memory. Weak references confirmed the messages were released. Indexing properties by name used more memory without a consistent speedup.

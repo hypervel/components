@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Benchmarks\View;
 
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
+use Hypervel\Mail\Mailable;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -29,6 +30,15 @@ use function time;
 use function touch;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
+
+class Receipt extends Mailable
+{
+    public string $customer = 'Dana';
+
+    public int $amount = 42;
+
+    public string $note;
+}
 
 class PlainBadge extends Component
 {
@@ -145,6 +155,7 @@ try {
     $factory->prependLocation($directory);
     $rows = range(1, 500);
     $templates = [
+        'receipt' => '<p>{{ $customer }} paid {{ $amount }}</p>',
         'single' => '<p>Row</p>',
         'loop-500' => '@foreach ($rows as $row){{ $loop->iteration }}:{{ $row }};@endforeach',
         'includes-50' => '@for ($i = 0; $i < 50; ++$i)@include("single")@endfor',
@@ -180,6 +191,27 @@ try {
             }
         };
     }
+
+    if ((new Receipt)->view('receipt')->render() !== '<p>Dana paid 42</p>') {
+        throw new RuntimeException('Unexpected mailable output.');
+    }
+
+    $scenarios['mail-data'] = static function (int $operations): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (new Receipt)->buildViewData();
+        }
+    };
+    $scenarios['cold-mail-data'] = static function (int $operations): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Mailable::flushState();
+            (new Receipt)->buildViewData();
+        }
+    };
+    $scenarios['mail-render'] = static function (int $operations): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (new Receipt)->view('receipt')->render();
+        }
+    };
 
     if (function_exists('opcache_is_script_cached') && opcache_get_status(false)) {
         foreach ($templates as $name => $template) {

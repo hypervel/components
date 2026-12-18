@@ -458,6 +458,27 @@ class CompiledRouteCollectionTest extends RoutingTestCase
         $this->assertSame(['user' => '12', 'post' => '34'], $route->originalParameters());
     }
 
+    public function testCompiledMatchesKeepMethodsAndParametersSeparateAcrossRequests(): void
+    {
+        foreach (['GET', 'POST', 'PROPFIND'] as $method) {
+            $this->routeCollection->add($this->newRoute($method, '/items/{id}', [
+                'uses' => 'ItemController@handle',
+                'as' => $method,
+            ]));
+        }
+
+        $routes = $this->collection();
+
+        foreach (['GET', 'POST', 'PROPFIND', 'HEAD', 'GET'] as $id => $method) {
+            $request = StaticMatchTrackingRequest::create("/items/{$id}", $method);
+            $route = $routes->match($request);
+
+            $this->assertSame($method === 'HEAD' ? 'GET' : $method, $route->getName());
+            $this->assertSame((string) $id, $route->parameter('id'));
+            $this->assertSame(1, $request->hostReads);
+        }
+    }
+
     public function testCompiledMatchBindsEmptyParameterState(): void
     {
         $this->routeCollection->add(

@@ -976,6 +976,28 @@ class QueueInstrumentationTest extends TestCase
         $this->assertSame([], $this->spanExporter->getSpans());
     }
 
+    public function testAttemptRestoresTheScopeWhenReadingTheJobIdentifierFails(): void
+    {
+        $this->instrumentation()->register($this->options(['propagation' => false]));
+        $parent = Context::getCurrent();
+        $failure = new RuntimeException('Job identifier unavailable.');
+        $job = Double::for(Job::class)->strict();
+        $job->expects('getQueue')->returns('emails');
+        $job->expects('uuid')->throws($failure);
+
+        try {
+            $this->events->dispatch(new JobProcessing('sync', $job));
+            $this->fail('Expected the job accessor to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->events->dispatch(new JobAttempted('sync', $job, $failure));
+
+        $this->assertSame($parent, Context::getCurrent());
+        $this->assertSame(StatusCode::STATUS_ERROR, $this->exportedSpan('process emails')->getStatus()->getCode());
+    }
+
     public function testConsumerFailureIsRecordedOnceAndHandedToExceptionTelemetry(): void
     {
         $this->exceptionContexts->enable();

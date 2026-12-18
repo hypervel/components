@@ -905,7 +905,7 @@ trait QueriesRelationships
      */
     public function withAggregate(mixed $relations, ExpressionContract|string $column, ?string $function = null): static
     {
-        if (empty($relations)) {
+        if (is_string($relations) ? $relations === '' : empty($relations)) {
             return $this;
         }
 
@@ -913,6 +913,8 @@ trait QueriesRelationships
 
         // Aggregate aliases are not relationship paths and need no eager-load parent expansion.
         foreach ($this->prepareNestedWithRelationships($relations) as $name => $constraints) {
+            $name = (string) $name;
+
             // First we will determine if the name has been aliased using an "as" clause on the name
             // and if it has we will extract the actual relationship name and the desired name of
             // the resulting column. This allows multiple aggregates on the same relationships.
@@ -1023,7 +1025,7 @@ trait QueriesRelationships
      */
     public function withCount(mixed $relations): static
     {
-        return $this->withAggregate(is_array($relations) ? $relations : func_get_args(), '*', 'count');
+        return $this->withAggregate(Builder::eagerLoadArguments(func_get_args()), '*', 'count');
     }
 
     /**

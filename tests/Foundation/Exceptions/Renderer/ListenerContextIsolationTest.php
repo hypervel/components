@@ -33,6 +33,18 @@ class ListenerContextIsolationTest extends TestCase
         $this->assertSame(['SELECT b1'], $results['b']['sqls']);
     }
 
+    public function testCopiedContextInheritsQueriesWithoutWritingBackToTheParent(): void
+    {
+        $this->recordQueries('testing', ['SELECT 1']);
+
+        [$child] = parallel([
+            fn (): array => $this->recordQueries('testing', ['SELECT 2']),
+        ], copyContext: true);
+
+        $this->assertSame(['SELECT 1', 'SELECT 2'], $child['sqls']);
+        $this->assertSame(['SELECT 1'], array_column((new Listener)->queries(), 'sql'));
+    }
+
     /**
      * Record queries in the current coroutine context.
      *

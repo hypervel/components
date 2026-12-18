@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
@@ -16,6 +17,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
 
 use function ini_set;
@@ -77,6 +79,22 @@ class FailureReporterTest extends TestCase
         FailureReporter::report($exception);
 
         $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    public function testShutdownLogsEveryCleanupFailureWithoutCallingTheApplicationHandler(): void
+    {
+        $this->bindReportingHandler()->expects('report')->never();
+        $this->routeErrorsToTempFile();
+        $first = new stdClass;
+        $second = new stdClass;
+        CoroutineCleanup::register($first, static fn () => throw new RuntimeException('First disconnect failed'));
+        CoroutineCleanup::register($second, static fn () => throw new RuntimeException('Second disconnect failed'));
+
+        CoroutineCleanup::flushState();
+
+        $log = $this->errorLogContents();
+        $this->assertStringContainsString('First disconnect failed', $log);
+        $this->assertStringContainsString('Second disconnect failed', $log);
     }
 
     public function testFallsBackToThePhpErrorLogWithoutAHandler(): void
