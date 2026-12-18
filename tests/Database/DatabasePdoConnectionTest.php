@@ -15,6 +15,7 @@ use Hypervel\Database\DeadlockException;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\QueryFailed;
 use Hypervel\Database\Events\StatementPrepared;
+use Hypervel\Database\LostConnectionException;
 use Hypervel\Database\MariaDbConnection;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
@@ -975,25 +976,34 @@ class DatabasePdoConnectionTest extends TestCase
         $connection->statement('foo');
     }
 
-    public function testStrictPinPreservesTheFailedSessionAcrossNestedPins(): void
+    public function testStrictPinDiscardsTheFailedSessionAcrossNestedPins(): void
     {
         $failure = new PDOException('server has gone away');
         $pdo = Double::for(PDO::class)->strict();
-        $pdo->expects('prepare')->times(2)->throws($failure);
+        $pdo->expects('prepare')->throws($failure);
         $connection = new SQLiteConnection($pdo);
         $connection->setReconnector(static fn (Connection $connection) => $connection->setPdo(new PDO('sqlite::memory:')));
 
         try {
             $connection->withPinnedSession(
-                fn () => $connection->withPinnedSession(fn () => $connection->scalar('select 42')),
+                function () use ($connection, $failure): void {
+                    try {
+                        $connection->withPinnedSession(fn () => $connection->scalar('select 42'));
+                        $this->fail('A read from a lost pinned session must fail.');
+                    } catch (QueryException $exception) {
+                        $this->assertSame($failure, $exception->getPrevious());
+                    }
+
+                    $this->assertNull($connection->getRawPdo());
+                    $connection->scalar('select 42');
+                },
                 reconnect: false,
             );
-            $this->fail('A read from a lost pinned session must fail.');
-        } catch (QueryException $exception) {
-            $this->assertSame($failure, $exception->getPrevious());
+            $this->fail('A second query in the same strict pin must not replace the lost session.');
+        } catch (LostConnectionException) {
         }
 
-        $this->assertSame(42, $connection->withPinnedSession(fn () => $connection->scalar('select 42')));
+        $this->assertSame(42, $connection->withPinnedSession(fn () => $connection->scalar('select 42'), reconnect: false));
     }
 
     public function testQueryExceptionEmbedsBindingsByDefault(): void
