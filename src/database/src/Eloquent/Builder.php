@@ -14,6 +14,7 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Concerns\BuildsQueries;
 use Hypervel\Database\Eloquent\Concerns\QueriesRelationships;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Hypervel\Database\Eloquent\Relations\Relation;
@@ -44,6 +45,7 @@ use function array_diff_key;
 use function array_filter;
 use function array_first;
 use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
@@ -53,6 +55,7 @@ use function array_replace;
 use function array_slice;
 use function array_unique;
 use function array_unshift;
+use function array_values;
 use function call_user_func;
 use function count;
 use function explode;
@@ -68,6 +71,7 @@ use function is_numeric;
 use function is_object;
 use function is_string;
 use function method_exists;
+use function preg_match;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
@@ -127,6 +131,13 @@ class Builder implements BuilderContract
      * @var array<string, Closure>
      */
     protected array $eagerLoad = [];
+
+    /**
+     * The columns requested for each joined eager load.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $joinedRelations = [];
 
     /**
      * All of the globally registered builder macros.
@@ -438,7 +449,7 @@ class Builder implements BuilderContract
             // @phpstan-ignore argument.type (closure receives Builder instance, static type not required)
             $column($query = $this->model->newQueryWithoutRelationships());
 
-            $this->eagerLoad = array_merge($this->eagerLoad, $query->getEagerLoads());
+            $this->mergeEagerLoads($query->getEagerLoads());
 
             $this->withoutGlobalScopes(
                 $query->removedScopes()
@@ -1053,6 +1064,14 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Read the results of this query as serialized arrays.
+     */
+    public function asArray(): ArrayReader
+    {
+        return new ArrayReader(clone $this);
+    }
+
+    /**
      * Execute the query as a "select" statement.
      *
      * @param array<array-key, Expression|string>|string $columns
@@ -1060,18 +1079,133 @@ class Builder implements BuilderContract
      */
     public function get(array|string $columns = ['*']): BaseCollection
     {
-        $builder = $this->applyScopes();
+        return $this->getAfterScopes($this->applyScopes(), $columns);
+    }
 
-        // If we actually found models we will also eager load any relationships that
-        // have been specified as needing to be eager loaded, which will solve the
-        // n+1 query issue for the developers to avoid running a lot of queries.
-        if (count($models = $builder->getModels($columns)) > 0) {
+    /**
+     * Fetch models from the scoped query and run the original builder's callbacks.
+     *
+     * @param self<TModel> $builder
+     * @param array<array-key, Expression|string>|string $columns
+     * @return Collection<int, TModel>
+     */
+    private function getAfterScopes(self $builder, array|string $columns): BaseCollection
+    {
+        // Joining before an offset can look up related rows for every skipped parent.
+        if ($builder->joinedRelations !== [] && ! $builder->query->offset
+            && $builder->canReadAttributeRows() && JoinedRelationLoader::supportsQuery($builder)
+        ) {
+            $models = $builder->getJoinedModels($columns);
+        } elseif (count($models = $builder->getModels($columns)) > 0) {
             $models = $builder->eagerLoadRelations($models);
         }
 
         return $this->applyAfterQueryCallbacks(
             $builder->getModel()->newCollection($models)
         );
+    }
+
+    /**
+     * Read chunks for array conversion while paging by the number of rows fetched.
+     *
+     * @internal
+     *
+     * @param callable(ArrayBatch|BaseCollection<int, TModel>, int): mixed $callback
+     */
+    public function chunkForArrayReader(int $count, callable $callback): bool
+    {
+        return $this->chunkUsing($count, $callback, static fn (self $query) => $query->getForArrayReader());
+    }
+
+    /**
+     * Fetch a batch of attributes, keeping models when the query or its results need them.
+     *
+     * @internal
+     *
+     * @param array<array-key, Expression|string>|string $columns
+     * @return ArrayBatch|BaseCollection<int, TModel>
+     */
+    public function getForArrayReader(array|string $columns = ['*']): ArrayBatch|BaseCollection
+    {
+        $builder = $this->applyScopes();
+
+        if ($this->afterQueryCallbacks !== [] || $builder->afterQueryCallbacks !== []
+            || $builder->joinedRelations !== [] || ! $builder->canReadAttributeRows()) {
+            return $this->getAfterScopes($builder, $columns);
+        }
+
+        $rows = $builder->query->getForModels($columns);
+        $batch = $rows === [] ? null : $builder->model->newArrayBatch($rows, $builder->query->getConnection()->getWritableName());
+
+        if ($batch === null) {
+            $models = $builder->hydrate($rows)->all();
+
+            if ($models !== []) {
+                $models = $builder->eagerLoadRelations($models);
+            }
+        } else {
+            $models = $builder->loadArrayRelations($batch);
+
+            if ($models === null) {
+                return $batch;
+            }
+        }
+
+        return $this->applyAfterQueryCallbacks($builder->model->newCollection($models));
+    }
+
+    /**
+     * Load in declaration order so a constraint can depend on an earlier query.
+     *
+     * @return null|array<int, TModel> models if a relation required hydration
+     */
+    private function loadArrayRelations(ArrayBatch $batch): ?array
+    {
+        $models = null;
+
+        foreach ($this->eagerLoad as $name => $constraints) {
+            if (str_contains($name, '.')) {
+                continue;
+            }
+
+            if ($models !== null) {
+                $models = $this->eagerLoadRelation($models, $name, $constraints);
+
+                continue;
+            }
+
+            $relation = $this->getRelation($name);
+            $keys = null;
+
+            if ($relation::class === BelongsTo::class && ($keys = $relation->constrainArrayBatch($batch)) !== null) {
+                $constraints($relation);
+                $owners = $relation->matchArrayKeys($keys);
+
+                if ($owners !== null) {
+                    $batch->relations[$name] = $owners;
+
+                    continue;
+                }
+            }
+
+            // Resume from this relation. Replaying factories or constraints could issue queries twice.
+            $models = $this->hydrate($batch->rows)->all();
+
+            foreach ($batch->relations as $loaded => $matches) {
+                foreach ($models as $index => $model) {
+                    $model->setRelation($loaded, $matches[$index]);
+                }
+            }
+
+            if ($keys === null) {
+                $relation->addEagerConstraints($models);
+                $constraints($relation);
+            }
+
+            $models = $relation->match($relation->initRelation($models, $name), $relation->getEager(), $name);
+        }
+
+        return $models;
     }
 
     /**
@@ -1097,6 +1231,61 @@ class Builder implements BuilderContract
             || ($this->pendingAttributes !== [] && ! self::usesDefaultModelCreation())
             ? $this->model->hydrate($items)
             : $this->hydrate($items))->all();
+    }
+
+    /**
+     * Determine whether the standard query and model hydration paths are in use.
+     */
+    private function canReadAttributeRows(): bool
+    {
+        return static::class === self::class && $this->query->supportsAttributeRows() && $this->canHydrateArrayRows();
+    }
+
+    /**
+     * Load joins on a copy so counts, writes and later reads use the original query.
+     *
+     * @param array<array-key, Expression|string>|string $columns
+     * @return array<int, TModel>
+     */
+    private function getJoinedModels(array|string $columns): array
+    {
+        $query = clone $this->query;
+        $query->columns ??= (array) $columns;
+        $loaders = [];
+
+        foreach ($this->joinedRelations as $name => $selection) {
+            $relation = $this->getRelation($name);
+            $loader = new JoinedRelationLoader($relation, $name, $selection);
+
+            if ($relation->getQuery()->canReadAttributeRows()) {
+                ($this->eagerLoad[$name])($relation);
+                $loader->join($query, count($loaders));
+            }
+
+            $loaders[$name] = $loader;
+        }
+
+        $rows = $query->getForModels();
+
+        if ($rows === []) {
+            return [];
+        }
+
+        foreach ($loaders as $loader) {
+            $loader->extract($rows);
+        }
+
+        $models = $this->hydrate($rows)->all();
+
+        foreach ($this->eagerLoad as $name => $constraints) {
+            if (isset($loaders[$name])) {
+                $models = $loaders[$name]->match($models, $constraints);
+            } elseif (! str_contains($name, '.')) {
+                $models = $this->eagerLoadRelation($models, $name, $constraints);
+            }
+        }
+
+        return $models;
     }
 
     /**
@@ -2041,7 +2230,70 @@ class Builder implements BuilderContract
             $eagerLoad = $this->parseWithRelations(is_string($relations) ? array_filter(func_get_args()) : $relations);
         }
 
-        $this->eagerLoad = array_merge($this->eagerLoad, $eagerLoad);
+        $this->mergeEagerLoads($eagerLoad);
+
+        return $this;
+    }
+
+    /**
+     * Replace eager loads and discard any join preference for the replaced constraints.
+     *
+     * @param array<string, Closure> $relations
+     */
+    private function mergeEagerLoads(array $relations): void
+    {
+        if ($relations === []) {
+            return;
+        }
+
+        $this->eagerLoad = array_merge($this->eagerLoad, $relations);
+
+        if ($this->joinedRelations !== []) {
+            $this->joinedRelations = array_diff_key($this->joinedRelations, $relations);
+        }
+    }
+
+    /**
+     * Prefer a left join for belongs-to relations with explicit columns and unmodified stored keys.
+     * The __hypervel_join_ prefix is reserved for the joined columns and tables.
+     *
+     * @param array<array-key, (Closure(BelongsTo<*, *>): mixed)|string>|string $relations
+     * @param null|(Closure(BelongsTo<*, *>): mixed) $callback
+     * @return $this
+     */
+    public function withJoined(array|string $relations, ?Closure $callback = null): static
+    {
+        if (is_array($relations) && $callback !== null) {
+            throw new InvalidArgumentException('Specify a constraint for each joined relationship in the array.');
+        }
+
+        $eagerLoad = $this->eagerLoad;
+        $joinedRelations = $this->joinedRelations;
+
+        foreach ((array) $relations as $key => $value) {
+            $specification = is_int($key) ? $value : $key;
+            $constraint = is_int($key) ? $callback : $value;
+
+            if (! is_string($specification) || ($constraint !== null && ! $constraint instanceof Closure)
+                || ! preg_match('/^([a-zA-Z_]\w*):([a-zA-Z_]\w*(?:,[a-zA-Z_]\w*)*)$/D', $specification, $matches)
+            ) {
+                throw new InvalidArgumentException('Specify a belongs-to relationship and its columns, such as "author:id,name".');
+            }
+
+            $name = $matches[1];
+            $columns = array_values(array_unique(explode(',', $matches[2])));
+            $eagerLoad[$name] = static function (BelongsTo $relation) use ($columns, $constraint): void {
+                $relation->getQuery()->select($columns);
+
+                if ($constraint !== null) {
+                    $constraint($relation);
+                }
+            };
+            $joinedRelations[$name] = $columns;
+        }
+
+        $this->eagerLoad = $eagerLoad;
+        $this->joinedRelations = $joinedRelations;
 
         return $this;
     }
@@ -2057,6 +2309,10 @@ class Builder implements BuilderContract
             is_string($relations) ? func_get_args() : $relations
         ));
 
+        if ($this->joinedRelations !== []) {
+            $this->joinedRelations = array_intersect_key($this->joinedRelations, $this->eagerLoad);
+        }
+
         return $this;
     }
 
@@ -2069,6 +2325,7 @@ class Builder implements BuilderContract
     public function withOnly(array|string $relations): static
     {
         $this->eagerLoad = [];
+        $this->joinedRelations = [];
 
         return $this->with($relations);
     }
@@ -2355,6 +2612,7 @@ class Builder implements BuilderContract
     public function setEagerLoads(array $eagerLoad): static
     {
         $this->eagerLoad = $eagerLoad;
+        $this->joinedRelations = [];
 
         return $this;
     }

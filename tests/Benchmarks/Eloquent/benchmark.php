@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -12,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
+use Hypervel\Http\Resources\MergeValue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
@@ -185,6 +187,40 @@ try {
         }
     });
 
+    $withAuthor = static fn (bool $joined, int $count, int $offset = 0): Closure => $withoutSqliteHook(static function (int $operations) use ($joined, $count, $offset): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $query = $joined ? Chirp::withJoined('author:id,username') : Chirp::with('author:id,username');
+            $query->orderByDesc('id')->offset($offset)->limit($count)->get();
+        }
+    });
+
+    $reads = [];
+
+    foreach (['plain', 'author', 'listener'] as $shape) {
+        foreach ($shape === 'listener' ? [50] : [1, 50, 200] as $count) {
+            $queryForRead = static function () use ($shape, $count): Builder {
+                $query = $shape === 'listener' ? ObservedChirp::query() : Chirp::query();
+
+                if ($shape === 'author') {
+                    $query->with('author');
+                }
+
+                return $query->orderByDesc('id')->limit($count);
+            };
+
+            $reads["query-model-{$shape}-{$count}"] = $withoutSqliteHook(static function (int $operations) use ($queryForRead): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $queryForRead()->get()->toArray();
+                }
+            });
+            $reads["query-array-{$shape}-{$count}"] = $withoutSqliteHook(static function (int $operations) use ($queryForRead): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $queryForRead()->asArray()->get()->all();
+                }
+            });
+        }
+    }
+
     $cursor = static fn (bool $callback): Closure => $withoutSqliteHook(static function (int $operations) use ($callback): void {
         for ($index = 0; $index < $operations; ++$index) {
             $builder = Chirp::query()->limit(100);
@@ -269,6 +305,17 @@ try {
         $chirp->save();
     };
 
+    $observed = new class extends InstantChirp {
+    };
+    $observed::observe(new class {
+        /**
+         * Receive the saved model.
+         */
+        public function saved(InstantChirp $chirp): void
+        {
+        }
+    });
+
     $uuidChirp = ['id' => '0198c7a2-6f3e-7c1a-9d2b-3f4e5a6b7c8d', 'pinned' => 0];
 
     $upsert = static fn (int $count): Closure => static function (int $operations) use (&$fixtures, $count): void {
@@ -301,11 +348,37 @@ try {
         }
     };
 
+    $resource = static function (array $fields): Closure {
+        $resource = new JsonResource($fields);
+        $request = Request::create('/');
+
+        return static function (int $operations) use ($resource, $request): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                $resource->resolve($request);
+            }
+        };
+    };
+
+    $named = ['id' => 1];
+    $list = ['a'];
+
+    for ($index = 0; $index < 20; ++$index) {
+        $named[] = new MergeValue(["field{$index}" => $index, "label{$index}" => "L{$index}"]);
+        $list[] = new MergeValue([$index, "L{$index}"]);
+    }
+
     MicroBenchmark::run([
         'query-1' => $query(1),
         'query-15' => $query(15),
         'query-100' => $query(100),
         'query-200' => $query(200),
+        'query-author-1' => $withAuthor(false, 1),
+        'query-author-50' => $withAuthor(false, 50),
+        'query-author-offset' => $withAuthor(false, 50, 50),
+        'query-joined-1' => $withAuthor(true, 1),
+        'query-joined-50' => $withAuthor(true, 50),
+        'query-joined-offset' => $withAuthor(true, 50, 50),
+        ...$reads,
         'cursor-100' => $cursor(false),
         'cursor-callback-100' => $cursor(true),
         // One row is built on its own, as find() and first() do.
@@ -433,6 +506,9 @@ try {
                 $collection->toArray();
             }
         },
+        'resource-fields' => $resource(['id' => 1, 'name' => 'Taylor', 'author' => ['id' => 5], 'pending' => false]),
+        'resource-merge-named-20' => $resource($named),
+        'resource-merge-list-20' => $resource($list),
         // Resources without a toArray() of their own return their model's array.
         'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
             [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];
@@ -512,6 +588,7 @@ try {
             }
         },
         'save-update' => $writeStored($saveChanged),
+        'save-update-observer' => $writeStored($saveChanged, $observed::class),
         'save-update-customized' => $writeStored($saveChanged, CustomizedInstantChirp::class),
         'save-update-casts' => $writeStored(static function (InstantChirp $chirp): void {
             $chirp->pinned = true;

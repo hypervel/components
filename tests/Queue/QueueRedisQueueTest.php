@@ -882,33 +882,12 @@ class QueueRedisQueueTest extends TestCase
 
         $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
-        $redisProxy->expects('eval')->with(
-            LuaScripts::migrateExpiredJobs(),
-            3,
-            'queues:{default}:delayed',
-            'queues:{default}',
-            'queues:{default}:notify',
-            Argument::type('int'),
-            -1
-        )->returns([]);
-        $redisProxy->expects('eval')->with(
-            LuaScripts::migrateExpiredJobs(),
-            3,
-            'queues:{default}:reserved',
-            'queues:{default}',
-            'queues:{default}:notify',
-            Argument::type('int'),
-            -1
-        )->returns([]);
-        $redisProxy->expects('eval')->with(
-            LuaScripts::pop(),
-            3,
-            'queues:{default}',
-            'queues:{default}:reserved',
-            'queues:{default}:notify',
-            1061
-        )->returns([]);
-        $redis->expects('connection')->times(4)->returns($redisProxy);
+        $redisProxy->expects('evalWithShaCache')->with(
+            LuaScripts::migrateAndPop(),
+            ['queues:{default}', 'queues:{default}:reserved', 'queues:{default}:notify', 'queues:{default}:delayed'],
+            [1061, 1000, -1, 1],
+        )->returns([false, false, false]);
+        $redis->expects('connection')->times(2)->returns($redisProxy);
 
         $this->assertNull($queue->pop());
     }

@@ -78,6 +78,29 @@ class ResponseBridgeTest extends TestCase
         ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/1.1');
     }
 
+    public function testCustomTrailerAnnouncementRunsBeforeSendingPlainResponseHeaders(): void
+    {
+        $bridge = new class extends ResponseBridge {
+            /**
+             * Remove any trailer announcement the transport cannot fulfill.
+             */
+            protected static function announceTrailers(Response $response): void
+            {
+                $response->headers->remove('Trailer');
+            }
+        };
+
+        $response = new Response('OK', headers: ['Trailer' => 'X-Checksum']);
+        $swooleResponse = $this->mockSwooleResponse('status', 'end');
+        $swooleResponse->expects('header')->times(minimum: 1)->resolves(function (string $name): bool {
+            $this->assertNotSame('trailer', strtolower($name));
+
+            return true;
+        });
+
+        $bridge::send($response, $swooleResponse, 'HTTP/1.1');
+    }
+
     public function testSendStatusCode(): void
     {
         $response = new Response('Not Found', 404);

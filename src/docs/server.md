@@ -174,15 +174,29 @@ SERVER_STATIC_FILE_HANDLER=false
 <a name="http-compression"></a>
 ### HTTP Compression
 
-Swoole's built-in HTTP response compression (`http_compression`) is disabled by default. When your Hypervel server sits behind a reverse proxy like Nginx or a CDN, compressing responses inside Swoole wastes CPU because the proxy typically decompresses and re-compresses responses for clients.
+Hypervel disables HTTP response compression by default. If your reverse proxy or CDN already compresses responses, leave this setting disabled to save worker CPU.
 
-If clients connect directly to your Hypervel server without a reverse proxy, you may enable Swoole's HTTP compression using the `SERVER_HTTP_COMPRESSION` environment variable:
+If clients connect directly to Hypervel, you may enable compression in your application's `.env` file:
 
 ```ini
 SERVER_HTTP_COMPRESSION=true
 ```
 
-Compression uses CPU in the worker for every response it compresses. The `SERVER_HTTP_COMPRESSION_LEVEL` environment variable sets the level from `1` to `9`. Higher levels make responses slightly smaller but take more CPU, so the default of `1` is usually the best choice.
+Swoole chooses an encoding from the client's `Accept-Encoding` header and adds `Vary: Accept-Encoding` to responses that can vary by encoding. It leaves streamed responses, file downloads and bodies with a `Content-Encoding` header unchanged. Let Swoole calculate `Content-Length` for compressed responses.
+
+The `SERVER_HTTP_COMPRESSION_LEVEL` setting ranges from `1` to `9`. Higher levels can reduce response size at the cost of more worker CPU. Start with the default of `1`.
+
+By default, responses of at least 20 bytes are eligible for compression. To raise the minimum size or limit compression to certain content types, add these options to the global `settings` array in `config/server.php`. These settings apply across HTTP listeners. [gRPC](/docs/{{version}}/grpc#compression) handles compression separately for each message.
+
+```php
+Constant::OPTION_HTTP_COMPRESSION_MIN_LENGTH => 1024,
+Constant::OPTION_HTTP_COMPRESSION_TYPES => ['application/json', 'text/html; charset=UTF-8'],
+```
+
+Swoole matches the entire `Content-Type` value, including the charset. A nonempty `http_compression_types` list enables compression even when `SERVER_HTTP_COMPRESSION` is `false`.
+
+> [!WARNING]
+> Keep the minimum length above zero. With a zero minimum, Swoole 6.3.1 can send an incorrect `Content-Length` for an empty response, causing clients to time out.
 
 <a name="multiple-servers"></a>
 ### Multiple Servers

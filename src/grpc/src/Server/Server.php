@@ -22,11 +22,13 @@ use Hypervel\Grpc\Protocol\ServiceMethod;
 use Hypervel\Grpc\Protocol\StatusCodec;
 use Hypervel\Grpc\ServerGrpcOperation;
 use Hypervel\Grpc\StatusCode;
+use Hypervel\Http\Request;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\Server\TlsOptions;
 use Hypervel\Support\FailureReporter;
 use InvalidArgumentException;
+use RuntimeException;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Http\Response as SwooleResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -143,7 +145,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
             }
 
             $emissionStarted = true;
-            ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/2', request: $request ?? null);
+            $this->emitResponse($response, $swooleResponse, $request ?? null);
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {
                 $cancellation = $throwable;
@@ -168,7 +170,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
             try {
                 $response = $this->responses->error($this->exceptions->map($throwable));
                 $emissionStarted = true;
-                ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/2', request: $request ?? null);
+                $this->emitResponse($response, $swooleResponse, $request ?? null);
             } catch (Throwable $throwable) {
                 if (Coroutine::causedByCancellation($throwable)) {
                     $cancellation = $throwable;
@@ -199,6 +201,20 @@ class Server implements OnRequestInterface, BootstrapsForServer
                 }
             }
         }
+    }
+
+    /**
+     * Send the response with compression left to the gRPC message encoder.
+     */
+    private function emitResponse(Response $response, SwooleResponse $swooleResponse, ?Request $request): void
+    {
+        // HTTP compression is server-wide. An empty Content-Encoding opts out in
+        // Swoole without adding a header to the gRPC metadata.
+        if ($swooleResponse->header('content-encoding', '') === false) {
+            throw new RuntimeException('Unable to disable HTTP compression for the gRPC response.');
+        }
+
+        ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/2', request: $request);
     }
 
     /**

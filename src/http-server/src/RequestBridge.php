@@ -60,12 +60,9 @@ class RequestBridge
             pathInfo: static::extractPathInfo($server),
         );
 
-        // As in Request::createFromBase() and Laravel's capture(), a JSON payload fills the
-        // request bag, which then doubles as the JSON cache, so post() reads it too.
-        // A JSON request always carries a content type, so most bodiless requests skip reading and searching it.
+        // Skip the content type lookup and search on most bodiless requests.
         if (isset($headers->all()['content-type']) && $request->isJson()) {
-            $request->request->replace($request->json()->all());
-            $request->setJson($request->request);
+            $request->initializeJsonInput();
         }
 
         return $request;
@@ -170,24 +167,7 @@ class RequestBridge
 
         // Swoole headers → HTTP_* format
         foreach ($headers as $key => $value) {
-            // Swoole normally supplies lowercase names. Map common headers
-            // without replace/uppercase allocations; retain the generic path.
-            $httpKey = match ($key) {
-                'accept' => 'HTTP_ACCEPT',
-                'accept-encoding' => 'HTTP_ACCEPT_ENCODING',
-                'authorization' => 'HTTP_AUTHORIZATION',
-                'connection' => 'HTTP_CONNECTION',
-                'content-length' => 'HTTP_CONTENT_LENGTH',
-                'content-type' => 'HTTP_CONTENT_TYPE',
-                'host' => 'HTTP_HOST',
-                'user-agent' => 'HTTP_USER_AGENT',
-                'x-forwarded-for' => 'HTTP_X_FORWARDED_FOR',
-                'x-forwarded-host' => 'HTTP_X_FORWARDED_HOST',
-                'x-forwarded-port' => 'HTTP_X_FORWARDED_PORT',
-                'x-forwarded-proto' => 'HTTP_X_FORWARDED_PROTO',
-                'x-request-id' => 'HTTP_X_REQUEST_ID',
-                default => 'HTTP_' . strtoupper(str_replace('-', '_', (string) $key)),
-            };
+            $httpKey = RequestHeaderBag::SERVER_KEYS[$key] ?? 'HTTP_' . strtoupper(str_replace('-', '_', (string) $key));
             $result[$httpKey] = $value;
         }
 

@@ -388,6 +388,25 @@ class ComponentTest extends TestCase
 
         $component = $component::resolve(['b' => 'b', 'a' => 'a']);
         $this->assertSame('ab', $component->render());
+
+        $component = $component::resolve(['id' => 'extra', 'a' => null, 'b' => 'b']);
+        $this->assertSame('b', $component->render());
+    }
+
+    public function testAttributeExclusionsUseTheDeclaredConstructorWhenResolutionIsCustomized(): void
+    {
+        $component = new class extends TestInlineViewComponent {
+            /**
+             * Always use the default title.
+             */
+            protected static function extractConstructorParameters(): array
+            {
+                return [];
+            }
+        };
+
+        $this->assertSame('foo', $component::resolve(['title' => 'custom'])->title);
+        $this->assertSame(['title'], $component::ignoredParameterNames());
     }
 
     public function testResolveDependenciesWithContainerIfNecessary(): void

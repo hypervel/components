@@ -154,32 +154,62 @@ class CallQueuedHandler
      */
     protected function dispatchThroughMiddleware(Job $job, mixed $command): mixed
     {
+        $middleware = $this->middlewareFor($command);
         $lockReleased = false;
 
-        return (new Pipeline($this->container))
-            ->send($command)
-            ->through(array_merge(method_exists($command, 'middleware') ? $command->middleware() : [], $command->middleware ?? []))
-            ->finally(function ($command) use ($job, &$lockReleased) {
-                if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command) && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)) { /* @phpstan-ignore booleanNot.alwaysTrue ($lockReleased is set in then() which runs before finally()) */
-                    $this->ensureUniqueJobLockIsReleased($command, job: $job);
-                }
-            })
-            ->then(function ($command) use ($job, &$lockReleased) {
-                if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
-                    $this->ensureUniqueJobLockIsReleased($command, job: $job);
+        try {
+            if ($middleware === []) {
+                return $this->dispatchCommand($job, $command, $lockReleased);
+            }
 
-                    $lockReleased = true;
-                }
+            return (new Pipeline($this->container))
+                ->send($command)
+                ->through($middleware)
+                ->then(function ($command) use ($job, &$lockReleased) {
+                    return $this->dispatchCommand($job, $command, $lockReleased);
+                });
+        } finally {
+            // Middleware can replace the command or stop early. The original command still owns any unreleased lock.
+            if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command)
+                && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)
+            ) {
+                $this->ensureUniqueJobLockIsReleased($command, job: $job);
+            }
+        }
+    }
 
-                if (($command->debounceOwner ?? '') !== '') {
-                    (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
-                }
+    /**
+     * Release the processing locks and dispatch the command passed by the middleware.
+     */
+    private function dispatchCommand(Job $job, mixed $command, bool &$lockReleased): mixed
+    {
+        if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
+            $this->ensureUniqueJobLockIsReleased($command, job: $job);
+            $lockReleased = true;
+        }
 
-                return $this->dispatcher->dispatchNow(
-                    $command,
-                    $this->resolveHandler($job, $command)
-                );
-            });
+        if (($command->debounceOwner ?? '') !== '') {
+            (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
+        }
+
+        return $this->dispatcher->dispatchNow($command, $this->resolveHandler($job, $command));
+    }
+
+    /**
+     * Get the job's middleware followed by any added at dispatch.
+     *
+     * @return array<array-key, callable|object|string>
+     */
+    private function middlewareFor(mixed $command): array
+    {
+        $middleware = method_exists($command, 'middleware') ? $command->middleware() : [];
+        $through = $command->middleware ?? [];
+
+        if ($middleware === []) {
+            return $through;
+        }
+
+        return $through === [] ? $middleware : array_merge($middleware, $through);
     }
 
     /**

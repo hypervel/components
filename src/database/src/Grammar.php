@@ -41,11 +41,20 @@ abstract class Grammar
     protected static array $defaultParameters = [];
 
     /**
+     * @var array<class-string<self>, bool>
+     */
+    private static array $inheritedWrapSegments = [];
+
+    private bool $canWrapDirectly = false;
+
+    /**
      * Create a new grammar instance.
      */
     public function __construct(Connection $connection)
     {
         $this->connection = $connection;
+        $this->canWrapDirectly = self::$inheritedWrapSegments[static::class]
+            ??= (new ReflectionMethod(static::class, 'wrapSegments'))->class === self::class;
     }
 
     /**
@@ -118,6 +127,10 @@ abstract class Grammar
         // wrapped, etc. Otherwise, we will simply wrap the value as a string.
         if ($this->isJsonSelector($value)) {
             return $this->wrapJsonSelector($value);
+        }
+
+        if ($this->canWrapDirectly && ! str_contains($value, '.')) {
+            return $this->wrapValue($value);
         }
 
         return $this->wrapSegments(explode('.', $value));
@@ -318,6 +331,7 @@ abstract class Grammar
     public static function flushState(): void
     {
         static::$defaultParameters = [];
+        self::$inheritedWrapSegments = [];
         static::flushMacros();
     }
 }

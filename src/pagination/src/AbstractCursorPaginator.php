@@ -99,6 +99,9 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected ?Cursor $cursor = null;
 
+    /** @var null|array{?Cursor, ?Cursor} */
+    private ?array $pageCursors = null;
+
     /**
      * The paginator parameters for the cursor.
      *
@@ -194,10 +197,24 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     }
 
     /**
+     * Capture the page boundaries before converting models that hide or format their cursor keys.
+     *
+     * @internal
+     */
+    public function preserveCursors(): void
+    {
+        $this->pageCursors ??= [$this->previousCursor(), $this->nextCursor()];
+    }
+
+    /**
      * Get the "cursor" that points to the previous set of items.
      */
     public function previousCursor(): ?Cursor
     {
+        if ($this->pageCursors !== null) {
+            return $this->pageCursors[0];
+        }
+
         if (is_null($this->cursor)
             || ($this->cursor->pointsToPreviousItems() && ! $this->hasMore)) {
             return null;
@@ -215,6 +232,10 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function nextCursor(): ?Cursor
     {
+        if ($this->pageCursors !== null) {
+            return $this->pageCursors[1];
+        }
+
         if ((is_null($this->cursor) && ! $this->hasMore)
             || (! is_null($this->cursor) && $this->cursor->pointsToNextItems() && ! $this->hasMore)) {
             return null;

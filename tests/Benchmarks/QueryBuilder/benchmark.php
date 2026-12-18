@@ -28,6 +28,22 @@ $connection = new MySqlConnection(
     'benchmark',
 );
 
+$wrap = static fn (MySqlGrammar $grammar, string $column): Closure => static function (int $operations) use ($grammar, $column): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $grammar->wrap($column);
+    }
+};
+
+$grammarWithOwnSegments = new class($connection) extends MySqlGrammar {
+    /**
+     * Wrap the given value segments.
+     */
+    protected function wrapSegments(array $segments): string
+    {
+        return parent::wrapSegments($segments);
+    }
+};
+
 $whereIn = static fn (int $count): Closure => static function (int $operations) use ($connection, $count): void {
     $ids = range(1, $count);
 
@@ -229,6 +245,18 @@ $sessionConfigurator = new class implements SessionConfigurator {
 };
 
 MicroBenchmark::run([
+    'wrap-first' => static function (int $operations) use ($connection): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (new MySqlGrammar($connection))->wrap('id');
+        }
+    },
+    'wrap-column' => $wrap($connection->getQueryGrammar(), 'id'),
+    'wrap-qualified' => $wrap($connection->getQueryGrammar(), 'users.id'),
+    'wrap-own-segments' => $wrap($grammarWithOwnSegments, 'id'),
+    'select-ten-columns' => $select(static fn (Builder $query): Builder => $query
+        ->from('posts')
+        ->select(['id', 'user_id', 'slug', 'title', 'subtitle', 'description', 'content', 'created_at', 'updated_at', 'deleted_at'])
+        ->where('id', 1)),
     'select-where-id' => static function (int $operations) use ($connection): void {
         for ($index = 0; $index < $operations; ++$index) {
             $connection->query()->from('chirps')->where('id', 1)->toSql();

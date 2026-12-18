@@ -7,6 +7,7 @@ namespace Hypervel\Http\Resources\JsonApi;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Override;
 
 use function array_key_exists;
 use function array_keys;
@@ -33,6 +34,35 @@ class JsonApiRequest extends Request
      * @var null|array<array-key, list<null|string>>
      */
     protected ?array $cachedSparseIncluded = null;
+
+    /**
+     * Initialize the request with a new set of field and relationship selections.
+     *
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $request
+     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $files
+     * @param array<string, mixed> $server
+     */
+    #[Override]
+    public function initialize(array $query = [], array $request = [], array $attributes = [], array $cookies = [], array $files = [], array $server = [], mixed $content = null): void
+    {
+        parent::initialize($query, $request, $attributes, $cookies, $files, $server, $content);
+
+        $this->cachedSparseFields = $this->cachedSparseIncluded = null;
+    }
+
+    /**
+     * Discard selections before duplicate() replaces the cloned request's input.
+     */
+    #[Override]
+    public function __clone(): void
+    {
+        parent::__clone();
+
+        $this->cachedSparseFields = $this->cachedSparseIncluded = null;
+    }
 
     /**
      * Get the request's included fields.

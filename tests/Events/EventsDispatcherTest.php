@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Events\EventsDispatcherTest;
 
+use ArrayObject;
 use Closure;
 use Error;
 use Exception;
@@ -556,6 +557,8 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertTrue($dispatcher->hasWildcardListeners('foo.bar'));
         $this->assertTrue($dispatcher->hasWildcardListeners("foo.\nbar"));
+        $this->assertFalse($dispatcher->hasWildcardListeners("foo.\xFF"));
+        $this->assertSame([], $dispatcher->dispatch("foo.\xFF"));
         $this->assertTrue($dispatcher->hasWildcardListeners('hash#event'));
         $this->assertFalse($dispatcher->hasWildcardListeners('fooXbar'));
         $this->assertFalse($dispatcher->hasWildcardListeners('prefix.foo.bar'));
@@ -574,6 +577,34 @@ class EventsDispatcherTest extends TestCase
         $dispatcher->dispatch("line\nbreak");
 
         $this->assertSame(["line\nbreak"], $observed);
+    }
+
+    public function testOverlappingWildcardsKeepTheirOwnPreparedListeners(): void
+    {
+        $dispatcher = new Dispatcher;
+        $dispatcher->listen('orders.**', static fn () => 'prefix');
+        $dispatcher->listen('*.paid', static fn () => 'suffix');
+
+        $this->assertSame(['prefix', 'suffix'], $dispatcher->dispatch('orders.paid'));
+        $this->assertSame(['prefix'], $dispatcher->dispatch('orders.created'));
+        $this->assertSame(['suffix'], $dispatcher->dispatch('invoices.paid'));
+    }
+
+    public function testCustomWildcardCompilerControlsTrailingStarPatterns(): void
+    {
+        $dispatcher = new class extends Dispatcher {
+            /**
+             * Match event names regardless of case.
+             */
+            protected function compileWildcardPattern(string $pattern): string
+            {
+                return parent::compileWildcardPattern($pattern) . 'i';
+            }
+        };
+        $dispatcher->listen('orders.*', static fn () => 'matched');
+
+        $this->assertTrue($dispatcher->hasListeners('Orders.paid'));
+        $this->assertSame(['matched'], $dispatcher->dispatch('Orders.paid'));
     }
 
     public function testListenersCanBeFound(): void
@@ -604,6 +635,17 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertTrue($d->hasListeners(AnotherEvent::class));
         $this->assertNotEmpty($d->getListeners(AnotherEvent::class));
+    }
+
+    public function testStringEventWithDifferentCaseFromAnInterfaceOnlyMatchesItsExactName(): void
+    {
+        $dispatcher = new Dispatcher;
+        $dispatcher->listen('countable', static fn () => 'exact');
+
+        $this->assertSame(['exact'], $dispatcher->dispatch('countable'));
+        $this->assertFalse($dispatcher->hasListeners(ArrayObject::class));
+        $this->assertTrue($dispatcher->ignores(ArrayObject::class));
+        $this->assertSame([], $dispatcher->dispatch(new ArrayObject));
     }
 
     public function testInterfaceListenerLookupAutoloadsEventClasses(): void
@@ -936,6 +978,58 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertSame(3, $dispatcher->listenerPreparationCount);
         $this->assertSame(2, $dispatcher->observerPreparationCount);
+    }
+
+    public function testPreparedClassListenersAndObserversResolveTheCurrentInstance(): void
+    {
+        $container = new Container;
+        $dispatcher = new Dispatcher($container);
+        $first = new class {
+            public int $calls = 0;
+
+            /**
+             * Record each invocation.
+             */
+            public function handle(): void
+            {
+                ++$this->calls;
+            }
+        };
+        $second = clone $first;
+        $dispatcher->listen('order', $first::class);
+        $dispatcher->observe('order', $first::class);
+
+        $container->instance($first::class, $first);
+        $dispatcher->dispatch('order');
+        $container->instance($first::class, $second);
+        $dispatcher->dispatch('order');
+
+        $this->assertSame(2, $first->calls);
+        $this->assertSame(2, $second->calls);
+    }
+
+    public function testCustomClassParsingRunsOnEachListenerAndObserverInvocation(): void
+    {
+        $dispatcher = new class extends Dispatcher {
+            public array $parsed = [];
+
+            /**
+             * Record the class strings passed to the parser.
+             */
+            protected function parseClassCallable(string $listener): array
+            {
+                $this->parsed[] = $listener;
+
+                return [TestEventListener::class, 'handle'];
+            }
+        };
+        $dispatcher->listen('order', 'active');
+        $dispatcher->observe('order', 'passive');
+
+        $dispatcher->dispatch('order', ['foo', 'bar']);
+        $dispatcher->dispatch('order', ['foo', 'bar']);
+
+        $this->assertSame(['active', 'passive', 'active', 'passive'], $dispatcher->parsed);
     }
 
     public function testListenersAndObserversRetainTheirResolutionOrder(): void

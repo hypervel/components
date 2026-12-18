@@ -10,7 +10,6 @@ use Hypervel\Support\UndefinedValue;
 
 use function array_key_exists;
 use function array_replace;
-use function array_unique;
 use function count;
 use function explode;
 use function is_array;
@@ -199,25 +198,20 @@ class ValidationData
      */
     protected static function extractValuesForWildcards(array $masterData, array $data, string $attribute): array
     {
-        $keys = [];
+        if ($data === []) {
+            return [];
+        }
 
-        $pattern = str_replace('\*', '[^\.]*', preg_quote($attribute, '/'));
+        $values = [];
+        $pattern = '/^' . str_replace('\*', '[^\.]*', preg_quote($attribute, '/')) . '/';
 
         foreach ($data as $key => $value) {
-            if ((bool) preg_match('/^' . $pattern . '/', (string) $key, $matches)) {
-                $keys[] = $matches[0];
+            if (preg_match($pattern, (string) $key, $matches) === 1 && ! array_key_exists($matches[0], $values)) {
+                $values[$matches[0]] = Arr::get($masterData, $matches[0]);
             }
         }
 
-        $keys = array_unique($keys);
-
-        $data = [];
-
-        foreach ($keys as $key) {
-            $data[$key] = Arr::get($masterData, $key);
-        }
-
-        return $data;
+        return $values;
     }
 
     /**

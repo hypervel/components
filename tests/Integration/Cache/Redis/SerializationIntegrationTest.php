@@ -10,11 +10,41 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
 use function defined;
+use function iterator_to_array;
 use function serialize;
 use function str_repeat;
 
 class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 {
+    #[TestWith([Redis::SERIALIZER_PHP])]
+    #[TestWith([Redis::SERIALIZER_JSON])]
+    public function testNativeSerializationDistinguishesFalseAndLiteralArraysFromMisses(int $serializer): void
+    {
+        config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
+            'serializer' => $serializer,
+        ])]);
+
+        $cache = $this->cache();
+        $literal = ['__hypervel_cache_native_value' => null];
+        $cache->put('single', false, 60);
+        $cache->putMany(['batch' => false, 'literal' => $literal], 60);
+
+        $this->assertFalse($cache->get('single', 'missing'));
+        $this->assertSame(['batch' => false, 'literal' => $literal, 'missing' => null], $cache->many(['batch', 'literal', 'missing']));
+    }
+
+    public function testAnyTagItemsIncludeFalseWithNativeSerialization(): void
+    {
+        config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
+            'serializer' => Redis::SERIALIZER_PHP,
+        ])]);
+        $this->setTagMode(TagMode::Any);
+        $tagged = $this->cache()->tags(['flags']);
+        $tagged->put('enabled', false, 60);
+
+        $this->assertSame(['enabled' => false], iterator_to_array($tagged->items()));
+    }
+
     #[TestWith(['putMany'])]
     #[TestWith(['put'])]
     #[TestWith(['add'])]

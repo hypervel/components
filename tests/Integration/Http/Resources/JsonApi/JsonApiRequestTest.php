@@ -25,6 +25,21 @@ class JsonApiRequestTest extends TestCase
         $this->assertSame([], $request->sparseFields('posts'));
     }
 
+    public function testSelectionsFollowReplacedRequestInput(): void
+    {
+        $request = JsonApiRequest::create('/?fields[users]=name&include=posts');
+        $this->assertSame(['name'], $request->sparseFields('users'));
+        $this->assertSame(['posts'], $request->sparseIncluded());
+
+        $copy = $request->duplicate(query: ['fields' => ['users' => 'email'], 'include' => 'teams']);
+        $this->assertSame(['email'], $copy->sparseFields('users'));
+        $this->assertSame(['teams'], $copy->sparseIncluded());
+
+        $request->initialize(server: ['REQUEST_METHOD' => 'GET']);
+        $this->assertFalse($request->hasSparseFieldset('users'));
+        $this->assertSame([], $request->sparseIncluded());
+    }
+
     public function testItCanResolveEmptySparseFields(): void
     {
         $request = JsonApiRequest::create(uri: '/');

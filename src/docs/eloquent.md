@@ -13,6 +13,7 @@
     - [Configuring Eloquent Strictness](#configuring-eloquent-strictness)
 - [Retrieving Models](#retrieving-models)
     - [Collections](#collections)
+    - [Retrieving Arrays](#retrieving-arrays)
     - [Chunking Results](#chunking-results)
     - [Chunking Using Lazy Collections](#chunking-using-lazy-collections)
     - [Cursors](#cursors)
@@ -622,6 +623,31 @@ foreach ($flights as $flight) {
     echo $flight->name;
 }
 ```
+
+<a name="retrieving-arrays"></a>
+### Retrieving Arrays
+
+If you only need the data you would get from calling `toArray` on your models, you may call `asArray` after building your query. For example, the following query returns a `Hypervel\Support\Collection` of arrays. Each array includes the flight's departure airport and respects the model's casts, accessors, and hidden attributes:
+
+```php
+$flights = Flight::with('departureAirport')
+    ->where('active', 1)
+    ->asArray()
+    ->get();
+```
+
+The reader takes a snapshot of your query. You may retrieve a single record, paginate the results, or process them in chunks without changing the original query. You may also call `asArray` on a relationship:
+
+```php
+$reader = $airport->flights()->orderBy('id')->asArray();
+
+$first = $reader->first();
+$page = $reader->paginate(50);
+```
+
+For bulk reads, Eloquent can often convert rows directly to arrays, including when loading `belongsTo` relationships. When your query needs models, for example to run a `retrieved` listener or an accessor, Eloquent builds and converts them for you.
+
+Use `get` without `asArray` when you need model instances. If you already have the models, call `toArray` on them or their collection. To retrieve raw database values without Eloquent serialization, use `toBase()->get()`.
 
 <a name="chunking-results"></a>
 ### Chunking Results

@@ -1150,11 +1150,12 @@ class BelongsToMany extends Relation
     /**
      * Get a paginator for the "select" statement.
      *
+     * @param null|(Closure(int): ?int)|int $perPage
      * @param array<int, Expression|string> $columns
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, object{TAccessor: TPivotModel}&TRelatedModel, EloquentCollection<int, object{TAccessor: TPivotModel}&TRelatedModel>>
      */
-    public function paginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
+    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
     {
         $this->query->addSelect($this->shouldSelect($columns));
 

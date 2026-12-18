@@ -6,7 +6,6 @@ namespace Hypervel\Events;
 
 use Closure;
 use Error;
-use Exception;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
@@ -57,6 +56,7 @@ use ReflectionException;
 use Throwable;
 use UnitEnum;
 
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_push;
@@ -73,12 +73,15 @@ use function is_array;
 use function is_null;
 use function is_object;
 use function is_string;
+use function mb_check_encoding;
 use function method_exists;
 use function preg_match;
 use function preg_quote;
 use function property_exists;
+use function rtrim;
 use function str_contains;
 use function str_replace;
+use function str_starts_with;
 
 class Dispatcher implements DispatcherContract
 {
@@ -169,6 +172,13 @@ class Dispatcher implements DispatcherContract
     protected array $compiledWildcardPatterns = [];
 
     /**
+     * Literal prefixes for patterns whose only wildcards are trailing stars.
+     *
+     * @var array<string, string>
+     */
+    private array $wildcardPrefixes = [];
+
+    /**
      * The prepared event observers keyed by registered event name.
      *
      * @var array<string, list<Closure>>
@@ -249,11 +259,11 @@ class Dispatcher implements DispatcherContract
                 $this->listeners[$event][] = $listener;
                 unset($this->preparedListeners[$event]);
 
-                // Track interface keys so hasListeners() and getListeners() know
-                // whether interface resolution is worth entering. This autoloads
-                // intentionally: listener keys are usually passed as ::class strings,
-                // and class-string interface listeners need classification now.
-                if (interface_exists($event)) {
+                // Autoload interfaces at registration. Only the exact names returned by
+                // class_implements() can match, even though interface_exists() ignores case.
+                if (interface_exists($event)
+                    && ! isset($this->interfaceListeners[$event])
+                    && (new ReflectionClass($event))->getName() === $event) {
                     $this->interfaceListeners[$event] = true;
                 }
             }
@@ -268,7 +278,7 @@ class Dispatcher implements DispatcherContract
     protected function setupWildcardListen(string $event, array|object|string $listener): void
     {
         $this->wildcards[$event][] = $listener;
-        $this->compiledWildcardPatterns[$event] ??= $this->compileWildcardPattern($event);
+        $this->prepareWildcardPattern($event);
         unset($this->preparedWildcardListeners[$event]);
     }
 
@@ -308,8 +318,29 @@ class Dispatcher implements DispatcherContract
     protected function setupWildcardObserver(string $event, array|object|string $observer): void
     {
         $this->observerWildcards[$event][] = $observer;
-        $this->compiledWildcardPatterns[$event] ??= $this->compileWildcardPattern($event);
+        $this->prepareWildcardPattern($event);
         unset($this->preparedWildcardObservers[$event]);
+    }
+
+    /**
+     * Prepare a wildcard pattern shared by listeners and observers.
+     */
+    private function prepareWildcardPattern(string $event): void
+    {
+        if (isset($this->compiledWildcardPatterns[$event])) {
+            return;
+        }
+
+        // WorkerLifetimes reads the regex for every pattern, including literal prefixes.
+        $this->compiledWildcardPatterns[$event] = $this->compileWildcardPattern($event);
+
+        if (static::class === self::class && $event !== '*') {
+            $prefix = rtrim($event, '*');
+
+            if (! str_contains($prefix, '*')) {
+                $this->wildcardPrefixes[$event] = $prefix;
+            }
+        }
     }
 
     /**
@@ -361,14 +392,7 @@ class Dispatcher implements DispatcherContract
      */
     public function hasWildcardListeners(string $eventName): bool
     {
-        // Keep this loop to avoid an extra callback per wildcard.
-        foreach ($this->wildcards as $key => $listeners) {
-            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->hasMatchingWildcard($eventName, $this->wildcards);
     }
 
     /**
@@ -376,8 +400,26 @@ class Dispatcher implements DispatcherContract
      */
     protected function hasWildcardObservers(string $eventName): bool
     {
-        foreach ($this->observerWildcards as $key => $observers) {
-            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
+        return $this->hasMatchingWildcard($eventName, $this->observerWildcards);
+    }
+
+    /**
+     * Check for a match without preparing any callbacks.
+     *
+     * @param array<string, array<int, mixed>> $patterns
+     */
+    private function hasMatchingWildcard(string $eventName, array $patterns): bool
+    {
+        // Keep the prefix check inline in both loops. The regex uses /u, so a matching
+        // prefix still requires a valid UTF-8 event name.
+        foreach ($patterns as $key => $_) {
+            $prefix = $this->wildcardPrefixes[$key] ?? null;
+
+            if ($prefix !== null) {
+                if (str_starts_with($eventName, $prefix) && mb_check_encoding($eventName, 'UTF-8')) {
+                    return true;
+                }
+            } elseif ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
                 return true;
             }
         }
@@ -523,16 +565,17 @@ class Dispatcher implements DispatcherContract
             return null;
         }
 
-        // Unlike Laravel, an event that nothing can receive returns here: a model fires many of them.
-        // Any wildcard or interface listener sends every event down the usual path, as does a subclass,
-        // which may supply listeners of its own. ignores() covers the same receivers and changes with them.
+        // A model fires many events with no active listeners. Passive observers still
+        // receive them, and a dispatcher subclass may supply listeners of its own.
         if (static::class === self::class
             && ! isset($this->listeners[$parsedEvent])
-            && ! isset($this->observers[$parsedEvent])
             && $this->wildcards === []
-            && $this->observerWildcards === []
             && $this->interfaceListeners === []
             && ! (($parsedPayload[0] ?? null) instanceof ShouldBroadcast)) {
+            if ($this->observerWildcards !== [] || isset($this->observers[$parsedEvent])) {
+                $this->invokeObservers($parsedEvent, $parsedPayload);
+            }
+
             return $halt ? null : [];
         }
 
@@ -607,7 +650,9 @@ class Dispatcher implements DispatcherContract
             throw $exception;
         }
 
-        $this->invokeObservers($event, $payload);
+        if (static::class !== self::class || $this->observerWildcards !== [] || isset($this->observers[$event])) {
+            $this->invokeObservers($event, $payload);
+        }
 
         return $result;
     }
@@ -692,11 +737,15 @@ class Dispatcher implements DispatcherContract
      */
     public function getListeners(string $eventName): array
     {
+        if (static::class === self::class && $this->wildcards === [] && $this->interfaceListeners === []) {
+            return $this->preparedListeners[$eventName] ?? $this->prepareListeners($eventName);
+        }
+
         $listeners = $this->prepareListeners($eventName);
         $wildcardListeners = $this->getWildcardListeners($eventName);
 
         if ($wildcardListeners !== []) {
-            array_push($listeners, ...$wildcardListeners);
+            $listeners = $listeners === [] ? $wildcardListeners : array_merge($listeners, $wildcardListeners);
         }
 
         return $this->shouldResolveInterfaceListeners($eventName)
@@ -711,15 +760,40 @@ class Dispatcher implements DispatcherContract
      */
     protected function getWildcardListeners(string $eventName): array
     {
-        $wildcards = [];
+        return $this->matchingWildcards($eventName, observers: false);
+    }
 
-        foreach ($this->wildcards as $key => $listeners) {
-            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
-                array_push($wildcards, ...$this->prepareWildcardListeners($key));
+    /**
+     * Collect matching callbacks in registration order.
+     *
+     * @return list<Closure>
+     */
+    private function matchingWildcards(string $eventName, bool $observers): array
+    {
+        $patterns = $observers ? $this->observerWildcards : $this->wildcards;
+        $matches = [];
+
+        foreach ($patterns as $key => $_) {
+            $prefix = $this->wildcardPrefixes[$key] ?? null;
+
+            if ($prefix !== null) {
+                if (! str_starts_with($eventName, $prefix) || ! mb_check_encoding($eventName, 'UTF-8')) {
+                    continue;
+                }
+            } elseif ($key !== '*' && preg_match($this->compiledWildcardPatterns[$key], $eventName) !== 1) {
+                continue;
+            }
+
+            $callbacks = $observers ? $this->prepareWildcardObservers($key) : $this->prepareWildcardListeners($key);
+
+            if ($matches === []) {
+                $matches = $callbacks;
+            } else {
+                array_push($matches, ...$callbacks);
             }
         }
 
-        return $wildcards;
+        return $matches;
     }
 
     /**
@@ -750,7 +824,13 @@ class Dispatcher implements DispatcherContract
     {
         foreach (class_implements($eventName) as $interface) {
             if (isset($this->interfaceListeners[$interface])) {
-                array_push($listeners, ...$this->prepareListeners($interface));
+                $callbacks = $this->prepareListeners($interface);
+
+                if ($listeners === []) {
+                    $listeners = $callbacks;
+                } else {
+                    array_push($listeners, ...$callbacks);
+                }
             }
         }
 
@@ -786,14 +866,18 @@ class Dispatcher implements DispatcherContract
      */
     public function getObservers(string $eventName): array
     {
+        if (static::class === self::class && $this->observerWildcards === []) {
+            return $this->preparedObservers[$eventName] ?? $this->prepareObservers($eventName);
+        }
+
         $observers = $this->prepareObservers($eventName);
         $wildcardObservers = $this->getWildcardObservers($eventName);
 
-        if ($wildcardObservers !== []) {
-            array_push($observers, ...$wildcardObservers);
+        if ($observers === []) {
+            return $wildcardObservers;
         }
 
-        return $observers;
+        return $wildcardObservers === [] ? $observers : array_merge($observers, $wildcardObservers);
     }
 
     /**
@@ -825,15 +909,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function getWildcardObservers(string $eventName): array
     {
-        $wildcards = [];
-
-        foreach ($this->observerWildcards as $key => $observers) {
-            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
-                array_push($wildcards, ...$this->prepareWildcardObservers($key));
-            }
-        }
-
-        return $wildcards;
+        return $this->matchingWildcards($eventName, observers: true);
     }
 
     /**
@@ -889,16 +965,13 @@ class Dispatcher implements DispatcherContract
      */
     protected function makeObserver(array|object|string $observer): Closure
     {
-        if (is_string($observer)) {
-            return function ($event, $payload) use ($observer) {
-                [$class, $method] = $this->parseClassCallable($observer);
-                $this->container->make($class)->{$method}($event, $payload);
-            };
+        if (static::class === self::class && is_string($observer)) {
+            $observer = $this->parseClassCallable($observer);
         }
 
-        if (is_array($observer) && isset($observer[0]) && is_string($observer[0])) {
+        if (is_string($observer) || (is_array($observer) && isset($observer[0]) && is_string($observer[0]))) {
             return function ($event, $payload) use ($observer) {
-                [$class, $method] = $observer;
+                [$class, $method] = is_array($observer) ? $observer : $this->parseClassCallable($observer);
                 $this->container->make($class)->{$method}($event, $payload);
             };
         }
@@ -913,14 +986,15 @@ class Dispatcher implements DispatcherContract
      */
     public function createClassListener(array|string $listener, bool $wildcard = false): Closure
     {
-        return function ($event, $payload) use ($listener, $wildcard) {
-            if ($wildcard) {
-                return call_user_func($this->createClassCallable($listener), $event, $payload);
-            }
+        // EventFake and Telescope inspect the original listener captured by the closure.
+        $parsed = static::class === self::class && is_string($listener)
+            ? $this->parseClassCallable($listener)
+            : null;
 
-            $callable = $this->createClassCallable($listener);
+        return function ($event, $payload) use ($listener, $wildcard, $parsed) {
+            $callable = $this->createClassCallable($parsed ?? $listener);
 
-            return $callable(...array_values($payload));
+            return $wildcard ? $callable($event, $payload) : $callable(...array_values($payload));
         };
     }
 
@@ -974,13 +1048,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function handlerShouldBeQueued(string $class): bool
     {
-        try {
-            return (new ReflectionClass($class))->implementsInterface(
-                ShouldQueue::class
-            );
-        } catch (Exception) {
-            return false;
-        }
+        return is_a($class, ShouldQueue::class, true);
     }
 
     /**
@@ -1039,7 +1107,8 @@ class Dispatcher implements DispatcherContract
         $instance = $this->container->make($class);
 
         if (method_exists($instance, 'shouldQueue')) {
-            return $instance->shouldQueue($arguments[0]);
+            // An empty payload leaves hook defaults intact. An explicit null is still an argument.
+            return array_key_exists(0, $arguments) ? $instance->shouldQueue($arguments[0]) : $instance->shouldQueue();
         }
 
         return true;
@@ -1063,7 +1132,7 @@ class Dispatcher implements DispatcherContract
         }
 
         $connectionName = method_exists($listener, 'viaConnection')
-            ? (isset($arguments[0]) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
+            ? (array_key_exists(0, $arguments) ? $listener->viaConnection($arguments[0]) : $listener->viaConnection())
             : $this->getAttributeValue($listener, Connection::class, 'connection');
 
         if ($connectionName instanceof UnitEnum) {
@@ -1071,7 +1140,7 @@ class Dispatcher implements DispatcherContract
         }
 
         $queue = method_exists($listener, 'viaQueue')
-            ? (isset($arguments[0]) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
+            ? (array_key_exists(0, $arguments) ? $listener->viaQueue($arguments[0]) : $listener->viaQueue())
             : $this->getAttributeValue($listener, QueueAttribute::class, 'queue');
 
         $queue ??= $this->resolveQueueFromQueueRoute($listener);
@@ -1100,7 +1169,7 @@ class Dispatcher implements DispatcherContract
 
         try {
             $delay = method_exists($listener, 'withDelay')
-                ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
+                ? (array_key_exists(0, $arguments) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
             $connection = $this->resolveQueue()->connection($resolvedConnection);
@@ -1229,6 +1298,7 @@ class Dispatcher implements DispatcherContract
                 $this->wildcards[$event],
                 $this->observerWildcards[$event],
                 $this->compiledWildcardPatterns[$event],
+                $this->wildcardPrefixes[$event],
                 $this->preparedWildcardListeners[$event],
                 $this->preparedWildcardObservers[$event],
             );

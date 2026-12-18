@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache;
 
 use __PHP_Incomplete_Class;
+use ArgumentCountError;
 use ArrayIterator;
 use BadMethodCallException;
 use DateInterval;
@@ -176,6 +177,16 @@ class CacheRepositoryTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('many')->with(['1', '2', '3'])->returns([1 => null, 2 => null, 3 => null]);
         $this->assertEquals([1 => null, 2 => null, 3 => null], $repo->get([1, 2, 3]));
+    }
+
+    public function testManyPropagatesTheOriginalDefaultCallbackError(): void
+    {
+        $cache = new Repository(new ArrayStore);
+        $error = new ArgumentCountError('Unable to compute the default.');
+
+        $this->expectExceptionObject($error);
+
+        $cache->many(['missing' => static fn () => throw $error]);
     }
 
     public function testGetDoesNotUseRequestedKeysAsDefaultsForNumericKeys(): void

@@ -647,12 +647,15 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     public function pop(UnitEnum|string|null $queue = null, int $index = 0): ?JobContract
     {
         $queue = $this->normalizeQueue($queue);
+        $prefixed = $this->getQueueRedisKey($queue);
 
-        $this->migrate($prefixed = $this->getQueueRedisKey($queue));
-
-        $block = ! $this->secondaryQueueHadJob && $index === 0;
-
-        [$job, $reserved, $attempts] = $this->retrieveNextJob($prefixed, $block);
+        if (static::class === self::class) {
+            [$job, $reserved, $attempts] = $this->migrateAndPop($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
+        } else {
+            // Horizon's migration listeners must finish before a job is reserved.
+            $this->migrate($prefixed);
+            [$job, $reserved, $attempts] = $this->retrieveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
+        }
 
         if ($index === 0) {
             $this->secondaryQueueHadJob = false;
@@ -675,6 +678,23 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
         }
 
         return null;
+    }
+
+    /**
+     * Migrate due jobs and reserve the next job in a single Redis script.
+     *
+     * @return array{false|string, false|string, false|int}
+     */
+    private function migrateAndPop(string $queue, bool $block): array
+    {
+        $now = $this->currentTime();
+        $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
+            LuaScripts::migrateAndPop(),
+            [$queue, $queue . ':reserved', $queue . ':notify', $queue . ':delayed'],
+            [$this->availableAt($this->retryAfter), $now, $this->migrationBatchSize, (int) ($this->retryAfter !== null)],
+        );
+
+        return $this->resolvePopResult($queue, $nextJob, $block);
     }
 
     /**
@@ -723,19 +743,28 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
             $this->availableAt($this->retryAfter),
         );
 
+        return $this->resolvePopResult($queue, $nextJob, $block);
+    }
+
+    /**
+     * Wait for a notification after an empty poll and retry without migrating again.
+     *
+     * @param array{false|string, false|string, false|int}|array{}|false $nextJob
+     * @return array{false|string, false|string, false|int}
+     */
+    private function resolvePopResult(string $queue, array|false $nextJob, bool $block): array
+    {
         if (empty($nextJob)) {
             return [false, false, false];
         }
 
-        [$job, $reserved, $attempts] = $nextJob;
-
-        if ($job === false && ! is_null($this->blockFor) && $block
+        if ($nextJob[0] === false && ! is_null($this->blockFor) && $block
             && $this->getConnection()->blpop([$queue . ':notify'], $this->blockFor)
         ) {
             return $this->retrieveNextJob($queue, false);
         }
 
-        return [$job, $reserved, $attempts];
+        return $nextJob;
     }
 
     /**

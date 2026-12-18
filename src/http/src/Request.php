@@ -149,6 +149,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     protected ?array $convertedFiles = null;
 
+    /** @var null|array<array-key, mixed> */
+    private ?array $convertedFilesSource = null;
+
     /**
      * The user resolver callback.
      */
@@ -318,6 +321,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         parent::initialize($query, $request, $attributes, $cookies, $files, $server, $content);
 
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->transportRequestUri = null;
 
         $this->trustedProxiesValue = [];
@@ -348,24 +353,15 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         HeaderBag $headers,
         ?string $pathInfo,
     ): void {
+        $fresh = static::class === self::class && ! isset($this->startedAtTimestamp);
         $this->startedAtTimestamp = (float) ($server['REQUEST_TIME_FLOAT'] ?? microtime(true));
 
         $server['REQUEST_TIME_FLOAT'] ??= $this->startedAtTimestamp;
         $server['REQUEST_TIME'] ??= (int) $this->startedAtTimestamp;
 
-        if (self::$baseRequestProperties === []) {
-            foreach (['request', 'query', 'attributes', 'cookies', 'files', 'server', 'headers'] as $name) {
-                self::$baseRequestProperties[$name] = new ReflectionProperty(SymfonyRequest::class, $name);
-            }
-
-            self::$emptyInputBag = new InputBag;
-            self::$emptyParameterBag = new ParameterBag;
-            self::$emptyFileBag = new FileBag;
-        }
-
         // The bags are written raw, which skips Symfony's public-property deprecation hook.
         // Most of them are empty on most requests, and a copy of an empty bag skips its constructor.
-        $properties = self::$baseRequestProperties;
+        $properties = self::$baseRequestProperties ?: self::initializeRequestProperties();
         $properties['request']->setRawValue($this, $request === [] ? clone self::$emptyInputBag : new InputBag($request));
         $properties['query']->setRawValue($this, $query === [] ? clone self::$emptyInputBag : new InputBag($query));
         $properties['attributes']->setRawValue($this, $attributes === [] ? clone self::$emptyParameterBag : new ParameterBag($attributes));
@@ -375,12 +371,19 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $properties['headers']->setRawValue($this, $headers);
 
         $this->content = $content;
+        $this->pathInfo = $pathInfo;
+        $this->transportRequestUri = $pathInfo === null ? null : (string) $server['REQUEST_URI'];
+
+        if ($fresh) {
+            return;
+        }
+
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->languages = null;
         $this->charsets = null;
         $this->encodings = null;
         $this->acceptableContentTypes = null;
-        $this->pathInfo = $pathInfo;
-        $this->transportRequestUri = $pathInfo === null ? null : (string) $server['REQUEST_URI'];
         $this->requestUri = null;
         $this->baseUrl = null;
         $this->basePath = null;
@@ -392,6 +395,26 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $this->trustedHostPatternsValue = [];
         $this->trustedHostsValue = [];
         $this->resetTrustedRequestCaches();
+    }
+
+    /**
+     * Prepare the raw bag accessors and empty bags shared by requests.
+     *
+     * @return array<string, ReflectionProperty>
+     */
+    private static function initializeRequestProperties(): array
+    {
+        $properties = [];
+
+        foreach (['request', 'query', 'attributes', 'cookies', 'files', 'server', 'headers'] as $name) {
+            $properties[$name] = new ReflectionProperty(SymfonyRequest::class, $name);
+        }
+
+        self::$emptyInputBag = new InputBag;
+        self::$emptyParameterBag = new ParameterBag;
+        self::$emptyFileBag = new FileBag;
+
+        return self::$baseRequestProperties = $properties;
     }
 
     /**
@@ -1076,6 +1099,25 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
+     * Share the decoded JSON bag with post() when importing a request.
+     *
+     * @internal
+     */
+    public function initializeJsonInput(): void
+    {
+        if (static::class !== self::class) {
+            // Subclasses may customize decoding or keep a reference to the original request bag.
+            $this->request->replace($this->json()->all());
+            $this->setJson($this->request);
+
+            return;
+        }
+
+        $properties = self::$baseRequestProperties ?: self::initializeRequestProperties();
+        $properties['request']->setRawValue($this, $this->json());
+    }
+
+    /**
      * Get the input source for the request.
      *
      * @return InputBag<*>
@@ -1114,7 +1156,12 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         $request->setDefaultRequestLocale($from->getDefaultLocale());
 
-        $request->setJson($from->json());
+        // A form request may change its input during validation. Keep the JSON and POST
+        // bags linked within the copy without letting it change the original request.
+        if ($from->json !== null || $from::class !== self::class || $request::class !== self::class) {
+            $json = $from->json();
+            $request->setJson($json === $from->request ? $request->request : clone $json);
+        }
 
         if ($from->hasSession()) {
             $request->setHypervelSession($from->session());
@@ -1145,11 +1192,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $newRequest->content = $request->content;
 
         if ($newRequest->isJson()) {
-            // Fill the request bag with the JSON payload and share the same bag
-            // as the JSON cache, mirroring the aliasing of a direct assignment
-            // without hitting Symfony 8.1's deprecated property setter.
-            $newRequest->request->replace($newRequest->json()->all());
-            $newRequest->setJson($newRequest->request);
+            $newRequest->initializeJsonInput();
         }
 
         if ($request instanceof self) {
@@ -1172,7 +1215,16 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function duplicate(?array $query = null, ?array $request = null, ?array $attributes = null, ?array $cookies = null, ?array $files = null, ?array $server = null): static
     {
-        return parent::duplicate($query, $request, $attributes, $cookies, $this->filterFiles($files), $server);
+        // Symfony takes null to mean keep the files and an empty array to mean clear them.
+        $files = $this->filterFiles($files) ?? ($files === null ? null : []);
+        $duplicate = parent::duplicate($query, $request, $attributes, $cookies, $files, $server);
+        $duplicate->transportRequestUri = null;
+
+        if ($request !== null && $this->json === $this->request) {
+            $duplicate->json = $duplicate->request;
+        }
+
+        return $duplicate;
     }
 
     /**
@@ -1181,7 +1233,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function __clone(): void
     {
+        $sharesRequestBag = $this->json === $this->request;
         parent::__clone();
+
+        if ($this->json !== null) {
+            $this->json = $sharesRequestBag ? $this->request : clone $this->json;
+        }
+
+        $this->convertedFiles = $this->convertedFilesSource = null;
 
         // Symfony's duplicate() clones the request internally, so this covers
         // both direct clone calls and duplicate() without duplicating reset code.

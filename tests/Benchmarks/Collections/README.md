@@ -32,6 +32,10 @@ Every scenario name ends in its item count. In the `unique` scenarios the ids re
 | `duplicates-few-distinct-100` to `duplicates-few-distinct-10000` | `duplicates()` on integers that hold only ten values |
 | `lazy-duplicates-*-1000` | Each of the four above on a lazy collection, read to the end |
 | `shift-half-100` to `shift-half-10000` | `shift()` of half the items, on a copy of the collection |
+| `data-get-array-1`, `data-get-object-1`, `data-get-array-access-1` | Look up an id on an array, a plain object or an `ArrayObject` |
+| `data-get-nested-1`, `data-get-wildcard-100` | Read a nested name from one row or all 100 rows |
+| `flatten-one-level-100`, `flatten-all-100` | Flatten associative rows to depth one or through the nested profile |
+| `pluck-100`, `where-100` | Read all ids or filter for the 50 active rows |
 
 ## Comparing revisions
 

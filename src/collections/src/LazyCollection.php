@@ -2568,7 +2568,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     {
         try {
             return array_map($callback, $values, $keys);
-        } catch (ArgumentCountError) {
+        } catch (ArgumentCountError $exception) {
+            if (! is_unary_internal_callable($callback)) {
+                throw $exception;
+            }
+
+            unset($exception);
+
             return array_map($callback, $values);
         }
     }

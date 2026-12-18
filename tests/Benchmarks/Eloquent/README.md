@@ -20,6 +20,9 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | Scenarios | Purpose |
 |---|---|
 | `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
+| `query-author-1`, `query-author-50`, `query-author-offset` | Load one chirp, 50 chirps or the second 50 with the author's ID and username using `with` |
+| `query-joined-1`, `query-joined-50`, `query-joined-offset` | The same reads using `withJoined`, including the second page that uses a separate author query |
+| `query-model-*`, `query-array-*` | Read and serialize 1, 50 or 200 chirps with or without authors using `get()->toArray()` or `asArray()->get()->all()`. The listener cases read 50 chirps with a `retrieved` listener |
 | `cursor-100`, `cursor-callback-100` | Consume 100 models through a cursor, with and without an after-query callback. The SQLite hook is off |
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-defaults-15` | Hydrate 15 rows when the model's own `defaults()` requires checking all properties on every query |
@@ -47,7 +50,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `collection-to-array-hidden-pivot-100` | The same authors with the pivot hidden |
 | `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |
 | `collection-to-array-empty-children-100` | Every chirp holds an empty child collection |
-| `resource-collection-100` | `JsonResource::collection()` over resources that return their model's array |
+| `resource-fields`, `resource-merge-named-20`, `resource-merge-list-20` | Resolve a single resource with nested fields or 20 merges of named fields or list items |
+| `resource-collection-100` | Resolve a collection of 100 resources that return their model's array |
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |
@@ -61,6 +65,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `model-new-filled-customized` | The two attributes for a class with its own version of a check the attribute shortcuts skip |
 | `save-insert`, `create` | Inserting a new model with two attributes set, through `save()` and through `create()` |
 | `save-update`, `model-update` | Saving a stored model with one changed attribute, and the same through `update()` |
+| `save-update-observer` | The same save with one class observer for the `saved` event |
 | `save-update-customized` | The same save for a class with its own version of every step a save may skip, and of a check the attribute shortcuts skip |
 | `save-update-casts` | A save with a changed `bool` and a changed `int` attribute |
 | `save-update-uuid` | The save of `save-update` for a model with a UUID key |

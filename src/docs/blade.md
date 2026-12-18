@@ -1028,32 +1028,13 @@ public function __construct(
 <a name="hiding-attributes-and-methods"></a>
 #### Hiding Attributes / Methods
 
-If you would like to prevent some public methods or properties from being exposed as variables to your component template, you may add them to an `$except` array property on your component:
+To hide public methods or properties from your component template, list their names in the component's `$except` property. For example, you may hide the `type` property of the `Alert` component shown above:
 
 ```php
-<?php
-
-namespace App\View\Components;
-
-use Hypervel\View\Component;
-
-class Alert extends Component
-{
-    /**
-     * The properties / methods that should not be exposed to the component template.
-     *
-     * @var array
-     */
-    protected $except = ['type'];
-
-    /**
-     * Create the component instance.
-     */
-    public function __construct(
-        public string $type,
-    ) {}
-}
+protected array $except = ['type'];
 ```
+
+Hypervel discovers these exclusions once per component class. To hide a variable for a particular render, override `data()` and remove it from the array returned by `parent::data()`.
 
 <a name="component-attributes"></a>
 ### Component Attributes
@@ -1236,6 +1217,7 @@ By default, some keywords are reserved for Blade's internal use in order to rend
 - `data`
 - `flushCache`
 - `flushState`
+- `forgetBladeView`
 - `forgetComponentsResolver`
 - `forgetFactory`
 - `ignoredParameterNames`

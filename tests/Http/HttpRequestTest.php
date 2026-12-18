@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
+use Symfony\Component\HttpFoundation\HeaderBag;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -33,6 +34,7 @@ use function json_last_error;
 use function microtime;
 use function round;
 use function strlen;
+use function trim;
 
 class HttpRequestTest extends TestCase
 {
@@ -903,6 +905,25 @@ class HttpRequestTest extends TestCase
         $this->assertInstanceOf(SymfonyUploadedFile::class, $request->file('foo'));
         $this->assertSame('none', $request->file('bar', 'none'));
         $this->assertSame('lazy', $request->file('bar', fn () => 'lazy'));
+    }
+
+    public function testConvertedFilesFollowReplacementsAndRemoval(): void
+    {
+        $first = new SymfonyUploadedFile(__FILE__, 'first.txt', test: true);
+        $second = new SymfonyUploadedFile(__FILE__, 'second.txt', test: true);
+        $request = new Request(files: ['photos' => [$first]]);
+        $converted = $request->file('photos.0');
+
+        $this->assertInstanceOf(UploadedFile::class, $converted);
+        $this->assertSame($converted, $request->file('photos.0'));
+        $this->assertSame('first.txt', $request->duplicate()->file('photos.0')->getClientOriginalName());
+        $this->assertSame('second.txt', $request->duplicate(files: ['photos' => [$second]])->file('photos.0')->getClientOriginalName());
+        $this->assertSame([], $request->duplicate(files: [])->allFiles());
+
+        $request->files->set('photos', [$second]);
+        $this->assertSame('second.txt', $request->file('photos.0')->getClientOriginalName());
+        $request->files->remove('photos');
+        $this->assertSame([], $request->allFiles());
     }
 
     public function testImageMethod(): void
@@ -1946,6 +1967,28 @@ class HttpRequestTest extends TestCase
         $this->assertSame('world', $request->input('hello'));
     }
 
+    public function testCreatingFromBasePreservesCustomJsonInitialization(): void
+    {
+        $custom = new class extends Request {
+            /**
+             * Normalize incoming names before exposing the payload.
+             */
+            public function setJson(InputBag $json): static
+            {
+                $json->set('name', trim($json->get('name')));
+
+                return parent::setJson($json);
+            }
+        };
+
+        $request = $custom::createFromBase(
+            SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"name":" Taylor "}')
+        );
+
+        $this->assertSame('Taylor', $request->post('name'));
+        $this->assertSame($request->request, $request->json());
+    }
+
     public function testJsonRequestsCanMergeDataIntoJsonRequest(): void
     {
         $base = SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"first":"Taylor","last":"Otwell"}');
@@ -1956,6 +1999,76 @@ class HttpRequestTest extends TestCase
         ]);
 
         $this->assertSame('Taylor Otwell', $request->input('name'));
+    }
+
+    public function testCopiedJsonInputStaysLinkedOnlyWithinTheCopy(): void
+    {
+        $request = Request::createFromBase(
+            SymfonyRequest::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"name":"original"}')
+        );
+        $request->merge(['name' => 'prepared']);
+
+        foreach ([clone $request, $request->duplicate(), Request::createFrom($request)] as $copy) {
+            $this->assertSame('prepared', $copy->input('name'));
+            $copy->merge(['name' => 'copy']);
+            $this->assertSame('copy', $copy->post('name'));
+            $this->assertSame('copy', $copy->json('name'));
+            $this->assertSame('prepared', $request->input('name'));
+        }
+
+        $replacement = $request->duplicate(request: ['name' => 'replacement']);
+        $this->assertSame('replacement', $replacement->input('name'));
+        $this->assertSame($replacement->request, $replacement->json());
+    }
+
+    public function testCopiesPreserveAnExplicitlySeparateJsonBag(): void
+    {
+        $request = new Request(request: ['name' => 'form'], server: ['CONTENT_TYPE' => 'application/json']);
+        $request->setJson(new InputBag(['name' => 'json']));
+
+        foreach ([clone $request, Request::createFrom($request), $request->duplicate(request: ['name' => 'form'])] as $copy) {
+            $copy->replace(['name' => 'copy']);
+            $this->assertSame('form', $copy->post('name'));
+            $this->assertSame('copy', $copy->json('name'));
+            $this->assertSame('json', $request->json('name'));
+        }
+    }
+
+    public function testReinitializingDiscardsDecodedInputAndConvertedFiles(): void
+    {
+        $request = new Request(files: ['photo' => new SymfonyUploadedFile(__FILE__, 'photo.jpg', test: true)], content: '{"id":1}');
+        $this->assertSame(1, $request->json('id'));
+        $this->assertTrue($request->hasFile('photo'));
+
+        $request->initialize(content: '{"id":2}');
+        $this->assertSame(2, $request->json('id'));
+        $this->assertSame([], $request->allFiles());
+    }
+
+    public function testPrebuiltHeadersPreserveResetsForReusedAndCustomRequests(): void
+    {
+        $request = new Request(server: ['REQUEST_METHOD' => 'POST'], content: '{"id":1}', headers: new HeaderBag);
+        $this->assertSame('POST', $request->method());
+        $this->assertSame(1, $request->json('id'));
+
+        $request->__construct(content: '{"id":2}', headers: new HeaderBag);
+        $this->assertSame('GET', $request->method());
+        $this->assertSame(2, $request->json('id'));
+
+        $custom = new class(headers: new HeaderBag) extends Request {
+            public bool $reset = false;
+
+            /**
+             * Track the reset of request-specific caches.
+             */
+            protected function resetTrustedRequestCaches(): void
+            {
+                parent::resetTrustedRequestCaches();
+                $this->reset = true;
+            }
+        };
+
+        $this->assertTrue($custom->reset);
     }
 
     public function testItCanHaveObjectsInJsonPayload(): void

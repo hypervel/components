@@ -229,7 +229,13 @@ trait InteractsWithInput
     {
         $files = $this->files->all();
 
-        return $this->convertedFiles ??= $this->convertUploadedFiles($files);
+        // Middleware can replace files directly on the public file bag.
+        if ($this->convertedFiles === null || $this->convertedFilesSource !== $files) {
+            $this->convertedFiles = $this->convertUploadedFiles($files);
+            $this->convertedFilesSource = $files;
+        }
+
+        return $this->convertedFiles;
     }
 
     /**
@@ -242,6 +248,10 @@ trait InteractsWithInput
      */
     protected function convertUploadedFiles(array $files): array
     {
+        if ($files === []) {
+            return [];
+        }
+
         return array_map(function ($file) {
             if (is_null($file) || (is_array($file) && empty(array_filter($file)))) {
                 return $file;

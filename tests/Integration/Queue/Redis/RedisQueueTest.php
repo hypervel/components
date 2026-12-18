@@ -131,6 +131,41 @@ class RedisQueueTest extends TestCase
         $this->assertSame(3, $this->redisConnection()->zcard("{$redisKey}:reserved"));
     }
 
+    public function testPopMigratesEachSetInOrderUpToItsOwnBatchLimit(): void
+    {
+        $this->setQueue(migrationBatchSize: 101);
+        $key = $this->getQueueRedisKey();
+        $redis = $this->redisConnection();
+        $ready = $this->queue->push(new RedisQueueIntegrationTestJob(10));
+
+        $expected = [];
+
+        foreach (['delayed', 'reserved'] as $set) {
+            for ($i = 1; $i <= 102; ++$i) {
+                $redis->zadd("{$key}:{$set}", $i, "{$set}-{$i}");
+
+                if ($i <= 101) {
+                    $expected[] = "{$set}-{$i}";
+                }
+            }
+        }
+
+        $this->assertSame($ready, $this->queue->pop()?->getJobId());
+        $this->assertSame($expected, $redis->lrange($key, 0, -1));
+        $this->assertSame(202, $redis->llen("{$key}:notify"));
+        $this->assertSame(1, $this->queue->delayedSize());
+        $this->assertSame(2, $this->queue->reservedSize());
+    }
+
+    public function testZeroRetryAfterImmediatelyRetriesTheReservedJob(): void
+    {
+        $this->setQueue(retryAfter: 0);
+        $this->queue->push(new RedisQueueIntegrationTestJob(10));
+
+        $this->assertSame(1, $this->queue->pop()?->attempts());
+        $this->assertSame(2, $this->queue->pop()?->attempts());
+    }
+
     public function testBlockingPop(): void
     {
         $this->setQueue($this->defaultQueueName(), blockFor: 10);
@@ -335,6 +370,7 @@ class RedisQueueTest extends TestCase
         $this->assertLessThanOrEqual($score, $before);
         $this->assertGreaterThanOrEqual($score, $after);
         $this->assertEquals($job, unserialize(json_decode($reservedJob)->data->command));
+        $this->assertNull($this->queue->pop());
     }
 
     public function testBlockingPopProperlyPopsJobOffOfRedis(): void
@@ -1183,14 +1219,20 @@ class RedisQueueTest extends TestCase
     /**
      * Set up the queue connection.
      */
-    private function setQueue(?string $default = null, ?string $connection = null, ?int $retryAfter = 60, ?int $blockFor = null): void
-    {
+    private function setQueue(
+        ?string $default = null,
+        ?string $connection = null,
+        ?int $retryAfter = 60,
+        ?int $blockFor = null,
+        int $migrationBatchSize = RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE,
+    ): void {
         $this->queue = new RedisQueue(
             $this->app->make(RedisFactory::class),
             $default ?? $this->defaultQueueName(),
             $connection,
             $retryAfter,
             $blockFor,
+            migrationBatchSize: $migrationBatchSize,
         );
         $this->queue->setContainer($this->app);
         $this->queue->setConnectionName('redis');

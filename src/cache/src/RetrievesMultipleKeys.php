@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
-use Hypervel\Support\Collection;
+use UnitEnum;
 
 use function Hypervel\Support\enum_value;
 use function is_string;
@@ -27,13 +27,19 @@ trait RetrievesMultipleKeys
      */
     public function many(array $keys): array
     {
+        $defaults = [];
+
+        foreach ($keys as $key => $value) {
+            if (is_string($key)) {
+                $defaults[$key] = $value;
+            } else {
+                $defaults[$value instanceof UnitEnum ? enum_value($value) : $value] = null;
+            }
+        }
+
         $return = [];
 
-        $keys = (new Collection($keys))
-            ->mapWithKeys(fn ($value, $key) => [is_string($key) ? $key : enum_value($value) => is_string($key) ? $value : null])
-            ->all();
-
-        foreach ($keys as $key => $default) {
+        foreach ($defaults as $key => $default) {
             /* @phpstan-ignore arguments.count (some clients don't accept a default) */
             $return[$key] = $this->get((string) $key, $default);
         }

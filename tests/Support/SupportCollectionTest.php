@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use ArgumentCountError;
 use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
@@ -430,6 +431,9 @@ class SupportCollectionTest extends TestCase
         $this->assertSame(1, $data->firstWhere('name', 'Taylor')['id']);
         $this->assertSame(2, $data->firstWhere('name', StaffEnum::Joe)['id']);
         $this->assertSame(3, $data->firstWhere('name', StaffEnum::James)['id']);
+
+        $codes = new $collection([['code' => TestBackedEnum::A], ['code' => TestBackedEnum::B]]);
+        $this->assertSame(['code' => TestBackedEnum::B], $codes->firstWhere('code', 2));
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -3299,6 +3303,26 @@ class SupportCollectionTest extends TestCase
         $data = new $collection([['name' => 'taylor', 'email' => 'foo'], ['name' => 'dayle', 'email' => 'bar']]);
         $this->assertSame('taylor-foodayle-bar', $data->implode(fn ($user) => $user['name'] . '-' . $user['email']));
         $this->assertSame('taylor-foo,dayle-bar', $data->implode(fn ($user) => $user['name'] . '-' . $user['email'], ','));
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testImplodeDoesNotRetryACallbackThatThrowsAnArgumentCountError(string $collection): void
+    {
+        $items = (new $collection(['a', 'b']))->keyBy(static fn () => 0);
+        $error = new ArgumentCountError('Failed inside the callback.');
+        $calls = 0;
+
+        $this->expectExceptionObject($error);
+
+        try {
+            $items->implode(static function () use (&$calls, $error) {
+                ++$calls;
+
+                throw $error;
+            });
+        } finally {
+            $this->assertSame(1, $calls);
+        }
     }
 
     #[DataProvider('collectionClassProvider')]

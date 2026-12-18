@@ -27,8 +27,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionClassConstant;
+use ReflectionParameter;
+use ReflectionProperty;
 use stdClass;
 
+use function class_alias;
 use function count;
 use function gc_collect_cycles;
 
@@ -152,6 +156,112 @@ class AuthAccessGateTest extends TestCase
         $gate->define('guest', AccessGateTestStaticGuestCallback::class . '::allow');
 
         $this->assertTrue($gate->check('guest'));
+    }
+
+    public function testRedefiningAnAbilityReplacesItsGuestEligibility(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $gate->define('view', AccessGateTestGuestCallback::class . '@__invoke');
+        $gate->define('view', fn (stdClass $user) => true);
+
+        $this->assertFalse($gate->forUser(null)->allows('view'));
+        $this->assertTrue($gate->forUser(new stdClass)->allows('view'));
+    }
+
+    public function testDeniedClassMethodsAreNotRecheckedAsClosures(): void
+    {
+        $gate = new class(new Container, fn () => null) extends Gate {
+            /**
+             * Allow guests to run callbacks regardless of their signature.
+             */
+            protected function callbackAllowsGuests(callable $callback): bool
+            {
+                return true;
+            }
+        };
+        $gate->define('edit', AccessGateTestResource::class . '@create');
+
+        $this->assertFalse($gate->allows('edit'));
+    }
+
+    public function testCustomGuestChecksAreIsolatedForMethodsAndObjectCallbacks(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $custom = new class(new Container, fn () => null) extends Gate {
+            public bool $allowGuests = false;
+
+            /**
+             * Use the current gate's guest setting.
+             */
+            protected function parameterAllowsGuests(ReflectionParameter $parameter): bool
+            {
+                return $this->allowGuests;
+            }
+        };
+
+        foreach ([AccessGateTestGuestCallback::class . '@__invoke', new AccessGateTestGuestCallback] as $callback) {
+            $gate->define('view', $callback);
+            $custom->define('view', $callback);
+
+            $custom->allowGuests = false;
+            $this->assertFalse($custom->allows('view'));
+            $this->assertTrue($gate->allows('view'));
+            $this->assertFalse($custom->allows('view'));
+            $custom->allowGuests = true;
+            $this->assertTrue($custom->allows('view'));
+        }
+    }
+
+    public function testGuestChecksCanResolveAnAliasDefinedAfterTheFirstCheck(): void
+    {
+        $alias = __NAMESPACE__ . '\LateGuestCallback';
+        $gate = new Gate(new Container, fn () => null);
+        $gate->define('view', $alias . '@__invoke');
+
+        $this->assertFalse($gate->allows('view'));
+        class_alias(AccessGateTestGuestCallback::class, $alias);
+        $this->assertTrue($gate->allows('view'));
+        $this->assertSame([], (new ReflectionProperty(Gate::class, 'guestMethodCache'))->getValue());
+    }
+
+    public function testDynamicPolicyChecksRetainOnlyDeclaredGuestMethodsAndBoundedDashedNames(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $policy = new class {
+            /**
+             * Allow guests to view history.
+             */
+            public function viewHistory(?stdClass $user): bool
+            {
+                return true;
+            }
+
+            /**
+             * Handle dynamic abilities for signed-in users.
+             */
+            public function __call(string $method, array $arguments): bool
+            {
+                return true;
+            }
+        };
+        $document = new stdClass;
+        $gate->policy(stdClass::class, $policy::class);
+        $limit = (new ReflectionClassConstant(Gate::class, 'MAX_ABILITY_METHODS'))->getValue();
+        $names = new ReflectionProperty(Gate::class, 'abilityMethodCache');
+        $methods = new ReflectionProperty(Gate::class, 'guestMethodCache');
+
+        $this->assertTrue($gate->allows('view-history', $document));
+        $this->assertTrue($gate->allows('viewHISTORY', $document));
+        $this->assertSame(['view-history' => 'viewHistory'], $names->getValue());
+
+        for ($i = 0; $i < $limit; ++$i) {
+            $gate->allows("report-{$i}", $document);
+        }
+
+        $this->assertLessThanOrEqual($limit, count($names->getValue()));
+        $this->assertArrayNotHasKey('view-history', $names->getValue());
+        $this->assertTrue($gate->allows('view-history', $document));
+        $this->assertSame([$policy::class . '::viewHistory' => true], $methods->getValue());
     }
 
     public function testObjectCallableGuestResultIsWeaklyCachedByIdentity(): void

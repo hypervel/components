@@ -1,0 +1,97 @@
+# Queue measurements
+
+## Queue middleware and bus dispatch
+
+PHP 8.5.13 with CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes, each using three 40 ms samples. The [dispatch benchmark](README.md#dispatch) includes decoding the job in the queue cases. Neither HTTP control dispatches a command.
+
+### Queue middleware
+
+Compared with `0e5d8d7d7`, keeping the bus unchanged. Jobs without middleware skip the pipeline. Both paths use the same lock cleanup.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `queue-plain` | 7,262.0 | 5,758.3 | 7,035.3–7,920.8 / 5,483.3–6,155.3 | 0 |
+| `queue-declared` | 8,158.2 | 7,571.3 | 7,987.9–8,619.4 / 7,487.9–8,240.6 | 0 |
+| `queue-attached` | 8,298.1 | 7,827.5 | 8,153.9–8,744.4 / 7,469.5–8,344.0 | 0 |
+| `queue-both` | 8,883.5 | 8,415.1 | 8,763.5–9,156.3 / 8,308.1–9,160.5 | 0 |
+| `request-plain` | 58,984.3 | 60,462.4 | 57,965.5–60,821.6 / 58,928.4–63,984.8 | 0 |
+| `request-chirps-page` | 692,774.9 | 698,470.7 | 685,451.8–744,321.5 / 681,038.9–750,744.8 | 0 |
+
+The full queued call without middleware took 21% less time. With middleware the medians improved by 5–7%, with overlapping ranges.
+
+### Bus dispatch
+
+The queue change is present on both sides. A self-handling command reuses the prepared pipes. A mapped or explicit handler is resolved for each dispatch. Separate probes used a dispatcher subclass, a pipe that stops dispatch and a handler object in place of the benchmark’s closure.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `bus-self` | 2,192.9 | 1,459.3 | 2,149.5–2,493.4 / 1,430.2–1,627.1 | -1408 |
+| `bus-handler` | 787.1 | 247.8 | 776.2–920.8 / 245.7–267.1 | -1872 |
+| `bus-pipe` | 2,953.2 | 1,766.2 | 2,902.1–3,174.3 / 1,733.4–1,857.5 | -2456 |
+| `bus-handler-pipe` | 1,295.6 | 1,377.1 | 1,269.3–1,404.6 / 1,342.8–1,497.5 | 0 |
+| `bus-three` | 3,854.4 | 2,143.7 | 3,758.0–4,533.1 / 2,095.5–2,342.5 | -4232 |
+| `bus-first` | 3,457.3 | 3,432.4 | 3,378.8–3,545.2 / 3,417.1–3,779.4 | +344 |
+| `queue-plain` | 5,828.1 | 4,737.7 | 5,619.1–6,264.4 / 4,552.9–5,058.7 | 0 |
+| `queue-declared` | 7,614.5 | 6,935.3 | 7,529.6–7,934.8 / 6,830.6–7,230.3 | 0 |
+| `queue-attached` | 7,824.8 | 7,050.6 | 7,657.5–8,204.0 / 6,921.0–7,375.9 | 0 |
+| `queue-both` | 8,610.2 | 7,780.4 | 8,455.6–8,822.4 / 7,627.3–8,142.4 | 0 |
+| Dispatcher subclass | 2,193.7 | 2,174.0 | 2,148.3–2,274.2 / 2,133.3–2,264.8 | -8 |
+| Pipe stops dispatch | 1,119.2 | 297.3 | 1,111.6–1,130.0 / 293.4–319.7 | -2832 |
+| Handler object and one pipe | 1,278.6 | 1,284.8 | 1,263.6–1,338.9 / 1,270.2–1,293.2 | 0 |
+| `request-plain` | 59,484.5 | 59,175.1 | 59,146.5–62,979.3 / 58,242.1–63,175.6 | 0 |
+| `request-chirps-page` | 695,072.8 | 704,315.1 | 681,540.9–722,146.8 / 685,772.2–739,956.7 | 0 |
+
+Self-handling commands took 34% less time without pipes and 40–44% less with one or three pipes. A separate handler with one pipe appeared 6% slower. Swapping the trees gave 1,309 → 1,319 ns, with overlapping ranges. The first dispatch and HTTP controls also overlapped.
+
+The previous dispatcher retained the last command even after an exception or a short circuit. The stock pipeline now releases it in all three cases. The prepared chain retained 2,280 bytes for one pipe and 3,800 for three. Neither grew over 5,000 further commands.
+
+## Redis polling
+
+The base Redis queue now migrates due jobs and reserves the next job in one script. A warm poll sends the script hash. Redis receives the script itself on a cache miss. Subclasses retain the separate calls so Horizon can finish dispatching each migration event before reservation. A failed listener leaves the job ready for another poll.
+
+Compared with `1a8e59334` on PHP 8.5.13 and Redis 8.12.2 over a local Unix socket, CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes with three samples each. The first six rows used 500 polls per sample. Other samples targeted 40 ms. Separate probes measured preparing a delayed set and calling `migrateExpiredJobs()`, and constructing a Horizon migration event.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `empty` | 178,000.8 | 65,478.2 | 175,676.1–217,193.2 / 61,741.4–69,969.1 | -64 |
+| `ready` | 198,894.5 | 76,752.6 | 189,037.8–227,405.2 / 74,427.5–94,330.9 | -64 |
+| `no-retry` | 120,539.1 | 62,121.5 | 114,505.5–141,681.9 / 60,026.4–80,013.1 | -64 |
+| `expired` | 202,198.5 | 80,061.4 | 192,411.0–219,132.3 / 78,600.8–88,506.6 | -64 |
+| `horizon-empty` | 247,323.1 | 197,790.2 | 229,053.6–297,908.4 / 195,792.2–232,696.1 | 0 |
+| `horizon-ready` | 267,591.5 | 223,335.6 | 243,382.6–284,695.3 / 211,329.9–245,065.3 | 0 |
+| Set up and migrate 1 job | 120,131.2 | 119,549.8 | 115,704.1–133,956.1 / 118,188.4–165,291.0 | 0 |
+| Set up and migrate 100 jobs | 392,200.0 | 343,627.2 | 366,829.5–451,822.0 / 331,804.6–404,065.9 | 0 |
+| Set up and migrate 201 jobs | 671,476.6 | 562,581.5 | 664,609.1–730,572.0 / 554,110.2–591,132.9 | 0 |
+| Set up and migrate 1,000 jobs | 2,096,834.3 | 1,634,200.8 | 2,073,183.0–2,137,274.9 / 1,600,869.6–1,737,632.6 | 0 |
+| `JobsMigrated`, empty | 944.8 | 192.4 | 940.9–962.5 / 190.3–196.9 | -712 |
+| `JobsMigrated`, 1 job | 1,699.0 | 699.1 | 1,670.4–1,784.3 / 692.2–711.4 | -664 |
+| `JobsMigrated`, 100 jobs | 52,371.2 | 45,924.9 | 51,957.8–53,059.7 / 44,871.2–47,470.8 | -3064 |
+| `request-plain` | 59,266.1 | 58,232.8 | 58,039.9–63,805.2 / 57,654.4–59,622.7 | 0 |
+| `request-chirps-page` | 694,234.3 | 691,685.7 | 687,099.0–705,625.0 / 680,988.4–716,099.5 | 0 |
+
+Ready and empty base queue polls took 61–63% less time. Batching notifications cut the time to prepare and migrate 1,000 jobs by 22%. With retries disabled, only the delayed set needs migration and the poll took 48% less time.
+
+Horizon avoids opening an empty Redis pipeline and builds one collection per event. The first poll ranges overlapped. Swapping the trees gave 259 → 219 µs for ready jobs and 231 → 201 µs for empty polls. Neither HTTP case polls Redis and their ranges overlapped.
+
+## Retry delays
+
+Scalar delays and dates go directly into the payload as strings. Schedules convert dates to seconds in one loop before joining the values. Jobs without a backoff keep the same path.
+
+Compared with `4c2218f2b` plus the unrelated resource and validation changes on both sides. PHP 8.5.13 with CLI OPcache on and JIT off. Medians over seven alternating pairs of fresh processes with three 40 ms samples each.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `backoff-none` | 389.6 | 395.9 | 387.1–396.7 / 387.9–398.7 | 0 |
+| `payload-none` | 8,369.4 | 8,417.7 | 8,156.4–8,642.8 / 8,320.5–8,927.9 | 0 |
+| `backoff-scalar` | 1,194.7 | 289.3 | 1,186.2–1,216.2 / 283.0–298.2 | -1168 |
+| `payload-scalar` | 10,362.0 | 8,527.6 | 10,170.1–10,879.2 / 8,242.9–9,043.6 | 0 |
+| `backoff-date` | 1,934.9 | 823.4 | 1,890.9–1,978.9 / 807.9–859.8 | -1168 |
+| `payload-date` | 13,203.2 | 10,548.0 | 12,992.9–13,424.7 / 10,278.9–11,228.1 | 0 |
+| `backoff-schedule` | 1,260.3 | 414.3 | 1,226.8–1,289.0 / 406.0–439.5 | -728 |
+| `payload-schedule` | 10,621.6 | 8,823.6 | 10,267.8–11,664.4 / 8,732.3–9,939.5 | 0 |
+| `backoff-mixed` | 2,022.9 | 964.9 | 1,989.8–2,054.1 / 954.8–984.8 | -720 |
+| `payload-mixed` | 13,633.8 | 11,145.6 | 13,316.2–14,326.8 / 10,923.3–11,262.6 | 0 |
+| `backoff-collection` | 1,222.7 | 433.6 | 1,201.6–1,396.9 / 429.0–437.6 | -728 |
+| `payload-collection` | 10,891.8 | 9,258.9 | 10,823.8–11,371.9 / 9,122.3–9,432.2 | 0 |
+
+Formatting a three-delay schedule took 67% less time and saved 728 peak bytes. Building the whole payload took 17% less time. The results for jobs without a delay overlapped.

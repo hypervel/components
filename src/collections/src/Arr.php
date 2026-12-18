@@ -461,18 +461,21 @@ class Arr
         $result = [];
 
         foreach ($array as $item) {
-            $item = $item instanceof Enumerable ? $item->all() : $item;
+            if ($item instanceof Enumerable) {
+                $item = $item->all();
+            }
 
             if (! is_array($item)) {
                 $result[] = $item;
-            } else {
-                $values = $depth === 1.0
-                    ? array_values($item)
-                    : static::flatten($item, $depth - 1);
+                continue;
+            }
 
-                foreach ($values as $value) {
-                    $result[] = $value;
-                }
+            if ($depth !== 1.0) {
+                $item = static::flatten($item, $depth - 1);
+            }
+
+            foreach ($item as $value) {
+                $result[] = $value;
             }
         }
 
@@ -1009,8 +1012,14 @@ class Arr
 
         try {
             $items = array_map($callback, $array, $keys);
-        } catch (ArgumentCountError) {
-            // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
+        } catch (ArgumentCountError $exception) {
+            if (! is_unary_internal_callable($callback)) {
+                throw $exception;
+            }
+
+            unset($exception, $keys);
+
+            // @phpstan-ignore argument.type (a unary internal callback takes only the value)
             return array_map($callback, $array);
         }
 

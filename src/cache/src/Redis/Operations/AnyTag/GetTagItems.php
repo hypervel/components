@@ -9,7 +9,6 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
-use function array_map;
 use function count;
 
 /**
@@ -78,8 +77,7 @@ class GetTagItems
             return;
         }
 
-        $prefix = $this->context->prefix();
-        $prefixedKeys = array_map(fn (string $key): string => $prefix . $key, $keys);
+        $prefixedKeys = $this->context->prefixedKeys($keys);
 
         $results = $this->context->withConnection(
             function (RedisConnection $connection) use ($prefixedKeys, $keys): array {

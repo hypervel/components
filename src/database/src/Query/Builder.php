@@ -3954,6 +3954,20 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Determine whether Eloquent can read the query's attribute arrays before hydration.
+     *
+     * @internal
+     */
+    public function supportsAttributeRows(): bool
+    {
+        return static::class === self::class
+            && $this->beforeQueryCallbacks === []
+            && $this->fetchUsing === []
+            && $this->fetchUsingOverride === null
+            && $this->canFetchArrayRows();
+    }
+
+    /**
      * Remove the group limit keys from the results in the collection.
      *
      * @template TRow

@@ -6,6 +6,9 @@ declare(strict_types=1);
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Http\JsonResponse;
+use Hypervel\HttpServer\RequestBridge;
+use Hypervel\HttpServer\ResponseBridge;
 use Hypervel\HttpServer\Server;
 use Hypervel\Routing\Router;
 use Hypervel\Testbench\Bootstrapper;
@@ -14,6 +17,8 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\ChirpController;
 use Hypervel\Tests\Benchmarks\Http\Fixtures\NullResponse;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
+use Hypervel\Tests\Benchmarks\View\Fixtures\Badge;
+use Hypervel\View\View;
 use Swoole\Coroutine;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Runtime;
@@ -40,6 +45,8 @@ try {
     $router->get('/plain', $plain);
     $router->post('/plain', $plain);
     $router->get('/api/plain', $plain);
+    $application->make('blade.compiler')->component('benchmark-badge', Badge::class);
+    $router->get('/badges', static fn (): View => $application->make('view')->file(__DIR__ . '/Fixtures/badges.blade.php'));
     $router->middleware('api')->prefix('api')->group(static function (Router $router): void {
         $router->get('/v1/chirps', [ChirpController::class, 'index']);
         $router->get('/v1/chirps/{id}', [ChirpController::class, 'show']);
@@ -62,6 +69,14 @@ try {
 
     $client = "Host: localhost:8080\r\nUser-Agent: k6/0.49.0\r\nAccept: application/json\r\nAccept-Encoding: gzip\r\nConnection: keep-alive\r\n\r\n";
     $body = '{"name":"hello","tags":["a","b"],"active":true}';
+    $list = array_fill(0, 100, 'an input value');
+    $listBody = json_encode($list, JSON_THROW_ON_ERROR);
+    $customHeaders = '';
+
+    for ($index = 0; $index < 24; ++$index) {
+        $customHeaders .= "X-Field-{$index}: content\r\n";
+    }
+
     $plainBody = '{"ok":true,"id":1,"name":"hello"}';
 
     // Each request with a check of its response: a request that fails early would look like a fast one.
@@ -78,10 +93,22 @@ try {
             $parse("POST /plain HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: k6/0.49.0\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789\r\nConnection: keep-alive\r\n\r\n" . $body),
             static fn (NullResponse $response): bool => $response->content === $plainBody,
         ],
+        'request-json-list' => [
+            $parse("POST /plain HTTP/1.1\r\nHost: test.local\r\nContent-Type: application/json\r\nContent-Length: " . strlen($listBody) . "\r\n\r\n" . $listBody),
+            static fn (NullResponse $response): bool => $response->content === $plainBody,
+        ],
+        'request-custom' => [
+            $parse("GET /plain?page=2 HTTP/1.1\r\nHost: test.local\r\n" . $customHeaders . "\r\n"),
+            static fn (NullResponse $response): bool => $response->content === $plainBody,
+        ],
         'request-cors' => [
             $parse("GET /api/plain?page=2 HTTP/1.1\r\nOrigin: http://app.test\r\n" . $client),
             static fn (NullResponse $response): bool => $response->content === $plainBody
                 && isset($response->headers['access-control-allow-origin']),
+        ],
+        'request-components' => [
+            $parse("GET /badges HTTP/1.1\r\n" . $client),
+            static fn (NullResponse $response): bool => $response->content === str_repeat('<span>Inbox (3)</span>', 10),
         ],
         'request-chirps-page' => [
             $parse("GET /api/v1/chirps?page=2 HTTP/1.1\r\n" . $client),
@@ -159,6 +186,35 @@ try {
 
     if ($rejected !== null) {
         throw new RuntimeException($rejected);
+    }
+
+    $parsed = RequestBridge::createFromSwoole($requests['request-json-list'][0]);
+
+    if ($parsed->post() !== $list || $parsed->request !== $parsed->json()) {
+        throw new RuntimeException('The JSON list did not populate the request bag.');
+    }
+
+    foreach (['plain', 'browser', 'json-post', 'json-list', 'custom'] as $name) {
+        $request = $requests["request-{$name}"][0];
+        $scenarios["bridge-{$name}"] = static function (int $operations) use ($request): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                RequestBridge::createFromSwoole($request);
+            }
+        };
+    }
+
+    foreach ([0, 20] as $extraHeaders) {
+        $json = new JsonResponse(['ok' => true]);
+
+        for ($index = 0; $index < $extraHeaders; ++$index) {
+            $json->headers->set("X-Field-{$index}", 'value');
+        }
+
+        $scenarios["response-{$extraHeaders}"] = static function (int $operations) use ($json, $response): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                ResponseBridge::send($json, $response, 'HTTP/1.1');
+            }
+        };
     }
 
     MicroBenchmark::run($scenarios);

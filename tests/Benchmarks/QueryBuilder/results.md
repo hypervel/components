@@ -521,3 +521,28 @@ Compared with `1aa099647` on PHP 8.5.13, CLI OPcache on, JIT off. Median nanosec
 - A 256-entry cache of compiled SQL took 883 ns for a repeated ID lookup versus 2,321 ns without it. Rotating through 512 offsets or table names cost 45–51% more than compiling each time. Detecting a raw condition after three ordinary conditions cost 26% more. The cache also needed its own rules about which clauses and values affect SQL. Both HTTP ranges overlapped.
 - Looking up prepared compiler method names instead of using `match` took 8–26% longer to compile the components.
 - Returning a single wrapped column directly saved 30–38 ns on common names but added a branch for every column in longer lists. Appending columns to a string instead of using `implode()` took 12–17% longer on 100 names or long expressions.
+
+## Wrapping unqualified columns
+
+Grammars that inherit `wrapSegments()` can quote a plain name without splitting it into a one-element array. Checking inheritance once per class and copying the result to each grammar saved 44 ns and 216 peak bytes per plain name. A qualified name took about 15 ns longer. Constructing a grammar cost about 44 ns and 32 bytes more, so the first plain name paid for the extra setup once the class was warm.
+
+Compared with `cc99f105e` on PHP 8.5.13, CLI OPcache on, JIT off. Median nanoseconds over seven alternating pairs of fresh processes with three 40 ms samples per process. `wrap-first` includes construction.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `wrap-first` | 307.6 | 299.8 | 302.2–325.8 / 293.7–314.1 | -184 |
+| `wrap-column` | 213.4 | 169.3 | 209.1–218.5 / 165.8–182.1 | -216 |
+| `wrap-qualified` | 546.8 | 561.4 | 540.6–554.2 / 552.6–577.8 | 0 |
+| `wrap-own-segments` | 245.7 | 246.1 | 239.8–259.8 / 244.7–252.6 | 0 |
+| `select-ten-columns` | 6,510.3 | 6,037.6 | 6,456.1–6,640.5 / 5,959.7–6,363.9 | -8 |
+| `select-where-id` | 3,572.8 | 3,438.2 | 3,539.7–3,614.5 / 3,352.2–3,573.9 | 0 |
+| `select-three-wheres` | 6,874.6 | 6,592.3 | 6,800.1–7,092.6 / 6,496.0–7,041.6 | 0 |
+| `select-join` | 8,433.6 | 8,376.2 | 8,245.6–8,780.9 / 8,300.0–8,514.5 | 0 |
+| `select-aliases` | 4,580.3 | 4,601.3 | 4,475.0–4,833.4 / 4,445.1–4,782.4 | 0 |
+| `select-where-json` | 5,547.6 | 5,362.5 | 5,345.1–5,831.5 / 5,133.9–5,469.9 | 0 |
+| `request-chirps-page` | 691,102.1 | 711,537.3 | 686,849.2–725,938.7 / 683,841.8–726,397.7 | +32 |
+| `request-chirp` | 366,551.0 | 372,047.4 | 362,600.7–377,861.1 / 360,451.4–382,742.6 | +32 |
+
+Selecting ten named columns took 7.3% less time. Swapping the trees gave 6,642 to 6,089 ns for the same query. HTTP ranges overlapped in both comparisons. After the swap the two request medians were within 0.5% of baseline.
+
+Looking up the class on every plain name saved only 18 ns. Reflecting once per grammar added 107 ns to construction plus the first plain name. Inlining the expression and JSON checks as well saved another 13 ns on a plain name but gave up the allocation savings for grammars overriding either check. The complete query ranges overlapped in that comparison.

@@ -12,8 +12,10 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\StrCache;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
+use ReflectionProperty;
 use stdClass;
 
 use function Hypervel\Coroutine\parallel;
@@ -214,10 +216,19 @@ class AuthEloquentBuilderCanTest extends TestCase
 
     public function testWithCanRejectsOverlongGeneratedAliasWithExplicitAliasGuidance(): void
     {
+        $query = Post::query();
+        $user = $this->user(1);
+        $names = new ReflectionProperty(StrCache::class, 'snakeCache');
+        $before = $names->getValue();
+
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('Provide a shorter explicit alias using [ability as alias].');
 
-        Post::query()->withCan(str_repeat('a', 60), $this->user(1));
+        try {
+            $query->withCan(['editPost', str_repeat('a', 60)], $user);
+        } finally {
+            $this->assertSame($before, $names->getValue());
+        }
     }
 
     public function testWithCanRejectsDuplicateAliasesBeforeMutatingBuilder(): void
