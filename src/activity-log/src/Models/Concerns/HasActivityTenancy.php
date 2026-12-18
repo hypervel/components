@@ -8,7 +8,6 @@ use Hypervel\ActivityLog\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\Boot;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -16,12 +15,10 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Models\Scopes\TenantScope;
 use Hypervel\Tenancy\TenancyManager;
-use WeakReference;
 
 use function in_array;
 
@@ -31,20 +28,11 @@ use function in_array;
 trait HasActivityTenancy
 {
     /**
-     * Settled per-class table ownership for the active application container.
-     *
-     * @var array<class-string, array{container: WeakReference<Container>, table: string, owned: bool}>
-     */
-    protected static array $settledTableOwnership = [];
-
-    /**
      * Boot tenant scoping and lifecycle guards for tenant-owned activity models.
      */
     #[Boot]
     protected static function bootHasActivityTenancy(): void
     {
-        unset(static::$settledTableOwnership[static::class]);
-
         if (! Container::getInstance()->bound(TenancyManager::class)) {
             return;
         }
@@ -62,8 +50,6 @@ trait HasActivityTenancy
     #[BootOnly]
     public static function ensureActivityTenancyBooted(): void
     {
-        unset(static::$settledTableOwnership[static::class]);
-
         if (! isset(static::$booted[static::class])) {
             return;
         }
@@ -215,33 +201,7 @@ trait HasActivityTenancy
             return false;
         }
 
-        return $this->isTenantOwnedTable();
-    }
-
-    /**
-     * Determine whether this model's current table is tenant-owned, caching settled post-boot lookups.
-     */
-    protected function isTenantOwnedTable(): bool
-    {
-        $container = Container::getInstance();
-        $table = $this->getTable();
-        $cached = static::$settledTableOwnership[static::class] ?? null;
-
-        if ($cached !== null && $cached['container']->get() === $container && $cached['table'] === $table) {
-            return $cached['owned'];
-        }
-
-        $owned = $this->activityTenancyIntegration()?->ownsModel($this) ?? false;
-
-        if ($container instanceof Application && $container->isBooted()) {
-            static::$settledTableOwnership[static::class] = [
-                'container' => WeakReference::create($container),
-                'table' => $table,
-                'owned' => $owned,
-            ];
-        }
-
-        return $owned;
+        return $this->activityTenancyIntegration()?->ownsModel($this) ?? false;
     }
 
     /**
@@ -256,16 +216,5 @@ trait HasActivityTenancy
         }
 
         return $container->make(ActivityLogConfiguration::class)->tenancyIntegration();
-    }
-
-    /**
-     * Flush cached Activity Log tenancy ownership state.
-     *
-     * @internal
-     */
-    #[BootOrTestsOnly]
-    public static function flushActivityTenancyState(): void
-    {
-        static::$settledTableOwnership = [];
     }
 }

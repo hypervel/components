@@ -466,6 +466,32 @@ class TenantNotificationTest extends TestCase
                 $this->assertSame(DatabaseNotification::class, DatabaseNotification::model());
             },
         );
+
+        $this->withIsolatedApplication(
+            providers: [
+                DomainParserServiceProvider::class,
+                TenancyServiceProvider::class,
+                LateBootedGlobalNotificationsRegistrarProvider::class,
+            ],
+            configure: static function (Application $app): void {
+                $app->make('config')->set('database.default', 'testing');
+                $app->make('config')->set('tenancy.schema.global_tables', []);
+            },
+            callback: function (): void {
+                $this->runTestbenchNotificationsMigration();
+
+                $this->assertSame(DatabaseNotification::class, DatabaseNotification::model());
+                $this->assertFalse(Schema::hasColumn('notifications', 'tenant_id'));
+
+                $user = TenantNotificationUser::create(['name' => 'Taylor']);
+                $user->notify(new TenantDatabaseNotification('late-booted-global'));
+
+                $this->assertSame(
+                    ['late-booted-global'],
+                    DatabaseNotification::query()->get()->pluck('data.message')->all(),
+                );
+            },
+        );
     }
 
     public function testDatabaseNotificationModelSelectionIsIsolatedPerApplicationInstance(): void
@@ -783,6 +809,16 @@ class LateBootedNotificationModelProvider extends ServiceProvider
     {
         $this->app->booted(static function (): void {
             DatabaseNotification::useModel(UnscopedDatabaseNotification::class);
+        });
+    }
+}
+
+class LateBootedGlobalNotificationsRegistrarProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        $this->app->booted(function (): void {
+            $this->app->make(TenantTablePolicyRegistrar::class)->registerGlobal('late-booted', 'notifications');
         });
     }
 }

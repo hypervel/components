@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database\Graph;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
@@ -41,6 +42,13 @@ class TenantTablePolicyRegistrar
      * @var list<array{owner: string, morph: array<string, mixed>, optional: bool}>
      */
     protected array $globalMorphs = [];
+
+    /**
+     * Cached global-table lookups keyed by concrete model class.
+     *
+     * @var array<class-string<Model>, array{table: string, global: bool}>
+     */
+    protected array $modelGlobalTables = [];
 
     /**
      * Create the table policy registrar.
@@ -91,6 +99,7 @@ class TenantTablePolicyRegistrar
         }
 
         $this->globalTables[$table] = $owner;
+        $this->modelGlobalTables = [];
     }
 
     /**
@@ -146,6 +155,29 @@ class TenantTablePolicyRegistrar
                 $this->config->array('tenancy.schema.global_tables', []),
                 true,
             );
+    }
+
+    /**
+     * Determine whether a model's current table is explicitly declared as global.
+     *
+     * @internal
+     */
+    public function declaresGlobalForModel(Model $model): bool
+    {
+        $table = $model->getTable();
+        $cached = $this->modelGlobalTables[$model::class] ?? null;
+
+        if ($cached !== null && $cached['table'] === $table) {
+            return $cached['global'];
+        }
+
+        $global = $this->declaresGlobal($table);
+        $this->modelGlobalTables[$model::class] = [
+            'table' => $table,
+            'global' => $global,
+        ];
+
+        return $global;
     }
 
     /**
