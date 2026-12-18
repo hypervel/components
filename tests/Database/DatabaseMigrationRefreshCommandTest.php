@@ -48,10 +48,10 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
 
         $resetCommand->expects('setApplication')->with(Argument::same($console));
         $resetCommand->expects('setHypervel')->with(Argument::same($app));
-        $resetCommand->expects('run')->with(Argument::satisfies(fn (ArrayInput $input): bool => (string) $input === "--force=1 'migrate:reset'"), Argument::any());
+        $resetCommand->expects('run')->with(new ArrayInput(['--force' => true, 'command' => 'migrate:reset']), Argument::any());
         $migrateCommand->expects('setApplication')->with(Argument::same($console));
         $migrateCommand->expects('setHypervel')->with(Argument::same($app));
-        $migrateCommand->expects('run')->with(Argument::satisfies(fn (ArrayInput $input): bool => (string) $input === '--force=1 migrate'), Argument::any());
+        $migrateCommand->expects('run')->with(new ArrayInput(['--force' => true, 'command' => 'migrate']), Argument::any());
 
         $this->runCommand($command);
     }
@@ -78,10 +78,10 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
 
         $rollbackCommand->expects('setApplication')->with(Argument::same($console));
         $rollbackCommand->expects('setHypervel')->with(Argument::same($app));
-        $rollbackCommand->expects('run')->with(Argument::satisfies(fn (ArrayInput $input): bool => (string) $input === "--step=2 --force=1 'migrate:rollback'"), Argument::any());
+        $rollbackCommand->expects('run')->with(new ArrayInput(['--step' => 2, '--force' => true, 'command' => 'migrate:rollback']), Argument::any());
         $migrateCommand->expects('setApplication')->with(Argument::same($console));
         $migrateCommand->expects('setHypervel')->with(Argument::same($app));
-        $migrateCommand->expects('run')->with(Argument::satisfies(fn (ArrayInput $input): bool => (string) $input === '--force=1 migrate'), Argument::any());
+        $migrateCommand->expects('run')->with(new ArrayInput(['--force' => true, 'command' => 'migrate']), Argument::any());
 
         $this->runCommand($command, ['--step' => '2']);
     }

@@ -7,8 +7,8 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Migrations\Migrator;
-use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -56,13 +56,14 @@ class TenancyMigrationTest extends TestCase
         'tenant_access_grants',
         'notifications',
         'personal_access_tokens',
+        'activity_log',
     ];
 
     private const string ACCESS_GRANT_MIGRATION = '2026_07_23_000500_create_tenant_access_grants_table.php';
 
-    private const string NOTIFICATION_MIGRATION = '2026_07_23_000600_add_tenant_id_to_notifications_table.php';
-
     private const string SANCTUM_MIGRATION = '2023_08_03_000000_create_personal_access_tokens_table.php';
+
+    private const string ACTIVITY_LOG_MIGRATION = '2026_08_04_000000_create_activity_log_table.php';
 
     /**
      * Assert installed tenant-owned tables have a tenant-leading index.
@@ -197,20 +198,25 @@ class TenancyMigrationTest extends TestCase
     }
 
     /**
-     * Assert published tenancy migrations are portable and exactly reversible.
+     * Assert generated and package tenancy migrations are portable and exactly reversible.
      */
     public function testPublishedMigrationsArePortableAndExactlyReversible(): void
     {
-        Schema::create('notifications', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->timestamp('created_at')->nullable();
-        });
         $applied = [];
+        $generatedNotificationMigrations = [];
 
         try {
+            $this->artisan('make:notifications-table')->assertSuccessful();
+            $generatedNotificationMigrations = glob(database_path('migrations/*_create_notifications_table.php')) ?: [];
+            $this->assertCount(1, $generatedNotificationMigrations);
+
+            /** @var Migration $notificationMigration */
+            $notificationMigration = require $generatedNotificationMigrations[0];
+
             foreach ([
-                $this->publishedMigration(self::NOTIFICATION_MIGRATION),
+                $notificationMigration,
                 $this->sanctumMigration(self::SANCTUM_MIGRATION),
+                $this->activityLogMigration(self::ACTIVITY_LOG_MIGRATION),
             ] as $migration) {
                 $migration->up();
                 $applied[] = $migration;
@@ -220,6 +226,7 @@ class TenancyMigrationTest extends TestCase
                 'tenant_access_grants',
                 'notifications',
                 'personal_access_tokens',
+                'activity_log',
             ] as $table) {
                 $this->assertTrue($this->hasTenantLeadingIndex($table));
                 $this->assertTrue(Schema::hasForeignKey(
@@ -231,27 +238,40 @@ class TenancyMigrationTest extends TestCase
             $this->assertTrue(Schema::hasColumn('notifications', 'tenant_id'));
             $this->assertTrue(Schema::hasIndex(
                 'notifications',
-                ['tenant_id', 'created_at'],
+                'notifications_tenant_notifiable_index',
             ));
+            $this->assertTrue(Schema::hasIndex(
+                'notifications',
+                ['tenant_id', 'notifiable_type', 'notifiable_id', 'created_at'],
+            ));
+            $this->assertFalse(Schema::hasIndex(
+                'notifications',
+                ['notifiable_type', 'notifiable_id'],
+            ));
+
+            $this->assertSame('varchar', Schema::getColumnType('activity_log', 'id'));
+            $this->assertTrue(Schema::hasIndex(
+                'activity_log',
+                'activity_log_tenant_created_at_id_index',
+            ));
+            $this->assertFalse(Schema::hasIndex('activity_log', ['tenant_id']));
 
             $this->assertPortableIdentifierBudget();
 
             $this->reverseMigrations($applied);
 
             $this->assertFalse(Schema::hasTable('personal_access_tokens'));
-            $this->assertFalse(Schema::hasColumn('notifications', 'tenant_id'));
-            $this->assertFalse(Schema::hasIndex(
-                'notifications',
-                ['tenant_id', 'created_at'],
-            ));
-            $this->assertFalse(Schema::hasForeignKey(
-                'notifications',
-                ['tenant_id'],
-            ));
-            $this->assertTrue(Schema::hasColumn('notifications', 'created_at'));
+            $this->assertFalse(Schema::hasTable('notifications'));
+            $this->assertFalse(Schema::hasTable('activity_log'));
         } finally {
             $this->reverseMigrations($applied);
             Schema::dropIfExists('notifications');
+            Schema::dropIfExists('activity_log');
+
+            $files = new Filesystem;
+            foreach ($generatedNotificationMigrations as $file) {
+                $files->delete($file);
+            }
         }
     }
 
@@ -313,23 +333,23 @@ class TenancyMigrationTest extends TestCase
     }
 
     /**
-     * Load a published tenancy migration.
-     */
-    private function publishedMigration(string $file): Migration
-    {
-        $migration = require dirname(__DIR__, 2)
-            . "/src/tenancy/database/publish/{$file}";
-
-        return $migration;
-    }
-
-    /**
      * Load a Sanctum migration.
      */
     private function sanctumMigration(string $file): Migration
     {
         $migration = require dirname(__DIR__, 2)
             . "/src/sanctum/database/migrations/{$file}";
+
+        return $migration;
+    }
+
+    /**
+     * Load an Activity Log migration.
+     */
+    private function activityLogMigration(string $file): Migration
+    {
+        $migration = require dirname(__DIR__, 2)
+            . "/src/activity-log/database/publish/{$file}";
 
         return $migration;
     }

@@ -324,7 +324,7 @@ class PennantIntegrationTest extends TestCase
         // Provisioning import shell also blocks writes.
         $shell = Tenant::factory()->create(['slug' => 'shell', 'status' => TenantStatus::Provisioning]);
         DB::table('tenants')->where('id', $shell->id)->update([
-            'imported_manifest_hash' => str_repeat('b', 64),
+            'imported_manifest_hash' => str_repeat('b', 32),
         ]);
         $shell = Tenant::query()->findOrFail($shell->id);
 

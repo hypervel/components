@@ -259,7 +259,7 @@ public function register(): void
 }
 ```
 
-This callback controls whether recording begins. To choose which collected entries are stored, use Telescope's [entry and batch filters](#filtering).
+This callback controls whether recording begins. For tenant-aware commands (as with HTTP requests), it runs before tenant selection; use `Telescope::filter()` to keep individual entries by tenant tag. To choose which collected entries are stored, use Telescope's [entry and batch filters](#filtering).
 
 Ordinary child coroutines inherit the parent's recording state and batch. [Detached background coroutines](/docs/{{version}}/coroutines#detached-background-work) start with recording disabled and no parent batch, unless those values were explicitly copied into the child. Recording can then begin through the usual request, command, job, or scheduled-task lifecycle.
 
@@ -360,6 +360,8 @@ public function register(): void
 ```
 
 In the dashboard, clicking a tag shows entries with that exact tag. To find entries with any of several tags, enter a comma-separated list in the search field.
+
+When `hypervel/tenancy` is enabled, Telescope tags tenant entries with `tenant:{uuid}` (controlled by `TELESCOPE_TENANCY_TAG_ENTRIES`) and classifies its database monitoring tables as global on the tenant database; see [Tenancy Telescope](/docs/{{version}}/tenancy#telescope).
 
 <a name="available-watchers"></a>
 ## Available Watchers

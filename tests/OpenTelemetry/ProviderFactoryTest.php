@@ -4,28 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\OpenTelemetry;
 
-use ArrayObject;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\OpenTelemetry\Contracts\ExporterFactory;
 use Hypervel\OpenTelemetry\Contracts\MetricView;
 use Hypervel\OpenTelemetry\ProviderFactory;
 use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Tests\OpenTelemetry\Fixtures\RecordingExporterFactory;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use OpenTelemetry\SDK\Logs\Exporter\InMemoryExporter as InMemoryLogExporter;
-use OpenTelemetry\SDK\Logs\LogRecordExporterInterface;
 use OpenTelemetry\SDK\Metrics\MeterProviderInterface;
-use OpenTelemetry\SDK\Metrics\MetricExporter\InMemoryExporter as InMemoryMetricExporter;
-use OpenTelemetry\SDK\Metrics\MetricExporterInterface;
 use OpenTelemetry\SDK\Metrics\View\SelectionCriteria\InstrumentNameCriteria;
 use OpenTelemetry\SDK\Metrics\View\ViewTemplate;
 use OpenTelemetry\SDK\Resource\ResourceInfoFactory;
 use OpenTelemetry\SDK\Trace\SamplerInterface;
-use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter as InMemorySpanExporter;
-use OpenTelemetry\SDK\Trace\SpanExporterInterface;
 use OpenTelemetry\SDK\Trace\TracerProvider;
 use OpenTelemetry\SemConv\Attributes\DeploymentAttributes;
 use OpenTelemetry\SemConv\Attributes\ServiceAttributes;
@@ -325,48 +319,5 @@ class ProviderFactoryTest extends TestCase
                 'fixture' => ['driver' => 'fixture'],
             ],
         ];
-    }
-}
-
-class RecordingExporterFactory implements ExporterFactory
-{
-    public InMemorySpanExporter $spanExporter;
-
-    public InMemoryMetricExporter $metricExporter;
-
-    public InMemoryLogExporter $logExporter;
-
-    /**
-     * Create recording exporters for every signal.
-     */
-    public function __construct()
-    {
-        $this->spanExporter = new InMemorySpanExporter(new ArrayObject);
-        $this->metricExporter = new InMemoryMetricExporter(new ArrayObject);
-        $this->logExporter = new InMemoryLogExporter(new ArrayObject);
-    }
-
-    /**
-     * Return the recording span exporter.
-     */
-    public function spanExporter(array $config): SpanExporterInterface
-    {
-        return $this->spanExporter;
-    }
-
-    /**
-     * Return the recording metric exporter.
-     */
-    public function metricExporter(array $config): MetricExporterInterface
-    {
-        return $this->metricExporter;
-    }
-
-    /**
-     * Return the recording log exporter.
-     */
-    public function logExporter(array $config): LogRecordExporterInterface
-    {
-        return $this->logExporter;
     }
 }

@@ -2341,8 +2341,8 @@ class SchemaAggregator
     /**
      * Get the local variables of a function that hold configured array prefixes or resolved string names.
      *
-     * Supports the narrow config-array + literal-subscript and default forms used by stock package
-     * migrations while leaving reassigned, mutated, or escaping variables conservative.
+     * Supports the narrow config-array + literal-subscript, config-string, and default forms used
+     * by stock package migrations while leaving reassigned, mutated, or escaping variables conservative.
      *
      * @param array<string, string> $outerStrings
      * @param array<string, string> $outerConfigArrays
@@ -2372,7 +2372,7 @@ class SchemaAggregator
             'firstParam' => $firstParam,
         ] = $analysis;
 
-        // Skip AST traversal entirely when neither outer captures nor local config-array reads exist.
+        // Skip AST traversal entirely when neither outer captures nor local config reads exist.
         $hasCandidate = false;
 
         foreach ($captured as $name => $_) {
@@ -2386,7 +2386,8 @@ class SchemaAggregator
 
         if (! $hasCandidate) {
             foreach ($assigns as $name => [, $expr]) {
-                if (! isset($disqualified[$name]) && $this->resolveConfigArrayKey($expr) !== null) {
+                if (! isset($disqualified[$name])
+                    && ($this->resolveConfigArrayKey($expr) !== null || $this->isConfigStringRead($expr))) {
                     $hasCandidate = true;
 
                     break;
@@ -2502,7 +2503,8 @@ class SchemaAggregator
                 continue;
             }
 
-            $resolved = $this->evaluateConfigNameExpression($expr, $configArrays);
+            $resolved = $this->evaluateConfigNameExpression($expr, $configArrays)
+                ?? ($this->isConfigStringRead($expr) ? $this->resolveConfiguredString($expr) : null);
 
             if ($resolved !== null) {
                 $strings[$name] = $resolved;
@@ -2539,6 +2541,16 @@ class SchemaAggregator
 
             $this->markSafeNameRead($expr->else, $allowed);
         }
+    }
+
+    /**
+     * Determine whether an expression is a supported `config()` / `config()->string()` read.
+     */
+    private function isConfigStringRead(PhpParser\Node\Expr $expr): bool
+    {
+        $read = $this->getConfigRead($expr);
+
+        return $read !== null && in_array($read[0], ['get', 'string'], true);
     }
 
     /**

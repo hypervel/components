@@ -33,6 +33,14 @@ class CleanActivityLogAction
     }
 
     /**
+     * Delete activities older than the given number of days for command maintenance.
+     */
+    public function executeForMaintenance(int $maxAgeInDays, ?string $logName = null): int
+    {
+        return $this->execute($maxAgeInDays, $logName);
+    }
+
+    /**
      * Get the activity cutoff date.
      */
     protected function getCutOffDate(int $maxAgeInDays): string
@@ -98,7 +106,7 @@ class CleanActivityLogAction
      *
      * @return Builder<Model>
      */
-    private function newEligibleQuery(
+    protected function newEligibleQuery(
         Model $activity,
         string $createdAtColumn,
         string $cutOffDate,

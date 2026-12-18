@@ -66,7 +66,7 @@ class CleanActivityLogCommand extends Command
         /** @var null|string $logName */
         $logName = $this->argument('log');
 
-        $amountDeleted = $this->configuration->cleanActivityLogAction()->execute(
+        $amountDeleted = $this->configuration->cleanActivityLogAction()->executeForMaintenance(
             $maxAgeInDays,
             $logName,
         );

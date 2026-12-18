@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Scout\Contracts\SearchableInterface;
+use Hypervel\Scout\Scout;
 use Hypervel\Scout\Traits\ConfiguresJobOptions;
 
 use function array_map;
@@ -48,7 +49,11 @@ class RemoveFromSearch implements ShouldQueue
         if ($this->models->isNotEmpty()) {
             /** @var Model&SearchableInterface $firstModel */
             $firstModel = $this->models->first();
-            $firstModel->searchableUsing()->runDelete($this->models);
+            $engine = $firstModel->searchableUsing();
+
+            Scout::guardEngine($firstModel, $engine);
+
+            $engine->runDelete($this->models);
         }
     }
 

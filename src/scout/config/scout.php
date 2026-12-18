@@ -158,6 +158,7 @@ return [
     'algolia' => [
         'id' => env('ALGOLIA_APP_ID', ''),
         'secret' => env('ALGOLIA_SECRET', ''),
+        'search_key' => env('ALGOLIA_SEARCH_KEY'),
         'connect_timeout' => null,
         'read_timeout' => null,
         'write_timeout' => null,
@@ -187,6 +188,8 @@ return [
     'meilisearch' => [
         'host' => env('MEILISEARCH_HOST', 'http://localhost:7700'),
         'key' => env('MEILISEARCH_KEY'),
+        'search_key' => env('MEILISEARCH_SEARCH_KEY'),
+        'search_key_uid' => env('MEILISEARCH_SEARCH_KEY_UID'),
 
         // HTTP retries on connection errors and 5xx/429 responses, with exponential
         // backoff starting at initial_retry_delay_ms. Set retries to 0 to disable.
@@ -273,6 +276,7 @@ return [
             // ],
         ],
         'import_action' => env('TYPESENSE_IMPORT_ACTION', 'upsert'),
+        'search_key' => env('TYPESENSE_SEARCH_KEY'),
     ],
 
     /*
@@ -312,6 +316,33 @@ return [
             //         'embedding' => ['type' => '[1536]f32', 'ann' => true],
             //     ],
             // ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tenancy
+    |--------------------------------------------------------------------------
+    |
+    | Tenant-scoped searchable models in your application and enabled module
+    | Models directories are discovered automatically. List models here when
+    | they live outside those directories or declare additional index names
+    | beyond indexableAs() and searchableAs(). Browser search credentials only
+    | expose models explicitly listed under credentials.models. Omitted
+    | models, credentials.models, or credentials.ttl_seconds entries default
+    | to [], [], and 300 seconds respectively.
+    |
+    */
+
+    'tenancy' => [
+        'models' => [
+            // App\Models\Deploy::class => ['indexes' => ['myapp_deploys_popularity_desc']],
+        ],
+        'credentials' => [
+            'models' => [
+                // App\Models\Deploy::class,
+            ],
+            'ttl_seconds' => 300,
         ],
     ],
 ];

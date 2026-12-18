@@ -46,7 +46,8 @@ trait HasPermissionPartition
         if (PermissionRegistrar::usesTenantIntegration()
             && ! $this->usesUniqueIds
             && $this->getIncrementing()
-            && $this->getKeyType() === 'int') {
+            && $this->getKeyType() === 'int'
+            && ! static::hasExplicitPrimaryKeySettings()) {
             $this->usesUniqueIds = true;
             $this->usesTenantUuid = true;
         }

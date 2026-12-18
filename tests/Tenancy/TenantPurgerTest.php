@@ -20,6 +20,7 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\NullEngine;
+use Hypervel\Scout\Integrations\Tenancy\TenantScoutIndexPurger;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\CarbonImmutable;
@@ -51,8 +52,6 @@ use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
-use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
-use Hypervel\Tenancy\Integrations\Scout\TenantScoutIndexPurger;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
@@ -299,7 +298,7 @@ class TenantPurgerTest extends TestCase
         $engine->expects('deleteByFilter')->times(1);
         PurgerTestScoutModel::$engine = $engine;
         config()->set('scout.prefix', '');
-        config()->set('tenancy.scout.models', [
+        config()->set('scout.tenancy.models', [
             PurgerTestScoutModel::class => [],
         ]);
 
@@ -385,14 +384,12 @@ class TenantPurgerTest extends TestCase
         $engine->expects('deleteByFilter')->times(1);
         PurgerTestScoutModel::$engine = $engine;
         config()->set('scout.prefix', '');
-        config()->set('scout.queue', false);
-        config()->set('tenancy.scout.models', [
+        config()->set('scout.queue.enabled', false);
+        config()->set('scout.tenancy.models', [
             PurgerTestScoutModel::class => [],
         ]);
 
         try {
-            $this->app->make(ScoutIntegration::class)->initialize();
-
             $model = $tenancy->forTenant($tenant, static function (): PurgerTestScoutModel {
                 $record = new PurgerTestScoutModel;
                 $record->name = 'before-purge';

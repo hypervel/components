@@ -814,6 +814,7 @@ class ActivityBufferTest extends TestCase
         $queryBuilder->expects('insert')->returns(false);
 
         $configuration = Double::for(ActivityLogConfiguration::class)->strict();
+        $configuration->allows('tenancyIntegration')->returns(null);
         $configuration->expects('activityModelInstance')->returns($activity);
         $configuration->expects('bufferBatchSize')->returns(1);
         $buffer = new ActivityBuffer($configuration);

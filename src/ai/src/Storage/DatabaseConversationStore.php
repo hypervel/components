@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Storage;
 
+use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Approvals\ApprovalClaim;
 use Hypervel\Ai\Approvals\PendingApproval;
 use Hypervel\Ai\Contracts\Agent;
@@ -33,6 +34,7 @@ use Hypervel\Ai\Responses\StreamedAgentResponse;
 use Hypervel\Ai\Responses\StructuredAgentResponse;
 use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Ai\Support\ConversationPartition;
+use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Pagination\CursorPaginator;
 use Hypervel\Database\Query\Builder;
@@ -107,7 +109,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function storeConversation(?string $participantType, string|int|null $participantId, string $title, ?string $id = null): string
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         $conversationId = $id ?? (string) Str::uuid7();
         $now = now();
@@ -131,7 +133,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function storeUserMessage(string $conversationId, ?string $participantType, string|int|null $participantId, string $agent, UserMessage $message): string
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         $messageId = (string) Str::uuid7();
 
@@ -159,7 +161,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): ?string
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         $persist = function () use ($conversationId, $participantType, $participantId, $prompt, $response, $exception): ?string {
             if ($prompt->runContext()?->hasUnclaimedApprovals()) {
@@ -225,7 +227,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function storeTurn(string $conversationId, ?string $newConversationTitle, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): StoredTurn
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         return DB::connection($this->connection)->transaction(function () use ($conversationId, $newConversationTitle, $participantType, $participantId, $prompt, $response, $exception): StoredTurn {
             $previous = CoroutineContext::get(self::TURN_CONTEXT_KEY);
@@ -794,7 +796,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function claimPendingApprovals(string $conversationId, array $toolCallIds): ?ApprovalClaim
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         if ($toolCallIds === []) {
             return null;
@@ -854,7 +856,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     public function recordApprovalResult(ApprovalClaim $claim, ToolResult $result): void
     {
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         DB::connection($this->connection)->transaction(function () use ($claim, $result): void {
             $record = $this->table($this->messagesTable())
@@ -888,7 +890,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             return;
         }
 
-        $this->ensureWriteAllowed();
+        $this->guardWriteAllowed();
 
         $resultIds = array_map(fn (ToolResult $result) => $result->id, $toolResults);
         $newest = null;
@@ -992,6 +994,15 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     protected function ensureWriteAllowed(): void
     {
+    }
+
+    /**
+     * Run application and framework write guards before mutating stored conversations.
+     */
+    private function guardWriteAllowed(): void
+    {
+        $this->ensureWriteAllowed();
+        Container::getInstance()->make(AiManager::class)->ensureConversationWriteAllowed(static::class);
     }
 
     /**
