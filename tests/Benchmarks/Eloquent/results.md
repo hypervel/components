@@ -1481,7 +1481,7 @@ A model's resource class was looked up again on every `toResource()` call. Remem
 | In a `Models` namespace, no resource class | 2,186 | 565 |
 | Outside a `Models` namespace, no resource class | 832 | 652 |
 
-The first two rows are the attribute lookup alone; the last two include the guessed names. What is left for a model without a resource class is the exception the fallback catches.
+The first two rows measure the added benefit of caching the `UseResource` lookup once guessed names were already cached. The last two measure both changes together. What is left for a model without a resource class is the exception the fallback catches.
 
 Checked and dropped:
 
