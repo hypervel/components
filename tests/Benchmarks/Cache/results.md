@@ -151,7 +151,7 @@ With the trees swapped and 85 ms samples, decoding an allowed object took 675 �
 
 Compared with `a3aa64787` using the same PHP settings, a local Redis 8.12.2 on a Unix socket and a temporary probe. Each case ran 200 times per sample; numbers are medians of seven alternating pairs of fresh processes, in µs.
 
-`RedisConnection::evalWithShaCache()` hashed its script with `sha1()` on every call. The hash costs 0.4 µs for a 150-byte script, 3.2 µs for the fixed-window rate limiter script, 7.0 µs for the sliding-window one, 5.1 µs for the Redis session write and 16 µs for the rate limiter's group script. The digest is now kept per script for the worker. A lookup by a constant takes 13 ns. The two tagged counter scripts were joined on every call, which made the lookup hash 1.5 KB each time (0.5 µs); they are class constants now.
+`RedisConnection::evalWithShaCache()` hashed its script with `sha1()` on every call. The hash costs 0.4 µs for a 150-byte script, 3.2 µs for the fixed-window rate limiter script, 7.0 µs for the sliding-window one, 5.1 µs for the Redis session write and 16 µs for the rate limiter's group script. The worker now keeps up to 256 digests for scripts of at most 16 KiB. A lookup by a constant takes 13 ns. The two tagged counter scripts were joined on every call, which made the lookup hash 1.5 KB each time (0.5 µs); they are class constants now.
 
 | Operation | Before → after (µs) | Ranges before / after | CPU before → after |
 | --- | ---: | --- | ---: |
