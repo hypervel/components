@@ -76,7 +76,7 @@ class JwtGuard implements Guard
         protected ManagerContract $jwtManager,
         protected ClaimFactory $claimFactory,
         protected Parser $parser,
-        protected Container $app,
+        Container $app,
         protected bool $rehashOnLogin,
         protected int $timeboxDuration,
         protected ?int $ttl = self::DEFAULT_TTL,
@@ -130,11 +130,9 @@ class JwtGuard implements Guard
      */
     public function parseToken(): ?string
     {
-        if (! RequestContext::has()) {
-            return null;
-        }
+        $request = RequestContext::getOrNull();
 
-        return $this->parser->parseToken($this->app->make('request'));
+        return $request === null ? null : $this->parser->parseToken($request);
     }
 
     /**
