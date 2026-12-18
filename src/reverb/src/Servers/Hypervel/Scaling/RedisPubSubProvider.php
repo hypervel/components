@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Servers\Hypervel\Scaling;
 
 use Closure;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\Subscriber\Subscriber;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
+use Hypervel\Support\FailureReporter as SupportFailureReporter;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -193,7 +194,7 @@ class RedisPubSubProvider implements PubSubProvider
                     throw $exception;
                 }
 
-                FailureReporter::report($exception);
+                $this->reportFailure($exception);
                 unset($exception);
             }
         }
@@ -211,7 +212,18 @@ class RedisPubSubProvider implements PubSubProvider
                 throw $exception;
             }
 
-            FailureReporter::report($exception);
+            $this->reportFailure($exception);
+
+            // Reporting can borrow a fresh database session; release it once before waiting.
+            try {
+                ConnectionResolver::releaseIdleConnections();
+            } catch (Throwable $retryException) {
+                if (Coroutine::causedByCancellation($retryException)) {
+                    throw $retryException;
+                }
+
+                SupportFailureReporter::log($retryException);
+            }
         }
     }
 
@@ -256,6 +268,22 @@ class RedisPubSubProvider implements PubSubProvider
 
         if ($this->retryTimer === 1 || $this->retryTimer % 60 === 0) {
             Log::error('Redis connection failed: ' . $exception->getMessage());
+        }
+    }
+
+    /**
+     * Report a handled subscriber failure while propagating cancellation.
+     */
+    private function reportFailure(Throwable $exception): void
+    {
+        try {
+            app(ExceptionHandler::class)->report($exception);
+        } catch (Throwable $reportingFailure) {
+            if (Coroutine::causedByCancellation($reportingFailure)) {
+                throw $reportingFailure;
+            }
+
+            SupportFailureReporter::log($exception, $reportingFailure);
         }
     }
 
