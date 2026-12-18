@@ -21,9 +21,9 @@ use function sprintf;
 trait TransformsToResource
 {
     /**
-     * The resource class found from each model class's guessed names, or false when there is none.
+     * The guessed class, false for a miss, or true to ask a custom guesser on every call.
      *
-     * @var array<class-string, class-string<JsonResource>|false>
+     * @var array<class-string, bool|class-string<JsonResource>>
      */
     protected static array $guessedResources = [];
 
@@ -61,16 +61,33 @@ trait TransformsToResource
             return $resourceClass::make($this);
         }
 
-        $resourceClass = static::$guessedResources[static::class] ??= array_find(
-            static::guessResourceName(),
-            static fn (mixed $resourceClass): bool => is_string($resourceClass) && class_exists($resourceClass)
-        ) ?? false;
+        $resourceClass = static::$guessedResources[static::class] ??= static::inheritsModelMethods(
+            ['guessResourceName'],
+            [TransformsToResource::class]
+        ) ? self::findGuessedResource() : true;
+
+        if ($resourceClass === true) {
+            $resourceClass = self::findGuessedResource();
+        }
 
         if ($resourceClass === false) {
             throw ResourceClassNotFoundException::forModel($this);
         }
 
         return $resourceClass::make($this);
+    }
+
+    /**
+     * Find the first guessed resource class that exists.
+     *
+     * @return class-string<JsonResource>|false
+     */
+    private static function findGuessedResource(): string|false
+    {
+        return array_find(
+            static::guessResourceName(),
+            static fn (mixed $resourceClass): bool => is_string($resourceClass) && class_exists($resourceClass)
+        ) ?? false;
     }
 
     /**

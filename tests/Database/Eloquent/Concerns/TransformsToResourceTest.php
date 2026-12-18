@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\Concerns;
 
+use Hypervel\Context\RequestContext;
 use Hypervel\Database\Eloquent\Attributes\UseResource;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Exceptions\ResourceClassNotFoundException;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Testbench\TestCase;
@@ -41,37 +43,22 @@ class TransformsToResourceTest extends TestCase
         $this->assertSame($model, $resource->resource);
     }
 
-    public function testGuessedResourceIsRememberedForTheModelClass(): void
+    public function testCustomResourceGuessesFollowTheCurrentRequestAfterMissesAndHits(): void
     {
-        TransformsToResourceTestCountingModel::$guesses = 0;
+        $model = new TransformsToResourceTestVersionedModel;
+        RequestContext::set(Request::create('/'));
 
-        $first = (new TransformsToResourceTestCountingModel)->toResource();
-        $second = (new TransformsToResourceTestCountingModel)->toResource();
-
-        $this->assertInstanceOf(TransformsToResourceTestResource::class, $first);
-        $this->assertInstanceOf(TransformsToResourceTestResource::class, $second);
-        $this->assertSame(1, TransformsToResourceTestCountingModel::$guesses);
-
-        Model::flushState();
-        (new TransformsToResourceTestCountingModel)->toResource();
-
-        $this->assertSame(2, TransformsToResourceTestCountingModel::$guesses);
-    }
-
-    public function testMissingResourceIsRememberedAndStillReportsTheModel(): void
-    {
-        TransformsToResourceTestUnmappedCountingModel::$guesses = 0;
-
-        foreach ([new TransformsToResourceTestUnmappedCountingModel, new TransformsToResourceTestUnmappedCountingModel] as $model) {
-            try {
-                $model->toResource();
-                $this->fail('Expected the resource guess to fail.');
-            } catch (ResourceClassNotFoundException $exception) {
-                $this->assertSame($model, $exception->getModel());
-            }
+        try {
+            $model->toResource();
+            $this->fail('Expected the resource guess to fail.');
+        } catch (ResourceClassNotFoundException $exception) {
+            $this->assertSame($model, $exception->getModel());
         }
 
-        $this->assertSame(1, TransformsToResourceTestUnmappedCountingModel::$guesses);
+        RequestContext::set(Request::create('/v1'));
+        $this->assertInstanceOf(TransformsToResourceTestResource::class, $model->toResource());
+        RequestContext::set(Request::create('/v2'));
+        $this->assertInstanceOf(TransformsToResourceTestAlternativeResource::class, $model->toResource());
     }
 
     public function testGuessResourceNameReturnsEmptyArrayForNonModelsNamespace(): void
@@ -127,27 +114,15 @@ class TransformsToResourceTestModelWithAttribute extends Model
     protected ?string $table = 'test_models';
 }
 
-class TransformsToResourceTestCountingModel extends Model
+class TransformsToResourceTestVersionedModel extends Model
 {
-    public static int $guesses = 0;
-
     public static function guessResourceName(): array
     {
-        ++static::$guesses;
-
-        return [TransformsToResourceTestResource::class];
-    }
-}
-
-class TransformsToResourceTestUnmappedCountingModel extends Model
-{
-    public static int $guesses = 0;
-
-    public static function guessResourceName(): array
-    {
-        ++static::$guesses;
-
-        return [];
+        return match (RequestContext::get()->path()) {
+            'v1' => [TransformsToResourceTestResource::class],
+            'v2' => [TransformsToResourceTestAlternativeResource::class],
+            default => [],
+        };
     }
 }
 
