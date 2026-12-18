@@ -52,7 +52,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<array-key, mixed> mergeWithLastGroup(array<array-key, mixed> $new, bool $prependExistingPrefix = true)
  * @method static \Hypervel\Routing\Router middlewareGroup(string $name, array<int, string> $middleware)
  * @method static void mixin(object $mixin, bool $replace = true)
- * @method static void model(string $key, string $class, null|\Closure $callback = null)
+ * @method static void model(string $key, string $class, \Closure|null $callback = null)
  * @method static \Hypervel\Routing\Route newRoute(array<int, string>|string $methods, string $uri, mixed $action)
  * @method static \Hypervel\Routing\Route options(string $uri, null|array<array-key, mixed>|callable|string $action = null)
  * @method static \Hypervel\Routing\Route patch(string $uri, null|array<array-key, mixed>|callable|string $action = null)
