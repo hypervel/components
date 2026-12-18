@@ -24,6 +24,7 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
@@ -227,17 +228,21 @@ class TenancyServiceProvider extends ServiceProvider
             ),
         );
 
+        $policies = $this->app->make(TenantTablePolicyRegistrar::class);
+
         $this->app->bindIf(
             DatabaseNotification::MODEL_BINDING,
-            static fn ($app): string => $app->make(TenantTablePolicyRegistrar::class)
-                ->declaresGlobal((new DatabaseNotification)->getTable())
-                    ? DatabaseNotification::class
-                    : TenantNotification::class,
+            static function (Application $app) use ($policies): string {
+                static $stockNotification = new DatabaseNotification;
+                $global = $app->isBooted()
+                    ? $policies->declaresGlobalForModel($stockNotification)
+                    : $policies->declaresGlobal($stockNotification->getTable());
+
+                return $global ? DatabaseNotification::class : TenantNotification::class;
+            },
         );
 
-        $this->registerTablePolicies(
-            $this->app->make(TenantTablePolicyRegistrar::class),
-        );
+        $this->registerTablePolicies($policies);
     }
 
     /**
@@ -412,29 +417,34 @@ class TenancyServiceProvider extends ServiceProvider
     protected function configureDatabaseNotifications(
         TenantTablePolicyRegistrar $policies,
     ): void {
-        $stockTable = (new DatabaseNotification)->getTable();
+        $validate = static function (ContainerContract $app, string $model) use ($policies): void {
+            /** @var class-string<DatabaseNotification> $model */
+            $instance = new $model;
+
+            if (
+                ! $policies->declaresGlobal($instance->getTable())
+                && ! isset(class_uses_recursive($model)[TenantScoped::class])
+            ) {
+                throw MisconfigurationException::because(
+                    "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
+                );
+            }
+        };
 
         /** @var class-string<DatabaseNotification> $model */
-        $model = $this->app->rebinding(
-            DatabaseNotification::MODEL_BINDING,
-            static function (ContainerContract $app, string $model) use ($policies): void {
-                /** @var class-string<DatabaseNotification> $model */
-                $instance = new $model;
+        $model = $this->app->rebinding(DatabaseNotification::MODEL_BINDING, $validate);
+        $validate($this->app, $model);
 
-                if (
-                    ! $policies->declaresGlobal($instance->getTable())
-                    && ! isset(class_uses_recursive($model)[TenantScoped::class])
-                ) {
-                    throw MisconfigurationException::because(
-                        "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
-                    );
-                }
-            },
-        );
-        $this->app->instance(DatabaseNotification::MODEL_BINDING, $model);
+        $observer = $this->app->make(TenantScopedObserver::class);
 
-        if (! $policies->declaresGlobal($stockTable)) {
-            DatabaseNotification::observe(TenantScopedObserver::class);
+        foreach (['creating', 'updating', 'deleting', 'retrieved'] as $event) {
+            DatabaseNotification::{$event}(
+                static function (Model $notification) use ($policies, $observer, $event): void {
+                    if (! $policies->declaresGlobalForModel($notification)) {
+                        $observer->{$event}($notification);
+                    }
+                },
+            );
         }
     }
 

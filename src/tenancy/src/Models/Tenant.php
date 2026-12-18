@@ -18,6 +18,7 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
+use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Casts\AsTenantSettings;
@@ -269,6 +270,24 @@ class Tenant extends Model implements TenantContract
                 $status === TenantStatus::Provisioning
                 && $manifestHash !== null
             );
+    }
+
+    /**
+     * Restrict a base query to tenant rows that are not write-frozen.
+     *
+     * @internal
+     */
+    final public static function applyNotWriteFrozenFilter(
+        QueryBuilder $query,
+        ?string $table = null,
+    ): void {
+        $prefix = $table !== null ? "{$table}." : '';
+
+        $query->where("{$prefix}status", '!=', TenantStatus::Archived->value)
+            ->where(static function (QueryBuilder $nested) use ($prefix): void {
+                $nested->where("{$prefix}status", '!=', TenantStatus::Provisioning->value)
+                    ->orWhereNull("{$prefix}imported_manifest_hash");
+            });
     }
 
     /**
