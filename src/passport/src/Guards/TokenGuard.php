@@ -85,6 +85,7 @@ class TokenGuard implements Guard
             return $user;
         }
 
+        // Read the active request directly from context, bypassing container request bindings and fallback creation.
         $request = RequestContext::getOrNull();
 
         if ($request === null) {

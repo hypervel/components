@@ -186,6 +186,7 @@ class SanctumGuard implements GuardContract
      */
     protected function getTokenFromRequest(): ?string
     {
+        // Read the active request directly from context, bypassing container request bindings and fallback creation.
         $request = RequestContext::getOrNull();
 
         if ($request === null) {

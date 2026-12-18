@@ -130,6 +130,7 @@ class JwtGuard implements Guard
      */
     public function parseToken(): ?string
     {
+        // Read the active request directly from context, bypassing container request bindings and fallback creation.
         $request = RequestContext::getOrNull();
 
         return $request === null ? null : $this->parser->parseToken($request);
