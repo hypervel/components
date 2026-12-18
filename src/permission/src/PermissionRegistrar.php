@@ -58,6 +58,7 @@ use function array_all;
 use function array_any;
 use function array_flip;
 use function array_intersect;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -2343,8 +2344,11 @@ class PermissionRegistrar
                 }
             }
 
-            // Earlier lookups hydrated their own positions first.
-            ksort($index->models);
+            // Earlier lookups may have hydrated positions out of order.
+            if (! array_is_list($index->models)) {
+                ksort($index->models);
+            }
+
             $index->complete = true;
         }
 
@@ -2382,12 +2386,11 @@ class PermissionRegistrar
      */
     private function newCatalogModelPrototype(string $class, ?string $defaultConnection): Model
     {
-        // Constructing the package's own models reads their table from the configuration and nothing from the
-        // request, so one of each serves the worker. A custom model's constructor or trait initializers may
-        // read the request, so its prototype is built for each catalog.
+        // Discard the constructor's default guard before keeping a prototype across requests.
+        // Custom models may keep other request state, so build those per catalog.
         $model = $class === Permission::class || $class === Role::class
             // @phpstan-ignore hypervel.workerSharedState (the kept models hold no request state and are only ever cloned)
-            ? clone ($this->catalogPrototypes[$class] ??= (new $class)->newInstance([], true))
+            ? clone ($this->catalogPrototypes[$class] ??= (new $class)->newInstance([], true)->setRawAttributes([], true))
             : (new $class)->newInstance([], true);
         $connection = $model->getConnectionName();
 
