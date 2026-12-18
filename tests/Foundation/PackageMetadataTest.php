@@ -51,7 +51,7 @@ class PackageMetadataTest extends TestCase
             'brick/math',
             'hypervel/guzzle',
             'league/flysystem',
-            'league/uri',
+            'league/uri-interfaces',
             'monolog/monolog',
             'psr/log',
         ] as $dependency) {
