@@ -79,7 +79,7 @@ A single view took 14.5% less time and the 500-row loop took 15.7% less. The ran
 
 ## Compiled paths
 
-Compared with `9b3dce341` using the same settings as above. The compiler remembers the compiled path of each source file. Before, every render, include and component tag trimmed the base path, swapped the prefix and hashed the result again.
+Compared with `9b3dce341` using the same settings as above. The compiler now remembers up to 4,096 compiled paths. Before, every render, include and component tag trimmed the base path, swapped the prefix and hashed the result again.
 
 | Operation | Before (ns) | After (ns) | Ranges before / after |
 | --- | ---: | ---: | --- |
