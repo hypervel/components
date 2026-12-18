@@ -33,6 +33,9 @@ jobs:
 
     name: gRPC Integration Tests (PHP ${{ matrix.php }})
 
+    env:
+      GRPC_GO_CLIENT_EXPECTED_ECHO: ${{ inputs.swoole == 'swoole-nightly' && 'one,two' || 'two' }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
