@@ -80,6 +80,7 @@
     - [Validation Rules](#validation-rules)
     - [Module Boundaries](#module-boundaries)
     - [Deprecations](#deprecations)
+- [Credits](#credits)
 
 <a name="introduction"></a>
 ## Introduction
@@ -1798,3 +1799,8 @@ Code inside a deprecated method, class or trait may use other deprecated APIs wi
 Deprecation checks do not cover methods and properties reached through proxies such as `$users->each`, `optional($user)` or `$user->when($active)`.
 
 To disable deprecation reporting, add `phpstan/phpstan-deprecation-rules` to the `extra.phpstan/extension-installer.ignore` list in your `composer.json`. If you load extensions manually, remove the deprecation rules' `rules.neon` include.
+
+<a name="credits"></a>
+## Credits
+
+Hypervel PHPStan builds on [Larastan](https://github.com/larastan/larastan) and has been adapted for Hypervel's coroutine runtime.

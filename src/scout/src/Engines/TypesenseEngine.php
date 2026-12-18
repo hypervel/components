@@ -5,19 +5,25 @@ declare(strict_types=1);
 namespace Hypervel\Scout\Engines;
 
 use BackedEnum;
+use DateTimeInterface;
 use Hypervel\Ai\Embeddings;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Builder;
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
+use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Scout\Scout;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
@@ -40,6 +46,7 @@ use function array_diff;
 use function array_fill;
 use function array_filter;
 use function array_flip;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -62,8 +69,11 @@ use function json_decode;
 use function max;
 use function method_exists;
 use function min;
+use function preg_match;
 use function sprintf;
 use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
 use function trim;
 
 /**
@@ -71,7 +81,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Typesense as the backend.
  */
-class TypesenseEngine extends Engine implements DeletesByFilter, SupportsSemanticSearch
+class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch
 {
     /**
      * The maximum number of results that can be fetched per page.
@@ -964,9 +974,12 @@ class TypesenseEngine extends Engine implements DeletesByFilter, SupportsSemanti
     {
         Scout::prepareBuilder($builder, $this);
 
-        // Reuse search parameter assembly so model-level filters cannot be bypassed during deletion.
+        // Reuse search parameter assembly on ordinary deletes so model-level filters stay intact,
+        // while explicit-filter purges compile only Builder filters so model defaults cannot leave records behind.
         /** @var string $filters */
-        $filters = $this->buildSearchParameters($builder, 1, null)['filter_by'];
+        $filters = $builder->explicitFiltersOnly
+            ? $this->combineFilters($builder->options['filter_by'] ?? '', $this->filters($builder))
+            : $this->buildSearchParameters($builder, 1, null)['filter_by'];
 
         if (trim($filters) === '') {
             throw new InvalidArgumentException('Typesense filter deletion requires a non-empty filter.');
@@ -1011,6 +1024,128 @@ class TypesenseEngine extends Engine implements DeletesByFilter, SupportsSemanti
     public function deleteIndex(string $name): array
     {
         return $this->collection($name)->delete();
+    }
+
+    /**
+     * Configure the given attribute as a filter-only string field within a Typesense collection schema.
+     */
+    public function configureFilterAttribute(array $settings, string $attribute): array
+    {
+        $fields = $settings['fields'] ?? null;
+
+        if (! is_array($fields) || ! array_is_list($fields)) {
+            return $settings;
+        }
+
+        $settings['fields'] = [
+            ...array_values(array_filter(
+                $fields,
+                static fn (mixed $field): bool => ! is_array($field)
+                    || ($field['name'] ?? null) !== $attribute,
+            )),
+            [
+                'name' => $attribute,
+                'type' => 'string',
+            ],
+        ];
+
+        return $settings;
+    }
+
+    /**
+     * Issue a short-lived Typesense scoped search key restricted to one filter value.
+     */
+    public function scopedSearchKey(
+        string $filterField,
+        string $filterValue,
+        array $indexes,
+        DateTimeInterface $expiresAt,
+    ): ScopedSearchKey {
+        $searchKey = $this->config['search_key'] ?? null;
+
+        if (! is_string($searchKey) || $searchKey === '') {
+            throw new ScoutException(
+                '[scout.typesense.search_key] must contain a search-only parent key.',
+            );
+        }
+
+        $clientSettings = is_array($this->config['client-settings'] ?? null)
+            ? $this->config['client-settings']
+            : [];
+        $writeKey = $clientSettings['api_key'] ?? null;
+
+        if (is_string($writeKey) && $writeKey === $searchKey) {
+            throw new ScoutException(
+                'The Typesense parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+            );
+        }
+
+        $filter = $this->scopedSearchKeyFilter($filterField, $filterValue);
+
+        $credential = $this->typesense->keys->generateScopedSearchKey(
+            $searchKey,
+            [
+                'filter_by' => $filter,
+                'filter_curated_hits' => true,
+                'expires_at' => $expiresAt->getTimestamp(),
+            ],
+        );
+
+        /** @var list<array<string, mixed>> $configuredNodes */
+        $configuredNodes = is_array($clientSettings['nodes'] ?? null)
+            ? $clientSettings['nodes']
+            : [];
+
+        // Only browser connection fields may cross this response boundary.
+        $nodes = array_map(
+            static fn (array $node): array => Arr::only(
+                $node,
+                ['host', 'port', 'path', 'protocol'],
+            ),
+            $configuredNodes,
+        );
+
+        return new ScopedSearchKey(
+            driver: 'typesense',
+            credential: $credential,
+            expiresAt: $expiresAt->getTimestamp(),
+            indexes: $indexes,
+            configuration: [
+                'nodes' => $nodes,
+            ],
+        );
+    }
+
+    /**
+     * Format one exact literal equality filter for a Typesense scoped search key.
+     */
+    protected function scopedSearchKeyFilter(string $filterField, string $filterValue): string
+    {
+        $trimmed = trim($filterValue);
+
+        if ($trimmed === '') {
+            throw new InvalidArgumentException(
+                'Typesense scoped search keys require a non-empty filter value.',
+            );
+        }
+
+        if (preg_match('/^[A-Za-z0-9._-]+$/', $filterValue) === 1 && ! str_contains($filterValue, '..')) {
+            return "{$filterField}:={$filterValue}";
+        }
+
+        // Typesense cannot escape backticks and still parses trailing `*` prefixes or surrounding `"..."`
+        // phrases inside backtick-quoted list values.
+        if (
+            str_contains($filterValue, '`')
+            || str_ends_with($trimmed, '*')
+            || (str_starts_with($trimmed, '"') && str_ends_with($trimmed, '"'))
+        ) {
+            throw new InvalidArgumentException(
+                'Typesense scoped search keys cannot represent the given filter value as a single exact literal.',
+            );
+        }
+
+        return sprintf('%s:=[`%s`]', $filterField, $filterValue);
     }
 
     /**

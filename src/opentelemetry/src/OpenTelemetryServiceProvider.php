@@ -6,7 +6,7 @@ namespace Hypervel\OpenTelemetry;
 
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\ArtisanStarting;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Foundation\Application;
@@ -16,6 +16,7 @@ use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Deferred\Logs\DeferredLoggerProvider;
 use Hypervel\OpenTelemetry\Deferred\Metrics\DeferredMeterProvider;
 use Hypervel\OpenTelemetry\Deferred\Trace\DeferredTracerProvider;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Logging\LogChannel;
 use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
@@ -24,6 +25,7 @@ use Hypervel\OpenTelemetry\Support\PropagatorFactory;
 use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use OpenTelemetry\API\Common\Time\Clock;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Instrumentation\Configurator;
@@ -130,13 +132,18 @@ class OpenTelemetryServiceProvider extends ServiceProvider
             return;
         }
 
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->singleton(TenancyIntegration::class);
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
+
         $events = $this->app->make('events');
         $events->listen(AfterWorkerStart::class, function (AfterWorkerStart $event): void {
             $this->app->make(OpenTelemetryLifecycle::class)->startWorker($event);
         });
 
         if ($this->app->runningInConsole()) {
-            $events->listen(BeforeHandle::class, function (BeforeHandle $event): void {
+            $events->listen(BeforeExecute::class, function (BeforeExecute $event): void {
                 $this->app->make(OpenTelemetryLifecycle::class)->beginCliCommand();
             });
             $events->listen(AfterExecute::class, function (AfterExecute $event): void {

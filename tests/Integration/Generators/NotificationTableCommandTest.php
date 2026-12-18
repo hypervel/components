@@ -15,7 +15,7 @@ class NotificationTableCommandTest extends TestCase
         $this->assertMigrationFileContains([
             'use Hypervel\Database\Migrations\Migration;',
             'return new class extends Migration',
-            "Schema::create('notifications', function (Blueprint \$table) {",
+            "Schema::create('notifications', function (Blueprint \$table) use (\$usesTenancy): void {",
             "Schema::dropIfExists('notifications');",
         ], 'create_notifications_table.php');
     }

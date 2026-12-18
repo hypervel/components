@@ -38,9 +38,9 @@
 <a name="introduction"></a>
 ## Introduction
 
-Hypervel Activity Log makes it easy to record application activity and Eloquent model events in a queryable database table. The package follows the familiar Spatie Laravel Activity Log API while adapting runtime state and optional buffering for Hypervel's coroutine-based workers.
+Hypervel Activity Log makes it easy to record application activity and Eloquent model events in a queryable database table. You may use the global `activity()` helper to record an activity with a single fluent call.
 
-The package uses `ActivityLog` and `activity-log` casing. You may use the global `activity()` helper to record an activity with a single fluent call.
+Hypervel Activity Log is ported from [Spatie Laravel Activity Log](https://github.com/spatie/laravel-activitylog) and adapted for Hypervel's coroutine runtime, with optional write buffering and `ActivityLog` / `activity-log` casing.
 
 <a name="installation"></a>
 ## Installation
@@ -59,7 +59,11 @@ php artisan vendor:publish --tag=activity-log-migrations
 php artisan migrate
 ```
 
-The migration is publish-only so your application can adjust its table, indexes, morph keys, or tenant columns before running it.
+The migration is publish-only so your application can adjust its table, indexes, or morph keys before running it. When [Tenancy](/docs/{{version}}/tenancy#activity-log) is enabled on a fresh install, the migration automatically creates a tenant-scoped UUID schema on the tenant database and `Activity` scopes reads and writes to the current tenant unless `activity_log` is declared global (see [Buffering](#buffering) for captured ownership across multi-tenant flushes).
+
+If your application already migrated the stock `activity_log` table before enabling Tenancy, re-running migrations will not alter it. Declare `activity_log` in `tenancy.schema.global_tables` before enabling Tenancy to retain the existing layout, or add an explicit upgrade migration to backfill `tenant_id` and align your model's primary-key settings before serving tenant traffic.
+
+If you store activities on a separate database connection, customize the published migration to keep a plain indexed `tenant_id` column without a cross-database foreign key to `tenants`. External activity storage sits outside Tenancy's stock tenant table graph and archive operations.
 
 Do not install this package alongside `spatie/laravel-activitylog`. Both packages define `activity()` and use `activity_log` by default, so Composer load order would decide which helper runs.
 
@@ -613,7 +617,7 @@ Buffered activities are kept in memory for the current coroutine and are never c
 > [!WARNING]
 > A worker crash can lose activities still in memory. If those activities must survive a crash, use a durable queue or transactional outbox.
 
-The buffer writes each bounded batch in one transaction. Consecutive activities with the same columns share an insert. This preserves logging order and lets the database apply defaults to omitted columns. The activity model controls its timestamps.
+The buffer writes each bounded batch in one transaction. Consecutive activities with the same columns share an insert. This preserves logging order and lets the database apply defaults to omitted columns. The activity model controls its timestamps. When [Tenancy](/docs/{{version}}/tenancy#activity-log) owns the activity table, the buffer captures each entry's tenant when added, locks the batch's owners through commit so deferred writes cannot bypass a purge fence, and splits consecutive inserts by owner under per-owner restricted sessions when PostgreSQL RLS applies to the activity connection (without RLS, compatible rows across owners still share one bulk insert). If any owner in the batch becomes archived, import-frozen, purge-started, or missing before flush, the entire batch is rejected atomically and is not replayed on later flushes.
 
 Before enabling buffering, keep these differences in mind:
 
@@ -677,7 +681,7 @@ php artisan activity-log:clean --days=90
 php artisan activity-log:clean billing --days=30
 ```
 
-The command asks for confirmation in production unless `--force` is supplied. Days and configured batch sizes must be positive integers.
+The command asks for confirmation in production unless `--force` is supplied. Days and configured batch sizes must be positive integers. When [Tenancy](/docs/{{version}}/tenancy#activity-log) is enabled, running the command under a tenant cleans only that tenant, while running it centrally cleans expired rows for writable owners including the landlord without touching archived, purge-started, or import-frozen tenants.
 
 Cleanup repeatedly selects and deletes at most `clean_batch_size` rows, ordered by the activity model's configured created-at column and primary key. Both steps retain model global scopes and repeat the age/log predicate, so a row changed between selection and deletion is protected.
 
@@ -714,7 +718,7 @@ Keep the logging pipeline order when extending it: placeholders, change transfor
 
 The `LogsActivity::attributesToBeLogged()` and `LogsActivity::extractChanges()` methods are public for model and action integrations. You may also override the protected event selection and change-building methods. When overriding snapshot selection, make sure your implementation provides the query and transaction consistency required by your application.
 
-Published migrations belong to the application. Add tenant columns, partitions, or application indexes there. A morph type and ID alone cannot distinguish tenants with the same model IDs. If one physical table serves multiple tenants, add tenant predicates to custom query/cleanup surfaces and include tenant columns in the indexes that support those predicates.
+If your custom action uses [raw queries](/docs/{{version}}/tenancy#raw-queries), constrain them to the intended tenant.
 
 <a name="high-volume-applications"></a>
 ## High-Volume Applications

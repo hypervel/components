@@ -40,7 +40,9 @@ use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Request;
+use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Log\Listeners\LogSecurityEvent;
+use Hypervel\Notifications\DatabaseNotification;
 use Hypervel\Queue\Queue;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Router;
@@ -117,9 +119,10 @@ use Hypervel\Tenancy\Http\Middleware\RestrictToDomainRoles;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
-use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Models\TenantNotification;
+use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\Queue\TenantJobContext;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
@@ -127,7 +130,6 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 use Hypervel\Tenancy\Support\ConfigurationValidator;
-use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Validation\Factory as ValidationFactory;
@@ -225,6 +227,14 @@ class TenancyServiceProvider extends ServiceProvider
             ),
         );
 
+        $this->app->bindIf(
+            DatabaseNotification::MODEL_BINDING,
+            static fn ($app): string => $app->make(TenantTablePolicyRegistrar::class)
+                ->declaresGlobal((new DatabaseNotification)->getTable())
+                    ? DatabaseNotification::class
+                    : TenantNotification::class,
+        );
+
         $this->registerTablePolicies(
             $this->app->make(TenantTablePolicyRegistrar::class),
         );
@@ -234,7 +244,6 @@ class TenancyServiceProvider extends ServiceProvider
      * Bootstrap tenancy services.
      */
     public function boot(
-        GrpcIntegration $grpc,
         CacheManager $cache,
         FilesystemManager $filesystems,
         TenantFilesystemDriver $tenantFilesystems,
@@ -266,8 +275,11 @@ class TenancyServiceProvider extends ServiceProvider
                     $this->app->make(RlsSessionConfigurator::class),
                 );
             }
+
+            $this->configureDatabaseNotifications(
+                $this->app->make(TenantTablePolicyRegistrar::class),
+            );
         });
-        $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
 
         $events->listen(BeforeMainServerStart::class, function (): void {
             $domain = $this->app->make(SurfaceMatcher::class)->landlordRegistrableDomain();
@@ -288,7 +300,6 @@ class TenancyServiceProvider extends ServiceProvider
             $this->app->make(LogSecurityEvent::class)->handle($event);
         });
 
-        $grpc->boot();
         $this->registerCacheDriver($cache, $tenancy);
         $this->registerFilesystemDriver(
             $filesystems,
@@ -312,6 +323,7 @@ class TenancyServiceProvider extends ServiceProvider
         );
         $this->registerBroadcasting($channels);
         $this->registerQueueContext($jobs, $tenancy);
+        ContextRepository::reconcileHydratedUsing($tenancy->reconcileLogContext(...));
         $this->registerValidationPresenceConditions();
         $this->registerAuthCacheKeyResolver($tenancy);
         $rateLimiter->resolveKeyScopeUsing(
@@ -379,13 +391,6 @@ class TenancyServiceProvider extends ServiceProvider
                     'tenancy.php',
                 ),
             ], 'tenancy-config');
-
-            $this->publishesMigrations([
-                dirname(__DIR__)
-                . '/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
-                    'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-                ),
-            ], 'tenancy-notification-migrations');
         }
 
         $this->registerSchedule($config);
@@ -399,6 +404,38 @@ class TenancyServiceProvider extends ServiceProvider
     protected function mergeableOptions(string $name): array
     {
         return $name === 'filesystems' ? ['disks'] : [];
+    }
+
+    /**
+     * Configure tenant-aware database notifications for the application.
+     */
+    protected function configureDatabaseNotifications(
+        TenantTablePolicyRegistrar $policies,
+    ): void {
+        $stockTable = (new DatabaseNotification)->getTable();
+
+        /** @var class-string<DatabaseNotification> $model */
+        $model = $this->app->rebinding(
+            DatabaseNotification::MODEL_BINDING,
+            static function (ContainerContract $app, string $model) use ($policies): void {
+                /** @var class-string<DatabaseNotification> $model */
+                $instance = new $model;
+
+                if (
+                    ! $policies->declaresGlobal($instance->getTable())
+                    && ! isset(class_uses_recursive($model)[TenantScoped::class])
+                ) {
+                    throw MisconfigurationException::because(
+                        "Database notification model [{$model}] must use [" . TenantScoped::class . '] or extend [' . TenantNotification::class . '], or declare table [' . $instance->getTable() . '] global.',
+                    );
+                }
+            },
+        );
+        $this->app->instance(DatabaseNotification::MODEL_BINDING, $model);
+
+        if (! $policies->declaresGlobal($stockTable)) {
+            DatabaseNotification::observe(TenantScopedObserver::class);
+        }
     }
 
     /**

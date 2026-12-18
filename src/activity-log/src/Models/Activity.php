@@ -8,6 +8,7 @@ use BackedEnum;
 use Carbon\CarbonInterface;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Enums\ActivityEvent;
+use Hypervel\ActivityLog\Models\Concerns\HasActivityTenancy;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Attributes\Scope;
@@ -23,7 +24,7 @@ use Hypervel\Support\Collection;
 use function is_array;
 
 /**
- * @property int $id
+ * @property int|string $id
  * @property null|string $log_name
  * @property string $description
  * @property null|string $subject_type
@@ -42,6 +43,8 @@ use function is_array;
 #[Unguarded]
 class Activity extends Model implements ActivityContract
 {
+    use HasActivityTenancy;
+
     /**
      * Get the attributes that should be cast.
      *

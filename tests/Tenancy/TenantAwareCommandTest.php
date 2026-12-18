@@ -5,31 +5,45 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Closure;
+use Hypervel\Concurrency\Console\InvokeSerializedClosureCommand;
+use Hypervel\Concurrency\SerializedClosureResult;
 use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
+use Hypervel\Console\ConsoleServiceProvider;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Log\Context\Repository as ContextRepository;
+use Hypervel\Queue\Jobs\JobContext;
+use Hypervel\Queue\SyncQueue;
+use Hypervel\Support\Facades\Context;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Tenancy\Concerns\TenantAwareCommand;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Testbench\Attributes\WithEnv;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Laravel\SerializableClosure\SerializableClosure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use stdClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
 use function array_keys;
+use function base64_encode;
 use function Hypervel\Support\defer;
+use function serialize;
 use function ucfirst;
 
 class TenantAwareCommandTest extends TestCase
@@ -135,6 +149,7 @@ class TenantAwareCommandTest extends TestCase
         $command = $this->newCommand($manager, $repository);
         $tester = new CommandTester($command);
         $events = [
+            BeforeExecute::class => 0,
             BeforeHandle::class => 0,
             AfterHandle::class => 0,
             AfterExecute::class => 0,
@@ -153,6 +168,7 @@ class TenantAwareCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $status);
         $this->assertSame([], $command->visited);
+        $this->assertSame(1, $events[BeforeExecute::class]);
         $this->assertSame(0, $events[BeforeHandle::class]);
         $this->assertSame(0, $events[AfterHandle::class]);
         $this->assertSame(1, $events[AfterExecute::class]);
@@ -255,6 +271,7 @@ class TenantAwareCommandTest extends TestCase
         $mutex->expects('forget')->with(Argument::same($command))->returns(true);
         $this->app->instance(CommandMutex::class, $mutex);
         $events = [
+            BeforeExecute::class => 0,
             BeforeHandle::class => 0,
             AfterHandle::class => 0,
             AfterExecute::class => 0,
@@ -276,6 +293,7 @@ class TenantAwareCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $status);
         $this->assertSame([$first->id, $second->id], $command->visited);
+        $this->assertSame(1, $events[BeforeExecute::class]);
         $this->assertSame(2, $events[BeforeHandle::class]);
         $this->assertSame(2, $events[AfterHandle::class]);
         $this->assertSame(1, $events[AfterExecute::class]);
@@ -334,6 +352,174 @@ class TenantAwareCommandTest extends TestCase
             'Processed 2 tenants: 1 succeeded, 1 failed.',
             $display,
         );
+    }
+
+    #[DataProvider('startupHydrationParentContexts')]
+    public function testStartupContextHydrationPreservesSelectedTenant(bool $parentHasTenant, bool $allTenants): void
+    {
+        $parent = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781520', 'parent');
+        $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781521', 'beta');
+        $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781522', 'gamma');
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+
+        if ($allTenants) {
+            $builder = Double::for(Builder::class)->strict();
+            $builder->expects('lazyById')
+                ->returns(LazyCollection::make([$first, $second]));
+            $repository->expects('tenantSelection')
+                ->with(false)
+                ->returns($builder);
+        } else {
+            $repository->expects('findByKeyOrSlug')
+                ->with('beta')
+                ->returns($first);
+        }
+
+        $startupData = ['trace_id' => serialize('trace-123')];
+
+        if ($parentHasTenant) {
+            $startupData[TenancyManager::LOG_CONTEXT_KEY] = serialize($parent->id);
+        }
+
+        $encoded = base64_encode(serialize([
+            'data' => $startupData,
+            'hidden' => ['secret' => serialize('top-secret')],
+        ]));
+        $restoreEnv = (new WithEnv('__HYPERVEL_CONTEXT', $encoded))($this->app);
+
+        try {
+            (new ConsoleServiceProvider($this->app))->boot($this->app->make(Dispatcher::class));
+
+            $hydratedObservations = [];
+            Context::hydrated(static function (ContextRepository $context) use (&$hydratedObservations): void {
+                $hydratedObservations[] = [
+                    $context->get(TenancyManager::LOG_CONTEXT_KEY),
+                    $context->get('trace_id'),
+                    $context->getHidden('secret'),
+                ];
+            });
+
+            $queue = new TenantAwarePayloadRecordingQueue;
+            $queue->setContainer($this->app);
+            $queue->setConnectionName('sync');
+            $dispatched = [];
+            $command = $this->newCommand($manager, $repository);
+            $command->onTenant = static function () use ($queue, &$dispatched): void {
+                $payload = $queue->capturePayload(new stdClass);
+                $dispatched[] = [
+                    'tenant' => JobContext::value($payload, TenancyManager::LOG_CONTEXT_KEY),
+                    'trace' => JobContext::value($payload, 'trace_id'),
+                    'secret' => JobContext::hidden($payload, 'secret'),
+                ];
+            };
+
+            $status = (new CommandTester($command))->execute(
+                $allTenants ? ['--all-tenants' => true] : ['--tenant' => 'beta'],
+            );
+
+            $this->assertSame(Command::SUCCESS, $status);
+            $this->assertSame([[$first->id, 'trace-123', 'top-secret']], $hydratedObservations);
+            $expected = [[
+                'tenant' => $first->id,
+                'trace' => 'trace-123',
+                'secret' => 'top-secret',
+            ]];
+
+            if ($allTenants) {
+                $expected[] = [
+                    'tenant' => $second->id,
+                    'trace' => 'trace-123',
+                    'secret' => 'top-secret',
+                ];
+            }
+
+            $this->assertSame($expected, $dispatched);
+        } finally {
+            $restoreEnv();
+        }
+    }
+
+    /**
+     * Supply parent startup contexts and target selection modes.
+     *
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function startupHydrationParentContexts(): iterable
+    {
+        yield 'single tenant with parent tenant' => [true, false];
+        yield 'single tenant with trace-only parent' => [false, false];
+        yield 'all tenants with parent tenant' => [true, true];
+        yield 'all tenants with trace-only parent' => [false, true];
+    }
+
+    public function testStartupContextHydrationStripsParentTenantForCentralProcessDriverCommand(): void
+    {
+        $parent = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781523', 'parent');
+        $encoded = base64_encode(serialize([
+            'data' => [
+                TenancyManager::LOG_CONTEXT_KEY => serialize($parent->id),
+                'trace_id' => serialize('trace-process'),
+            ],
+            'hidden' => [
+                'secret' => serialize('process-secret'),
+            ],
+        ]));
+        $key = 'process-driver-envelope-key';
+        $restoreContext = (new WithEnv('__HYPERVEL_CONTEXT', $encoded))($this->app);
+        $restoreKey = (new WithEnv(SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE, $key))($this->app);
+
+        try {
+            (new ConsoleServiceProvider($this->app))->boot($this->app->make(Dispatcher::class));
+
+            $hydratedTenant = 'unset';
+            Context::hydrated(static function (ContextRepository $context) use (&$hydratedTenant): void {
+                $hydratedTenant = $context->get(TenancyManager::LOG_CONTEXT_KEY);
+            });
+
+            $command = new InvokeSerializedClosureCommand;
+            $command->setHypervel($this->app);
+            $closure = static function (): array {
+                $app = Container::getInstance();
+                $tenancy = $app->make(TenancyManager::class);
+                $queue = new TenantAwarePayloadRecordingQueue;
+                $queue->setContainer($app);
+                $queue->setConnectionName('sync');
+                $payload = $queue->capturePayload(new stdClass);
+
+                return [
+                    'active_tenant' => $tenancy->tenantKey(),
+                    'context_tenant' => Context::get(TenancyManager::LOG_CONTEXT_KEY),
+                    'trace_id' => Context::get('trace_id'),
+                    'secret' => Context::getHidden('secret'),
+                    'payload_tenant' => JobContext::value($payload, TenancyManager::LOG_CONTEXT_KEY),
+                    'payload_trace' => JobContext::value($payload, 'trace_id'),
+                    'payload_secret' => JobContext::hidden($payload, 'secret'),
+                ];
+            };
+
+            $tester = new CommandTester($command);
+            $status = $tester->execute([
+                'code' => serialize(new SerializableClosure($closure)),
+            ]);
+
+            $this->assertSame(Command::SUCCESS, $status);
+            $this->assertNull($hydratedTenant);
+            $this->assertSame([
+                'active_tenant' => null,
+                'context_tenant' => null,
+                'trace_id' => 'trace-process',
+                'secret' => 'process-secret',
+                'payload_tenant' => null,
+                'payload_trace' => 'trace-process',
+                'payload_secret' => 'process-secret',
+            ], SerializedClosureResult::decode(
+                SerializedClosureResult::parseEnvelope($tester->getDisplay(), $key),
+            ));
+        } finally {
+            $restoreKey();
+            $restoreContext();
+        }
     }
 
     /**
@@ -429,4 +615,12 @@ class TenantAwareCommandFixture extends Command
 #[AsCommand(name: 'tenancy:test-aware-isolated')]
 class IsolatedTenantAwareCommandFixture extends TenantAwareCommandFixture implements Isolatable
 {
+}
+
+class TenantAwarePayloadRecordingQueue extends SyncQueue
+{
+    public function capturePayload(object $job): array
+    {
+        return $this->createPayloadArray($job, null);
+    }
 }

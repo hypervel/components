@@ -6,8 +6,10 @@ namespace Hypervel\OpenTelemetry\Instrumentation;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ConsoleTelemetryState;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
@@ -75,6 +77,7 @@ class ConsoleInstrumentation extends AbstractInstrumentation
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
         protected LogContextScopeFactory $logContextScopes,
+        protected ?TenancyIntegration $tenancy = null,
     ) {
     }
 
@@ -114,9 +117,16 @@ class ConsoleInstrumentation extends AbstractInstrumentation
             return;
         }
 
-        $this->events->listen(BeforeHandle::class, function (BeforeHandle $event): void {
+        $this->events->listen(BeforeExecute::class, function (BeforeExecute $event): void {
             $this->start($event);
         });
+
+        if ($this->tracer !== null) {
+            $this->events->listen(BeforeHandle::class, function (BeforeHandle $event): void {
+                $this->handleStarting($event);
+            });
+        }
+
         $this->events->listen(AfterExecute::class, function (AfterExecute $event): void {
             $this->finish($event);
         });
@@ -125,7 +135,7 @@ class ConsoleInstrumentation extends AbstractInstrumentation
     /**
      * Start console-command telemetry.
      */
-    protected function start(BeforeHandle $event): void
+    protected function start(BeforeExecute $event): void
     {
         $command = $event->command->getName();
 
@@ -155,7 +165,7 @@ class ConsoleInstrumentation extends AbstractInstrumentation
             $scope = $context->activate();
         }
 
-        $state = new ConsoleTelemetryState(
+        TelemetryStacks::current()->commands[] = new ConsoleTelemetryState(
             $event->command,
             $startedAt,
             $context,
@@ -164,10 +174,34 @@ class ConsoleInstrumentation extends AbstractInstrumentation
             null,
             $attributes,
         );
-        TelemetryStacks::current()->commands[] = $state;
+    }
 
-        if ($span !== null) {
-            $state->logContextScope = $this->logContextScopes->activate($span->getContext());
+    /**
+     * Activate log correlation once the command reaches handler execution.
+     */
+    protected function handleStarting(BeforeHandle $event): void
+    {
+        $stacks = TelemetryStacks::existing();
+
+        if ($stacks === null || $stacks->commands === []) {
+            return;
+        }
+
+        $state = end($stacks->commands);
+        if ($state->command !== $event->command || $state->handled) {
+            return;
+        }
+
+        $state->handled = true;
+
+        if ($state->span !== null) {
+            // Hydrating child-process context runs on BeforeHandle before this listener,
+            // so activating log correlation here preserves trace and span IDs.
+            $state->logContextScope = $this->logContextScopes->activate($state->span->getContext());
+
+            if ($state->span->isRecording()) {
+                $this->tenancy?->attachToConsoleSpan($state->span, $event->command, $event->input);
+            }
         }
     }
 

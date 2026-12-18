@@ -7,25 +7,19 @@ namespace Hypervel\Database\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelDiscovery;
 use Hypervel\Database\Events\ModelPruningFinished;
 use Hypervel\Database\Events\ModelPruningStarting;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Finder\Finder;
 
-use function array_unshift;
 use function class_exists;
 use function in_array;
 use function is_a;
-use function is_dir;
 use function property_exists;
-use function realpath;
 use function sprintf;
-use function str_replace;
 
 #[AsCommand(name: 'model:prune')]
 class PruneCommand extends Command
@@ -128,16 +122,8 @@ class PruneCommand extends Command
                 ->values();
         }
 
-        $modules = $this->hypervel->make(ModuleRegistry::class);
-
-        return (new Collection(Finder::create()->in($this->getPath())->files()->name('*.php')))
-            ->map(function ($model) use ($modules) {
-                return $modules->classFromFile($model->getRealPath()) ?? $this->hypervel->getNamespace() . str_replace(
-                    ['/', '.php'],
-                    ['\\', ''],
-                    Str::after($model->getRealPath(), realpath(app_path()) . DIRECTORY_SEPARATOR)
-                );
-            })
+        return $this->hypervel->make(ModelDiscovery::class)
+            ->classesIn($this->getPath())
             ->when(! empty($except), fn ($models) => $models->reject(fn ($model) => in_array($model, $except)))
             ->filter(fn ($model) => $this->isPrunable($model))
             ->values();
@@ -159,20 +145,10 @@ class PruneCommand extends Command
                 ->all();
         }
 
-        $paths = [];
+        $paths = $this->hypervel->make(ModelDiscovery::class)->directories();
 
-        foreach ($this->hypervel->make(ModuleRegistry::class)->enabled() as $module) {
-            if (is_dir($path = $module->sourcePath('Models'))) {
-                $paths[] = $path;
-            }
-        }
-
-        // An application that keeps all of its models in modules needs no Models directory of its own.
-        if ($paths === [] || is_dir(app_path('Models'))) {
-            array_unshift($paths, app_path('Models'));
-        }
-
-        return $paths;
+        // Preserve Symfony Finder's missing-directory failure when neither app/Models nor a module Models directory exists.
+        return $paths === [] ? [$this->hypervel->path('Models')] : $paths;
     }
 
     /**

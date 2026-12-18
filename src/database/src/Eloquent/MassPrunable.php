@@ -30,8 +30,9 @@ trait MassPrunable
             $batch = $query;
 
             if ($query->getQuery()->getGrammar() instanceof MySqlGrammar) {
-                // forceDelete() deliberately ignores global scopes.
-                $batch = $softDeletable ? $query : $query->applyScopes()->withoutGlobalScopes();
+                $batch = $softDeletable
+                    ? $query->applyForceDeleteScopes()
+                    : $query->applyScopes()->withoutGlobalScopes();
                 $base = $batch->getQuery();
 
                 // MySQL cannot limit a joined delete. Select its keys in the original order instead.
