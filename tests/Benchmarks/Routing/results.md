@@ -173,7 +173,7 @@ Registration retained the same heap at 10, 500 and 2,000 resource routes. Using 
 
 ### Request origin and optional parameter names
 
-Compared with `9b7f7eee4` over five alternating pairs of fresh processes with the same PHP settings. The generator keeps the request's scheme and root in the request-scoped value store, which is cleared when the request is replaced, instead of in two context entries it compared against the request on every call. Each generator has its own keys, so generators used outside a request keep their own origin. A route remembers its optional parameter names once a URL needs them, behind `optionalParameterNames()`, so `getOptionalParameterNames()` and route compilation are unchanged. Times are median nanoseconds per call.
+Compared with `9b7f7eee4` over five alternating pairs of fresh processes with the same PHP settings. The generator keeps the request's scheme and root in the request-scoped value store, which is cleared when the request is replaced, instead of in two context entries it compared against the request on every call. These timings used per-generator keys. Generators now share two keys for the current request and read fallback requests directly. A route remembers its optional parameter names once a URL needs them, behind `optionalParameterNames()`, so `getOptionalParameterNames()` and route compilation are unchanged. Times are median nanoseconds per call.
 
 | Scenario | Before | After | Ranges before / after |
 | --- | ---: | ---: | ---: |

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RoutingUrlGeneratorTest;
 
 use ErrorException;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Database\Eloquent\Model;
@@ -24,6 +25,7 @@ use Hypervel\Tests\Routing\RoutingTestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionClassConstant;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
@@ -78,14 +80,41 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('http://third.example/path', $url->to('path'));
     }
 
-    public function testGeneratorsWithoutACurrentRequestKeepTheirOwnOrigins(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testGeneratorsWithoutACurrentRequestKeepTheirOwnOrigins(bool $cloneFirst): void
     {
         $first = new UrlGenerator(new RouteCollection, Request::create('http://first.example/'));
-        $second = new UrlGenerator(new RouteCollection, Request::create('https://second.example/'));
+        $second = $first->withKeyResolver(static fn (): string => 'key');
+        $second->setRequest(Request::create('https://second.example/'));
+
+        if ($cloneFirst) {
+            $this->assertSame('https://second.example/path', $second->to('path'));
+        }
 
         $this->assertSame('http://first.example/path', $first->to('path'));
         $this->assertSame('https://second.example/path', $second->to('path'));
         $this->assertSame('http://first.example/path', $first->to('path'));
+
+        $contextKey = (new ReflectionClassConstant(RequestContext::class, 'VALUES_CONTEXT_KEY'))->getValue();
+        $this->assertFalse(CoroutineContext::has($contextKey));
+    }
+
+    public function testCustomRequestDoesNotShareTheCurrentRequestsOrigin(): void
+    {
+        $request = Request::create('https://current.example/');
+        RequestContext::set($request);
+        $url = new UrlGenerator(new RouteCollection, $request);
+        $custom = new class(new RouteCollection, Request::create('http://custom.example/')) extends UrlGenerator {
+            public function getRequest(): Request
+            {
+                return $this->request;
+            }
+        };
+
+        $this->assertSame('https://current.example/path', $url->to('path'));
+        $this->assertSame('http://custom.example/path', $custom->to('path'));
+        $this->assertSame('https://current.example/path', $url->to('path'));
     }
 
     public function testCopiedContextDoesNotReuseAnotherRequestsCachedOrigin(): void
