@@ -420,6 +420,7 @@ class BoundMethod
      */
     protected static function isCallableWithAtSign(mixed $callback): bool
     {
-        return is_string($callback) && str_contains($callback, '@');
+        // An anonymous class has an @ in its name, so Class::method is ruled out first.
+        return is_string($callback) && str_contains($callback, '@') && ! str_contains($callback, '::');
     }
 }
