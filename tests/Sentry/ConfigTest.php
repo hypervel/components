@@ -225,6 +225,7 @@ class ConfigTest extends TestCase
             'SENTRY_TRACE_SQL_ORIGIN_THRESHOLD_MS' => '250',
             'SENTRY_TRACE_HTTP_CLIENT_REQUESTS_ORIGIN_ENABLED' => '0',
             'SENTRY_TRACE_HTTP_CLIENT_REQUESTS_ORIGIN_THRESHOLD_MS' => '0',
+            'SENTRY_TENANCY_TAG_EVENTS' => '0',
         ], fn (): array => $this->sentryConfig());
 
         $this->assertTrue($config['strict_trace_continuation']);
@@ -238,6 +239,26 @@ class ConfigTest extends TestCase
         $this->assertSame(250, $config['tracing']['sql_origin_threshold_ms']);
         $this->assertFalse($config['tracing']['http_client_requests_origin']);
         $this->assertSame(0, $config['tracing']['http_client_requests_origin_threshold_ms']);
+        $this->assertFalse($config['tenancy']['tag_events']);
+
+        $defaultConfig = $this->withEnvironmentValues([
+            'SENTRY_TENANCY_TAG_EVENTS' => null,
+        ], fn (): array => $this->sentryConfig());
+
+        $this->assertTrue($defaultConfig['tenancy']['tag_events']);
+    }
+
+    public function testTenancyConfigIsStrippedBeforeBuildingSdkClient(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.dsn' => 'https://key@sentry.io/123',
+            'sentry.tenancy' => ['tag_events' => false],
+        ]);
+
+        $builder = $this->app->make(ClientBuilder::class);
+
+        $this->assertInstanceOf(ClientBuilder::class, $builder);
+        $this->assertFalse($this->app->make(SentryConfig::class)->shouldTagTenant());
     }
 
     /**

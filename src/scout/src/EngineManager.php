@@ -117,6 +117,7 @@ class EngineManager
             $this->container->make(AlgoliaSearchClient::class),
             $config->boolean('scout.soft_delete'),
             $config->boolean('scout.identify'),
+            $config->array('scout.algolia', []),
         );
     }
 

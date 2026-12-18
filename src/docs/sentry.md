@@ -78,6 +78,8 @@ You may leave the DSN unset to disable event delivery while keeping the package 
 
 The `breadcrumbs` and `tracing` groups may be replaced with partial arrays. Omitted built-in members retain the defaults shown in the published configuration file, while application-defined SDK options remain unchanged.
 
+When `hypervel/tenancy` is enabled, Sentry tags captured events with the active `tenant` UUID (controlled by `SENTRY_TENANCY_TAG_EVENTS`); see [Tenancy Sentry](/docs/{{version}}/tenancy#sentry).
+
 <a name="replacing-the-service-provider"></a>
 ### Replacing the Service Provider
 

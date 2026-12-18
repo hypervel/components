@@ -9,7 +9,9 @@ use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 
+use function array_column;
 use function array_keys;
+use function implode;
 use function is_bool;
 use function is_int;
 use function is_string;
@@ -49,9 +51,9 @@ class DomainRoleRegistry
         $roles = [];
 
         foreach (array_keys($this->config->array('tenancy.roles')) as $name) {
-            if (! is_string($name)) {
+            if (! is_string($name) || $name === '') {
                 throw MisconfigurationException::because(
-                    'tenancy role names must be strings. Use a named role such as [app] or [api].',
+                    'roles must map non-empty role names to option arrays.',
                 );
             }
 
@@ -95,6 +97,14 @@ class DomainRoleRegistry
             );
         }
 
+        $canonicalDefault = DomainCanonicalBehavior::tryFrom(
+            $this->string($attributes, 'canonical_default', $name),
+        ) ?? throw MisconfigurationException::because(
+            "role [{$name}] canonical_default must be ["
+            . implode(', ', array_column(DomainCanonicalBehavior::cases(), 'value'))
+            . '].',
+        );
+
         return new DomainRole(
             name: $name,
             guard: $this->string($attributes, 'guard', $name),
@@ -111,9 +121,7 @@ class DomainRoleRegistry
                 'on_unresolved',
                 $name,
             ),
-            canonicalDefault: DomainCanonicalBehavior::from(
-                $this->string($attributes, 'canonical_default', $name),
-            ),
+            canonicalDefault: $canonicalDefault,
         );
     }
 

@@ -93,7 +93,10 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain('Tenancy::routes()')
             ->expectsOutputToContain('Tenancy::ignoreRoutes()')
             ->expectsOutputToContain('make:oauth-accounts-table')
+            ->expectsOutputToContain('make:notifications-table')
             ->doesntExpectOutputToContain('tenancy-saloon-migrations')
+            ->doesntExpectOutputToContain('tenancy-notification-migrations')
+            ->doesntExpectOutputToContain('TenantNotifiable')
             ->assertSuccessful();
 
         $envContents = (string) file_get_contents($this->app->environmentFilePath());
@@ -103,7 +106,6 @@ class InstallCommandTest extends TestCase
 
         $this->assertFileExists(config_path('tenancy.php'));
         $this->assertSame([], $this->publishedAccessGrantMigrations());
-        $this->assertSame([], $this->publishedNotificationMigrations());
         $this->assertSame([], glob(database_path(
             'migrations/*_create_tenant_bound_personal_access_tokens_table.php',
         )));
@@ -112,8 +114,6 @@ class InstallCommandTest extends TestCase
         $this->assertTrue(Schema::hasTable('tenant_access_grants'));
         $this->assertFalse(Schema::hasTable('notifications'));
         $this->artisan('make:notifications-table')->assertSuccessful();
-        $this->artisan('migrate')->assertSuccessful();
-        $this->artisan('vendor:publish', ['--tag' => 'tenancy-notification-migrations'])->assertSuccessful();
         $this->artisan('migrate')->assertSuccessful();
         $this->assertTrue(Schema::hasColumn('notifications', 'tenant_id'));
     }
@@ -166,7 +166,6 @@ class InstallCommandTest extends TestCase
         $this->assertStringContainsString('TENANCY_URL_ORIGIN_ROLE=app', $afterSecondRun);
         $this->assertStringContainsString('TENANCY_PLATFORM_BASE_DOMAIN="app.example.com"', $afterSecondRun);
         $this->assertSame([], $this->publishedAccessGrantMigrations());
-        $this->assertSame([], $this->publishedNotificationMigrations());
 
         // Passing an explicit empty --domain='' skips the interactive domain prompt.
         $this->artisan('tenancy:install', [
@@ -285,18 +284,6 @@ class InstallCommandTest extends TestCase
     }
 
     /**
-     * Get published notification migrations.
-     *
-     * @return list<string>
-     */
-    protected function publishedNotificationMigrations(): array
-    {
-        return glob(database_path(
-            'migrations/*_add_tenant_id_to_notifications_table.php',
-        )) ?: [];
-    }
-
-    /**
      * Get files published by the installer.
      *
      * @return list<string>
@@ -306,7 +293,6 @@ class InstallCommandTest extends TestCase
         return [
             config_path('tenancy.php'),
             ...$this->publishedAccessGrantMigrations(),
-            ...$this->publishedNotificationMigrations(),
             ...glob(database_path('migrations/*_create_notifications_table.php')),
         ];
     }
