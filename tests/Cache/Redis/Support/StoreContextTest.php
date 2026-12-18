@@ -15,6 +15,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Redis;
+use RedisException;
 use RuntimeException;
 
 class StoreContextTest extends TestCase
@@ -77,6 +78,20 @@ class StoreContextTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC('1000.900000'));
 
         $this->assertSame(1002, $this->createContext()->expirationScore(1));
+    }
+
+    public function testReadManyThrowsWhenMgetReturnsFalse(): void
+    {
+        $client = Double::for(Redis::class)->strict();
+        $client->expects('mget')->with(['prefix:a', 'prefix:b'])->returns(false);
+        $client->expects('getLastError')->returns('NOPERM this user has no permissions');
+        $connection = (new PhpRedisConnectionStub)->setActiveConnection($client)->shouldTransform(false);
+        $context = $this->createContextWithRedisFactory('default', static fn ($callback) => $callback($connection));
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('NOPERM this user has no permissions');
+
+        $context->readMany(['a', 'b']);
     }
 
     public function testWithConnectionExecutesCallbackAndReturnsResult(): void

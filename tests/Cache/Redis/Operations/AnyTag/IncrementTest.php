@@ -57,11 +57,12 @@ class IncrementTest extends RedisCacheTestCase
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');
 
+        $client->expects('smembers')->with('prefix:counter:_any:tags')->returns([]);
         $client->expects('multi')->returns($client);
         $client->expects('incrBy')->with('prefix:counter', 5)->returns($client);
         $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns(false);
-        $client->expects('smembers')->never();
+        $client->expects('del')->never();
         $client->expects('sadd')->never();
         $client->expects('hSet')->never();
         $client->expects('zadd')->never();
@@ -73,12 +74,26 @@ class IncrementTest extends RedisCacheTestCase
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');
 
+        $client->expects('smembers')->with('prefix:counter:_any:tags')->returns([]);
         $client->expects('multi')->returns($client);
         $client->expects('incrBy')->with('prefix:counter', 5)->returns($client);
         $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns([false, -1]);
-        $client->expects('smembers')->never();
+        $client->expects('del')->never();
         $client->expects('sadd')->never();
+        $client->expects('hSet')->never();
+        $client->expects('zadd')->never();
+
+        $this->assertFalse($redis->anyTagOps()->increment()->execute('counter', 5, ['stats']));
+    }
+
+    public function testIncrementWithTagsReturnsFalseBeforeMutatingWhenClusterReverseIndexReadFails(): void
+    {
+        [$redis, $client] = $this->createClusterStore(tagMode: 'any');
+
+        $client->expects('smembers')->with('prefix:counter:_any:tags')->returns(false);
+        $client->expects('multi')->never();
+        $client->expects('incrBy')->never();
         $client->expects('hSet')->never();
         $client->expects('zadd')->never();
 

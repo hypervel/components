@@ -102,9 +102,14 @@ func verifyUnary(client testingpb.TestServiceClient) error {
 	if !reflect.DeepEqual(header.Get("x-test-peer"), []string{"hypervel"}) {
 		return fmt.Errorf("unexpected unary peer metadata: %v", header)
 	}
-	// Swoole exposes only the final independently repeated inbound field.
-	if !reflect.DeepEqual(header.Get("x-echo"), []string{"two"}) {
-		return fmt.Errorf("unexpected echoed ASCII metadata: %v", header)
+	expectedEcho := os.Getenv("GRPC_GO_CLIENT_EXPECTED_ECHO")
+	if expectedEcho == "" {
+		expectedEcho = "two"
+	}
+	// Swoole 6.3.1 exposes only the final independently repeated inbound field;
+	// newer Swoole preserves both values, which MetadataCodec joins with a comma.
+	if !reflect.DeepEqual(header.Get("x-echo"), []string{expectedEcho}) {
+		return fmt.Errorf("unexpected echoed ASCII metadata: got %v, want [%q] (headers: %v)", header.Get("x-echo"), expectedEcho, header)
 	}
 	if !reflect.DeepEqual(trailer.Get("x-test-trailer"), []string{"hypervel"}) {
 		return fmt.Errorf("unexpected unary trailers: %v", trailer)

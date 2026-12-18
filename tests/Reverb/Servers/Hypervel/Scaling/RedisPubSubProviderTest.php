@@ -394,22 +394,83 @@ class RedisPubSubProviderTest extends ReverbTestCase
         $messages = new Channel(1);
         $messages->push(new Message('prefix:reverb', 'query'));
         $provider = $this->listeningProvider($messages);
+        $pool = $this->app->make(DatabasePoolManager::class)->pool('subscriber');
         $failure = $canceled ? new CanceledException : new RuntimeException('release failed');
+        $detached = false;
         $lease = Double::for(ConnectionLease::class)->strict();
-        $lease->expects('releaseIfIdle')->throws($failure);
+        $lease->expects('releaseIfIdle')
+            ->times($canceled ? 1 : 2)
+            ->resolves(static function () use (&$detached, $failure): void {
+                if (! $detached) {
+                    $detached = true;
+
+                    throw $failure;
+                }
+            });
         $provider->messageHandlerForTest()->expects('handle')->resolves(static function () use ($lease): void {
             $state = new ConnectionLeaseState;
-            $state->leases['subscriber'] = $lease;
+            $state->leases['broken'] = $lease;
             CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $state);
         });
         $handler = Double::for(ExceptionHandler::class)->strict();
-        $handler->expects('report')->with(Argument::same($failure))->times($canceled ? 0 : 1);
+        $handler->expects('report')
+            ->with(Argument::same($failure))
+            ->times($canceled ? 0 : 1)
+            ->resolves(static function (): void {
+                DB::connection('subscriber')->selectOne('select 1');
+            });
         $this->app->instance(ExceptionHandler::class, $handler);
 
         $provider->connect();
         try {
+            if (! $canceled) {
+                for ($attempt = 0; $attempt < 1000 && ! $messages->hasWaitingConsumers(); ++$attempt) {
+                    usleep(1000);
+                }
+            }
+
             $this->assertSame(! $canceled, $messages->hasWaitingConsumers());
             $this->assertSame(! $canceled, $provider->runningForTest());
+            $this->assertSame(0, $pool->getBorrowedCount());
+            $this->logger->received('error')->never();
+        } finally {
+            $provider->disconnect();
+            $this->waitUntilStopped($provider);
+        }
+    }
+
+    #[TestWith([false], 'message failure')]
+    #[TestWith([true], 'database release failure')]
+    public function testCancellationDuringExceptionReportingStopsTheSubscriber(bool $duringRelease): void
+    {
+        $messages = new Channel(1);
+        $messages->push(new Message('prefix:reverb', 'query'));
+        $provider = $this->listeningProvider($messages);
+        $failure = new RuntimeException('Subscriber failure.');
+        $cancellation = new CanceledException('Reporting canceled.');
+
+        if ($duringRelease) {
+            $lease = Double::for(ConnectionLease::class)->strict();
+            $lease->expects('releaseIfIdle')->throws($failure);
+            $provider->messageHandlerForTest()->expects('handle')->resolves(static function () use ($lease): void {
+                $state = new ConnectionLeaseState;
+                $state->leases['broken'] = $lease;
+                CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $state);
+            });
+        } else {
+            $provider->messageHandlerForTest()->expects('handle')->throws($failure);
+        }
+
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')
+            ->with(Argument::same($failure))
+            ->throws($cancellation);
+        $this->app->instance(ExceptionHandler::class, $handler);
+
+        $provider->connect();
+        try {
+            $this->waitUntilStopped($provider);
+            $this->assertFalse($messages->hasWaitingConsumers());
             $this->logger->received('error')->never();
         } finally {
             $provider->disconnect();
