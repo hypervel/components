@@ -87,7 +87,7 @@ final class FailureReporter
             $reportingCancellation = self::reportDisplaced($displaced);
 
             if ($reportingCancellation !== null && ! Coroutine::causedByCancellation($selected)) {
-                self::log($selected);
+                self::report($selected);
 
                 return $reportingCancellation;
             }

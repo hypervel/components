@@ -190,14 +190,13 @@ class FailureReporterTest extends TestCase
         $reportingFailure = $wrapped
             ? new RuntimeException('reporting wrapper', previous: $cancellation)
             : $cancellation;
-        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws($reportingFailure);
+        $handler = $this->bindReportingHandler();
+        $handler->expects('report')->with(Argument::same($later))->ordered()->throws($reportingFailure);
+        $handler->expects('report')->with(Argument::same($first))->ordered();
         $this->routeErrorsToTempFile();
 
         $this->assertSame($reportingFailure, FailureReporter::preferCancellation($first, $later));
-
-        $contents = $this->errorLogContents();
-        $this->assertStringContainsString('first failure', $contents);
-        $this->assertStringNotContainsString('later failure', $contents);
+        $this->assertFileDoesNotExist($this->errorLog);
     }
 
     public function testPreferCancellationKeepsAnExistingCancellationWhenReportingIsCanceled(): void
