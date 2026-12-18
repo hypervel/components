@@ -12,9 +12,11 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
+use function array_values;
 use function gettype;
 
 class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
@@ -166,13 +168,7 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
     #[TestWith(['registered_at'])]
     public function testSyncMatchesTimestampPivotKeysAfterDateCasting(string $column): void
     {
-        $this->schema()->create('user_snapshots', static function (Blueprint $table) use ($column): void {
-            $table->integer('user_id');
-            $table->dateTime($column, 6);
-        });
-
-        $user = new User(['id' => 1]);
-        $relation = $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', $column, relation: 'snapshots');
+        $relation = $this->snapshots($column);
         $relation->attach('2025-01-01 00:00:00.000000');
 
         if ($column !== 'created_at') {
@@ -180,6 +176,55 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         }
 
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['2025-01-01 00:00:00']));
+    }
+
+    public function testSyncUpdatesTheStoredTimestampAndPrefersAnExactKey(): void
+    {
+        $relation = $this->snapshots();
+        $second = '2025-01-01 00:00:00';
+        $zero = $second . '.000000';
+        $fraction = $second . '.123456';
+        $relation->attach([$zero, $fraction], ['note' => 'original']);
+
+        $changes = $relation->sync([$second => ['note' => 'updated'], $fraction]);
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => [$zero]], $changes);
+        $this->assertSame('updated', $relation->newPivotStatementForId($zero)->value('note'));
+        $this->assertSame('original', $relation->newPivotStatementForId($fraction)->value('note'));
+
+        $this->assertSame([$second], $relation->sync([$second, $zero])['attached']);
+        $this->assertSame([$zero], array_values($relation->sync([$second])['detached']));
+        $this->assertSame([$second], $relation->newPivotQuery()->pluck('created_at')->all());
+    }
+
+    public function testSyncRejectsAmbiguousSecondsBeforeDetaching(): void
+    {
+        $relation = $this->snapshots();
+        $second = '2025-01-01 00:00:00';
+        $relation->attach([$second . '.000', $second . '.000000']);
+
+        try {
+            $relation->sync([$second]);
+            $this->fail('Expected an ambiguous timestamp to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString($second, $exception->getMessage());
+            $this->assertSame(2, $relation->newPivotQuery()->count());
+        }
+    }
+
+    /**
+     * Create a relation keyed by a timestamp.
+     */
+    private function snapshots(string $column = 'created_at'): BelongsToMany
+    {
+        $this->schema()->create('user_snapshots', static function (Blueprint $table) use ($column): void {
+            $table->integer('user_id');
+            $table->dateTime($column, 6);
+            $table->string('note')->nullable();
+            $table->unique(['user_id', $column]);
+        });
+
+        return (new User(['id' => 1]))->belongsToMany(Article::class, 'user_snapshots', 'user_id', $column, relation: 'snapshots');
     }
 
     public function testSyncWithPivotDefaultsReturnValueType(): void
