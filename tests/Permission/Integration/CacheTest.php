@@ -9,6 +9,7 @@ use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -261,6 +262,48 @@ class CacheTest extends TestCase
             + 3 * ($this->cacheInitCount + $this->cacheLoadCount)
             + $this->cacheInitCount
         );
+    }
+
+    public function testDirectGrantDoesNotLoadRolesWhenNoRoleDeniesPermissions(): void
+    {
+        $this->testUser->givePermissionTo('edit-articles');
+        $this->registrar->forgetCachedPermissions();
+        $this->resetQueryCount();
+
+        $this->assertTrue($this->testUser->hasPermissionTo('edit-articles'));
+        $this->assertQueryCount(
+            $this->cacheRunCount + 1
+            + 2 * ($this->cacheInitCount + $this->cacheLoadCount)
+            + $this->cacheInitCount
+        );
+    }
+
+    public function testEmptyAssignmentsDoNotLoadTheCatalog(): void
+    {
+        $this->resetQueryCount();
+
+        $this->assertFalse($this->testUser->hasRole('testRole'));
+        $this->assertFalse($this->testUser->hasDeniedPermission('edit-articles'));
+        $this->assertQueryCount(2 + 2 * ($this->cacheInitCount + $this->cacheLoadCount) + $this->cacheInitCount);
+
+        $this->testUser->load('roles');
+        $this->resetQueryCount();
+
+        $this->assertFalse($this->testUser->hasDeniedPermissionViaRoles('edit-articles'));
+        $this->assertQueryCount(0);
+    }
+
+    public function testStrictRoleChecksTreatOmittedNamesAndGuardsAsMissing(): void
+    {
+        Model::preventAccessingMissingAttributes();
+        $this->testUser->assignRole('testRole');
+
+        $this->testUser->load('roles:id,guard_name');
+        $this->assertFalse($this->testUser->hasRole('testRole'));
+
+        $this->testUser->load('roles:id,name');
+        $this->assertTrue($this->testUser->hasRole('testRole'));
+        $this->assertFalse($this->testUser->hasRole('testRole', 'web'));
     }
 
     public function testItDifferentiatesTheCacheByGuardName(): void

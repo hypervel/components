@@ -40,6 +40,7 @@ use function count;
 use function Hypervel\Coroutine\parallel;
 use function intdiv;
 use function json_decode;
+use function sha1;
 use function str_contains;
 use function usleep;
 
@@ -175,15 +176,15 @@ class RedisQueueTest extends UnitTestCase
         $key = 'queues:{critical}';
         [$connection, $client] = $this->redisConnection(cluster: true);
         $client->allows('clearLastError')->returns(true);
-        $client->expects('eval')
+        $client->expects('evalSha')
             ->times(2)
-            ->with(LuaScripts::migrateExpiredJobs(), [$key . ':delayed', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':delayed', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
             ->returns([]);
-        $client->expects('eval')
-            ->with(LuaScripts::migrateExpiredJobs(), [$key . ':reserved', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':reserved', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
             ->returns([]);
-        $client->expects('eval')
-            ->with(LuaScripts::pop(), [$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER], 3)
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::pop()), [$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER], 3)
             ->returns([]);
 
         $queues = [];
@@ -200,7 +201,7 @@ class RedisQueueTest extends UnitTestCase
     {
         [$connection, $client] = $this->redisConnection(cluster: true);
         $client->allows('clearLastError')->returns(true);
-        $client->allows('eval')->resolves(function (): array {
+        $client->allows('evalSha')->resolves(function (): array {
             usleep(5000);
 
             return [];
@@ -223,11 +224,12 @@ class RedisQueueTest extends UnitTestCase
         $exception = new RedisException('Connection lost');
         [$connection, $client] = $this->redisConnection();
         $client->allows('getLastError')->returns(null);
-        $client->expects('eval')
-            ->with(LuaScripts::migrateExpiredJobs(), ['queues:critical:delayed', 'queues:critical', 'queues:critical:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), ['queues:critical:delayed', 'queues:critical', 'queues:critical:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
             ->throws($exception);
-        $client->expects('eval')
-            ->with(LuaScripts::migrateExpiredJobs(), ['queues:low:delayed', 'queues:low', 'queues:low:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), ['queues:low:delayed', 'queues:low', 'queues:low:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
             ->returns([]);
 
         $queues = [];
@@ -250,9 +252,9 @@ class RedisQueueTest extends UnitTestCase
         CarbonImmutable::setTestNow($now = CarbonImmutable::create(2026, 1, 1, 0, 0, 0));
         $reservedPayload = '{"uuid":"job-1","job":"ExampleJob","data":{}}';
         [$connection, $client] = $this->redisConnection();
-        $client->allows('getLastError')->returns(null);
-        $client->expects('eval')
-            ->with(LuaScripts::release(), ['queues:default:delayed', 'queues:default:reserved', $reservedPayload, $now->addSeconds(30)->getTimestamp()], 2)
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::release()), ['queues:default:delayed', 'queues:default:reserved', $reservedPayload, $now->addSeconds(30)->getTimestamp()], 2)
             ->returns(1);
 
         $redis = Double::for(Factory::class)->strict();

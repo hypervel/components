@@ -21,6 +21,7 @@ use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Stringable;
 use Hypervel\Tests\Permission\Fixtures\Models\Permission as TestPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role as TestRole;
 use Hypervel\Tests\Permission\Fixtures\Models\Team;
@@ -293,6 +294,19 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame('api', $foundApiPermission->guard_name);
         $this->assertSame($apiPermission->getKey(), $foundApiPermissionById->getKey());
         $this->assertSame('api', $foundApiPermissionById->guard_name);
+    }
+
+    public function testGuardAndNameAreSeparateIndexKeys(): void
+    {
+        DB::table('permissions')->insert([
+            ['name' => "x\0y", 'guard_name' => 'web'],
+            ['name' => 'y', 'guard_name' => "web\0x"],
+        ]);
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+
+        $this->assertSame("x\0y", $registrar->getPermissions(['guard_name' => 'web', 'name' => "x\0y"])->sole()->name);
+        $this->assertSame("web\0x", HypervelPermission::findByName('y', "web\0x")->guard_name);
     }
 
     public function testPermissionCatalogIdLookupPreservesCatalogOrder(): void
@@ -722,6 +736,10 @@ class PermissionRegistrarTest extends TestCase
 
         config(['testing.permission_key_offset' => 2000]);
 
+        $params = ['guard_name' => 'web', 'name' => ['edit-news', 'edit-articles', 'edit-news']];
+        $this->assertSame(['edit-articles', 'edit-news'], $registrar->getPermissions($params)->pluck('name')->all());
+        $this->assertSame($permission, $registrar->getPermissions($params, true)->sole());
+
         $this->assertSame($permission, KeyLookupPermission::findById($storedKey + 2000));
         $this->assertSame($permission, $registrar->getPermissions(['id' => $storedKey + 2000, 'name' => 'edit-articles'], true)->first());
         $this->assertEmpty($registrar->getPermissions(['id' => $storedKey + 1000, 'guard_name' => 'web'], true));
@@ -758,6 +776,32 @@ class PermissionRegistrarTest extends TestCase
         $registrar->clearPermissionsCollection();
 
         $this->assertSame('edit-articles', TestPermission::findById($permission->getKey())->name);
+    }
+
+    public function testItHydratesStringableRoleKeysAndDeniedPivotsFromCache(): void
+    {
+        $grantedRole = HypervelRole::create(['name' => 'granted-stringable-role']);
+        $deniedRole = HypervelRole::create(['name' => 'denied-stringable-role']);
+        $grantedRole->givePermissionTo($this->testUserPermission);
+        $deniedRole->denyPermissionTo($this->testUserPermission);
+
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setRoleClass(StringableKeyRole::class)->forgetCachedPermissions();
+
+        // Populate the serialized cache payload with Stringable role keys, then hydrate from cache.
+        $registrar->getPermissions();
+        $registrar->clearPermissionsCollection();
+
+        $permission = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+        $rolesByName = $permission->getRelation('roles')->keyBy('name');
+
+        $this->assertCount(2, $rolesByName);
+        $this->assertInstanceOf(Stringable::class, $rolesByName['granted-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertSame((string) $grantedRole->getKey(), (string) $rolesByName['granted-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertFalse((bool) $rolesByName['granted-stringable-role']->pivot->is_denied);
+        $this->assertInstanceOf(Stringable::class, $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertSame((string) $deniedRole->getKey(), (string) $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertTrue((bool) $rolesByName['denied-stringable-role']->pivot->is_denied);
     }
 
     #[DataProvider('keyedCollectionProvider')]
@@ -910,4 +954,15 @@ class ReadConnectionRole extends HypervelRole
 class WriteConnectionRole extends HypervelRole
 {
     protected UnitEnum|string|null $connection = 'testing::write';
+}
+
+class StringableKeyRole extends HypervelRole
+{
+    /**
+     * Get the role key as a Stringable value object.
+     */
+    public function getIdAttribute(int|string $value): Stringable
+    {
+        return new Stringable((string) $value);
+    }
 }

@@ -14,7 +14,7 @@ use JMac\Testing\Double;
 
 class RedisJobRepositoryTest extends UnitTestCase
 {
-    public function testEmptyMigrationDoesNotOpenARedisConnection(): void
+    public function testEmptyJobBatchesDoNotOpenARedisConnection(): void
     {
         $container = new Container;
         $container->instance('config', new ConfigRepository);
@@ -23,6 +23,8 @@ class RedisJobRepositoryTest extends UnitTestCase
         $redis = Double::for(Factory::class)->strict();
         $redis->expects('connection')->never();
 
-        (new RedisJobRepository($redis))->migrated('redis', 'default', new Collection);
+        $repository = new RedisJobRepository($redis);
+        $repository->migrated('redis', 'default', new Collection);
+        $repository->deleteMonitored([]);
     }
 }

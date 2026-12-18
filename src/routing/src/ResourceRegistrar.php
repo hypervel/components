@@ -530,6 +530,7 @@ class ResourceRegistrar
 
         $route->setBindingFields(array_replace(
             $fields,
+            $route->bindingFields(),
             array_intersect_key($bindingFields, $fields)
         ));
     }

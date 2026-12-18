@@ -11,9 +11,12 @@ use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
+use Redis as PhpRedis;
 
 use function json_encode;
 use function setlocale;
+use function str_repeat;
 
 class RedisJobRepositoryTest extends IntegrationTestCase
 {
@@ -45,6 +48,50 @@ class RedisJobRepositoryTest extends IntegrationTestCase
         $this->assertSame(RedisJobRepository::DEFAULT_FAILED_JOB_RETENTION, $repository->failedJobExpires);
         $this->assertSame($repository->failedJobExpires, $repository->recentFailedJobExpires);
         $this->assertSame(RedisJobRepository::DEFAULT_MONITORED_JOB_RETENTION, $repository->monitoredJobExpires);
+    }
+
+    #[TestWith([32])]
+    #[TestWith([70_000])]
+    public function testSerializedJobsKeepTheirPayloadAndIndexesThroughCompletion(int $size): void
+    {
+        config()->set('database.redis.horizon.options.serializer', PhpRedis::SERIALIZER_PHP);
+        $redis = Redis::connection('horizon');
+        $repository = $this->app->make(JobRepository::class);
+        $payload = new JobPayload(json_encode(['id' => '0', 'displayName' => 'foo', 'data' => str_repeat('a', $size)]));
+
+        $redis->withPinnedConnection(function () use ($redis, $repository, $payload): void {
+            $this->assertSame(PhpRedis::SERIALIZER_PHP, $redis->getOption(PhpRedis::OPT_SERIALIZER));
+            $repository->pushed('redis', 'default', $payload);
+            $this->assertLessThan(0, $redis->zscore('pending_jobs', '0'));
+
+            $repository->completed($payload);
+            $this->assertSame(0, $repository->countPending());
+            $this->assertSame($payload->value, $repository->getCompleted()->sole()->payload);
+        });
+    }
+
+    public function testCustomJobIndexesAreUpdatedOnCompletion(): void
+    {
+        $repository = new class($this->app->make('redis')) extends RedisJobRepository {
+            protected function storeJobReference(mixed $pipe, string $key, JobPayload $payload): void
+            {
+                parent::storeJobReference($pipe, 'custom:' . $key, $payload);
+            }
+
+            protected function removeJobReference(mixed $pipe, string $key, JobPayload $payload): void
+            {
+                parent::removeJobReference($pipe, 'custom:' . $key, $payload);
+            }
+        };
+
+        $redis = Redis::connection('horizon');
+        $payload = new JobPayload(json_encode(['id' => '1', 'displayName' => 'foo']));
+        $repository->pushed('redis', 'default', $payload);
+        $this->assertSame(['1'], $redis->zrange('custom:pending_jobs', 0, -1));
+
+        $repository->completed($payload);
+        $this->assertSame([], $redis->zrange('custom:pending_jobs', 0, -1));
+        $this->assertSame(['1'], $redis->zrange('custom:completed_jobs', 0, -1));
     }
 
     public function testItCanFindAFailedJobByItsId(): void

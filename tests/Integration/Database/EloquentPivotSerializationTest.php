@@ -94,7 +94,8 @@ class EloquentPivotSerializationTest extends DatabaseTestCase
 
     #[TestWith([PivotSerializationTestCollaborator::class])]
     #[TestWith([PivotSerializationTestInheritedCollaborator::class])]
-    public function testCollectionOfPivotsCanBeSerializedAndRestored(string $pivotClass): void
+    #[TestWith([PivotSerializationTestCollaborator::class, PivotSerializationCollection::class])]
+    public function testCollectionOfPivotsCanBeSerializedAndRestored(string $pivotClass, string $collectionClass = DatabaseCollection::class): void
     {
         $user = PivotSerializationTestUser::forceCreate(['email' => 'taylor@laravel.com']);
         $user2 = PivotSerializationTestUser::forceCreate(['email' => 'mohamed@laravel.com']);
@@ -107,10 +108,11 @@ class EloquentPivotSerializationTest extends DatabaseTestCase
 
         $project->setRelation('collaborators', $project->collaborators()->using($pivotClass)->get());
 
-        $pivots = (new DatabaseCollection($project->collaborators->map->pivot))->load('user');
+        $pivots = (new $collectionClass($project->collaborators->map->pivot->all()))->load('user');
         $class = new PivotSerializationTestCollectionClass($pivots);
         $class = unserialize(serialize($class));
 
+        $this->assertInstanceOf($collectionClass, $class->pivots);
         $this->assertCount(2, $class->pivots);
         $restoredPivots = $class->pivots->keyBy('user_id');
 
@@ -215,6 +217,17 @@ class PivotSerializationTestClass
 
     public function __construct(public $pivot)
     {
+    }
+}
+
+class PivotSerializationCollection extends DatabaseCollection
+{
+    /**
+     * Create the collection from an array of pivots.
+     */
+    public function __construct(array $items = [])
+    {
+        parent::__construct($items);
     }
 }
 

@@ -137,10 +137,9 @@ class CacheManager implements FactoryContract
         // Laravel uses a scoped container binding here. Hypervel stores this
         // directly in coroutine context because coroutine teardown is the
         // request reset boundary.
-        return CoroutineContext::getOrSet(
-            $this->memoizedContextKey($driver),
-            fn (): CacheRepository => $this->createMemoizedRepository($driver),
-        );
+        $key = $this->memoizedContextKey($driver);
+
+        return CoroutineContext::get($key) ?? CoroutineContext::set($key, $this->createMemoizedRepository($driver));
     }
 
     /**

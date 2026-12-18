@@ -40,3 +40,133 @@ The [HTTP harness](../Http/README.md) includes routing, middleware and response 
 | Plain | 62.83 (61.41–66.60) | 62.02 (61.14–62.69) |
 | One chirp | 380.97 (374.37–389.63) | 374.01 (364.44–378.42) |
 | Chirps page | 740.17 (735.06–766.14) | 729.41 (715.73–742.39) |
+
+## Route registration and matching
+
+Compared with `c99681e4f` on PHP 8.5.13, using the same OPcache and CPU settings as above. Each side ran in seven fresh processes, alternating order, with three 40 ms samples per process. The table shows median microseconds per call and additional peak heap in bytes.
+
+`matching.php` registers 500 parameter routes. In the mixed table, 50 routes belong to another host. The live matcher now scans the domain and ordinary routes separately. It can return the first matching route without building a combined list. A miss checks the other methods without copying their lists either.
+
+| Table and operation | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| Plain, live first | 11.06 | 2.58 | 32,824 | 1,360 |
+| Plain, live middle | 111.17 | 103.41 | 32,824 | 1,360 |
+| Plain, live last | 214.64 | 204.58 | 32,824 | 1,360 |
+| Plain, live miss | 423.09 | 400.02 | 74,272 | 2,904 |
+| Mixed, live first | 32.25 | 23.34 | 32,824 | 1,360 |
+| Mixed, live middle | 124.18 | 115.94 | 32,824 | 1,360 |
+| Mixed, live last | 220.72 | 207.24 | 32,824 | 1,360 |
+| Mixed, live miss | 423.82 | 398.05 | 74,272 | 2,904 |
+| Plain, compiled last | 3.94 | 3.88 | 1,672 | 1,672 |
+| Mixed, compiled last | 4.17 | 4.15 | 1,672 | 1,672 |
+| Plain, live GET list | 6.90 | 0.06 | 32,824 | 0 |
+| Mixed, live GET list | 6.43 | 6.72 | 32,824 | 32,824 |
+| Plain, compiled GET list | 114.33 | 101.43 | 53,416 | 32,824 |
+| Mixed, compiled GET list | 118.42 | 107.38 | 56,608 | 36,016 |
+
+The live first, middle and miss ranges separated in both tables. For example, the mixed first match took 31.73–33.24 µs before and 22.69–25.19 µs after. Last matches overlapped. Building the mixed GET list initially took 17.76 µs when every read rebuilt domain keys. Preparing the keys at registration removed that cost. With the trees swapped and five 100 ms samples in each of seven processes, the mixed list took 6.53 → 6.52 µs.
+
+A separate startup check registered the plain parameter routes plus three control routes, refreshed names and called `compileAndWarm()`. Registration includes a second port check after fluent configuration. The ranges for total startup overlapped. Warm heap was within 16 bytes after releasing the live collection.
+
+| Resource routes | Registration, ms | Total through warmup, ms | Peak heap before, bytes | Peak heap after, bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 12.86 → 12.96 | 21.62 → 21.62 | 931,552 | 929,984 |
+| 500 | 15.87 → 16.28 | 46.36 → 46.51 | 3,956,448 | 3,964,336 |
+| 2,000 | 25.08 → 26.84 | 166.89 → 165.66 | 15,792,944 | 15,874,336 |
+
+The server already compiles routes before serving requests. All compiled matching ranges overlapped, as did the in-process HTTP results below. Times are microseconds per request.
+
+| Request | Before | After |
+| --- | ---: | ---: |
+| Plain | 59.34 (58.04–76.03) | 58.29 (57.52–58.90) |
+| One chirp | 365.31 (358.68–373.64) | 362.36 (357.92–382.06) |
+| Chirps page | 693.14 (671.37–747.21) | 685.90 (667.94–749.02) |
+
+## Parameter binding
+
+Compared with `04dcc2201` on PHP 8.5.13 with CLI OPcache on, file update protection at zero and JIT off. The two independently installed worktrees alternated on one CPU for seven pairs of fresh processes. Each process took three 40 ms samples.
+
+The router calls the implicit resolver directly unless the application supplies a callback. It remembers the parameter names and classes for each action. Each request supplies the values, parent and model instances.
+
+`bindings.php` starts with the values from a compiled match and binds them without a database. Times are median nanoseconds per call. Heap columns show additional peak bytes per call.
+
+| Scenario | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| No parameters | 890 | 665 | 800 | 376 |
+| Scalar | 1,590 | 1,310 | 808 | 808 |
+| One entry | 2,975 | 2,299 | 808 | 808 |
+| One entry, cold | 5,032 | 5,164 | 800 | 96 |
+| Parent and scoped child | 5,695 | 4,632 | 1,216 | 808 |
+| String-backed enum | 2,414 | 1,817 | 904 | 808 |
+
+All warm ranges separated. Binding one entry took 2,947–3,136 ns before and 2,272–2,526 ns after. Clearing the cache on every call gave overlapping ranges. A separate controller check with a custom callback also overlapped at 1,587 → 1,603 ns.
+
+The name maps cost more space for actions with bindings. With 501 distinct closures still alive and the separate signature cache warm, clearing just the implicit binding cache freed 264,968 → 317,072 bytes for one `UrlRoutable` or enum parameter per action, 345,128 → 505,448 bytes for both and 184,808 → 128,696 bytes for scalar parameters. Requests with different values reuse the same entry for an action.
+
+The [HTTP benchmark](../Http/README.md) compares the same record fetched in the controller or by implicit binding. Times are microseconds per request. All ranges overlapped.
+
+| Request | Before | After |
+| --- | ---: | ---: |
+| Direct lookup | 233.45 (231.52–247.49) | 234.49 (227.72–249.99) |
+| Implicit binding | 249.87 (248.47–254.52) | 246.55 (238.69–255.64) |
+| One chirp with author | 364.63 (359.32–407.46) | 362.07 (351.99–374.30) |
+| Chirps page | 677.98 (671.28–688.01) | 671.48 (659.04–724.28) |
+| Web | 252.84 (250.92–256.59) | 252.15 (246.34–254.22) |
+| Plain | 60.05 (57.41–66.79) | 58.02 (57.06–62.42) |
+
+### Eloquent integer route keys
+
+Compared with `4330cf154` using the same seven-pair setup. A temporary benchmark timed the key check and building the binding query without executing it. Eloquent now tries PHP's integer validator first and only retries if stripping leading zeros changed the string. Peak heap was unchanged in every case.
+
+| Operation | Before, ns | After, ns |
+| --- | ---: | ---: |
+| Check `150` as a string | 173 | 63 |
+| Check `00150` | 243 | 230 |
+| Check an oversized integer string | 186 | 122 |
+| Check `12a` | 71 | 123 |
+| Check an integer | 28 | 30 |
+| Build the query on an existing builder for `150` | 1,823 | 1,591 |
+| Build the query on the model for `150` | 4,675 | 4,426 |
+| Build the query on the model for `12a` | 4,191 | 4,336 |
+
+The ranges for `150` separated for validation (171–180 → 62–66 ns) and the builder (1,808–1,931 → 1,582–1,716 ns). Both model comparisons overlapped. Checking `is_numeric()` first rejected `12a` faster but added work for ordinary IDs and slowed padded IDs.
+
+Whole HTTP requests overlapped too. Implicit binding took 250.15 (243.79–279.45) → 247.06 (242.56–258.84) µs. The chirps workload looks up the record directly and skips this check.
+
+## URL generation
+
+Compared with `ddc2856eb` using the same seven-pair setup. The URL generator assigns positional values in order and reserves enough for required parameters. It converts models and enums without an intermediate collection. It skips placeholder scans once a path has no braces left and keeps the original root when the scheme already matches.
+
+`urls.php` checks each generated URL before timing. Times are median nanoseconds per call. Heap columns show additional peak bytes per call.
+
+| Scenario | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| Plain path | 1,505 | 1,086 | 272 | 216 |
+| Already absolute | 108 | 106 | 0 | 0 |
+| Asset | 1,341 | 895 | 224 | 64 |
+| Switch scheme with extra segments | 2,159 | 1,660 | 728 | 728 |
+| Static route | 5,482 | 2,320 | 1,640 | 528 |
+| Positional ID | 8,367 | 4,060 | 2,848 | 1,616 |
+| Named ID | 7,904 | 3,432 | 2,568 | 1,496 |
+| Model key | 10,126 | 4,750 | 2,848 | 1,616 |
+| Model slug | 10,425 | 4,824 | 2,888 | 1,616 |
+| Omitted optional parameter | 12,478 | 6,072 | 3,528 | 2,104 |
+| Relative URL | 9,234 | 4,215 | 2,568 | 1,816 |
+| Query before a fragment | 7,300 | 3,183 | 2,512 | 1,144 |
+| Domain and path defaults | 16,032 | 7,745 | 3,208 | 1,664 |
+| Mixed parameters | 15,300 | 6,938 | 3,528 | 2,264 |
+| Query string | 11,096 | 4,894 | 3,304 | 1,560 |
+| Nested query with an enum | 8,704 | 4,898 | 2,512 | 2,072 |
+
+Only the already absolute case overlapped. The positional ID took 8,217–8,667 ns before and 3,961–4,302 ns after. Checking for a colon before recognizing common schemes slowed absolute URLs, so the generator checks for a colon only before calling PHP's URL validator.
+
+The [HTTP benchmark](../Http/README.md) generates 20 links to individual chirps without a database query. Times are microseconds per request. Only the links case separated. The chirps page uses the request URL and the paginator builds its own links.
+
+| Request | Before | After | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| 20 links | 312.10 (308.54–347.38) | 193.68 (191.08–202.28) | 29,592 | 28,360 |
+| Plain | 58.31 (57.78–61.01) | 58.00 (56.96–61.62) | 15,520 | 15,520 |
+| Web | 265.17 (246.26–284.86) | 250.46 (244.45–263.06) | 47,456 | 47,456 |
+| Chirps page | 678.57 (668.12–708.48) | 671.26 (658.85–705.16) | 172,664 | 172,664 |
+
+Registration retained the same heap at 10, 500 and 2,000 resource routes. Using array union for empty binding maps had cost 56 bytes per route. With `array_merge`, the 2,000-route table retained 3,871,400 bytes on both sides. Total startup through warmup took 167.21 → 177.59 ms with overlapping ranges. Swapping the worktrees gave 165.36 → 165.15 ms.

@@ -9,6 +9,7 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Permission\Guard;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Permission\Support\PermissionPartition;
@@ -17,7 +18,6 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
 use function array_diff;
-use function array_key_exists;
 use function count;
 use function in_array;
 
@@ -177,29 +177,31 @@ trait HasAssignedModels
         PermissionRegistrar $registrar,
         ?PermissionPartition $partition,
     ): array {
-        $defaultModelClass = $this->resolveDefaultModelClass($modelClass);
+        $grouped = [];
 
-        return collect(Arr::flatten(Arr::wrap($models)))
-            ->reject(fn ($value) => $value === null || $value === '')
-            ->reduce(function (array $grouped, $value) use ($defaultModelClass, $registrar, $partition) {
-                if ($value instanceof Model && $partition) {
-                    $attributes = $value->getAttributes();
+        foreach (Arr::flatten(Arr::wrap($models)) as $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
 
-                    if (array_key_exists($partition->column, $attributes)
-                        && $attributes[$partition->column] !== null) {
-                        $registrar->ensureModelMatchesPartition($value, $partition);
-                    }
+            if ($value instanceof Model) {
+                if ($partition && isset($value->getAttributes()[$partition->column])) {
+                    $registrar->ensureModelMatchesPartition($value, $partition);
                 }
 
-                $class = $value instanceof Model ? $value::class : $defaultModelClass;
-                $id = $value instanceof Model ? $this->requireAssignedModelKey($value) : $value;
+                $class = $value::class;
+                $id = $this->requireAssignedModelKey($value);
+            } else {
+                $class = $defaultModelClass ??= $this->resolveDefaultModelClass($modelClass);
+                $id = $value;
+            }
 
-                if (! in_array($id, $grouped[$class] ?? [], strict: true)) {
-                    $grouped[$class][] = $id;
-                }
+            if (! in_array($id, $grouped[$class] ?? [], strict: true)) {
+                $grouped[$class][] = $id;
+            }
+        }
 
-                return $grouped;
-            }, []);
+        return $grouped;
     }
 
     /**
@@ -225,7 +227,7 @@ trait HasAssignedModels
     {
         return $modelClass
             ?? Config::defaultModel()
-            ?? getModelForGuard($this->attributes['guard_name'] ?? Config::defaultGuard());
+            ?? getModelForGuard(Guard::getRoleOrPermissionGuard($this));
     }
 
     /**

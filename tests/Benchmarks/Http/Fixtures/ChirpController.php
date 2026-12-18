@@ -11,7 +11,7 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
 use function max;
 
 /**
- * The controller of the public chirps workload's Hypervel app, kept as that app writes it.
+ * Keep index and show identical to the public chirps workload.
  */
 class ChirpController
 {
@@ -35,5 +35,21 @@ class ChirpController
 
         return response()->json($chirp ?? ['message' => 'Not found'], $chirp ? 200 : 404)
             ->header('Vary', 'Accept-Encoding');
+    }
+
+    /**
+     * Look up a chirp in the controller without loading its author.
+     */
+    public function find(int $id): JsonResponse
+    {
+        return response()->json(Chirp::query()->findOrFail($id));
+    }
+
+    /**
+     * Return the same chirp using implicit model binding.
+     */
+    public function bound(Chirp $chirp): JsonResponse
+    {
+        return response()->json($chirp);
     }
 }

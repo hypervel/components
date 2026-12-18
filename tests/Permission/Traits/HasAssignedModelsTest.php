@@ -356,6 +356,25 @@ class HasAssignedModelsTest extends TestCase
         $this->assertTrue($user->fresh()->hasRole($this->testUserRole));
     }
 
+    public function testOnlyUntypedIdsRequireTheRoleGuard(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $role = $this->testAdminRole->newQuery()->select('id', 'name')->findOrFail($this->testAdminRole->getKey());
+
+        $role->assignToModels($this->testAdmin);
+        $this->assertTrue($this->testAdmin->fresh()->hasRole($this->testAdminRole));
+
+        try {
+            $role->syncModels([$this->testAdmin->getKey()]);
+            $this->fail('Expected a missing guard exception.');
+        } catch (MissingAttributeException $exception) {
+            $this->assertStringContainsString('guard_name', $exception->getMessage());
+        }
+
+        $this->assertTrue($this->testAdmin->fresh()->hasRole($this->testAdminRole));
+        $this->assertFalse($this->testUser->fresh()->hasRole($this->testAdminRole));
+    }
+
     #[DataProvider('reverseAssignmentOwnerProvider')]
     public function testReverseAssignmentsRejectAKeylessPersistedRoleBeforeMutation(string $method): void
     {

@@ -523,6 +523,9 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('/foo?routable', $url->route('query-string', $model, false));
         $this->assertSame('/foo?routable', $url->route('query-string', [$model], false));
         $this->assertSame('/foo?foo=routable', $url->route('query-string', ['foo' => $model], false));
+
+        $routes->add(new Route('GET', 'posts/{post:slug}', ['as' => 'posts.show']));
+        $this->assertSame('/posts/test-slug?routable', $url->route('posts.show', [$model, $model], false));
     }
 
     public function testRoutableInterfaceRoutingWithSeparateBindingFieldOnlyForSecondParameter(): void
@@ -1283,6 +1286,7 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $routes->add(new Route(['GET'], 'foo', ['as' => 'foo', fn (): string => '']));
 
         $this->assertSame('http://www.foo.com/foo?a=1&expires%3D', $url->route('foo', ['a' => 1, 'expires=']));
+        $this->assertSame('http://www.foo.com/foo?01=once&flag', $url->route('foo', ['01' => 'once', 'flag']));
 
         $request = Request::create($url->temporarySignedRoute('foo', $now->addSecond(), [0 => 'expires=']));
 
@@ -1546,6 +1550,19 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
             'http://www.foo.com/foo?filter%5B0%5D=people&filter%5B1%5D=fruits',
             $url->route('foo', ['filter' => [CategoryBackedEnum::People, CategoryBackedEnum::Fruits]]),
         );
+    }
+
+    public function testGeneratingUrlsLeavesReferencedParametersUntouched(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $routes->add(new Route('GET', 'items', ['as' => 'items']));
+        $category = CategoryBackedEnum::Fruits;
+        $enabled = true;
+
+        $this->assertSame('/items?filter%5B0%5D=fruits', $url->route('items', ['filter' => [&$category]], false));
+        $this->assertSame(CategoryBackedEnum::Fruits, $category);
+        $this->assertSame('https://example.test/items/1', $url->to('items', [&$enabled]));
+        $this->assertTrue($enabled);
     }
 
     public function testRouteGenerationWithUnitEnums(): void
@@ -3106,6 +3123,28 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
             'https://www.foo.com/tenantPostUser/defaultTenant/concretePost/defaultUser?extra=query',
             $url->route('tenantPostUser', ['concretePost', 'extra' => 'query']),
         );
+    }
+
+    public function testPositionalValuesAreReservedForRequiredParametersAfterDefaults(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $url->defaults(['locale' => 'en', 'section' => 'news']);
+        $routes->add(new Route('GET', 'posts/{post}/{locale}/{comment}/{tab?}', ['as' => 'comments']));
+        $routes->add(new Route('GET', 'posts/{post}/{locale}/{section}', ['as' => 'posts']));
+
+        $this->assertSame('/posts/10/en/20', $url->route('comments', [10, 20], false));
+        $this->assertSame('/posts/10/fr/news', $url->route('posts', [10, 'fr'], false));
+    }
+
+    public function testExplicitEmptyParameterDoesNotTakeTheNextParametersValue(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $routes->add(new Route('GET', 'posts/{post}/{tab?}', ['as' => 'posts']));
+
+        $this->expectException(UrlGenerationException::class);
+        $this->expectExceptionMessage('Missing parameter: post');
+
+        $url->route('posts', ['post' => '', 'details']);
     }
 
     public function testUrlGenerationWithOptionalParameters(): void

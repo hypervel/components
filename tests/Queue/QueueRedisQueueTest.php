@@ -963,13 +963,10 @@ class QueueRedisQueueTest extends TestCase
 
         $redisProxy = Double::for(QueueRedisProxy::class)->strict();
         $redisProxy->expects('isCluster')->returns(true);
-        $redisProxy->expects('eval')->with(
+        $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::release(),
-            2,
-            'queues:{emails}:delayed',
-            'queues:{emails}:reserved',
-            'reserved-payload',
-            1031
+            ['queues:{emails}:delayed', 'queues:{emails}:reserved'],
+            ['reserved-payload', 1031]
         );
         $redis->expects('connection')->times(2)->returns($redisProxy);
 

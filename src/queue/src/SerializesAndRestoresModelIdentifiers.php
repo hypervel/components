@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
-use Hypervel\Support\Collection as SupportCollection;
 use LogicException;
 
 use function count;
@@ -89,7 +88,7 @@ trait SerializesAndRestoresModelIdentifiers
 
         if (! $class || count($value->id) === 0) {
             return ! is_null($value->collectionClass ?? null)
-                ? new $value->collectionClass
+                ? new $value->collectionClass([])
                 : new EloquentCollection;
         }
 
@@ -100,23 +99,29 @@ trait SerializesAndRestoresModelIdentifiers
             ->useWritePdo()
             ->get();
 
+        // The queued collection can differ from the model's default, and its constructor may require an array.
+        $collectionClass = $value->collectionClass ?? $collection::class;
+
         if (is_a($class, Pivot::class, true)
             || isset(class_uses_recursive($class)[AsPivot::class])
         ) {
+            if ($collectionClass !== $collection::class) {
+                $collection = new $collectionClass($collection->all());
+            }
+
             return $collection->loadMissing($value->relations ?? []);
         }
 
         $collection = $collection->keyBy->getQueueableId();
+        $models = [];
 
-        $collectionClass = $collection::class;
+        foreach ($value->id as $key => $id) {
+            if (($restored = $collection[$id] ?? null) !== null) {
+                $models[$key] = $restored;
+            }
+        }
 
-        $restoredCollection = new $collectionClass(
-            (new SupportCollection($value->id))
-                ->map(fn (mixed $id): ?Model => $collection[$id] ?? null)
-                ->filter()
-        );
-
-        return $restoredCollection->loadMissing($value->relations ?? []);
+        return (new $collectionClass($models))->loadMissing($value->relations ?? []);
     }
 
     /**

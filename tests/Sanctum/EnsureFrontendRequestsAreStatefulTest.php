@@ -12,8 +12,10 @@ use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Hypervel\Sanctum\Sanctum;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Testbench\TestCase;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use TypeError;
 
 use function array_slice;
@@ -37,6 +39,24 @@ class EnsureFrontendRequestsAreStatefulTest extends TestCase
         $request = Request::create('http://localhost', server: ['HTTP_REFERER' => 'https://wrong.com']);
 
         $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+    }
+
+    public function testLiteralDomainDoesNotAcceptInvalidUtf8InTheReferer(): void
+    {
+        $request = Request::create('http://localhost', server: ['HTTP_REFERER' => "https://test.com/\xFF"]);
+
+        $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+    }
+
+    public function testCurrentHostIsValidatedEvenWhenAnEarlierDomainMatches(): void
+    {
+        config(['sanctum.stateful_domains' => ['test.com', Sanctum::$currentRequestHostPlaceholder]]);
+        $request = Request::create('http://localhost', server: ['HTTP_ORIGIN' => 'https://test.com']);
+        $request->headers->set('host', 'invalid host');
+
+        $this->expectException(SuspiciousOperationException::class);
+
+        EnsureFrontendRequestsAreStateful::fromFrontend($request);
     }
 
     public function testOriginFallback(): void
@@ -165,14 +185,17 @@ class EnsureFrontendRequestsAreStatefulTest extends TestCase
         $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
     }
 
-    public function testStatefulDomainsResolverIgnoresInvalidEntries(): void
+    public function testStatefulDomainsResolverIgnoresInvalidEntriesAndResolvesCurrentHost(): void
     {
         $request = Request::create('http://localhost', server: ['HTTP_REFERER' => 'https://custom.example.com']);
 
         EnsureFrontendRequestsAreStateful::resolveStatefulDomainsUsing(
-            fn (Request $request): array => ['custom.example.com', null, '']
+            fn (Request $request): array => [null, '', 'custom.example.com', Sanctum::$currentRequestHostPlaceholder]
         );
 
+        $this->assertTrue(EnsureFrontendRequestsAreStateful::fromFrontend($request));
+
+        $request->headers->set('referer', 'http://localhost/profile');
         $this->assertTrue(EnsureFrontendRequestsAreStateful::fromFrontend($request));
     }
 

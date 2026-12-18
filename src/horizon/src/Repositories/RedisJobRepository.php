@@ -8,6 +8,7 @@ use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\LuaScripts;
+use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
@@ -16,13 +17,15 @@ use stdClass;
 use Throwable;
 
 use function array_combine;
+use function array_shift;
 use function array_values;
+use function count;
 use function is_array;
 use function json_decode;
 use function json_encode;
 use function method_exists;
 use function microtime;
-use function str_replace;
+use function strlen;
 
 class RedisJobRepository implements JobRepository
 {
@@ -33,6 +36,9 @@ class RedisJobRepository implements JobRepository
     public const int DEFAULT_FAILED_JOB_RETENTION = 10_080;
 
     public const int DEFAULT_MONITORED_JOB_RETENTION = 10_080;
+
+    // For large jobs, copying the fields through Lua costs more than the round trips it saves.
+    private const int MAX_CLUSTER_SCRIPT_FIELD_BYTES = 65_536;
 
     /**
      * The keys stored on the job hashes.
@@ -227,7 +233,7 @@ class RedisJobRepository implements JobRepository
         return $this->connection()->ensureNotQueueing()->zcount(
             $type,
             '-inf',
-            CarbonImmutable::now()->subMinutes($minutes)->getTimestamp() * -1
+            -(CarbonImmutable::now()->getTimestamp() - $minutes * 60)
         );
     }
 
@@ -288,28 +294,18 @@ class RedisJobRepository implements JobRepository
      */
     public function pushed(string $connection, string $queue, JobPayload $payload): void
     {
-        $this->pipeline(function ($pipe) use ($connection, $queue, $payload) {
-            $this->storeJobReference($pipe, 'recent_jobs', $payload);
-            $this->storeJobReference($pipe, 'pending_jobs', $payload);
+        $time = (string) microtime(true);
 
-            $time = str_replace(',', '.', (string) microtime(true));
-
-            $pipe->hmset($payload->id(), [
-                'id' => $payload->id(),
-                'connection' => $connection,
-                'queue' => $queue,
-                'name' => $payload->decoded['displayName'],
-                'status' => 'pending',
-                'payload' => $payload->value,
-                'created_at' => $time,
-                'updated_at' => $time,
-            ]);
-
-            $pipe->expireat(
-                $payload->id(),
-                CarbonImmutable::now()->addMinutes($this->pendingJobExpires)->getTimestamp()
-            );
-        });
+        $this->storeJob($payload, ['recent_jobs', 'pending_jobs'], [], [
+            'id' => $payload->id(),
+            'connection' => $connection,
+            'queue' => $queue,
+            'name' => $payload->decoded['displayName'],
+            'status' => 'pending',
+            'payload' => $payload->value,
+            'created_at' => $time,
+            'updated_at' => $time,
+        ], $this->pendingJobExpires);
     }
 
     /**
@@ -317,7 +313,7 @@ class RedisJobRepository implements JobRepository
      */
     public function reserved(string $connection, string $queue, JobPayload $payload): void
     {
-        $time = str_replace(',', '.', (string) microtime(true));
+        $time = (string) microtime(true);
 
         $this->connection()->hmset(
             $payload->id(),
@@ -340,7 +336,7 @@ class RedisJobRepository implements JobRepository
             [
                 'status' => 'pending',
                 'payload' => $payload->value,
-                'updated_at' => str_replace(',', '.', (string) microtime(true)),
+                'updated_at' => (string) microtime(true),
                 'delay' => $delay,
             ]
         );
@@ -351,27 +347,15 @@ class RedisJobRepository implements JobRepository
      */
     public function remember(string $connection, string $queue, JobPayload $payload): void
     {
-        $this->pipeline(function ($pipe) use ($connection, $queue, $payload) {
-            $this->storeJobReference($pipe, 'monitored_jobs', $payload);
-
-            $pipe->hmset(
-                $payload->id(),
-                [
-                    'id' => $payload->id(),
-                    'connection' => $connection,
-                    'queue' => $queue,
-                    'name' => $payload->decoded['displayName'],
-                    'status' => 'completed',
-                    'payload' => $payload->value,
-                    'completed_at' => str_replace(',', '.', (string) microtime(true)),
-                ]
-            );
-
-            $pipe->expireat(
-                $payload->id(),
-                CarbonImmutable::now()->addMinutes($this->monitoredJobExpires)->getTimestamp()
-            );
-        });
+        $this->storeJob($payload, ['monitored_jobs'], [], [
+            'id' => $payload->id(),
+            'connection' => $connection,
+            'queue' => $queue,
+            'name' => $payload->decoded['displayName'],
+            'status' => 'completed',
+            'payload' => $payload->value,
+            'completed_at' => (string) microtime(true),
+        ], $this->monitoredJobExpires);
     }
 
     /**
@@ -390,7 +374,7 @@ class RedisJobRepository implements JobRepository
                     [
                         'status' => 'pending',
                         'payload' => $payload->value,
-                        'updated_at' => str_replace(',', '.', (string) microtime(true)),
+                        'updated_at' => (string) microtime(true),
                         'delay' => 0,
                     ]
                 );
@@ -407,20 +391,10 @@ class RedisJobRepository implements JobRepository
             $this->updateRetryInformationOnParent($payload, $failed);
         }
 
-        $this->pipeline(function ($pipe) use ($payload, $silenced) {
-            $this->storeJobReference($pipe, $silenced ? 'silenced_jobs' : 'completed_jobs', $payload);
-            $this->removeJobReference($pipe, 'pending_jobs', $payload);
-
-            $pipe->hmset(
-                $payload->id(),
-                [
-                    'status' => 'completed',
-                    'completed_at' => str_replace(',', '.', (string) microtime(true)),
-                ]
-            );
-
-            $pipe->expireat($payload->id(), CarbonImmutable::now()->addMinutes($this->completedJobExpires)->getTimestamp());
-        });
+        $this->storeJob($payload, [$silenced ? 'silenced_jobs' : 'completed_jobs'], ['pending_jobs'], [
+            'status' => 'completed',
+            'completed_at' => (string) microtime(true),
+        ], $this->completedJobExpires);
     }
 
     /**
@@ -463,9 +437,15 @@ class RedisJobRepository implements JobRepository
      */
     public function deleteMonitored(array $ids): void
     {
-        $this->pipeline(function ($pipe) use ($ids) {
+        if ($ids === []) {
+            return;
+        }
+
+        $expiresAt = CarbonImmutable::now()->addDays(7)->getTimestamp();
+
+        $this->pipeline(static function ($pipe) use ($ids, $expiresAt) {
             foreach ($ids as $id) {
-                $pipe->expireat($id, CarbonImmutable::now()->addDays(7)->getTimestamp());
+                $pipe->expireat($id, $expiresAt);
             }
         });
     }
@@ -475,37 +455,21 @@ class RedisJobRepository implements JobRepository
      */
     public function trimRecentJobs(): void
     {
-        // Pipeline callbacks receive the native phpredis client, which requires string score bounds.
-        $this->pipeline(function ($pipe) {
-            $pipe->zRemRangeByScore(
-                'recent_jobs',
-                (string) (CarbonImmutable::now()->subMinutes($this->recentJobExpires)->getTimestamp() * -1),
-                '+inf'
-            );
+        $now = CarbonImmutable::now()->getTimestamp();
 
-            $pipe->zRemRangeByScore(
-                'recent_failed_jobs',
-                (string) (CarbonImmutable::now()->subMinutes($this->recentFailedJobExpires)->getTimestamp() * -1),
-                '+inf'
-            );
+        $retention = [
+            'recent_jobs' => $this->recentJobExpires,
+            'recent_failed_jobs' => $this->recentFailedJobExpires,
+            'pending_jobs' => $this->pendingJobExpires,
+            'completed_jobs' => $this->completedJobExpires,
+            'silenced_jobs' => $this->completedJobExpires,
+        ];
 
-            $pipe->zRemRangeByScore(
-                'pending_jobs',
-                (string) (CarbonImmutable::now()->subMinutes($this->pendingJobExpires)->getTimestamp() * -1),
-                '+inf'
-            );
-
-            $pipe->zRemRangeByScore(
-                'completed_jobs',
-                (string) (CarbonImmutable::now()->subMinutes($this->completedJobExpires)->getTimestamp() * -1),
-                '+inf'
-            );
-
-            $pipe->zRemRangeByScore(
-                'silenced_jobs',
-                (string) (CarbonImmutable::now()->subMinutes($this->completedJobExpires)->getTimestamp() * -1),
-                '+inf'
-            );
+        $this->pipeline(static function ($pipe) use ($now, $retention) {
+            // Pipeline callbacks receive the native phpredis client, which requires string score bounds.
+            foreach ($retention as $type => $minutes) {
+                $pipe->zRemRangeByScore($type, (string) -($now - $minutes * 60), '+inf');
+            }
         });
     }
 
@@ -516,7 +480,7 @@ class RedisJobRepository implements JobRepository
     {
         $this->connection()->zRemRangeByScore(
             'failed_jobs',
-            CarbonImmutable::now()->subMinutes($this->failedJobExpires)->getTimestamp() * -1,
+            -(CarbonImmutable::now()->getTimestamp() - $this->failedJobExpires * 60),
             '+inf'
         );
     }
@@ -528,7 +492,7 @@ class RedisJobRepository implements JobRepository
     {
         $this->connection()->zRemRangeByScore(
             'monitored_jobs',
-            CarbonImmutable::now()->subMinutes($this->monitoredJobExpires)->getTimestamp() * -1,
+            -(CarbonImmutable::now()->getTimestamp() - $this->monitoredJobExpires * 60),
             '+inf'
         );
     }
@@ -559,35 +523,87 @@ class RedisJobRepository implements JobRepository
      */
     public function failed(Throwable $exception, string $connection, string $queue, JobPayload $payload): void
     {
-        $this->pipeline(function ($pipe) use ($exception, $connection, $queue, $payload) {
-            $this->storeJobReference($pipe, 'failed_jobs', $payload);
-            $this->storeJobReference($pipe, 'recent_failed_jobs', $payload);
-            $this->removeJobReference($pipe, 'pending_jobs', $payload);
-            $this->removeJobReference($pipe, 'completed_jobs', $payload);
-            $this->removeJobReference($pipe, 'silenced_jobs', $payload);
+        $this->storeJob($payload, ['failed_jobs', 'recent_failed_jobs'], ['pending_jobs', 'completed_jobs', 'silenced_jobs'], [
+            'id' => $payload->id(),
+            'connection' => $connection,
+            'queue' => $queue,
+            'name' => $payload->decoded['displayName'],
+            'status' => 'failed',
+            'payload' => $payload->value,
+            'exception' => (string) $exception,
+            'context' => method_exists($exception, 'context') ? json_encode($exception->context()) : null,
+            'failed_at' => (string) microtime(true),
+        ], $this->failedJobExpires);
+    }
 
-            $pipe->hmset(
-                $payload->id(),
-                [
-                    'id' => $payload->id(),
-                    'connection' => $connection,
-                    'queue' => $queue,
-                    'name' => $payload->decoded['displayName'],
-                    'status' => 'failed',
-                    'payload' => $payload->value,
-                    'exception' => (string) $exception,
-                    'context' => method_exists($exception, 'context')
-                        ? json_encode($exception->context())
-                        : null,
-                    'failed_at' => str_replace(',', '.', (string) microtime(true)),
-                ]
-            );
+    /**
+     * Update the job hash, its expiration and its sorted set memberships.
+     *
+     * @param list<string> $addTo
+     * @param list<string> $removeFrom
+     * @param array<string, null|false|string> $fields
+     */
+    private function storeJob(JobPayload $payload, array $addTo, array $removeFrom, array $fields, int $retentionMinutes): void
+    {
+        $id = $payload->id();
+        $expiresAt = CarbonImmutable::now()->getTimestamp() + $retentionMinutes * 60;
 
-            $pipe->expireat(
-                $payload->id(),
-                CarbonImmutable::now()->addMinutes($this->failedJobExpires)->getTimestamp()
-            );
+        // Cluster transactions wait for each command. Keep the pipeline hooks for custom repositories.
+        if (static::class === self::class
+            && ($redis = $this->connection())->isCluster()
+            && $this->fitsInScript($fields)) {
+            $redis->ensureNotQueueing()->withConnection(static function (RedisConnection $connection) use ($id, $addTo, $removeFrom, $fields, $expiresAt): void {
+                $values = [$id, ...$fields];
+
+                if ($connection->serialized() || $connection->compressed()) {
+                    $values = $connection->pack($values);
+                }
+
+                $arguments = [array_shift($values), (string) -microtime(true), count($addTo), $expiresAt];
+
+                foreach ($values as $name => $value) {
+                    $arguments[] = $name;
+                    $arguments[] = (string) $value;
+                }
+
+                $connection->evalWithShaCache(LuaScripts::storeJob(), [$id, ...$addTo, ...$removeFrom], $arguments);
+            });
+
+            return;
+        }
+
+        $this->pipeline(function ($pipe) use ($payload, $id, $addTo, $removeFrom, $fields, $expiresAt): void {
+            foreach ($addTo as $key) {
+                $this->storeJobReference($pipe, $key, $payload);
+            }
+
+            foreach ($removeFrom as $key) {
+                $this->removeJobReference($pipe, $key, $payload);
+            }
+
+            $pipe->hmset($id, $fields);
+            $pipe->expireat($id, $expiresAt);
         });
+    }
+
+    /**
+     * Determine if the job fields are small enough for the Cluster script.
+     *
+     * @param array<string, null|false|string> $fields
+     */
+    private function fitsInScript(array $fields): bool
+    {
+        $bytes = 0;
+
+        foreach ($fields as $value) {
+            $bytes += strlen((string) $value);
+
+            if ($bytes > self::MAX_CLUSTER_SCRIPT_FIELD_BYTES) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -595,7 +611,7 @@ class RedisJobRepository implements JobRepository
      */
     protected function storeJobReference(mixed $pipe, string $key, JobPayload $payload): void
     {
-        $pipe->zadd($key, str_replace(',', '.', (string) (microtime(true) * -1)), $payload->id());
+        $pipe->zadd($key, (string) -microtime(true), $payload->id());
     }
 
     /**

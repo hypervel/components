@@ -51,6 +51,7 @@ use function rtrim;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function strpos;
 use function substr;
 use function trim;
@@ -612,10 +613,10 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function formatParameters(mixed $parameters): array
     {
-        $parameters = Arr::wrap($parameters);
+        $formatted = [];
 
-        foreach ($parameters as $key => $parameter) {
-            $parameters[$key] = match (true) {
+        foreach (Arr::wrap($parameters) as $key => $parameter) {
+            $formatted[$key] = match (true) {
                 $parameter instanceof UrlRoutable => $parameter->getRouteKey(),
                 $parameter === true => '1',
                 $parameter === false => '0',
@@ -623,7 +624,7 @@ class UrlGenerator implements UrlGeneratorContract
             };
         }
 
-        return $parameters;
+        return $formatted;
     }
 
     /**
@@ -652,7 +653,13 @@ class UrlGenerator implements UrlGeneratorContract
 
         $start = str_starts_with($root, 'http://') ? 'http://' : 'https://';
 
-        return preg_replace('~' . $start . '~', $scheme, $root, 1);
+        if ($scheme === $start) {
+            return $root;
+        }
+
+        return str_starts_with($root, $start)
+            ? $scheme . substr($root, strlen($start))
+            : preg_replace('~' . $start . '~', $scheme, $root, 1);
     }
 
     /**
@@ -705,11 +712,11 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function isValidUrl(string $path): bool
     {
-        if (! preg_match('~^(#|//|https?://|(mailto|tel|sms):)~', $path)) {
-            return filter_var($path, FILTER_VALIDATE_URL) !== false;
+        if (preg_match('~^(#|//|https?://|(mailto|tel|sms):)~', $path)) {
+            return true;
         }
 
-        return true;
+        return str_contains($path, ':') && filter_var($path, FILTER_VALIDATE_URL) !== false;
     }
 
     /**

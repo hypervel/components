@@ -13,6 +13,7 @@ use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -160,6 +161,29 @@ class RouteCollectionTest extends RoutingTestCase
         // After the refresh, the name will be properly set to the route.
         $this->routeCollection->refreshNameLookups();
         $this->assertEquals($routeIndex, $this->routeCollection->getByName('route_name'));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRefreshTracksFluentNamesAndReplacedActions(bool $compiled): void
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $router->get('home', static fn () => null)->name('home');
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $routes = $router->getRoutes();
+        $route = $router->get('items')->name('items')->uses('ItemsController@index');
+        $routes->refreshNameLookups();
+        $routes->refreshActionLookups();
+        $this->assertSame($route, $routes->getByName('items'));
+        $this->assertSame($route, $routes->getByAction('ItemsController@index'));
+
+        $route->uses(static fn () => 'items');
+        $routes->refreshActionLookups();
+        $this->assertNull($routes->getByAction('ItemsController@index'));
+        $this->assertSame('Closure', $route->getActionName());
     }
 
     public function testRouteCollectionCanGetAllRoutes(): void
@@ -422,6 +446,55 @@ class RouteCollectionTest extends RoutingTestCase
         $this->assertSame('first', $this->routeCollection->match($request)->getName());
     }
 
+    public function testOverlappingMethodListsRetainTheirOrderAndConstraints(): void
+    {
+        $this->routeCollection->add((new Route('GET', 'articles/{id}', static fn () => null))->whereNumber('id')->name('number'));
+        $this->routeCollection->add((new Route(['GET', 'POST'], 'articles/{id}', static fn () => null))->name('other'));
+
+        foreach ([$this->routeCollection, $this->toCompiledRouteCollection()] as $routes) {
+            $this->assertSame('number', $routes->match(Request::create('/articles/42'))->getName());
+            $this->assertSame('other', $routes->match(Request::create('/articles/new'))->getName());
+            $this->assertSame('other', $routes->match(Request::create('/articles/42', 'POST'))->getName());
+            $this->assertCount(2, $routes->get('GET'));
+        }
+    }
+
+    public function testDistinctDomainAndPathPairsKeepSeparateRoutes(): void
+    {
+        $action = static fn () => null;
+        $this->routeCollection->add((new Route('GET', 'member/{id}', $action))->domain('example.co')->name('member'));
+        $this->routeCollection->add((new Route('GET', 'ember/{id}', $action))->domain('example.com')->name('ember'));
+        $this->routeCollection->add((new Route('GET', 'example.comember/{id}', $action))->name('plain'));
+
+        foreach ([$this->routeCollection, $this->toCompiledRouteCollection()] as $routes) {
+            $this->assertSame('member', $routes->match(Request::create('https://example.co/member/42'))->getName());
+            $this->assertSame('ember', $routes->match(Request::create('https://example.com/ember/42'))->getName());
+            $this->assertSame('plain', $routes->match(Request::create('/example.comember/42'))->getName());
+            $this->assertCount(3, $routes->getRoutesByMethod()['GET']);
+            $options = $routes->match(Request::create('https://example.co/member/42', 'OPTIONS'));
+            $this->assertSame('GET,HEAD', $options->getAction('uses')()->headers->get('Allow'));
+        }
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testFluentDomainRegistrationPreservesTheGeneralRouteInEitherOrder(bool $domainFirst): void
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $action = static fn () => null;
+        foreach ([$domainFirst, ! $domainFirst] as $domain) {
+            $route = $router->get('offers', $action);
+            if ($domain) {
+                $route->domain('shop.test')->name('shop');
+            } else {
+                $route->name('general');
+            }
+        }
+
+        $this->assertSame('shop', $router->getRoutes()->match(Request::create('https://shop.test/offers'))->getName());
+        $this->assertSame('general', $router->getRoutes()->match(Request::create('https://example.test/offers'))->getName());
+    }
+
     public function testPrependsRoutesWithDomain(): void
     {
         $this->routeCollection->add(
@@ -495,6 +568,19 @@ class RouteCollectionTest extends RoutingTestCase
         $request = Request::create('http://api.test/users', 'GET');
 
         $this->assertSame('with-domain', $this->routeCollection->match($request)->getName());
+    }
+
+    public function testDomainFallbackYieldsToARegularRouteButPrecedesTheGeneralFallback(): void
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $router->fallback(static fn () => null)->name('general');
+        $router->fallback(static fn () => null)->domain('shop.test')->name('shop');
+        $router->get('offers', static fn () => null)->name('offers');
+
+        $routes = $router->getRoutes();
+        $this->assertSame('offers', $routes->match(Request::create('https://shop.test/offers'))->getName());
+        $this->assertSame('shop', $routes->match(Request::create('https://shop.test/missing'))->getName());
+        $this->assertSame('general', $routes->match(Request::create('https://example.test/missing'))->getName());
     }
 
     public function testDuplicateDomainRoutesReplaceTheExistingRouteInEveryLookup(): void

@@ -26,6 +26,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 use function is_object;
@@ -769,6 +770,36 @@ class HasPermissionsTest extends TestCase
             'sync permission effects' => ['syncPermissionEffects', [['edit-articles'], ['edit-blog']]],
             'revoke permission' => ['revokePermissionTo', ['edit-news']],
         ];
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMissingPermissionKeysCannotMatchEachOther(bool $role): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $subject = $role ? $this->testUserRole : $this->testUser;
+        $subject->givePermissionTo('edit-articles')->load('permissions:name,guard_name');
+        $other = app(Permission::class)->select('name', 'guard_name')->where('name', 'edit-blog')->firstOrFail();
+
+        $this->expectException(MissingAttributeException::class);
+        if ($role) {
+            $subject->hasPermissionTo($other);
+        } else {
+            $subject->hasDirectPermission($other);
+        }
+    }
+
+    public function testRevokingByNameRequiresTheProjectedName(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $this->testUser->givePermissionTo('edit-articles');
+        $permission = $this->testUserPermission->newQuery()
+            ->select($this->testUserPermission->getKeyName(), 'guard_name')
+            ->findOrFail($this->testUserPermission->getKey());
+
+        $this->assertTrue($this->testUser->hasPermissionTo($permission));
+        $this->expectException(MissingAttributeException::class);
+        $this->testUser->revokePermissionTo([$permission]);
     }
 
     public function testRevokingAPermissionArrayPreservesNameBasedResolution(): void

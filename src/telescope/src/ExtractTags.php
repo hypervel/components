@@ -11,6 +11,7 @@ use Hypervel\Mail\SendQueuedMailable;
 use Hypervel\Notifications\SendQueuedNotifications;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
+use PropertyHookType;
 use ReflectionClass;
 use ReflectionException;
 use stdClass;
@@ -116,14 +117,22 @@ class ExtractTags
      */
     protected static function modelsFor(array $targets): Collection
     {
-        return Collection::make($targets)->map(function ($target) {
+        $models = [];
+
+        foreach ($targets as $target) {
             // Unlike Laravel, a parent's private properties are read too, since the target holds them.
-            return Collection::make(ClassMetadataCache::allProperties($target))->map(function ($property) use ($target) {
-                if (! is_object($target) || $property->isInitialized($target)) {
-                    return static::resolveValue($property->getValue($target));
+            foreach (ClassMetadataCache::instanceProperties($target) as $property) {
+                if (! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {
+                    continue;
                 }
-            })->collapse()->filter();
-        })->collapse()->unique();
+
+                foreach (static::resolveValue($property->getValue($target)) ?? [] as $model) {
+                    $models[] = $model;
+                }
+            }
+        }
+
+        return Collection::make($models)->unique();
     }
 
     /**
@@ -155,7 +164,7 @@ class ExtractTags
             case $value instanceof Model:
                 return Collection::make([$value]);
             case $value instanceof Collection:
-                return $value->flatten();
+                return $value->flatten()->whereInstanceOf(Model::class);
         }
 
         return null;

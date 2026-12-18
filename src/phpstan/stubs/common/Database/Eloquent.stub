@@ -2,10 +2,11 @@
 
 namespace Hypervel\Database\Eloquent;
 
+use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Database\RecordsNotFoundException;
 
 /**
- * @template TModel of Model
+ * @template TModel of UrlRoutable
  */
 class ModelNotFoundException extends RecordsNotFoundException
 {}

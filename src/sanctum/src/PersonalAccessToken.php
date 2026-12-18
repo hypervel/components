@@ -118,8 +118,8 @@ class PersonalAccessToken extends Model implements HasAbilities
             return null;
         }
 
-        if (in_array((new static)->getKeyType(), ['int', 'integer'], true)
-            && (! ctype_digit($id) || filter_var($id, FILTER_VALIDATE_INT) === false)) {
+        if ((! ctype_digit($id) || filter_var($id, FILTER_VALIDATE_INT) === false)
+            && in_array((new static)->getKeyType(), ['int', 'integer'], true)) {
             return null;
         }
 

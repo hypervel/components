@@ -22,29 +22,36 @@ use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
 
-$socket = getenv('QUEUE_BENCHMARK_REDIS_SOCKET') ?: throw new RuntimeException('Set QUEUE_BENCHMARK_REDIS_SOCKET to a disposable Redis socket.');
+$cluster = getenv('QUEUE_BENCHMARK_REDIS_CLUSTER');
 
 Bootstrapper::bootstrap();
 $app = Application::create(options: ['load_environment_variables' => false]);
 $redis = null;
 
 try {
-    $connection = [
-        'host' => $socket,
-        'port' => 0,
-        'database' => 0,
-        'pool' => ['max_connections' => 1, 'heartbeat_interval' => null],
-    ];
+    $connection = $cluster
+        ? ['cluster' => ['enabled' => true, 'seeds' => explode(',', $cluster)]]
+        : [
+            'host' => getenv('QUEUE_BENCHMARK_REDIS_SOCKET') ?: throw new RuntimeException('Set QUEUE_BENCHMARK_REDIS_SOCKET or QUEUE_BENCHMARK_REDIS_CLUSTER.'),
+            'port' => 0,
+            'database' => 0,
+        ];
+    $connection['pool'] = ['max_connections' => 1, 'heartbeat_interval' => null];
     $app->make('config')->set('database.redis.benchmark', $connection);
+    $connection['prefix'] = '{bench-' . bin2hex(random_bytes(8)) . '}:';
     $app->make('config')->set('database.redis.horizon', $connection);
     $redis = $app->make(RedisFactory::class);
 
-    $listener = new MarkJobsAsMigrated(new RedisJobRepository($redis));
+    $jobs = new RedisJobRepository($redis);
+    $listener = new MarkJobsAsMigrated($jobs);
     $app->make(Dispatcher::class)->listen(JobsMigrated::class, $listener->handle(...));
     $scenarios = [];
 
     foreach (['empty' => 60, 'ready' => 60, 'no-retry' => null, 'expired' => 0, 'horizon-empty' => 60, 'horizon-ready' => 60] as $case => $retryAfter) {
         $name = 'bench-' . bin2hex(random_bytes(8));
+        if ($cluster) {
+            $name = '{' . $name . '}';
+        }
         $class = str_starts_with($case, 'horizon-') ? HorizonQueue::class : RedisQueue::class;
         $queue = new $class($redis, $name, 'benchmark', $retryAfter);
         $queue->setContainer($app)->setConnectionName('redis');
@@ -82,6 +89,17 @@ LUA, 2, "queues:{$name}", "queues:{$name}:notify");
     $payload = json_encode(['id' => $name, 'displayName' => $name], JSON_THROW_ON_ERROR);
     $job = new RedisJob($app, new HorizonQueue($redis), $payload, $payload, 'redis', $name, 1);
     $event = new JobDeleted($job, $payload);
+    $scenarios['horizon-status'] = static function (int $operations) use ($jobs, $event, $redis, $name): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $jobs->pushed('redis', $name, $event->payload);
+            $jobs->completed($event->payload);
+        }
+
+        if ($redis->connection('horizon')->hget($name, 'status') !== 'completed' || $jobs->countPending() !== 0) {
+            throw new RuntimeException('Unexpected Horizon job status.');
+        }
+    };
+
     $metrics = new RedisMetricsRepository($redis);
     $watch = new Stopwatch;
     $update = new UpdateJobMetrics($metrics, $watch);

@@ -297,15 +297,19 @@ class Role extends Model implements RoleContract
 
         $permission = $this->filterPermission($permission, $guardName);
 
-        if (! $this->getGuardNames()->contains($permission->guard_name)) {
+        $permissionGuard = Guard::getRoleOrPermissionGuard($permission);
+        $guards = $this->getGuardNames();
+
+        if (! $guards->containsStrict($permissionGuard)) {
             throw GuardDoesNotMatch::create(
-                $permission->guard_name,
-                $guardName !== null && $guardName !== '' ? collect([$guardName]) : $this->getGuardNames()
+                $permissionGuard,
+                $guardName !== null && $guardName !== '' ? collect([$guardName]) : $guards
             );
         }
 
+        $key = $this->requireModelKey($permission);
         $rolePermission = $this->relationCollection($this, 'permissions')
-            ->first(fn (Model $rolePermission): bool => $rolePermission->getKey() === $permission->getKey());
+            ->first(fn (Model $rolePermission): bool => $this->requireModelKey($rolePermission) === $key);
 
         return $rolePermission !== null && ! $this->pivotIsDenied($rolePermission);
     }

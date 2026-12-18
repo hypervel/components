@@ -867,6 +867,19 @@ class Store implements Session
     }
 
     /**
+     * Read the session ID and started flag without generating an ID.
+     *
+     * @internal
+     * @return array{0: null|string, 1: bool}
+     */
+    public function getIdAndStartedState(): array
+    {
+        $state = CoroutineContext::get($this->stateContextKey);
+
+        return $state === null ? [null, false] : [$state->id, $state->started];
+    }
+
+    /**
      * Set the session ID.
      */
     public function setId(?string $id): void

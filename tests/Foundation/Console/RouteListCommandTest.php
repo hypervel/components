@@ -185,8 +185,8 @@ class RouteListCommandTest extends TestCase
         $routes = json_decode($output, true);
 
         $this->assertCount(3, $routes);
-        $this->assertSame('example', $routes[0]['uri']);
-        $this->assertSame('sub-example', $routes[1]['uri']);
+        $this->assertSame('sub-example', $routes[0]['uri']);
+        $this->assertSame('example', $routes[1]['uri']);
         $this->assertSame('example-group', $routes[2]['uri']);
 
         foreach ($routes as $route) {

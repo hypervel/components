@@ -50,7 +50,6 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Sleep;
-use Hypervel\Support\Str;
 use LogicException;
 use PDOException;
 use Swoole\Coroutine as SwooleCoroutine;
@@ -155,6 +154,8 @@ class Worker
      * @var array<string, RunningJob>
      */
     protected array $runningJobs = [];
+
+    private int $lastAttemptId = 0;
 
     /**
      * Declared timeouts, keyed by attempt ID. In kill mode, true means notification has finished.
@@ -537,6 +538,8 @@ class Worker
                 ));
                 if ($this->stoppingForTimeout()) {
                     // Leave an already reserved job for its normal reservation expiry.
+                    unset($job);
+
                     continue;
                 }
 
@@ -584,6 +587,9 @@ class Worker
                         hasRunningJobs: ! $concurrent->isEmpty(),
                     ),
                 ));
+
+                // The next pop can block indefinitely.
+                unset($job);
 
                 if ($stop !== null) {
                     [$status, $reason] = $stop;
@@ -1109,7 +1115,7 @@ class Worker
      */
     protected function timeoutForJob(?JobContract $job, WorkerOptions $options): int
     {
-        return $job && ! is_null($job->timeout()) ? $job->timeout() : $options->timeout;
+        return $job?->timeout() ?? $options->timeout;
     }
 
     /**
@@ -1333,12 +1339,10 @@ class Worker
     {
         $contextValues = $options->coroutineContext;
         $previousContextValues = [];
-        $previousContextExists = [];
 
         // Daemon jobs and monitor ticks run in child coroutines, so command/output
         // context has to be seeded explicitly while worker lifecycle events run.
         foreach ($contextValues as $key => $value) {
-            $previousContextExists[$key] = CoroutineContext::has($key);
             $previousContextValues[$key] = CoroutineContext::get($key);
 
             CoroutineContext::set($key, $value);
@@ -1347,9 +1351,9 @@ class Worker
         try {
             return $callback();
         } finally {
-            foreach ($contextValues as $key => $_) {
-                if ($previousContextExists[$key]) {
-                    CoroutineContext::set($key, $previousContextValues[$key]);
+            foreach ($previousContextValues as $key => $previous) {
+                if ($previous !== null) {
+                    CoroutineContext::set($key, $previous);
                 } else {
                     CoroutineContext::forget($key);
                 }
@@ -1655,7 +1659,10 @@ class Worker
      */
     protected function registerCoroutineJob(JobContract $job, WorkerOptions $options, ?JobProcessingMarker $processingMarker = null): string
     {
-        $this->runningJobs[$jobId = Str::uuid()->toString()] = [
+        // Tracking is local to this worker and must stay unique even when UUIDs are frozen.
+        $jobId = 'attempt:' . ++$this->lastAttemptId;
+
+        $this->runningJobs[$jobId] = [
             'job' => $job,
             'processing_marker' => $processingMarker,
             'coroutine_id' => Coroutine::id(),
