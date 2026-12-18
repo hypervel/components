@@ -82,6 +82,7 @@ class ValidationData
                 $value = static::encodeKeys($value);
             }
 
+            // Keep this inline so ordinary form keys need neither a method call nor a placeholder lookup.
             if (is_string($key) && (str_contains($key, '.') || str_contains($key, '*'))) {
                 $key = str_replace(['.', '*'], $placeholders ??= self::placeholders(), $key);
             }

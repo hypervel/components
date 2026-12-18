@@ -31,8 +31,11 @@ use Sentry\SentrySdk;
 use Sentry\Tracing\SpanStatus;
 use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Process\Process;
 
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
 use function usleep;
 
 class CoroutineSafetyTest extends TestCase
@@ -178,5 +181,59 @@ class CoroutineSafetyTest extends TestCase
         $this->assertSame($finishedAt, $parentSpan->getEndTimestamp());
         $this->assertEquals(SpanStatus::deadlineExceeded(), $parentSpan->getStatus());
         $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
+    }
+
+    public function testFlushedFeatureStateCleanupTerminatesAndPreservesPostFlushHubState(): void
+    {
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        $script = <<<'PHP'
+require $argv[1];
+
+use Hypervel\Context\CoroutineContext;
+use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
+use Hypervel\Sentry\Hub;
+use Sentry\SentrySdk;
+use Sentry\Tracing\Span;
+
+\Swoole\Coroutine\run(static function (): void {
+    $hub = new Hub;
+    SentrySdk::setCurrentHub($hub);
+    $abandoned = new Span;
+    $current = new Span;
+
+    // Registered first so LIFO defer order runs it after the pre-flush tracker cleanup.
+    \Swoole\Coroutine::defer(static function () use ($hub, $abandoned, $current): void {
+        echo json_encode([
+            (string) $abandoned->getStatus(),
+            $abandoned->getEndTimestamp() !== null,
+            $hub->getSpan() === $current,
+            $hub->popScope(),
+        ], JSON_THROW_ON_ERROR);
+    });
+
+    $tracker = new class {
+        use TracksPushedScopesAndSpans {
+            pushScope as public;
+            pushSpan as public;
+        }
+    };
+
+    $tracker->pushScope();
+    $tracker->pushSpan($abandoned);
+    CoroutineContext::flush();
+    $hub->pushScope();
+    $hub->setSpan($current);
+});
+PHP;
+
+        // Run in a bounded subprocess so an infinite cleanup loop fails quickly instead of hanging the worker.
+        $process = new Process([PHP_BINARY, '-r', $script, $autoload]);
+        $process->setTimeout(5);
+        $process->mustRun();
+
+        $this->assertSame(
+            ['internal_error', true, true, true],
+            json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 }

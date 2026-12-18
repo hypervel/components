@@ -87,6 +87,7 @@ class PruneStaleConnections
     {
         $fallback = null;
 
+        // Looking up each subscription avoids scanning unrelated channels for every stale socket.
         foreach ($connection->channels() as $name) {
             $channelConnection = $channels->find($name)?->findById($connection->id());
 

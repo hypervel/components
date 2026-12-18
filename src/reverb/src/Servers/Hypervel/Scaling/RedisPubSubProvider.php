@@ -15,6 +15,7 @@ use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
+use Hypervel\Support\FailureReporter as SupportFailureReporter;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -189,11 +190,7 @@ class RedisPubSubProvider implements PubSubProvider
             try {
                 $this->messageHandler->handle($message->payload);
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                FailureReporter::report($exception);
+                FailureReporter::reportUnlessCanceled($exception);
                 unset($exception);
             }
         }
@@ -207,11 +204,18 @@ class RedisPubSubProvider implements PubSubProvider
         try {
             ConnectionResolver::releaseIdleConnections();
         } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
+            FailureReporter::reportUnlessCanceled($exception);
 
-            FailureReporter::report($exception);
+            // Reporting can borrow a fresh database session; release it once before waiting.
+            try {
+                ConnectionResolver::releaseIdleConnections();
+            } catch (Throwable $retryException) {
+                if (Coroutine::causedByCancellation($retryException)) {
+                    throw $retryException;
+                }
+
+                SupportFailureReporter::log($retryException);
+            }
         }
     }
 

@@ -126,6 +126,7 @@ class Dispatcher implements QueueingDispatcher
 
             if (! $handler) {
                 $container = $this->container;
+                // The dispatcher outlives the request. Pass each command into the cached pipeline so it cannot retain the last one.
                 $pipeline = $this->commandPipeline ??= $this->pipeline->toClosure(
                     static fn (mixed $command): mixed => self::invokeCommand($container, $command)
                 );

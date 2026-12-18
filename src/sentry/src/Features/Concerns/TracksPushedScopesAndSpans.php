@@ -136,20 +136,36 @@ trait TracksPushedScopesAndSpans
 
         if (! isset($state->cleanupRegistered[static::class]) && Coroutine::inCoroutine()) {
             $state->cleanupRegistered[static::class] = true;
-            Coroutine::defer(function () use ($state): void {
+            Coroutine::defer(static function () use ($state): void {
+                $active = FeatureState::existing() === $state;
+
                 foreach ($state->localSpans[static::class] ?? [] as $span) {
                     self::finishAbandonedSpan($span);
                 }
 
-                while (($span = $this->maybePopSpan()) !== null) {
-                    self::finishAbandonedSpan($span);
+                while (! empty($state->spans[static::class])) {
+                    $entry = array_pop($state->spans[static::class]);
+
+                    if ($active) {
+                        SentrySdk::getCurrentHub()->setSpan($entry['parent']);
+                    }
+
+                    self::finishAbandonedSpan($entry['span']);
                 }
 
-                while (! empty($state->scopeCounts[static::class])) {
-                    $this->maybePopScope();
+                if ($active) {
+                    while (! empty($state->scopeCounts[static::class])) {
+                        --$state->scopeCounts[static::class];
+                        SentrySdk::getCurrentHub()->popScope();
+                    }
                 }
 
-                unset($state->localSpans[static::class], $state->cleanupRegistered[static::class]);
+                unset(
+                    $state->spans[static::class],
+                    $state->localSpans[static::class],
+                    $state->scopeCounts[static::class],
+                    $state->cleanupRegistered[static::class],
+                );
             });
         }
 
