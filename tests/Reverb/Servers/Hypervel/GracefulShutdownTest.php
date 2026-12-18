@@ -26,6 +26,7 @@ use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -35,6 +36,7 @@ use Throwable;
 
 use function array_replace;
 use function ini_set;
+use function substr_count;
 use function usleep;
 
 class GracefulShutdownTest extends ReverbTestCase
@@ -144,7 +146,9 @@ class GracefulShutdownTest extends ReverbTestCase
         $this->assertSame(['drain', 'subscriber', 'webhooks'], $provider->operations);
     }
 
-    public function testShutdownReportingFallsBackToThePhpErrorLog(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testShutdownReportingFallsBackToThePhpErrorLog(bool $rethrowOriginal): void
     {
         $directory = ParallelTesting::tempDir('ReverbShutdownReportingTest');
         mkdir($directory, 0777, true);
@@ -154,7 +158,7 @@ class GracefulShutdownTest extends ReverbTestCase
         $exceptionHandler = Double::for(ExceptionHandler::class)->strict();
         $exceptionHandler->expects('report')
             ->with(Argument::same($failure))
-            ->throws(new RuntimeException('Reporting failed.'));
+            ->throws($rethrowOriginal ? $failure : new RuntimeException('Reporting failed.'));
         $this->app->instance(ExceptionHandler::class, $exceptionHandler);
         $provider = new GracefulShutdownServiceProviderProbe($this->app);
 
@@ -163,8 +167,10 @@ class GracefulShutdownTest extends ReverbTestCase
             $contents = file_get_contents($errorLog);
 
             $this->assertIsString($contents);
-            $this->assertStringContainsString('Connection drain failed.', $contents);
-            $this->assertStringContainsString('Reporting failed.', $contents);
+            $this->assertSame(1, substr_count($contents, 'Connection drain failed.'));
+            if (! $rethrowOriginal) {
+                $this->assertStringContainsString('Reporting failed.', $contents);
+            }
         } finally {
             if ($previousErrorLog !== false) {
                 ini_set('error_log', $previousErrorLog);

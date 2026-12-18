@@ -754,13 +754,21 @@ class ServerTest extends TestCase
         ];
     }
 
-    public function testCancellationReportsTheHeldFailureAndCanceledListenerFailures(): void
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'reporting cancellation')]
+    public function testCancellationReportsTheHeldFailureAndCanceledListenerFailures(bool $fromReporting): void
     {
         CoordinatorManager::until(Constants::WORKER_START)->resume();
         $heldFailure = new RuntimeException('Handled listener failed.');
+        $secondaryFailure = new RuntimeException('ResponseSent listener failed.');
         $listenerFailure = new RuntimeException('Canceled listener failed.');
         $cancellation = new CanceledException;
         $handler = $this->bindReportingHandler();
+
+        if ($fromReporting) {
+            $handler->expects('report')->with(Argument::same($secondaryFailure))->ordered()->throws($cancellation);
+        }
+
         $handler->expects('report')->with(Argument::same($listenerFailure))->ordered();
         $handler->expects('report')->with(Argument::same($heldFailure))->ordered();
 
@@ -770,7 +778,11 @@ class ServerTest extends TestCase
 
         $events = new Dispatcher;
         $events->listen(RequestHandled::class, static fn () => throw $heldFailure);
-        $events->listen(ResponseSent::class, static fn () => throw $cancellation);
+        $events->listen(ResponseSent::class, static fn () => throw $fromReporting ? $secondaryFailure : $cancellation);
+        $terminated = false;
+        $events->listen(RequestTerminated::class, static function () use (&$terminated): void {
+            $terminated = true;
+        });
         $canceled = null;
         $events->listen(RequestCanceled::class, static function (RequestCanceled $event) use (&$canceled, $listenerFailure): never {
             $canceled = $event;
@@ -791,15 +803,21 @@ class ServerTest extends TestCase
         $swooleResponse->allows('header')->returns(true);
         $swooleResponse->expects('end')->with('OK')->returns(true);
 
-        try {
-            $server->onRequest($this->createSwooleRequest(), $swooleResponse);
-            $this->fail('Expected the cancellation to escape.');
-        } catch (CanceledException $exception) {
-            $this->assertSame($cancellation, $exception);
-        }
+        $caught = null;
 
-        $this->assertSame($heldFailure, $canceled->exception);
-        $this->assertNotNull($canceled->response);
+        wait(function () use ($server, $swooleResponse, &$caught): void {
+            try {
+                $server->onRequest($this->createSwooleRequest(), $swooleResponse);
+            } catch (Throwable $exception) {
+                $caught = $exception;
+            }
+        });
+
+        $this->assertSame($cancellation, $caught);
+        $this->assertFalse($terminated);
+        $this->assertSame($cancellation, $canceled?->cancellation);
+        $this->assertSame($heldFailure, $canceled?->exception);
+        $this->assertNotNull($canceled?->response);
     }
 
     public function testOnRequestSkipsLifecycleEventDispatchWhenNoListenersAreRegistered(): void

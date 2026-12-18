@@ -95,3 +95,22 @@ Compared with `4c2218f2b` plus the unrelated resource and validation changes on 
 | `payload-collection` | 10,891.8 | 9,258.9 | 10,823.8–11,371.9 / 9,122.3–9,432.2 | 0 |
 
 Formatting a three-delay schedule took 67% less time and saved 728 peak bytes. Building the whole payload took 17% less time. The results for jobs without a delay overlapped.
+
+## Horizon completion metrics
+
+The built-in Redis repository updates the queue and job counters with one cached script. Custom repositories and Redis subclasses still receive both calls in order. A missing runtime counts as zero on both sides of this comparison.
+
+Compared with `ff7aecb8c` plus the missing-runtime fix on PHP 8.5.13 and Redis 8.12.2 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three samples of 500 operations each. The standalone server used a local Unix socket. A separate probe also checked a Redis subclass, a single job increment and a three-node Cluster over loopback TCP.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| `horizon-metrics` | 123.3 → 63.2 | 119.0–134.4 / 60.9–74.5 | 5,344 → 1,432 |
+| Redis subclass | 132.8 → 114.3 | 116.2–149.3 / 110.4–148.2 | 5,328 → 1,360 |
+| Single job increment | 57.9 → 54.7 | 56.0–70.8 / 52.8–70.3 | 5,320 → 1,352 |
+| Cluster, both metrics | 159.9 → 78.2 | 152.2–174.4 / 76.8–90.4 | 5,544 → 1,400 |
+| Cluster, Redis subclass | 153.1 → 154.6 | 149.4–176.7 / 144.6–199.4 | 5,544 → 1,360 |
+| Cluster, single job increment | 76.4 → 73.5 | 72.2–84.1 / 70.8–90.9 | 5,536 → 1,352 |
+
+A separate `Worker::daemon()` probe consumed 2,400 preloaded jobs with empty handlers, one at a time. It used Horizon's listeners, the local Redis socket and the worker-array store for interruption checks. Each run verified the handler count, empty queue, both throughput counters and timer cleanup. Median throughput rose from 1,086 to 1,155 jobs/s across seven pairs. The ranges overlapped (1,039–1,120 / 1,098–1,211).
+
+With the trees and starting order reversed, seven pairs of 4,000 jobs reached 1,092 → 1,185 jobs/s (1,055–1,129 / 1,169–1,221). The paired metrics call took 119.4 → 62.7 µs locally and 164.1 → 81.2 µs on Cluster. The single increment and subclass ranges overlapped in both comparisons.

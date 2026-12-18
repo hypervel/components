@@ -7,31 +7,32 @@ namespace Hypervel\Horizon;
 class LuaScripts
 {
     /**
-     * Update the metrics for a job.
+     * Update each pair of metric hash and measured set keys for a completed job.
      *
-     * KEYS[1] - The name of the key being updated
-     * KEYS[2] - The name of the key of the metrics group
      * ARGV[1] - The runtime in milliseconds of the current job
      */
     public static function updateMetrics(): string
     {
         return <<<'LUA'
-            redis.call('hSetNx', KEYS[1], 'throughput', 0)
+            local sample = tonumber(ARGV[1])
 
-            redis.call('sadd', KEYS[2], KEYS[1])
+            for i = 1, #KEYS, 2 do
+                local key = KEYS[i]
+                redis.call('sadd', KEYS[i + 1], key)
 
-            local hash = redis.call('hmget', KEYS[1], 'throughput', 'runtime')
+                local hash = redis.call('hmget', key, 'throughput', 'runtime')
+                local count = tonumber(hash[1] or 0)
+                local runtime = sample
 
-            local throughput = hash[1] + 1
-            local runtime = 0
+                -- A snapshot clears the count but keeps the previous runtime for scaling.
+                if count > 0 and hash[2] then
+                    runtime = ((count * tonumber(hash[2])) + sample) / (count + 1)
+                end
 
-            if hash[2] then
-                runtime = ((hash[1] * tonumber(hash[2])) + tonumber(ARGV[1])) / throughput
-            else
-                runtime = tonumber(ARGV[1])
+                redis.call('hmset', key, 'throughput', count + 1, 'runtime', runtime)
             end
 
-            redis.call('hmset', KEYS[1], 'throughput', throughput, 'runtime', runtime)
+            return 1
             LUA;
     }
 

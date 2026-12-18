@@ -47,16 +47,16 @@ class SerializationTest extends RedisCacheTestCase
 
             $this->assertSame($wrapped, $this->serialization->serialize($native, $value));
             $this->assertSame('packed', $this->serialization->serializeForLua($native, $value));
-            $this->assertSame($value, $this->serialization->unserialize($native, $wrapped));
+            $this->assertSame($value, $this->serialization->unserialize($wrapped, nativeSerializer: true));
             $this->assertSame(serialize($value), $this->serialization->serialize($plain, $value));
-            $this->assertSame($value, $this->serialization->unserialize($plain, serialize($value)));
+            $this->assertSame($value, $this->serialization->unserialize(serialize($value), nativeSerializer: false));
         }
 
         $fields = [$key => false, 'other' => true];
         $this->assertSame($fields, $this->serialization->serialize($native, $fields));
-        $this->assertSame($fields, $this->serialization->unserialize($native, $fields));
-        $this->assertNull($this->serialization->unserialize($native, false));
-        $this->assertNull($this->serialization->unserialize($native, null));
+        $this->assertSame($fields, $this->serialization->unserialize($fields, nativeSerializer: true));
+        $this->assertNull($this->serialization->unserialize(false, nativeSerializer: true));
+        $this->assertNull($this->serialization->unserialize(null, nativeSerializer: true));
     }
 
     public function testSerializePhpSerializesWhenNoSerializerConfigured(): void
@@ -93,54 +93,44 @@ class SerializationTest extends RedisCacheTestCase
 
     public function testUnserializeReturnsNullForNullInput(): void
     {
-        $connection = $this->createConnection(serialized: false);
-
-        $this->assertNull($this->serialization->unserialize($connection, null));
+        $this->assertNull($this->serialization->unserialize(null, nativeSerializer: false));
     }
 
     public function testUnserializeReturnsNullForFalseInput(): void
     {
-        $connection = $this->createConnection(serialized: false);
-
-        $this->assertNull($this->serialization->unserialize($connection, false));
+        $this->assertNull($this->serialization->unserialize(false, nativeSerializer: false));
     }
 
     public function testUnserializeReturnsRawValueWhenSerializerConfigured(): void
     {
-        $connection = $this->createConnection(serialized: true);
-
-        $this->assertSame('test-value', $this->serialization->unserialize($connection, 'test-value'));
-        $this->assertSame(['foo' => 'bar'], $this->serialization->unserialize($connection, ['foo' => 'bar']));
+        $this->assertSame('test-value', $this->serialization->unserialize('test-value', nativeSerializer: true));
+        $this->assertSame(['foo' => 'bar'], $this->serialization->unserialize(['foo' => 'bar'], nativeSerializer: true));
     }
 
     public function testUnserializePhpUnserializesWhenNoSerializerConfigured(): void
     {
-        $connection = $this->createConnection(serialized: false);
-
-        $this->assertSame('test-value', $this->serialization->unserialize($connection, serialize('test-value')));
-        $this->assertSame(['foo' => 'bar'], $this->serialization->unserialize($connection, serialize(['foo' => 'bar'])));
+        $this->assertSame('test-value', $this->serialization->unserialize(serialize('test-value'), nativeSerializer: false));
+        $this->assertSame(['foo' => 'bar'], $this->serialization->unserialize(serialize(['foo' => 'bar']), nativeSerializer: false));
     }
 
     public function testSerializableClassesControlPhpUnserialization(): void
     {
-        $connection = $this->createConnection(serialized: false);
         $denyingSerialization = new Serialization(false);
         $allowingSerialization = new Serialization([stdClass::class]);
         $value = serialize(new stdClass);
 
         $this->assertInstanceOf(
             __PHP_Incomplete_Class::class,
-            $denyingSerialization->unserialize($connection, $value),
+            $denyingSerialization->unserialize($value, nativeSerializer: false),
         );
         $this->assertInstanceOf(
             stdClass::class,
-            $allowingSerialization->unserialize($connection, $value),
+            $allowingSerialization->unserialize($value, nativeSerializer: false),
         );
     }
 
     public function testSerializableClassPolicyControlsPhpUnserialization(): void
     {
-        $connection = $this->createConnection(serialized: false);
         $denyingSerialization = new Serialization(
             serializableClassPolicy: new SerializableClassPolicy(static fn (): false => false),
         );
@@ -151,11 +141,11 @@ class SerializationTest extends RedisCacheTestCase
 
         $this->assertInstanceOf(
             __PHP_Incomplete_Class::class,
-            $denyingSerialization->unserialize($connection, $value),
+            $denyingSerialization->unserialize($value, nativeSerializer: false),
         );
         $this->assertInstanceOf(
             stdClass::class,
-            $allowingSerialization->unserialize($connection, $value),
+            $allowingSerialization->unserialize($value, nativeSerializer: false),
         );
     }
 
@@ -169,22 +159,19 @@ class SerializationTest extends RedisCacheTestCase
             return [stdClass::class];
         });
         $serialization = new Serialization(serializableClassPolicy: $policy);
-        $connection = $this->createConnection(serialized: true);
         $value = new stdClass;
 
-        $this->assertSame($value, $serialization->unserialize($connection, $value));
+        $this->assertSame($value, $serialization->unserialize($value, nativeSerializer: true));
         $this->assertSame(0, $resolverRuns);
     }
 
     public function testUnserializeReturnsNumericValuesRaw(): void
     {
-        $connection = $this->createConnection(serialized: false);
-
-        $this->assertSame(123, $this->serialization->unserialize($connection, 123));
-        $this->assertSame(45.67, $this->serialization->unserialize($connection, 45.67));
+        $this->assertSame(123, $this->serialization->unserialize(123, nativeSerializer: false));
+        $this->assertSame(45.67, $this->serialization->unserialize(45.67, nativeSerializer: false));
         // Numeric strings are also returned raw
-        $this->assertSame('123', $this->serialization->unserialize($connection, '123'));
-        $this->assertSame('45.67', $this->serialization->unserialize($connection, '45.67'));
+        $this->assertSame('123', $this->serialization->unserialize('123', nativeSerializer: false));
+        $this->assertSame('45.67', $this->serialization->unserialize('45.67', nativeSerializer: false));
     }
 
     public function testSerializeForLuaUsesPackWhenSerializerConfigured(): void

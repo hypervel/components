@@ -36,6 +36,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use JMac\Testing\OverriddenDouble;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Http\Request as SwooleRequest;
@@ -441,25 +442,47 @@ class ServerHandshakeTest extends TestCase
         }
     }
 
-    public function testHandshakeCancellationReportsTheHeldFailure(): void
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'reporting cancellation')]
+    public function testHandshakeCancellationReportsTheHeldFailure(bool $fromReporting): void
     {
         $heldFailure = new RuntimeException('Handled listener failed.');
+        $secondaryFailure = new RuntimeException('Response sent listener failed.');
         $cancellation = new CanceledException;
+        $calls = [];
         $canceled = null;
         $events = new Dispatcher;
+        $events->listen(RequestReceived::class, function () use (&$calls): void {
+            defer(function () use (&$calls): void {
+                $calls[] = 'deferred';
+            })->always();
+        });
         $events->listen(RequestHandled::class, static fn () => throw $heldFailure);
-        $events->listen(ResponseSent::class, static fn () => throw $cancellation);
-        $events->listen(RequestCanceled::class, static function (RequestCanceled $event) use (&$canceled): void {
+        $events->listen(ResponseSent::class, static fn () => throw $fromReporting ? $secondaryFailure : $cancellation);
+        $events->listen(RequestCanceled::class, static function (RequestCanceled $event) use (&$calls, &$canceled): void {
+            $calls[] = 'request canceled';
             $canceled = $event;
         });
         $container = $this->container($events);
         $container->allows('make')->with(Security::class)->returns(new Security);
+        $container->allows('make')->with(HandshakeTerminationStub::class)->returns(
+            new HandshakeTerminationStub(function () use (&$calls): void {
+                $calls[] = 'terminated';
+            }),
+        );
         $reporter = Double::for(ExceptionHandler::class)->strict();
-        $reporter->expects('report')->with(Argument::same($heldFailure));
-        $reportingContainer = new BaseContainer;
-        $reportingContainer->instance(ExceptionHandler::class, $reporter);
-        BaseContainer::setInstance($reportingContainer);
-        $server = new HandshakeLifecycleServer($container->instance(), $this->router(302), Double::for(SwooleWebSocketServer::class)->strict());
+
+        if ($fromReporting) {
+            $reporter->expects('report')->with(Argument::same($secondaryFailure))->ordered()->throws($cancellation);
+        }
+
+        $reporter->expects('report')->with(Argument::same($heldFailure))->ordered();
+        BaseContainer::getInstance()->instance(ExceptionHandler::class, $reporter);
+        $server = new HandshakeLifecycleServer(
+            $container->instance(),
+            $this->router(302, [HandshakeTerminationStub::class]),
+            Double::for(SwooleWebSocketServer::class)->strict(),
+        );
 
         try {
             $server->onHandshake($this->request(), $this->response(302));
@@ -468,8 +491,13 @@ class ServerHandshakeTest extends TestCase
             $this->assertSame($cancellation, $exception);
         }
 
+        $this->assertSame(['request canceled'], $calls);
+        $this->assertInstanceOf(RequestCanceled::class, $canceled);
+        $this->assertSame($cancellation, $canceled->cancellation);
         $this->assertSame($heldFailure, $canceled->exception);
         $this->assertSame(302, $canceled->response?->getStatusCode());
+        $this->assertNull(FdCollector::get(42));
+        $this->assertArrayNotHasKey(42, WebSocketContext::getStorage());
     }
 
     public function testConnectionOpeningFailureIsRenderedAndReleasesContext(): void

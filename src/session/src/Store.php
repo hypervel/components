@@ -332,6 +332,15 @@ class Store implements Session
      */
     protected function ageFlashDataIn(array $attributes): array
     {
+        // Avoid copying the session when both lists are empty. Arr::get gives literal dotted keys precedence.
+        if (is_array($attributes['_flash'] ?? null)
+            && ($attributes['_flash']['old'] ?? null) === []
+            && ($attributes['_flash']['new'] ?? null) === []
+            && ! array_key_exists('_flash.old', $attributes)
+            && ! array_key_exists('_flash.new', $attributes)) {
+            return $attributes;
+        }
+
         Arr::forget($attributes, Arr::get($attributes, '_flash.old', []));
         $new = Arr::get($attributes, '_flash.new', []);
 

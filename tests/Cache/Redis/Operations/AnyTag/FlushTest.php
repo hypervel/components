@@ -34,7 +34,7 @@ class FlushTest extends RedisCacheTestCase
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'],
-                [2, 'key1', 'key2'],
+                ['users', 'key1', 'key2'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -64,13 +64,13 @@ class FlushTest extends RedisCacheTestCase
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:users:entries', 'prefix:shared_key:_any:tags', 'prefix:user_only:_any:tags', 'prefix:shared_key', 'prefix:user_only'],
-                [2, 'shared_key', 'user_only'],
+                ['users', 'shared_key', 'user_only'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:posts:entries', 'prefix:shared_key:_any:tags', 'prefix:post_only:_any:tags', 'prefix:shared_key', 'prefix:post_only'],
-                [2, 'shared_key', 'post_only'],
+                ['posts', 'shared_key', 'post_only'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries', 'prefix:_any:tag:posts:entries'], ['users', 'posts'])
@@ -129,7 +129,7 @@ class FlushTest extends RedisCacheTestCase
             ->returns($this->arrayToGenerator(['mykey']));
 
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['custom_prefix:_any:tag:users:entries', 'custom_prefix:mykey:_any:tags', 'custom_prefix:mykey'], [1, 'mykey'])
+            ->with(Argument::type('string'), ['custom_prefix:_any:tag:users:entries', 'custom_prefix:mykey:_any:tags', 'custom_prefix:mykey'], ['users', 'mykey'])
             ->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['custom_prefix:_any:tag:registry', 'custom_prefix:_any:tag:users:entries'], ['users'])
@@ -161,9 +161,11 @@ class FlushTest extends RedisCacheTestCase
                 return 2;
             });
 
+        $client->expects('sismember')->with('prefix:key1:_any:tags', 'users')->returns(true);
+        $client->expects('sismember')->with('prefix:key2:_any:tags', 'users')->returns(false);
         // Sequential del for reverse indexes
         $client->expects('del')
-            ->with('prefix:key1:_any:tags', 'prefix:key2:_any:tags')
+            ->with('prefix:key1:_any:tags')
             ->resolves(function () use (&$cleanup): int {
                 $cleanup[] = 'del';
 
@@ -172,7 +174,7 @@ class FlushTest extends RedisCacheTestCase
 
         // Sequential unlink for cache keys
         $client->expects('unlink')
-            ->with('prefix:key1', 'prefix:key2')
+            ->with('prefix:key1')
             ->resolves(function () use (&$cleanup): int {
                 $cleanup[] = 'unlink';
 
@@ -214,6 +216,7 @@ class FlushTest extends RedisCacheTestCase
             ->with('posts')
             ->returns($this->arrayToGenerator(['shared_key', 'post_key']));
 
+        $client->expects('sismember')->times(4)->returns(true);
         // Each tag's chunk only removes fields from that tag's hash.
         $client->expects('hdel')->with('prefix:_any:tag:users:entries', 'user_key', 'shared_key')->returns(2);
         $client->expects('hdel')->with('prefix:_any:tag:posts:entries', 'shared_key', 'post_key')->returns(2);
@@ -244,7 +247,7 @@ class FlushTest extends RedisCacheTestCase
             ->returns(['mykey']);
 
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:mykey:_any:tags', 'prefix:mykey'], [1, 'mykey'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:mykey:_any:tags', 'prefix:mykey'], ['users', 'mykey'])
             ->returns(1);
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])

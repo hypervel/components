@@ -10,8 +10,6 @@ use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
-use function error_log;
-
 class SafeCaller
 {
     public function __construct(private Container $container)
@@ -47,10 +45,7 @@ class SafeCaller
                         throw $reportingFailure;
                     }
 
-                    try {
-                        error_log((string) $exception . PHP_EOL . (string) $reportingFailure);
-                    } catch (Throwable) {
-                    }
+                    FailureReporter::log($exception, $reportingFailure);
                 }
             }
         }

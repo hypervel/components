@@ -11,6 +11,8 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Support\Facades\Cache;
 
+use function iterator_to_array;
+
 /**
  * Store context that forces Cluster execution paths.
  *
@@ -174,6 +176,15 @@ class ClusterFallbackIntegrationTest extends RedisCacheIntegrationTestCase
 
         $this->assertEquals(11, $newValue);
         $this->assertEquals(11, $this->clusterStore->get('cluster-incr'));
+    }
+
+    public function testClusterCounterWithNoTagsClearsPreviousMemberships(): void
+    {
+        $this->clusterTags(['old'])->put('votes', 5, 60);
+
+        $this->assertSame(6, $this->clusterTags([])->increment('votes'));
+        $this->assertSame([], $this->getAnyModeReverseIndex('votes'));
+        $this->assertFalse($this->anyModeTagHasEntry('old', 'votes'));
     }
 
     public function testClusterModeIncrementWithTagsByAmount(): void
@@ -393,6 +404,21 @@ class ClusterFallbackIntegrationTest extends RedisCacheIntegrationTestCase
 
         // Item without shared tag should remain
         $this->assertSame('value-3', $this->clusterStore->get('item-3'));
+    }
+
+    public function testClusterModeOnlyListsAndFlushesCurrentMembers(): void
+    {
+        $old = $this->clusterTags(['old']);
+        $this->clusterTags(['old', 'shared'])->putMany(['0' => 'first', '01' => 'second'], 60);
+        $this->clusterTags(['shared'])->flush();
+        $this->clusterTags(['current'])->put('0', 'replacement', 60);
+        $old->put('01', 'renewed', 60);
+
+        $this->assertSame(['01'], iterator_to_array($old->getTags()->entries()));
+        $this->assertSame(['01' => 'renewed'], iterator_to_array($old->items()));
+        $old->flush();
+        $this->assertSame('replacement', $this->clusterStore->get('0'));
+        $this->assertNull($this->clusterStore->get('01'));
     }
 
     public function testClusterModeLargeTagSet(): void

@@ -145,6 +145,51 @@ class EagerKeyReadsTest extends TestCase
         $this->assertNull($reference->get());
     }
 
+    public function testEmptyRelationshipKeysUseTheConventionalColumns(): void
+    {
+        $user = User::find(3);
+
+        $this->assertSame([4], $user->hasMany(Post::class, '', '')->get()->modelKeys());
+        $this->assertSame(4, $user->hasOne(Post::class, '', '')->getResults()->getKey());
+        $this->assertSame(2, $user->belongsTo(Team::class, 'team_id', '')->getResults()->getKey());
+        $this->assertSame([2], $user->belongsToMany(Role::class, 'role_user', '', '', '', '')->get()->modelKeys());
+    }
+
+    public function testEmptyThroughKeysUseBothModelsDefaults(): void
+    {
+        $country = Country::find(1);
+
+        $posts = $country->hasManyThrough(Post::class, User::class, '', '', '', '');
+        $first = $country->hasOneThrough(Post::class, User::class, '', '', '', '');
+
+        $this->assertSame([3, 4], $posts->orderBy('posts.id')->get()->modelKeys());
+        $this->assertSame(3, $first->orderBy('posts.id')->first()->getKey());
+    }
+
+    public function testEmptyMorphKeysUseTheNamedTypeAndId(): void
+    {
+        $user = User::find(3);
+
+        $post = $user->morphMany(Post::class, 'owner', '', '', '')->make();
+        $this->assertSame(3, $post->owner_id);
+        $this->assertSame(User::class, $post->owner_type);
+        $this->assertSame(3, $post->morphTo('owner', '', '')->getResults()->getKey());
+        $this->assertSame(3, $user->morphOne(Post::class, 'owner', '', '', '')->make()->owner_id);
+    }
+
+    public function testEmptyMorphPivotTableAndKeysWorkInBothDirections(): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->statement('create table "owners" ("owner_type" text, "owner_id" integer, "role_id" integer)');
+        $connection->table('owners')->insert(['owner_type' => User::class, 'owner_id' => 3, 'role_id' => 2]);
+
+        $roles = User::find(3)->morphToMany(Role::class, 'owner', '', '', '', '', '');
+        $users = Role::find(2)->morphedByMany(User::class, 'owner', '', '', '', '', '');
+
+        $this->assertSame([2], $roles->get()->modelKeys());
+        $this->assertSame([3], $users->get()->modelKeys());
+    }
+
     public function testZeroNamedLocalKeyReadsThatAttributeInsteadOfPrimaryKey(): void
     {
         $connection = Model::resolveConnection();

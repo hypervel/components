@@ -24,7 +24,6 @@ use function json_decode;
 use function json_encode;
 use function json_last_error;
 use function mb_strlen;
-use function openssl_cipher_iv_length;
 use function openssl_decrypt;
 use function openssl_encrypt;
 use function random_bytes;
@@ -55,13 +54,13 @@ class Encrypter implements EncrypterContract
     /**
      * The supported cipher algorithms and their properties.
      *
-     * @var array<string, array{size: int, aead: bool}>
+     * @var array<string, array{size: int, iv: positive-int, aead: bool}>
      */
     private static array $supportedCiphers = [
-        'aes-128-cbc' => ['size' => 16, 'aead' => false],
-        'aes-256-cbc' => ['size' => 32, 'aead' => false],
-        'aes-128-gcm' => ['size' => 16, 'aead' => true],
-        'aes-256-gcm' => ['size' => 32, 'aead' => true],
+        'aes-128-cbc' => ['size' => 16, 'iv' => 16, 'aead' => false],
+        'aes-256-cbc' => ['size' => 32, 'iv' => 16, 'aead' => false],
+        'aes-128-gcm' => ['size' => 16, 'iv' => 12, 'aead' => true],
+        'aes-256-gcm' => ['size' => 32, 'iv' => 12, 'aead' => true],
     ];
 
     /**
@@ -86,11 +85,13 @@ class Encrypter implements EncrypterContract
      */
     public static function supported(#[SensitiveParameter] string $key, string $cipher): bool
     {
-        if (! isset(self::$supportedCiphers[strtolower($cipher)])) {
+        $cipher = strtolower($cipher);
+
+        if (! isset(self::$supportedCiphers[$cipher])) {
             return false;
         }
 
-        return mb_strlen($key, '8bit') === self::$supportedCiphers[strtolower($cipher)]['size'];
+        return mb_strlen($key, '8bit') === self::$supportedCiphers[$cipher]['size'];
     }
 
     /**
@@ -108,7 +109,7 @@ class Encrypter implements EncrypterContract
      */
     public function encrypt(#[SensitiveParameter] mixed $value, bool $serialize = true): string
     {
-        $iv = random_bytes(openssl_cipher_iv_length(strtolower($this->cipher)));
+        $iv = random_bytes(self::$supportedCiphers[strtolower($this->cipher)]['iv']);
 
         $value = openssl_encrypt(
             $serialize ? serialize($value) : $value,
@@ -164,13 +165,13 @@ class Encrypter implements EncrypterContract
             $tag = empty($payload['tag']) ? null : base64_decode($payload['tag'])
         );
 
-        [$keys, $validKey] = [$this->getAllKeys(), null];
+        $keys = $this->getAllKeys();
+        $validateMac = $this->shouldValidateMac();
+        $validKey = null;
 
-        // Here we will decrypt the value. If we are able to successfully decrypt it
-        // we will then unserialize it and return it out to the caller. If we are
-        // unable to decrypt this value we will throw out an exception message.
+        // Check every MAC, but decrypt only with the first matching key.
         foreach ($keys as $key) {
-            if ($this->shouldValidateMac()) {
+            if ($validateMac) {
                 $validMac = $this->validMacForKey($payload, $key);
 
                 if ($validMac && $validKey === null) {
@@ -194,11 +195,11 @@ class Encrypter implements EncrypterContract
             }
         }
 
-        if ($this->shouldValidateMac() && $validKey === null) {
-            throw new DecryptException('The MAC is invalid.');
-        }
+        if ($validateMac) {
+            if ($validKey === null) {
+                throw new DecryptException('The MAC is invalid.');
+            }
 
-        if ($this->shouldValidateMac()) {
             $decrypted = openssl_decrypt(
                 $payload['value'],
                 strtolower($this->cipher),
@@ -266,17 +267,17 @@ class Encrypter implements EncrypterContract
             return false;
         }
 
-        foreach (['iv', 'value', 'mac'] as $item) {
-            if (! isset($payload[$item]) || ! is_string($payload[$item])) {
-                return false;
-            }
+        if (! is_string($payload['iv'] ?? null)
+            || ! is_string($payload['value'] ?? null)
+            || ! is_string($payload['mac'] ?? null)) {
+            return false;
         }
 
         if (isset($payload['tag']) && ! is_string($payload['tag'])) {
             return false;
         }
 
-        return strlen(base64_decode($payload['iv'], true) ?: '') === openssl_cipher_iv_length(strtolower($this->cipher));
+        return strlen(base64_decode($payload['iv'], true) ?: '') === self::$supportedCiphers[strtolower($this->cipher)]['iv'];
     }
 
     /**
@@ -307,11 +308,13 @@ class Encrypter implements EncrypterContract
      */
     protected function ensureTagIsValid(?string $tag): void
     {
-        if (self::$supportedCiphers[strtolower($this->cipher)]['aead'] && ($tag === null || strlen($tag) !== 16)) {
+        $aead = self::$supportedCiphers[strtolower($this->cipher)]['aead'];
+
+        if ($aead && ($tag === null || strlen($tag) !== 16)) {
             throw new DecryptException('Could not decrypt the data.');
         }
 
-        if (! self::$supportedCiphers[strtolower($this->cipher)]['aead'] && is_string($tag)) {
+        if (! $aead && is_string($tag)) {
             throw new DecryptException('Unable to use tag because the cipher algorithm does not support AEAD.');
         }
     }

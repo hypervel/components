@@ -7,12 +7,13 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
-use Redis;
 
 use function array_chunk;
 use function array_diff;
 use function array_fill_keys;
-use function in_array;
+use function array_keys;
+use function array_map;
+use function array_unique;
 use function is_array;
 use function max;
 use function time;
@@ -20,8 +21,7 @@ use function time;
 /**
  * Store multiple items in the cache with tags support.
  *
- * Efficiently stores many items in a single pipelined operation,
- * handling tag assignment and cleanup for all items.
+ * Publish each batch and its tag memberships together on standalone Redis.
  */
 class PutMany
 {
@@ -52,20 +52,20 @@ class PutMany
 
         $seconds = max(1, $seconds);
 
-        // 1. Cluster Mode: Must use sequential commands
+        $tags = array_unique(array_map(strval(...), $tags));
+
         if ($this->context->isCluster()) {
             return $this->executeCluster($values, $seconds, $tags);
         }
 
-        // 2. Standard Mode: Use Pipeline
-        return $this->executeUsingPipeline($values, $seconds, $tags);
+        return $this->executeUsingLua($values, $seconds, $tags);
     }
 
     /**
      * Execute for cluster using sequential commands.
      *
      * @param array<array-key, mixed> $values
-     * @param array<int, int|string> $tags
+     * @param array<int, string> $tags
      */
     private function executeCluster(array $values, int $seconds, array $tags): bool
     {
@@ -75,38 +75,34 @@ class PutMany
             $expiry = time() + $seconds;
 
             foreach (array_chunk($values, self::CHUNK_SIZE, true) as $chunk) {
-                // Step 1: Retrieve old tags for all keys in the chunk
+                // Fail the whole chunk before writing if a reverse index cannot be read.
                 $oldTagsResults = [];
 
                 foreach ($chunk as $key => $value) {
-                    $oldTagsResults[] = $connection->smembers($this->context->reverseIndexKey($key));
+                    $oldTags = $connection->smembers($this->context->reverseIndexKey((string) $key));
+
+                    if (! is_array($oldTags)) {
+                        return false;
+                    }
+
+                    $oldTagsResults[$key] = $oldTags;
                 }
 
-                // Step 2: Prepare updates
-                $keysByNewTag = [];
                 $keysToRemoveByTag = [];
 
-                $i = 0;
-
                 foreach ($chunk as $key => $value) {
-                    $oldTags = $oldTagsResults[$i] ?? [];
-                    ++$i;
+                    $key = (string) $key;
 
-                    // Calculate tags to remove (Old Tags - New Tags)
-                    $tagsToRemove = array_diff($oldTags, $tags);
-
-                    foreach ($tagsToRemove as $tag) {
+                    foreach (array_diff($oldTagsResults[$key], $tags) as $tag) {
                         $keysToRemoveByTag[$tag][] = $key;
                     }
 
-                    // 1. Store the actual cache value
                     $connection->setex(
                         $prefix . $key,
                         $seconds,
                         $this->serialization->serialize($connection, $value)
                     );
 
-                    // 2. Store reverse index of tags for this key
                     $tagsKey = $this->context->reverseIndexKey($key);
 
                     // Use multi() for reverse index updates (same slot)
@@ -119,42 +115,21 @@ class PutMany
                     }
 
                     $multi->exec();
-
-                    // Collect keys for batch tag update (New Tags)
-                    foreach ($tags as $tag) {
-                        $keysByNewTag[$tag][] = $key;
-                    }
                 }
 
-                // 3. Batch remove from old tags
                 foreach ($keysToRemoveByTag as $tag => $keys) {
                     $tag = (string) $tag;
                     $connection->hdel($this->context->tagHashKey($tag), ...$keys);
                 }
 
-                // 4. Batch update new tag hashes
-                //
-                // Hash field names are the logical cache key only — the
-                // store prefix is already on the hash's own Redis key path
-                // (via tagHashKey) and is re-applied by readers
-                // (Flush/Prune). Avoids duplicating the prefix in every
-                // field.
-                foreach ($keysByNewTag as $tag => $keys) {
-                    $tag = (string) $tag;
-                    $tagHashKey = $this->context->tagHashKey($tag);
-
-                    $fields = array_fill_keys($keys, StoreContext::TAG_FIELD_VALUE);
-
-                    $connection->hsetex($tagHashKey, $fields, ['EX' => $seconds]);
-                }
-
-                // 5. Batch update Registry (Same slot, single command optimization)
-                if (! empty($keysByNewTag)) {
+                if ($tags !== []) {
+                    $fields = array_fill_keys(array_keys($chunk), StoreContext::TAG_FIELD_VALUE);
                     $zaddArgs = [];
 
-                    foreach ($keysByNewTag as $tag => $keys) {
+                    foreach ($tags as $tag) {
+                        $connection->hsetex($this->context->tagHashKey($tag), $fields, ['EX' => $seconds]);
                         $zaddArgs[] = $expiry;
-                        $zaddArgs[] = (string) $tag;
+                        $zaddArgs[] = $tag;
                     }
 
                     $connection->zadd($registryKey, ['GT'], ...$zaddArgs);
@@ -166,112 +141,104 @@ class PutMany
     }
 
     /**
-     * Execute using Pipeline.
+     * Store raw tag names to match single writes even with native serialization.
      *
      * @param array<array-key, mixed> $values
-     * @param array<int, int|string> $tags
+     * @param array<int, string> $tags
      */
-    private function executeUsingPipeline(array $values, int $seconds, array $tags): bool
+    private function executeUsingLua(array $values, int $seconds, array $tags): bool
     {
-        return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds, $tags) {
-            $prefix = $this->context->prefix();
-            $registryKey = $this->context->registryKey();
-            $expiry = time() + $seconds;
+        return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds, $tags): bool {
+            $tagPrefix = $this->context->fullTagPrefix($connection);
+            $registry = $this->context->fullRegistryKey($connection);
 
             foreach (array_chunk($values, self::CHUNK_SIZE, true) as $chunk) {
-                // Step 1: Retrieve old tags for all keys in the chunk
-                $oldTagsResults = $this->context->pipeline($connection, function (Redis $pipeline) use ($chunk): void {
-                    foreach ($chunk as $key => $value) {
-                        $pipeline->smembers($this->context->reverseIndexKey($key));
-                    }
-                });
+                $keys = array_map(strval(...), array_keys($chunk));
+                $result = $connection->evalWithShaCache(
+                    $this->storeWithTagsScript(),
+                    [
+                        ...$this->context->prefixedKeys($keys),
+                        ...array_map($this->context->reverseIndexKey(...), $keys),
+                    ],
+                    [
+                        $seconds, $tagPrefix, $this->context->tagHashSuffix(), $registry, time() + $seconds,
+                        ...$keys,
+                        ...$this->serialization->serializeManyForLua($connection, $chunk),
+                        ...$tags,
+                    ],
+                );
 
-                // A failed read is not an empty tag list; writing on it would leave stale tag entries.
-                if (! is_array($oldTagsResults) || in_array(false, $oldTagsResults, true)) {
-                    return false;
-                }
-
-                $results = $this->context->pipeline($connection, function (Redis $pipeline) use ($chunk, $oldTagsResults, $tags, $prefix, $seconds, $connection, $registryKey, $expiry): void {
-                    // Step 2: Prepare updates
-                    $keysByNewTag = [];
-                    $keysToRemoveByTag = [];
-
-                    $i = 0;
-
-                    foreach ($chunk as $key => $value) {
-                        $oldTags = $oldTagsResults[$i];
-                        ++$i;
-
-                        // Calculate tags to remove (Old Tags - New Tags)
-                        $tagsToRemove = array_diff($oldTags, $tags);
-
-                        foreach ($tagsToRemove as $tag) {
-                            $keysToRemoveByTag[$tag][] = $key;
-                        }
-
-                        // 1. Store the actual cache value
-                        $pipeline->setex(
-                            $prefix . $key,
-                            $seconds,
-                            $this->serialization->serialize($connection, $value)
-                        );
-
-                        // 2. Store reverse index of tags for this key
-                        $tagsKey = $this->context->reverseIndexKey($key);
-                        $pipeline->del($tagsKey); // Clear old tags
-
-                        if (! empty($tags)) {
-                            $pipeline->sadd($tagsKey, ...$tags);
-                            $pipeline->expire($tagsKey, $seconds);
-                        }
-
-                        // Collect keys for batch tag update (New Tags)
-                        foreach ($tags as $tag) {
-                            $keysByNewTag[$tag][] = $key;
-                        }
-                    }
-
-                    // 3. Batch remove from old tags
-                    foreach ($keysToRemoveByTag as $tag => $keys) {
-                        $tag = (string) $tag;
-                        $pipeline->hdel($this->context->tagHashKey($tag), ...$keys);
-                    }
-
-                    // 4. Batch update new tag hashes
-                    //
-                    // Hash field names are the logical cache key only — the
-                    // store prefix is already on the hash's own Redis key path
-                    // (via tagHashKey) and is re-applied by readers
-                    // (Flush/Prune). Avoids duplicating the prefix in every
-                    // field.
-                    foreach ($keysByNewTag as $tag => $keys) {
-                        $tag = (string) $tag;
-                        $tagHashKey = $this->context->tagHashKey($tag);
-
-                        $fields = array_fill_keys($keys, StoreContext::TAG_FIELD_VALUE);
-
-                        $pipeline->hsetex($tagHashKey, $fields, ['EX' => $seconds]);
-                    }
-
-                    // Update Registry in batch
-                    if (! empty($keysByNewTag)) {
-                        $zaddArgs = [];
-
-                        foreach ($keysByNewTag as $tag => $keys) {
-                            $zaddArgs[] = $expiry;
-                            $zaddArgs[] = (string) $tag;
-                        }
-
-                        $pipeline->zadd($registryKey, ['GT'], ...$zaddArgs);
-                    }
-                });
-
-                if (! is_array($results) || in_array(false, $results, true)) {
+                if (! $result) {
                     return false;
                 }
             }
 
             return true;
         });
+    }
+
+    /**
+     * Get the script for replacing a batch of values and their memberships.
+     *
+     * KEYS contains the value keys followed by their reverse indexes. After the
+     * five fixed arguments come the logical keys, packed values and tag names.
+     */
+    private function storeWithTagsScript(): string
+    {
+        return <<<'LUA'
+            local n = #KEYS / 2
+            local ttl, prefix, suffix, registry, expiry = unpack(ARGV, 1, 5)
+            local tags, wanted, removals, fields = {}, {}, {}, {}
+
+            for i = 6 + 2 * n, #ARGV do
+                wanted[ARGV[i]] = true
+                tags[#tags + 1] = ARGV[i]
+            end
+
+            -- Read every reverse index before changing anything in this chunk.
+            for i = 1, n do
+                local old = redis.pcall('SMEMBERS', KEYS[n + i])
+                if old.err then return 0 end
+
+                for _, tag in ipairs(old) do
+                    if not wanted[tag] then
+                        local keys = removals[tag] or {}
+                        keys[#keys + 1] = ARGV[5 + i]
+                        removals[tag] = keys
+                    end
+                end
+            end
+
+            local function write(...)
+                local result = redis.pcall(...)
+                return type(result) ~= 'table' or not result.err
+            end
+
+            for i = 1, n do
+                local index = KEYS[n + i]
+                if not write('SETEX', KEYS[i], ttl, ARGV[5 + n + i]) then return 0 end
+                if not write('DEL', index) then return 0 end
+
+                if #tags > 0 then
+                    for first = 1, #tags, 1000 do
+                        if not write('SADD', index, unpack(tags, first, math.min(first + 999, #tags))) then return 0 end
+                    end
+                    if not write('EXPIRE', index, ttl) then return 0 end
+                    fields[#fields + 1] = ARGV[5 + i]
+                    fields[#fields + 1] = '1'
+                end
+            end
+
+            for tag, keys in pairs(removals) do
+                if not write('HDEL', prefix .. tag .. suffix, unpack(keys)) then return 0 end
+            end
+
+            for _, tag in ipairs(tags) do
+                if not write('HSETEX', prefix .. tag .. suffix, 'EX', ttl, 'FIELDS', n, unpack(fields)) then return 0 end
+                if not write('ZADD', registry, 'GT', expiry, tag) then return 0 end
+            end
+
+            return 1
+            LUA;
     }
 }

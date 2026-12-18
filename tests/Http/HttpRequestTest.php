@@ -16,6 +16,7 @@ use Hypervel\Tests\Support\Concerns\TestsInteractsWithDataContract;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
@@ -247,6 +248,23 @@ class HttpRequestTest extends TestCase
 
         $request = Request::create('http://foo.com/foo/bar/?');
         $this->assertSame('http://foo.com/foo/bar', $request->url());
+    }
+
+    public function testUrlAndFullUrlRespectACustomUri(): void
+    {
+        $request = new class(server: ['REQUEST_URI' => '/original?page=2', 'QUERY_STRING' => 'page=2']) extends Request {
+            /**
+             * Return the public URI of the proxied request.
+             */
+            #[Override]
+            public function getUri(): string
+            {
+                return 'https://example.com/public/?page=2';
+            }
+        };
+
+        $this->assertSame('https://example.com/public', $request->url());
+        $this->assertSame('https://example.com/public?page=2', $request->fullUrl());
     }
 
     #[DataProvider('malformedBracketedHostProvider')]

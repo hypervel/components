@@ -169,9 +169,7 @@ class Middleware
             Inertia::resolveUrlUsing($urlResolver);
         }
 
-        $ssrGateway = app(Gateway::class);
-
-        if (! empty($this->withoutSsr) && $ssrGateway instanceof ExcludesSsrPaths) {
+        if ($this->withoutSsr !== [] && ($ssrGateway = app(Gateway::class)) instanceof ExcludesSsrPaths) {
             $ssrGateway->except($this->withoutSsr);
         }
 

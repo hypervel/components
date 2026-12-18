@@ -27,10 +27,34 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
+        $config->set('cache.serializable_classes', [RedisCacheLookupOnWakeup::class]);
         $connection = $config->string('cache.stores.redis.connection');
         $config->set("database.redis.{$connection}.pool.min_retained_connections", 1);
         $config->set("database.redis.{$connection}.pool.max_connections", 1);
         $config->set("database.redis.{$connection}.pool.wait_timeout", 0.25);
+    }
+
+    public function testRestoringCachedObjectsCanReadFromTheSamePool(): void
+    {
+        Cache::put('label', 'ready', 60);
+        Cache::put('item', new RedisCacheLookupOnWakeup, 60);
+
+        $this->assertSame('ready', Cache::get('item')->label);
+        $this->assertSame('ready', Cache::many(['item'])['item']->label);
+    }
+
+    public function testTaggedItemsRestoreEachObjectAsItIsConsumed(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $cache = Cache::tags(['items']);
+        $cache->putMany(['a' => new RedisCacheLookupOnWakeup, 'b' => new RedisCacheLookupOnWakeup], 60);
+        Cache::put('label', 'first', 60);
+
+        $items = $cache->items();
+        $this->assertSame('first', $items->current()->label);
+        Cache::put('label', 'second', 60);
+        $items->next();
+        $this->assertSame('second', $items->current()->label);
     }
 
     public function testWithPinnedConnectionReusesConnection(): void
@@ -225,5 +249,15 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertNull(Cache::get('bulk:1001'));
         $this->assertSame(0, $this->redis()->hLen($this->anyModeTagKey('bulk')));
         $this->assertFalse($this->anyModeRegistryHasTag('bulk'));
+    }
+}
+
+class RedisCacheLookupOnWakeup
+{
+    public string $label;
+
+    public function __wakeup(): void
+    {
+        $this->label = Cache::get('label');
     }
 }

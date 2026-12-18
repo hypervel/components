@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Benchmarks\View;
 
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -14,11 +15,18 @@ use Hypervel\View\Component;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_map;
 use function count;
 use function dirname;
+use function file_put_contents;
 use function function_exists;
+use function implode;
 use function opcache_get_status;
 use function opcache_is_script_cached;
+use function range;
+use function str_repeat;
+use function time;
+use function touch;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
 
@@ -131,7 +139,61 @@ try {
         };
     }
 
+    $compiler->component('benchmark-badge', Badge::class);
+    $directory = BASE_PATH . '/resources/views';
+    $app->make('files')->ensureDirectoryExists($directory);
+    $factory->prependLocation($directory);
+    $rows = range(1, 500);
+    $templates = [
+        'single' => '<p>Row</p>',
+        'loop-500' => '@foreach ($rows as $row){{ $loop->iteration }}:{{ $row }};@endforeach',
+        'includes-50' => '@for ($i = 0; $i < 50; ++$i)@include("single")@endfor',
+        'components-50' => '@for ($i = 0; $i < 50; ++$i)<x-benchmark-badge label="Inbox" />@endfor',
+        'once-500' => '@foreach ($rows as $row)@include("item")@endforeach',
+        'item' => '@once($row){{ $row }};@endonce',
+    ];
+
+    foreach ($templates as $name => $template) {
+        $path = "{$directory}/{$name}.blade.php";
+        file_put_contents($path, $template);
+        // Keep the source older than the compiled file even on a one-second timestamp clock.
+        touch($path, time() - 1);
+    }
+
+    foreach ([
+        'single' => '<p>Row</p>',
+        'loop-500' => implode('', array_map(static fn (int $row) => "{$row}:{$row};", $rows)),
+        'includes-50' => str_repeat('<p>Row</p>', 50),
+        'components-50' => str_repeat('<span>Inbox (3)</span>', 50),
+        'once-500' => implode(';', $rows) . ';',
+    ] as $name => $expected) {
+        $data = ['rows' => $rows];
+        for ($index = 0; $index < 3; ++$index) {
+            if ($factory->make($name, $data)->render() !== $expected) {
+                throw new RuntimeException("Unexpected output from {$name}.");
+            }
+        }
+
+        $scenarios[$name] = static function (int $operations) use ($factory, $name, $data): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                $factory->make($name, $data)->render();
+            }
+        };
+    }
+
+    if (function_exists('opcache_is_script_cached') && opcache_get_status(false)) {
+        foreach ($templates as $name => $template) {
+            if (! opcache_is_script_cached($compiler->getCompiledPath($factory->make($name)->getPath()))) {
+                throw new RuntimeException("The compiled view {$name} is not cached. Set opcache.file_update_protection=0.");
+            }
+        }
+    }
+
     MicroBenchmark::run($scenarios);
 } finally {
-    $app->terminate();
+    try {
+        $app->terminate();
+    } finally {
+        HandleExceptions::release($app);
+    }
 }

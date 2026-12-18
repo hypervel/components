@@ -7,8 +7,7 @@ namespace Hypervel\Tests\Benchmarks\Eloquent\Fixtures;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Blueprint;
-
-use function Hypervel\Coroutine\run;
+use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 /**
  * The data of the public chirps workload, for the benchmarks that read it.
@@ -34,7 +33,7 @@ class ChirpsDatabase
             ],
         ]);
 
-        run(static function () use ($application): void {
+        MicroBenchmark::runInCoroutine(static function () use ($application): void {
             $schema = $application->make(DatabaseManager::class)->connection('benchmark')->getSchemaBuilder();
 
             $schema->create('authors', function (Blueprint $table): void {

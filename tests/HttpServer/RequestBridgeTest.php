@@ -85,6 +85,7 @@ class RequestBridgeTest extends TestCase
             header: ['host' => 'example.com'],
         ));
 
+        $this->assertSame('', $request->getBaseUrl());
         $request->server->set('REQUEST_URI', '/rewritten');
 
         $this->assertSame('/rewritten', $request->getPathInfo());
@@ -392,7 +393,13 @@ class RequestBridgeTest extends TestCase
         $this->assertSame('custom-client', $request->headers->get('user-agent'));
         $this->assertSame('custom-value', $request->headers->get('x-custom-mixed-header'));
         $this->assertSame('trace', $request->headers->get('x-trace-id'));
+        $this->assertSame('trace', $request->headers->get('X_Trace_Id'));
         $this->assertSame('trace', $request->server->get('HTTP_X_TRACE_ID'));
+
+        $request->headers->set('X-Trace-Id', [null, 'second']);
+        $this->assertNull($request->headers->get('X-Trace-Id', 'fallback'));
+        $request->headers->set('X-Trace-Id', []);
+        $this->assertSame('fallback', $request->headers->get('X-Trace-Id', 'fallback'));
     }
 
     public function testNumericHeaderNamesAreNormalizedWithoutTypeError(): void

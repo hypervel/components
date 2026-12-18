@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Horizon\Unit;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Events\JobDeleted;
 use Hypervel\Horizon\Listeners\UpdateJobMetrics;
+use Hypervel\Horizon\Repositories\RedisMetricsRepository;
 use Hypervel\Horizon\Stopwatch;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Tests\Horizon\UnitTestCase;
@@ -36,10 +37,10 @@ class UpdateJobMetricsTest extends UnitTestCase
         }
     }
 
-    public function testJobMetricFailureStillReleasesTheStopwatchEntry(): void
+    public function testJobMetricFailureInARedisSubclassStillReleasesTheStopwatchEntry(): void
     {
         $exception = new RuntimeException('job metrics failed');
-        $metrics = Double::for(MetricsRepository::class)->strict();
+        $metrics = Double::for(RedisMetricsRepository::class)->strict();
         $metrics->expects('incrementQueue')->with('critical', 1.5);
         $metrics->expects('incrementJob')->with('ExampleJob', 1.5)->throws($exception);
 

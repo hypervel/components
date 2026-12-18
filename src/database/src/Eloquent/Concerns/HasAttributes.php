@@ -1468,7 +1468,7 @@ trait HasAttributes
             return $this->relations[$key];
         }
 
-        // The empty name never takes the direct read above, even when stored: hasGetMutator('') finds getAttribute() itself.
+        // Both direct read checks exclude the empty name, even when it was loaded.
         if ($key === '') {
             return null;
         }
@@ -1499,6 +1499,10 @@ trait HasAttributes
      */
     protected function readsAttributeDirectly(string $key): bool|int
     {
+        if ($key === '') {
+            return false;
+        }
+
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
@@ -1525,6 +1529,10 @@ trait HasAttributes
      */
     protected function readsRelationDirectly(string $key): bool
     {
+        if ($key === '') {
+            return false;
+        }
+
         $direct = (static::$defaultRelationReads[static::class] ??= static::inheritsModelMethods([
             'hasAttribute', 'hasGetMutator', 'hasAttributeMutator', 'isClassCastable', 'getCasts',
             'isRelation', 'relationLoaded', 'getRelationValue',
@@ -1677,9 +1685,10 @@ trait HasAttributes
      */
     public function hasGetMutator(string $key): bool
     {
-        $names = static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key);
+        $studly = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['studly'];
 
-        return method_exists($this, 'get' . $names['studly'] . 'Attribute');
+        // Separator-only names would otherwise match getAttribute() itself.
+        return $studly !== '' && method_exists($this, 'get' . $studly . 'Attribute');
     }
 
     /**
@@ -2234,9 +2243,9 @@ trait HasAttributes
      */
     public function hasSetMutator(string $key): bool
     {
-        $names = static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key);
+        $studly = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['studly'];
 
-        return method_exists($this, 'set' . $names['studly'] . 'Attribute');
+        return $studly !== '' && method_exists($this, 'set' . $studly . 'Attribute');
     }
 
     /**

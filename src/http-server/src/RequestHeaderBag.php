@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\HttpServer;
 
+use Override;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
 use function array_values;
@@ -12,6 +13,7 @@ use function is_array;
 use function str_contains;
 use function str_replace;
 use function strtolower;
+use function strtr;
 
 /**
  * Store Swoole's already-separated headers directly, avoiding HeaderBag::set()
@@ -77,5 +79,17 @@ final class RequestHeaderBag extends HeaderBag
                 implode(', ', $this->headers['cache-control'])
             );
         }
+    }
+
+    /**
+     * Get the first header value, translating underscores only when present.
+     */
+    #[Override]
+    public function get(string $key, ?string $default = null): ?string
+    {
+        $key = str_contains($key, '_') ? strtr($key, self::UPPER, self::LOWER) : strtolower($key);
+        $values = $this->headers[$key] ?? null;
+
+        return $values ? $values[0] : $default;
     }
 }

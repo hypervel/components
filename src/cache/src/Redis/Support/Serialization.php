@@ -6,7 +6,6 @@ namespace Hypervel\Cache\Redis\Support;
 
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Redis\RedisConnection;
-use Redis;
 
 use function array_key_exists;
 use function count;
@@ -24,11 +23,8 @@ use function unserialize;
  * This class centralizes the serialization logic needed for both
  * regular Redis operations and Lua script ARGV parameters.
  *
- * Every method requires a RedisConnection parameter to avoid the N+1 pool
- * checkout problem. Serialization methods must not call withConnection()
- * internally: if they acquire their own connection, batch operations such as
- * putMany(1000) would check out 1001 connections instead of 1, causing massive
- * performance degradation.
+ * Writes use the live connection for packing. Reads carry its serializer mode
+ * out of the checkout because a PHP wakeup hook may need the same pool slot.
  */
 class Serialization
 {
@@ -80,28 +76,44 @@ class Serialization
 
         $serialized = $this->phpSerialize($value);
 
-        if ($connection->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
+        if ($connection->compressed()) {
             // Lua arguments need native packing for compression. Preserve numeric types for pack_ignore_numbers.
             return $connection->pack([$serialized])[0];
         }
 
-        return is_numeric($serialized) ? (string) $serialized : $serialized;
+        return (string) $serialized;
+    }
+
+    /**
+     * Pack a batch of Lua arguments in key order using the current connection's options.
+     *
+     * @param array<array-key, mixed> $values
+     * @return list<string>
+     */
+    public function serializeManyForLua(RedisConnection $connection, array $values): array
+    {
+        $native = $connection->serialized();
+        $pack = $native || $connection->compressed();
+        $arguments = [];
+
+        foreach ($values as $value) {
+            $prepared = $native ? $this->prepareNativeValue($value) : $this->phpSerialize($value);
+            $arguments[] = $pack ? $prepared : (string) $prepared;
+        }
+
+        return $pack ? $connection->pack($arguments) : $arguments;
     }
 
     /**
      * Unserialize a value retrieved from Redis.
-     *
-     * @param RedisConnection $connection The connection to use for unserialization checks
-     * @param mixed $value The value to unserialize
-     * @return mixed The unserialized value, or null if input was null/false
      */
-    public function unserialize(RedisConnection $connection, mixed $value): mixed
+    public function unserialize(mixed $value, bool $nativeSerializer): mixed
     {
         if ($value === null || $value === false) {
             return null;
         }
 
-        if ($connection->serialized()) {
+        if ($nativeSerializer) {
             return $this->isWrappedNativeValue($value) ? $value[self::NATIVE_VALUE_KEY] : $value;
         }
 

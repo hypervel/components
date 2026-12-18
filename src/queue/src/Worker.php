@@ -64,7 +64,6 @@ use function array_flip;
 use function array_shift;
 use function call_user_func;
 use function compact;
-use function error_log;
 use function explode;
 use function getmypid;
 use function hrtime;
@@ -1097,10 +1096,7 @@ class Worker
      */
     private function handleReportingFailure(Throwable $exception, Throwable $reportingFailure): void
     {
-        try {
-            error_log((string) $exception . ($reportingFailure === $exception ? '' : PHP_EOL . (string) $reportingFailure));
-        } catch (Throwable) {
-        }
+        FailureReporter::log($exception, $reportingFailure);
 
         // A failed logger can rethrow the error we were already handling.
         if ($reportingFailure !== $exception && FrameworkCoroutine::causedByCancellation($reportingFailure)) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Concerns;
 
-use Hypervel\Context\CoroutineContext;
+use Hypervel\View\RenderState;
 use InvalidArgumentException;
 
 use function array_pop;
@@ -16,48 +16,17 @@ use function ob_start;
 trait ManagesStacks
 {
     /**
-     * Context key for finished, captured push sections.
-     */
-    protected const string PUSHES_CONTEXT_KEY = '__view.pushes';
-
-    /**
-     * Context key for finished, captured prepend sections.
-     */
-    protected const string PREPENDS_CONTEXT_KEY = '__view.prepends';
-
-    /**
-     * Context key for the stack of in-progress push sections.
-     */
-    protected const string PUSH_STACK_CONTEXT_KEY = '__view.push_stack';
-
-    /**
      * Start injecting content into a push section.
      */
     public function startPush(string $section, string $content = ''): void
     {
         if ($content === '') {
             if (ob_start()) {
-                $this->pushStack($section);
+                RenderState::current()->pushStack[] = $section;
             }
         } else {
             $this->extendPush($section, $content);
         }
-    }
-
-    protected function pushStack(string $section): void
-    {
-        $pushStack = CoroutineContext::get(static::PUSH_STACK_CONTEXT_KEY, []);
-        $pushStack[] = $section;
-        CoroutineContext::set(static::PUSH_STACK_CONTEXT_KEY, $pushStack);
-    }
-
-    private function popStack(): ?string
-    {
-        $pushStack = CoroutineContext::get(static::PUSH_STACK_CONTEXT_KEY, []);
-        $last = array_pop($pushStack);
-        CoroutineContext::set(static::PUSH_STACK_CONTEXT_KEY, $pushStack);
-
-        return $last;
     }
 
     /**
@@ -67,15 +36,16 @@ trait ManagesStacks
      */
     public function stopPush(): string
     {
-        $last = $this->popStack();
+        $state = RenderState::existing();
 
-        if ($last === null) {
+        if (empty($state->pushStack)) {
             throw new InvalidArgumentException('Cannot end a push stack without first starting one.');
         }
 
-        return tap($last, function ($last) {
-            $this->extendPush($last, ob_get_clean());
-        });
+        $last = array_pop($state->pushStack);
+        $this->extendPush($last, ob_get_clean());
+
+        return $last;
     }
 
     /**
@@ -83,19 +53,14 @@ trait ManagesStacks
      */
     protected function extendPush(string $section, string $content): void
     {
-        $pushes = CoroutineContext::get(static::PUSHES_CONTEXT_KEY, []);
-
-        $pushes[$section] ??= [];
-
+        $state = RenderState::current();
         $renderCount = $this->getRenderCount();
 
-        if (! isset($pushes[$section][$renderCount])) {
-            $pushes[$section][$renderCount] = $content;
+        if (isset($state->pushes[$section][$renderCount])) {
+            $state->pushes[$section][$renderCount] .= $content;
         } else {
-            $pushes[$section][$renderCount] .= $content;
+            $state->pushes[$section][$renderCount] = $content;
         }
-
-        CoroutineContext::set(static::PUSHES_CONTEXT_KEY, $pushes);
     }
 
     /**
@@ -105,7 +70,7 @@ trait ManagesStacks
     {
         if ($content === '') {
             if (ob_start()) {
-                $this->pushStack($section);
+                RenderState::current()->pushStack[] = $section;
             }
         } else {
             $this->extendPrepend($section, $content);
@@ -119,15 +84,16 @@ trait ManagesStacks
      */
     public function stopPrepend(): string
     {
-        $last = $this->popStack();
+        $state = RenderState::existing();
 
-        if ($last === null) {
+        if (empty($state->pushStack)) {
             throw new InvalidArgumentException('Cannot end a prepend operation without first starting one.');
         }
 
-        return tap($last, function ($last) {
-            $this->extendPrepend($last, ob_get_clean());
-        });
+        $last = array_pop($state->pushStack);
+        $this->extendPrepend($last, ob_get_clean());
+
+        return $last;
     }
 
     /**
@@ -135,19 +101,9 @@ trait ManagesStacks
      */
     protected function extendPrepend(string $section, string $content): void
     {
-        $prepends = CoroutineContext::get(static::PREPENDS_CONTEXT_KEY, []);
-
-        $prepends[$section] ??= [];
-
+        $state = RenderState::current();
         $renderCount = $this->getRenderCount();
-
-        if (! isset($prepends[$section][$renderCount])) {
-            $prepends[$section][$renderCount] = $content;
-        } else {
-            $prepends[$section][$renderCount] = $content . $prepends[$section][$renderCount];
-        }
-
-        CoroutineContext::set(static::PREPENDS_CONTEXT_KEY, $prepends);
+        $state->prepends[$section][$renderCount] = $content . ($state->prepends[$section][$renderCount] ?? '');
     }
 
     /**
@@ -155,22 +111,20 @@ trait ManagesStacks
      */
     public function yieldPushContent(string $section, string $default = ''): string
     {
-        $pushes = CoroutineContext::get(static::PUSHES_CONTEXT_KEY, []);
-        $prepends = CoroutineContext::get(static::PREPENDS_CONTEXT_KEY, []);
+        $state = RenderState::existing();
 
-        // Check the stacks already read here; isStackEmpty() would read both from the context again.
-        if (! isset($pushes[$section]) && ! isset($prepends[$section])) {
+        if (! isset($state->pushes[$section]) && ! isset($state->prepends[$section])) {
             return $default;
         }
 
         $output = '';
 
-        if (isset($prepends[$section])) {
-            $output .= implode('', array_reverse($prepends[$section]));
+        if (isset($state->prepends[$section])) {
+            $output .= implode('', array_reverse($state->prepends[$section]));
         }
 
-        if (isset($pushes[$section])) {
-            $output .= implode('', $pushes[$section]);
+        if (isset($state->pushes[$section])) {
+            $output .= implode('', $state->pushes[$section]);
         }
 
         return $output;
@@ -181,10 +135,9 @@ trait ManagesStacks
      */
     public function isStackEmpty(string $section): bool
     {
-        $pushes = CoroutineContext::get(static::PUSHES_CONTEXT_KEY, []);
-        $prepends = CoroutineContext::get(static::PREPENDS_CONTEXT_KEY, []);
+        $state = RenderState::existing();
 
-        return ! isset($pushes[$section]) && ! isset($prepends[$section]);
+        return ! isset($state->pushes[$section]) && ! isset($state->prepends[$section]);
     }
 
     /**
@@ -192,8 +145,10 @@ trait ManagesStacks
      */
     public function flushStacks(): void
     {
-        CoroutineContext::set(static::PUSHES_CONTEXT_KEY, []);
-        CoroutineContext::set(static::PREPENDS_CONTEXT_KEY, []);
-        CoroutineContext::set(static::PUSH_STACK_CONTEXT_KEY, []);
+        if ($state = RenderState::existing()) {
+            $state->pushes = [];
+            $state->prepends = [];
+            $state->pushStack = [];
+        }
     }
 }

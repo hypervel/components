@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\View\Concerns;
 
 use Closure;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
 use Hypervel\View\ComponentSlot;
+use Hypervel\View\RenderState;
 
 use function array_key_exists;
 use function array_merge;
@@ -23,31 +23,6 @@ use function trim;
 trait ManagesComponents
 {
     /**
-     * Context key for the components being rendered.
-     */
-    protected const string COMPONENT_STACK_CONTEXT_KEY = '__view.component_stack';
-
-    /**
-     * Context key for the original data passed to the component.
-     */
-    protected const string COMPONENT_DATA_CONTEXT_KEY = '__view.component_data';
-
-    /**
-     * Context key for the component data for the component that is currently being rendered.
-     */
-    protected const string CURRENT_COMPONENT_DATA_CONTEXT_KEY = '__view.current_component_data';
-
-    /**
-     * Context key for the slot contents for the component.
-     */
-    protected const string SLOTS_CONTEXT_KEY = '__view.slots';
-
-    /**
-     * Context key for the names of the slots being rendered.
-     */
-    protected const string SLOT_STACK_CONTEXT_KEY = '__view.slot_stack';
-
-    /**
      * Start a component rendering process.
      *
      * @param array<string, mixed> $data
@@ -55,58 +30,12 @@ trait ManagesComponents
     public function startComponent(View|Htmlable|Closure|string $view, array $data = []): void
     {
         if (ob_start()) {
-            $this->pushComponentStack($view);
-
-            $this->appendComponentData($data);
-
-            $this->createSlotContext();
+            $state = RenderState::current();
+            $state->componentStack[] = $view;
+            $current = $this->currentComponent();
+            $state->componentData[$current] = $data;
+            $state->slots[$current] = [];
         }
-    }
-
-    /**
-     * Push a component onto the stack.
-     */
-    protected function pushComponentStack(View|Htmlable|Closure|string $view): int
-    {
-        $componentStack = CoroutineContext::get(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        $componentStack[] = $view;
-        CoroutineContext::set(static::COMPONENT_STACK_CONTEXT_KEY, $componentStack);
-
-        return count($componentStack);
-    }
-
-    /**
-     * Pop the current component from the stack.
-     */
-    protected function popComponentStack(): View|Htmlable|Closure|string|null
-    {
-        $componentStack = CoroutineContext::get(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        $view = array_pop($componentStack);
-        CoroutineContext::set(static::COMPONENT_STACK_CONTEXT_KEY, $componentStack);
-
-        return $view;
-    }
-
-    /**
-     * Append data for the current component.
-     *
-     * @param array<string, mixed> $data
-     */
-    protected function appendComponentData(array $data): void
-    {
-        $componentData = CoroutineContext::get(static::COMPONENT_DATA_CONTEXT_KEY, []);
-        $componentData[$this->currentComponent()] = $data;
-        CoroutineContext::set(static::COMPONENT_DATA_CONTEXT_KEY, $componentData);
-    }
-
-    /**
-     * Create the slot context for the current component.
-     */
-    protected function createSlotContext(): void
-    {
-        $slots = CoroutineContext::get(static::SLOTS_CONTEXT_KEY, []);
-        $slots[$this->currentComponent()] = [];
-        CoroutineContext::set(static::SLOTS_CONTEXT_KEY, $slots);
     }
 
     /**
@@ -129,13 +58,11 @@ trait ManagesComponents
      */
     public function renderComponent(): string
     {
-        $view = $this->popComponentStack();
-
-        $previousComponentData = CoroutineContext::get(static::CURRENT_COMPONENT_DATA_CONTEXT_KEY, []);
+        $state = RenderState::current();
+        $view = array_pop($state->componentStack);
+        $previousComponentData = $state->currentComponentData;
         $data = $this->componentData();
-
-        $currentComponentData = array_merge($previousComponentData, $data);
-        CoroutineContext::set(static::CURRENT_COMPONENT_DATA_CONTEXT_KEY, $currentComponentData);
+        $state->currentComponentData = $previousComponentData === [] ? $data : array_merge($previousComponentData, $data);
 
         try {
             $view = value($view, $data);
@@ -148,7 +75,12 @@ trait ManagesComponents
             }
             return $this->make($view, $data)->render();
         } finally {
-            CoroutineContext::set(static::CURRENT_COMPONENT_DATA_CONTEXT_KEY, $previousComponentData);
+            // A nested render can restore its parent or finish the outermost render.
+            $state = RenderState::existing();
+            if ($state !== null || $previousComponentData !== []) {
+                $state ??= RenderState::current();
+                $state->currentComponentData = $previousComponentData;
+            }
         }
     }
 
@@ -160,21 +92,19 @@ trait ManagesComponents
     protected function componentData(): array
     {
         $defaultSlot = new ComponentSlot(trim(ob_get_clean()));
+        $state = RenderState::current();
+        $index = count($state->componentStack);
+        $currentSlots = $state->slots[$index] ?? [];
+        $slots = ['__default' => $defaultSlot];
 
-        $componentStack = CoroutineContext::get(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        $componentData = CoroutineContext::get(static::COMPONENT_DATA_CONTEXT_KEY, []);
-        $slotsData = CoroutineContext::get(static::SLOTS_CONTEXT_KEY, []);
-
-        $stackCount = count($componentStack);
-
-        $slots = array_merge([
-            '__default' => $defaultSlot,
-        ], $slotsData[$stackCount] ?? []);
+        if ($currentSlots !== []) {
+            $slots = array_merge($slots, $currentSlots);
+        }
 
         return array_merge(
-            $componentData[$stackCount] ?? [],
+            $state->componentData[$index] ?? [],
             ['slot' => $defaultSlot],
-            $slotsData[$stackCount] ?? [],
+            $currentSlots,
             ['__hypervel_slots' => $slots]
         );
     }
@@ -184,23 +114,18 @@ trait ManagesComponents
      */
     public function getConsumableComponentData(string $key, mixed $default = null): mixed
     {
-        $currentComponentData = CoroutineContext::get(static::CURRENT_COMPONENT_DATA_CONTEXT_KEY, []);
+        $state = RenderState::existing();
 
-        if (array_key_exists($key, $currentComponentData)) {
-            return $currentComponentData[$key];
-        }
-
-        $componentStack = CoroutineContext::get(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        $currentComponent = count($componentStack);
-
-        if ($currentComponent === 0) {
+        if ($state === null) {
             return value($default);
         }
 
-        $componentData = CoroutineContext::get(static::COMPONENT_DATA_CONTEXT_KEY, []);
+        if (array_key_exists($key, $state->currentComponentData)) {
+            return $state->currentComponentData[$key];
+        }
 
-        for ($i = $currentComponent - 1; $i >= 0; --$i) {
-            $data = $componentData[$i] ?? [];
+        for ($index = count($state->componentStack) - 1; $index >= 0; --$index) {
+            $data = $state->componentData[$index] ?? [];
 
             if (array_key_exists($key, $data)) {
                 return $data[$key];
@@ -217,55 +142,15 @@ trait ManagesComponents
      */
     public function slot(string $name, ?string $content = null, array $attributes = []): void
     {
+        $state = RenderState::current();
+        $current = $this->currentComponent();
+
         if (func_num_args() === 2 || $content !== null) {
-            $this->setSlotData($name, $content);
+            $state->slots[$current][$name] = $content;
         } elseif (ob_start()) {
-            $this->setSlotData($name, '');
-
-            $this->pushSlotStack([$name, $attributes]);
+            $state->slots[$current][$name] = '';
+            $state->slotStack[$current][] = [$name, $attributes];
         }
-    }
-
-    /**
-     * Set slot data for the current component.
-     */
-    protected function setSlotData(string $name, string|ComponentSlot|null $content): void
-    {
-        $currentComponent = $this->currentComponent();
-
-        $slots = CoroutineContext::get(static::SLOTS_CONTEXT_KEY, []);
-        $slots[$currentComponent][$name] = $content;
-        CoroutineContext::set(static::SLOTS_CONTEXT_KEY, $slots);
-    }
-
-    /**
-     * Push a slot onto the stack.
-     *
-     * @param array{string, array<string, mixed>} $value
-     */
-    protected function pushSlotStack(array $value): void
-    {
-        $currentComponent = $this->currentComponent();
-
-        $slotStack = CoroutineContext::get(static::SLOT_STACK_CONTEXT_KEY, []);
-        $slotStack[$currentComponent][] = $value;
-        CoroutineContext::set(static::SLOT_STACK_CONTEXT_KEY, $slotStack);
-    }
-
-    /**
-     * Pop the current slot from the stack.
-     *
-     * @return array{string, array<string, mixed>}
-     */
-    protected function popSlotStack(): array
-    {
-        $currentComponent = $this->currentComponent();
-
-        $slotStack = CoroutineContext::get(static::SLOT_STACK_CONTEXT_KEY, []);
-        $value = array_pop($slotStack[$currentComponent]);
-        CoroutineContext::set(static::SLOT_STACK_CONTEXT_KEY, $slotStack);
-
-        return $value;
     }
 
     /**
@@ -273,14 +158,11 @@ trait ManagesComponents
      */
     public function endSlot(): void
     {
-        $currentSlot = $this->popSlotStack();
+        $state = RenderState::current();
+        $current = $this->currentComponent();
+        [$name, $attributes] = array_pop($state->slotStack[$current]);
 
-        [$currentName, $currentAttributes] = $currentSlot;
-
-        $this->setSlotData($currentName, new ComponentSlot(
-            trim(ob_get_clean()),
-            $currentAttributes
-        ));
+        $state->slots[$current][$name] = new ComponentSlot(trim(ob_get_clean()), $attributes);
     }
 
     /**
@@ -288,8 +170,7 @@ trait ManagesComponents
      */
     protected function currentComponent(): int
     {
-        $componentStack = CoroutineContext::get(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        return count($componentStack) - 1;
+        return count(RenderState::existing()->componentStack ?? []) - 1;
     }
 
     /**
@@ -297,10 +178,12 @@ trait ManagesComponents
      */
     protected function flushComponents(): void
     {
-        CoroutineContext::set(static::COMPONENT_STACK_CONTEXT_KEY, []);
-        CoroutineContext::set(static::COMPONENT_DATA_CONTEXT_KEY, []);
-        CoroutineContext::set(static::CURRENT_COMPONENT_DATA_CONTEXT_KEY, []);
-        CoroutineContext::set(static::SLOTS_CONTEXT_KEY, []);
-        CoroutineContext::set(static::SLOT_STACK_CONTEXT_KEY, []);
+        if ($state = RenderState::existing()) {
+            $state->componentStack = [];
+            $state->componentData = [];
+            $state->currentComponentData = [];
+            $state->slots = [];
+            $state->slotStack = [];
+        }
     }
 }

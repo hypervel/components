@@ -26,4 +26,6 @@ Set `QUEUE_BENCHMARK_REDIS_SOCKET` to the Unix socket of a disposable Redis inst
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Queue/redis.php --operations=500 --samples=3
 ```
 
-Each operation calls `pop()`. The ready cases reserve a different job each time. The empty cases poll without blocking. `no-retry` polls an empty queue with retries disabled. `expired` reserves the same job again with a zero retry delay. The Horizon cases include its migration listener and Redis job repository.
+Each polling operation calls `pop()`. The ready cases reserve a different job each time. The empty cases poll without blocking. `no-retry` polls an empty queue with retries disabled. `expired` reserves the same job again with a zero retry delay. The Horizon polls include its migration listener and Redis job repository.
+
+The separate `horizon-metrics` case starts a timer and runs Horizon's metrics listener for a successful job. It checks both job and queue counts after each sample.

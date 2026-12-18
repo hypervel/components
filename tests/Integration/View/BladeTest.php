@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\View;
+use Hypervel\Support\HtmlString;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -22,9 +23,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use RuntimeException;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
+use function compact;
 use function Hypervel\Filesystem\join_paths;
 use function ob_get_clean;
 use function ob_start;
@@ -51,6 +54,65 @@ class BladeTest extends TestCase
     public function testRenderingBladeString(): void
     {
         $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor']));
+    }
+
+    public function testCaughtRenderFailureRestoresParentLoopAndOnceBlocks(): void
+    {
+        $render = function (): string {
+            $fail = static fn () => view('renderable-exception', ['exception' => new RuntimeException('nested failure')])->renderSections();
+
+            try {
+                return Blade::render(<<<'BLADE'
+                    @once("child")discarded @endonce
+                    @section("title")child @overwrite
+                    @push("scripts", "child")
+                    @foreach ([1] as $item){{ $fail() }}@endforeach
+                    BLADE, compact('fail'));
+            } catch (ViewException $exception) {
+                $this->assertStringContainsString('nested failure', $exception->getMessage());
+
+                return 'fallback';
+            }
+        };
+
+        $output = Blade::render(<<<'BLADE'
+            @section("title", "parent")
+            @push("scripts", "parent")
+            @once("42")before;@endonce
+            @foreach ([1, 2] as $item){{ $render() }}:{{ $loop->iteration }};@endforeach
+            @once("42")duplicate;@endonce
+            @once("child")after;@endonce
+            @yield("title")/@stack("scripts")
+            BLADE, compact('render'));
+
+        $this->assertSame('before;fallback:1;fallback:2;after;parent/parent', $output);
+        $this->assertSame('next;', Blade::render('@once("42")next;@endonce'));
+    }
+
+    public function testCaughtComponentFailureRestoresConsumableData(): void
+    {
+        $outer = function (): HtmlString {
+            View::startComponent('renderable-exception', ['theme' => 'inner', 'exception' => new RuntimeException('failed')]);
+
+            try {
+                View::renderComponent();
+            } catch (ViewException $exception) {
+                $this->assertStringContainsString('failed', $exception->getMessage());
+
+                return new HtmlString(View::getConsumableComponentData('theme'));
+            }
+
+            $this->fail('Expected the inner component to fail.');
+        };
+
+        $this->assertSame('outer', Blade::render('@component($outer, ["theme" => "outer"]) @endcomponent', compact('outer')));
+    }
+
+    public function testNestedTranslationBlocksKeepTheirOwnReplacements(): void
+    {
+        $this->assertSame('Hello outer Hi inner', Blade::render(
+            '@lang(["name" => "outer"])Hello :name @lang(["name" => "inner"])Hi :name @endlang @endlang'
+        ));
     }
 
     public function testRenderingBladeStringDoesNotResolveOrDeleteAMatchingNamedView(): void

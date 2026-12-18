@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Concerns;
 
-use Hypervel\Context\CoroutineContext;
+use Hypervel\View\RenderState;
 
+use function array_pop;
 use function ob_get_clean;
 use function ob_start;
 use function trim;
@@ -13,20 +14,15 @@ use function trim;
 trait ManagesTranslations
 {
     /**
-     * Context key for translation replacements.
-     */
-    protected const string TRANSLATION_REPLACEMENTS_CONTEXT_KEY = '__view.translation_replacements';
-
-    /**
      * Start a translation block.
      *
      * @param array<array-key, mixed> $replacements
      */
     public function startTranslation(array $replacements = []): void
     {
-        ob_start();
-
-        CoroutineContext::set(static::TRANSLATION_REPLACEMENTS_CONTEXT_KEY, $replacements);
+        if (ob_start()) {
+            RenderState::current()->translationReplacements[] = $replacements;
+        }
     }
 
     /**
@@ -34,9 +30,8 @@ trait ManagesTranslations
      */
     public function renderTranslation(): string
     {
-        return $this->container->make('translator')->get(
-            trim(ob_get_clean()),
-            CoroutineContext::get(static::TRANSLATION_REPLACEMENTS_CONTEXT_KEY, [])
-        );
+        $replacements = array_pop(RenderState::current()->translationReplacements);
+
+        return $this->container->make('translator')->get(trim(ob_get_clean()), $replacements ?? []);
     }
 }

@@ -55,6 +55,7 @@ class AddTest extends RedisCacheTestCase
             ->with('prefix:foo', serialize('bar'), ['NX'])
             ->returns(true);
         $client->expects('multi')->returns($client);
+        $client->expects('del')->with('prefix:foo:_any:tags')->returns($client);
         $client->expects('sadd')->with('prefix:foo:_any:tags', 'users')->returns($client);
         $client->expects('expire')->never();
         $client->expects('exec')->returns([]);
@@ -78,6 +79,7 @@ class AddTest extends RedisCacheTestCase
             ->with('prefix:foo', serialize('bar'), ['EX' => 1, 'NX'])
             ->returns(true);
         $client->expects('multi')->returns($client);
+        $client->expects('del')->with('prefix:foo:_any:tags')->returns($client);
         $client->expects('sadd')->with('prefix:foo:_any:tags', 'users')->returns($client);
         $client->expects('expire')->with('prefix:foo:_any:tags', 1)->returns($client);
         $client->expects('exec')->returns([]);

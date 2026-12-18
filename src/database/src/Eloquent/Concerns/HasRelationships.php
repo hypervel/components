@@ -244,9 +244,13 @@ trait HasRelationships
     {
         $instance = $this->newRelatedInstance($related);
 
-        $foreignKey ??= $this->getForeignKey();
+        if ($foreignKey === null || $foreignKey === '') {
+            $foreignKey = $this->getForeignKey();
+        }
 
-        $localKey ??= $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newHasOne($instance->newQuery(), $this, $instance->qualifyColumn($foreignKey), $localKey);
     }
@@ -280,9 +284,13 @@ trait HasRelationships
     {
         $through = $this->newRelatedThroughInstance($through);
 
-        $firstKey ??= $this->getForeignKey();
+        if ($firstKey === null || $firstKey === '') {
+            $firstKey = $this->getForeignKey();
+        }
 
-        $secondKey ??= $through->getForeignKey();
+        if ($secondKey === null || $secondKey === '') {
+            $secondKey = $through->getForeignKey();
+        }
 
         return $this->newHasOneThrough(
             $this->newRelatedInstance($related)->newQuery(),
@@ -290,8 +298,8 @@ trait HasRelationships
             $through,
             $firstKey,
             $secondKey,
-            $localKey ?? $this->getKeyName(),
-            $secondLocalKey ?? $through->getKeyName(),
+            $localKey === null || $localKey === '' ? $this->getKeyName() : $localKey,
+            $secondLocalKey === null || $secondLocalKey === '' ? $through->getKeyName() : $secondLocalKey,
         );
     }
 
@@ -326,7 +334,9 @@ trait HasRelationships
 
         [$type, $id] = $this->getMorphs($name, $type, $id);
 
-        $localKey ??= $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newMorphOne($instance->newQuery(), $this, $instance->qualifyColumn($type), $instance->qualifyColumn($id), $localKey);
     }
@@ -371,7 +381,9 @@ trait HasRelationships
         // Once we have the foreign key names we'll just create a new Eloquent query
         // for the related models and return the relationship instance which will
         // actually be responsible for retrieving and hydrating every relation.
-        $ownerKey ??= $instance->getKeyName();
+        if ($ownerKey === null || $ownerKey === '') {
+            $ownerKey = $instance->getKeyName();
+        }
 
         return $this->newBelongsTo(
             $instance->newQuery(),
@@ -565,9 +577,13 @@ trait HasRelationships
     {
         $instance = $this->newRelatedInstance($related);
 
-        $foreignKey ??= $this->getForeignKey();
+        if ($foreignKey === null || $foreignKey === '') {
+            $foreignKey = $this->getForeignKey();
+        }
 
-        $localKey ??= $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newHasMany(
             $instance->newQuery(),
@@ -606,9 +622,13 @@ trait HasRelationships
     {
         $through = $this->newRelatedThroughInstance($through);
 
-        $firstKey ??= $this->getForeignKey();
+        if ($firstKey === null || $firstKey === '') {
+            $firstKey = $this->getForeignKey();
+        }
 
-        $secondKey ??= $through->getForeignKey();
+        if ($secondKey === null || $secondKey === '') {
+            $secondKey = $through->getForeignKey();
+        }
 
         return $this->newHasManyThrough(
             $this->newRelatedInstance($related)->newQuery(),
@@ -616,8 +636,8 @@ trait HasRelationships
             $through,
             $firstKey,
             $secondKey,
-            $localKey ?? $this->getKeyName(),
-            $secondLocalKey ?? $through->getKeyName()
+            $localKey === null || $localKey === '' ? $this->getKeyName() : $localKey,
+            $secondLocalKey === null || $secondLocalKey === '' ? $through->getKeyName() : $secondLocalKey
         );
     }
 
@@ -655,7 +675,9 @@ trait HasRelationships
         // get the table and create the relationship instances for the developers.
         [$type, $id] = $this->getMorphs($name, $type, $id);
 
-        $localKey ??= $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newMorphMany($instance->newQuery(), $this, $instance->qualifyColumn($type), $instance->qualifyColumn($id), $localKey);
     }
@@ -705,9 +727,13 @@ trait HasRelationships
         // instances as well as the relationship instances we need for this.
         $instance = $this->newRelatedInstance($related);
 
-        $foreignPivotKey ??= $this->getForeignKey();
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $this->getForeignKey();
+        }
 
-        $relatedPivotKey ??= $instance->getForeignKey();
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $instance->getForeignKey();
+        }
 
         // If no table name was provided, we can guess it by concatenating the two
         // models using underscores in alphabetical order. The two model names
@@ -722,8 +748,8 @@ trait HasRelationships
             $table,
             $foreignPivotKey,
             $relatedPivotKey,
-            $parentKey ?? $this->getKeyName(),
-            $relatedKey ?? $instance->getKeyName(),
+            $parentKey === null || $parentKey === '' ? $this->getKeyName() : $parentKey,
+            $relatedKey === null || $relatedKey === '' ? $instance->getKeyName() : $relatedKey,
             $relation,
         );
 
@@ -780,14 +806,18 @@ trait HasRelationships
         // instances, as well as the relationship instances we need for these.
         $instance = $this->newRelatedInstance($related);
 
-        $foreignPivotKey ??= $name . '_id';
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $name . '_id';
+        }
 
-        $relatedPivotKey ??= $instance->getForeignKey();
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $instance->getForeignKey();
+        }
 
         // Now we're ready to create a new query builder for the related model and
         // the relationship instances for this relation. This relation will set
         // appropriate query constraints then entirely manage the hydrations.
-        if (is_null($table)) {
+        if ($table === null || $table === '') {
             $words = preg_split('/(_)/u', $name, -1, PREG_SPLIT_DELIM_CAPTURE);
 
             $lastWord = array_pop($words);
@@ -802,8 +832,8 @@ trait HasRelationships
             $table,
             $foreignPivotKey,
             $relatedPivotKey,
-            $parentKey ?? $this->getKeyName(),
-            $relatedKey ?? $instance->getKeyName(),
+            $parentKey === null || $parentKey === '' ? $this->getKeyName() : $parentKey,
+            $relatedKey === null || $relatedKey === '' ? $instance->getKeyName() : $relatedKey,
             $relation,
             $inverse,
         );
@@ -863,12 +893,16 @@ trait HasRelationships
         ?string $relatedKey = null,
         ?string $relation = null,
     ): MorphToMany {
-        $foreignPivotKey ??= $this->getForeignKey();
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $this->getForeignKey();
+        }
 
         // For the inverse of the polymorphic many-to-many relations, we will change
         // the way we determine the foreign and other keys, as it is the opposite
         // of the morph-to-many method since we're figuring out these inverses.
-        $relatedPivotKey ??= $name . '_id';
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $name . '_id';
+        }
 
         return $this->morphToMany(
             $related,
@@ -971,7 +1005,10 @@ trait HasRelationships
      */
     protected function getMorphs(string $name, ?string $type, ?string $id): array
     {
-        return [$type ?? $name . '_type', $id ?? $name . '_id'];
+        return [
+            $type === null || $type === '' ? $name . '_type' : $type,
+            $id === null || $id === '' ? $name . '_id' : $id,
+        ];
     }
 
     /**

@@ -593,6 +593,11 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function url(): string
     {
+        // Avoid normalizing a query string only to discard it. Subclasses may override getUri().
+        if (static::class === self::class) {
+            return rtrim($this->getSchemeAndHttpHost() . $this->getBaseUrl() . $this->getPathInfo(), '/');
+        }
+
         return rtrim(preg_replace('/\?.*/', '', $this->getUri()), '/');
     }
 
@@ -601,11 +606,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function fullUrl(): string
     {
-        $query = $this->getQueryString();
+        if (! $query = $this->getQueryString()) {
+            return $this->url();
+        }
 
-        $question = $this->getBaseUrl() . $this->getPathInfo() === '/' ? '/?' : '?';
+        $path = $this->getBaseUrl() . $this->getPathInfo();
+        $url = static::class === self::class ? rtrim($this->getSchemeAndHttpHost() . $path, '/') : $this->url();
 
-        return $query ? $this->url() . $question . $query : $this->url();
+        return $url . ($path === '/' ? '/?' : '?') . $query;
     }
 
     /**
@@ -889,7 +897,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             $host = $host[0];
         } elseif ($trustedProxy && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
             $host = $host[0];
-        } elseif (! $host = $this->headers->get('HOST')) {
+        } elseif (! $host = $this->headers->get('host')) {
             return $this->server->get('SERVER_PORT');
         }
 
@@ -932,7 +940,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
             $host = $host[0];
         } else {
-            $host = $this->headers->get('HOST') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
+            $host = $this->headers->get('host') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
         }
 
         // The host is read several times per request, so a validated result is kept for its raw value.
@@ -1282,6 +1290,19 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         // Symfony keeps this helper private, but getBaseUrl() needs the same
         // unprefixed value before adding any trusted X-Forwarded-Prefix.
         return $this->baseUrl ??= $this->prepareBaseUrl();
+    }
+
+    /**
+     * Avoid caching the request URI before middleware can rewrite it on servers without a front controller.
+     */
+    #[Override]
+    protected function prepareBaseUrl(): string
+    {
+        if ($this->server->get('SCRIPT_FILENAME', '') === '' && $this->server->get('SCRIPT_NAME', '') === '') {
+            return '';
+        }
+
+        return parent::prepareBaseUrl();
     }
 
     /**

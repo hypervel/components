@@ -22,8 +22,7 @@ use Hypervel\Support\DataObjects\KeyCase;
 use Hypervel\Support\DataObjects\MapKeys;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
-
-use function Hypervel\Coroutine\run;
+use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 const SAMPLES = 9;
 const WARMUP = 2_000;
@@ -404,11 +403,11 @@ function coldMeasurement(string $mode): int
 
     try {
         if ($mode === 'data-class') {
-            run(static fn (): DataWarm => DataWarm::from(['id' => 1]));
+            MicroBenchmark::runInCoroutine(static fn (): DataWarm => DataWarm::from(['id' => 1]));
         }
 
         $elapsed = 0;
-        $completed = run(static function () use ($application, $mode, &$elapsed): void {
+        MicroBenchmark::runInCoroutine(static function () use ($application, $mode, &$elapsed): void {
             $startedAt = hrtime(true);
 
             match ($mode) {
@@ -427,10 +426,6 @@ function coldMeasurement(string $mode): int
 
             $elapsed = hrtime(true) - $startedAt;
         });
-
-        if (! $completed) {
-            throw new RuntimeException('Cold benchmark coroutine did not complete.');
-        }
 
         return $elapsed;
     } finally {
@@ -548,7 +543,7 @@ function execute(): void
     $itemRows = array_fill(0, 25, $leaf);
 
     try {
-        run(function () use (
+        MicroBenchmark::runInCoroutine(function () use (
             $application,
             $coerced,
             $defaults,
@@ -821,7 +816,7 @@ function profileDefaultCreation(): void
     $flat = ['id' => 1, 'name' => 'Taylor', 'email' => 'taylor@example.com', 'active' => true, 'score' => 9.5];
 
     try {
-        run(function () use ($application, $flat): void {
+        MicroBenchmark::runInCoroutine(function () use ($application, $flat): void {
             DataFlat::from($flat);
             $factory = DataFlat::factory();
             $context = $factory->get();
@@ -878,7 +873,7 @@ function profileTransformation(): void
     ];
 
     try {
-        run(function () use ($application, $flatPayload, $nestedPayload): void {
+        MicroBenchmark::runInCoroutine(function () use ($application, $flatPayload, $nestedPayload): void {
             $flat = DataFlat::from($flatPayload);
             $nested = DataNested::from($nestedPayload);
             $transformer = $application->make(DataTransformer::class);

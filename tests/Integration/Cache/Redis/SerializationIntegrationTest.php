@@ -45,6 +45,38 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(['enabled' => false], iterator_to_array($tagged->items()));
     }
 
+    #[TestWith(['native'])]
+    #[TestWith(['compression'])]
+    public function testAnyModeBatchAndSingleWritesShareTagMemberships(string $mode): void
+    {
+        if ($mode === 'compression') {
+            $this->configureCompression();
+        } else {
+            config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
+                'serializer' => Redis::SERIALIZER_JSON,
+            ])]);
+        }
+
+        $this->setTagMode(TagMode::Any);
+        $old = $this->store()->tags([123]);
+        $new = $this->cache()->tags(['current']);
+        $this->assertTrue($old->putMany(['12' => false, '012' => 'other'], 60));
+        $this->assertFalse($this->cache()->get('12', 'missing'));
+        $this->assertSame('other', $this->cache()->get('012'));
+        $items = iterator_to_array($this->cache()->tags(['123'])->items());
+        $this->assertFalse($items['12']);
+        $this->assertSame('other', $items['012']);
+        $this->store()->flushStaleTags();
+        $this->assertTrue($this->anyModeTagHasEntry('123', '12'));
+
+        $new->put('12', 'replacement', 60);
+        $this->cache()->forget('012');
+        $this->assertFalse($this->anyModeTagHasEntry('123', '12'));
+        $this->assertFalse($this->anyModeTagHasEntry('123', '012'));
+        $old->flush();
+        $this->assertSame('replacement', $this->cache()->get('12'));
+    }
+
     #[TestWith(['putMany'])]
     #[TestWith(['put'])]
     #[TestWith(['add'])]
@@ -104,6 +136,20 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 
         $this->assertSame($expected, $redis->withoutSerializationOrCompression(static fn (): mixed => $redis->get($key)));
         $this->assertSame($value, $cache->get('key'));
+
+        $tag = $this->allModeTagKey('serialized');
+        $cache->put('key', $value, 60);
+        $cache->touch('key', 120);
+        $this->assertSame(1, $redis->zCard($tag));
+
+        $cache->forget('key');
+        $this->store()->flushStaleTags();
+        $this->assertSame(0, $redis->zCard($tag));
+
+        $cache->forever('key', $value);
+        $cache->flush();
+        $this->assertNull($cache->get('key'));
+        $this->assertSame(0, $redis->zCard($tag));
     }
 
     public function testPutManyPreservesNumbersWhenPackingIgnoresThem(): void

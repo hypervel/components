@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Reverb;
 
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Support\FailureReporter as SupportFailureReporter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
-
-use function error_log;
 
 class FailureReporter
 {
@@ -25,10 +24,7 @@ class FailureReporter
         try {
             app(ExceptionHandler::class)->report($throwable);
         } catch (Throwable $reportingFailure) {
-            try {
-                error_log((string) $throwable . PHP_EOL . (string) $reportingFailure);
-            } catch (Throwable) {
-            }
+            SupportFailureReporter::log($throwable, $reportingFailure);
         }
     }
 }

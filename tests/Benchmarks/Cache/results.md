@@ -36,6 +36,93 @@ Compared with `7f8b4d8c2` on PHP 8.5.13 with CLI OPcache on and JIT off. Median 
 - The repository processes keys and results directly. The base repository can pass the keys through unchanged. Forcing it to run the identity mapping took 14% longer for 100 raw reads. Subclasses still format every key.
 - Reading 100 expiring array entries took 72% less time. Most of the saving came from reading the default clock directly with millisecond rounding. Custom and frozen clocks still go through the date factory.
 - Database reads index live rows by the exact stored key, then decode in request order. This distinguishes keys such as `1` and `01` and removes a scan per key. Releasing the queried rows before decoding saved 11,648 peak bytes at 100 keys in a separate comparison.
-- Preparing 100 prefixed Redis keys took 4.47 → 2.89 µs in isolation and now runs before checkout. The connection still checks the serializer when decoding each hit. Passing that setting into the decoder for the batch gave overlapping ranges and would change its signature.
+- Preparing 100 prefixed Redis keys took 4.47 → 2.89 µs in isolation and now runs before checkout.
 
 The Redis timings use string values. Native serialization now also distinguishes a stored `false` from a miss. The default serializer already handled this. Repeated reads of affected values were incorrect before the fix, so they are excluded from the comparison.
+
+## Releasing Redis connections before restoring objects
+
+An allowed object's `__wakeup()` could time out reading another key when the pool had only one connection. Single, batch and tagged reads now finish the temporary checkout before PHP restores values. An explicit pin still belongs to its caller. Native PhpRedis serializers still run inside the command.
+
+Compared with `3c9adf51f` on PHP 8.5.13, CLI OPcache on, JIT off, local Redis over a Unix socket. A separate probe used 100 keys holding small arrays with an ID, title and two categories. It timed the interval from successful checkout to return to the pool, summed across all commands per operation. Ten alternating pairs of fresh processes, 1,000 operations per process and case.
+
+| Operation | Median time holding a connection (µs) | Ranges before / after (µs) | Median paired change (µs) |
+| --- | ---: | --- | ---: |
+| Single hit | 42.73 → 41.45 | 40.38–56.98 / 38.18–56.15 | −2.28 |
+| Single miss | 38.67 → 38.45 | 37.87–48.33 / 37.75–54.95 | −0.39 |
+| `remember` hit | 41.41 → 40.76 | 39.44–52.46 / 39.30–52.63 | −0.44 |
+| `many` | 155.28 → 91.53 | 148.81–176.74 / 87.71–100.84 | −64.56 |
+| All tagged items | 249.88 → 186.74 | 243.86–310.51 / 172.79–193.30 | −66.18 |
+| First tagged item | 252.89 → 178.66 | 230.63–274.54 / 167.91–210.58 | −73.66 |
+
+End-to-end medians from seven alternating pairs with three 40 ms samples per process. Only the first-item times separated. Stopping early still fetches the chunk, but skips decoding the remaining arrays.
+
+| Operation | Before → after (µs) | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Single hit | 48.4 → 49.7 | 47.6–52.7 / 47.2–61.2 | 14,616 → 13,760 |
+| Single miss | 46.8 → 45.6 | 43.7–48.3 / 43.7–53.0 | 1,392 → 1,376 |
+| `remember` hit | 50.6 → 52.9 | 46.0–56.6 / 46.4–59.0 | 14,616 → 13,760 |
+| `many` | 190.2 → 176.5 | 186.8–198.2 / 171.2–197.0 | 137,632 → 130,200 |
+| All tagged items | 283.2 → 276.1 | 273.1–329.8 / 269.1–572.5 | 151,408 → 143,984 |
+| First tagged item | 278.5 → 206.0 | 273.6–333.4 / 203.8–224.9 | 151,256 → 48,520 |
+| `redis-100` strings | 130.6 → 125.9 | 126.0–141.7 / 119.3–140.3 | 44,400 → 34,568 |
+| `native-100` strings | 128.5 → 123.0 | 123.2–134.4 / 114.3–128.2 | 31,592 → 31,568 |
+
+With eight coroutines each reading 150 batches of 100 arrays, throughput with one slot was 6,942 → 7,310 batches/s and with eight slots 7,182 → 7,719. Ranges overlapped over ten alternating pairs. The reliable benefit is shorter connection use for batches.
+
+## Redis tag membership and batch writes
+
+Compared with `c8a976887` on PHP 8.5.13, CLI OPcache on, JIT off. A separate probe used seven alternating pairs of fresh processes with three 40 ms samples per case. Standalone Redis used a local Unix socket. The three-node Cluster used loopback TCP. Compare each setup with its own baseline.
+
+Each batch held 100 small arrays with an ID, title and two categories unless marked otherwise. Tagged operations used two shared tags in `any` mode unless marked `all`. A cycle flushed both tags and repopulated them. The table measures valid memberships. Earlier code could list or delete unrelated values after key reuse.
+
+| Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Tagged single put | 80.0 → 81.8 | 78.9–103.7 / 78.9–98.3 | 6,512 → 6,512 |
+| Tagged batch of one | 112.7 → 86.6 | 109.9–116.0 / 85.9–121.3 | 9,376 → 7,560 |
+| Tagged batch | 1,036.6 → 1,011.3 | 1,021.0–1,067.9 / 982.7–1,177.0 | 114,384 → 87,432 |
+| Plain batch | 327.7 → 264.8 | 323.8–344.5 / 255.2–286.6 | 50,816 → 50,816 |
+| Plain batch of one | 55.9 → 63.6 | 55.5–62.9 / 54.4–72.2 | 2,088 → 2,088 |
+| List values | 399.0 → 535.6 | 378.7–444.4 / 523.9–602.3 | 143,984 → 158,840 |
+| List keys | 231.2 → 401.5 | 224.7–270.7 / 395.6–514.1 | 25,728 → 36,312 |
+| First value | 210.5 → 401.2 | 204.8–235.8 / 340.8–424.7 | 48,520 → 67,632 |
+| Prune | 676.0 → 877.4 | 603.0–739.5 / 855.9–1,060.2 | 36,048 → 58,096 |
+| Flush and refill | 1,602.8 → 1,797.6 | 1,576.3–1,866.0 / 1,669.7–1,999.7 | 84,728 → 87,432 |
+| Flush and refill (`all`) | 1,158.5 → 1,165.6 | 1,131.2–1,261.9 / 1,140.7–1,315.2 | 87,640 → 87,640 |
+| Increment | 71.2 → 70.1 | 67.7–88.8 / 68.4–96.9 | 6,376 → 3,656 |
+| Cluster, List values | 6,016.5 → 12,544.1 | 5,755.6–6,883.7 / 11,248.8–14,362.4 | 143,184 → 158,040 |
+| Cluster, List keys | 344.3 → 6,367.6 | 307.9–395.5 / 6,181.1–7,905.9 | 24,928 → 30,080 |
+| Cluster, Prune | 13,102.4 → 24,994.5 | 12,095.8–14,389.9 / 23,451.1–29,269.4 | 17,240 → 19,184 |
+| Cluster, Flush and refill | 65,108.3 → 65,912.8 | 59,690.9–67,222.4 / 62,341.7–70,792.9 | 40,096 → 37,056 |
+| Cluster, Tagged batch | 38,916.1 → 38,713.8 | 38,210.7–45,255.3 / 36,849.6–46,471.1 | 64,152 → 61,056 |
+| Cluster, Increment | 651.3 → 631.5 | 590.2–767.4 / 597.3–730.6 | 2,768 → 3,024 |
+| Native PHP, Plain batch | 314.7 → 275.9 | 303.8–318.3 / 265.3–289.3 | 50,816 → 50,816 |
+| Native PHP, Plain batch of one | 58.8 → 56.8 | 55.0–71.2 / 55.1–71.1 | 2,592 → 2,592 |
+| LZF, Plain batch | 932.0 → 873.7 | 920.0–994.6 / 824.6–942.7 | 50,816 → 50,816 |
+| LZF, Plain batch of one | 63.4 → 61.4 | 62.5–80.1 / 60.4–66.6 | 2,736 → 2,736 |
+
+Plain batches read the connection settings once. A tagged batch uses one cached script per 1,000 items on standalone Redis. With the order reversed and 125 ms samples, a tagged batch of one took 117.7 → 89.7 µs. Plain batches of one took 56.9 → 54.9 µs with overlapping ranges.
+
+The reverse index confirms current membership before listing, deleting or pruning. Standalone Redis checks a whole chunk in one script. Cluster requires separate checks across slots. A local comparison of 100 values took 81 µs for an unchecked MGET, 186 µs with a scripted check and 3,458 µs with sequential checks. The checks affect tag operations only. Cluster cannot make changes across slots atomic.
+
+## Swoole table reads and cached class policy
+
+Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each. The batch cases read strings via `Repository::many()`. A separate probe read a small array with an ID, title and two categories. It used the default LRU policy unless marked otherwise.
+
+| Operation | Median ns before → after | Ranges before / after (ns) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Construct store with existing table | 205 → 270 | 198–213 / 266–297 | 160 → 568 |
+| Store hit | 1,710 → 1,512 | 1,692–1,817 / 1,491–1,563 | 14,352 → 13,976 |
+| Miss | 387 → 321 | 381–395 / 315–341 | 1,320 → 944 |
+| Repository hit | 1,932 → 1,717 | 1,901–2,292 / 1,685–1,825 | 14,352 → 13,976 |
+| LFU hit | 1,512 → 1,480 | 1,465–1,552 / 1,433–1,579 | 14,352 → 13,976 |
+| TTL hit | 1,367 → 1,343 | 1,346–1,395 / 1,322–1,429 | 14,352 → 13,976 |
+| Write | 2,297 → 2,268 | 2,224–2,450 / 2,199–2,351 | 1,376 → 1,376 |
+| `swoole-lru-1` | 1,980 → 1,726 | 1,952–2,045 / 1,700–1,749 | 13,608 → 13,232 |
+| `swoole-lru-10` | 16,047 → 13,455 | 15,791–16,839 / 13,159–14,128 | 14,824 → 14,448 |
+| `swoole-lru-100` | 156,284 → 129,794 | 153,772–160,479 / 126,931–131,127 | 28,216 → 27,840 |
+| `swoole-100` | 118,246 → 115,175 | 115,998–127,509 / 113,214–119,474 | 27,784 → 27,784 |
+
+The store prepares one seeded hash options array at construction. One LRU hit recovers the extra setup time. Expiry and last use share one timestamp per read. With the class policy change alone, decoding the small array took 472 → 441 ns and peak heap fell from 13,600 to 13,224 bytes. Passing an empty options array slowed unrestricted reads, so they still call `unserialize()` with one argument.
+
+With the trees swapped and 85 ms samples, decoding an allowed object took 675 → 644 ns and a refused object took 594 → 567 ns. Unrestricted reads after boot (405 → 410 ns) and with a directly constructed policy (421 → 434 ns) had overlapping ranges. The LFU, TTL and write ranges also overlapped in both comparisons.

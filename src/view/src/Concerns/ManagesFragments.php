@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Concerns;
 
-use Hypervel\Context\CoroutineContext;
+use Hypervel\View\RenderState;
 use InvalidArgumentException;
 
 use function array_pop;
@@ -14,32 +14,13 @@ use function ob_start;
 trait ManagesFragments
 {
     /**
-     * All of the captured, rendered fragments.
-     */
-    protected const string FRAGMENTS_CONTEXT_KEY = '__view.fragments';
-
-    /**
-     * The stack of in-progress fragment renders.
-     */
-    protected const string FRAGMENT_STACK_CONTEXT_KEY = '__view.fragment_stack';
-
-    /**
      * Start injecting content into a fragment.
      */
     public function startFragment(string $fragment): void
     {
         if (ob_start()) {
-            $this->pushFragmentStack($fragment);
+            RenderState::current()->fragmentStack[] = $fragment;
         }
-    }
-
-    protected function pushFragmentStack(string $fragment): void
-    {
-        CoroutineContext::override(self::FRAGMENT_STACK_CONTEXT_KEY, function (?array $stack) use ($fragment) {
-            $stack = $stack ?? [];
-            $stack[] = $fragment;
-            return $stack;
-        });
     }
 
     /**
@@ -49,20 +30,15 @@ trait ManagesFragments
      */
     public function stopFragment(): string
     {
-        $fragmentStack = CoroutineContext::get(self::FRAGMENT_STACK_CONTEXT_KEY);
+        $state = RenderState::existing();
 
-        if (empty($fragmentStack)) {
+        if (empty($state->fragmentStack)) {
             throw new InvalidArgumentException('Cannot end a fragment without first starting one.');
         }
 
-        $last = array_pop($fragmentStack);
-        CoroutineContext::set(self::FRAGMENT_STACK_CONTEXT_KEY, $fragmentStack);
+        $last = array_pop($state->fragmentStack);
 
-        $fragments = CoroutineContext::get(self::FRAGMENTS_CONTEXT_KEY, []);
-        $fragments[$last] = ob_get_clean();
-        CoroutineContext::set(self::FRAGMENTS_CONTEXT_KEY, $fragments);
-
-        return $fragments[$last];
+        return $state->fragments[$last] = ob_get_clean();
     }
 
     /**
@@ -80,7 +56,7 @@ trait ManagesFragments
      */
     public function getFragments(): array
     {
-        return CoroutineContext::get(self::FRAGMENTS_CONTEXT_KEY, []);
+        return RenderState::existing()->fragments ?? [];
     }
 
     /**
@@ -88,7 +64,9 @@ trait ManagesFragments
      */
     public function flushFragments(): void
     {
-        CoroutineContext::set(self::FRAGMENTS_CONTEXT_KEY, []);
-        CoroutineContext::set(self::FRAGMENT_STACK_CONTEXT_KEY, []);
+        if ($state = RenderState::existing()) {
+            $state->fragments = [];
+            $state->fragmentStack = [];
+        }
     }
 }
