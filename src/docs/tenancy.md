@@ -1524,10 +1524,11 @@ For application data, Tenancy automatically registers a `tenant` cache store
 backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
 application has not defined `cache.stores.tenant` itself. To use a different
 backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
-store. If your application does not run Redis, set `cache.stores.tenant` to
-`null` and `tenancy.redis.purge_connections` to `[]` alongside non-Redis
+store. If your application does not run Redis, configure non-Redis
 `tenancy.cache.store`, `tenancy.data_operations.lock_store`, and durable
-`tenancy.data_operations.connection` settings; otherwise purging a tenant tries
+`tenancy.data_operations.connection` settings and set
+`tenancy.redis.purge_connections` to `[]`; also set `cache.stores.tenant` to
+`null` if you do not use the `tenant` store. Otherwise purging a tenant tries
 to flush the unused Redis store or connections. A worker-local store cannot be
 cleared across workers when a tenant is purged.
 
@@ -3641,8 +3642,7 @@ before the command moves on to another tenant.
 
 Add `InteractsWithTenancy` alongside `RefreshDatabase` on feature tests that
 need tenant helpers (its setup ensures the landlord row exists in `tenants`, so
-the test database must be migrated). When running tests locally without Redis,
-set `TENANCY_CACHE_STORE=array` in `phpunit.xml` or the test environment:
+the test database must be migrated):
 
 ```php
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -3654,6 +3654,11 @@ class DashboardTest extends TestCase
     use RefreshDatabase;
 }
 ```
+
+When running tests locally without Redis, set `TENANCY_CACHE_STORE=array` in
+`phpunit.xml` or the test environment. If a test uses `Cache::store('tenant')`
+or the tenant-cache password broker, also configure `cache.stores.tenant` with
+`'driver' => 'tenant'` and `'store' => 'array'`.
 
 The concern provides Laravel-style setup and assertions:
 
@@ -3690,10 +3695,10 @@ $this->app->instance(
 
 The package includes factories for tenants, domains, access grants, handoff
 tokens, and impersonation tokens. Prefer their factory states to manually
-changing protected lifecycle columns. With shared users, use
-`Tenant::factory()->withDomain()` to provision a serving domain, grant access to
-a user, and make authenticated HTTP requests against its generated URL or named
-route:
+changing protected lifecycle columns. For shared users on a domain-resolved
+role, use `Tenant::factory()->withDomain()` to provision a serving domain, grant
+access to a user, and make authenticated HTTP requests against its generated URL
+or named route:
 
 ```php
 $tenant = Tenant::factory()->withDomain('acme.example.test')->create();

@@ -182,6 +182,6 @@ jobs:
           php artisan tenancy:schema:check
           php artisan about
           php artisan config:clear
-          php artisan route:clear
           composer analyse
           TENANCY_CACHE_STORE=array vendor/bin/phpunit
+          php artisan route:clear
