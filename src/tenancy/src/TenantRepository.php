@@ -106,14 +106,19 @@ class TenantRepository
     /**
      * Find a serving domain by its normalized hostname.
      *
-     * Given the request being handled, each hostname is read once for that request.
+     * Given the request being handled, each hostname is read once for that request outside an applicable transaction.
      */
     public function findByHostname(string $hostname, ?Request $request = null): ?DomainRecord
     {
-        $found = $request?->attributes->get(self::REQUEST_DOMAINS_ATTRIBUTE) ?? [];
+        $memoize = $request !== null && ! $this->cache->hasApplicableTransaction($this->tenantModel(...));
+        $found = [];
 
-        if (array_key_exists($hostname, $found)) {
-            return $found[$hostname];
+        if ($memoize) {
+            $found = $request->attributes->get(self::REQUEST_DOMAINS_ATTRIBUTE) ?? [];
+
+            if (array_key_exists($hostname, $found)) {
+                return $found[$hostname];
+            }
         }
 
         $cacheKey = $this->domainCacheKey($hostname);
@@ -138,7 +143,7 @@ class TenantRepository
         };
         $value = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
 
-        $found[$hostname] = $value === null ? null : new DomainRecord(
+        $record = $value === null ? null : new DomainRecord(
             hostname: $value['hostname'],
             tenantKey: $value['tenant_key'],
             role: $value['role'],
@@ -146,9 +151,12 @@ class TenantRepository
             canonicalBehavior: DomainCanonicalBehavior::from($value['canonical_behavior']),
         );
 
-        $request?->attributes->set(self::REQUEST_DOMAINS_ATTRIBUTE, $found);
+        if ($memoize) {
+            $found[$hostname] = $record;
+            $request->attributes->set(self::REQUEST_DOMAINS_ATTRIBUTE, $found);
+        }
 
-        return $found[$hostname];
+        return $record;
     }
 
     /**

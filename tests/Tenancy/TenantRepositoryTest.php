@@ -481,9 +481,11 @@ class TenantRepositoryTest extends TestCase
         $tenant = $this->tenant('acme', 'acme-code', 1);
         $domain = $this->domain($tenant, 'old.acme.test');
         $repository = $this->repository();
+        $request = Request::create('https://old.acme.test/');
         $oldKey = $repository->domainCacheKey('old.acme.test');
         $newKey = $repository->domainCacheKey('new.acme.test');
-        $repository->findByHostname('old.acme.test');
+        $oldBefore = $repository->findByHostname('old.acme.test', $request);
+        $this->assertNotNull($oldBefore);
         $repository->findByHostname('new.acme.test');
         $connection = $domain->getConnection();
         $connection->beginTransaction();
@@ -493,12 +495,15 @@ class TenantRepositoryTest extends TestCase
                 $domain,
                 'new.acme.test',
             );
+
+            $this->assertNull($repository->findByHostname('old.acme.test', $request));
         } finally {
             $connection->rollBack();
         }
 
         $this->assertNotNull($this->cache()->get($oldKey));
         $this->assertNotNull($this->cache()->get($newKey));
+        $this->assertSame($oldBefore, $repository->findByHostname('old.acme.test', $request));
         $this->assertNotNull(
             $repository->findByHostname('old.acme.test'),
         );
