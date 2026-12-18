@@ -1050,6 +1050,22 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected function handleQueryException(QueryException $e, string $query, array $bindings, Closure $callback): mixed
     {
         if ($this->transactions >= 1 || ! $this->canReconnect()) {
+            if ($this->transactions === 0
+                && ! $this->reconnectAllowed
+                && $this->foreignKeyConstraintSuppressionDepth === 0
+                && $this->causedByLostConnection($e->getPrevious())
+            ) {
+                try {
+                    try {
+                        $this->forgetDriverResources();
+                    } finally {
+                        $this->notifyResourceReleaser();
+                    }
+                } catch (Throwable $cleanup) {
+                    throw Coroutine::preferCancellation($e, $cleanup);
+                }
+            }
+
             throw $e;
         }
 

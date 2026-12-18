@@ -3187,7 +3187,7 @@ class DataCreator
         $methodName = $method->name;
 
         return $match->requiresContainerCall
-            ? $this->container->call($class::$methodName(...), $match->arguments)
+            ? $this->container->call($class . '::' . $methodName, $match->arguments)
             : $class::$methodName(...$match->arguments);
     }
 

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Protocols\Pusher\Channels;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Reverb\Connection as ReverbConnection;
 use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Events\ChannelCreated;
 use Hypervel\Reverb\Events\ChannelRemoved;
+use Hypervel\Reverb\Events\MessageSent;
 use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Protocols\Pusher\Concerns\SerializesChannels;
@@ -393,6 +395,8 @@ class Channel
     {
         $exceptId = $except?->id();
         $exception = null;
+        $asked = false;
+        $events = null;
 
         foreach ($this->connections() as $connection) {
             if ($exceptId !== null && $connection->id() === $exceptId) {
@@ -400,7 +404,21 @@ class Channel
             }
 
             try {
-                $connection->send($message);
+                // A subclass of either class may customize send(), so only the stock pair shares the check.
+                if ($connection::class === ChannelConnection::class
+                    && ($recipient = $connection->connection())::class === ReverbConnection::class
+                ) {
+                    if (! $asked) {
+                        // Ask once for the whole broadcast, not once per subscriber.
+                        $dispatcher = app('events');
+                        $events = $dispatcher->hasListeners(MessageSent::class) ? $dispatcher : null;
+                        $asked = true;
+                    }
+
+                    $recipient->sendWithDispatcher($message, $events);
+                } else {
+                    $connection->send($message);
+                }
             } catch (Throwable $throwable) {
                 if (Coroutine::causedByCancellation($throwable)) {
                     throw $throwable;

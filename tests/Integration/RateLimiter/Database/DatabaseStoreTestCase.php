@@ -87,7 +87,7 @@ abstract class DatabaseStoreTestCase extends DatabaseTestCase
         $this->assertFalse(DB::table('rate_limits')->where('key', $key)->exists());
     }
 
-    public function testSlidingWindowRotatesWithinTheDatabaseTransaction(): void
+    public function testSlidingWindowRotatesInTheDatabase(): void
     {
         $store = $this->store();
         $key = str_repeat('s', 32);

@@ -13,7 +13,6 @@ use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Http\Request;
 use Hypervel\Sanctum\Contracts\HasApiTokens as HasApiTokensContract;
 use Hypervel\Sanctum\Events\TokenAuthenticated;
 use Hypervel\Sanctum\Integrations\Tenancy\TenancyIntegration;
@@ -187,13 +186,12 @@ class SanctumGuard implements GuardContract
      */
     protected function getTokenFromRequest(): ?string
     {
-        // Prevent nullable request
-        if (! RequestContext::has()) {
+        // Read the active request directly from context, bypassing container request bindings and fallback creation.
+        $request = RequestContext::getOrNull();
+
+        if ($request === null) {
             return null;
         }
-
-        /** @var Request $request */
-        $request = $this->app->make('request');
 
         if (is_callable(Sanctum::$accessTokenRetrievalCallback)) {
             return (string) (Sanctum::$accessTokenRetrievalCallback)($request);

@@ -1064,6 +1064,23 @@ class DataCreatorTest extends TestCase
         );
     }
 
+    public function testAnonymousDataClassInjectsNamedFactoryDependencies(): void
+    {
+        $class = (new class('') extends Data {
+            public function __construct(
+                public string $value,
+            ) {
+            }
+
+            public static function fromInjected(string $value, NamedFactoryCreationDependency $dependency): self
+            {
+                return new self($value . ':' . $dependency->value);
+            }
+        })::class;
+
+        $this->assertSame('payload:dependency', $class::from('payload')->value);
+    }
+
     public function testContextualValuesAreConvertedLikeUnvalidatedInput(): void
     {
         $request = $this->bindRouteParameters([

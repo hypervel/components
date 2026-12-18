@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class SurfaceMatcherTest extends TestCase
 {
@@ -39,6 +40,58 @@ class SurfaceMatcherTest extends TestCase
         );
         $this->assertFalse(
             $matcher->isLandlordRegistrableDomain('example.com'),
+        );
+    }
+
+    #[DataProvider('landlordBoundaryHostnames')]
+    public function testLandlordBoundaryCoversTheLandlordRegistrableDomain(string $hostname, bool $expected): void
+    {
+        $this->app->make(Repository::class)->set('tenancy.surfaces', [
+            'landlord' => ['admin.example.org'],
+        ]);
+
+        $this->assertSame(
+            $expected,
+            $this->app->make(SurfaceMatcher::class)->isWithinLandlordBoundary($hostname),
+        );
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function landlordBoundaryHostnames(): array
+    {
+        return [
+            'the registrable domain' => ['example.org', true],
+            'a subdomain' => ['tenant.example.org', true],
+            'another spelling' => ['Tenant.Example.ORG.', true],
+            'a name that only ends with it' => ['myexample.org', false],
+            'another domain' => ['tenant.example.com', false],
+            'an invalid label under it' => ['bad_label.example.org', false],
+        ];
+    }
+
+    public function testLandlordBoundaryFollowsThePublicSuffixList(): void
+    {
+        $this->app->make(Repository::class)->set('tenancy.surfaces', [
+            'landlord' => ['admin.amazonaws.com'],
+        ]);
+
+        $matcher = $this->app->make(SurfaceMatcher::class);
+
+        $this->assertTrue($matcher->isWithinLandlordBoundary('tenant.amazonaws.com'));
+        $this->assertFalse($matcher->isWithinLandlordBoundary('bucket.s3.amazonaws.com'));
+    }
+
+    public function testNothingIsWithinTheBoundaryWithoutALandlordSurface(): void
+    {
+        $this->app->make(Repository::class)->set('tenancy.surfaces', [
+            'central' => ['central.test'],
+            'landlord' => [],
+        ]);
+
+        $this->assertFalse(
+            $this->app->make(SurfaceMatcher::class)->isWithinLandlordBoundary('central.test'),
         );
     }
 

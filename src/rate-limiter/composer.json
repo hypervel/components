@@ -38,6 +38,7 @@
         "hypervel/contracts": "^0.4",
         "hypervel/coordinator": "^0.4",
         "hypervel/core": "^0.4",
+        "hypervel/coroutine": "^0.4",
         "hypervel/database": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/redis": "^0.4",

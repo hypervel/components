@@ -27,6 +27,7 @@ use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\PostgresConnection;
+use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SessionConfigurator;
 use Hypervel\Database\SQLiteConnection;
@@ -62,6 +63,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -659,6 +661,36 @@ class DatabaseConnectionLeaseTest extends TestCase
             ['SQL transaction', 'leases'],
             ['read transaction', 'physical_leases'],
         ];
+    }
+
+    public function testLostStrictPinnedSessionInvalidatesItsPooledConnection(): void
+    {
+        $failure = new PDOException('server has gone away');
+        $deadPdo = Double::for(PDO::class)->strict();
+        $deadPdo->expects('prepare')->throws($failure);
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->expects('connect')->times(2)->returns($deadPdo, new PDO('sqlite::memory:'));
+        $this->app->instance('db.connector.mysql', $connector);
+
+        $connection = DB::connection('insert_id_leases');
+
+        try {
+            $connection->withPinnedSession(fn () => $connection->scalar('select 1'), reconnect: false);
+            $this->fail('Expected the lost strict-pinned query to fail.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+        }
+
+        DB::releaseIdleConnections();
+
+        [$result] = parallel([
+            static fn (): mixed => DB::connection('insert_id_leases')->withPinnedSession(
+                static fn (): mixed => DB::connection('insert_id_leases')->scalar('select 42'),
+                reconnect: false,
+            ),
+        ]);
+
+        $this->assertSame(42, $result);
     }
 
     public function testAnAbandonedCursorReleasesItsPin(): void

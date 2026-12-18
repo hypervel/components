@@ -8,17 +8,15 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\ResolverResultType;
-use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\DomainResolver;
-use Hypervel\Tenancy\Resolution\NormalizedDomain;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -45,26 +43,18 @@ class DomainResolverTest extends TestCase
             Request::HEADER_X_FORWARDED_HOST,
         );
 
-        $normalizer = Double::for(DomainNormalizer::class)->strict();
-        $normalizer->expects('normalize')
-            ->with('tenant.example.com')
-            ->returns(new NormalizedDomain(
-                hostname: 'tenant.example.com',
-                registrableDomain: 'example.com',
-            ));
         $surfaces = Double::for(SurfaceMatcher::class)->strict();
-        $surfaces->expects('isLandlordRegistrableDomain')
-            ->with('example.com')
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('tenant.example.com')
             ->returns(false);
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByHostname')
-            ->with('tenant.example.com')
+            ->with('tenant.example.com', Argument::same($request))
             ->returns(null);
         $repository->expects('findByKey')->never();
 
         try {
             $result = (new DomainResolver(
-                $normalizer,
                 $surfaces,
                 $repository,
             ))->resolve($request);
@@ -81,23 +71,15 @@ class DomainResolverTest extends TestCase
     public function testRejectsLandlordRegistrableDomainBeforeLookup(): void
     {
         $request = Request::create('https://tenant.example.com/');
-        $normalizer = Double::for(DomainNormalizer::class)->strict();
-        $normalizer->expects('normalize')
-            ->with('tenant.example.com')
-            ->returns(new NormalizedDomain(
-                hostname: 'tenant.example.com',
-                registrableDomain: 'example.com',
-            ));
         $surfaces = Double::for(SurfaceMatcher::class)->strict();
-        $surfaces->expects('isLandlordRegistrableDomain')
-            ->with('example.com')
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('tenant.example.com')
             ->returns(true);
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByHostname')->never();
         $repository->expects('findByKey')->never();
 
         $result = (new DomainResolver(
-            $normalizer,
             $surfaces,
             $repository,
         ))->resolve($request);
@@ -114,18 +96,13 @@ class DomainResolverTest extends TestCase
         string $role,
     ): void {
         $request = Request::create('https://tenant.example.net/');
-        $normalizer = Double::for(DomainNormalizer::class)->strict();
-        $normalizer->expects('normalize')
-            ->returns(new NormalizedDomain(
-                hostname: 'tenant.example.net',
-                registrableDomain: 'example.net',
-            ));
         $surfaces = Double::for(SurfaceMatcher::class)->strict();
-        $surfaces->expects('isLandlordRegistrableDomain')
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('tenant.example.net')
             ->returns(false);
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByHostname')
-            ->with('tenant.example.net')
+            ->with('tenant.example.net', Argument::same($request))
             ->returns(new DomainRecord(
                 hostname: 'tenant.example.net',
                 tenantKey: $tenantKey,
@@ -136,7 +113,6 @@ class DomainResolverTest extends TestCase
         $repository->expects('findByKey')->never();
 
         $result = (new DomainResolver(
-            $normalizer,
             $surfaces,
             $repository,
         ))->resolve($request);
@@ -165,15 +141,16 @@ class DomainResolverTest extends TestCase
     public function testReturnsNotApplicableForNonRegistrableHost(): void
     {
         $request = Request::create('/', server: ['HTTP_HOST' => 'localhost']);
-        $normalizer = Double::for(DomainNormalizer::class)->strict();
-        $normalizer->expects('normalize')
-            ->with('localhost')
-            ->throws(InvalidDomainException::forInput('localhost', 'no public suffix'));
         $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('localhost')
+            ->returns(false);
         $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByHostname')
+            ->with('localhost', Argument::same($request))
+            ->returns(null);
 
         $result = (new DomainResolver(
-            $normalizer,
             $surfaces,
             $repository,
         ))->resolve($request);
@@ -181,19 +158,29 @@ class DomainResolverTest extends TestCase
         $this->assertSame(ResolverResultType::NotApplicable, $result->type);
     }
 
+    public function testLooksUpTheHostWithoutItsTrailingDot(): void
+    {
+        $request = Request::create('https://tenant.example.net./');
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('tenant.example.net')
+            ->returns(false);
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->expects('findByHostname')
+            ->with('tenant.example.net', Argument::same($request))
+            ->returns(null);
+
+        $result = (new DomainResolver($surfaces, $repository))->resolve($request);
+
+        $this->assertSame(ResolverResultType::NotApplicable, $result->type);
+    }
+
     public function testRejectsInactiveTenantDomainAsInvalid(): void
     {
         $request = Request::create('https://suspended.example.net/');
-        $normalizer = Double::for(DomainNormalizer::class)->strict();
-        $normalizer->expects('normalize')
-            ->with('suspended.example.net')
-            ->returns(new NormalizedDomain(
-                hostname: 'suspended.example.net',
-                registrableDomain: 'example.net',
-            ));
         $surfaces = Double::for(SurfaceMatcher::class)->strict();
-        $surfaces->expects('isLandlordRegistrableDomain')
-            ->with('example.net')
+        $surfaces->expects('isWithinLandlordBoundary')
+            ->with('suspended.example.net')
             ->returns(false);
 
         $tenant = new Tenant;
@@ -204,7 +191,7 @@ class DomainResolverTest extends TestCase
 
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('findByHostname')
-            ->with('suspended.example.net')
+            ->with('suspended.example.net', Argument::same($request))
             ->returns(new DomainRecord(
                 hostname: 'suspended.example.net',
                 tenantKey: '019c011e-37ae-7b82-9611-8fae1c8a9479',
@@ -217,7 +204,6 @@ class DomainResolverTest extends TestCase
             ->returns($tenant);
 
         $result = (new DomainResolver(
-            $normalizer,
             $surfaces,
             $repository,
         ))->resolve($request);

@@ -39,3 +39,33 @@ The server accepts every push. The Redis cases start with an incoming JSON messa
 With a prune listener, the worker now looks up each subscription on the stale socket. This avoids scanning unrelated channels. If the socket belongs to every channel and none has user data, building the list of names and looking up each channel costs extra. A separate check with 1,000 such subscriptions measured 227 → 375 µs for that lookup and 0 → 41,456 bytes of additional peak heap. Looking up the names directly in the array returned by `all()` would assume every custom manager keys it by name.
 
 In seven alternating runs with Swoole tables, the full cycle of subscribing, pruning and unsubscribing took 13.55 ms (13.03–13.85) before and 13.67 ms (13.35–13.94) after. The ranges overlap. With 20 subscriptions the same cycle took 303 → 304 µs, also within the spread.
+
+## One listener check per broadcast
+
+Compared with `79e64811b` using the same settings as above, seven alternating pairs per case. Every send used to resolve the event dispatcher and ask whether `MessageSent` has listeners, once per subscriber. A broadcast now asks once, at its first recipient, and hands the answer to each stock connection. A subclass of the channel connection or of the Reverb connection still receives a plain `send()`.
+
+| Scenario | Before µs | After µs |
+| --- | ---: | ---: |
+| all-1 | 0.753 (0.745–0.781) | 0.814 (0.805–0.821) |
+| except-1 | 0.503 (0.497–0.513) | 0.519 (0.507–0.524) |
+| all-100 | 30.6 (30.4–31.1) | 17.4 (17.1–18.2) |
+| all-1000 | 300 (297–302) | 169 (167–170) |
+| except-1000 | 360 (351–363) | 224 (223–227) |
+| single | 1.65 (1.59–1.68) | 1.67 (1.66–1.71) |
+| multi | 101 (99.4–103) | 104 (102–105) |
+| remote | 2.93 (2.89–2.98) | 2.93 (2.92–3.01) |
+| last | 2.64 (2.61–2.75) | 2.62 (2.57–2.66) |
+
+With a `MessageSent` listener:
+
+| Scenario | Before µs | After µs |
+| --- | ---: | ---: |
+| all-1 | 1.70 (1.66–1.71) | 1.75 (1.73–1.81) |
+| all-100 | 105 (103–108) | 93.9 (92.6–95.7) |
+| all-1000 | 1045 (1015–1051) | 929 (917–947) |
+| except-1000 | 1109 (1102–1115) | 996 (988–1018) |
+| multi | 200 (196–208) | 205 (202–210) |
+
+Broadcasting to 100 or 1,000 subscribers took 43% less time without a listener and about 10% less with one. A broadcast with one recipient costs 25 to 60 ns more for the two class checks, which is the price of leaving subclass overrides in place. It breaks even at two recipients.
+
+An earlier version added a public quiet send to the connection contract. It reached 150 µs for `all-1000`, but it skipped a `send()` override on a connection subclass and asked a second time on every broadcast with a listener (`all-1` 1.67 → 1.84 µs).

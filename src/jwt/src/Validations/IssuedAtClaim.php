@@ -18,7 +18,7 @@ class IssuedAtClaim extends AbstractValidation
             return;
         }
 
-        if ($this->timestamp($iat)->subSeconds($this->config['leeway'] ?? 0) > Date::now()) {
+        if ($this->timestamp($iat - ($this->config['leeway'] ?? 0)) > Date::now()) {
             throw new TokenInvalidException('Issued At (iat) timestamp cannot be in the future');
         }
     }

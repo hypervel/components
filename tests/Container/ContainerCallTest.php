@@ -80,6 +80,31 @@ class ContainerCallTest extends TestCase
         $this->assertSame('taylor', $result[1]);
     }
 
+    public function testCallWithStaticMethodNameStringOnAnAnonymousClass(): void
+    {
+        $class = (new class {
+            public static function inject(ContainerCallConcreteStub $stub, $default = 'taylor')
+            {
+                return func_get_args();
+            }
+        })::class;
+
+        $result = (new Container)->call($class . '::inject');
+
+        $this->assertInstanceOf(ContainerCallConcreteStub::class, $result[0]);
+        $this->assertSame('taylor', $result[1]);
+    }
+
+    public function testCallWithAtSignBindingContainingDoubleColon(): void
+    {
+        $container = new Container;
+        $container->bind('service::v1', ContainerTestCallStub::class);
+
+        $result = $container->call('service::v1@work');
+
+        $this->assertSame([], $result);
+    }
+
     public function testMagicCallsOnlyReceiveSuppliedArgumentsAndDoNotCacheDynamicNames(): void
     {
         $container = new Container;

@@ -260,6 +260,53 @@ class ChannelTest extends ReverbTestCase
         $second->assertNothingReceived();
     }
 
+    public function testBroadcastDispatchesMessageSentForEachRecipient(): void
+    {
+        $app = $this->app->make(ApplicationProvider::class)->findByKey('reverb-key');
+        $connections = [];
+
+        foreach ([41, 42] as $id) {
+            $transport = Double::for(WebSocketConnection::class)->strict();
+            $transport->allows('id')->returns($id);
+            $transport->expects('send')->with('{"foo":"bar"}');
+            $this->channelConnectionManager->add($connections[] = new Connection($transport, $app, null), []);
+        }
+
+        $sent = [];
+        $this->app->make('events')->listen(MessageSent::class, static function (MessageSent $event) use (&$sent): void {
+            $sent[] = [$event->connection, $event->message];
+        });
+
+        (new Channel('test-channel'))->broadcast(['foo' => 'bar']);
+
+        $this->assertSame([[$connections[0], '{"foo":"bar"}'], [$connections[1], '{"foo":"bar"}']], $sent);
+    }
+
+    public function testBroadcastCallsASendOverrideOnAConnectionSubclass(): void
+    {
+        $app = $this->app->make(ApplicationProvider::class)->findByKey('reverb-key');
+        $transport = Double::for(WebSocketConnection::class)->strict();
+        $transport->allows('id')->returns(42);
+        $transport->expects('send')->never();
+        $connection = new class($transport, $app, null) extends Connection {
+            /** @var list<string> */
+            public array $sent = [];
+
+            /**
+             * Record the message in place of sending it.
+             */
+            public function send(string $message): void
+            {
+                $this->sent[] = $message;
+            }
+        };
+        $this->channelConnectionManager->add($connection, []);
+
+        (new Channel('test-channel'))->broadcast(['foo' => 'bar']);
+
+        $this->assertSame(['{"foo":"bar"}'], $connection->sent);
+    }
+
     public function testBroadcastAttemptsEveryConnectionAndReportsTheFirstFailure(): void
     {
         $firstFailure = new RuntimeException('first send failed');

@@ -88,7 +88,7 @@ Compared with `fed96970e` using the same settings and seven alternating pairs pe
 
 The built-in stores read the ID and started flag together. A fresh guest no longer creates session state or generates an ID. An existing session uses a temporary pair so a failed lookup can detect a changed ID even after the session has been saved. Custom stores keep both getter calls.
 
-Valid integer IDs skip constructing a model to check its key type. Other IDs still use the model's declared type. Resolving the request through the container keeps application extensions active. Timings overlapped for the real storage and HTTP cases below.
+Valid integer IDs skip constructing a model to check its key type. Other IDs still use the model's declared type. Timings overlapped for the real storage and HTTP cases below.
 
 | Operation | Median µs before → after | Ranges before / after (µs) | Peak heap added (bytes) |
 | --- | ---: | --- | ---: |
@@ -98,3 +98,27 @@ Valid integer IDs skip constructing a model to check its key type. Other IDs sti
 | String key, file cache | 105.58 → 108.63 | 102.76–113.80 / 103.21–117.27 | 37,544 → 37,544 |
 | Session request | 422.69 → 424.67 | 413.34–439.91 / 419.04–463.52 | 47,920 → 47,920 |
 | Bearer request | 438.32 → 429.06 | 431.95–522.36 / 419.72–449.55 | 39,440 → 39,264 |
+
+## Guards and the current request
+
+Compared with `18eca99f6` using the same settings and five alternating pairs per case. A temporary probe timed a warm guard in a booted application with a request in the coroutine context. The repeated cases call `user()` again on a request whose answer is already kept.
+
+| Operation | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| JWT guard, repeated `user()` | 3.03 → 1.64 | 2.98–3.10 / 1.63–1.73 |
+| Sanctum guard, repeated guest `user()` | 2.07 → 0.85 | 2.06–2.09 / 0.84–0.87 |
+| Passport guard, repeated guest `user()` | 3.64 → 2.26 | 3.58–3.78 / 2.22–2.33 |
+
+Previously these guards returned early if the coroutine had no request. Otherwise they resolved `'request'` through the container, which read the same context again. They now read the context once. Middleware, the route dispatchers and the URL generator already read it there, so a container extension that swaps the request was never applied consistently. The session, token and request guards still resolve through the container: outside a request they rely on the binding's fallback request.
+
+## JWT claim validation
+
+Same comparison, with HS256 tokens carrying `iat`, `nbf`, `exp`, `sub` and `jti`, the blacklist on an array cache store and a user provider that returns a prepared user. The refresh case ran with the blacklist off so one token could be refreshed repeatedly.
+
+| Operation | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| First `user()` of a request | 99.66 → 53.29 | 97.05–100.04 / 51.69–54.59 |
+| `JwtManager::decode()` | 67.78 → 29.73 | 67.15–68.13 / 28.45–30.19 |
+| `JwtManager::refresh()` | 112.49 → 63.10 | 109.71–114.55 / 62.50–64.96 |
+
+The expiry, issued-at and not-before validations and the refresh window each built a Carbon date from the claim and shifted it by the leeway before comparing it with the current time. They now add the leeway to the integer and compare `Date::now()` with a native date, which gives the same answer to the microsecond and still follows a test clock or custom date factory. Of the 30 µs left in a decode, 12 µs is parsing and verifying the token and 12 µs the blacklist read, which is one `GET` on Redis.

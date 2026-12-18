@@ -35,3 +35,20 @@ In a separate check, one coroutine created and discarded 5,000 objects of each k
 Checking the current file on every write costs about 3 µs per message in the concurrent case. The HTTP ranges overlap. With the context changes alone, the concurrent case took 8.13 → 8.04 ms and the HTTP request took 123.53 → 122.18 µs, both within the spread.
 
 PHP can keep returning a cached inode after an external rename. With 16 concurrent writers the old code followed the first rotation, then sent all 480 messages after the second rotation to the archived file. The active file received no messages for the remaining six rounds. With fresh checks, the new file received 480 distinct messages in each of eight rounds. A periodic check would still misdirect records between checks. Reopening the file for every append took about 129 ms for 3,200 writes in a separate experiment, compared with about 73 ms reusing the open stream and checking its path.
+
+## Level check
+
+Compared with `687478855` using the same settings, seven alternating pairs. Before each call the wrapper asks whether any handler accepts the level. Monolog's `isHandling()` converts the level name and creates a date and a record on every call (1,042 ns in a tight loop). For a stock `Monolog\Logger` the wrapper now keeps one partial record per level and asks the handlers itself (91 ns). A Monolog subclass or another logger keeps the old call.
+
+| Operation | Before (µs) | After (µs) |
+| --- | ---: | ---: |
+| Filtered message | 2.03 (2.00–2.07) | 0.751 (0.724–0.788) |
+| Resolved logger writing to file | 35.85 (35.11–36.77) | 32.86 (32.20–33.82) |
+| Facade writing to file | 40.80 (38.81–41.91) | 37.44 (37.17–37.68) |
+| 16 coroutines writing 20 messages each | 9,483 (9,302–9,690) | 8,380 (8,243–8,771) |
+| Wrapper with a null logger | 0.471 (0.458–0.476) | 0.488 (0.478–0.504) |
+| Default channel | 0.511 (0.503–0.531) | 0.517 (0.510–0.523) |
+| Named channel | 0.129 (0.129–0.130) | 0.132 (0.129–0.136) |
+| HTTP request with one log message | 122.10 (117.11–125.62) | 119.18 (116.94–119.90) |
+
+A written message saves about 3 µs although the check itself saves 1: it runs between the stat and the write, which both yield. A wrapper around a logger that is not a stock Monolog pays about 20 ns for the class check.

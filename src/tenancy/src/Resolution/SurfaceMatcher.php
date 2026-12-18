@@ -11,6 +11,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use function is_array;
 use function is_string;
 use function rtrim;
+use function str_ends_with;
 use function str_starts_with;
 use function strtolower;
 
@@ -72,6 +73,31 @@ class SurfaceMatcher
 
         return $this->landlordRegistrableDomain !== null
             && $this->landlordRegistrableDomain === $registrableDomain;
+    }
+
+    /**
+     * Determine whether a hostname is inside the landlord's registrable domain.
+     */
+    public function isWithinLandlordBoundary(string $hostname): bool
+    {
+        $landlord = $this->landlordRegistrableDomain();
+
+        if ($landlord === null) {
+            return false;
+        }
+
+        $hostname = strtolower(rtrim($hostname, '.'));
+
+        // A hostname ends with its registrable domain, so only the landlord's own names need the suffix list.
+        if ($hostname !== $landlord && ! str_ends_with($hostname, '.' . $landlord)) {
+            return false;
+        }
+
+        try {
+            return $this->normalizer->normalize($hostname)->registrableDomain === $landlord;
+        } catch (InvalidDomainException) {
+            return false;
+        }
     }
 
     /**

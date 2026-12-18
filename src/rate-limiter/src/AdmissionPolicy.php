@@ -52,8 +52,6 @@ abstract readonly class AdmissionPolicy
      */
     public function cost(int $cost): static
     {
-        static::ensurePositive('cost', $cost);
-
         return $this->newInstance(
             $this->key,
             $cost,
@@ -151,7 +149,6 @@ abstract readonly class AdmissionPolicy
     protected static function multiply(int $value, int $multiplier, string $name): int
     {
         static::ensurePositive($name, $value);
-        static::ensurePositive($name . ' multiplier', $multiplier);
 
         if ($value > intdiv(self::MAX_INTEGER, $multiplier)) {
             throw new InvalidRateLimitException(sprintf(

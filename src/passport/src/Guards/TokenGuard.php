@@ -85,11 +85,13 @@ class TokenGuard implements Guard
             return $user;
         }
 
-        if (! RequestContext::has()) {
+        // Read the active request directly from context, bypassing container request bindings and fallback creation.
+        $request = RequestContext::getOrNull();
+
+        if ($request === null) {
             return null;
         }
 
-        $request = $this->app->make('request');
         $contextKey = $this->getContextKey($request, 'user');
         $hasAccessToken = $this->hasAccessToken($request);
         $server = $hasAccessToken ? $this->servers->resourceServer() : null;
@@ -147,11 +149,11 @@ class TokenGuard implements Guard
             return $client;
         }
 
-        if (! RequestContext::has()) {
+        $request = RequestContext::getOrNull();
+
+        if ($request === null) {
             return null;
         }
-
-        $request = $this->app->make('request');
 
         if (! $this->hasAccessToken($request)) {
             return null;
@@ -185,11 +187,11 @@ class TokenGuard implements Guard
      */
     public function token(): ?AccessToken
     {
-        if (! RequestContext::has()) {
+        $request = RequestContext::getOrNull();
+
+        if ($request === null) {
             return null;
         }
-
-        $request = $this->app->make('request');
 
         if (! $this->hasAccessToken($request) || ! $psr = $this->getPsrRequestViaBearerToken($request)) {
             return null;
@@ -402,11 +404,12 @@ class TokenGuard implements Guard
             return true;
         }
 
-        if (! RequestContext::has()) {
+        $request = RequestContext::getOrNull();
+
+        if ($request === null) {
             return false;
         }
 
-        $request = $this->app->make('request');
         $cached = RequestContext::getValue($this->getContextKey($request, 'user'));
         $scope = Passport::tenancyIntegration()?->userCacheScope($this->name, $request);
 
@@ -432,8 +435,8 @@ class TokenGuard implements Guard
     {
         CoroutineContext::forget($this->getExplicitUserContextKey());
 
-        if (RequestContext::has()) {
-            RequestContext::forgetValue($this->getContextKey($this->app->make('request'), 'user'));
+        if (($request = RequestContext::getOrNull()) !== null) {
+            RequestContext::forgetValue($this->getContextKey($request, 'user'));
         }
 
         return $this;
