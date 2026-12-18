@@ -74,7 +74,7 @@ class StatefulRequestResolver
         $role = $surface?->role;
 
         if ($role === null) {
-            $domain = $this->repository->findByHostname($hostname);
+            $domain = $this->repository->findByHostname($hostname, $request);
 
             if (
                 $domain === null

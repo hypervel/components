@@ -101,7 +101,6 @@ use Hypervel\Tenancy\Events\ImpersonationRejected;
 use Hypervel\Tenancy\Events\SessionHandoffRejected;
 use Hypervel\Tenancy\Events\TenantEarlyPurgeAuthorized;
 use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
-use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
@@ -121,7 +120,6 @@ use Hypervel\Tenancy\Integrations\Grpc\GrpcIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Queue\TenantJobContext;
-use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
@@ -138,7 +136,6 @@ use function is_int;
 use function is_string;
 use function preg_quote;
 use function rtrim;
-use function strtolower;
 
 class TenancyServiceProvider extends ServiceProvider
 {
@@ -242,7 +239,6 @@ class TenancyServiceProvider extends ServiceProvider
         ConfigRepository $config,
         TenantCorsPolicy $cors,
         SurfaceMatcher $surfaces,
-        DomainNormalizer $domains,
         TenantRepository $tenants,
         FrameworkUrlGenerator $frameworkUrls,
         TenantUrlGenerator $tenantUrls,
@@ -302,7 +298,7 @@ class TenancyServiceProvider extends ServiceProvider
         }
 
         $this->registerSessionCookieConfiguration($tenancy, $config);
-        $this->registerTrustedHostResolver($surfaces, $domains, $tenants);
+        $this->registerTrustedHostResolver($surfaces, $tenants);
         $this->registerUrlResolvers(
             $frameworkUrls,
             $tenancy,
@@ -566,31 +562,17 @@ class TenancyServiceProvider extends ServiceProvider
      */
     protected function registerTrustedHostResolver(
         SurfaceMatcher $surfaces,
-        DomainNormalizer $domains,
         TenantRepository $tenants,
     ): void {
         TrustHosts::resolveHostsUsing(
             static function (Request $request) use (
                 $surfaces,
-                $domains,
                 $tenants,
             ): array {
                 $requestHost = $request->getHost();
-                $hostname = strtolower(rtrim($requestHost, '.'));
 
-                if ($surfaces->match($hostname) !== null) {
-                    return ['^' . preg_quote($requestHost, '/') . '$'];
-                }
-
-                try {
-                    $hostname = $domains
-                        ->normalize($hostname)
-                        ->hostname;
-                } catch (InvalidDomainException) {
-                    return [];
-                }
-
-                if ($tenants->findByHostname($hostname) === null) {
+                if ($surfaces->match($requestHost) === null
+                    && $tenants->findByHostname(rtrim($requestHost, '.'), $request) === null) {
                     return [];
                 }
 

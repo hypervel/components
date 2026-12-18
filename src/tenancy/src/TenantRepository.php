@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Http\Request;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
@@ -16,12 +17,15 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
 
+use function array_key_exists;
 use function array_unique;
 use function is_string;
 use function strtolower;
 
 class TenantRepository
 {
+    protected const string REQUEST_DOMAINS_ATTRIBUTE = '__tenancy.domains';
+
     /**
      * Create the tenant repository.
      */
@@ -101,9 +105,17 @@ class TenantRepository
 
     /**
      * Find a serving domain by its normalized hostname.
+     *
+     * Given the request being handled, each hostname is read once for that request.
      */
-    public function findByHostname(string $hostname): ?DomainRecord
+    public function findByHostname(string $hostname, ?Request $request = null): ?DomainRecord
     {
+        $found = $request?->attributes->get(self::REQUEST_DOMAINS_ATTRIBUTE) ?? [];
+
+        if (array_key_exists($hostname, $found)) {
+            return $found[$hostname];
+        }
+
         $cacheKey = $this->domainCacheKey($hostname);
         $read = function () use ($hostname): ?array {
             $row = $this->database->connection($this->tenantModel()->getConnectionName())
@@ -126,13 +138,17 @@ class TenantRepository
         };
         $value = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
 
-        return $value === null ? null : new DomainRecord(
+        $found[$hostname] = $value === null ? null : new DomainRecord(
             hostname: $value['hostname'],
             tenantKey: $value['tenant_key'],
             role: $value['role'],
             isPrimary: $value['is_primary'],
             canonicalBehavior: DomainCanonicalBehavior::from($value['canonical_behavior']),
         );
+
+        $request?->attributes->set(self::REQUEST_DOMAINS_ATTRIBUTE, $found);
+
+        return $found[$hostname];
     }
 
     /**
@@ -300,8 +316,9 @@ class TenantRepository
     {
         $model = $this->tenantModel();
 
+        $model->exists = true;
+
         return $model
-            ->newInstance([], true)
             ->setConnection(
                 $model->getConnectionName()
                     ?? $this->database->getDefaultConnection(),

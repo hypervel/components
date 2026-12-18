@@ -14,6 +14,7 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Http\Request;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
@@ -292,6 +293,27 @@ class TenantRepositoryTest extends TestCase
         $this->assertNotNull($firstTenant);
         $this->assertNotNull($secondTenant);
         $this->assertNotSame($firstTenant, $secondTenant);
+    }
+
+    public function testHostnameIsReadOncePerRequest(): void
+    {
+        $tenant = $this->tenant('acme', 'acme-code', 1);
+        $repository = $this->repository();
+        $request = Request::create('https://app.acme.test/');
+
+        $this->assertNull($repository->findByHostname('app.acme.test', $request));
+
+        $this->domain($tenant, 'app.acme.test');
+
+        $this->assertNull($repository->findByHostname('app.acme.test', $request));
+
+        $later = Request::create('https://app.acme.test/');
+        $domain = $repository->findByHostname('app.acme.test', $later);
+
+        $this->assertNotNull($domain);
+        $this->assertSame($domain, $repository->findByHostname('app.acme.test', $later));
+        $this->assertNull($repository->findByHostname('api.acme.test', $later));
+        $this->assertNotSame($domain, $repository->findByHostname('app.acme.test'));
     }
 
     /**
