@@ -7,7 +7,7 @@ namespace Hypervel\Tests\OpenTelemetry;
 use DateTimeImmutable;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\ArtisanStarting;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
@@ -75,7 +75,7 @@ class OpenTelemetryServiceProviderTest extends TestCase
         $events = $this->app->make(Dispatcher::class);
 
         $this->assertTrue($events->hasListeners(AfterWorkerStart::class));
-        $this->assertTrue($events->hasListeners(BeforeHandle::class));
+        $this->assertTrue($events->hasListeners(BeforeExecute::class));
         $this->assertTrue($events->hasListeners(AfterExecute::class));
         $this->assertTrue($events->hasListeners(ArtisanStarting::class));
         $this->assertTrue($events->hasListeners(BeforeProcessHandle::class));

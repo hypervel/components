@@ -65,6 +65,9 @@ class ActivityBuffer implements NonCopyableContext
     public function add(ActivityContract&Model $activity): void
     {
         $this->ensurePersistenceTargetWasNotChanged($activity);
+
+        $this->configuration->tenancyIntegration()?->prepareForWrite($activity);
+
         // Resolve the insert on the original target even if the default connection changes before flush.
         $this->insertQuery ??= $this->activityModel()->newQuery()->toBase();
 
@@ -228,36 +231,80 @@ class ActivityBuffer implements NonCopyableContext
             unset($this->pending[$sequence]);
         }
 
-        $this->activityConnection()->transaction(function () use ($records): void {
-            foreach ($this->groupConsecutiveByColumns($records) as $group) {
-                if (! (clone $this->insertQuery)->insert($group)) {
-                    throw CouldNotLogActivity::activityCouldNotBePersisted();
+        $tenancy = $this->configuration->tenancyIntegration();
+        $model = $this->activityModel();
+        $connection = $this->activityConnection();
+
+        if ($tenancy === null || ! $tenancy->ownsModel($model)) {
+            $connection->transaction(function () use ($records): void {
+                foreach ($this->groupConsecutiveByColumns($records) as $group) {
+                    $this->insertGroup($group);
                 }
-            }
-        });
+            });
+
+            return;
+        }
+
+        $ownerKeys = $tenancy->extractOwnerKeys($records, $model::class);
+        $partitionColumn = $tenancy->requiresPerOwnerSession($connection) ? 'tenant_id' : null;
+
+        $tenancy->withinOwnerTransaction(
+            $connection,
+            $model::class,
+            $ownerKeys,
+            function (array $writable) use ($tenancy, $records, $partitionColumn): void {
+                foreach ($this->groupConsecutiveByColumns($records, $partitionColumn) as $group) {
+                    if ($partitionColumn === null) {
+                        $this->insertGroup($group);
+
+                        continue;
+                    }
+
+                    /** @var string $owner */
+                    $owner = $group[0][$partitionColumn];
+
+                    $tenancy->forOwner($writable[$owner], fn () => $this->insertGroup($group));
+                }
+            },
+        );
     }
 
     /**
-     * Group adjacent records that have the same columns.
+     * Insert one grouped batch of prepared records.
+     *
+     * @param list<array<string, mixed>> $group
+     */
+    protected function insertGroup(array $group): void
+    {
+        if (! (clone $this->insertQuery)->insert($group)) {
+            throw CouldNotLogActivity::activityCouldNotBePersisted();
+        }
+    }
+
+    /**
+     * Group adjacent records that have the same columns and optional partition owner.
      *
      * @param list<array<string, mixed>> $records
      * @return Generator<int, list<array<string, mixed>>>
      */
-    protected function groupConsecutiveByColumns(array $records): Generator
+    protected function groupConsecutiveByColumns(array $records, ?string $partitionColumn = null): Generator
     {
         /** @var null|list<string> $columns */
         $columns = null;
+        $owner = null;
         $group = [];
 
         foreach ($records as $record) {
             $recordColumns = array_keys($record);
+            $recordOwner = $partitionColumn !== null ? ($record[$partitionColumn] ?? null) : null;
 
-            if ($columns !== null && $recordColumns !== $columns) {
+            if ($columns !== null && ($recordColumns !== $columns || $recordOwner !== $owner)) {
                 yield $group;
                 $group = [];
             }
 
             $columns = $recordColumns;
+            $owner = $recordOwner;
             $group[] = $record;
         }
 

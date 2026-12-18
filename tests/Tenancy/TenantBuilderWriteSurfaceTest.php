@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\NestedSet\Eloquent\QueryBuilder as NestedSetQueryBuilder;
-use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
+use Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantRootBuilder;
 use Hypervel\Tests\TestCase;
@@ -66,7 +66,7 @@ whereTodayOrAfter whereTodayOrBefore whereValueBetween whereValueNotBetween wher
 METHODS;
 
     private const string ELOQUENT_BUILDER_PUBLIC_METHODS = <<<'METHODS'
-__call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyScopeCallback applyScopes
+__call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyForceDeleteScopes applyScopeCallback applyScopes
 baseSole chunk chunkById chunkByIdDesc chunkMap clone cloneWithout cloneWithoutBindings create createOrFirst
 createQuietly cursor cursorPaginate decrement decrementEach delete doesntHave doesntHaveMorph
 each eachById eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert

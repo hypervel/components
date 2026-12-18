@@ -3284,6 +3284,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Determine whether this model explicitly declares a primary key type or incrementing setting.
+     */
+    protected static function hasExplicitPrimaryKeySettings(): bool
+    {
+        /** @var null|Table $table */
+        $table = static::resolveClassAttribute(Table::class);
+
+        return $table?->keyType !== null
+            || $table?->incrementing !== null
+            || static::classPropertyDeclarer('keyType') !== self::class
+            || static::classPropertyDeclarer('incrementing') !== self::class;
+    }
+
+    /**
      * Get the table associated with the model.
      */
     public function getTable(): string

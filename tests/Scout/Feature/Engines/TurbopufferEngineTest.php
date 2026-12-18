@@ -150,6 +150,7 @@ class TurbopufferEngineTest extends TestCase
             $this->assertSame($engine, $givenEngine);
             $this->assertSame('table', $index);
 
+            $settings['upsert_rows'] = [['id' => 999, 'name' => 'spoofed']];
             $settings['schema']['account_id'] = ['type' => 'uint', 'filterable' => true];
 
             return $settings;

@@ -11,12 +11,16 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Builder;
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
+use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
+use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
@@ -31,6 +35,7 @@ use function addcslashes;
 use function array_chunk;
 use function array_filter;
 use function array_flip;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -57,7 +62,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Meilisearch as the backend.
  */
-class MeilisearchEngine extends Engine implements DeletesByFilter, SupportsSemanticSearch, UpdatesIndexSettings
+class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch, UpdatesIndexSettings
 {
     /**
      * The maximum time to wait for a filtered deletion task.
@@ -647,7 +652,84 @@ class MeilisearchEngine extends Engine implements DeletesByFilter, SupportsSeman
      */
     public function configureSoftDeleteFilter(array $settings = []): array
     {
-        $settings['filterableAttributes'][] = '__soft_deleted';
+        $attributes = $settings['filterableAttributes'] ?? [];
+
+        if (! is_array($attributes) || ! array_is_list($attributes)) {
+            throw new ScoutException(
+                'Scout [meilisearch] setting [filterableAttributes] must be a list so [__soft_deleted] can be configured as filterable.',
+            );
+        }
+
+        // Prepend so a wildcard filterableAttributes rule cannot disable equality on __soft_deleted.
+        $settings['filterableAttributes'] = [
+            '__soft_deleted',
+            ...array_values(array_filter(
+                $attributes,
+                static fn (mixed $entry): bool => $entry !== '__soft_deleted',
+            )),
+        ];
+
+        return $settings;
+    }
+
+    /**
+     * Configure the given attribute as filter-only within the engine's index settings.
+     */
+    public function configureFilterAttribute(array $settings, string $attribute): array
+    {
+        $attributes = $settings['filterableAttributes'] ?? [];
+
+        if (! is_array($attributes) || ! array_is_list($attributes)) {
+            throw new ScoutException(
+                "Scout [meilisearch] setting [filterableAttributes] must be a list so [{$attribute}] can be configured as filter-only.",
+            );
+        }
+
+        $normalized = [];
+
+        foreach ($attributes as $entry) {
+            if ($entry === $attribute) {
+                continue;
+            }
+
+            if (
+                ! is_array($entry)
+                || ! isset($entry['attributePatterns'])
+                || ! is_array($entry['attributePatterns'])
+                || ! array_is_list($entry['attributePatterns'])
+            ) {
+                $normalized[] = $entry;
+
+                continue;
+            }
+
+            $patterns = array_values(array_filter(
+                $entry['attributePatterns'],
+                static fn (mixed $pattern): bool => $pattern !== $attribute,
+            ));
+
+            if ($patterns === []) {
+                continue;
+            }
+
+            $entry['attributePatterns'] = $patterns;
+            $normalized[] = $entry;
+        }
+
+        // Prepend so Meilisearch matches the exact filter-only rule before any wildcard pattern.
+        $settings['filterableAttributes'] = [
+            [
+                'attributePatterns' => [$attribute],
+                'features' => [
+                    'facetSearch' => false,
+                    'filter' => [
+                        'equality' => true,
+                        'comparison' => false,
+                    ],
+                ],
+            ],
+            ...$normalized,
+        ];
 
         return $settings;
     }
@@ -730,6 +812,64 @@ class MeilisearchEngine extends Engine implements DeletesByFilter, SupportsSeman
                 'apiKey' => $apiKey,
                 'expiresAt' => $expiresAt,
             ]
+        );
+    }
+
+    /**
+     * Issue a short-lived Meilisearch tenant token restricted to one filter value and index set.
+     */
+    public function scopedSearchKey(
+        string $filterField,
+        string $filterValue,
+        array $indexes,
+        DateTimeInterface $expiresAt,
+    ): ScopedSearchKey {
+        $searchKey = $this->config['search_key'] ?? null;
+
+        if (! is_string($searchKey) || $searchKey === '') {
+            throw new ScoutException(
+                '[scout.meilisearch.search_key] must contain a search-only parent key.',
+            );
+        }
+
+        $writeKey = $this->config['key'] ?? null;
+
+        if (is_string($writeKey) && $writeKey === $searchKey) {
+            throw new ScoutException(
+                'The Meilisearch parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+            );
+        }
+
+        $uid = $this->config['search_key_uid'] ?? null;
+
+        if (! is_string($uid) || $uid === '') {
+            throw new ScoutException(
+                '[scout.meilisearch.search_key_uid] must contain the matching search-only parent key UID.',
+            );
+        }
+
+        $filter = sprintf('%s = "%s"', $filterField, addcslashes($filterValue, '"\\'));
+        $rules = [];
+
+        foreach ($indexes as $index) {
+            $rules[$index] = ['filter' => $filter];
+        }
+
+        $credential = $this->generateTenantToken(
+            searchRules: $rules,
+            apiKeyUid: $uid,
+            apiKey: $searchKey,
+            expiresAt: $expiresAt,
+        );
+
+        return new ScopedSearchKey(
+            driver: 'meilisearch',
+            credential: $credential,
+            expiresAt: $expiresAt->getTimestamp(),
+            indexes: $indexes,
+            configuration: [
+                'host' => is_string($this->config['host'] ?? null) ? $this->config['host'] : '',
+            ],
         );
     }
 

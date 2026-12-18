@@ -12,6 +12,7 @@ use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Attributes\Usage;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Console\View\Components\Factory;
 use Hypervel\Container\Container;
@@ -324,6 +325,10 @@ class Command extends SymfonyCommand
             }
 
             try {
+                if ($this->eventDispatcher?->hasListeners(BeforeExecute::class)) {
+                    $this->eventDispatcher->dispatch(new BeforeExecute($this, $input));
+                }
+
                 $this->exitCode = $this->executeCommand($input, $output);
             } catch (Throwable $throwable) {
                 $exception = $throwable;
@@ -394,8 +399,8 @@ class Command extends SymfonyCommand
     /**
      * Execute one command handler lifecycle.
      *
-     * Invocation-wide coroutine entry, isolation, AfterExecute dispatch, and
-     * ordinary throwable propagation remain owned by execute().
+     * Invocation-wide coroutine entry, isolation, BeforeExecute and AfterExecute
+     * dispatch, and ordinary throwable propagation remain owned by execute().
      */
     protected function executeCommand(InputInterface $input, OutputInterface $output): int
     {

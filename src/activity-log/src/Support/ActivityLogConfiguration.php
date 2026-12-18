@@ -8,9 +8,12 @@ use Hypervel\ActivityLog\Actions\CleanActivityLogAction;
 use Hypervel\ActivityLog\Actions\LogActivityAction;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Exceptions\InvalidConfiguration;
+use Hypervel\ActivityLog\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\ActivityLog\Integrations\Tenancy\TenantCleanActivityLogAction;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use ReflectionClass;
 
@@ -30,10 +33,26 @@ class ActivityLogConfiguration
     /** @var null|class-string<CleanActivityLogAction> */
     protected ?string $cleanActivityLogActionClass = null;
 
+    protected ?TenancyIntegration $tenancyIntegration = null;
+
     public function __construct(
         protected Repository $config,
         protected Container $container,
     ) {
+    }
+
+    /**
+     * Get the active tenancy integration when Tenancy is enabled.
+     *
+     * @internal
+     */
+    public function tenancyIntegration(): ?TenancyIntegration
+    {
+        if ($this->tenancyIntegration === null && $this->container->bound(TenancyManager::class)) {
+            $this->tenancyIntegration = $this->container->make(TenancyIntegration::class);
+        }
+
+        return $this->tenancyIntegration;
     }
 
     /**
@@ -96,6 +115,15 @@ class ActivityLogConfiguration
             'activity-log.actions.clean_log',
             CleanActivityLogAction::class,
         );
+
+        if (
+            $className === CleanActivityLogAction::class
+            && ! $this->container->bound(CleanActivityLogAction::class)
+            && ($tenancy = $this->tenancyIntegration()) !== null
+            && $tenancy->ownsModel($this->activityModelInstance())
+        ) {
+            return $this->resolveAction(TenantCleanActivityLogAction::class, CleanActivityLogAction::class);
+        }
 
         return $this->resolveAction($className, CleanActivityLogAction::class);
     }

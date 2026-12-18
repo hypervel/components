@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai\PendingResponses;
 
 use Hypervel\Ai\Ai;
+use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Contracts\Files\HasProviderId;
 use Hypervel\Ai\Contracts\Files\StorableFile;
 use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
@@ -28,6 +29,7 @@ use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Ai\Responses\QueuedEmbeddingsResponse;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Config;
@@ -66,6 +68,8 @@ class PendingEmbeddingsGeneration
     protected ?bool $shouldCache = null;
 
     protected ?bool $cacheIndividually = null;
+
+    protected bool $cacheAcrossTenants = false;
 
     protected int $timeout = 30;
 
@@ -130,6 +134,16 @@ class PendingEmbeddingsGeneration
         $this->shouldCache = true;
         $this->cacheSeconds = $seconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS);
         $this->cacheIndividually = $individually ?? $this->cacheIndividually;
+
+        return $this;
+    }
+
+    /**
+     * Share cached embeddings across tenants while keeping any application cache scope.
+     */
+    public function cacheAcrossTenants(bool $share = true): self
+    {
+        $this->cacheAcrossTenants = $share;
 
         return $this;
     }
@@ -342,19 +356,27 @@ class PendingEmbeddingsGeneration
      */
     protected function cacheIdentity(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions): array
     {
-        $scope = Ai::embeddingsCacheScope();
+        $manager = Container::getInstance()->make(AiManager::class);
+        $scope = $manager->embeddingsCacheScope();
+        $tenantScope = $this->cacheAcrossTenants ? null : $manager->tenantEmbeddingsCacheScope();
+
+        $identity = [
+            'name' => $provider->name(),
+            'driver' => $provider->driver(),
+            'credentials' => $provider->providerCredentials(),
+            'configuration' => $provider->additionalConfiguration(),
+            'model' => $model,
+            'dimensions' => $dimensions,
+            'options' => $this->fingerprintProviderOptions($providerOptions),
+        ];
+
+        if ($tenantScope !== null) {
+            $identity['tenant'] = $tenantScope;
+        }
 
         return [
             'prefix' => ($scope === null ? '' : $scope . ':') . 'hypervel-embeddings:v1:',
-            'fingerprint' => hash('sha256', json_encode($this->normalizeForFingerprint([
-                'name' => $provider->name(),
-                'driver' => $provider->driver(),
-                'credentials' => $provider->providerCredentials(),
-                'configuration' => $provider->additionalConfiguration(),
-                'model' => $model,
-                'dimensions' => $dimensions,
-                'options' => $this->fingerprintProviderOptions($providerOptions),
-            ]), JSON_THROW_ON_ERROR)),
+            'fingerprint' => hash('sha256', json_encode($this->normalizeForFingerprint($identity), JSON_THROW_ON_ERROR)),
         ];
     }
 

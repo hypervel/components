@@ -6,7 +6,7 @@ namespace Hypervel\Telescope;
 
 use Closure;
 use Hypervel\Console\Events\AfterExecute as AfterExecuteCommand;
-use Hypervel\Console\Events\BeforeHandle as BeforeHandleCommand;
+use Hypervel\Console\Events\BeforeExecute as BeforeExecuteCommand;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container;
@@ -102,7 +102,7 @@ trait ListensForStorageOpportunities
     {
         $events = $app->make(Dispatcher::class);
 
-        $events->listen(BeforeHandleCommand::class, function (BeforeHandleCommand $event): void {
+        $events->listen(BeforeExecuteCommand::class, function (BeforeExecuteCommand $event): void {
             // The long-lived scheduler records only inside each finite task coroutine.
             if ($event->command->getName() === 'schedule:run') {
                 return;

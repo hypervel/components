@@ -24,7 +24,6 @@ use Hypervel\Tenancy\Contracts\DnsResolver;
 use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Contracts\TenantHeaderTrust;
 use Hypervel\Tenancy\Contracts\UnresolvedTenantHandler;
-use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
@@ -38,10 +37,8 @@ use Hypervel\Tenancy\Resolution\TenantResolverRegistry;
 use InvalidArgumentException;
 use ReflectionClass;
 use UnitEnum;
-use ValueError;
 
 use function array_any;
-use function array_column;
 use function array_diff;
 use function array_is_list;
 use function array_key_exists;
@@ -173,28 +170,9 @@ class ConfigurationValidator
             ),
         };
 
-        $roles = [];
+        $roles = $this->roles->all();
 
-        foreach ($this->config->array('tenancy.roles') as $name => $attributes) {
-            if (! is_string($name) || $name === '' || ! is_array($attributes)) {
-                throw MisconfigurationException::because(
-                    'roles must map non-empty role names to option arrays.',
-                );
-            }
-
-            try {
-                $role = $this->roles->get($name);
-            } catch (ValueError) {
-                throw MisconfigurationException::because(
-                    "role [{$name}] canonical_default must be ["
-                    . implode(', ', array_column(
-                        DomainCanonicalBehavior::cases(),
-                        'value',
-                    ))
-                    . '].',
-                );
-            }
-
+        foreach ($roles as $name => $role) {
             if (! $this->config->has("auth.guards.{$role->guard}")) {
                 throw MisconfigurationException::because(
                     "role [{$name}] names missing auth guard [{$role->guard}].",
@@ -204,6 +182,12 @@ class ConfigurationValidator
             if (! $this->resolvers->has($role->resolver)) {
                 throw MisconfigurationException::because(
                     "role [{$name}] names unknown resolver [{$role->resolver}].",
+                );
+            }
+
+            if ($role->isLandlord() && $role->resolver !== 'domain') {
+                throw MisconfigurationException::because(
+                    "role [{$name}] resolves from its configured landlord surface and must use the [domain] resolver.",
                 );
             }
 
@@ -254,8 +238,6 @@ class ConfigurationValidator
                     "role [{$name}] port must be a valid non-default port for [{$scheme}]. Omit the port for the scheme default.",
                 );
             }
-
-            $roles[$name] = $role;
         }
 
         if ($roles === []) {

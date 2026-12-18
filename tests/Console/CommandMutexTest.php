@@ -11,6 +11,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -152,6 +153,7 @@ class CommandMutexTest extends TestCase
         };
         $command->setHypervel($this->app);
         $events = [
+            BeforeExecute::class => 0,
             BeforeHandle::class => 0,
             AfterHandle::class => 0,
             AfterExecute::class => 0,
@@ -176,6 +178,7 @@ class CommandMutexTest extends TestCase
         );
 
         $this->assertSame(2, $command->ran);
+        $this->assertSame(1, $events[BeforeExecute::class]);
         $this->assertSame(2, $events[BeforeHandle::class]);
         $this->assertSame(2, $events[AfterHandle::class]);
         $this->assertSame(1, $events[AfterExecute::class]);
