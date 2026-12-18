@@ -256,11 +256,11 @@ class CacheTest extends TestCase
         $this->assertTrue($this->testUser->hasPermissionTo('edit-articles'));
 
         // The catalog, the user's direct permissions and the user's roles are each filled once.
-        // A database store also reads the assignment token.
+        // A database store batches [catalog, assignment token] and [direct permissions, roles] into two initial reads.
         $this->assertQueryCount(
             $this->cacheRunCount + 2
-            + 3 * ($this->cacheInitCount + $this->cacheLoadCount)
-            + $this->cacheInitCount
+            + 2 * $this->cacheInitCount
+            + 3 * $this->cacheLoadCount
         );
     }
 
@@ -274,7 +274,6 @@ class CacheTest extends TestCase
         $this->assertQueryCount(
             $this->cacheRunCount + 1
             + 2 * ($this->cacheInitCount + $this->cacheLoadCount)
-            + $this->cacheInitCount
         );
     }
 
@@ -284,7 +283,7 @@ class CacheTest extends TestCase
 
         $this->assertFalse($this->testUser->hasRole('testRole'));
         $this->assertFalse($this->testUser->hasDeniedPermission('edit-articles'));
-        $this->assertQueryCount(2 + 2 * ($this->cacheInitCount + $this->cacheLoadCount) + $this->cacheInitCount);
+        $this->assertQueryCount(2 + 2 * ($this->cacheInitCount + $this->cacheLoadCount));
 
         $this->testUser->load('roles');
         $this->resetQueryCount();

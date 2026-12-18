@@ -18,6 +18,7 @@ use Hypervel\Permission\Models\Permission as HypervelPermission;
 use Hypervel\Permission\Models\Role as HypervelRole;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -790,6 +791,23 @@ class PermissionRegistrarTest extends TestCase
         $this->assertEmpty($registrar->getPermissions(['id' => $storedKey + 1000, 'guard_name' => 'web'], true));
     }
 
+    public function testCatalogPivotParentsDoNotKeepTheFirstRequestsDefaultGuard(): void
+    {
+        $this->testUserRole->givePermissionTo('edit-articles');
+        $registrar = $this->app->make(PermissionRegistrar::class);
+
+        foreach (['web', 'admin'] as $guard) {
+            Auth::shouldUse($guard);
+            $registrar->clearPermissionsCollection();
+            $permission = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+            $parent = $permission->getRelation('roles')->sole()->pivot->pivotParent;
+
+            $this->assertSame('web', $permission->guard_name);
+            $this->assertArrayNotHasKey('guard_name', $parent->getAttributes());
+            $this->assertArrayNotHasKey('guard_name', $parent->getRawOriginal());
+        }
+    }
+
     public function testACustomModelsConstructorRunsForEachCatalog(): void
     {
         $registrar = $this->app->make(PermissionRegistrar::class);
@@ -861,6 +879,13 @@ class PermissionRegistrarTest extends TestCase
         $this->assertInstanceOf(Stringable::class, $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
         $this->assertSame((string) $deniedRole->getKey(), (string) $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
         $this->assertTrue((bool) $rolesByName['denied-stringable-role']->pivot->is_denied);
+
+        $grantedRoleKey = $rolesByName['granted-stringable-role']->getKey();
+        $this->assertInstanceOf(Stringable::class, $grantedRoleKey);
+        $this->assertSame(['edit-articles'], $registrar->getPermissionsForRoles([$grantedRoleKey])->pluck('name')->all());
+
+        $this->testUser->assignRole($rolesByName['granted-stringable-role']);
+        $this->assertSame(['edit-articles'], $this->testUser->getPermissionsViaRoles()->pluck('name')->all());
     }
 
     #[DataProvider('keyedCollectionProvider')]
