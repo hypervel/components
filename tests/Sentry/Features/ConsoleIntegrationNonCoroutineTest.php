@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Sentry\Features;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Tests\Sentry\TestCase;
 use Symfony\Component\Console\Input\ArgvInput;
 
@@ -23,7 +23,7 @@ class ConsoleIntegrationNonCoroutineTest extends TestCase
         $command = new NonCoroutineConsoleIntegrationCommand;
         $input = new ArgvInput(['artisan']);
 
-        $this->dispatchHypervelEvent(new BeforeHandle($command, $input));
+        $this->dispatchHypervelEvent(new BeforeExecute($command, $input));
         $this->assertNotSame($scope, $this->getCurrentSentryScope());
 
         $this->dispatchHypervelEvent(new AfterExecute($command, null, $input, 0));
@@ -40,10 +40,10 @@ class ConsoleIntegrationNonCoroutineTest extends TestCase
         $inner = new NonCoroutineUnnamedConsoleIntegrationCommand;
         $input = new ArgvInput(['artisan']);
 
-        $this->dispatchHypervelEvent(new BeforeHandle($outer, $input));
+        $this->dispatchHypervelEvent(new BeforeExecute($outer, $input));
         $outerScope = $this->getCurrentSentryScope();
 
-        $this->dispatchHypervelEvent(new BeforeHandle($inner, $input));
+        $this->dispatchHypervelEvent(new BeforeExecute($inner, $input));
         $this->dispatchHypervelEvent(new AfterExecute($inner, null, $input, 0));
 
         $this->assertSame($outerScope, $this->getCurrentSentryScope());

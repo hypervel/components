@@ -58,8 +58,14 @@
     - [OpenID Connect](#openid-connect)
     - [Permission](#permission)
     - [Pennant](#pennant)
+    - [AI SDK](#ai-sdk)
+    - [Activity Log](#activity-log)
     - [Nested Set](#nested-set)
-    - [Telescope and Sentry](#telescope-and-sentry)
+    - [Head](#head)
+    - [Telescope](#telescope)
+    - [Sentry](#sentry)
+    - [Horizon](#horizon)
+    - [OpenTelemetry](#opentelemetry)
     - [gRPC](#grpc)
     - [MCP](#mcp)
     - [Scout](#scout)
@@ -101,7 +107,7 @@ The package automatically applies the current tenant to the following areas:
 | Child coroutines | A child receives its own copy of the parent's tenant context. Scope bypass is not inherited. |
 | Broadcasting | Tenant channels use the `t1.{tenant-uuid}.{channel}` prefix. |
 | Named rate limiters | Limits are partitioned by tenant unless their policy is marked `globally()`. |
-| Integrations | Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
+| Integrations | Database notifications, Activity Log, Sanctum, JWT, Fortify, Passkeys, and Passport credentials, Saloon connected accounts and cached responses, Permission rows, Pennant feature flags, AI SDK conversations and cached embeddings, Scout searches, and tenant-aware gRPC calls are limited to the current tenant when installed and configured. |
 
 Named resources require an explicit tenant-aware choice. Select a tenant cache
 store or disk, use `tenant_scoped_key()` for raw Redis structures, and use the
@@ -142,8 +148,9 @@ skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
 For fresh installations, stock migrations for Sanctum, Passport, OpenID Connect,
-Permission, and Pennant automatically create tenant-aware schemas when Tenancy is
-enabled—publish and run them normally without replacement migrations. If your
+Permission, Pennant, AI SDK, and Activity Log automatically create tenant-aware
+schemas when Tenancy is enabled—publish and run them normally without replacement
+migrations. If your
 application already migrated any of those tables before enabling Tenancy, write
 an explicit conversion migration rather than rerunning create migrations (for an
 existing global Pennant `features` table, either keep that store global with
@@ -153,7 +160,9 @@ the table before switching layouts; see
 `passport.tenancy.clients` and `passport.tenancy.servers` before migrating (see
 [Passport](#passport)). For fresh Saloon connected accounts, generate the account
 migration with `php artisan make:oauth-accounts-table` (see [Saloon](#saloon)).
-For database notifications, follow the [notifications setup](#database-notifications).
+For fresh database notifications, generate the migration with
+`php artisan make:notifications-table` and keep Hypervel's standard `Notifiable`
+concern (see [Database Notifications](#database-notifications)).
 After publishing the migrations your application needs, migrate and check the schema:
 
 ```shell
@@ -1217,42 +1226,73 @@ records without deleting them.
 <a name="database-notifications"></a>
 ## Database Notifications
 
-Replace Hypervel's `Notifiable` concern with `TenantNotifiable` on models that
-receive database notifications:
+Keep Hypervel's standard `Notifiable` concern on models that receive database
+notifications:
 
 ```php
-use Hypervel\Tenancy\Concerns\TenantNotifiable;
+use Hypervel\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use TenantNotifiable;
+    use Notifiable;
 }
 ```
 
-`TenantNotifiable` includes Hypervel's standard notification behavior but uses
-the tenant-scoped `TenantNotification` model for database notifications. New
-notifications receive the current tenant UUID and can only be queried by that
-tenant. A write throws when no tenant is current or the tenant is read-only.
-
-If your application doesn't have a notifications table, create it first:
+Generate and run the notifications migration normally:
 
 ```shell
 php artisan make:notifications-table
 php artisan migrate
 ```
 
-Then publish the migration that adds the required `tenant_id` foreign key:
+When Tenancy is enabled and `notifications` is not declared global, the
+generated migration adds `tenant_id` referencing `tenants`, honors the
+configured morph key type (`int`, `uuid`, or `ulid`), and creates a single
+composite `(tenant_id, notifiable_type, notifiable_id, created_at)` index. If
+your application already migrated a global `notifications` table before enabling
+Tenancy, write an explicit migration to backfill `tenant_id` on existing rows
+before making the column required and adding the foreign key.
 
-```shell
-php artisan vendor:publish --tag=tenancy-notification-migrations
+At boot, Tenancy routes `DatabaseNotification::model()` to `TenantNotification`
+for the application container. Standard `$user->notify()`, `$user->notifications()`,
+`$user->unreadNotifications()`, `$user->readNotifications()`, queued database
+notifications, and `DatabaseNotification::query()` automatically stamp and
+filter by the current tenant, while non-database channels continue to work
+centrally. Missing tenant context fails closed, and archived tenants or import
+shells reject writes while still allowing reads. If you switch tenants in memory
+on an already-loaded shared user, call `$user->unsetRelations()` or query
+`$user->notifications()` directly so cached relation collections from the
+previous tenant are not reused.
+
+To send or read platform-owned database notifications outside tenant routes, run
+under the landlord tenant:
+
+```php
+$tenancy->forLandlord(function () use ($user, $notice) {
+    $user->notify($notice);
+});
+
+$platformNotifications = $tenancy->forLandlord(
+    fn () => $user->notifications()->get(),
+);
 ```
 
-If the table already contains notifications, edit the migration to assign a
-tenant to each row before making the column required. Then run:
+To customize database notification storage:
 
-```shell
-php artisan migrate
-```
+- **Custom tenant notification model:** Call `DatabaseNotification::useModel(AppNotification::class)`
+  during application boot. Models targeting a non-global table must use
+  `TenantScoped` (or extend `TenantNotification`).
+- **Independent global inbox:** Override `routeNotificationForDatabase()` on the
+  notifiable model to deliver to a separate global notification model and table,
+  and read from the matching custom relation (`routeNotificationForDatabase()`
+  changes delivery routing only).
+- **Global opt-out:** Add `'notifications'` to `tenancy.schema.global_tables`
+  before migrating to keep the stock schema and unscoped `DatabaseNotification`
+  model.
+- **Archive export and import:** When shared global UUID notifiables must
+  survive tenant export and import, declare the `notifiable` morph on
+  `notifications` in `tenancy.schema.global_morphs` (see
+  [Schema Classification](#schema-classification)).
 
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
@@ -1714,8 +1754,11 @@ Some tenant-owned tables may reference global lookup tables or polymorphic
 models. Declare these relationships through `global_references` and
 `global_morphs` (or register them from a package with
 `registerGlobalReference()` and `registerGlobalMorph()`), including any columns
-used to match records during an import. These options describe relationships
-for data operations; they do not change which tables are tenant-owned.
+used to match records during an import. `global_morphs` requires UUID morph ID
+columns (such as `Schema::morphUsingUuids()` or `uuidMorphs()`) targeting a
+non-null unique UUID key; integer and ULID global identities need application
+archive mapping for portability. These options describe relationships for data
+operations; they do not change which tables are tenant-owned.
 
 Register a `TenantTablePolicy` during provider boot when a table needs custom
 purge handling, should be excluded from exports, uses portable identifiers,
@@ -2020,10 +2063,11 @@ other connection settings consistent. Do not list the management connection.
 <a name="optional-integrations"></a>
 ## Optional Integrations
 
-The package enables each integration when its Hypervel service provider is
-loaded. Security integrations do not require a second configuration option.
-You may disable Telescope or Sentry tagging through `tenancy.integrations`
-because those integrations only add diagnostic information.
+Each first-party package enables its tenancy integration automatically when its
+service provider and `TenancyServiceProvider` are both loaded. Security
+integrations do not have an enablement switch. Diagnostic tagging for Telescope
+and Sentry can be disabled in each package's own `tenancy` configuration
+section (`telescope.tenancy.tag_entries` and `sentry.tenancy.tag_events`).
 
 <a name="saloon"></a>
 ### Saloon
@@ -2426,7 +2470,7 @@ php artisan passport:install
 
 Passport's migrations inspect whether Tenancy is enabled and apply the configured `passport.tenancy.clients` and `passport.tenancy.servers` layout automatically, including `oauth_client_tenant` in shared-client mode. `passport:install` runs global `passport:keys` only for shared servers and prompts for a global personal access client only for shared clients.
 
-User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. Declare global user/owner morphs in `schema.global_morphs` as described under [Schema Classification](#schema-classification). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
+User IDs and client-owner morph columns follow Hypervel's configured morph key type (unsigned big integers by default, or UUID/ULID when configured before migrating). Preserve provider-specific ownership when adding application foreign keys; there may be more than one user provider. For global UUID client owners on tenant-owned `oauth_clients` that must survive tenant export and import, declare the `owner` morph in `tenancy.schema.global_morphs` (see [Schema Classification](#schema-classification)). Passport registers its own global tables (`oauth_clients` in shared-client mode; `oauth_signing_keys` and `oauth_pushed_authorization_requests` in shared-server mode) and shared-client `client_id` global archive references automatically.
 Run `tenancy:schema:check` after configuring your application's relationships.
 
 #### Routes and Authentication
@@ -2834,8 +2878,9 @@ Permission's stock migration creates the five-table tenant-partitioned schema
 automatically, with UUID primary keys, composite same-tenant foreign keys,
 tenant-leading unique keys, and `model_id` matching your application's
 configured morph key type (integer, UUID, or ULID). For assignments to global
-models that must survive tenant export and import, declare the subject in
-`tenancy.schema.global_morphs`. If you enable teams later,
+UUID models that must survive tenant export and import, declare the subject in
+`tenancy.schema.global_morphs` (see
+[Schema Classification](#schema-classification)). If you enable teams later,
 `php artisan permission:setup-teams` generates a tenant-aware upgrade migration
 that preserves custom table and column names and invalidates affected partition
 caches after commit.
@@ -2930,6 +2975,93 @@ php artisan tenants:run --all-tenants -- pennant:purge new-api
 php artisan pennant:purge new-api --store=central
 ```
 
+<a name="ai-sdk"></a>
+### AI SDK
+
+When Hypervel AI SDK is enabled, conversations and cached embeddings are scoped
+to the current tenant automatically:
+
+- **Conversations and migrations:** The stock AI migration creates `tenant_id`
+  columns referencing `tenants`, tenant-leading indexes, and a cascading
+  same-tenant foreign key from messages to conversations on the tenant database.
+  The built-in database conversation store and models automatically partition
+  conversations by `tenant_id` and block writes on archived tenants and import
+  shells while allowing reads. Their reads and writes require a current tenant;
+  central use, including inside central `Tenancy::withoutTenantScope()`, throws
+  `TenantContextMissingException`. Competing `Ai::resolveConversationPartitionUsing()`
+  calls are rejected when Tenancy is enabled. Independent custom
+  `ConversationStore` backends and raw or bulk writes remain under caller
+  control: require a current tenant, scope reads and writes to it, and call
+  `Tenancy::ensureTenantWriteAllowed('agent_conversations')` (passing the target
+  table, model, or store name) before mutating data. For global UUID
+  participants that must survive tenant export and import, declare the
+  `participant` morph and its stored morph alias on both configured AI tables
+  (`agent_conversations` and `agent_conversation_messages` by default) in
+  `tenancy.schema.global_morphs`
+  (see [Schema Classification](#schema-classification)).
+- **Deferred streams:** A stream, its tool calls, and its callbacks run in the
+  tenant that was current when the stream was created, even when consumed
+  elsewhere; streams created centrally run without a tenant. Scope bypass and
+  cleanup privileges are not carried into the stream.
+- **Cached embeddings:** Cached embedding requests automatically include the
+  current tenant in their cache key alongside provider credentials, model,
+  dimensions, options, and any scope from
+  `Ai::resolveEmbeddingsCacheScopeUsing()`. Call `cacheAcrossTenants()` when an
+  embedding is safe to share across tenants (see
+  [AI SDK caching embeddings](/docs/{{version}}/ai-sdk#embedding-cache-scopes)).
+  Provider configuration and API keys remain under application control.
+
+<a name="activity-log"></a>
+### Activity Log
+
+When Hypervel Activity Log is installed and `activity_log` is not declared
+global, activity records are tenant-owned automatically:
+
+- **Migration and UUID keys:** Publishing and running the stock Activity Log
+  migration creates a UUID primary key, a non-null `tenant_id` foreign key
+  referencing `tenants`, and a `(tenant_id, created_at, id)` index alongside the
+  stock retention indexes. The built-in `Activity` model (and subclasses that do
+  not define their own key strategy) automatically generates UUIDv7 primary keys
+  for both immediate and buffered writes.
+- **Scoping and lifecycle guards:** `activity()`, `LogsActivity`,
+  `CausesActivity`, `Activity::query()`, route model binding, and direct saves
+  automatically stamp and filter by the current tenant and reject writes on
+  archived tenants and import shells while allowing reads. `activity()` and
+  `ActivityBuffer` always require a current tenant, even inside central
+  `Tenancy::withoutTenantScope()`, whereas direct `Activity::query()` and model
+  saves follow `TenantScope` and `TenantScopedObserver` and honor an explicit
+  bypass. If you switch tenants in memory on an already-loaded shared subject or
+  causer, call `unsetRelations()` before reusing cached relation properties.
+- **Operator audit records:** Log platform-level audit events (such as tenant
+  archival or purge records) inside `$tenancy->forLandlord(...)` so purging a
+  customer tenant removes only that customer's activity log while preserving
+  the landlord's audit trail.
+- **Buffered writes:** `ActivityBuffer` validates and stamps ownership when
+  each entry is added, discards staged entries on transaction rollback, and
+  locks the batch's distinct owners through flush commit so deferred batches
+  cannot write after a purge write fence. When PostgreSQL RLS is enabled on the
+  activity connection, the buffer flushes each consecutive owner group in its
+  own restricted RLS session inside a single database transaction without
+  bypassing RLS.
+- **Cleanup (`activity-log:clean`):** Running `activity-log:clean` under a
+  selected tenant (such as through `tenants:run`) cleans only that tenant and
+  enforces its write freeze. Running it centrally without a tenant cleans
+  expired rows for writable owners including the landlord while preserving rows
+  owned by archived, purge-started, and import-frozen tenants. Calling
+  `CleanActivityLogAction::execute()` programmatically still requires a tenant.
+  Custom `activity-log.actions.clean_log` subclasses and container bindings are
+  preserved. To customize which records are deleted, extend
+  `TenantCleanActivityLogAction` and override `newEligibleQuery()`. This keeps
+  tenant rows locked until each batch commits, both centrally and when you run
+  `activity-log:clean` for a selected tenant.
+- **Global opt-out and archives:** Add `'activity_log'` to
+  `tenancy.schema.global_tables` before migrating to keep the stock incrementing
+  ID schema, unscoped `Activity` model, and stock `CleanActivityLogAction`. For
+  global UUID causers or subjects that must survive tenant export and import,
+  declare the `causer` or `subject` morph on `activity_log` in
+  `tenancy.schema.global_morphs` (see
+  [Schema Classification](#schema-classification)).
+
 <a name="nested-set"></a>
 ### Nested Set
 
@@ -2944,7 +3076,7 @@ namespace App\Models;
 
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Tenancy\Integrations\NestedSet\Concerns\TenantScopedNode;
+use Hypervel\NestedSet\Integrations\Tenancy\Concerns\TenantScopedNode;
 
 class Category extends Model
 {
@@ -3003,54 +3135,120 @@ Tenancy::withoutTenantScope(
 );
 ```
 
-A custom builder for the model must extend `TenantNestedSetBuilder` so it keeps
+A custom builder for the model must extend
+`Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder` so it keeps
 these checks.
 
-<a name="telescope-and-sentry"></a>
-### Telescope and Sentry
+<a name="head"></a>
+### Head
 
-While a tenant is current, Telescope entries receive a `tenant:{uuid}` tag and
-Sentry events receive a `tenant` tag. Both integrations read the current
-coroutine context without issuing a database query.
+On domain-resolved tenant requests, automatic and relative canonical URLs
+generated by `hypervel/head` default to the active tenant and role's primary
+serving domain, preserving the role's port policy. Following Head's standard
+normalization, canonical URLs default to `https` even when the application
+origin uses `http`; pass `forceHttps: false` to keep the configured HTTP
+scheme. Automatic canonicals use the request path without the query string
+(matching `Request::url()`), while explicit relative URLs retain their query
+strings and fragments. Requests already served on the primary domain reuse the
+resolved domain without an extra lookup; requests served on an alias look up
+the primary domain only when a canonical tag is rendered.
 
-Disable either convenience integration when needed:
+Path-resolved tenants, header/token roles, and central pages keep the normal
+request origin. An explicit absolute canonical URL keeps its own origin, and
+registering a custom `Head::resolveCanonicalOriginUsing()` callback always
+takes precedence over the tenancy default (including returning `null` to keep
+the request's origin).
 
-```php
-'integrations' => [
-    'telescope' => false,
-    'sentry' => false,
-],
-```
+<a name="telescope"></a>
+### Telescope
+
+When `hypervel/telescope` uses the `database` driver on the tenant database,
+its monitoring tables (`telescope_entries`, `telescope_entries_tags`, and
+`telescope_monitoring`) are automatically registered as global tables, even
+when `telescope.enabled` or entry tagging is turned off.
+
+While a tenant is active, Telescope entries automatically receive a
+`tenant:{uuid}` tag from the current coroutine context without querying the
+database. Set `TELESCOPE_TENANCY_TAG_ENTRIES=false` (or
+`telescope.tenancy.tag_entries` to `false` in `config/telescope.php`) to
+disable entry tagging while keeping the global table classifications.
+
+<a name="sentry"></a>
+### Sentry
+
+While a tenant is active, captured Sentry events automatically receive a
+`tenant` tag containing the tenant UUID from the current coroutine context.
+Set `SENTRY_TENANCY_TAG_EVENTS=false` (or `sentry.tenancy.tag_events` to
+`false` in `config/sentry.php`) to disable tagging.
+
+<a name="horizon"></a>
+### Horizon
+
+When `hypervel/horizon` prepares a tenant-scoped job payload, it automatically
+appends a `tenant:{uuid}` tag alongside any model tags or custom `tags()`
+returned by the job, without duplicating an existing matching tag. Stored
+retries and outbox-relayed jobs preserve their original tenant tag regardless
+of the active context when retried or relayed. Central jobs, `NotTenantAware`
+jobs, and jobs dispatched to central connections do not receive a tenant tag.
+
+<a name="opentelemetry"></a>
+### OpenTelemetry
+
+When `hypervel/opentelemetry` is enabled, recorded single-tenant spans receive
+the `hypervel.tenant.id` attribute across:
+
+- HTTP server spans (including when resolution runs inside middleware or a child span)
+- gRPC server spans
+- Queue producer and consumer spans (for tenant-scoped jobs only)
+- Single-tenant console commands and nested commands run under an active tenant
+
+Multi-tenant outer spans such as `tenants:run --all-tenants` are never stamped
+with a tenant ID, while each per-tenant nested command receives its own span
+attribute. Non-recording spans are left untouched, no tenant attribute is added
+to the worker-shared OpenTelemetry resource, and no per-tenant metric series
+are emitted.
 
 <a name="grpc"></a>
 ### gRPC
 
 Tenant-aware gRPC calls send only the current tenant UUID. The receiving
 application loads the tenant itself and applies its configured role, trust,
-tenant requirement, and access checks.
+tenant requirement, access, and maintenance checks.
 
-The package registers these gRPC middleware aliases when Hypervel gRPC is
-loaded:
+Hypervel gRPC registers these middleware aliases and a `tenant.grpc.{role}`
+middleware group for each gRPC-compatible role (header, token, and landlord):
 
 | Alias | Purpose |
 |---|---|
-| `tenancy.grpc.resolve:{role}` | Resolve a trusted header role |
+| `tenancy.grpc.resolve:{role}` | Resolve a trusted header role or select a token role and guard |
 | `tenancy.grpc.resolve-token` | Resolve tenancy from the authenticated credential after `tenancy.grpc.resolve` selected a token role |
 | `tenancy.grpc.require` | Require an established tenant |
-| `tenancy.grpc.access` | Apply `HasTenantAccess` |
+| `tenancy.grpc.access` | Apply `HasTenantAccess` to authenticated callers (`:optional` allows an unresolved central request through) |
+| `tenancy.grpc.maintenance` | Reject calls for tenants in maintenance with `StatusCode::Unavailable` and optional `grpc-retry-pushback-ms` metadata |
+
+Attach a role group alongside `auth` on protected RPCs (`tenancy.grpc.access`
+allows guests through unless an authentication middleware authenticates the
+caller), and use `withoutMiddleware('tenancy.grpc.maintenance')` on routes that
+should remain reachable during maintenance:
+
+```php
+Grpc::middleware(['tenant.grpc.api-token', 'auth'])->service('billing.v1.Billing', function (): void {
+    Grpc::unary('GetBalance', [BillingService::class, 'getBalance']);
+});
+```
 
 Every tenant-aware route must name a role. A header role uses the configured
 `TenantHeaderTrust`, while a token role obtains the tenant from the
 authenticated credential and verifies any supplied metadata against it.
 Metadata alone never selects a tenant. Invalid tenant input returns `NotFound`,
-while access denial returns the configured `NotFound` or `PermissionDenied`
-status.
+access denial returns the configured `NotFound` or `PermissionDenied` status,
+and maintenance mode returns `Unavailable`.
 
 Generated application clients opt in by extending `TenantAwareClient` or
 `TenantRequiredClient`:
 
 ```php
-use Hypervel\Tenancy\Integrations\Grpc\Client\TenantRequiredClient;
+use Hypervel\Grpc\Integrations\Tenancy\Client\TenantRequiredClient;
 
 class BillingClient extends TenantRequiredClient
 {
@@ -3078,12 +3276,18 @@ Private cached client responses are kept separate for each tenant. Public respon
 <a name="scout"></a>
 ### Scout
 
-Tenant-scoped Scout models share an index or collection. The package adds a
-reserved `__tenant_id` field to each document and limits every search to the
-current tenant. List each searchable model in `tenancy.scout.models`:
+Tenant-scoped Scout models share an index or collection. Scout's Tenancy
+integration adds a reserved `__tenant_id` field to each document and limits
+every search to the current tenant. Models using both `Searchable` and
+`TenantScoped` in your application's `app/Models` directory or an enabled
+module's `Models` directory are discovered automatically. List models in
+`config/scout.php` under `tenancy.models` only when they live outside those
+directories or declare additional indexes beyond `indexableAs()` and
+`searchableAs()`:
 
 ```php
-'scout' => [
+// config/scout.php
+'tenancy' => [
     'models' => [
         App\Models\Deploy::class => [
             'indexes' => [
@@ -3094,53 +3298,59 @@ current tenant. List each searchable model in `tenancy.scout.models`:
 ],
 ```
 
-The model must use Scout's `Searchable` trait and tenancy's `TenantScoped`
-trait. The package discovers the indexes returned by `indexableAs()` and
-`searchableAs()` automatically. Add any other indexes to the model's `indexes`
-array using their complete names, including `scout.prefix` when it is
-configured. For Algolia and Meilisearch, a different `searchableAs()` index
-must also include the prefix.
+Add any extra index names using their full effective names, including
+`scout.prefix` when configured. For engines that sync index settings through
+`scout:sync-index-settings` (such as Algolia and Meilisearch), a distinct
+`searchableAs()` index must also include the prefix. The sync command composes
+missing tenant targets automatically when it runs without modifying your
+configuration.
 
-When Scout writes a model, the package adds the tenant key from that model.
-When Scout searches, it combines the current tenant with any filters added by
-your application. This applies to normal results, raw results, keys, totals,
-highlights, pagination, and model hydration. Algolia, Meilisearch, and
-Typesense continue to use their native filter syntax.
+When Scout writes a model, the integration stamps the tenant key from that
+model. When Scout searches, it combines the current tenant with any filters
+added by your application. Application hooks registered through
+`Scout::prepareBuilderUsing()`, `Scout::prepareSearchableDocumentUsing()`,
+`Scout::prepareIndexSettingsUsing()`, and `Scout::guardModelFlushUsing()` run
+first, and tenant isolation is enforced last. Algolia, Meilisearch, Typesense,
+and Turbopuffer all enforce these boundaries out of the box, while local
+engines (`database`, `collection`, and `null`) rely on Eloquent scoping. Custom
+external engines must implement `PreparesPartitionedSearch` (and independently
+`DeletesByFilter`, `ConfiguresFilterAttributes`, or `IssuesScopedSearchKeys`
+for purge, settings configuration, or browser credentials).
 
 You may add filters through Scout's builder methods and `options()`. Low-level
 Scout search callbacks may replace the final search options, so they are
 not allowed on a tenant-scoped model unless you use `withoutTenantScope()`.
-Direct engine and SDK calls receive no tenant protection.
+Direct engine and SDK calls receive no tenant protection. If you configure
+Algolia promotion rules on a shared index, keep "Must match active filters"
+enabled so promoted hits respect the tenant filter.
 
-Calling `removeAllFromSearch()` would clear the shared index, so the package
-rejects it unless it is forced or called inside `withoutTenantScope()`. The
-global `scout:flush` command forces this operation. Do not use
-`scout:import --fresh` with tenant-scoped models. To rebuild an index, run one
-global flush, then run normal `scout:import` commands through `tenants:run`.
+Calling `removeAllFromSearch()` would clear the shared index, so the
+integration rejects it unless it is forced or called inside
+`withoutTenantScope()`. The global `scout:flush` command forces this operation.
+Do not use `scout:import --fresh` with tenant-scoped models. To rebuild an
+index, run one global flush, then run normal `scout:import` commands through
+`tenants:run`.
 
-Purging a tenant deletes only that tenant's documents from each declared
-model's primary write index. Algolia replicas follow their primary index. If
-your application writes to another index itself, it must also prepare that
-index, configure its filters, and remove its tenant documents during purge.
+Purging a tenant deletes only that tenant's documents from each discovered or
+declared model's primary write index (including soft-deleted documents, without
+applying model or application default search filters). Algolia replicas follow
+their primary index. If your application writes to another index itself, it
+must also prepare that index, configure its filters, and remove its tenant
+documents during purge.
 
-For browser or mobile search, expose native short-lived credentials through
-`TenantSearchCredentialIssuer`:
+For browser or mobile search, expose short-lived credentials through
+`Hypervel\Scout\Integrations\Tenancy\TenantSearchCredentialIssuer`. List the
+models browsers may query under `tenancy.credentials` in `config/scout.php` and
+set the matching search-only parent key environment variables for your driver
+(`ALGOLIA_SEARCH_KEY`, `MEILISEARCH_SEARCH_KEY` and
+`MEILISEARCH_SEARCH_KEY_UID`, or `TYPESENSE_SEARCH_KEY`):
 
 ```php
-'scout' => [
+// config/scout.php
+'tenancy' => [
     'credentials' => [
         'models' => [App\Models\Deploy::class],
         'ttl_seconds' => 300,
-        'algolia' => [
-            'parent_key' => env('TENANCY_SCOUT_ALGOLIA_SEARCH_KEY'),
-        ],
-        'meilisearch' => [
-            'parent_key' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY'),
-            'parent_key_uid' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY_UID'),
-        ],
-        'typesense' => [
-            'parent_key' => env('TENANCY_SCOUT_TYPESENSE_SEARCH_KEY'),
-        ],
     ],
 ],
 ```
@@ -3151,12 +3361,16 @@ $credentials = $issuer->issue();
 return $credentials->toArray();
 ```
 
-The issuer returns an Algolia secured key, Meilisearch tenant token, or
-Typesense scoped search key. These credentials are signed locally without a
-network request. Parent keys must allow searches only and must differ from the
+The issuer returns a `ScopedSearchKey` containing an Algolia secured key,
+Meilisearch tenant token, or Typesense scoped search key (Turbopuffer does not
+issue browser credentials). Credentials are signed locally without a network
+request. Parent keys must allow searches only and must differ from the
 configured write or admin key. Restrict a Typesense parent key to the exact
 collections you expose, since a scoped key inherits its parent's collection
-permissions.
+permissions. Each exposed index must belong to one model, because a browser
+credential grants search access to that tenant's documents across the entire
+index; run `tenancy:schema:check` before deployment to validate discovered
+index ownership across your application.
 
 Your application should provide the credential endpoint so it can choose the
 appropriate route and guard. Credentials may be issued only for an active,
@@ -3346,6 +3560,18 @@ Artisan::call('tenants:run', [
     '--tenant' => 'acme',
 ]);
 ```
+
+Model pruning follows the same rule: `model:prune` rejects tenant-scoped
+`Prunable` and `MassPrunable` models when no tenant is active, while global
+models keep pruning centrally. Run tenant-scoped model pruning through
+`tenants:run` with explicit `--model` selection:
+
+```shell
+php artisan tenants:run --all-tenants -- model:prune --model='App\Models\Invoice'
+```
+
+Tenancy's own `tenancy:prune-credentials` command stays a central command and
+rejects execution inside a tenant context.
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands

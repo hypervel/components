@@ -131,6 +131,13 @@ class LogActivityAction
             return;
         }
 
+        $tenancy = $this->configuration->tenancyIntegration();
+
+        // Ordinary saves rely on TenantScopedObserver; bypassed calls still require an explicit owner.
+        if ($tenancy !== null && $tenancy->isBypassed()) {
+            $tenancy->prepareForWrite($activity);
+        }
+
         if (! $activity->save()) {
             throw CouldNotLogActivity::activityCouldNotBePersisted();
         }

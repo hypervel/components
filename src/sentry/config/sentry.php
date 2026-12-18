@@ -249,4 +249,9 @@ return [
         'max_objects' => 10,
         'max_lifetime' => 60.0,
     ],
+
+    // Tag captured events with the active tenant key when Hypervel Tenancy is enabled.
+    'tenancy' => [
+        'tag_events' => (bool) env('SENTRY_TENANCY_TAG_EVENTS', true),
+    ],
 ];

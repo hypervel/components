@@ -24,8 +24,11 @@ use Hypervel\Scout\Console\IndexCommand;
 use Hypervel\Scout\Console\QueueImportCommand;
 use Hypervel\Scout\Console\SyncIndexSettingsCommand;
 use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
+use Hypervel\Scout\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Scout\Integrations\Tenancy\TenantModelObserver;
 use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use Meilisearch\Client as MeilisearchClient;
 use Typesense\Client as TypesenseClient;
 
@@ -49,6 +52,19 @@ class ScoutServiceProvider extends ServiceProvider
         $this->registerMeilisearchClient();
         $this->registerTypesenseClient();
         $this->registerTurbopufferClient();
+
+        $this->app->singletonIf(
+            ModelObserver::class,
+            static fn ($app): ModelObserver => $app->bound(TenancyManager::class)
+                ? $app->make(TenantModelObserver::class)
+                : new ModelObserver,
+        );
+
+        if (! $this->app->isBooted()) {
+            $this->app->booting(function (): void {
+                $this->bootTenancy();
+            });
+        }
     }
 
     /**
@@ -59,11 +75,24 @@ class ScoutServiceProvider extends ServiceProvider
         SearchableSchema::register();
 
         $this->configureAlgoliaSdk();
+        $this->bootTenancy();
 
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
             $this->registerCommands();
         }
+    }
+
+    /**
+     * Initialize the Tenancy integration when Tenancy is enabled.
+     */
+    protected function bootTenancy(): void
+    {
+        if (! $this->app->bound(TenancyManager::class)) {
+            return;
+        }
+
+        $this->app->make(TenancyIntegration::class)->boot();
     }
 
     /**

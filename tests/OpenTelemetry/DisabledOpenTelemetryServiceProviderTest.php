@@ -6,7 +6,7 @@ namespace Hypervel\Tests\OpenTelemetry;
 
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\ArtisanStarting;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
@@ -102,7 +102,7 @@ class DisabledOpenTelemetryServiceProviderTest extends TestCase
     {
         $events = $this->app->make(Dispatcher::class);
 
-        $this->assertFalse($events->hasListeners(BeforeHandle::class));
+        $this->assertFalse($events->hasListeners(BeforeExecute::class));
         $this->assertFalse($events->hasListeners(AfterExecute::class));
         $this->assertFalse($events->hasListeners(ArtisanStarting::class));
     }

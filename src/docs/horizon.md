@@ -765,6 +765,8 @@ class SendRenderNotifications implements ShouldQueue
 }
 ```
 
+When `hypervel/tenancy` is enabled, Horizon appends a `tenant:{uuid}` tag to tenant-scoped job payloads and preserves stored tags across retries and outbox relays; see [Tenancy Horizon](/docs/{{version}}/tenancy#horizon).
+
 <a name="notifications"></a>
 ## Notifications
 

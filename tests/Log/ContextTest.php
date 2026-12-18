@@ -702,6 +702,31 @@ class ContextTest extends TestCase
         $this->assertSame('value', $context->get('key'));
     }
 
+    public function testHydrateReconcilerRunsBeforeContextHydratedEvent(): void
+    {
+        $observed = [];
+
+        Repository::reconcileHydratedUsing(static function (Repository $context) use (&$observed): void {
+            $observed[] = ['reconcile', $context->get('key')];
+            $context->add('key', 'reconciled');
+        });
+
+        $this->events->expects('dispatch')
+            ->with(Argument::type(ContextHydrated::class))
+            ->resolves(static function (ContextHydrated $event) use (&$observed): void {
+                $observed[] = ['hydrated', $event->context->get('key')];
+            });
+
+        $this->context->hydrate([
+            'data' => ['key' => serialize('payload')],
+        ]);
+
+        $this->assertSame([
+            ['reconcile', 'payload'],
+            ['hydrated', 'reconciled'],
+        ], $observed);
+    }
+
     public function testDehydratingEventReceivesCloneNotOriginal(): void
     {
         $this->context->add('key', 'value');

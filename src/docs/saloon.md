@@ -91,6 +91,8 @@
 
 Saloon provides an expressive, class-based approach to building integrations with external APIs. A connector describes an integration's stable configuration, while request classes describe individual endpoints. This makes integrations easier to reuse, test, and distribute as SDKs.
 
+Hypervel Saloon is ported from [Saloon](https://github.com/saloonphp/saloon) by Sam Carré and adapted for Hypervel's coroutine runtime.
+
 Hypervel's Saloon package uses the [HTTP client](/docs/{{version}}/http-client) directly. As a result, Saloon requests share Hypervel's response API, named HTTP connections, fakes, events, Telescope support, and coroutine-native networking:
 
 ```php

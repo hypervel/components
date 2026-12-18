@@ -12,7 +12,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Scout\Builder;
+use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
+use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Exceptions\NotSupportedException;
@@ -57,7 +59,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Turbopuffer as the backend.
  */
-class TurbopufferEngine extends Engine implements DeletesByFilter, SupportsSemanticSearch
+class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, PreparesPartitionedSearch, SupportsSemanticSearch
 {
     /**
      * Create a new Turbopuffer engine instance.
@@ -156,8 +158,8 @@ class TurbopufferEngine extends Engine implements DeletesByFilter, SupportsSeman
         $namespace = $model->indexableAs();
 
         $this->turbopuffer->namespace($namespace)->write([
-            'upsert_rows' => $rows,
             ...Scout::prepareIndexSettings($indexSettings, $model, $this, $namespace),
+            'upsert_rows' => $rows,
         ]);
     }
 
@@ -800,6 +802,28 @@ class TurbopufferEngine extends Engine implements DeletesByFilter, SupportsSeman
     public function deleteIndex(string $name): array
     {
         return $this->turbopuffer->namespace($name)->delete();
+    }
+
+    /**
+     * Configure the given attribute as a filterable string attribute in Turbopuffer schema settings.
+     */
+    public function configureFilterAttribute(array $settings, string $attribute): array
+    {
+        $schema = $settings['schema'] ?? [];
+
+        if (! is_array($schema)) {
+            throw new ScoutException(
+                "Scout [turbopuffer] setting [schema] must be an array so [{$attribute}] can be configured as filterable.",
+            );
+        }
+
+        $schema[$attribute] = [
+            'type' => 'string',
+            'filterable' => true,
+        ];
+        $settings['schema'] = $schema;
+
+        return $settings;
     }
 
     /**

@@ -8,6 +8,7 @@ use Closure;
 use Exception;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Foundation\DevCommands;
+use Hypervel\Horizon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Http\Request;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Attributes\BootOnly;
@@ -43,6 +44,11 @@ class Horizon
      * The email address for notifications.
      */
     public static ?string $email = null;
+
+    /**
+     * The active tenancy integration registered at boot.
+     */
+    protected static ?TenancyIntegration $tenancyIntegration = null;
 
     /**
      * The database configuration methods.
@@ -252,6 +258,30 @@ class Horizon
     }
 
     /**
+     * Register the Horizon tenancy integration for payload tagging.
+     *
+     * The integration persists in a static property for the worker lifetime
+     * and applies to every Horizon job payload prepared in this worker.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public static function useTenancyIntegration(?TenancyIntegration $integration): void
+    {
+        static::$tenancyIntegration = $integration;
+    }
+
+    /**
+     * Return the active Horizon tenancy integration.
+     *
+     * @internal
+     */
+    public static function tenancyIntegration(): ?TenancyIntegration
+    {
+        return static::$tenancyIntegration;
+    }
+
+    /**
      * Flush all static state.
      */
     public static function flushState(): void
@@ -261,5 +291,6 @@ class Horizon
         static::$slackChannel = null;
         static::$smsNumber = null;
         static::$email = null;
+        static::$tenancyIntegration = null;
     }
 }

@@ -230,7 +230,7 @@ Grpc::middleware(['auth:service', TraceGrpcCall::class])
     });
 ```
 
-Middleware aliases, groups, exclusions, and priorities registered on the application router are also available to gRPC routes. Global HTTP middleware is not automatically run on the gRPC port, so you should explicitly attach any middleware required by an RPC.
+Middleware aliases, groups, exclusions, and priorities registered on the application router are also available to gRPC routes. Global HTTP middleware is not automatically run on the gRPC port, so you should explicitly attach any middleware required by an RPC. When [Hypervel Tenancy](/docs/{{version}}/tenancy#grpc) is enabled, gRPC registers `tenant.grpc.{role}` middleware groups automatically, and outbound clients can opt in by extending `TenantAwareClient` or `TenantRequiredClient`.
 
 Hypervel's protocol handling and deadline enforcement always run and cannot be excluded from a gRPC route.
 

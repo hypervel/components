@@ -46,7 +46,7 @@ trait HasConversationPartition
      */
     protected function setConversationPartitionForInsert(): void
     {
-        $partition = ConversationPartition::current();
+        $partition = ConversationPartition::current(static::class);
 
         if ($partition) {
             if (array_key_exists($partition->column, $this->attributes)) {
@@ -80,7 +80,7 @@ trait HasConversationPartition
     protected function setKeysForSaveQuery(Builder $query): Builder
     {
         $query = parent::setKeysForSaveQuery($query);
-        $partition = ConversationPartition::current();
+        $partition = ConversationPartition::current(static::class);
 
         if (! $partition) {
             return $query;

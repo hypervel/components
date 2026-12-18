@@ -46,6 +46,8 @@
 
 Testbench provides a convenient way to write feature and integration tests for Hypervel packages. It creates a small Hypervel application around your package so your tests may register service providers, publish files, define routes, run migrations, dispatch jobs, and make HTTP requests as if the package were installed in a real application.
 
+Hypervel Testbench and Workbench are ported from [Orchestra Testbench](https://github.com/orchestral/testbench-core) and [Orchestra Workbench](https://github.com/orchestral/workbench) by Mior Muhammad Zaki and adapted for Hypervel's coroutine runtime.
+
 It also includes several package-development helpers that are commonly useful when testing generated files, command-line behavior, and Workbench applications.
 
 If you are building a package for Hypervel applications, you should generally use Testbench for your package's feature tests. For general package development concepts, see the [package development documentation](/docs/{{version}}/packages).

@@ -77,7 +77,7 @@ class TenancyMigrationDatabaseTest extends TestCase
         'tenancy/database/migrations/2026_07_23_000300_create_impersonation_tokens_table.php',
         'tenancy/database/migrations/2026_07_23_000400_create_tenant_purge_records_table.php',
         'tenancy/database/migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
-        'tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
+        'testbench/hypervel/migrations/notifications/0001_01_02_000000_testbench_create_notifications_table.php',
         'sanctum/database/migrations/2023_08_03_000000_create_personal_access_tokens_table.php',
     ];
 
@@ -150,10 +150,6 @@ class TenancyMigrationDatabaseTest extends TestCase
                         $schema->enableForeignKeyConstraints();
                     }
 
-                    $schema->create('notifications', static function (Blueprint $table): void {
-                        $table->uuid('id')->primary();
-                        $table->timestamp('created_at')->nullable();
-                    });
                     $migrations = $this->loadMigrations();
                     $applied = [];
 
@@ -173,14 +169,6 @@ class TenancyMigrationDatabaseTest extends TestCase
                         $this->migrateDown($applied);
 
                         foreach (self::TABLES as $table) {
-                            if ($table === 'notifications') {
-                                $this->assertFalse($schema->hasColumn(
-                                    $table,
-                                    'tenant_id',
-                                ));
-                                continue;
-                            }
-
                             $this->assertFalse($schema->hasTable($table));
                         }
 
@@ -689,9 +677,13 @@ class TenancyMigrationDatabaseTest extends TestCase
             $identifierPrefix . self::TOKEN_TABLE_INDEXES['impersonation_tokens'],
         );
         $this->assertSame(
-            [['tenant_id', 'created_at']],
+            [['tenant_id', 'notifiable_type', 'notifiable_id', 'created_at']],
             $this->tenantLeadingIndexes($schema, 'notifications'),
         );
+        $this->assertTrue($schema->hasIndex(
+            'notifications',
+            $identifierPrefix . 'notifications_tenant_notifiable_index',
+        ));
         $expiryIndex = array_find(
             $schema->getIndexes('personal_access_tokens'),
             static fn (array $index): bool => $index['name'] === $identifierPrefix . 'personal_access_tokens_expires_at_index',
