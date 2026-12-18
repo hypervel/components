@@ -43,7 +43,7 @@ Each comparison below used seven process pairs with five 40 ms samples per proce
 
 ## Translation files
 
-Compared with `9b7f7eee4` over five alternating process pairs with the default samples. The file loader reads each language directory once per worker, so a missing group or JSON file no longer costs a disk check per language path in every request. Each `files-` operation runs in a new coroutine. Times are median nanoseconds.
+Compared with `9b7f7eee4` over five alternating process pairs with the default samples. The file loader reads each language directory once per worker, so a missing group or JSON file no longer costs a disk check per language path in every request. Each `files-` operation runs in a new coroutine. These timings predate the change to wait for child completion and propagate failures. Times are median nanoseconds.
 
 | Scenario | Before | After | Ranges before / after |
 | --- | ---: | ---: | ---: |
