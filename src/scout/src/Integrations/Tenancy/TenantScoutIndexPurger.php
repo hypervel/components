@@ -33,8 +33,9 @@ class TenantScoutIndexPurger implements TenantExternalStateCleaner
     /**
      * Remove a tenant's documents from package-managed search indexes.
      *
-     * The purger establishes the target tenant first so Scout's terminal
-     * preparer independently verifies the explicit tenant filter.
+     * The caller (TenantPurger) establishes the target tenant before invoking
+     * clean(), so Scout's terminal preparer independently verifies the explicit
+     * tenant filter.
      */
     public function clean(Model&Tenant $tenant): TenantExternalStateCleanupResult
     {

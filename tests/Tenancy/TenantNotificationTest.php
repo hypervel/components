@@ -91,9 +91,6 @@ class TenantNotificationTest extends TestCase
         $this->runTestbenchNotificationsMigration();
     }
 
-    /**
-     * Assert ordinary Notifiable models create, order, read, and mutate database notifications inside their tenant.
-     */
     public function testDatabaseNotificationsAreTenantOwnedAndIsolatedOnSharedNotifiable(): void
     {
         $tenantA = $this->tenant('acme');
@@ -145,9 +142,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame($idA, DatabaseNotification::find($idA)?->getKey());
     }
 
-    /**
-     * Assert DatabaseNotification::newQuery() preserves connection/table overrides and direct saves are guarded.
-     */
     public function testDatabaseNotificationQueryRoutingPreservesOverridesAndGuardsDirectSaves(): void
     {
         $tenant = $this->tenant('acme');
@@ -197,9 +191,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame([$saved->id], $user->notifications()->pluck('id')->all());
     }
 
-    /**
-     * Assert notification reads and writes fail closed without tenant context and reject read-only tenant lifecycles.
-     */
     public function testNotificationReadsAndWritesFailClosedAndEnforceLifecycleWriteFreeze(): void
     {
         $tenant = $this->tenant('acme');
@@ -241,9 +232,6 @@ class TenantNotificationTest extends TestCase
         );
     }
 
-    /**
-     * Assert platform notifications can be sent and read through forLandlord() outside tenant routes.
-     */
     public function testForLandlordSendsAndReadsPlatformNotificationsOutsideTenantRoutes(): void
     {
         $tenant = $this->tenant('acme');
@@ -270,9 +258,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame(['tenant-notice'], $user->notifications()->get()->pluck('data.message')->all());
     }
 
-    /**
-     * Assert queued database notifications preserve tenant and landlord context and non-database channels work centrally.
-     */
     #[WithMigration('queue')]
     public function testQueuedNotificationsPreserveContextAndNonDatabaseChannelsWorkCentrally(): void
     {
@@ -308,9 +293,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame(['central-ping'], RecordingNotificationChannel::$delivered);
     }
 
-    /**
-     * Assert an explicit routeNotificationForDatabase() custom global inbox still works centrally.
-     */
     public function testExplicitRouteNotificationForDatabaseSupportsCustomGlobalInbox(): void
     {
         Schema::create('custom_global_notifications', function (Blueprint $table): void {
@@ -333,9 +315,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame(0, DB::table('notifications')->count());
     }
 
-    /**
-     * Assert an explicit TenantScoped notification model registered via DatabaseNotification::useModel() is preserved.
-     */
     #[DefineEnvironment('configureCustomTenantNotificationModel')]
     public function testExplicitCustomTenantNotificationModelIsPreservedAcrossBoot(): void
     {
@@ -405,9 +384,6 @@ class TenantNotificationTest extends TestCase
         DatabaseNotification::useModel(stdClass::class);
     }
 
-    /**
-     * Assert boot validation rejects unscoped models on non-global tables and allows custom global notification tables.
-     */
     public function testCustomNotificationModelValidationEnforcesTenantScopedUnlessTableIsGlobal(): void
     {
         $this->assertThrows(
@@ -444,9 +420,6 @@ class TenantNotificationTest extends TestCase
         );
     }
 
-    /**
-     * Assert early provider boot reads already route through TenantNotification and fail closed without a tenant.
-     */
     public function testEarlyBootNotificationReadsFailClosedWithoutTenant(): void
     {
         EarlyNotificationConsumerProvider::$queryRejected = false;
@@ -465,9 +438,6 @@ class TenantNotificationTest extends TestCase
         );
     }
 
-    /**
-     * Assert declaring notifications global via config retains stock model and schema behavior.
-     */
     #[DefineEnvironment('configureGlobalNotificationsViaConfig')]
     public function testGlobalNotificationsOptOutViaConfigRetainsStockModelAndSchema(): void
     {
@@ -484,9 +454,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame(['global-via-config'], DatabaseNotification::query()->get()->pluck('data.message')->all());
     }
 
-    /**
-     * Assert declaring notifications global via TenantTablePolicyRegistrar::registerGlobal() retains stock model behavior.
-     */
     public function testGlobalNotificationsOptOutViaRegistrarRetainsStockModel(): void
     {
         $this->withIsolatedApplication(
@@ -501,9 +468,6 @@ class TenantNotificationTest extends TestCase
         );
     }
 
-    /**
-     * Assert DatabaseNotification::model() selection stays isolated between independent Application instances.
-     */
     public function testDatabaseNotificationModelSelectionIsIsolatedPerApplicationInstance(): void
     {
         $this->assertSame(TenantNotification::class, DatabaseNotification::model());
@@ -523,9 +487,6 @@ class TenantNotificationTest extends TestCase
         $this->assertSame(TenantNotification::class, DatabaseNotification::model());
     }
 
-    /**
-     * Assert make:notifications-table honors configured morph key types and creates one tenant-leading composite index.
-     */
     #[DataProvider('morphKeyLayoutProvider')]
     public function testMakeNotificationsTableHonorsConfiguredMorphKeyTypes(
         string $morphKeyType,

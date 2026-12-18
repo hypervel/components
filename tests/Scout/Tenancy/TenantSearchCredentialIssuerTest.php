@@ -315,7 +315,7 @@ class TenantSearchCredentialIssuerTest extends TestCase
         $this->configureIssuer($engine);
 
         $this->expectException(ScoutException::class);
-        $this->expectExceptionMessage('must not equal Scout\'s configured write/admin key');
+        $this->expectExceptionMessage('[scout.algolia.search_key] must be a search-only parent key and must differ from [scout.algolia.secret].');
 
         $this->issuer()->issue();
     }
