@@ -44,8 +44,10 @@ class Connection extends ConnectionContract
     {
         $this->connection->send($message);
 
-        if (app('events')->hasListeners(MessageSent::class)) {
-            MessageSent::dispatch($this, $message);
+        $events = app('events');
+
+        if ($events->hasListeners(MessageSent::class)) {
+            $events->dispatch(new MessageSent($this, $message));
         }
     }
 

@@ -24,6 +24,8 @@ use Monolog\LogRecord;
 use Monolog\Processor\PsrLogMessageProcessor;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use stdClass;
+use WeakReference;
 
 use function array_map;
 use function Hypervel\Coroutine\parallel;
@@ -264,14 +266,30 @@ class LogLoggerTest extends TestCase
         $monolog = new Monolog('shared');
         $first = new Logger($monolog);
         $firstObjectId = spl_object_id($first);
-        $first->withContext(['request_id' => 'first']);
+        $payload = new stdClass;
+        $reference = WeakReference::create($payload);
+        $first->withContext(['request_id' => 'first', 'payload' => $payload]);
 
-        unset($first);
+        unset($payload, $first);
 
         $second = new Logger($monolog);
 
         $this->assertSame($firstObjectId, spl_object_id($second));
+        $this->assertNull($reference->get());
         $this->assertSame([], $second->getContext());
+    }
+
+    public function testCopiedContextKeepsChannelDataButIsolatesChanges(): void
+    {
+        $logger = new Logger(new Monolog('shared'));
+        $logger->withContext(['request' => 42]);
+
+        [$child] = parallel([
+            static fn () => $logger->withContext(['child' => true])->getContext(),
+        ], copyContext: true);
+
+        $this->assertSame(['request' => 42, 'child' => true], $child);
+        $this->assertSame(['request' => 42], $logger->getContext());
     }
 
     public function testConcurrentLogsDoNotTriggerMonologsSharedLoopDetector(): void

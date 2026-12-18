@@ -71,22 +71,56 @@ class EventDispatcher
         bool $fanOut = true,
         ?string $socketId = null,
     ): void {
-        $channels = Arr::wrap($payload['channels'] ?? $payload['channel'] ?? []);
+        self::dispatchToChannels($app, $payload, $socketId, internal: false, connection: $connection, fanOut: $fanOut);
+    }
 
-        // Remove multi-channel key before broadcasting — each channel gets
-        // its own payload with the correct 'channel' name set per iteration.
+    /**
+     * Dispatch a protocol event without updating cached channel payloads.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function dispatchInternallySynchronously(Application $app, array $payload, ?Connection $connection = null, bool $fanOut = true): void
+    {
+        self::dispatchToChannels($app, $payload, socketId: null, internal: true, connection: $connection, fanOut: $fanOut);
+    }
+
+    /**
+     * Redis and pipe receivers deliver locally because each worker gets its own copy.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function dispatchToChannels(
+        Application $app,
+        array $payload,
+        ?string $socketId,
+        bool $internal,
+        ?Connection $connection = null,
+        bool $fanOut = false,
+    ): void {
+        $channels = Arr::wrap($payload['channels'] ?? $payload['channel'] ?? []);
         unset($payload['channels']);
         $exception = null;
 
         foreach ($channels as $channelName) {
             try {
-                if (! $channel = app(ChannelManager::class)->for($app)->find($channelName)) {
+                $manager ??= app(ChannelManager::class)->for($app);
+
+                if (! $channel = $manager->find($channelName)) {
                     continue;
                 }
 
                 $payload['channel'] = $channel->name();
+                $except = $connection ?? ($socketId !== null ? $channel->findById($socketId)?->connection() : null);
 
-                $channel->broadcast($payload, $connection);
+                if ($internal) {
+                    $channel->broadcastInternally($payload, $except);
+
+                    continue;
+                }
+
+                $channel->broadcast($payload, $except);
 
                 if ($channel instanceof CacheChannel) {
                     app(SharedState::class)->clearCacheMissLock($app->id(), $channel->name());
@@ -101,60 +135,10 @@ class EventDispatcher
         }
 
         if ($fanOut) {
-            // Fan out to other workers — pass the base payload without a channel
-            // name baked in. The receiver sets the correct channel per iteration.
             unset($payload['channel']);
 
             try {
-                static::fanOutToOtherWorkers($app, $channels, $payload, $connection, socketId: $socketId);
-            } catch (Throwable $throwable) {
-                $exception = Coroutine::preferCancellation($exception, $throwable);
-            }
-        }
-
-        if ($exception !== null) {
-            throw $exception;
-        }
-    }
-
-    /**
-     * Notify all connections using broadcastInternally (no cache mutation).
-     *
-     * Used for internal protocol events (member_added, member_removed)
-     * that should not populate cache channel payloads.
-     *
-     * @param array<string, mixed> $payload
-     */
-    public static function dispatchInternallySynchronously(Application $app, array $payload, ?Connection $connection = null, bool $fanOut = true): void
-    {
-        $channels = Arr::wrap($payload['channels'] ?? $payload['channel'] ?? []);
-
-        unset($payload['channels']);
-        $exception = null;
-
-        foreach ($channels as $channelName) {
-            try {
-                if (! $channel = app(ChannelManager::class)->for($app)->find($channelName)) {
-                    continue;
-                }
-
-                $payload['channel'] = $channel->name();
-
-                $channel->broadcastInternally($payload, $connection);
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
-            }
-        }
-
-        if ($fanOut) {
-            unset($payload['channel']);
-
-            try {
-                static::fanOutToOtherWorkers($app, $channels, $payload, $connection, internal: true);
+                static::fanOutToOtherWorkers($app, $channels, $payload, $connection, $internal, $socketId);
             } catch (Throwable $throwable) {
                 $exception = Coroutine::preferCancellation($exception, $throwable);
             }

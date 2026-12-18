@@ -6,7 +6,6 @@ namespace Hypervel\Reverb\Protocols\Pusher;
 
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
-use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 
 use function json_decode;
@@ -52,28 +51,7 @@ class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
     {
         $application = $this->resolveApplication($event['app_id']);
 
-        $except = isset($event['socket_id'])
-            ? app(ChannelManager::class)->for($application)->findConnection($event['socket_id'])
-            : null;
-
-        // Redis already delivered this message to every worker on every node.
-        // Pass fanOut: false to prevent pipe fan-out to sibling workers,
-        // which would cause duplicate delivery in scaling + multi-worker mode.
-        if ($event['internal'] ?? false) {
-            EventDispatcher::dispatchInternallySynchronously(
-                $application,
-                $event['payload'],
-                $except?->connection(),
-                fanOut: false,
-            );
-        } else {
-            EventDispatcher::dispatchSynchronously(
-                $application,
-                $event['payload'],
-                $except?->connection(),
-                fanOut: false,
-            );
-        }
+        EventDispatcher::dispatchToChannels($application, $event['payload'], $event['socket_id'] ?? null, $event['internal'] ?? false);
     }
 
     /**

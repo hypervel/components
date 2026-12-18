@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Log;
 
 use Closure;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Log\ContextLogProcessor;
 use Hypervel\Contracts\Support\Arrayable;
@@ -65,11 +64,6 @@ class LogManager implements LoggerInterface
 {
     use ParsesLogConfiguration;
     use RebindsCallbacksToSelf;
-
-    /**
-     * Context key for shared log context across channels.
-     */
-    protected const string SHARED_CONTEXT_KEY = '__log.shared_context';
 
     /**
      * The array of resolved channels.
@@ -182,7 +176,7 @@ class LogManager implements LoggerInterface
 
             $logger = $this->tap(
                 $config,
-                new Logger($this->resolve($name, $config), $this->app->make('events'))
+                new Logger($this->resolve($name, $config), $this->app->make('events'), $cache)
             )->withContext($this->sharedContext());
 
             $underlyingLogger = $logger->getLogger();
@@ -604,13 +598,16 @@ class LogManager implements LoggerInterface
      */
     public function shareContext(array $context): self
     {
+        if ($context === []) {
+            return $this;
+        }
+
         foreach ($this->channels as $channel) {
             $channel->withContext($context);
         }
 
-        CoroutineContext::override(self::SHARED_CONTEXT_KEY, function ($currentContext) use ($context) {
-            return array_replace($currentContext ?: [], $context);
-        });
+        $state = LogState::current();
+        $state->shared = array_replace($state->shared, $context);
 
         return $this;
     }
@@ -622,7 +619,7 @@ class LogManager implements LoggerInterface
      */
     public function sharedContext(): array
     {
-        return (array) CoroutineContext::get(self::SHARED_CONTEXT_KEY, []);
+        return LogState::existing()->shared ?? [];
     }
 
     /**
@@ -649,7 +646,9 @@ class LogManager implements LoggerInterface
      */
     public function flushSharedContext(): self
     {
-        CoroutineContext::forget(self::SHARED_CONTEXT_KEY);
+        if ($state = LogState::existing()) {
+            $state->shared = [];
+        }
 
         return $this;
     }
@@ -749,8 +748,8 @@ class LogManager implements LoggerInterface
     {
         $driver ??= $this->getDefaultDriver();
 
-        if ($this->app->runningUnitTests()) {
-            $driver ??= 'null';
+        if ($driver === null && $this->app->runningUnitTests()) {
+            $driver = 'null';
         }
 
         if ($driver === null) {

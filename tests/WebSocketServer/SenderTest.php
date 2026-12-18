@@ -23,12 +23,7 @@ class SenderTest extends TestCase
     public function testCheckUsesCachedServerAndRecognizesOnlyActiveConnections(): void
     {
         $server = $this->server();
-        $server->expects('connection_info')->times(4)->returns(
-            false,
-            [],
-            ['websocket_status' => WEBSOCKET_STATUS_CLOSING],
-            ['websocket_status' => WEBSOCKET_STATUS_ACTIVE],
-        );
+        $server->expects('isEstablished')->with(1)->times(4)->returns(false, false, false, true);
         $sender = $this->sender($server);
 
         $this->assertFalse($sender->check(1));
@@ -42,7 +37,7 @@ class SenderTest extends TestCase
     public function testReturnsVerbatimNativeResultsForLocalConnections(): void
     {
         $server = $this->server();
-        $server->expects('connection_info')->times(2)->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $server->expects('isEstablished')->times(2)->returns(true);
         $server->expects('push')->with(42, 'first')->returns(true);
         $server->expects('push')->with(42, 'second')->returns(false);
         $server->expects('sendMessage')->never();
@@ -55,7 +50,7 @@ class SenderTest extends TestCase
     public function testSupportsNamedFdArgumentOnProxyCalls(): void
     {
         $server = $this->server();
-        $server->expects('connection_info')->with(42)->times(2)->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $server->expects('isEstablished')->with(42)->times(2)->returns(true);
         $server->expects('push')->with(42, 'named')->returns(true);
         $server->expects('disconnect')->with(42)->returns(true);
         $server->expects('sendMessage')->never();
@@ -68,7 +63,7 @@ class SenderTest extends TestCase
     public function testDoesNotFanOutMissingProcessModeConnections(): void
     {
         $server = $this->server();
-        $server->expects('connection_info')->with(42)->returns(false);
+        $server->expects('isEstablished')->with(42)->returns(false);
         $server->expects('sendMessage')->never();
 
         $this->assertFalse($this->sender($server)->disconnect(42));
@@ -77,7 +72,7 @@ class SenderTest extends TestCase
     public function testDoesNotFanOutAfterLocalNativeFailure(): void
     {
         $server = $this->server(SWOOLE_BASE, workerCount: 2);
-        $server->expects('connection_info')->with(42)->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $server->expects('isEstablished')->with(42)->returns(true);
         $server->expects('disconnect')->with(42)->returns(false);
         $server->expects('sendMessage')->never();
 
@@ -87,7 +82,7 @@ class SenderTest extends TestCase
     public function testBaseModeFanOutReturnsTrueWhenEveryOtherWorkerAcceptsTheMessage(): void
     {
         $server = $this->server(SWOOLE_BASE, workerId: 1, workerCount: 3);
-        $server->expects('connection_info')->with(42)->returns(false);
+        $server->expects('isEstablished')->with(42)->returns(false);
         $server->expects('sendMessage')
             ->with(Argument::satisfies(fn (SenderPipeMessage $message): bool => $message->name === 'disconnect'
                 && $message->arguments === [42]), 0)
@@ -102,7 +97,7 @@ class SenderTest extends TestCase
     public function testBaseModeFanOutAttemptsEveryWorkerAndReturnsFalseWhenOneRejectsTheMessage(): void
     {
         $server = $this->server(SWOOLE_BASE, workerId: 1, workerCount: 4);
-        $server->expects('connection_info')->with(42)->returns(false);
+        $server->expects('isEstablished')->with(42)->returns(false);
         $server->expects('sendMessage')->with(Argument::type(SenderPipeMessage::class), 0)->returns(true);
         $server->expects('sendMessage')->with(Argument::type(SenderPipeMessage::class), 2)->returns(false);
         $server->expects('sendMessage')->with(Argument::type(SenderPipeMessage::class), 3)->returns(true);
@@ -113,7 +108,7 @@ class SenderTest extends TestCase
     public function testBaseModeFanOutReturnsFalseWithoutAnotherWorker(): void
     {
         $server = $this->server(SWOOLE_BASE);
-        $server->expects('connection_info')->with(42)->returns(false);
+        $server->expects('isEstablished')->with(42)->returns(false);
         $server->expects('sendMessage')->never();
 
         $this->assertFalse($this->sender($server)->disconnect(42));
@@ -122,7 +117,7 @@ class SenderTest extends TestCase
     public function testPushFrameReturnsLocalNativeFailureWithoutFanOut(): void
     {
         $server = $this->server(SWOOLE_BASE, workerCount: 2);
-        $server->expects('connection_info')->with(42)->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $server->expects('isEstablished')->with(42)->returns(true);
         $server->expects('push')
             ->with(42, 'payload', WEBSOCKET_OPCODE_TEXT, SWOOLE_WEBSOCKET_FLAG_FIN)
             ->returns(false);
@@ -134,7 +129,7 @@ class SenderTest extends TestCase
     public function testPushFrameUsesBaseModeFanOutForANonLocalConnection(): void
     {
         $server = $this->server(SWOOLE_BASE, workerCount: 2);
-        $server->expects('connection_info')->with(42)->returns(false);
+        $server->expects('isEstablished')->with(42)->returns(false);
         $server->expects('sendMessage')
             ->with(Argument::satisfies(fn (SenderPipeMessage $message): bool => $message->name === 'push'
                 && $message->arguments === [42, 'payload', WEBSOCKET_OPCODE_TEXT, SWOOLE_WEBSOCKET_FLAG_FIN]), 1)

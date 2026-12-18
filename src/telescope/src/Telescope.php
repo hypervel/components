@@ -27,6 +27,7 @@ use Hypervel\Telescope\Jobs\ProcessPendingUpdates;
 use RuntimeException;
 use Throwable;
 
+use function array_all;
 use function array_map;
 use function array_merge;
 use function array_unique;
@@ -87,8 +88,6 @@ class Telescope
     public const string SHOULD_RECORD_CONTEXT_KEY = '__telescope.should_record';
 
     public const string BATCH_ID_CONTEXT_KEY = '__telescope.batch_id';
-
-    protected const string RECORDING_STATE_CONTEXT_KEY = '__telescope.recording_state';
 
     protected const string CSP_NONCE_CONTEXT_KEY = '__telescope.csp_nonce';
 
@@ -316,15 +315,6 @@ class Telescope
             return;
         }
 
-        if (Coroutine::inCoroutine()
-            && ! $state->storeScheduled
-        ) {
-            Coroutine::defer(function (): void {
-                static::store(static::$store);
-            });
-            $state->storeScheduled = true;
-        }
-
         $state->processingEntry = true;
 
         try {
@@ -340,12 +330,18 @@ class Telescope
                 // Do nothing.
             }
 
-            $entry->type($type)->tags(Arr::collapse(array_map(function ($tagCallback) use ($entry) {
-                return $tagCallback($entry);
-            }, static::$tagUsing)));
+            $entry->type($type)->tags(static::$tagUsing === []
+                ? []
+                : Arr::collapse(array_map(static fn ($tagCallback) => $tagCallback($entry), static::$tagUsing)));
+
+            if (static::$filterUsing === [] && static::$afterRecordingHook === null) {
+                $state->entries[] = $entry;
+
+                return;
+            }
 
             static::withoutRecording(function () use ($entry, $state) {
-                if (Collection::make(static::$filterUsing)->every->__invoke($entry)) {
+                if (array_all(static::$filterUsing, static fn ($filter) => $filter($entry))) {
                     $state->entries[] = $entry;
                 }
 
@@ -383,10 +379,7 @@ class Telescope
      */
     protected static function getRecordingState(): ?RecordingState
     {
-        /** @var null|RecordingState $state */
-        $state = CoroutineContext::get(static::RECORDING_STATE_CONTEXT_KEY);
-
-        return $state;
+        return RecordingState::existing();
     }
 
     /**
@@ -394,12 +387,14 @@ class Telescope
      */
     protected static function getOrCreateRecordingState(): RecordingState
     {
-        if (($state = static::getRecordingState()) !== null) {
-            return $state;
-        }
+        $state = static::getRecordingState() ?? RecordingState::current();
 
-        $state = new RecordingState;
-        CoroutineContext::set(static::RECORDING_STATE_CONTEXT_KEY, $state);
+        if (! $state->storeScheduled && Coroutine::inCoroutine()) {
+            Coroutine::defer(static function (): void {
+                static::store(static::$store);
+            });
+            $state->storeScheduled = true;
+        }
 
         return $state;
     }
@@ -413,7 +408,11 @@ class Telescope
             return;
         }
 
-        static::getOrCreateRecordingState()->updates[] = $update;
+        $state = static::getOrCreateRecordingState();
+
+        if (! $state->processingEntry) {
+            $state->updates[] = $update;
+        }
     }
 
     /**
@@ -575,6 +574,7 @@ class Telescope
     {
         if (($state = static::getRecordingState()) !== null) {
             $state->entries = [];
+            $state->hydrations = [];
         }
 
         return new static;
@@ -700,47 +700,72 @@ class Telescope
      */
     protected static function executeStore(EntriesRepository $storage): void
     {
-        static::withoutRecording(function () use ($storage) {
-            if (! Collection::make(static::$filterBatchUsing)->every->__invoke(Collection::make(static::getEntriesQueue()))) {
-                static::flushEntries();
-            }
+        try {
+            static::withoutRecording(function () use ($storage) {
+                foreach (static::$filterBatchUsing as $filter) {
+                    if (! $filter($entries ??= Collection::make(static::getEntriesQueue()))) {
+                        static::flushEntries();
 
-            try {
-                $batchId = static::getBatchId();
-
-                $storage->store(static::collectEntries($batchId));
-
-                $pendingUpdates = $storage->update(static::collectUpdates($batchId)) ?: Collection::make();
-                if ($pendingUpdates->isNotEmpty()) {
-                    try {
-                        $delay = config()->nullableInteger('telescope.queue.delay', null);
-                        ProcessPendingUpdates::dispatch($pendingUpdates)
-                            ->onConnection(config()->nullableString('telescope.queue.connection', null))
-                            ->onQueue(config()->nullableString('telescope.queue.queue', null))
-                            ->delay($delay !== null && $delay > 0 ? now()->addSeconds($delay) : null);
-                    } catch (Throwable $e) {
-                        Container::getInstance()
-                            ->make(ExceptionHandler::class)
-                            ->report($e);
+                        break;
                     }
                 }
 
-                if ($storage instanceof TerminableRepository) {
-                    $storage->terminate();
-                }
+                try {
+                    $batchId = static::getBatchId();
+                    $storage->store(static::collectEntries($batchId));
 
-                foreach (static::$afterStoringHooks as $afterStoringHook) {
-                    $afterStoringHook(static::getEntriesQueue(), $batchId);
-                }
-            } catch (Throwable $e) {
-                Container::getInstance()
-                    ->make(ExceptionHandler::class)
-                    ->report($e);
-            }
-        });
+                    $pendingUpdates = $storage->update(static::collectUpdates($batchId));
 
-        static::flushEntries();
-        static::flushUpdates();
+                    if ($pendingUpdates?->isNotEmpty()) {
+                        self::dispatchPendingUpdates($pendingUpdates);
+                    }
+
+                    if ($storage instanceof TerminableRepository) {
+                        $storage->terminate();
+                    }
+
+                    foreach (static::$afterStoringHooks as $afterStoringHook) {
+                        $afterStoringHook(static::getEntriesQueue(), $batchId);
+                    }
+                } catch (Throwable $exception) {
+                    self::reportStorageFailure($exception);
+                }
+            });
+        } finally {
+            static::flushEntries();
+            static::flushUpdates();
+        }
+    }
+
+    /**
+     * Queue updates whose entries have not yet been stored.
+     *
+     * @param Collection<int, EntryUpdate> $pendingUpdates
+     */
+    private static function dispatchPendingUpdates(Collection $pendingUpdates): void
+    {
+        try {
+            $delay = config()->nullableInteger('telescope.queue.delay', null);
+
+            ProcessPendingUpdates::dispatch($pendingUpdates)
+                ->onConnection(config()->nullableString('telescope.queue.connection', null))
+                ->onQueue(config()->nullableString('telescope.queue.queue', null))
+                ->delay($delay !== null && $delay > 0 ? now()->addSeconds($delay) : null);
+        } catch (Throwable $exception) {
+            self::reportStorageFailure($exception);
+        }
+    }
+
+    /**
+     * Report a storage failure unless recording was canceled.
+     */
+    private static function reportStorageFailure(Throwable $exception): void
+    {
+        if (Coroutine::causedByCancellation($exception)) {
+            throw $exception;
+        }
+
+        Container::getInstance()->make(ExceptionHandler::class)->report($exception);
     }
 
     /**
@@ -771,7 +796,7 @@ class Telescope
 
     protected static function getBatchId(): string
     {
-        return CoroutineContext::getOrSet(static::BATCH_ID_CONTEXT_KEY, Str::orderedUuid()->toString());
+        return CoroutineContext::getOrSet(static::BATCH_ID_CONTEXT_KEY, static fn () => Str::orderedUuid()->toString());
     }
 
     /**

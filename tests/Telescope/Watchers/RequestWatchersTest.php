@@ -200,6 +200,26 @@ class RequestWatchersTest extends FeatureTestCase
         $this->assertSame($masked, $entry->content['response_headers']['location']);
     }
 
+    public function testDottedNamesMaskLiteralAndNestedFieldsWithoutCreatingMissingPaths(): void
+    {
+        Telescope::hideResponseParameters(['title.en', 'summary.en', 'author.name.first']);
+        Route::get('/titles', static fn () => response()->json([
+            'title.en' => 'A',
+            'title' => ['en' => 'B', 'fr' => 'C'],
+            'summary.en' => 'D',
+            'author' => ['name.first' => 'E'],
+        ]));
+
+        $this->get('/titles');
+
+        $this->assertSame([
+            'title.en' => Telescope::REDACTED_VALUE,
+            'title' => ['en' => Telescope::REDACTED_VALUE, 'fr' => 'C'],
+            'summary.en' => Telescope::REDACTED_VALUE,
+            'author' => ['name.first' => 'E'],
+        ], $this->loadTelescopeEntries()->first()->content['response']);
+    }
+
     public function testRequestWatcherHidesNestedFalseySecrets(): void
     {
         Telescope::hideRequestHeaders(['x-zero']);

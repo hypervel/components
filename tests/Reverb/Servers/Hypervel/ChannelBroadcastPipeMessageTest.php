@@ -16,6 +16,7 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Swoole\Server;
 
 class ChannelBroadcastPipeMessageTest extends ReverbTestCase
@@ -175,6 +176,28 @@ class ChannelBroadcastPipeMessageTest extends ReverbTestCase
 
         // Lock should be cleared — re-acquire should succeed
         $this->assertTrue($sharedState->tryCacheMissLock('123456', 'cache-test-channel'));
+    }
+
+    public function testCancellationStopsPipeDeliveryBeforeTheNextChannel(): void
+    {
+        $this->subscribeConnection('cache-first');
+        $later = $this->subscribeConnection('later');
+        $later->resetReceived();
+        $cancellation = new CanceledException;
+        $state = Double::for(SharedState::class)->strict();
+        $state->expects('clearCacheMissLock')->throws($cancellation);
+        $this->app->instance(SharedState::class, $state);
+        $message = new ChannelBroadcastPipeMessage('123456', ['cache-first', 'later'], ['event' => 'updated'], null);
+
+        $caught = null;
+        try {
+            event(new OnPipeMessage(Double::for(Server::class)->strict(), 0, $message));
+        } catch (CanceledException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($cancellation, $caught);
+        $later->assertNothingReceived();
     }
 
     public function testPipeMessageAttemptsEveryChannelBeforePropagatingTheFirstFailure(): void

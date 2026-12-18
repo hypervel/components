@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Features;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Notifications\Events\NotificationDelivered;
 use Hypervel\Notifications\Events\NotificationFailed;
@@ -30,8 +29,6 @@ class NotificationsIntegration extends Feature
     use TracksPushedScopesAndSpans;
 
     private const string FEATURE_KEY = 'notifications';
-
-    private const string SPAN_OWNERS_CONTEXT_KEY = '__sentry.notifications.span_owners';
 
     /**
      * Indicate if the feature is applicable to the current environment.
@@ -87,9 +84,7 @@ class NotificationsIntegration extends Feature
 
         $this->pushSpan($parentSpan->startChild($context));
 
-        $owners = CoroutineContext::get(self::SPAN_OWNERS_CONTEXT_KEY, []);
-        $owners[] = $event->notification;
-        CoroutineContext::set(self::SPAN_OWNERS_CONTEXT_KEY, $owners);
+        FeatureState::current()->notificationOwners[] = $event->notification;
     }
 
     /**
@@ -118,16 +113,15 @@ class NotificationsIntegration extends Feature
     public function handleNotificationTerminal(
         NotificationDelivered|NotificationFailed|NotificationSkipped $event
     ): void {
-        $owners = CoroutineContext::get(self::SPAN_OWNERS_CONTEXT_KEY, []);
+        $state = FeatureState::existing();
 
         // The sender also raises terminal events for attempts that started no span, such as
         // skipped notifications, so only the attempt that started the current span may finish it
-        if (end($owners) !== $event->notification) {
+        if ($state === null || end($state->notificationOwners) !== $event->notification) {
             return;
         }
 
-        array_pop($owners);
-        CoroutineContext::set(self::SPAN_OWNERS_CONTEXT_KEY, $owners);
+        array_pop($state->notificationOwners);
 
         $this->maybeFinishSpan(
             $event instanceof NotificationFailed ? SpanStatus::internalError() : SpanStatus::ok()

@@ -4,28 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Watchers;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Json;
-use Hypervel\Support\Str;
 use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
+use Hypervel\Telescope\RecordingState;
 use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Telescope\Telescope;
+use Throwable;
 
 use function array_filter;
 use function get_class;
+use function in_array;
 use function is_string;
 use function is_subclass_of;
-use function preg_match;
+use function strstr;
 
 class ModelWatcher extends Watcher
 {
-    public const string HYDRATIONS_CONTEXT_KEY = '__telescope.watcher.model.hydrations';
-
     /**
      * Register the watcher.
      */
@@ -33,10 +31,6 @@ class ModelWatcher extends Watcher
     {
         $app->make(Dispatcher::class)
             ->observe($this->options['events'] ?? 'eloquent.*', [$this, 'recordAction']);
-
-        Telescope::afterStoring(function () {
-            $this->flushHydrations();
-        });
     }
 
     /**
@@ -51,11 +45,24 @@ class ModelWatcher extends Watcher
             return;
         }
 
-        if (! Telescope::isRecording() || ! $this->shouldRecord($event)) {
+        if (! Telescope::isRecording()) {
             return;
         }
 
-        if (Str::is('*retrieved*', $event)) {
+        $action = match (strstr($event, ':', true)) {
+            'eloquent.retrieved' => 'retrieved',
+            'eloquent.created' => 'created',
+            'eloquent.updated' => 'updated',
+            'eloquent.restored' => 'restored',
+            'eloquent.deleted' => 'deleted',
+            default => null,
+        };
+
+        if ($action === null) {
+            return;
+        }
+
+        if ($action === 'retrieved') {
             $this->recordHydrations($data[0]);
 
             return;
@@ -66,20 +73,10 @@ class ModelWatcher extends Watcher
         $changes = $data[0]->getChanges();
 
         Telescope::recordModelEvent(IncomingEntry::make(array_filter([
-            'action' => $this->action($event),
+            'action' => $action,
             'model' => $modelClass,
             'changes' => empty($changes) ? null : $changes,
         ]))->tags([$modelClass]));
-    }
-
-    /**
-     * Extract the Eloquent action from the given event.
-     */
-    private function action(string $event): string
-    {
-        preg_match('/\.(.*):/', $event, $matches);
-
-        return $matches[1];
     }
 
     /**
@@ -87,7 +84,7 @@ class ModelWatcher extends Watcher
      */
     public function getHydrations(): array
     {
-        return CoroutineContext::get(static::HYDRATIONS_CONTEXT_KEY, []);
+        return RecordingState::existing()->hydrations ?? [];
     }
 
     /**
@@ -103,12 +100,7 @@ class ModelWatcher extends Watcher
      */
     public function updateHydration(string $modelClass, IncomingEntry $entry): void
     {
-        CoroutineContext::override(static::HYDRATIONS_CONTEXT_KEY, function ($hydrations) use ($modelClass, $entry) {
-            $hydrations = $hydrations ?? [];
-            $hydrations[$modelClass] = $entry;
-
-            return $hydrations;
-        });
+        RecordingState::current()->hydrations[$modelClass] = $entry;
     }
 
     /**
@@ -117,29 +109,45 @@ class ModelWatcher extends Watcher
     public function recordHydrations(Model $data): void
     {
         if (! ($this->options['hydrations'] ?? false)
+            || ! Telescope::isRecording()
+            || RecordingState::existing()?->processingEntry
             || ! $this->shouldRecordHydration($modelClass = get_class($data))
         ) {
             return;
         }
 
-        if (! $entry = $this->getHydration($modelClass)) {
-            $this->updateHydration(
-                $modelClass,
-                IncomingEntry::make([
-                    'action' => 'retrieved',
-                    'model' => $modelClass,
-                    'count' => 1,
-                ])->tags([$modelClass])
-            );
-
-            Telescope::recordModelEvent($this->getHydration($modelClass));
-        } else {
+        if ($entry = $this->getHydration($modelClass)) {
             if (is_string($entry->content)) {
                 $entry->content = Json::decode($entry->content);
             }
 
             ++$entry->content['count'];
-            $this->updateHydration($modelClass, $entry);
+
+            return;
+        }
+
+        $entry = IncomingEntry::make([
+            'action' => 'retrieved',
+            'model' => $modelClass,
+            'count' => 1,
+        ])->tags([$modelClass]);
+
+        $this->updateHydration($modelClass, $entry);
+
+        try {
+            Telescope::recordModelEvent($entry);
+        } catch (Throwable $exception) {
+            // A filter can fail before queueing, but afterRecording can fail after it.
+            $state = RecordingState::existing();
+
+            if ($state !== null
+                && ($state->hydrations[$modelClass] ?? null) === $entry
+                && ! in_array($entry, $state->entries, true)
+            ) {
+                unset($state->hydrations[$modelClass]);
+            }
+
+            throw $exception;
         }
     }
 
@@ -148,17 +156,9 @@ class ModelWatcher extends Watcher
      */
     public function flushHydrations(): void
     {
-        CoroutineContext::set(static::HYDRATIONS_CONTEXT_KEY, []);
-    }
-
-    /**
-     * Determine if the Eloquent event should be recorded.
-     */
-    private function shouldRecord(string $eventName): bool
-    {
-        return Str::is([
-            '*created*', '*updated*', '*restored*', '*deleted*', '*retrieved*',
-        ], $eventName);
+        if ($state = RecordingState::existing()) {
+            $state->hydrations = [];
+        }
     }
 
     /**
@@ -166,9 +166,12 @@ class ModelWatcher extends Watcher
      */
     private function shouldRecordHydration(string $modelClass): bool
     {
-        return Collection::make($this->options['ignore'] ?? [EntryModel::class])
-            ->every(function ($class) use ($modelClass) {
-                return $modelClass !== $class && ! is_subclass_of($modelClass, $class);
-            });
+        foreach ($this->options['ignore'] ?? [EntryModel::class] as $class) {
+            if ($modelClass === $class || is_subclass_of($modelClass, $class)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

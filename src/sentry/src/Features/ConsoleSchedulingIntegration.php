@@ -15,7 +15,6 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event as SchedulingEvent;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
@@ -56,11 +55,6 @@ class ConsoleSchedulingIntegration extends Feature
 {
     use TracksPushedScopesAndSpans;
     use WorksWithSpans;
-
-    /**
-     * The context key for the check-ins in progress in the current coroutine.
-     */
-    public const string CHECK_INS_CONTEXT_KEY = '__sentry.scheduling.check_ins';
 
     private bool $shouldHandleCheckIn = false;
 
@@ -526,10 +520,7 @@ class ConsoleSchedulingIntegration extends Feature
 
         // Background tasks finish in the coroutine that started them, so the check-in never needs to
         // leave it. The application log context would carry it into queued jobs and subprocesses.
-        $checkIns = CoroutineContext::get(self::CHECK_INS_CONTEXT_KEY, []);
-        $checkIns[$cacheKey] = $checkIn;
-        CoroutineContext::set(self::CHECK_INS_CONTEXT_KEY, $checkIns);
-
+        FeatureState::current()->scheduledCheckIns[$cacheKey] = $checkIn;
         $this->sendCheckIn($checkIn);
     }
 
@@ -546,19 +537,13 @@ class ConsoleSchedulingIntegration extends Feature
 
         $cacheKey = $this->buildCacheKey($scheduled->mutexName(), $checkInSlug);
 
-        $checkIns = CoroutineContext::get(self::CHECK_INS_CONTEXT_KEY, []);
-        $checkIn = $checkIns[$cacheKey] ?? null;
+        $state = FeatureState::existing();
+        $checkIn = $state->scheduledCheckIns[$cacheKey] ?? null;
 
-        // This should never happen (because we should always start before we finish), but better safe than sorry
-        if ($checkIn === null) {
-            return;
+        if ($checkIn !== null) {
+            unset($state->scheduledCheckIns[$cacheKey]);
+            $this->sendFinalCheckIn($checkIn, $status);
         }
-
-        // We don't need to keep the checkIn stored since we finished executing the command
-        unset($checkIns[$cacheKey]);
-        CoroutineContext::set(self::CHECK_INS_CONTEXT_KEY, $checkIns);
-
-        $this->sendFinalCheckIn($checkIn, $status);
     }
 
     /**
@@ -572,13 +557,14 @@ class ConsoleSchedulingIntegration extends Feature
             return;
         }
 
-        $checkIns = CoroutineContext::get(self::CHECK_INS_CONTEXT_KEY, []);
+        $state = FeatureState::existing();
 
-        if ($checkIns === []) {
+        if ($state === null || $state->scheduledCheckIns === []) {
             return;
         }
 
-        CoroutineContext::forget(self::CHECK_INS_CONTEXT_KEY);
+        $checkIns = $state->scheduledCheckIns;
+        $state->scheduledCheckIns = [];
 
         foreach ($checkIns as $checkIn) {
             $this->sendFinalCheckIn($checkIn, CheckInStatus::error());

@@ -250,9 +250,9 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected ?TransactionTiming $completedTransaction = null;
 
     /**
-     * The timings of outermost transactions, keyed by their begin and completion events.
+     * The outermost transaction that owned each query or transaction event.
      *
-     * @var null|WeakMap<TransactionBeginning|TransactionCommitted|TransactionRolledBack, TransactionTiming>
+     * @var null|WeakMap<QueryExecuted|TransactionBeginning|TransactionCommitted|TransactionRolledBack, TransactionTiming>
      */
     protected ?WeakMap $transactionTimings = null;
 
@@ -915,8 +915,14 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
             $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType, $this->pretending);
+            $event->transactionLevel = $this->transactions;
 
             if ($hasQueryExecutedListeners && $events !== null) {
+                if ($this->timedTransaction !== null) {
+                    $this->transactionTimings ??= new WeakMap;
+                    $this->transactionTimings[$event] = $this->timedTransaction;
+                }
+
                 $events->dispatch($event);
             }
 
@@ -1024,11 +1030,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
-     * Get the timing of the outermost transaction the given event began or completed.
+     * Get the timing of the outermost transaction that owned the event.
      *
      * @internal
      */
-    public function transactionTiming(TransactionBeginning|TransactionCommitted|TransactionRolledBack $event): ?TransactionTiming
+    public function transactionTiming(QueryExecuted|TransactionBeginning|TransactionCommitted|TransactionRolledBack $event): ?TransactionTiming
     {
         return $this->transactionTimings[$event] ?? null;
     }
@@ -1444,14 +1450,15 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                         $this->nextTransactionDurationHandlerKey,
                         $this->getNameWithReadWriteType(),
                     );
-
-                    if ($beginning !== null) {
-                        $this->transactionTimings ??= new WeakMap;
-                        $this->transactionTimings[$beginning] = $this->timedTransaction;
-                    }
                 }
 
                 if ($beginning !== null && $events !== null) {
+                    if ($this->timedTransaction !== null) {
+                        $this->transactionTimings ??= new WeakMap;
+                        $this->transactionTimings[$beginning] = $this->timedTransaction;
+                    }
+
+                    $beginning->transactionLevel = $this->transactions;
                     $events->dispatch($beginning);
                 }
                 break;
@@ -1537,13 +1544,17 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
         $event = new $eventClass($this);
 
-        // The event may be delivered later, such as when the dispatcher defers it.
-        if ($timing !== null && $hasListeners) {
-            $this->transactionTimings ??= new WeakMap;
-            $this->transactionTimings[$event] = $timing;
-        }
+        // An outer completion still belongs to level zero if a callback already began a new transaction.
+        $event->transactionLevel = $timing !== null ? 0 : $this->transactions;
 
         if ($hasListeners && $events !== null) {
+            $owner = $timing ?? $this->timedTransaction;
+
+            if ($owner !== null) {
+                $this->transactionTimings ??= new WeakMap;
+                $this->transactionTimings[$event] = $owner;
+            }
+
             $events->dispatch($event);
         }
 

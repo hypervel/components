@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Servers\Hypervel;
 
 use Hypervel\Context\RequestContext;
-use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Server\OnCloseInterface;
 use Hypervel\Contracts\Server\OnMessageInterface;
 use Hypervel\Contracts\Server\OnOpenInterface;
@@ -15,7 +14,6 @@ use Hypervel\Reverb\Connection as ReverbConnection;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Exceptions\InvalidApplication;
 use Hypervel\Reverb\Protocols\Pusher\Server as PusherServer;
-use Hypervel\WebSocketServer\Sender;
 use Swoole\Http\Request;
 use Swoole\Server;
 use Swoole\WebSocket\Frame;
@@ -39,7 +37,6 @@ class WebSocketHandler implements OnOpenInterface, OnMessageInterface, OnCloseIn
      * Create a new WebSocket handler instance.
      */
     public function __construct(
-        protected Container $container,
         protected PusherServer $server,
         protected ApplicationProvider $applications,
     ) {
@@ -84,13 +81,8 @@ class WebSocketHandler implements OnOpenInterface, OnMessageInterface, OnCloseIn
                     return;
                 }
 
-                $wsConnection = new Connection(
-                    $this->container->make(Sender::class),
-                    $request->fd,
-                );
-
                 $reverbConnection = new ReverbConnection(
-                    $wsConnection,
+                    new Connection($server, $request->fd),
                     $application,
                     $httpRequest->headers->get('Origin'),
                 );

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Processors;
 
-use Hypervel\Context\CoroutineContext;
+use Hypervel\Log\LogState;
 use Monolog\LogRecord;
 use Monolog\Processor\UidProcessor as MonologUidProcessor;
 use Override;
+use WeakMap;
 
 use function bin2hex;
 use function ceil;
@@ -17,24 +18,14 @@ use function substr;
 class UidProcessor extends MonologUidProcessor
 {
     /**
-     * The next worker-unique processor identifier.
+     * Create a processor with the given identifier length.
      *
-     * This identity must never reset while old coroutine-context entries may
-     * survive, otherwise a new processor can reuse another processor's UID.
-     */
-    private static int $nextProcessorId = 0;
-
-    private readonly string $contextKey;
-
-    /**
      * @param int<1, 32> $length
      */
     public function __construct(
         private readonly int $length = 7
     ) {
         parent::__construct($length);
-
-        $this->contextKey = '__log.uid_processor.' . ++self::$nextProcessorId;
     }
 
     #[Override]
@@ -48,16 +39,18 @@ class UidProcessor extends MonologUidProcessor
     #[Override]
     public function getUid(): string
     {
-        return CoroutineContext::getOrSet(
-            $this->contextKey,
-            fn (): string => $this->generateUid()
-        );
+        $state = LogState::current();
+        $state->identifiers ??= new WeakMap;
+
+        return $state->identifiers[$this] ??= $this->generateUid();
     }
 
     #[Override]
     public function reset(): void
     {
-        CoroutineContext::forget($this->contextKey);
+        if ($identifiers = LogState::existing()?->identifiers) {
+            unset($identifiers[$this]);
+        }
     }
 
     private function generateUid(): string

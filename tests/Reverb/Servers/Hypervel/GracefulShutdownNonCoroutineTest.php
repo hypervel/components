@@ -37,7 +37,7 @@ class GracefulShutdownNonCoroutineTest extends ReverbTestCase
         $wsServer = Double::for(WebSocketServer::class)->strict();
         $wsServer->expects('disconnect')->with(1, 1001, 'Server restarting')->returns(true);
 
-        $connection = $this->createReverbConnection($this->createSender($wsServer), 1);
+        $connection = $this->createReverbConnection($wsServer, 1);
         $connection->markConnectionSlotAcquired();
         $this->app->make(SharedState::class)->acquireConnectionSlot($connection->app()->id(), 10);
 
@@ -91,7 +91,7 @@ class GracefulShutdownNonCoroutineTest extends ReverbTestCase
         $wsServer = Double::for(WebSocketServer::class)->strict();
         $wsServer->expects('disconnect')->never();
 
-        $connection = $this->createReverbConnection($this->createSender($wsServer), 1);
+        $connection = $this->createReverbConnection($wsServer, 1);
 
         $this->runInCoroutine(function () use ($connection): void {
             $this->addToWebSocketHandler(1, $connection);

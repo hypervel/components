@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Reverb;
 
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\FailureReporter as SupportFailureReporter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -24,6 +25,28 @@ class FailureReporter
         try {
             app(ExceptionHandler::class)->report($throwable);
         } catch (Throwable $reportingFailure) {
+            SupportFailureReporter::log($throwable, $reportingFailure);
+        }
+    }
+
+    /**
+     * Report a non-cancellation failure and propagate any cancellation.
+     *
+     * @internal
+     */
+    public static function reportUnlessCanceled(Throwable $throwable): void
+    {
+        if (Coroutine::causedByCancellation($throwable)) {
+            throw $throwable;
+        }
+
+        try {
+            app(ExceptionHandler::class)->report($throwable);
+        } catch (Throwable $reportingFailure) {
+            if (Coroutine::causedByCancellation($reportingFailure)) {
+                throw $reportingFailure;
+            }
+
             SupportFailureReporter::log($throwable, $reportingFailure);
         }
     }

@@ -169,9 +169,7 @@ class Middleware
         $context->setName($requestPath);
         $context->setOrigin('auto.http.server');
         $context->setSource(TransactionSource::url());
-        $context->setStartTimestamp(
-            $request->startedAt()->getPreciseTimestamp(6) / 1_000_000
-        );
+        $context->setStartTimestamp($request->startedAtTimestamp());
 
         $context->setData([
             'url' => $requestPath,

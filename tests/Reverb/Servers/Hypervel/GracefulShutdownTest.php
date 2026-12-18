@@ -103,8 +103,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $secondServer = Double::for(WebSocketServer::class)->strict();
         $secondServer->expects('disconnect')->with(2, 1001, 'Server restarting')->returns(true);
 
-        $this->addToWebSocketHandler(1, $this->createReverbConnection($this->createSender($firstServer), 1));
-        $this->addToWebSocketHandler(2, $this->createReverbConnection($this->createSender($secondServer), 2));
+        $this->addToWebSocketHandler(1, $this->createReverbConnection($firstServer, 1));
+        $this->addToWebSocketHandler(2, $this->createReverbConnection($secondServer, 2));
 
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
 
@@ -394,7 +394,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $server = Double::for(WebSocketServer::class)->strict();
         $server->expects('disconnect')->with(99)->returns(true);
 
-        $wsConnection = new WebSocketConnection($this->createSender($server), 99);
+        $server->expects('isEstablished')->with(99)->returns(true);
+        $wsConnection = new WebSocketConnection($server, 99);
         $wsConnection->close();
     }
 
@@ -403,7 +404,8 @@ class GracefulShutdownTest extends ReverbTestCase
         $server = Double::for(WebSocketServer::class)->strict();
         $server->expects('disconnect')->with(99, 1001, 'Server restarting')->returns(true);
 
-        $wsConnection = new WebSocketConnection($this->createSender($server), 99);
+        $server->expects('isEstablished')->with(99)->returns(true);
+        $wsConnection = new WebSocketConnection($server, 99);
         $wsConnection->close(code: 1001, reason: 'Server restarting');
     }
 }

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Servers\Hypervel\Scaling;
 
 use Closure;
-use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\Subscriber\Subscriber;
+use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
@@ -190,11 +190,7 @@ class RedisPubSubProvider implements PubSubProvider
             try {
                 $this->messageHandler->handle($message->payload);
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $this->reportFailure($exception);
+                FailureReporter::reportUnlessCanceled($exception);
                 unset($exception);
             }
         }
@@ -208,11 +204,7 @@ class RedisPubSubProvider implements PubSubProvider
         try {
             ConnectionResolver::releaseIdleConnections();
         } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            $this->reportFailure($exception);
+            FailureReporter::reportUnlessCanceled($exception);
 
             // Reporting can borrow a fresh database session; release it once before waiting.
             try {
@@ -268,22 +260,6 @@ class RedisPubSubProvider implements PubSubProvider
 
         if ($this->retryTimer === 1 || $this->retryTimer % 60 === 0) {
             Log::error('Redis connection failed: ' . $exception->getMessage());
-        }
-    }
-
-    /**
-     * Report a handled subscriber failure while propagating cancellation.
-     */
-    private function reportFailure(Throwable $exception): void
-    {
-        try {
-            app(ExceptionHandler::class)->report($exception);
-        } catch (Throwable $reportingFailure) {
-            if (Coroutine::causedByCancellation($reportingFailure)) {
-                throw $reportingFailure;
-            }
-
-            SupportFailureReporter::log($exception, $reportingFailure);
         }
     }
 

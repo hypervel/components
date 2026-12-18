@@ -13,7 +13,6 @@ use Hypervel\Support\Str;
 use Hypervel\Validation\Enums\CheckType;
 use InvalidArgumentException;
 use Stringable;
-use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 use function array_intersect;
@@ -108,7 +107,7 @@ trait PlanExecutor
                     // getValue() call. Required because an earlier delegated check
                     // on the same attribute can mutate $this->data via setValue().
                     $value = $this->getValue($attribute);
-                    $exists = Arr::has($this->data, $attribute);
+                    $exists = $value !== null || (! $plan->nullable && Arr::has($this->data, $attribute));
 
                     if ($this->shouldFailInvalidUpload($attribute, $value)) {
                         $this->addFailure($attribute, 'uploaded', []);
@@ -394,7 +393,7 @@ trait PlanExecutor
         try {
             $size = $this->sizeOf($attribute, $value, $numeric);
 
-            if ($this->usesNativeSizeComparison($value, $numeric) && $threshold['integer'] !== null) {
+            if (is_int($size) && $threshold['integer'] !== null) {
                 return match ($operator) {
                     '>=' => $size >= $threshold['integer'],
                     '<=' => $size <= $threshold['integer'],
@@ -432,7 +431,7 @@ trait PlanExecutor
         try {
             $size = $this->sizeOf($attribute, $value, $numeric);
 
-            if ($this->usesNativeSizeComparison($value, $numeric)
+            if (is_int($size)
                 && $minimum['integer'] !== null
                 && $maximum['integer'] !== null
             ) {
@@ -446,14 +445,6 @@ trait PlanExecutor
         } catch (MathException|BrickMathException) {
             return false;
         }
-    }
-
-    /**
-     * Determine if a size comparison can use native integer arithmetic.
-     */
-    private function usesNativeSizeComparison(mixed $value, bool $numeric): bool
-    {
-        return ! ($numeric && $this->isNumeric($value)) && ! $value instanceof File;
     }
 
     /**

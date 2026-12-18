@@ -57,9 +57,9 @@ class HypervelRequestFetcher implements RequestFetcherInterface
         }
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
-        $canCollectLegacyBody = $this->canCollectLegacyBody($request, $policy);
-        $bodyLimit = $policy->getHttpBodyLimit(HttpMessageType::incomingRequest());
         $length = $request->headers->get('Content-Length');
+        $canCollectLegacyBody = $this->canCollectLegacyBody((int) $length, $policy);
+        $bodyLimit = $policy->getHttpBodyLimit(HttpMessageType::incomingRequest());
         $canCollectBody = $canCollectLegacyBody
             || ($bodyLimit !== null && (! is_numeric($length) || (int) $length <= $bodyLimit));
         $body = $canCollectBody ? $request->getContent() : '';
@@ -90,13 +90,17 @@ class HypervelRequestFetcher implements RequestFetcherInterface
         }
 
         // Only the legacy body collector reads uploaded files
-        if ($canCollectLegacyBody) {
-            $serverRequest = $serverRequest->withUploadedFiles($this->convertUploadedFiles($request->files->all()));
+        if ($canCollectLegacyBody && ($files = $request->files->all()) !== []) {
+            $serverRequest = $serverRequest->withUploadedFiles($this->convertUploadedFiles($files));
         }
 
-        return $serverRequest
-            ->withCookieParams($cookies)
-            ->withParsedBody($this->parsedBody($request, $canCollectLegacyBody, $body));
+        if ($cookies !== []) {
+            $serverRequest = $serverRequest->withCookieParams($cookies);
+        }
+
+        $parsed = $this->parsedBody($request, $canCollectLegacyBody, $body);
+
+        return $parsed === null ? $serverRequest : $serverRequest->withParsedBody($parsed);
     }
 
     /**
@@ -122,10 +126,9 @@ class HypervelRequestFetcher implements RequestFetcherInterface
      * It only reads bodies with a known length within its limit, and it is the only reader of
      * uploaded files and of the parsed bodies of requests that are not forms.
      */
-    private function canCollectLegacyBody(Request $request, DataCollectionPolicy $policy): bool
+    private function canCollectLegacyBody(int $length, DataCollectionPolicy $policy): bool
     {
         $limit = $policy->getLegacyRequestBodyLimit();
-        $length = (int) $request->headers->get('Content-Length');
 
         return $limit !== null && $length > 0 && ($limit === -1 || $length <= $limit);
     }
@@ -158,7 +161,13 @@ class HypervelRequestFetcher implements RequestFetcherInterface
      */
     private function isFormRequest(Request $request): bool
     {
-        $mediaType = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type'), 2)[0]));
+        $contentType = $request->headers->get('Content-Type');
+
+        if ($contentType === null || $contentType === '') {
+            return false;
+        }
+
+        $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
 
         return $mediaType === 'application/x-www-form-urlencoded' || $mediaType === 'multipart/form-data';
     }

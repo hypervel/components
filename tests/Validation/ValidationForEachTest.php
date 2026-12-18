@@ -398,6 +398,24 @@ class ValidationForEachTest extends TestCase
         );
     }
 
+    public function testForEachCompilesConditionalRulesWithoutInputData(): void
+    {
+        $rule = Rule::forEach(static fn () => [Rule::when(true, 'required|string')]);
+
+        $this->assertSame(['name' => ['required', 'string']], $rule->compile('name', 'Taylor')->rules);
+    }
+
+    public function testAnEarlierExclusionRunsBeforeTheRulesReturnedByForEach(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['items' => ['text']],
+            ['items.*' => ['exclude', Rule::forEach(static fn () => ['integer'])]],
+        );
+
+        $this->assertSame([], $validator->validated());
+    }
+
     public function testForEachMixedWithNormalRulesInArray(): void
     {
         $v = new Validator(

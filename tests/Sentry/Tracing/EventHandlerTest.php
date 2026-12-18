@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sentry\Tracing;
 
 use Error;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\TransactionBeginning;
 use Hypervel\Database\Events\TransactionCommitted;
@@ -37,9 +37,7 @@ use function array_filter;
 use function array_map;
 use function array_unique;
 use function array_values;
-use function end;
 use function method_exists;
-use function spl_object_id;
 
 class EventHandlerTest extends TestCase
 {
@@ -74,13 +72,13 @@ class EventHandlerTest extends TestCase
         $secondConnection = $this->connection('second');
 
         $handler->transactionBeginning(new TransactionBeginning($firstConnection));
-        $first = $this->currentTransactionSpan($firstConnection);
+        $first = $this->lastRecordedSpan($transaction);
         $handler->transactionBeginning(new TransactionBeginning($secondConnection));
-        $second = $this->currentTransactionSpan($secondConnection);
+        $second = $this->lastRecordedSpan($transaction);
         $handler->queryExecuted(new QueryExecuted('select first', [], 2.0, $firstConnection));
         $firstQuery = $this->lastRecordedSpan($transaction);
         $handler->transactionBeginning(new TransactionBeginning($firstConnection));
-        $nestedFirst = $this->currentTransactionSpan($firstConnection);
+        $nestedFirst = $this->lastRecordedSpan($transaction);
         $handler->queryExecuted(new QueryExecuted('select nested', [], 2.0, $firstConnection));
         $nestedQuery = $this->lastRecordedSpan($transaction);
         $handler->transactionCommitted(new TransactionCommitted($firstConnection));
@@ -99,7 +97,112 @@ class EventHandlerTest extends TestCase
         $this->assertSame(SpanStatus::ok(), $first->getStatus());
         $this->assertSame(SpanStatus::internalError(), $second->getStatus());
         $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
-        $this->assertSame([], CoroutineContext::get(EventHandler::CONTEXT_TRANSACTION_SPANS_KEY, []));
+        $handler->queryExecuted(new QueryExecuted('select outside', [], 2.0, $firstConnection));
+        $this->assertEquals($transaction->getSpanId(), $this->lastRecordedSpan($transaction)->getParentSpanId());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testPartialRollbackAndAfterCommitQueriesKeepTheirOriginalParents(bool $deferred): void
+    {
+        $transaction = $this->startTransaction();
+        $connection = $this->connection('partial');
+        $events = $this->app->make('events');
+        $connection->setEventDispatcher($events);
+        $connection->setTransactionManager(new DatabaseTransactionsManager);
+        $work = static function () use ($connection): void {
+            $connection->beginTransaction();
+            $connection->beginTransaction();
+            $connection->beginTransaction();
+            $connection->rollBack(1);
+            $connection->select('select 1');
+            $connection->afterCommit(static fn () => $connection->select('select 2'));
+            $connection->commit();
+        };
+
+        $deferred ? $events->defer($work) : $work();
+
+        [, $outer, $first, $second, $inside, $outside] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertSame(SpanStatus::internalError(), $first->getStatus());
+        $this->assertSame(SpanStatus::internalError(), $second->getStatus());
+        $this->assertSame(SpanStatus::ok(), $outer->getStatus());
+        $this->assertEquals($outer->getSpanId(), $inside->getParentSpanId());
+        $this->assertEquals($transaction->getSpanId(), $outside->getParentSpanId());
+    }
+
+    #[TestWith([0])]
+    #[TestWith([1])]
+    public function testRollbackLeavesTheReplacementStartedInItsCallbackOpen(int $level): void
+    {
+        $transaction = $this->startTransaction();
+        $connection = $this->connection('replacement');
+        $connection->setEventDispatcher($this->app->make('events'));
+        $connection->setTransactionManager(new DatabaseTransactionsManager);
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->afterRollBack(static fn () => $connection->beginTransaction());
+        $connection->rollBack($level);
+        $connection->select('select 1');
+
+        [, $outer, $inner, $replacement, $query] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertSame(SpanStatus::internalError(), $inner->getStatus());
+        $this->assertNull($replacement->getEndTimestamp());
+        $this->assertEquals(($level === 0 ? $transaction : $outer)->getSpanId(), $replacement->getParentSpanId());
+        $this->assertEquals($replacement->getSpanId(), $query->getParentSpanId());
+
+        $connection->commit();
+        $connection->rollBack(0);
+        $this->assertSame(SpanStatus::ok(), $replacement->getStatus());
+        $this->assertSame(SpanStatus::internalError(), $outer->getStatus());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testSavepointTracedWithoutItsOuterBeginSurvivesAReplacementTransaction(bool $sampled): void
+    {
+        $connection = $this->connection('partial-trace');
+        $connection->setEventDispatcher($this->app->make('events'));
+        $connection->setTransactionManager(new DatabaseTransactionsManager);
+        $connection->beginTransaction();
+        $transaction = $this->startTransaction();
+        $connection->beginTransaction();
+        $savepoint = $this->lastRecordedSpan($transaction);
+
+        $connection->afterRollBack(function () use ($connection, $transaction, $savepoint, $sampled): void {
+            $hub = SentrySdk::getCurrentHub();
+            $hub->setSpan($sampled ? $transaction : null);
+            $connection->beginTransaction();
+            $connection->beginTransaction();
+            $connection->select('select 1');
+            $connection->rollBack(1);
+            $connection->commit();
+            $hub->setSpan($transaction);
+
+            $this->assertNull($savepoint->getEndTimestamp());
+
+            if (! $sampled) {
+                $this->assertSame($savepoint, $this->lastRecordedSpan($transaction));
+            }
+        });
+
+        $connection->rollBack(0);
+        $this->assertSame(SpanStatus::internalError(), $savepoint->getStatus());
+    }
+
+    public function testNestedPreparedResponseDoesNotFinishTheOuterResponse(): void
+    {
+        $this->startTransaction();
+        $hub = SentrySdk::getCurrentHub();
+        $request = Request::create('/nested');
+        $this->dispatchHypervelEvent(new PreparingResponse($request, 'payload'));
+        $span = $hub->getSpan();
+
+        $this->app->make('router')->prepareResponse($request, new Response);
+        $this->assertNull($span->getEndTimestamp());
+        $this->assertSame($span, $hub->getSpan());
+
+        $this->dispatchHypervelEvent(new ResponsePrepared($request, new Response));
+        $this->assertNotNull($span->getEndTimestamp());
     }
 
     public function testResponseAndTransactionSpansUseIndependentOwnership(): void
@@ -112,7 +215,7 @@ class EventHandlerTest extends TestCase
         $handler->responsePreparing(new PreparingResponse($request, 'payload'));
         $responseSpan = SentrySdk::getCurrentHub()->getSpan();
         $handler->transactionBeginning(new TransactionBeginning($connection));
-        $databaseSpan = $this->currentTransactionSpan($connection);
+        $databaseSpan = $this->lastRecordedSpan($transaction);
 
         $this->assertSame($responseSpan, SentrySdk::getCurrentHub()->getSpan());
         $this->assertEquals($responseSpan->getSpanId(), $databaseSpan->getParentSpanId());
@@ -232,7 +335,7 @@ class EventHandlerTest extends TestCase
             $handler->responsePreparing(new PreparingResponse(Request::create('/abandoned'), 'payload'));
             $responseSpan = $hub->getSpan();
             $handler->transactionBeginning(new TransactionBeginning($connection));
-            $transactionSpan = $this->currentTransactionSpan($connection);
+            $transactionSpan = $this->lastRecordedSpan($root);
             $result->push([$root, $responseSpan, $transactionSpan]);
         });
 
@@ -285,16 +388,6 @@ class EventHandlerTest extends TestCase
             '',
             ['driver' => 'sqlite', 'name' => $name],
         );
-    }
-
-    /**
-     * Get the innermost transaction span for the given connection.
-     */
-    private function currentTransactionSpan(Connection $connection): Span
-    {
-        $transactionSpans = CoroutineContext::get(EventHandler::CONTEXT_TRANSACTION_SPANS_KEY, []);
-
-        return end($transactionSpans[spl_object_id($connection)]);
     }
 
     /**

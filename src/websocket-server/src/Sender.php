@@ -84,13 +84,7 @@ class Sender
      */
     public function check(int $fd): bool
     {
-        $info = $this->getServer()->connection_info($fd);
-
-        if (($info['websocket_status'] ?? null) === WEBSOCKET_STATUS_ACTIVE) {
-            return true;
-        }
-
-        return false;
+        return $this->getServer()->isEstablished($fd);
     }
 
     /**

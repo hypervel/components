@@ -43,3 +43,24 @@ Nothing crosses a socket: there is no database wire, no response compression and
 ## Comparing revisions
 
 Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each.
+
+## Telescope recording
+
+Set `BENCHMARK_TELESCOPE=1` to enable the provider and its default watchers. Each request includes deferred storage in the temporary SQLite database. The warmup checks the stored requests, queries and model counts. Use a memory-backed temporary directory for both revisions to keep disk sync time out of the comparison.
+
+```shell
+TMPDIR=/dev/shm BENCHMARK_TELESCOPE=1 taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --samples=3 --sample-ms=40 --scenarios=request-plain,request-chirps-page,request-chirp,request-browser,request-web,request-json-post --json
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/telescope.php --samples=3 --sample-ms=40 --json
+```
+
+The second command isolates individual watcher operations. The deep stack case adds 30 ignored frames. The hydration case counts repeated reads of one model class. The write cases build and store one untagged entry (`write-0`), one tagged entry or 100 tagged entries. Each tagged entry has two tags. The in-memory database rolls back after each sample.
+
+## Sentry
+
+Set `BENCHMARK_SENTRY` to `default` for error reporting with tracing disabled, `unsampled` for a zero sample rate or `sampled` to record every request. The SDK runs with a local transport that counts transactions and spans without keeping events or sending them over the network. The warmup verifies that only sampled requests produce transactions.
+
+```shell
+TMPDIR=/dev/shm BENCHMARK_SENTRY=sampled taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --samples=3 --sample-ms=40 --scenarios=request-plain,request-chirps-page,request-chirp,request-browser,request-json-post --json
+```
+
+In sampled mode, use `--scenarios=sentry-cache,sentry-transaction,sentry-fetch-plain,sentry-fetch-browser,sentry-fetch-json-post` to isolate a cache hit's tracing callbacks, an in-memory SQLite transaction with one logged query, and PSR-7 conversion of the three requests. The parent span has no recorder so repeated samples do not fill the SDK's span buffer.

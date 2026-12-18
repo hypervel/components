@@ -14,6 +14,7 @@ use Hypervel\Sentry\Tracing\Middleware;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -197,6 +198,7 @@ class ContinuousProfilingTest extends TestCase
         $logger = Double::for(LoggerInterface::class)->strict();
         $logger->allows('debug');
         $logger->allows('info');
+        $logger->allows('warning')->with(Argument::matches('/^The "zend\.exception_ignore_args" PHP setting is enabled/'));
         $logger->expects('error')->times(2)->throws(
             new RuntimeException('Client logger failed.'),
             $loggerFailure,

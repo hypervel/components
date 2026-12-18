@@ -2048,8 +2048,12 @@ class Validator implements ValidatorContract
         $response = (new ValidationRuleParser($this->data))
             ->explode(ValidationRuleParser::filterConditionalRules($rules, $this->data));
 
-        foreach ($response->rules as $key => $rule) {
-            $this->rules[$key] = array_merge($this->rules[$key] ?? [], $rule);
+        if ($this->rules === []) {
+            $this->rules = $response->rules;
+        } else {
+            foreach ($response->rules as $key => $rule) {
+                $this->rules[$key] = array_merge($this->rules[$key] ?? [], $rule);
+            }
         }
 
         $this->implicitAttributes = array_merge(

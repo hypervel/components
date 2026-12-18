@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Jobs;
 
+use Hypervel\Reverb\Connection;
 use Hypervel\Reverb\Jobs\PingInactiveConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
+use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
+use JMac\Testing\Double;
 use RuntimeException;
+use Swoole\WebSocket\Server;
 
 use function time;
 
@@ -30,6 +35,22 @@ class PingInactiveConnectionsTest extends ReverbTestCase
             ]);
             $connection->assertHasBeenPinged();
         });
+    }
+
+    public function testRejectedControlPingDoesNotMarkTheConnectionStale(): void
+    {
+        $server = Double::for(Server::class)->strict();
+        $server->expects('isEstablished')->with(1)->returns(true);
+        $server->expects('push')->with(1, '', WEBSOCKET_OPCODE_PING)->returns(false);
+        $connection = new Connection(new Socket($server, 1), (new FakeConnection)->app(), null);
+        $connection->setLastSeenAt(time() - 600)->setUsesControlFrames();
+        $this->addToWebSocketHandler(1, $connection);
+
+        $this->assertThrows(
+            fn () => (new PingInactiveConnections)->handle($this->app->make(ChannelManager::class)),
+            WebSocketMessageException::class,
+        );
+        $this->assertFalse($connection->isStale());
     }
 
     public function testPingFailureDoesNotAbandonLaterConnections(): void

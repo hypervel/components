@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Sentry\Features;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\BeforeExecute;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\QueryException;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Sentry\Features\ConsoleIntegration;
@@ -161,6 +162,22 @@ class ConsoleIntegrationTest extends TestCase
 
         $this->dispatchCommandFinishEvent($outer);
         $this->assertSame($baselineScope, $this->getCurrentSentryScope());
+    }
+
+    public function testForkCannotReplaceTheParentsScopeForTheSameCommand(): void
+    {
+        $baseline = $this->getCurrentSentryScope();
+        $command = new ConsoleIntegrationCommand;
+        $this->dispatchCommandStartEvent($command);
+
+        $child = Coroutine::fork(function () use ($command): void {
+            $this->dispatchCommandStartEvent($command);
+            $this->dispatchCommandFinishEvent($command);
+        });
+        Coroutine::join([$child], 1.0);
+
+        $this->dispatchCommandFinishEvent($command);
+        $this->assertSame($baseline, $this->getCurrentSentryScope());
     }
 
     public function testDuplicateCompletionDoesNotPopTheParentCommandScope(): void

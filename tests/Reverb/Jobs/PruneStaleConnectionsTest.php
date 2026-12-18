@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Jobs;
 
+use Hypervel\Reverb\Connection;
 use Hypervel\Reverb\Events\ConnectionPruned;
 use Hypervel\Reverb\Jobs\PruneStaleConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
+use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
+use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
+use Swoole\WebSocket\Server;
 
 use function range;
 use function time;
@@ -53,6 +58,32 @@ class PruneStaleConnectionsTest extends ReverbTestCase
         // path handles the unsubscribe. Calling it directly causes double-unsubscribe
         // which decrements SharedState counters twice.
         $channelManager->received('for')->never();
+    }
+
+    public function testRejectedDisconnectOnlyReportsLaterSuccessfulPrunes(): void
+    {
+        $server = Double::for(Server::class)->strict();
+        $server->allows('isEstablished')->returns(true);
+        $server->allows('push')->returns(true);
+        $server->expects('disconnect')->with(1)->returns(false);
+        $later = new FakeConnection;
+        $failed = new Connection(new Socket($server, 1), $later->app(), null);
+        foreach ([$failed, $later] as $index => $connection) {
+            $connection->setLastSeenAt(time() - 600);
+            $connection->ping();
+            $this->addToWebSocketHandler($index + 1, $connection);
+        }
+
+        $pruned = [];
+        $this->app->make('events')->listen(ConnectionPruned::class, static function (ConnectionPruned $event) use (&$pruned): void {
+            $pruned[] = $event->connection->connection();
+        });
+
+        $this->assertThrows(
+            fn () => (new PruneStaleConnections)->handle($this->app->make(ChannelManager::class)),
+            WebSocketMessageException::class,
+        );
+        $this->assertSame([$later], $pruned);
     }
 
     public function testDispatchesConnectionPrunedWithTheStaleConnection(): void

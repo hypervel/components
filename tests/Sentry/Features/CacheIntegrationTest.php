@@ -9,6 +9,7 @@ use Exception;
 use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheMissed;
 use Hypervel\Cache\Events\KeyWritten;
+use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Repository;
 use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Context\RequestContext;
@@ -167,6 +168,25 @@ class CacheIntegrationTest extends TestCase
         $this->assertEquals('foo', $span->getDescription());
         $this->assertEquals(['foo'], $span->getData()['cache.key']);
         $this->assertFalse($span->getData()['cache.hit']);
+    }
+
+    public function testForkFinishesItsOwnAbandonedCacheSpan(): void
+    {
+        $this->startTransaction();
+        $hub = SentrySdk::getCurrentHub();
+        $this->dispatchHypervelEvent(new RetrievingKey('array', 'parent'));
+        $parent = $hub->getSpan();
+
+        $child = Coroutine::fork(function () use ($hub, &$abandoned): void {
+            $this->dispatchHypervelEvent(new RetrievingKey('array', 'child'));
+            $abandoned = $hub->getSpan();
+        });
+        Coroutine::join([$child], 1.0);
+
+        $this->assertSame(SpanStatus::internalError(), $abandoned->getStatus());
+        $this->assertNull($parent->getEndTimestamp());
+        $this->dispatchHypervelEvent(new CacheMissed('array', 'parent'));
+        $this->assertSame(SpanStatus::ok(), $parent->getStatus());
     }
 
     public function testCacheGetSpanIsRecordedForBatchOperation(): void

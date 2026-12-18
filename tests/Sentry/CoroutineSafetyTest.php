@@ -13,31 +13,33 @@ use Hypervel\Ai\Prompts\EmbeddingsPrompt;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Database\Connection;
 use Hypervel\Database\Events\TransactionBeginning;
+use Hypervel\Database\Events\TransactionCommitted;
+use Hypervel\Database\SQLiteConnection;
+use Hypervel\Http\Request;
+use Hypervel\Routing\Events\PreparingResponse;
+use Hypervel\Routing\Events\ResponsePrepared;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\Tracing\EventHandler as TracingEventHandler;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\FakeConversationStore;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanStatus;
-use Sentry\Tracing\TransactionContext;
 use Swoole\Coroutine\Channel;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Process\Process;
 
-use function count;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
 use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {
-    use VerifiesDoubles;
-
     protected array $defaultSetupConfig = ['sentry.traces_sample_rate' => 1.0];
 
     /**
@@ -75,41 +77,36 @@ class CoroutineSafetyTest extends TestCase
         $this->assertNull($childTransaction);
     }
 
-    public function testTracingEventHandlerSpanStacksAreIsolatedPerCoroutine(): void
+    public function testForkInheritsTheActiveSpanWithoutOwningItsParentsWork(): void
     {
+        $transaction = $this->startTransaction();
         $handler = new TracingEventHandler(config()->array('sentry.tracing'));
-
-        // We need a transaction on the hub for span operations to work
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $request = Request::create('/parent');
+        $handler->responsePreparing(new PreparingResponse($request, 'payload'));
         $hub = SentrySdk::getCurrentHub();
-        $transaction = $hub->startTransaction(new TransactionContext('test'));
-        $transaction->setSampled(true);
-        $hub->setSpan($transaction);
-
-        $connection = Double::for(Connection::class)->strict();
-        $connection->expects('getName')->returns('parent');
+        $response = $hub->getSpan();
         $handler->transactionBeginning(new TransactionBeginning($connection));
+        $database = last($transaction->getSpanRecorder()->getSpans());
 
-        // Verify parent has a span on its stack
-        $parentStackKey = TracingEventHandler::CONTEXT_TRANSACTION_SPANS_KEY;
-        $parentStack = CoroutineContext::get($parentStackKey, []);
-        $this->assertCount(1, $parentStack);
-
-        $childStackCount = null;
-        $channel = new Channel(1);
-
-        Coroutine::create(function () use ($parentStackKey, &$childStackCount, $channel) {
-            // Child coroutine should have an empty span stack
-            $childStackCount = count(CoroutineContext::get($parentStackKey, []));
-            $channel->push(true);
+        $child = Coroutine::fork(static function () use ($handler, $connection, $request, $hub, &$inherited, &$abandoned): void {
+            $inherited = $hub->getSpan();
+            $handler->transactionCommitted(new TransactionCommitted($connection));
+            $handler->responsePrepared(new ResponsePrepared($request, new Response));
+            $handler->responsePreparing(new PreparingResponse($request, 'child'));
+            $abandoned = $hub->getSpan();
         });
+        Coroutine::join([$child], 1.0);
 
-        $channel->pop(1.0);
+        $this->assertSame($response, $inherited);
+        $this->assertNull($database->getEndTimestamp());
+        $this->assertNull($response->getEndTimestamp());
+        $this->assertSame(SpanStatus::internalError(), $abandoned->getStatus());
 
-        // Child should not see parent's span stack
-        $this->assertSame(0, $childStackCount);
-
-        // Parent's stack should be unaffected
-        $this->assertCount(1, CoroutineContext::get($parentStackKey, []));
+        $handler->transactionCommitted(new TransactionCommitted($connection));
+        $handler->responsePrepared(new ResponsePrepared($request, new Response));
+        $this->assertSame(SpanStatus::ok(), $database->getStatus());
+        $this->assertSame($transaction, $hub->getSpan());
     }
 
     public function testConcurrentRememberingAgentsKeepTheirConversationSelections(): void
@@ -184,5 +181,59 @@ class CoroutineSafetyTest extends TestCase
         $this->assertSame($finishedAt, $parentSpan->getEndTimestamp());
         $this->assertEquals(SpanStatus::deadlineExceeded(), $parentSpan->getStatus());
         $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
+    }
+
+    public function testFlushedFeatureStateCleanupTerminatesAndPreservesPostFlushHubState(): void
+    {
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        $script = <<<'PHP'
+require $argv[1];
+
+use Hypervel\Context\CoroutineContext;
+use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
+use Hypervel\Sentry\Hub;
+use Sentry\SentrySdk;
+use Sentry\Tracing\Span;
+
+\Swoole\Coroutine\run(static function (): void {
+    $hub = new Hub;
+    SentrySdk::setCurrentHub($hub);
+    $abandoned = new Span;
+    $current = new Span;
+
+    // Registered first so LIFO defer order runs it after the pre-flush tracker cleanup.
+    \Swoole\Coroutine::defer(static function () use ($hub, $abandoned, $current): void {
+        echo json_encode([
+            (string) $abandoned->getStatus(),
+            $abandoned->getEndTimestamp() !== null,
+            $hub->getSpan() === $current,
+            $hub->popScope(),
+        ], JSON_THROW_ON_ERROR);
+    });
+
+    $tracker = new class {
+        use TracksPushedScopesAndSpans {
+            pushScope as public;
+            pushSpan as public;
+        }
+    };
+
+    $tracker->pushScope();
+    $tracker->pushSpan($abandoned);
+    CoroutineContext::flush();
+    $hub->pushScope();
+    $hub->setSpan($current);
+});
+PHP;
+
+        // Run in a bounded subprocess so an infinite cleanup loop fails quickly instead of hanging the worker.
+        $process = new Process([PHP_BINARY, '-r', $script, $autoload]);
+        $process->setTimeout(5);
+        $process->mustRun();
+
+        $this->assertSame(
+            ['internal_error', true, true, true],
+            json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 }

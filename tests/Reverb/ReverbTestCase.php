@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb;
 
-use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
@@ -30,7 +29,6 @@ use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\WebSocketServer\Sender;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
@@ -211,31 +209,19 @@ class ReverbTestCase extends TestCase
     /**
      * Create a Reverb connection with a controlled native transport.
      */
-    protected function createReverbConnection(?Sender $sender = null, ?int $fd = null): ReverbConnection
+    protected function createReverbConnection(?WebSocketServer $server = null, ?int $fd = null): ReverbConnection
     {
-        if ($sender === null) {
+        if ($server === null) {
             $server = Double::for(WebSocketServer::class)->strict();
             $server->allows('push')->returns(true);
             $server->allows('disconnect')->returns(true);
-            $sender = $this->createSender($server);
         }
+        $server->allows('isEstablished')->returns(true);
 
-        $wsConnection = new WebSocketConnection($sender, $fd ?? rand(1, 99999));
+        $wsConnection = new WebSocketConnection($server, $fd ?? rand(1, 99999));
         $app = $this->app->make(ApplicationProvider::class)->all()->first();
 
         return new ReverbConnection($wsConnection, $app, null);
-    }
-
-    /**
-     * Create a real sender backed by an isolated native server.
-     */
-    protected function createSender(WebSocketServer $server): Sender
-    {
-        $server->allows('connection_info')->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
-        $container = new Container;
-        $container->instance(Server::class, $server);
-
-        return new Sender($container);
     }
 
     /**

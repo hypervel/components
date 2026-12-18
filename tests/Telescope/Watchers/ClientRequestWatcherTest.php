@@ -79,7 +79,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         Telescope::hideRequestParameters(['secret.zero', 'secret.false', 'secret.empty', 'secret.null']);
         Telescope::hideResponseParameters(['secret.zero', 'secret.false', 'secret.empty', 'secret.null']);
 
-        $payload = ['secret' => [
+        $payload = ['secret.zero' => 0, 'secret' => [
             'zero' => 0,
             'false' => false,
             'empty' => '',
@@ -104,6 +104,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
         ];
 
         $this->assertSame('********', $entry->content['headers']['x-zero']);
+        $this->assertSame('********', $entry->content['payload']['secret.zero']);
+        $this->assertSame('********', $entry->content['response']['secret.zero']);
         $this->assertSame($masked, $entry->content['payload']['secret']);
         $this->assertSame($masked, $entry->content['response']['secret']);
     }

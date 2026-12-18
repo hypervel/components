@@ -8,10 +8,12 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Arr;
 use Hypervel\Telescope\Telescope;
 
+use function array_key_exists;
 use function array_shift;
 use function explode;
 use function implode;
 use function in_array;
+use function str_contains;
 use function strlen;
 use function strpos;
 use function strstr;
@@ -50,10 +52,31 @@ abstract class Watcher
      */
     protected function hideParameters(array $data, array $hidden): array
     {
+        if ($data === [] || $hidden === []) {
+            return $data;
+        }
+
         foreach ($hidden as $parameter) {
-            if (Arr::has($data, $parameter)) {
-                Arr::set($data, $parameter, Telescope::REDACTED_VALUE);
+            if (array_key_exists($parameter, $data)) {
+                $data[$parameter] = Telescope::REDACTED_VALUE;
             }
+
+            if (! str_contains((string) $parameter, '.')) {
+                continue;
+            }
+
+            // A literal dotted key can coexist with the nested path Arr::set writes.
+            $current = $data;
+
+            foreach (explode('.', $parameter) as $segment) {
+                if (! Arr::accessible($current) || ! Arr::exists($current, $segment)) {
+                    continue 2;
+                }
+
+                $current = $current[$segment];
+            }
+
+            Arr::set($data, $parameter, Telescope::REDACTED_VALUE);
         }
 
         return $data;
