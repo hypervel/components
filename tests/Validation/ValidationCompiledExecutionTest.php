@@ -404,6 +404,31 @@ class ValidationCompiledExecutionTest extends TestCase
         }
     }
 
+    public function testInlineChecksReadChangesMadeByValidationCallbacks(): void
+    {
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $validator = $this->makeValidator(['value' => '1e2'], ['value' => 'numeric|min:1|max:200'], validatorClass: $validatorClass);
+            $validator->ensureExponentWithinAllowedRangeUsing(static function () use ($validator): bool {
+                $validator->setValue('value', 500);
+
+                return true;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Max'], array_keys($validator->failed()['value']));
+
+            $validator = $this->makeValidator(['value' => 'bad'], ['value' => 'integer|numeric'], validatorClass: $validatorClass);
+            $validator->addReplacer('integer', static function (string $message) use ($validator): string {
+                $validator->setValue('value', 5);
+
+                return $message;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Integer'], array_keys($validator->failed()['value']));
+        }
+    }
+
     public function testNumericExponentCallbackReceivesOriginalFloat(): void
     {
         foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {

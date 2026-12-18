@@ -99,7 +99,7 @@ The two Data rule collections still issued one query each. The flat database wor
 
 ## Inline required check
 
-Compared with `9b3dce341`. PHP 8.5.13, CLI OPcache enabled, file update protection and JIT off, pinned to CPU 2. `required` runs as an inline check unless the field also has `sometimes`. Before, every `required` took the general path through `validateAttribute()`, about 1.4 µs per field. The inline checks between two delegated checks share one read of the value, a passing inline check skips the stopping rules, and `validated()` stops walking a key's parents at the first one it has already recorded.
+Compared with `9b3dce341`. PHP 8.5.13, CLI OPcache enabled, file update protection and JIT off, pinned to CPU 2. `required` runs as an inline check unless the field also has `sometimes`. Before, every `required` took the general path through `validateAttribute()`, about 1.4 µs per field. Inline checks share a read until a callback changes the data or a delegated check runs. A passing inline check skips the stopping rules, and `validated()` stops walking a key's parents at the first one it has already recorded.
 
 The [form benchmark](README.md#form-requests) ran seven alternating pairs with three 40 ms samples per process. Times are medians in microseconds with the range of process medians.
 

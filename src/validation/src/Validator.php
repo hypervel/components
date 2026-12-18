@@ -197,6 +197,8 @@ class Validator implements ValidatorContract
      */
     protected ?Closure $implicitAttributesFormatter = null;
 
+    private int $dataRevision = 0;
+
     /**
      * The cached data for the "distinct" rule.
      *
@@ -1931,6 +1933,7 @@ class Validator implements ValidatorContract
      */
     private function clearDataCaches(): void
     {
+        ++$this->dataRevision;
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];
