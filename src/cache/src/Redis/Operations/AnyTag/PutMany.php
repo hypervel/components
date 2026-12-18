@@ -220,7 +220,9 @@ class PutMany
                 if not write('DEL', index) then return 0 end
 
                 if #tags > 0 then
-                    if not write('SADD', index, unpack(tags)) then return 0 end
+                    for first = 1, #tags, 1000 do
+                        if not write('SADD', index, unpack(tags, first, math.min(first + 999, #tags))) then return 0 end
+                    end
                     if not write('EXPIRE', index, ttl) then return 0 end
                     fields[#fields + 1] = ARGV[5 + i]
                     fields[#fields + 1] = '1'

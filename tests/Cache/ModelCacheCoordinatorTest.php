@@ -8,6 +8,7 @@ use Carbon\CarbonInterval;
 use Closure;
 use Hypervel\Cache\ArrayLock;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
@@ -29,6 +30,7 @@ use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Engine\Channel;
 use Hypervel\Events\Dispatcher;
@@ -41,6 +43,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
+use Throwable;
 
 use function array_any;
 use function count;
@@ -253,6 +257,45 @@ class ModelCacheCoordinatorTest extends TestCase
         }
 
         $this->assertNull($cache->get('key'));
+    }
+
+    #[TestWith([false, false])]
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    public function testDualFailureDuringInvalidatedCleanupPrefersCancellationAndReportsDisplacedFailure(
+        bool $primaryCanceled,
+        bool $cleanupCanceled,
+    ): void {
+        Container::setInstance($this->container);
+        $primary = $primaryCanceled ? new CanceledException('primary canceled') : new RuntimeException('primary failure');
+        $cleanup = $cleanupCanceled ? new CanceledException('cleanup canceled') : new RuntimeException('cleanup failure');
+        $expectedThrown = $cleanupCanceled && ! $primaryCanceled ? $cleanup : $primary;
+        $expectedReported = $expectedThrown === $primary ? $cleanup : $primary;
+
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($expectedReported));
+        $this->container->instance(ExceptionHandler::class, $handler);
+
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $cache = new Repository(new ArrayStore);
+        $events = new Dispatcher($this->container);
+        $cache->setEventDispatcher($events);
+        $forgettingAttempts = 0;
+
+        $events->listen(KeyWritten::class, static fn () => $coordinator->invalidate($cache, 'key'));
+        $events->listen(ForgettingKey::class, static function () use (&$forgettingAttempts, $primary, $cleanup): void {
+            throw ++$forgettingAttempts === 1 ? $primary : $cleanup;
+        });
+
+        $thrown = null;
+
+        try {
+            $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'original');
+        } catch (Throwable $exception) {
+            $thrown = $exception;
+        }
+
+        $this->assertSame($expectedThrown, $thrown);
     }
 
     public function testLazyWriterCanInvalidateTheFillBeforePublication(): void

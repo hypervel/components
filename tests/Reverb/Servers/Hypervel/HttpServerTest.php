@@ -19,6 +19,7 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Http\Request as SwooleRequest;
@@ -184,10 +185,13 @@ class HttpServerTest extends ReverbTestCase
         $this->assertNull($dispatchedEvents[RequestCanceled::class]->exception);
     }
 
-    public function testCancellationAfterAHeldFailurePublishesItAndReportsTheFailures(): void
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'reporting cancellation')]
+    public function testCancellationAfterAHeldFailurePublishesItAndReportsTheFailures(bool $fromReporting): void
     {
         CoordinatorManager::until(Constants::WORKER_START)->resume();
         $heldFailure = new RuntimeException('Handled listener failed.');
+        $secondaryFailure = new RuntimeException('ResponseSent listener failed.');
         $listenerFailure = new RuntimeException('Canceled listener failed.');
         $cancellation = new CanceledException;
         $router = Double::for(ReverbRouter::class)->strict();
@@ -195,6 +199,11 @@ class HttpServerTest extends ReverbTestCase
         $router->expects('dispatch')->returns(new Response('OK'));
         $this->app->instance(ReverbRouter::class, $router);
         $handler = Double::for(ExceptionHandler::class)->strict();
+
+        if ($fromReporting) {
+            $handler->expects('report')->with(Argument::same($secondaryFailure))->ordered()->throws($cancellation);
+        }
+
         $handler->expects('report')->with(Argument::same($heldFailure))->ordered();
         $handler->expects('report')->with(Argument::same($listenerFailure))->ordered();
         $this->app->instance(ExceptionHandler::class, $handler);
@@ -202,7 +211,7 @@ class HttpServerTest extends ReverbTestCase
         $canceled = null;
         $events = $this->app->make('events');
         $events->listen(RequestHandled::class, static fn () => throw $heldFailure);
-        $events->listen(ResponseSent::class, static fn () => throw $cancellation);
+        $events->listen(ResponseSent::class, static fn () => throw $fromReporting ? $secondaryFailure : $cancellation);
         $events->listen(RequestCanceled::class, static function (RequestCanceled $event) use (&$canceled, $listenerFailure): never {
             $canceled = $event;
 
@@ -219,8 +228,9 @@ class HttpServerTest extends ReverbTestCase
             $this->assertSame($cancellation, $exception);
         }
 
-        $this->assertSame($heldFailure, $canceled->exception);
-        $this->assertNotNull($canceled->response);
+        $this->assertSame($cancellation, $canceled?->cancellation);
+        $this->assertSame($heldFailure, $canceled?->exception);
+        $this->assertNotNull($canceled?->response);
     }
 
     public function testRejectsRequestsOverMaxRequestSizeWithoutContentLength(): void

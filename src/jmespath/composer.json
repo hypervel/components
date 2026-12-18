@@ -33,7 +33,7 @@
         "hypervel/coroutine": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/support": "^0.4",
-        "symfony/console": "^8.1.10"
+        "symfony/console": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

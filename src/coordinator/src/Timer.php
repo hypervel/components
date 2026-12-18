@@ -131,10 +131,11 @@ class Timer
                     }
 
                     $result = null;
+                    $canceledFailure = null;
 
                     try {
                         // Finish each callback's deferred cleanup before starting the next tick.
-                        $result = $this->waiter->wait(function () use ($closure, $isClosing): mixed {
+                        $result = $this->waiter->wait(static function () use ($closure, $isClosing, &$canceledFailure): mixed {
                             try {
                                 return $closure($isClosing);
                             } catch (CanceledException) {
@@ -145,7 +146,7 @@ class Timer
                                     throw $exception;
                                 }
 
-                                $this->reportFailure($exception);
+                                $canceledFailure = $exception;
 
                                 return self::STOP;
                             }
@@ -154,6 +155,12 @@ class Timer
                         break;
                     } catch (Throwable $exception) {
                         $this->reportFailure($exception);
+                    }
+
+                    if ($canceledFailure !== null) {
+                        $this->reportFailure($canceledFailure);
+
+                        break;
                     }
 
                     if ($result === self::STOP || $isClosing) {

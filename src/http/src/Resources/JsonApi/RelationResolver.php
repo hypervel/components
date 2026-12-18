@@ -40,6 +40,7 @@ class RelationResolver
      */
     public function __construct(public string $relationName, Closure|string|null $resolver = null)
     {
+        // Capture only the name. Binding this closure to the resolver would keep both alive until cycle collection.
         $this->relationResolver = $resolver instanceof Closure
             ? $resolver
             : static fn ($resource) => $resource->getRelation($relationName);

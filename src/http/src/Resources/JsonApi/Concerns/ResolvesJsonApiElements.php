@@ -339,7 +339,9 @@ trait ResolvesJsonApiElements
             // Default loading stays batched across parents in prepareResourceRelationships().
             if (! empty($requestedRelationships) && ! $this->usesDefaultRelationshipLoading()) {
                 $models = $relatedModels
-                    ->map(fn (JsonApiResource|Model $related): mixed => $related instanceof JsonApiResource ? $related->resource : $related)
+                    ->map(static fn (JsonApiResource|Model $related): mixed => $related instanceof JsonApiResource
+                        ? ($related->usesRequestQueryString ? $related->resource : null)
+                        : $related)
                     ->whereInstanceOf(Model::class);
 
                 if ($models->isNotEmpty()) {
@@ -357,7 +359,7 @@ trait ResolvesJsonApiElements
                 $origin = $related instanceof JsonApiResource ? $related : null;
                 $relatedResource = $origin !== null ? $this->cloneRelatedResource($origin) : $this->makeRelatedResource($related, $resourceClass);
 
-                $relatedResource->requestedRelationships = $requestedRelationships;
+                $relatedResource->requestedRelationships = $relatedResource->usesRequestQueryString ? $requestedRelationships : [];
 
                 $identifier = $relatedResource->resolveResourceIdentifierObject($request);
                 $type = $identifier['type'];
@@ -407,7 +409,7 @@ trait ResolvesJsonApiElements
         $origin = $relatedModels instanceof JsonApiResource ? $relatedModels : null;
         $relatedResource = $origin !== null ? $this->cloneRelatedResource($origin) : $this->makeRelatedResource($relatedModel, $resourceClass);
 
-        $relatedResource->requestedRelationships = $requestedRelationships;
+        $relatedResource->requestedRelationships = $relatedResource->usesRequestQueryString ? $requestedRelationships : [];
 
         $identifier = $relatedResource->resolveResourceIdentifierObject($request);
         $this->loadedRelationshipsMap[] = [$relatedResource, $identifier['type'], $identifier['id'], null, $origin];
@@ -516,7 +518,7 @@ trait ResolvesJsonApiElements
             // Skip reconstruction failures; actual rendering validates resources and rescue preserves cancellation.
             $relatedResource = rescue(fn () => $relatedModels->first()->toResource($resourceClass), report: false);
 
-            if (! $relatedResource instanceof JsonApiResource) {
+            if (! $relatedResource instanceof JsonApiResource || ! $relatedResource->usesRequestQueryString) {
                 return;
             }
 

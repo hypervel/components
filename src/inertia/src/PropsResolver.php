@@ -342,6 +342,7 @@ class PropsResolver
         }
 
         foreach ($props as $key => $value) {
+            // Copy plain values as we go. Looking ahead for nested callbacks would scan the same branches twice.
             if ($canCopy && ! is_object($value) && $this->rescuedProps === []) {
                 if (! $filter && ! is_array($value)) {
                     $result[$key] = $value;

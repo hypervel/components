@@ -291,11 +291,7 @@ class ReverbServiceProvider extends ServiceProvider
             try {
                 $task();
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                FailureReporter::report($exception);
+                FailureReporter::reportUnlessCanceled($exception);
             }
         }
     }
@@ -492,12 +488,8 @@ class ReverbServiceProvider extends ServiceProvider
                         ->onQueue('reverb-webhook-flush');
                 }
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
                 // An unavailable Redis Cluster slot must not stop other applications' flushes.
-                FailureReporter::report($exception);
+                FailureReporter::reportUnlessCanceled($exception);
             }
         }
     }

@@ -551,7 +551,7 @@ class ModelSerializationTest extends TestCase
     public function testSerializationTypesEmptyCustomEloquentCollection(): void
     {
         $class = new ModelSerializationTypedCustomCollectionTestClass(
-            new ModelSerializationTestCustomUserCollection
+            new ModelSerializationTestCustomUserCollection([])
         );
 
         $serialized = serialize($class);
@@ -833,7 +833,7 @@ class ModelSerializationTestCustomUserCollection extends Collection
     /**
      * Create the collection from an array of models.
      */
-    public function __construct(array $items = [])
+    public function __construct(array $items)
     {
         parent::__construct($items);
     }

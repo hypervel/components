@@ -61,6 +61,7 @@ trait TransformsToResource
             return $resourceClass::make($this);
         }
 
+        // A custom guess can depend on the current request, so even a miss cannot be shared across requests.
         $resourceClass = static::$guessedResources[static::class] ??= static::inheritsModelMethods(
             ['guessResourceName'],
             [TransformsToResource::class]

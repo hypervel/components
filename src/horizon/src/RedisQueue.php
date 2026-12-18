@@ -193,6 +193,7 @@ class RedisQueue extends BaseQueue
             return $this->migrateAndPop($queue, $block);
         }
 
+        // One Redis call reserves the job before JobsMigrated runs. A throwing listener leaves it reserved.
         return $this->migrateAndPop($queue, $block, function (array $delayed, array $expired) use ($queue): void {
             $name = CoroutineContext::get(static::POPPING_QUEUE_CONTEXT_KEY, $queue);
 

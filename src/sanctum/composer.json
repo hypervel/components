@@ -46,8 +46,8 @@
         "hypervel/support": "^0.4",
         "league/uri-interfaces": "^7.6",
         "nesbot/carbon": "^3.15.3@dev",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "~8.1.15 || ^8.2.2"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

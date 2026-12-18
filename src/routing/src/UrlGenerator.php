@@ -352,6 +352,7 @@ class UrlGenerator implements UrlGeneratorContract
             return $this->forceScheme;
         }
 
+        // Only the current request can share cached scheme and root values. Cloned generators can have different fallback requests.
         if (static::class !== self::class && ($request = $this->getRequest()) !== RequestContext::getOrNull()) {
             return $request->getScheme() . '://';
         }

@@ -81,6 +81,7 @@ trait PerformsSafeStreamOperations
             $stream = $this->stream;
             $state = $this->streamState;
 
+            // Check on every write so external rotation cannot leave this worker writing to the archived file.
             if (! $refreshed && $state?->inode !== null) {
                 $inode = $this->getStreamInode();
 

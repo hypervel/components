@@ -23,8 +23,8 @@ use function unserialize;
  * This class centralizes the serialization logic needed for both
  * regular Redis operations and Lua script ARGV parameters.
  *
- * Writes use the operation's connection for native packing. Reads pass its
- * serializer mode so PHP can restore objects after the connection is released.
+ * Writes use the live connection for packing. Reads carry its serializer mode
+ * out of the checkout because a PHP wakeup hook may need the same pool slot.
  */
 class Serialization
 {
