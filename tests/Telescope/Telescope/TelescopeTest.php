@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Telescope\Telescope;
 
 use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Context\RequestContext;
@@ -399,7 +399,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('telescope:test-command'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('telescope:test-command'), new ArrayInput([])));
 
         $this->assertTrue(Telescope::isRecording());
     }
@@ -410,7 +410,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand($command), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand($command), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
     }
@@ -431,7 +431,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('custom:ignored'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('custom:ignored'), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
     }
@@ -451,7 +451,7 @@ class TelescopeTest extends FeatureTestCase
 
         Telescope::stopRecording();
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('custom:command'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('custom:command'), new ArrayInput([])));
 
         $this->assertTrue(Telescope::isRecording());
     }
@@ -461,7 +461,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('schedule:run'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('schedule:run'), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
 

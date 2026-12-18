@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
@@ -156,6 +157,7 @@ class QueueInstrumentation extends AbstractInstrumentation
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
         protected LogContextScopeFactory $logContextScopes,
+        protected ?TenancyIntegration $tenancy = null,
     ) {
         $this->consumerStates = new WeakMap;
     }
@@ -409,6 +411,10 @@ class QueueInstrumentation extends AbstractInstrumentation
                     self::MESSAGE_ENVELOPE_SIZE_ATTRIBUTE,
                     strlen($finalPayload),
                 );
+
+                if ($payload !== null) {
+                    $this->tenancy?->attachToQueueProducerSpan($span, $payload);
+                }
             }
         } catch (Throwable $exception) {
             // The job never reached the queue backend, and no later event can find this state.
@@ -623,6 +629,7 @@ class QueueInstrumentation extends AbstractInstrumentation
                 self::MESSAGE_ENVELOPE_SIZE_ATTRIBUTE,
                 strlen($event->job->getRawBody()),
             );
+            $this->tenancy?->attachToQueueConsumerSpan($span);
         }
 
         $this->consumedMessages?->add(1, $attributes, $context);

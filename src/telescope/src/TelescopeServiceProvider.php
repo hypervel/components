@@ -16,8 +16,10 @@ use Hypervel\Telescope\Actions\UninstallAction;
 use Hypervel\Telescope\Contracts\ClearableRepository;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Contracts\PrunableRepository;
+use Hypervel\Telescope\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Telescope\Storage\DatabaseEntriesRepository;
 use Hypervel\Telescope\Watchers\RedisWatcher;
+use Hypervel\Tenancy\TenancyManager;
 
 use function is_array;
 use function method_exists;
@@ -33,6 +35,10 @@ class TelescopeServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->registerCommands();
             $this->registerPublishing();
+        }
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
         }
 
         if (! config()->boolean('telescope.enabled')) {

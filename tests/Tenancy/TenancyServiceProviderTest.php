@@ -170,7 +170,6 @@ class TenancyServiceProviderTest extends TestCase
         );
         $this->assertSame('stack', $config->string('tenancy.cache.store'));
         $this->assertSame('tenancy-data', $config->string('tenancy.data_operations.connection'));
-        $this->assertSame(300, $config->integer('tenancy.scout.credentials.ttl_seconds'));
         $this->assertSame('9 2 * * *', $config->string('tenancy.credential_pruning.schedule'));
         $this->assertSame('32 * * * *', $config->string('tenancy.domains.checks.schedule'));
 
@@ -298,7 +297,7 @@ class TenancyServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert package configuration and optional migrations are publishable.
+     * Assert package configuration is publishable.
      */
     public function testProviderRegistersPublishGroups(): void
     {
@@ -310,19 +309,6 @@ class TenancyServiceProviderTest extends TestCase
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
                 'tenancy-config',
-            ),
-        );
-
-        $this->assertSame(
-            [
-                dirname(__DIR__, 2)
-                . '/src/tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
-                    'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
-                ),
-            ],
-            ServiceProvider::pathsToPublish(
-                TenancyServiceProvider::class,
-                'tenancy-notification-migrations',
             ),
         );
     }

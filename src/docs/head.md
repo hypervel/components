@@ -153,6 +153,8 @@ Runtime defaults override registered defaults and remain fallbacks for route and
 
 The canonical origin callback returns a value such as `https://team.example.com:8443`, without a path, or `null` to use the request's origin. It applies to automatic and relative canonical URLs; an explicit absolute URL keeps its own origin. Query strings and fragments in explicit URLs are preserved. Outside an HTTP request, automatic canonical URLs use `app.url`; supply the page path explicitly when rendering a particular page from a command or job.
 
+When `hypervel/tenancy` is enabled and no custom callback is registered, domain-resolved tenant pages default automatic and relative canonical URLs to the tenant's primary serving domain for the active role; see [Tenancy Head](/docs/{{version}}/tenancy#head).
+
 Each registration replaces the previous callback. Pass `null` to remove it. Callbacks may run more than once per response, such as when Inertia shares metadata and Blade renders the layout. Reuse settings already loaded for the request instead of querying the database each time.
 
 Page metadata and response status are isolated between concurrent requests. If one coroutine renders several independent pages, call `Head::flush()` between pages to clear its page metadata and status. Registered defaults and callbacks remain available.

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Http\Middleware;
 
 use Closure;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\TenancyManager;
@@ -37,18 +36,25 @@ class CheckTenantMaintenance
             return $next($request);
         }
 
-        $headers = [];
+        $configured = data_get(
+            $tenant->getAttribute('settings'),
+            'maintenance.retry_after',
+        );
+        $retryAfter = is_int($configured) && $configured >= 0
+            ? $configured
+            : null;
 
-        if ($tenant instanceof Model) {
-            $retryAfter = data_get(
-                $tenant->getAttribute('settings'),
-                'maintenance.retry_after',
-            );
+        $this->deny($retryAfter);
+    }
 
-            if (is_int($retryAfter) && $retryAfter >= 0) {
-                $headers['Retry-After'] = $retryAfter;
-            }
-        }
+    /**
+     * Throw the tenant-maintenance denial.
+     */
+    protected function deny(?int $retryAfter): never
+    {
+        $headers = $retryAfter !== null
+            ? ['Retry-After' => $retryAfter]
+            : [];
 
         throw new HttpException(
             503,

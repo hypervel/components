@@ -1036,7 +1036,7 @@ php artisan migrate
 ```
 
 > [!NOTE]
-> If your notifiable models are using [UUID or ULID primary keys](/docs/{{version}}/eloquent#uuid-and-ulid-keys), you should replace the `morphs` method with [uuidMorphs](/docs/{{version}}/migrations#column-method-uuidMorphs) or [ulidMorphs](/docs/{{version}}/migrations#column-method-ulidMorphs) in the notification table migration.
+> If your notifiable models are using [UUID or ULID primary keys](/docs/{{version}}/eloquent#uuid-and-ulid-keys), call `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` during boot before migrating, or update the morph columns in the generated migration. When [Tenancy](/docs/{{version}}/tenancy#database-notifications) is enabled, `make:notifications-table` and `Notifiable` automatically create and scope tenant-owned database notifications unless `notifications` is declared global.
 
 <a name="formatting-database-notifications"></a>
 ### Formatting Database Notifications

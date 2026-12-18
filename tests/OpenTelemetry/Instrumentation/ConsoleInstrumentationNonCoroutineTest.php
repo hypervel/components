@@ -7,6 +7,7 @@ namespace Hypervel\Tests\OpenTelemetry\Instrumentation;
 use ArrayObject;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
@@ -87,6 +88,7 @@ class ConsoleInstrumentationNonCoroutineTest extends TestCase
         $command = new ConsoleInstrumentationNonCoroutineCommand('package:discover');
         $input = new ArrayInput([]);
 
+        $this->events->dispatch(new BeforeExecute($command, $input));
         $this->events->dispatch(new BeforeHandle($command, $input));
         $this->assertTrue(Span::getCurrent()->getContext()->isValid());
         $this->events->dispatch(new AfterExecute($command, null, $input, 0));

@@ -6,7 +6,7 @@ namespace Hypervel\Sentry\Features;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Integration;
 use Sentry\Breadcrumb;
@@ -44,14 +44,14 @@ class ConsoleIntegration extends Feature
     {
         $dispatcher = $this->container->make('events');
 
-        $dispatcher->listen(BeforeHandle::class, [$this, 'beforeHandle']);
+        $dispatcher->listen(BeforeExecute::class, [$this, 'beforeExecute']);
         $dispatcher->listen(AfterExecute::class, [$this, 'afterExecute']);
     }
 
     /**
      * Handle a command before execution.
      */
-    public function beforeHandle(BeforeHandle $event): void
+    public function beforeExecute(BeforeExecute $event): void
     {
         if (! $command = $event->command->getName()) {
             return;
@@ -99,7 +99,7 @@ class ConsoleIntegration extends Feature
         $ownedScope = $commandScopeOwners[$event->command] ?? null;
 
         // An unmatched terminal must not pop a scope another command owns: an earlier
-        // BeforeHandle listener can stop propagation before this one runs. Membership
+        // BeforeExecute listener can stop propagation before this one runs. Membership
         // alone is not enough either, because every Sentry feature shares the Hub stack
         // and another feature may have pushed a newer frame that is not ours to pop.
         if ($ownedScope !== null && $this->isCurrentScope($ownedScope)) {

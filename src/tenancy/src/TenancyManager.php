@@ -6,6 +6,7 @@ namespace Hypervel\Tenancy;
 
 use Closure;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\NonCopyableContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Foundation\CachesRoutes;
@@ -13,8 +14,8 @@ use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Facades\Context;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenancyException;
@@ -35,6 +36,8 @@ use function is_string;
 class TenancyManager
 {
     private const string STACK_CONTEXT_KEY = '__tenancy.state_stack';
+
+    private const string REFRESH_TOKEN_CONTEXT_KEY = '__tenancy.refresh_token';
 
     public const string LOG_CONTEXT_KEY = 'tenancy.tenant_key';
 
@@ -241,6 +244,7 @@ class TenancyManager
         }
 
         CoroutineContext::get(self::STACK_CONTEXT_KEY)?->refreshTenant($tenant);
+        CoroutineContext::forget(self::REFRESH_TOKEN_CONTEXT_KEY);
     }
 
     /**
@@ -553,7 +557,12 @@ class TenancyManager
             return;
         }
 
-        $this->replaceState($stack->pop());
+        $previous = $stack->pop();
+
+        if ($previous !== $this->captureState()) {
+            $this->replaceState($previous);
+        }
+
         if ($stack->isEmpty()) {
             CoroutineContext::forget(self::STACK_CONTEXT_KEY);
         }
@@ -582,6 +591,56 @@ class TenancyManager
     }
 
     /**
+     * Reconcile the hydrated log context with the active tenant frame.
+     *
+     * @internal
+     */
+    public function reconcileLogContext(ContextRepository $context): void
+    {
+        $tenantKey = $this->tenantKey();
+
+        if ($tenantKey === null) {
+            $context->forget(self::LOG_CONTEXT_KEY);
+
+            return;
+        }
+
+        if ($context->get(self::LOG_CONTEXT_KEY) !== $tenantKey) {
+            $context->add(self::LOG_CONTEXT_KEY, $tenantKey);
+        }
+    }
+
+    /**
+     * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
+     *
+     * @internal
+     *
+     * @return Closure(): (Model&TenantContract)
+     */
+    public function lazyTenantResolver(string $key): Closure
+    {
+        $resolvedToken = null;
+        $resolvedTenant = null;
+
+        return function () use ($key, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
+            $token = CoroutineContext::getOrSet(
+                self::REFRESH_TOKEN_CONTEXT_KEY,
+                static fn (): NonCopyableContext => new class implements NonCopyableContext {},
+            );
+
+            if ($resolvedToken === $token && $resolvedTenant !== null) {
+                return $resolvedTenant;
+            }
+
+            $tenant = $this->loadTenantByKey($key);
+            $resolvedToken = $token;
+            $resolvedTenant = $tenant;
+
+            return $tenant;
+        };
+    }
+
+    /**
      * Return the current state or an empty frame.
      */
     protected function state(): TenancyState
@@ -605,17 +664,14 @@ class TenancyManager
     {
         if ($state === null) {
             CoroutineContext::forget(TenancyState::CONTEXT_KEY);
-            Context::forget(self::LOG_CONTEXT_KEY);
-
-            return;
+        } else {
+            CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
         }
 
-        CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
-
-        if ($state->tenantKey === null) {
-            Context::forget(self::LOG_CONTEXT_KEY);
-        } else {
-            Context::add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+        if ($state?->tenantKey !== null) {
+            ContextRepository::getInstance()->add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+        } elseif (ContextRepository::hasInstance()) {
+            ContextRepository::getInstance()->forget(self::LOG_CONTEXT_KEY);
         }
     }
 
