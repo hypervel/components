@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\ModelHydrationTest;
 
+use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
@@ -15,14 +16,22 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Database\Events\StatementPrepared;
+use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Database\Query\Processors\Processor;
+use Hypervel\Database\QueryException;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
+use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use stdClass;
 use UnitEnum;
 
@@ -221,9 +230,32 @@ class ModelHydrationTest extends TestCase
 
     public function testModelsHoldingPrivateObjectsAreConstructedPerRow(): void
     {
+        $source = (new PrivateObjectPost)->setTable('plain_posts');
+        $source->newManyFromBuilder($this->rows(2));
+        $this->assertNotNull($source->newManyFromBuilder($this->rows(2)));
+
         [$first, $second] = PrivateObjectPost::hydrate($this->rows(2))->all();
 
         $this->assertNotSame($first->state(), $second->state());
+    }
+
+    public function testVerifiedPrototypesStillCheckRuntimeCastsForReferences(): void
+    {
+        $rows = $this->rows(2);
+        $source = new Post;
+        $source->newManyFromBuilder($rows);
+        $source->newManyFromBuilder($rows);
+
+        $verified = new ReflectionProperty(Model::class, 'verifiedPrototypes');
+        $this->assertTrue($verified->getValue()[Post::class]);
+
+        $type = 'string';
+        $source->mergeCasts(['title' => &$type]);
+        $this->assertNull($source->newManyFromBuilder($rows));
+        $this->assertNotNull((new Post)->newManyFromBuilder($rows));
+
+        Model::clearBootedModels();
+        $this->assertSame([], $verified->getValue());
     }
 
     public function testModelsHoldingReferencesAreConstructedPerRow(): void
@@ -338,6 +370,164 @@ class ModelHydrationTest extends TestCase
         $this->createPosts();
 
         $this->assertCount(0, CallHydratingPost::query()->get());
+    }
+
+    public function testModelReadsLeaveTheBaseQueryInObjectModeEvenAfterFailure(): void
+    {
+        $this->createPosts();
+        $query = Post::query()->orderBy('id');
+
+        try {
+            $query->getModels(['posts.missing']);
+            $this->fail('Expected the missing column to fail.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('missing', $exception->getSql());
+        }
+
+        $this->assertNull($query->getQuery()->columns);
+        $post = $query->getModels(['id as 0', 'title as 0', 'id as 01'])[0];
+        $this->assertSame([0 => 'first', '01' => 1], $post->getAttributes());
+        $this->assertEquals((object) ['id' => 1, 'title' => 'first'], $query->toBase()->first());
+    }
+
+    public function testGroupLimitedModelRowsExcludeTheRowNumber(): void
+    {
+        $this->createPosts();
+        $query = Post::query()->orderBy('id')->groupLimit(1, 'title');
+
+        $this->assertSame([['id' => 1, 'title' => 'first']], $query->getQuery()->getForModels());
+    }
+
+    public function testBeforeQueryCanChooseTheRowFormatOrRegisterAnObjectCallback(): void
+    {
+        $this->createPosts();
+        $query = Post::query()->orderBy('id');
+        $query->getQuery()->beforeQuery(fn (QueryBuilder $query) => $query->fetchUsing(PDO::FETCH_NUM));
+        $this->assertSame([1, 'first'], $query->first()->getAttributes());
+
+        $query = Post::query()->orderBy('id');
+        $query->getQuery()->beforeQuery(fn (QueryBuilder $query) => $query->afterQuery(function (BaseCollection $rows): void {
+            $rows[0]->title = 'changed';
+        }));
+        $this->assertSame('changed', $query->first()->title);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testStatementListenersCanChooseTheFetchMode(bool $registerDuringExecution): void
+    {
+        $this->createPosts();
+        $connection = Model::resolveConnection();
+        $connection->setEventDispatcher($events = new Dispatcher);
+        $register = static fn () => $events->listen(
+            StatementPrepared::class,
+            static fn (StatementPrepared $event) => $event->statement->setFetchMode(PDO::FETCH_NUM)
+        );
+
+        if ($registerDuringExecution) {
+            $connection->beforeExecuting($register);
+        } else {
+            $register();
+        }
+
+        $this->assertSame([1, 'first'], Post::query()->orderBy('id')->first()->getAttributes());
+    }
+
+    public function testCustomStatementRunnersCanChooseTheFetchMode(): void
+    {
+        $this->createPosts();
+        $connection = new class(Model::resolveConnection()->getPdo()) extends SQLiteConnection {
+            /**
+             * Select numeric rows just before execution.
+             */
+            protected function runQueryCallback(string $query, array $bindings, Closure $callback): mixed
+            {
+                $this->fetchMode = PDO::FETCH_NUM;
+
+                return parent::runQueryCallback($query, $bindings, $callback);
+            }
+        };
+
+        $query = (new Builder($connection->query()))->setModel(new Post);
+        $this->assertSame([1, 'first'], $query->orderBy('id')->first()->getAttributes());
+    }
+
+    public function testCustomProcessorsStillReceiveObjects(): void
+    {
+        $this->createPosts();
+        $query = Post::query();
+        $query->getQuery()->processor = new class extends Processor {
+            /**
+             * Update the first row before hydration.
+             */
+            public function processSelect(QueryBuilder $query, array $results): array
+            {
+                $results[0]->title = 'processed';
+
+                return $results;
+            }
+        };
+
+        $this->assertSame('processed', $query->first()->title);
+    }
+
+    public function testCustomBaseBuildersStillFetchThroughGet(): void
+    {
+        $base = Double::for(QueryBuilder::class)->strict();
+        $base->expects('get')->with(['id'])->returns(new BaseCollection([(object) ['id' => 7]]));
+        $base->allows('getConnection')->returns(Model::resolveConnection());
+
+        $posts = Post::query()->setQuery($base)->getModels(['id']);
+
+        $this->assertSame(7, $posts[0]->id);
+    }
+
+    public function testCustomBuilderHydrationStillReceivesObjects(): void
+    {
+        $this->createPosts();
+        $builder = new class(Model::resolveConnection()->query()) extends Builder {
+            /**
+             * Update the first row during builder hydration.
+             */
+            public function hydrate(array $items): Collection
+            {
+                $items[0]->title = 'hydrated';
+
+                return parent::hydrate($items);
+            }
+        };
+
+        $this->assertSame('hydrated', $builder->setModel(new Post)->first()->title);
+    }
+
+    public function testCustomModelHydrationStillReceivesObjects(): void
+    {
+        $this->createPosts();
+        $model = new class extends Post {
+            /**
+             * Update a single row before creating the model.
+             */
+            public function newFromBuilder(array|object $attributes = [], UnitEnum|string|null $connection = null): static
+            {
+                $attributes->title = 'one';
+
+                return parent::newFromBuilder($attributes, $connection);
+            }
+        };
+        $this->assertSame('one', $model->setTable('posts')->newQuery()->first()->title);
+
+        $model = new class extends Post {
+            /**
+             * Update the first row before creating the models.
+             */
+            public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false, UnitEnum|string|null $connection = null): ?array
+            {
+                $records[0]->title = 'many';
+
+                return parent::newManyFromBuilder($records, $preventsLazyLoading, $connection);
+            }
+        };
+        $this->assertSame('many', $model->setTable('posts')->newQuery()->get()->first()->title);
     }
 
     /**
@@ -594,11 +784,13 @@ class PrivateObjectPost extends Model
     private stdClass $state;
 
     /**
-     * Give each constructed model its own state object.
+     * Add private state only on tables that need it.
      */
     public function setTable(string $table): static
     {
-        $this->state = new stdClass;
+        if ($table !== 'plain_posts') {
+            $this->state = new stdClass;
+        }
 
         return parent::setTable($table);
     }

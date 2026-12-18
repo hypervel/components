@@ -23,6 +23,26 @@ trait SupportsDefaultModels
     protected Closure|array|bool $withDefault = false;
 
     /**
+     * Initialize each parent with its default related model.
+     *
+     * @template TModel of Model
+     *
+     * @param array<int, TModel> $models
+     * @return array<int, TModel>
+     */
+    private function initializeDefaultRelation(array $models, string $relation): array
+    {
+        // Subclasses may supply a default even without withDefault().
+        $builtIn = static::class === self::class;
+
+        foreach ($models as $model) {
+            $model->setRelation($relation, $builtIn && ! $this->withDefault ? null : $this->getDefaultFor($model));
+        }
+
+        return $models;
+    }
+
+    /**
      * Make a new related instance for the given model.
      */
     abstract protected function newRelatedInstanceFor(Model $parent): Model;

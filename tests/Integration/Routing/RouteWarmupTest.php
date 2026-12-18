@@ -11,6 +11,7 @@ use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Controllers\HasMiddleware;
 use Hypervel\Routing\Controllers\Middleware;
 use Hypervel\Routing\Route;
+use Hypervel\Routing\RouteActionParameters;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteSignatureParameters;
@@ -124,17 +125,14 @@ class RouteWarmupTest extends TestCase
 
         $router->compileAndWarm();
 
-        // The reflection cache is static — verify it was populated by checking
-        // that calling warmReflection again returns instantly (cache hit).
-        // We can't directly read the protected static, but we can verify
-        // the method exists in cache by checking a new reflection won't be created.
         $reflectionProperty = new ReflectionProperty(ControllerDispatcher::class, 'reflectionCache');
         $cache = $reflectionProperty->getValue();
 
         $key = WarmupControllerWithHasMiddleware::class . '::index';
         $this->assertArrayHasKey($key, $cache);
-        $this->assertIsArray($cache[$key]);
-        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]);
+        $this->assertInstanceOf(RouteActionParameters::class, $cache[$key]);
+        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]->parameters);
+        $this->assertSame('id', $cache[$key]->dependencies[0]->getName());
     }
 
     public function testWarmUpPopulatesRouteSignatureParametersCache(): void

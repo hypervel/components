@@ -31,12 +31,13 @@ use function array_map;
 use function array_search;
 use function asort;
 use function count;
-use function explode;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_null;
 use function is_string;
+use function strrpos;
+use function substr;
 
 /**
  * @template TRelatedModel of Model
@@ -638,10 +639,20 @@ abstract class Relation implements BuilderContract
      */
     protected function whereInMethod(Model $model, string $key): string
     {
-        return $model->getKeyName() === last(explode('.', $key))
-            && in_array($model->getKeyType(), ['int', 'integer'])
+        return $model->getKeyName() === $this->unqualifyColumn($key)
+            && in_array($model->getKeyType(), ['int', 'integer'], true)
                 ? 'whereIntegerInRaw'
                 : 'whereIn';
+    }
+
+    /**
+     * Get the column name without its table or schema.
+     */
+    protected function unqualifyColumn(string $column): string
+    {
+        $dot = strrpos($column, '.');
+
+        return $dot === false ? $column : substr($column, $dot + 1);
     }
 
     /**

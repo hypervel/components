@@ -149,6 +149,12 @@ class Builder implements BuilderContract
      */
     protected static array $defaultModelHydration = [];
 
+    /** @var array<class-string, bool> */
+    private static array $defaultBuilderHydration = [];
+
+    /** @var array<class-string<Model>, bool> */
+    private static array $acceptsArrayRows = [];
+
     /**
      * All of the locally registered builder macros.
      *
@@ -1076,6 +1082,10 @@ class Builder implements BuilderContract
      */
     public function getModels(array|string $columns = ['*']): array
     {
+        if ($this->query::class === QueryBuilder::class && $this->canHydrateArrayRows()) {
+            return $this->hydrate($this->query->getForModels($columns))->all();
+        }
+
         $items = $this->query->get($columns)->all();
 
         // Unlike Laravel, the rows are hydrated on this builder: the model would forward the call to a
@@ -1087,6 +1097,26 @@ class Builder implements BuilderContract
             || ($this->pendingAttributes !== [] && ! self::usesDefaultModelCreation())
             ? $this->model->hydrate($items)
             : $this->hydrate($items))->all();
+    }
+
+    /**
+     * Determine whether the framework handles every step that receives the raw rows.
+     */
+    private function canHydrateArrayRows(): bool
+    {
+        // A custom factory can substitute a different model for hydration.
+        $defaultBuilder = self::$defaultBuilderHydration[static::class] ??= self::usesDefaultModelCreation()
+            && (new ReflectionMethod(static::class, 'hydrate'))->class === self::class;
+
+        if (! $defaultBuilder) {
+            return false;
+        }
+
+        $class = $this->model::class;
+
+        return self::$acceptsArrayRows[$class] ??= self::usesDefaultModelHydration($class)
+            && (new ReflectionMethod($class, 'newFromBuilder'))->class === Model::class
+            && (new ReflectionMethod($class, 'newManyFromBuilder'))->class === Model::class;
     }
 
     /**
@@ -2337,9 +2367,12 @@ class Builder implements BuilderContract
      */
     public function withoutEagerLoad(array $relations): static
     {
-        $relations = array_diff(array_keys($this->model->getRelations()), $relations);
+        // Keep the model's other loaded relations without replacing constraints already on the query.
+        $this->without($relations);
 
-        return $this->with($relations);
+        $loaded = array_diff(array_keys($this->model->getRelations()), $relations, array_keys($this->eagerLoad));
+
+        return $loaded === [] ? $this : $this->with(array_filter($loaded, is_string(...)));
     }
 
     /**
@@ -2499,6 +2532,8 @@ class Builder implements BuilderContract
         static::$macros = [];
         static::$defaultModelCreation = [];
         static::$defaultModelHydration = [];
+        self::$defaultBuilderHydration = [];
+        self::$acceptsArrayRows = [];
     }
 
     /**

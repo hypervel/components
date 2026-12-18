@@ -1623,7 +1623,7 @@ class Router implements BindingRegistrar, RegistrarContract
             if ($class !== null) {
                 $method = ltrim(strrchr($route->getAction('uses'), '@') ?: '', '@');
 
-                if ($method !== '' && method_exists($class, $method)) {
+                if ($method !== '') {
                     ControllerDispatcher::warmReflection($class, $method);
                 }
             }

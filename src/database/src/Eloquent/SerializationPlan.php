@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent;
 
+use ReflectionReference;
+
 use function array_flip;
-use function in_array;
 
 /**
  * How the models of one class convert their stored attributes to an array.
@@ -37,6 +38,12 @@ class SerializationPlan
      */
     public const int STRING = 3;
 
+    private const array SCALAR_CASTS = [
+        'int' => self::INTEGER, 'integer' => self::INTEGER,
+        'bool' => self::BOOLEAN, 'boolean' => self::BOOLEAN,
+        'string' => self::STRING,
+    ];
+
     /**
      * The casts the plan's keys follow from.
      *
@@ -66,6 +73,15 @@ class SerializationPlan
      * @var array<array-key, string>
      */
     public private(set) array $remainingCasts;
+
+    /** @var array<array-key, string> */
+    public readonly array $declaredCasts;
+
+    /** @var array<int, string> */
+    public readonly array $hidden;
+
+    /** @var array<int, string> */
+    public readonly array $visible;
 
     /**
      * The class's hidden attribute names, as keys.
@@ -105,13 +121,13 @@ class SerializationPlan
     public function __construct(
         array $casts,
         public readonly bool $comparesCastProperties,
-        public readonly array $declaredCasts,
+        array $declaredCasts,
         public readonly bool $incrementing,
         public readonly ?string $primaryKey,
         public readonly string $keyType,
         public readonly bool $usesUniqueIds,
-        public readonly array $hidden,
-        public readonly array $visible,
+        array $hidden,
+        array $visible,
         public readonly ?array $timestamps,
         public readonly array $mutated,
         public readonly bool $defaultCastSerialization,
@@ -120,9 +136,52 @@ class SerializationPlan
         public readonly bool $inheritsConnectionName,
         public readonly bool $inheritsAttributesToArray,
     ) {
-        $this->hiddenKeys = array_flip($hidden);
-        $this->visibleKeys = array_flip($visible);
+        $this->declaredCasts = self::snapshot($declaredCasts);
+        $this->hidden = self::snapshot($hidden);
+        $this->visible = self::snapshot($visible);
+        $this->hiddenKeys = array_flip($this->hidden);
+        $this->visibleKeys = array_flip($this->visible);
         $this->classify($casts);
+    }
+
+    /**
+     * Detach references so the plan's settings cannot change independently of the keys derived from them.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $values
+     * @return array<TKey, TValue>
+     */
+    private static function snapshot(array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if (ReflectionReference::fromArrayElement($values, $key) !== null) {
+                return self::copyValues($values);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Copy each value without carrying over PHP references.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $values
+     * @return array<TKey, TValue>
+     */
+    private static function copyValues(array $values): array
+    {
+        $copy = [];
+
+        foreach ($values as $key => $value) {
+            $copy[$key] = $value;
+        }
+
+        return $copy;
     }
 
     /**
@@ -155,25 +214,26 @@ class SerializationPlan
     {
         $dates = $this->timestamps ?? [];
         $scalars = $remainingCasts = [];
+        $mutated = $this->mutated === [] ? [] : array_flip($this->mutated);
+        $scalarCasts = $this->defaultCastSerialization ? self::SCALAR_CASTS : [];
+        $dateCasts = $this->defaultCastSerialization && $this->defaultDateSerialization;
 
         foreach ($casts as $key => $cast) {
-            if (in_array((string) $key, $this->mutated, true)) {
+            if (ReflectionReference::fromArrayElement($casts, $key) !== null) {
+                $casts = self::copyValues($casts);
+            }
+
+            if (isset($mutated[$key])) {
                 continue;
             }
 
-            if (! $this->defaultCastSerialization) {
-                $remainingCasts[$key] = $cast;
-            } elseif ($this->defaultDateSerialization && ($cast === 'datetime' || $cast === 'immutable_datetime')) {
+            if (isset($scalarCasts[$cast])) {
+                $scalars[$key] = $scalarCasts[$cast];
+            } elseif ($dateCasts && ($cast === 'datetime' || $cast === 'immutable_datetime')) {
                 // Custom date methods must run after accessors for casts, even on columns
                 // already serialized as timestamps. The default methods combine both steps,
                 // so a Date::use() handler runs once instead of twice on those columns.
                 $dates[$key] = $cast;
-            } elseif ($cast === 'int' || $cast === 'integer') {
-                $scalars[$key] = self::INTEGER;
-            } elseif ($cast === 'bool' || $cast === 'boolean') {
-                $scalars[$key] = self::BOOLEAN;
-            } elseif ($cast === 'string') {
-                $scalars[$key] = self::STRING;
             } else {
                 $remainingCasts[$key] = $cast;
             }

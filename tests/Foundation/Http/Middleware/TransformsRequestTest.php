@@ -132,6 +132,20 @@ class TransformsRequestTest extends TestCase
         $middleware->handle($request, fn () => null);
     }
 
+    #[DataProvider('middlewareProvider')]
+    public function testNestedQueryAndBodyPathsShareTheDefaultKeyBudget(string $middlewareClass): void
+    {
+        // Each bag accounts for just over 10 MiB once the prefix is counted for every child.
+        $input = [str_repeat('x', 105000) => array_fill(0, 99, 1)];
+        $middleware = new $middlewareClass;
+
+        $this->assertTrue($middleware->handle(new Request($input), static fn () => true));
+
+        $this->expectException(PostTooLargeException::class);
+
+        $middleware->handle(new Request($input, $input), static fn () => null);
+    }
+
     public function testKeyBudgetResetsWhenMiddlewareIsReused(): void
     {
         $middleware = new class extends TransformsRequest {

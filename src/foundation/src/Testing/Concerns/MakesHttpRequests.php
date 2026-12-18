@@ -18,6 +18,7 @@ use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
+use Hypervel\Session\SessionState;
 use Hypervel\Session\Store as SessionStore;
 use Hypervel\Support\Collection;
 use Hypervel\Testing\LoggedExceptionCollection;
@@ -672,13 +673,11 @@ trait MakesHttpRequests
 
         /** @var SessionStore $session */
         $session = $request->session();
-        [$startedKey, $idKey, $attributesKey] = $this->sessionStoreContextKeys($session);
+        [$stateKey] = $this->sessionStoreContextKeys($session);
 
         return [
             SessionStore::CONTEXT_KEY => $session,
-            $startedKey => $session->isStarted(),
-            $idKey => $session->getId(),
-            $attributesKey => $session->all(),
+            $stateKey => new SessionState($session->isStarted(), $session->getId(), $session->all()),
         ];
     }
 
@@ -708,13 +707,7 @@ trait MakesHttpRequests
      */
     protected function sessionStoreContextKeys(SessionStore $session): array
     {
-        $suffix = (string) spl_object_id($session);
-
-        return [
-            SessionStore::STARTED_CONTEXT_KEY_PREFIX . $suffix,
-            SessionStore::ID_CONTEXT_KEY_PREFIX . $suffix,
-            SessionStore::ATTRIBUTES_CONTEXT_KEY_PREFIX . $suffix,
-        ];
+        return [SessionStore::STATE_CONTEXT_KEY_PREFIX . spl_object_id($session)];
     }
 
     /**

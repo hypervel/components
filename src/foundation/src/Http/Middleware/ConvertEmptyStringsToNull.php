@@ -28,7 +28,13 @@ class ConvertEmptyStringsToNull extends TransformsRequest
             }
         }
 
-        return parent::handle($request, $next);
+        if (static::class !== self::class) {
+            return parent::handle($request, $next);
+        }
+
+        $this->cleanStrings($request);
+
+        return $next($request);
     }
 
     /**

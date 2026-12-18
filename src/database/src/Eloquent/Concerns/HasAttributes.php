@@ -83,6 +83,7 @@ use function checkdate;
 use function class_exists;
 use function constant;
 use function count;
+use function ctype_lower;
 use function date_default_timezone_get;
 use function enum_exists;
 use function explode;
@@ -96,6 +97,7 @@ use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
+use function is_bool;
 use function is_callable;
 use function is_float;
 use function is_int;
@@ -287,7 +289,7 @@ trait HasAttributes
     protected static array $setAttributeMutatorCache = [];
 
     /**
-     * The maximum number of attribute names whose lookups are retained for each class.
+     * The limit for each class's attribute lookups and the shared relation name table.
      */
     protected const int MAX_ATTRIBUTE_LOOKUPS = 1024;
 
@@ -360,6 +362,13 @@ trait HasAttributes
      * @var array<class-string, array<string, array{studly: string, camel: string}>>
      */
     protected static array $attributeMethodNames = [];
+
+    /**
+     * The snake-case spellings of relation names, shared across model classes.
+     *
+     * @var array<string, string>
+     */
+    private static array $snakeRelationNames = [];
 
     /**
      * The normalized casts declared by each model class.
@@ -551,17 +560,16 @@ trait HasAttributes
         $defaults = (new ReflectionProperty(static::class, 'casts'))->getDefaultValue() ?? [];
         $declared = self::mergeAttributeMaps($defaults, $methodCasts);
 
-        if ($casts === $declared) {
-            return $normalized;
-        }
+        // A reference in a declaration must not let later changes admit runtime casts to worker caches.
+        $types = [];
 
         foreach ($casts as $key => $cast) {
-            if (($declared[$key] ?? null) !== $cast) {
-                unset($normalized[$key]);
+            if (($declared[$key] ?? null) === $cast) {
+                $types[$key] = $normalized[$key];
             }
         }
 
-        return $normalized;
+        return $types;
     }
 
     /**
@@ -721,16 +729,18 @@ trait HasAttributes
         // The model's own hidden and visible names apply, as in getArrayableItems().
         // Known difference: these and the casts above are read once, before any attribute code runs. An accessor
         // that changes them on its own model while it is converted is not followed, here or for the appends below.
-        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
-        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+        $visible = $this->visible;
+        $hidden = $this->hidden;
 
         $attributes = $this->attributes;
 
         if ($visible !== []) {
+            $visible = $visible === $plan->visible ? $plan->visibleKeys : array_flip($visible);
             $attributes = array_intersect_key($attributes, $visible);
         }
 
         if ($hidden !== []) {
+            $hidden = $hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($hidden);
             $attributes = array_diff_key($attributes, $hidden);
         }
 
@@ -783,6 +793,7 @@ trait HasAttributes
             }
         }
 
+        // Writing even an unchanged value can make PHP copy the entire row.
         foreach ($plan->scalars as $key => $cast) {
             if (! isset($attributes[$key])) {
                 continue;
@@ -791,10 +802,14 @@ trait HasAttributes
             $value = $attributes[$key];
 
             if ($cast === SerializationPlan::INTEGER) {
-                $attributes[$key] = (int) $value;
+                if (! is_int($value)) {
+                    $attributes[$key] = (int) $value;
+                }
             } elseif ($cast === SerializationPlan::BOOLEAN) {
-                $attributes[$key] = (bool) $value;
-            } else {
+                if (! is_bool($value)) {
+                    $attributes[$key] = (bool) $value;
+                }
+            } elseif (! is_string($value)) {
                 $attributes[$key] = (string) $value;
             }
         }
@@ -1166,7 +1181,7 @@ trait HasAttributes
     /**
      * Get the model's relationships in array form.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function relationsToArray(): array
     {
@@ -1179,13 +1194,18 @@ trait HasAttributes
      * Get the model's relationships in array form within the given serialization pass.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function relationsToArrayWithin(?SerializationPass $pass): array
     {
         $attributes = [];
 
-        foreach ($this->getArrayableRelations() as $key => $value) {
+        // Only serializeModels() supplies a pass, after checking for custom relation and visibility methods.
+        $relations = $pass !== null && $this->visible === [] && $this->hidden === []
+            ? $this->relations
+            : $this->getArrayableRelations();
+
+        foreach ($relations as $key => $value) {
             // Unlike Laravel, a related model that the parents of a collection share is converted once per
             // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
             // code that gives another array for an unchanged model, or changes a shared model during the
@@ -1216,8 +1236,8 @@ trait HasAttributes
             // If the relationships snake-casing is enabled, we will snake case this
             // key so that the relation attribute is snake cased in this returned
             // array to the developers, making this consistent with attributes.
-            if (static::$snakeAttributes) {
-                $key = StrCache::snake($key);
+            if (static::$snakeAttributes && is_string($key) && ! ctype_lower($key)) {
+                $key = self::$snakeRelationNames[$key] ?? self::snakeRelationName($key);
             }
 
             $attributes[$key] = $relation;
@@ -1227,9 +1247,25 @@ trait HasAttributes
     }
 
     /**
+     * Remember the snake-case name without retaining every alias passed to setRelation().
+     */
+    private static function snakeRelationName(string $key): string
+    {
+        if (count(self::$snakeRelationNames) >= self::MAX_ATTRIBUTE_LOOKUPS) {
+            self::$snakeRelationNames = array_slice(
+                self::$snakeRelationNames,
+                intdiv(self::MAX_ATTRIBUTE_LOOKUPS, 2),
+                preserve_keys: true
+            );
+        }
+
+        return self::$snakeRelationNames[$key] = Str::snake($key);
+    }
+
+    /**
      * Get an attribute array of all arrayable relations.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getArrayableRelations(): array
     {
@@ -1239,10 +1275,11 @@ trait HasAttributes
     /**
      * Get an attribute array of all arrayable values.
      *
+     * @template TKey of array-key
      * @template TValue
      *
-     * @param array<string, TValue> $values
-     * @return array<string, TValue>
+     * @param array<TKey, TValue> $values
+     * @return array<TKey, TValue>
      */
     protected function getArrayableItems(array $values): array
     {
@@ -2026,7 +2063,10 @@ trait HasAttributes
 
                 $this->attributes[$key] = $value;
 
-                unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+                // Avoid allocating two empty tables just to unset a key, as in offsetUnset().
+                if ($this->attributeCastCache !== []) {
+                    unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+                }
 
                 return $this;
             }
@@ -2086,7 +2126,9 @@ trait HasAttributes
 
         $this->attributes[$key] = $value;
 
-        unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        if ($this->attributeCastCache !== []) {
+            unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        }
 
         return $this;
     }

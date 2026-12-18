@@ -5,17 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Routing;
 
 use Hypervel\Container\Util;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Reflector;
 use ReflectionClass;
-use ReflectionMethod;
 use ReflectionParameter;
 use stdClass;
 
+use function array_key_exists;
 use function array_splice;
 use function array_values;
-use function is_null;
-use function method_exists;
+use function is_string;
 
 trait ResolvesRouteDependencies
 {
@@ -48,14 +46,9 @@ trait ResolvesRouteDependencies
      */
     protected function resolveClassMethodDependencies(array $parameters, object $instance, string $method): array
     {
-        if (! method_exists($instance, $method)) {
-            return $parameters;
-        }
+        $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($instance), $method);
 
-        return $this->resolveMethodDependencies(
-            $parameters,
-            (new ReflectionMethod($instance, $method))->getParameters()
-        );
+        return $action === null ? $parameters : $this->resolveMethodDependencies($parameters, $action->getParameters());
     }
 
     /**
@@ -67,29 +60,52 @@ trait ResolvesRouteDependencies
      */
     public function resolveMethodDependencies(array $parameters, array $reflectedParameters): array
     {
-        if ($reflectedParameters === []) {
-            return $parameters;
-        }
+        return $reflectedParameters === [] ? $parameters : $this->resolveDependencies($parameters, $reflectedParameters);
+    }
 
+    /**
+     * Resolve dependencies at their original positions in the action signature.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<int, class-string|ReflectionParameter> $dependencies
+     * @return array<array-key, mixed>
+     */
+    private function resolveDependencies(array $parameters, array $dependencies): array
+    {
         $instanceCount = 0;
+        // Defaults use the original route values, before injected dependencies shift their positions.
+        $originalParameters = $parameters;
 
-        $values = array_values($parameters);
+        foreach ($dependencies as $key => $parameter) {
+            if (is_string($parameter)) {
+                if (! $this->alreadyInParameters($parameter, $parameters)) {
+                    ++$instanceCount;
+                    $this->spliceIntoParameters($parameters, $key, $this->resolveClassParameter($parameter));
+                }
 
-        $skippableValue = new stdClass;
+                continue;
+            }
 
-        foreach ($reflectedParameters as $key => $parameter) {
+            $values ??= array_values($originalParameters);
+            $skippableValue ??= new stdClass;
             $instance = $this->transformDependency($parameter, $parameters, $skippableValue);
 
             if ($instance !== $skippableValue) {
                 ++$instanceCount;
 
                 $this->spliceIntoParameters($parameters, $key, $instance);
-            } elseif (! isset($values[$key - $instanceCount])
-                      && $parameter->isDefaultValueAvailable()) {
-                $this->spliceIntoParameters($parameters, $key, $parameter->getDefaultValue());
+            } elseif (! isset($values[$key - $instanceCount]) && $parameter->isDefaultValueAvailable()) {
+                $instance = $parameter->getDefaultValue();
+                $this->spliceIntoParameters($parameters, $key, $instance);
+            } elseif (array_key_exists($key - $instanceCount, $values)) {
+                $instance = $values[$key - $instanceCount];
+            } else {
+                continue;
             }
 
-            $this->container->fireAfterResolvingAttributeCallbacks($parameter->getAttributes(), $instance);
+            if (($attributes = $parameter->getAttributes()) !== []) {
+                $this->container->fireAfterResolvingAttributeCallbacks($attributes, $instance);
+            }
         }
 
         return $parameters;
@@ -112,14 +128,22 @@ trait ResolvesRouteDependencies
         // the list of parameters. If it is we will just skip it as it is probably a model
         // binding and we do not want to mess with those; otherwise, we resolve it here.
         if ($className && ! $this->alreadyInParameters($className, $parameters)) {
-            $isEnum = static::$enumCache[$className] ??= (new ReflectionClass($className))->isEnum();
-
-            return $parameter->isDefaultValueAvailable()
-                ? ($isEnum ? $parameter->getDefaultValue() : null)
-                : $this->container->make($className);
+            return $this->resolveClassParameter($className, $parameter);
         }
 
         return $skippableValue;
+    }
+
+    /**
+     * Resolve a class dependency or its optional enum default.
+     */
+    private function resolveClassParameter(string $className, ?ReflectionParameter $parameter = null): mixed
+    {
+        $isEnum = static::$enumCache[$className] ??= (new ReflectionClass($className))->isEnum();
+
+        return $parameter?->isDefaultValueAvailable()
+            ? ($isEnum ? $parameter->getDefaultValue() : null)
+            : $this->container->make($className);
     }
 
     /**
@@ -129,7 +153,13 @@ trait ResolvesRouteDependencies
      */
     protected function alreadyInParameters(string $class, array $parameters): bool
     {
-        return ! is_null(Arr::first($parameters, fn (mixed $value): bool => $value instanceof $class));
+        foreach ($parameters as $value) {
+            if ($value instanceof $class) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

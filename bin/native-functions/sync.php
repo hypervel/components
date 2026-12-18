@@ -202,7 +202,7 @@ class NativeFunctionsSync
         return [array_map(static function (array $files): array {
             sort($files);
 
-            return array_values($files);
+            return $files;
         }, $excluded), $bypasses];
     }
 

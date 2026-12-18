@@ -65,6 +65,52 @@ class EagerKeyReadsTest extends TestCase
         }
     }
 
+    public function testCustomBelongsToKeysAndDefaultsAreUsedDuringEagerLoading(): void
+    {
+        $users = User::query()->whereKey([1, 4])->orderBy('id')->get()->all();
+        $relation = Relation::noConstraints(fn () => new class(Team::query(), new User, 'team_id', 'id', 'team') extends BelongsTo {
+            /**
+             * Redirect assigned users to the second team.
+             */
+            protected function getForeignKeyFrom(Model $model): ?int
+            {
+                return $model->team_id === null ? null : 2;
+            }
+
+            /**
+             * Provide a default even without withDefault().
+             */
+            protected function getDefaultFor(Model $parent): Model
+            {
+                return (new Team)->setRawAttributes(['id' => 0]);
+            }
+        });
+
+        $relation->addEagerConstraints($users);
+        $relation->match($relation->initRelation($users, 'team'), $relation->getEager(), 'team');
+
+        $this->assertSame(2, $users[0]->team->id);
+        $this->assertSame(0, $users[1]->team->id);
+    }
+
+    public function testCustomInverseHooksRunWithoutAnExplicitChaperone(): void
+    {
+        $user = User::find(1);
+        $relation = new class(Post::query(), $user, 'posts.user_id', 'id') extends HasMany {
+            /**
+             * Link each post to its author.
+             */
+            protected function applyInverseRelationToModel(Model $model, ?Model $parent = null): Model
+            {
+                return $model->setRelation('author', $parent);
+            }
+        };
+
+        $relation->match([$user], $relation->get(), 'posts');
+
+        $this->assertSame($user, $user->posts->first()->author);
+    }
+
     public function testMatchingOtherModelsReadsTheirOwnKeys(): void
     {
         $constrained = User::query()->whereKey([1, 2])->orderBy('id')->get()->all();

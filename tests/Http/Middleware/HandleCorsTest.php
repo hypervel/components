@@ -164,6 +164,16 @@ class HandleCorsTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    public function testNumericHostDoesNotSelectAPathByIndex(): void
+    {
+        $response = $this->dispatchRequest('GET', 'api/ping', [
+            'Host' => '1',
+            'Origin' => 'http://localhost',
+        ], ['paths' => ['api/*', 'sanctum/csrf-cookie']]);
+
+        $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+    }
+
     public function testErrorResponseStillReceivesCorsHeaders(): void
     {
         $response = $this->dispatchRequest('POST', 'api/error', [

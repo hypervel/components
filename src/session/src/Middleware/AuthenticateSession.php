@@ -17,7 +17,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use function call_user_func;
 use function explode;
 use function hash_equals;
-use function is_null;
 use function is_string;
 use function sprintf;
 
@@ -43,7 +42,7 @@ class AuthenticateSession implements AuthenticatesSessions
      */
     public function handle(Request $request, Closure $next): mixed
     {
-        if (! $request->hasSession() || ! $request->user() || ! $request->user()->getAuthPassword()) {
+        if (! $request->hasSession() || ! ($user = $request->user()) || ! $user->getAuthPassword()) {
             return $next($request);
         }
 
@@ -59,21 +58,24 @@ class AuthenticateSession implements AuthenticatesSessions
             }
         }
 
-        if (! $request->session()->has('password_hash_' . $this->auth->getDefaultDriver())) {
-            $this->storePasswordHashInSession($request);
-        }
-
         $sessionPasswordHash = $request->session()->get('password_hash_' . $this->auth->getDefaultDriver());
+
+        if ($sessionPasswordHash === null) {
+            $this->storePasswordHashInSession($request);
+            $sessionPasswordHash = $request->session()->get('password_hash_' . $this->auth->getDefaultDriver());
+        }
 
         if (! $this->validatePasswordHash($request->user()->getAuthPassword(), $sessionPasswordHash)) {
             $this->logout($request);
         }
 
-        return tap($next($request), function () use ($request) {
-            if (! is_null($this->resolveStatefulGuard()->user())) {
-                $this->storePasswordHashInSession($request);
-            }
-        });
+        $response = $next($request);
+
+        if ($this->resolveStatefulGuard()->user() !== null) {
+            $this->storePasswordHashInSession($request);
+        }
+
+        return $response;
     }
 
     /**
@@ -81,17 +83,15 @@ class AuthenticateSession implements AuthenticatesSessions
      */
     protected function storePasswordHashInSession(Request $request): void
     {
-        if (! $request->user()) {
+        if (! ($user = $request->user())) {
             return;
         }
 
-        $passwordHash = $request->user()->getAuthPassword();
+        $passwordHash = $user->getAuthPassword();
 
         $passwordHash = $this->resolveStatefulGuard()->hashPasswordForCookie($passwordHash);
 
-        $request->session()->put([
-            'password_hash_' . $this->auth->getDefaultDriver() => $passwordHash,
-        ]);
+        $request->session()->put('password_hash_' . $this->auth->getDefaultDriver(), $passwordHash);
     }
 
     /**

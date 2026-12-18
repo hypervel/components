@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Session;
 
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Http\Request;
 use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
+use Symfony\Component\HttpFoundation\Cookie;
 
 use function is_array;
 use function is_int;
@@ -34,11 +36,13 @@ class CookieSessionHandler implements SessionHandlerInterface
      * @param CookieJar $cookie the cookie jar instance
      * @param int $minutes the number of minutes the session should be valid
      * @param bool $expireOnClose indicates whether the session should be expired when the browser closes
+     * @param null|Repository $config the session settings for request cookies
      */
     public function __construct(
         protected CookieJar $cookie,
         protected int $minutes,
-        protected bool $expireOnClose = false
+        protected bool $expireOnClose = false,
+        protected ?Repository $config = null,
     ) {
     }
 
@@ -86,19 +90,31 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     public function write(string $sessionId, string $data): bool
     {
-        $this->cookie->queue($sessionId, serialize([
+        $value = serialize([
             'data' => $data,
             'expires' => $this->availableAt($this->minutes * 60),
-        ]), $this->expireOnClose ? 0 : $this->minutes);
+        ]);
+
+        $this->queueCookie($this->cookie->make($sessionId, $value, $this->expireOnClose ? 0 : $this->minutes));
 
         return true;
     }
 
     public function destroy(string $sessionId): bool
     {
-        $this->cookie->queue($this->cookie->forget($sessionId));
+        $this->queueCookie($this->cookie->forget($sessionId));
 
         return true;
+    }
+
+    /**
+     * Queue the payload cookie for the same host and path as the session ID.
+     */
+    private function queueCookie(Cookie $cookie): void
+    {
+        $request = CoroutineContext::get(self::REQUEST_CONTEXT_KEY_PREFIX . spl_object_id($this));
+
+        $this->cookie->queue(SessionCookie::scope($cookie, $request, $this->config));
     }
 
     public function gc(int $lifetime): int

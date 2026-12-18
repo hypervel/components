@@ -88,25 +88,33 @@ class TrimStringsTest extends TestCase
     public function testGlobalExceptAppliesToAnExistingMiddlewareInstance(): void
     {
         $middleware = new TrimStrings;
+        $input = ['token' => ' value ', 'users' => [['secret' => ' key ', 'name' => ' Taylor ']]];
 
-        $this->assertSame('value', $this->handle($middleware, ['token' => ' value '])->input('token'));
+        $this->assertSame('value', $this->handle($middleware, $input)->input('token'));
 
-        TrimStrings::except('token');
+        TrimStrings::except(['token', 'users.*.secret']);
 
-        $this->assertSame(' value ', $this->handle($middleware, ['token' => ' value '])->input('token'));
+        $request = $this->handle($middleware, $input);
+        $this->assertSame(' value ', $request->input('token'));
+        $this->assertSame(' key ', $request->input('users.0.secret'));
+        $this->assertSame('Taylor', $request->input('users.0.name'));
     }
 
     public function testFlushStateAppliesToAnExistingMiddlewareInstance(): void
     {
         TrimStrings::except('token');
+        TrimStrings::except('users.*.secret');
 
         $middleware = new TrimStrings;
+        $input = ['token' => ' value ', 'users' => [['secret' => ' key ']]];
 
-        $this->assertSame(' value ', $this->handle($middleware, ['token' => ' value '])->input('token'));
+        $this->assertSame($input, $this->handle($middleware, $input)->query->all());
 
         TrimStrings::flushState();
 
-        $this->assertSame('value', $this->handle($middleware, ['token' => ' value '])->input('token'));
+        $request = $this->handle($middleware, $input);
+        $this->assertSame('value', $request->input('token'));
+        $this->assertSame('key', $request->input('users.0.secret'));
     }
 
     public function testInstanceExceptChangesAreUsedBySubsequentRequests(): void

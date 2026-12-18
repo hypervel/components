@@ -12,6 +12,7 @@ use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Support\Collection;
+use Hypervel\Support\StrCache;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
@@ -251,6 +252,27 @@ class ModelAttributeShortcutsTest extends TestCase
 
         $post->setRawAttributes(['published_at' => '2026-03-04 23:00:00']);
         $this->assertFalse($post->isDirty());
+    }
+
+    public function testDynamicRelationNamesAreBoundedDuringSerialization(): void
+    {
+        $limit = (new ReflectionClassConstant(Model::class, 'MAX_ATTRIBUTE_LOOKUPS'))->getValue();
+        $globalNames = new ReflectionProperty(StrCache::class, 'snakeCache');
+        $relationNames = new ReflectionProperty(Model::class, 'snakeRelationNames');
+        $post = new Post;
+        $before = $globalNames->getValue();
+
+        for ($i = 0; $i <= $limit; ++$i) {
+            $post->setRelations(["annualReport{$i}" => null])->relationsToArray();
+        }
+
+        $this->assertSame(["annual_report{$limit}" => null], $post->relationsToArray());
+        $this->assertSame($before, $globalNames->getValue());
+        $this->assertLessThanOrEqual($limit, count($relationNames->getValue()));
+        $this->assertArrayHasKey("annualReport{$limit}", $relationNames->getValue());
+
+        Model::flushState();
+        $this->assertSame([], $relationNames->getValue());
     }
 
     public function testRememberedNamesAreDroppedWithTheOtherAttributeLookups(): void

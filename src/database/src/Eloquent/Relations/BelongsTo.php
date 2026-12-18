@@ -121,11 +121,26 @@ class BelongsTo extends Relation
         $keys = $values = [];
         $integers = $strings = true;
 
+        // Inline getForeignKeyFrom() for the base relation, preserving public properties and magic reads.
+        $foreignKey = static::class === self::class ? $this->foreignKey : null;
+
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
         // execute a "where in" statement to gather up all of those related records.
         foreach ($models as $index => $model) {
-            if (is_null($value = $values[$index] = $this->getForeignKeyFrom($model))) {
+            if ($foreignKey === null) {
+                $value = $this->getForeignKeyFrom($model);
+            } else {
+                $value = $model->{$foreignKey};
+
+                if ($value instanceof UnitEnum) {
+                    $value = enum_value($value);
+                }
+            }
+
+            $values[$index] = $value;
+
+            if ($value === null) {
                 continue;
             }
 
@@ -158,11 +173,7 @@ class BelongsTo extends Relation
 
     public function initRelation(array $models, string $relation): array
     {
-        foreach ($models as $model) {
-            $model->setRelation($relation, $this->getDefaultFor($model));
-        }
-
-        return $models;
+        return $this->initializeDefaultRelation($models, $relation);
     }
 
     public function match(array $models, EloquentCollection $results, string $relation): array

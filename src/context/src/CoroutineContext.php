@@ -6,9 +6,9 @@ namespace Hypervel\Context;
 
 use ArrayObject;
 use Closure;
-use Hypervel\Engine\Coroutine;
 use Hypervel\Engine\Exceptions\CoroutineDestroyedException;
 use Hypervel\Support\Attributes\TestsOnly;
+use Swoole\Coroutine;
 use UnitEnum;
 
 use function array_flip;
@@ -38,8 +38,11 @@ class CoroutineContext
      */
     public static function set(UnitEnum|string $id, mixed $value, ?int $coroutineId = null): mixed
     {
-        $id = is_string($id) ? $id : enum_value($id);
-        $context = Coroutine::getContextFor($coroutineId);
+        if (! is_string($id)) {
+            $id = enum_value($id);
+        }
+
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             $context[$id] = $value;
@@ -60,8 +63,11 @@ class CoroutineContext
      */
     public static function get(UnitEnum|string $id, mixed $default = null, ?int $coroutineId = null): mixed
     {
-        $id = is_string($id) ? $id : enum_value($id);
-        $context = Coroutine::getContextFor($coroutineId);
+        if (! is_string($id)) {
+            $id = enum_value($id);
+        }
+
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             return $context[$id] ?? $default;
@@ -79,8 +85,11 @@ class CoroutineContext
      */
     public static function has(UnitEnum|string $id, ?int $coroutineId = null): bool
     {
-        $id = is_string($id) ? $id : enum_value($id);
-        $context = Coroutine::getContextFor($coroutineId);
+        if (! is_string($id)) {
+            $id = enum_value($id);
+        }
+
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             return isset($context[$id]);
@@ -96,8 +105,11 @@ class CoroutineContext
      */
     public static function forget(UnitEnum|string $id, ?int $coroutineId = null): void
     {
-        $id = is_string($id) ? $id : enum_value($id);
-        $context = Coroutine::getContextFor($coroutineId);
+        if (! is_string($id)) {
+            $id = enum_value($id);
+        }
+
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             unset($context[$id]);
@@ -118,7 +130,7 @@ class CoroutineContext
     {
         static::setMany(
             static::captureFrom($keys, $fromCoroutineId),
-            Coroutine::id(),
+            Coroutine::getCid(),
         );
     }
 
@@ -133,7 +145,7 @@ class CoroutineContext
      */
     public static function captureFrom(array $keys = [], ?int $fromCoroutineId = null): array
     {
-        $from = Coroutine::getContextFor($fromCoroutineId);
+        $from = Coroutine::getContext($fromCoroutineId ?? 0);
 
         if ($from === null) {
             return [];
@@ -182,7 +194,7 @@ class CoroutineContext
             return;
         }
 
-        $context = Coroutine::getContextFor($coroutineId);
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             foreach ($values as $key => $value) {
@@ -211,7 +223,7 @@ class CoroutineContext
      */
     public static function copyFromNonCoroutine(array $keys = [], ?int $coroutineId = null): void
     {
-        if (is_null($context = Coroutine::getContextFor($coroutineId))) {
+        if (is_null($context = Coroutine::getContext($coroutineId ?? 0))) {
             return;
         }
 
@@ -239,7 +251,7 @@ class CoroutineContext
     #[TestsOnly]
     public static function copyToNonCoroutine(array $keys = [], ?int $coroutineId = null): void
     {
-        if (is_null($context = Coroutine::getContextFor($coroutineId))) {
+        if (is_null($context = Coroutine::getContext($coroutineId ?? 0))) {
             return;
         }
 
@@ -305,9 +317,7 @@ class CoroutineContext
      */
     public static function getFromNonCoroutine(UnitEnum|string $id, mixed $default = null): mixed
     {
-        $id = enum_value($id);
-
-        return static::$nonCoroutineContext[$id] ?? $default;
+        return static::$nonCoroutineContext[is_string($id) ? $id : enum_value($id)] ?? $default;
     }
 
     /**
@@ -331,7 +341,7 @@ class CoroutineContext
      */
     public static function flush(?int $coroutineId = null): void
     {
-        $context = Coroutine::getContextFor($coroutineId);
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             $context->exchangeArray([]);
@@ -347,7 +357,7 @@ class CoroutineContext
      */
     public static function getContainer(?int $coroutineId = null): array|ArrayObject|null
     {
-        $context = Coroutine::getContextFor($coroutineId);
+        $context = Coroutine::getContext($coroutineId ?? 0);
 
         if ($context !== null) {
             return $context;

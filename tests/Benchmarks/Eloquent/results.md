@@ -1027,3 +1027,273 @@ Median and range in µs across seven alternating pairs of fresh processes, five 
 An override can tell Eloquent to decrypt a field before converting it. The old shortcut skipped that check. The timing case delegates to the parent and returns the same values on both revisions. It measures the cost of honoring the override even when no decryption is needed.
 
 In five separate pairs, cloning and converting 100 fresh two-field models with that override took 72 → 391 µs and 120,368 → 383,568 bytes at peak. Without the override it took 74 → 74 µs and 120,368 bytes on both revisions. Forcing the general path on the revised code took 582 µs. A simplified loop checking only encryption took 164 µs and 270,768 bytes but omitted the other model behavior. Specializing for that override would require extra checks in the common loops or another implementation of scalar and date conversion.
+
+## Checking the hydration prototype
+
+Each multi-row result still builds its own model to copy. After a full check of one built from recorded state, the worker remembers whether the class uses the standard setup. For those classes only the casts can introduce references on the next query. Other models still get a full check, including private properties.
+
+PHP 8.5.13, CLI OPcache on, JIT off. Both trees used the same collection changes on top of `39bf7472a`. Only the prototype check changed between them. Medians in µs from seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `hydrate-1` | 2.49 | 2.53 | 2.42–2.70 / 2.46–2.62 |
+| `hydrate-2` | 4.89 | 2.68 | 4.84–5.24 / 2.60–2.91 |
+| `hydrate-15` | 8.04 | 5.75 | 7.86–8.31 / 5.62–6.65 |
+| `hydrate-100` | 28.23 | 25.89 | 27.68–29.15 / 25.30–26.86 |
+| `hydrate-listener-100` | 161.93 | 156.61 | 159.42–170.05 / 154.38–158.88 |
+| `hydrate-defaults-15` | 11.42 | 11.28 | 11.19–11.88 / 11.20–11.95 |
+| `query-15` | 70.81 | 67.30 | 68.25–73.33 / 65.79–70.97 |
+| `query-100` | 146.94 | 143.88 | 143.51–149.83 / 140.27–182.23 |
+| `eager-load-belongs-to-50` | 129.75 | 126.72 | 127.30–132.85 / 122.95–129.13 |
+| `request-chirp` | 371.44 | 380.16 | 368.84–392.67 / 364.66–428.94 |
+| `request-chirps-page` | 734.70 | 747.47 | 721.89–743.70 / 717.15–883.28 |
+
+Peak heap for two rows fell from 3,384 to 2,520 bytes. It was unchanged for the other rows in the table. Both HTTP ranges overlapped.
+
+In a separate two-row call to `newManyFromBuilder()`, a runtime cast took 3.62 → 1.47 µs. Detecting a cast held by reference and declining to copy took 1.91 → 0.81 µs. With an overridden `setTable()` the full check took 3.43 → 3.44 µs. Booting a model through the first check of a recorded instance took 203 → 205 µs with overlapping ranges.
+
+## Bounded relation names
+
+Lowercase relation names pass through unchanged. For other string names the worker shares up to 1,024 snake-case spellings across models, dropping the older half when it needs space. Previously every new name stayed in the global string cache.
+
+Alternating 16,384 distinct `annualReportN` names between two model classes grew the heap by 8.45 MB before and 0.21 MB after. The new table held 1,024 names and heap usage was the same at 4,096, 8,192 and 16,384 names. Keeping the spelling alongside each model's attribute methods took 1.32 MB and built unused method names on each miss.
+
+Same setup as the prototype comparison above, with the hydration change on both sides. The fresh-name case used three samples of 6,000 new aliases per process. The repeated-name cases converted 50 models sharing ten related models. Times in µs.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Set and serialize one fresh alias | 1.27 | 1.10 | 1.26–1.36 / 1.09–1.12 |
+| Repeated `author` | 63.65 | 60.17 | 62.32–68.71 / 59.11–73.66 |
+| Repeated `postAuthor` | 65.00 | 61.46 | 62.64–66.89 / 59.98–62.46 |
+| Repeated alias `customName` | 63.83 | 62.69 | 61.95–68.53 / 61.36–65.42 |
+| `collection-to-array-100` | 177.57 | 169.44 | 174.40–180.47 / 167.09–175.00 |
+| `collection-to-array-plain-100` | 103.23 | 104.10 | 100.36–104.36 / 101.30–108.11 |
+| `collection-to-array-unshared-100` | 298.10 | 291.15 | 293.46–301.77 / 285.52–309.97 |
+| `collection-to-array-pivot-100` | 218.46 | 209.40 | 213.26–219.64 / 207.13–211.26 |
+| `collection-json-100` | 228.97 | 216.89 | 223.76–237.17 / 215.81–224.09 |
+| `model-to-array` | 8.57 | 8.37 | 8.37–8.77 / 8.10–8.86 |
+| `request-chirp` | 370.00 | 366.57 | 366.42–378.65 / 362.67–391.64 |
+| `request-chirps-page` | 739.95 | 719.27 | 718.07–769.34 / 708.53–753.15 |
+
+Peak heap for a fresh alias fell from 832 to 456 bytes. It was unchanged on repeated names and the regular suite. The request ranges overlapped.
+
+## References in serialization settings
+
+The worker records declared casts by value and detaches references when building a serialization plan. Otherwise changing an earlier model's inputs could change which casts or visibility settings match a plan without updating the conversions or field lists. A probe with 100 different runtime date formats added 100 entries to the worker's cast type cache before and none after.
+
+Compared with `f8788e205` on PHP 8.5.13, CLI OPcache on and JIT off. Medians in µs across seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process. The timing cases give the same results on both revisions. The temporary cases alternate two sets of query casts either between collections or on every model, forcing the plan to change each time.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| First conversion after clearing the class plan | 7.25 | 7.68 | 7.06–7.63 / 7.37–7.89 |
+| Repeated query casts | 0.87 | 0.86 | 0.86–0.93 / 0.85–0.91 |
+| Alternating casts, 50 extra integers | 5.99 | 5.06 | 5.89–6.25 / 5.03–5.44 |
+| Alternating casts, eight dates | 4.33 | 4.40 | 4.20–5.21 / 4.37–4.52 |
+| Accessor, changing casts between groups of 15 | 25.37 | 25.34 | 25.17–26.33 / 25.05–27.12 |
+| Accessor, changing casts on each of 100 models | 235.09 | 243.91 | 229.35–238.52 / 238.11–265.02 |
+| `collection-to-array-merged-casts-100` | 170.17 | 173.24 | 165.46–179.64 / 166.37–174.89 |
+| `collection-to-array-made-hidden-100` | 142.68 | 145.52 | 140.98–152.66 / 142.71–155.13 |
+| `model-to-array` | 8.29 | 8.31 | 8.16–8.40 / 8.11–8.82 |
+| `request-chirp` | 377.84 | 369.85 | 368.19–387.25 / 366.91–376.77 |
+| `request-chirps-page` | 716.59 | 714.66 | 710.95–725.06 / 703.78–727.75 |
+
+The temporary accessor lookup added 376 bytes at peak in the 100-model alternating case. Peak heap was unchanged elsewhere in the table. Copying all cast arrays unconditionally slowed repeated conversions with 50 extra casts by 32% because comparing the new array required checking each entry.
+
+## Collection conversion under the recursion guard
+
+When a related model still needs converting, keep the parent's recursion guard and pass in the collection's conversion state and the class plan when available. Walking past the first duplicate to convert more authors in advance saved 41% on pairs without timestamps, but added 10% when ten authors repeated in rotation. Moving later conversions outside the guard also changed the output when an accessor loaded a relation back to its parent.
+
+Compared with `c7b1a6275` plus the numeric visibility fix on both sides. PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs across seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `collection-to-array-2` | 11.90 | 11.43 | 11.79–12.56 / 11.24–11.67 |
+| `collection-to-array-100` | 171.93 | 158.15 | 169.64–183.58 / 156.37–163.69 |
+| `collection-to-array-pairs-100` | 347.89 | 297.75 | 343.04–402.44 / 292.30–311.28 |
+| `collection-to-array-unshared-100` | 293.51 | 291.56 | 290.80–315.27 / 269.82–298.21 |
+| `collection-to-array-plain-100` | 105.55 | 101.20 | 103.75–107.29 / 98.46–105.74 |
+| `collection-to-array-casts-100` | 140.38 | 138.94 | 136.95–154.44 / 134.23–154.16 |
+| `collection-to-array-merged-casts-100` | 176.94 | 172.16 | 170.15–190.39 / 162.20–183.93 |
+| `collection-to-array-made-hidden-100` | 146.35 | 150.81 | 143.93–153.65 / 143.16–154.82 |
+| `collection-to-array-pivot-100` | 211.64 | 196.35 | 207.53–247.12 / 189.27–222.25 |
+| `collection-to-array-hidden-pivot-100` | 168.62 | 160.84 | 164.13–176.91 / 156.57–177.08 |
+| `collection-to-array-nested` | 266.50 | 261.23 | 262.89–279.09 / 257.13–276.78 |
+| `collection-to-array-empty-children-100` | 363.87 | 364.71 | 358.41–396.44 / 353.53–377.27 |
+| `collection-to-array-refused-100` | 403.93 | 413.20 | 398.85–433.29 / 404.07–432.48 |
+| `model-to-array` | 8.31 | 8.45 | 8.21–8.98 / 8.24–8.62 |
+| `model-to-array-plain` | 2.77 | 2.75 | 2.73–2.94 / 2.69–2.82 |
+| `collection-json-100` | 217.93 | 204.31 | 212.93–221.35 / 202.03–209.39 |
+| `resource-collection-100` | 471.06 | 465.06 | 458.58–502.03 / 461.33–473.28 |
+| `request-chirp` | 376.00 | 374.66 | 373.05–411.93 / 370.21–382.73 |
+| `request-chirps-page` | 728.03 | 723.80 | 713.35–781.55 / 717.44–746.21 |
+
+Releasing temporary arrays after each relation saved 16,496 bytes at peak with unshared authors or visible pivots. The two HTTP ranges overlapped.
+
+These temporary cases convert 100 models without timestamps. The last eight cases declare 20 casts in addition to an integer ID.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| Five columns, native integer ID | 45.92 | 37.48 | 45.75–51.77 / 37.10–40.74 |
+| 31 columns, native integer ID | 56.71 | 38.65 | 56.12–59.57 / 38.25–41.02 |
+| Ten authors in rotation, no timestamps | 96.56 | 80.57 | 94.81–101.06 / 79.14–88.01 |
+| Authors shared in pairs, no timestamps | 225.76 | 166.40 | 220.18–232.97 / 164.19–175.88 |
+| Alternating visibility and relations | 108.62 | 102.65 | 106.99–116.67 / 100.51–110.94 |
+| Mixed model classes | 61.91 | 58.88 | 60.92–66.85 / 57.72–62.13 |
+| Custom relation filtering | 192.04 | 179.75 | 187.60–203.34 / 176.01–182.06 |
+| 20 native integers | 185.41 | 137.33 | 182.52–192.66 / 136.43–145.29 |
+| 20 numeric strings to integers | 215.15 | 217.43 | 212.90–218.44 / 215.21–224.74 |
+| 20 native strings | 204.86 | 156.09 | 204.12–211.34 / 155.39–159.67 |
+| 20 integers to strings | 243.25 | 245.38 | 241.16–257.35 / 243.51–261.66 |
+| 20 native booleans | 206.81 | 157.21 | 205.95–208.37 / 156.14–170.23 |
+| 20 integers to booleans | 206.12 | 207.58 | 202.10–214.86 / 204.85–219.61 |
+| 20 mixed conversions | 227.67 | 230.22 | 224.37–234.97 / 227.51–242.08 |
+| 20 missing fields | 102.37 | 96.33 | 101.03–107.15 / 94.97–96.84 |
+
+Skipping writes when a value already has the declared type lets PHP share the stored row. Peak heap fell from 136,856 to 3,256 bytes for 31 columns and for each set of 20 correctly typed values. When all 20 values needed conversion, peak heap stayed the same and the timing ranges overlapped.
+
+## Many-to-many hydration and model writes
+
+Each relation remembers the last row's ordered column names and which belong to the pivot. Matching rows can share the extracted names. When the pivot factory adds defaults or changes the order, copies still merge those attributes. Skipping the merge without sharing column names used about 21 KB more at peak for 100 timestamped pivots.
+
+PHP allocates a table when unsetting a key on an empty array property. Leaving empty cast caches alone saved 224 bytes per related model and 112 bytes on ordinary writes. Checking every key separately slowed three unsets by 5% with both caches populated.
+
+Compared with `edb9ea247` on PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs over seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process. The heap column gives the change in peak bytes per call.
+
+The hydration cases include copying fresh models on a warm relation. Temporary cases also varied the pivot type and reversed the column order with two extra pivot fields on alternate rows. The write and unset probes each start with a clone. The SQLite queries build fresh relations with the Swoole SQLite hook off. Wide rows add 40 related columns. The bookmarks request returns 50 chirps with timestamped pivots.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `hydrate-pivots-2` | 6.81 | 6.06 | 6.71–7.06 / 5.92–6.41 | -1,192 |
+| `hydrate-pivots-100` | 246.78 | 190.59 | 242.32–260.05 / 188.54–198.21 | -23,144 |
+| `hydrate-pivots-wide-100` | 353.81 | 253.61 | 351.36–382.66 / 252.41–267.73 | -23,080 |
+| `model-new-filled` | 1.41 | 1.34 | 1.39–1.42 / 1.31–1.49 | -112 |
+| `model-new-filled-casts` | 5.06 | 4.85 | 4.95–5.19 / 4.82–5.08 | -112 |
+| `model-new-filled-customized` | 5.62 | 5.54 | 5.50–5.97 / 5.31–5.91 | -112 |
+| `save-update-casts` | 40.06 | 40.40 | 39.71–43.75 / 39.24–40.98 | -112 |
+| Alias three pivot columns | 1.78 | 0.80 | 1.70–1.88 / 0.79–0.90 | -224 |
+| Alias six morph pivot columns | 2.63 | 1.49 | 2.60–2.85 / 1.46–1.50 | -224 |
+| Move five pivot columns off 100 models | 144.58 | 108.81 | 143.15–157.89 / 107.54–112.02 | -280 |
+| Move five pivot columns off 100 wide models | 247.48 | 166.23 | 245.85–262.22 / 164.69–169.07 | +840 |
+| Hydrate 100 morph pivots | 293.12 | 235.70 | 290.51–313.19 / 233.13–244.01 | -23,304 |
+| Hydrate 100 custom pivots | 548.71 | 508.84 | 541.57–574.27 / 494.29–623.15 | -44,056 |
+| Alternating columns, timestamped pivots | 359.17 | 355.86 | 356.78–380.00 / 353.59–431.95 | -12,072 |
+| Alternating columns, morph pivots | 402.59 | 399.94 | 394.76–452.46 / 396.38–416.57 | -22,704 |
+| Alternating columns, custom pivots | 584.24 | 593.42 | 573.40–637.49 / 581.75–609.85 | -22,712 |
+| Unset three fields with empty caches | 0.66 | 0.46 | 0.65–0.69 / 0.46–0.50 | -280 |
+| Unset three fields with both caches populated | 0.73 | 0.72 | 0.71–0.78 / 0.72–0.74 | 0 |
+| Set two fields with empty caches | 0.78 | 0.70 | 0.76–0.97 / 0.69–0.72 | -112 |
+| Set two fields with both caches populated | 0.81 | 0.84 | 0.80–0.89 / 0.81–0.89 | 0 |
+| Get two rows | 235.85 | 233.47 | 233.16–246.55 / 230.01–250.03 | -288 |
+| Get 100 rows | 575.44 | 515.79 | 554.26–603.62 / 502.82–540.59 | -22,240 |
+| Get 100 rows with timestamps | 664.26 | 599.49 | 650.52–707.74 / 593.80–661.84 | -22,336 |
+| Get 100 wide rows with timestamps | 1944.53 | 1892.35 | 1879.92–2031.19 / 1802.04–1909.37 | -21,152 |
+| Get 100 rows with morph pivots | 735.24 | 678.03 | 717.49–781.54 / 659.28–716.55 | -22,320 |
+| Eager load two rows | 221.52 | 217.66 | 220.34–224.90 / 213.36–233.63 | -184 |
+| Eager load 100 rows with timestamps | 780.59 | 745.43 | 764.39–871.48 / 696.45–774.56 | -21,744 |
+| Eager load 100 wide rows with timestamps | 1374.03 | 1295.90 | 1339.02–1435.15 / 1229.47–1392.74 | -20,624 |
+| Eager load 100 rows with custom pivots | 1081.05 | 1090.83 | 1063.57–1148.25 / 1015.44–1132.95 | -43,128 |
+| HTTP, 50 bookmarks | 823.70 | 793.44 | 820.21–839.73 / 784.37–798.40 | -11,200 |
+| `request-chirp` | 372.50 | 370.55 | 368.01–379.65 / 366.52–451.39 | 0 |
+| `request-chirps-page` | 723.06 | 703.95 | 710.93–770.55 / 700.14–720.51 | 0 |
+
+Extracting fields in isolation keeps an extra list of column names for wide rows. Peak heap fell for the full hydration and query cases. The bookmarks request improved by 3.7%. Both regular chirps request ranges overlapped.
+
+## Eager loading and relation names
+
+Built-in `BelongsTo` relations read the foreign key as a model property. That keeps casts, accessors and property hooks intact. A prototype that read raw keys in bulk took 13.52 µs instead of 22.64 µs for 100 ordinary models, but needed 32.96 µs instead of 22.89 µs when only the last model overrode `__get()`. Reusing the keys read so far still slowed public properties by 14.7%.
+
+The four to-one relations share default initialization. Built-in `HasMany` and `MorphMany` skip walking the children when there is no inverse to set. Subclasses still get their custom key, default and inverse hooks.
+
+Compared with `fb0bb8b29` on PHP 8.5.13, CLI OPcache on, JIT off. Times in µs are medians of seven alternating pairs of fresh processes, five for the first HTTP comparison. Each process ran three 40 ms samples. The last column shows the change in peak bytes per call.
+
+Temporary key cases use 100 models with nonconsecutive array keys. Matching includes initialization for 100 parents with 200 children unless noted. The authors request loads all 10 authors with their chirps. The regular chirps page loads the relation in the opposite direction.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `belongs-to-keys-15` | 4.04 | 3.72 | 4.01–4.22 / 3.67–3.96 | 0 |
+| `belongs-to-keys-50` | 12.44 | 11.07 | 12.26–12.87 / 11.02–11.29 | 0 |
+| `belongs-to-keys-1000` | 236.63 | 210.85 | 232.27–240.23 / 207.16–234.06 | 0 |
+| `belongs-to-keys-string-100` | 25.92 | 22.82 | 25.21–27.64 / 22.65–23.30 | 0 |
+| `eager-load-belongs-to-50` | 127.11 | 124.74 | 123.15–129.00 / 119.25–135.34 | 0 |
+| `eager-steps-has-many-100` | 238.07 | 180.20 | 228.85–388.68 / 179.72–184.12 | 0 |
+| Integer cast | 25.05 | 22.40 | 24.69–25.61 / 22.04–23.76 | 0 |
+| Enum cast | 67.51 | 64.33 | 65.63–69.51 / 63.73–67.80 | 0 |
+| Last model overrides `__get()` | 23.17 | 20.00 | 22.28–27.07 / 19.88–20.92 | 0 |
+| Public property | 7.60 | 5.35 | 7.46–8.68 / 5.30–5.60 | 0 |
+| Property hook | 10.87 | 8.26 | 10.69–11.00 / 8.10–8.85 | 0 |
+| Relation returns a constant key | 5.61 | 5.72 | 5.53–5.94 / 5.66–6.14 | 0 |
+| Relation delegates to the base key getter | 26.05 | 26.48 | 25.60–26.67 / 25.93–27.83 | 0 |
+| Initialize two parents | 0.23 | 0.23 | 0.23–0.24 / 0.23–0.24 | 0 |
+| Initialize 100 parents | 10.07 | 8.44 | 10.01–10.78 / 8.00–9.12 | 0 |
+| Initialize 100 parents on a subclass | 10.31 | 10.28 | 9.94–10.53 / 9.99–11.18 | 0 |
+| Match 200 children | 202.21 | 151.88 | 199.78–204.46 / 149.64–159.20 | 0 |
+| Match 1,000 children | 482.99 | 365.10 | 479.02–508.04 / 358.96–397.71 | 0 |
+| Match 200 polymorphic children | 200.32 | 148.05 | 198.81–210.03 / 146.85–154.37 | 0 |
+| Custom inverse hook | 210.12 | 210.97 | 205.69–212.05 / 207.38–213.74 | 0 |
+| With `chaperone()` | 237.37 | 242.66 | 234.80–241.94 / 238.60–252.13 | 0 |
+| No matches | 50.08 | 50.14 | 49.00–50.31 / 49.38–51.95 | 0 |
+| Has one | 110.01 | 107.71 | 108.21–111.17 / 106.85–110.11 | 0 |
+| Foreign key name | 0.24 | 0.09 | 0.24–0.25 / 0.09–0.09 | 0 |
+| Joining table name | 0.59 | 0.31 | 0.58–0.62 / 0.31–0.32 | 0 |
+| Guess many-to-many relation name | 0.75 | 0.35 | 0.74–0.76 / 0.35–0.38 | -632 |
+| Build `belongsToMany` | 15.43 | 13.38 | 15.05–16.84 / 13.13–13.54 | 0 |
+| Build `morphToMany` | 16.46 | 14.76 | 16.24–17.61 / 14.45–15.15 | 0 |
+| Get morph class with no map | 0.11 | 0.06 | 0.11–0.12 / 0.06–0.06 | 0 |
+| Find alias after 100 entries | 0.39 | 0.33 | 0.39–0.41 / 0.33–0.34 | 0 |
+| Resolve alias in the same map | 0.08 | 0.04 | 0.08–0.09 / 0.04–0.04 | 0 |
+| Choose `whereIn` method for qualified key | 0.19 | 0.14 | 0.18–0.20 / 0.14–0.14 | -264 |
+| Strip table from foreign key | 0.10 | 0.08 | 0.10–0.10 / 0.08–0.08 | -264 |
+| One-of-many join alias | 0.29 | 0.22 | 0.28–0.29 / 0.22–0.24 | -256 |
+| HTTP, 10 authors with 200 chirps | 1015.50 | 958.84 | 1004.32–1036.63 / 956.66–961.86 | 0 |
+| HTTP, 50 bookmarks | 809.74 | 799.02 | 800.29–815.20 / 791.48–806.04 | 0 |
+| `request-chirp` | 378.30 | 372.87 | 368.90–382.41 / 368.44–380.56 | 0 |
+| `request-chirps-page` | 764.29 | 713.11 | 720.63–799.72 / 711.53–731.69 | 0 |
+| `request-chirp`, repeat | 372.34 | 373.02 | 363.22–391.00 / 367.77–381.58 | 0 |
+| `request-chirps-page`, repeat | 712.05 | 710.46 | 696.53–758.07 / 701.19–715.84 | 0 |
+
+The authors request took 5.6% less time. The regular page ranges overlapped and a repeat showed little change.
+
+The worker keeps one snake-case name per model class. Key names and morph aliases stay live. Across 128 distinct model classes, the first foreign key lookup per class retained 14,392 bytes in total, down from 67,864. Another 500 passes added no memory in either version. First lookup times overlapped (1.09 and 1.00 µs per class). Warm lookups across the same classes fell from 363 to 204 ns.
+
+## Fetching rows for model hydration
+
+PDO can return the arrays Eloquent needs directly. A query with standard hydration can also skip building the base collection when there are no group limit keys to remove or callbacks to run. The fetch choice lasts for one select. Query and statement callbacks, explicit modes, custom processors and custom hydration retain control over the rows they see.
+
+Compared with `e22726318` on PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs over seven alternating pairs of fresh processes, five for HTTP. Each process ran five 100 ms samples, except the database-free QueryBuilder `read-*` cases, which used three 40 ms samples. The last column shows the change in peak bytes per operation.
+
+The temporary SQLite cases reuse a builder for 100 five-column rows unless noted. The builder subclass inherits the framework's hydration methods. The final three cases read one two-column row for each of 128 model classes. Timings include all 128 calls.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `query-1` | 55.07 | 53.65 | 52.70–55.33 / 52.74–56.79 | -40 |
+| `query-15` | 68.67 | 66.47 | 66.85–70.47 / 64.51–69.39 | -600 |
+| `query-100` | 145.16 | 132.34 | 142.80–147.26 / 130.93–141.76 | -4,000 |
+| `query-200` | 235.22 | 211.24 | 229.78–264.64 / 204.02–218.09 | -8,000 |
+| `eager-load-belongs-to-50` | 124.21 | 121.48 | 121.20–131.77 / 119.54–135.05 | -400 |
+| Reused builder, one row | 20.66 | 20.74 | 20.11–22.59 / 20.28–22.90 | -40 |
+| Reused builder, ten rows | 29.61 | 28.93 | 28.96–31.25 / 28.42–31.54 | -400 |
+| Reused builder, 100 rows | 106.70 | 92.74 | 103.05–112.05 / 91.26–97.58 | -4,000 |
+| Builder subclass inheriting hydration | 106.02 | 93.78 | 102.52–114.82 / 90.52–101.80 | -4,000 |
+| Custom select processor | 105.01 | 109.69 | 102.65–114.55 / 104.09–118.12 | 0 |
+| Base query callback | 106.82 | 110.43 | 103.13–117.52 / 105.74–117.22 | 0 |
+| Custom builder hydration | 105.21 | 108.51 | 102.61–114.49 / 103.78–116.92 | 0 |
+| Explicit associative mode | 91.68 | 92.22 | 89.23–100.59 / 91.87–99.48 | 0 |
+| Statement listener choosing numeric rows | 93.73 | 94.73 | 92.86–96.10 / 94.09–96.19 | 0 |
+| Base query, 100 rows | 72.03 | 75.33 | 71.54–78.63 / 72.67–75.67 | 0 |
+| `read-get` | 4.47 | 4.32 | 4.36–4.92 / 4.28–4.49 | 0 |
+| `read-get-own-builder` | 5.08 | 5.09 | 5.02–5.27 / 4.94–5.26 | 0 |
+| `read-first` | 4.92 | 4.75 | 4.78–4.94 / 4.70–5.74 | 0 |
+| `read-value` | 5.12 | 5.08 | 5.06–5.37 / 5.03–5.26 | 0 |
+| `read-pluck` | 4.97 | 5.06 | 4.88–5.10 / 4.88–5.46 | 0 |
+| `read-paginate` | 17.68 | 17.66 | 17.33–21.02 / 17.26–17.83 | 0 |
+| HTTP, 10 authors with 200 chirps | 1027.05 | 986.82 | 985.61–1076.36 / 982.19–1008.00 | 0 |
+| HTTP, 50 bookmarks | 807.70 | 802.91 | 802.75–859.39 / 791.28–815.56 | 0 |
+| `request-chirp` | 379.35 | 375.32 | 373.12–396.16 / 372.55–381.23 | 0 |
+| `request-chirps-page` | 728.78 | 722.93 | 713.45–764.91 / 711.61–753.11 | 0 |
+| 128 single-row `getModels()` calls | 2467.18 | 2468.20 | 2294.45–2600.15 / 2369.75–2544.22 | -40 |
+| 128 single-row `get()` calls | 2646.10 | 2658.64 | 2501.36–2839.75 / 2541.76–2736.91 | -40 |
+| 128 `find()` calls | 5963.35 | 5766.76 | 5658.34–6213.30 / 5735.79–6295.77 | +80 |
+
+Queries for 100 and 200 rows took 8.8% and 10.2% less time and saved 40 bytes per row. Single-row and HTTP ranges overlapped. After swapping worktrees, the base query, processor, callback and custom hydration medians were within 2% of baseline.
+
+The first read after clearing builder and connection metadata took 21.08 µs before and 21.71 µs after per class. For 128 model classes sharing one builder class, processor and connection, retained heap rose from 8,624 to 18,000 bytes. Ten more passes added no memory. Only the inheritance checks are shared. Each query checks its own callbacks and fetch settings.

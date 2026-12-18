@@ -390,7 +390,7 @@ abstract class Factory
 
             foreach ($model->getRelations() as $name => $items) {
                 if ($items instanceof Enumerable && $items->isEmpty()) {
-                    $model->unsetRelation($name);
+                    $model->unsetRelation((string) $name);
                 }
             }
 

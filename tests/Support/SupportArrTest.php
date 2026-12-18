@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Support;
 use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
+use Closure;
 use DateTime;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Arr;
@@ -1618,6 +1619,39 @@ class SupportArrTest extends TestCase
 
         $array = [1 => 'test'];
         $this->assertEquals([1 => 'hAz'], Arr::set($array, 1, 'hAz'));
+    }
+
+    public function testNestedArrayAccessWritesDoNotExposeReferencesToCopies(): void
+    {
+        $item = new class extends ArrayObject {
+            public Closure $onWrite;
+
+            public function offsetSet(mixed $key, mixed $value): void
+            {
+                ($this->onWrite)();
+                parent::offsetSet($key, $value);
+            }
+
+            public function offsetUnset(mixed $key): void
+            {
+                ($this->onWrite)();
+                parent::offsetUnset($key);
+            }
+        };
+
+        $data = ['cart' => ['item' => $item, 'total' => 10]];
+        $item->onWrite = static function () use (&$data): void {
+            $copy = $data;
+            $copy['cart']['total'] = 0;
+            $copy['cart']['item'] = null;
+        };
+
+        Arr::set($data, 'cart.item.price', 10);
+        $this->assertSame(10, $item['price']);
+        Arr::forget($data, 'cart.item.price');
+
+        $this->assertSame([], $item->getArrayCopy());
+        $this->assertSame(['item' => $item, 'total' => 10], $data['cart']);
     }
 
     public function testShuffleProducesDifferentShuffles(): void

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Oidc;
 
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Cookie\QueueingFactory;
+use Hypervel\Session\SessionCookie;
 use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\Cookie;
 
 use function base64_encode;
 use function bin2hex;
@@ -115,7 +118,7 @@ class BrowserSession
             httpOnly: true,
             sameSite: 'lax',
         )->withExpires($session['expires_at']);
-        $this->cookies->queue($cookie);
+        $this->queueCookie($cookie);
 
         return $session;
     }
@@ -125,7 +128,23 @@ class BrowserSession
      */
     protected function forget(string $guard): void
     {
-        $this->cookies->expire($this->cookieName($guard));
+        $this->queueCookie($this->cookies->forget($this->cookieName($guard)));
+    }
+
+    /**
+     * Follow the login cookie's scope while retaining the OIDC cookie policy.
+     */
+    private function queueCookie(Cookie $cookie): void
+    {
+        $request = RequestContext::getOrNull();
+
+        $this->cookies->queue(SessionCookie::scope(
+            $cookie,
+            $request,
+            $this->config,
+            sameSite: 'lax',
+            requireSecure: $request !== null && $this->config->string('app.env') === 'production',
+        ));
     }
 
     /**

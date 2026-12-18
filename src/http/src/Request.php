@@ -36,13 +36,10 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-use function array_diff;
 use function array_filter;
-use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_reverse;
-use function array_search;
 use function array_values;
 use function call_user_func;
 use function count;
@@ -62,6 +59,7 @@ use function preg_replace;
 use function rawurldecode;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strcasecmp;
@@ -112,6 +110,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         self::HEADER_X_FORWARDED_PROTO => 'X_FORWARDED_PROTO',
         self::HEADER_X_FORWARDED_PORT => 'X_FORWARDED_PORT',
         self::HEADER_X_FORWARDED_PREFIX => 'X_FORWARDED_PREFIX',
+    ];
+
+    /**
+     * Normalized HeaderBag keys for direct reads. Keep the original names above for conflict messages.
+     */
+    private const array TRUSTED_HEADER_KEYS = [
+        self::HEADER_X_FORWARDED_FOR => 'x-forwarded-for',
+        self::HEADER_X_FORWARDED_HOST => 'x-forwarded-host',
+        self::HEADER_X_FORWARDED_PROTO => 'x-forwarded-proto',
+        self::HEADER_X_FORWARDED_PORT => 'x-forwarded-port',
+        self::HEADER_X_FORWARDED_PREFIX => 'x-forwarded-prefix',
     ];
 
     /**
@@ -171,6 +180,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected array $trustedProxiesValue = [];
 
     /**
+     * The last remote address and its match against this request's trusted proxies.
+     *
+     * @var null|array{string, bool}
+     */
+    protected ?array $trustedProxyMatch = null;
+
+    /**
      * Bitmask of trusted forwarded-headers for the current request.
      */
     protected int $trustedHeaderSetValue = -1;
@@ -190,9 +206,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected array $trustedHostsValue = [];
 
     /**
-     * Memoized cache of parsed trusted-header values for this request.
+     * The latest header inputs, client IP, inferred scheme and parsed values per header type.
      *
-     * @var array<string, list<string>>
+     * @var array<int, array{?string, ?string, ?string, ?bool, list<string>}>
      */
     protected array $trustedValuesCacheValue = [];
 
@@ -421,25 +437,33 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             return;
         }
 
-        $remoteIndexes = array_keys($proxies, 'REMOTE_ADDR', true);
-        if ($remoteIndexes !== []) {
-            $remote = $request->server->get('REMOTE_ADDR');
-            if ($remote === null) {
-                $proxies = array_values(array_diff($proxies, ['REMOTE_ADDR']));
-            } else {
-                foreach ($remoteIndexes as $index) {
-                    $proxies[$index] = $remote;
+        // Resolve by value so references in the caller's list cannot change trust behind the request's caches.
+        $resolved = [];
+        $includePrivateRanges = false;
+
+        foreach ($proxies as $key => $proxy) {
+            if ($proxy === 'REMOTE_ADDR') {
+                $proxy = $request->server->get('REMOTE_ADDR');
+
+                if ($proxy === null) {
+                    continue;
                 }
+            } elseif ($proxy === 'PRIVATE_SUBNETS' || $proxy === 'private_ranges') {
+                $includePrivateRanges = true;
+
+                continue;
             }
+
+            $resolved[$key] = $proxy;
         }
 
-        if (false !== ($i = array_search('PRIVATE_SUBNETS', $proxies, true))
-            || false !== ($i = array_search('private_ranges', $proxies, true))) {
-            unset($proxies[$i]);
-            $proxies = array_merge($proxies, IpUtils::PRIVATE_SUBNETS);
+        if ($includePrivateRanges) {
+            $resolved = array_merge($resolved, IpUtils::PRIVATE_RANGES);
+        } elseif (count($resolved) !== count($proxies)) {
+            $resolved = array_values($resolved);
         }
 
-        $request->trustedProxiesValue = $proxies;
+        $request->trustedProxiesValue = $resolved;
         $request->trustedHeaderSetValue = $trustedHeaderSet;
         $request->resetTrustedRequestCaches();
     }
@@ -732,9 +756,22 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function prefetch(): bool
     {
-        return strcasecmp($this->server->get('HTTP_X_MOZ') ?? '', 'prefetch') === 0
-            || strcasecmp($this->headers->get('Purpose') ?? '', 'prefetch') === 0
-            || strcasecmp(trim(explode(';', $this->headers->get('Sec-Purpose') ?? '', 2)[0]), 'prefetch') === 0;
+        $mozillaPurpose = $this->server->get('HTTP_X_MOZ');
+
+        if ($mozillaPurpose !== null && strcasecmp($mozillaPurpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $headers = $this->headers->all();
+        $purpose = $headers['purpose'][0] ?? null;
+
+        if ($purpose !== null && strcasecmp($purpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $securePurpose = $headers['sec-purpose'][0] ?? null;
+
+        return $securePurpose !== null && strcasecmp(trim(explode(';', $securePurpose, 2)[0]), 'prefetch') === 0;
     }
 
     /**
@@ -823,15 +860,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function getPort(): int|string|null
     {
-        if ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_PORT)) {
+        $trustedProxy = $this->isFromTrustedProxy();
+
+        if ($trustedProxy && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_PORT)) {
             $host = $host[0];
-        } elseif ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
+        } elseif ($trustedProxy && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
             $host = $host[0];
         } elseif (! $host = $this->headers->get('HOST')) {
             return $this->server->get('SERVER_PORT');
         }
 
-        if ($host[0] === '[') {
+        if (str_starts_with($host, '[')) {
             $closingBracketPosition = strrpos($host, ']');
             $pos = strpos($host, ':', $closingBracketPosition === false ? 0 : $closingBracketPosition);
         } else {
@@ -926,8 +965,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function isFromTrustedProxy(): bool
     {
-        return $this->trustedProxiesValue
-            && IpUtils::checkIp($this->server->get('REMOTE_ADDR', ''), $this->trustedProxiesValue);
+        if ($this->trustedProxiesValue === []) {
+            return false;
+        }
+
+        $address = $this->server->get('REMOTE_ADDR', '');
+
+        if ($this->trustedProxyMatch === null || $this->trustedProxyMatch[0] !== $address) {
+            $this->trustedProxyMatch = [$address, IpUtils::checkIp($address, $this->trustedProxiesValue)];
+        }
+
+        return $this->trustedProxyMatch[1];
     }
 
     /**
@@ -1160,6 +1208,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     protected function resetTrustedRequestCaches(): void
     {
+        $this->trustedProxyMatch = null;
         $this->trustedValuesCacheValue = [];
         $this->validatedHostValue = null;
         $this->isHostValidValue = true;
@@ -1183,30 +1232,41 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     protected function getTrustedValues(int $type, ?string $ip = null): array
     {
-        // Header values are part of the key; trusted-proxy/header config changes
-        // clear this cache in the setters because they affect filtering too.
-        $cacheKey = $type . "\0"
-            . (($this->trustedHeaderSetValue & $type) ? $this->headers->get(self::TRUSTED_HEADERS[$type]) : '');
-        $cacheKey .= "\0" . $ip . "\0" . $this->headers->get(self::TRUSTED_HEADERS[self::HEADER_FORWARDED]);
+        $headers = $this->headers->all();
+        $header = ($this->trustedHeaderSetValue & $type)
+            ? ($headers[self::TRUSTED_HEADER_KEYS[$type]][0] ?? null)
+            : null;
+        $forwarded = ($this->trustedHeaderSetValue & self::HEADER_FORWARDED) && isset(self::FORWARDED_PARAMS[$type])
+            ? ($headers['forwarded'][0] ?? null)
+            : null;
 
-        if (isset($this->trustedValuesCacheValue[$cacheKey])) {
-            return $this->trustedValuesCacheValue[$cacheKey];
+        if ($header === null && $forwarded === null) {
+            return [];
+        }
+
+        $cached = $this->trustedValuesCacheValue[$type] ?? null;
+
+        // Only a port inferred from a Forwarded host depends on the current scheme.
+        if ($cached !== null
+            && $cached[0] === $header
+            && $cached[1] === $forwarded
+            && $cached[2] === $ip
+            && ($cached[3] === null || $cached[3] === $this->isSecure())
+        ) {
+            return $cached[4];
         }
 
         $clientValues = [];
         $forwardedValues = [];
+        $inferredSecure = null;
 
-        if (($this->trustedHeaderSetValue & $type)
-            && $this->headers->has(self::TRUSTED_HEADERS[$type])) {
-            foreach (explode(',', $this->headers->get(self::TRUSTED_HEADERS[$type])) as $value) {
+        if ($header !== null) {
+            foreach (explode(',', $header) as $value) {
                 $clientValues[] = ($type === self::HEADER_X_FORWARDED_PORT ? '0.0.0.0:' : '') . trim($value);
             }
         }
 
-        if (($this->trustedHeaderSetValue & self::HEADER_FORWARDED)
-            && isset(self::FORWARDED_PARAMS[$type])
-            && $this->headers->has(self::TRUSTED_HEADERS[self::HEADER_FORWARDED])) {
-            $forwarded = $this->headers->get(self::TRUSTED_HEADERS[self::HEADER_FORWARDED]);
+        if ($forwarded !== null) {
             $parts = HeaderUtils::split($forwarded, ',;=');
             $param = self::FORWARDED_PARAMS[$type];
 
@@ -1217,7 +1277,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
                 if ($type === self::HEADER_X_FORWARDED_PORT) {
                     if (str_ends_with($value, ']') || false === $value = strrchr($value, ':')) {
-                        $value = $this->isSecure() ? ':443' : ':80';
+                        $inferredSecure ??= $this->isSecure();
+                        $value = $inferredSecure ? ':443' : ':80';
                     }
                     $value = '0.0.0.0' . $value;
                 }
@@ -1232,27 +1293,26 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         }
 
         if ($forwardedValues === $clientValues || ! $clientValues) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $forwardedValues;
+            $values = $forwardedValues;
+        } elseif (! $forwardedValues) {
+            $values = $clientValues;
+        } elseif (! $this->isForwardedValidValue) {
+            $values = $ip !== null ? ['0.0.0.0', $ip] : [];
+        } else {
+            $this->isForwardedValidValue = false;
+
+            throw new ConflictingHeadersException(sprintf(
+                'The request has both a trusted "%s" header and a trusted "%s" header, conflicting with each other.'
+                . ' You should either configure your proxy to remove one of them,'
+                . ' or configure your project to distrust the offending one.',
+                self::TRUSTED_HEADERS[self::HEADER_FORWARDED],
+                self::TRUSTED_HEADERS[$type],
+            ));
         }
 
-        if (! $forwardedValues) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $clientValues;
-        }
+        $this->trustedValuesCacheValue[$type] = [$header, $forwarded, $ip, $inferredSecure, $values];
 
-        if (! $this->isForwardedValidValue) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $ip !== null
-                ? ['0.0.0.0', $ip]
-                : [];
-        }
-        $this->isForwardedValidValue = false;
-
-        throw new ConflictingHeadersException(sprintf(
-            'The request has both a trusted "%s" header and a trusted "%s" header, conflicting with each other.'
-            . ' You should either configure your proxy to remove one of them,'
-            . ' or configure your project to distrust the offending one.',
-            self::TRUSTED_HEADERS[self::HEADER_FORWARDED],
-            self::TRUSTED_HEADERS[$type],
-        ));
+        return $values;
     }
 
     /**
@@ -1271,14 +1331,18 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $firstTrustedIp = null;
 
         foreach ($clientIps as $key => $clientIp) {
-            if (strpos($clientIp, '.')) {
-                $index = strpos($clientIp, ':');
-                if ($index) {
+            if (str_starts_with($clientIp, '[')) {
+                $index = strpos($clientIp, ']', 1);
+
+                // Leave an unclosed bracket for validation. Truncating it can produce a different valid IP.
+                if ($index !== false) {
+                    $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
+                }
+            } elseif (($index = strpos($clientIp, ':')) !== false && str_contains($clientIp, '.')) {
+                // An IPv6 address with an embedded IPv4 address has more than one colon.
+                if (strpos($clientIp, ':', $index + 1) === false) {
                     $clientIps[$key] = $clientIp = substr($clientIp, 0, $index);
                 }
-            } elseif (str_starts_with($clientIp, '[')) {
-                $index = strpos($clientIp, ']', 1);
-                $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
             }
 
             if (! filter_var($clientIp, FILTER_VALIDATE_IP)) {

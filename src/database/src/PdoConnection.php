@@ -91,6 +91,9 @@ class PdoConnection extends Connection
      */
     private static array $inheritedStatementRunners = [];
 
+    /** @var array<class-string<self>, bool> */
+    private static array $defaultRowFetching = [];
+
     /**
      * The registered database session configurators.
      *
@@ -116,6 +119,22 @@ class PdoConnection extends Connection
         $this->pdo = $pdo;
 
         parent::__construct($database, $tablePrefix, $config);
+    }
+
+    /**
+     * Determine whether Eloquent can request arrays without overriding a custom fetch mode.
+     *
+     * @internal
+     */
+    public function canFetchArrayRows(): bool
+    {
+        // Execution callbacks can install a statement listener before the statement is prepared.
+        return $this->fetchMode === PDO::FETCH_OBJ
+            && $this->beforeExecutingCallbacks === []
+            && ($this->runsStatementsDirectly ??= $this->inheritsStatementRunners())
+            && (self::$defaultRowFetching[static::class] ??= (new ReflectionMethod($this, 'select'))->class === self::class
+                && (new ReflectionMethod($this, 'prepared'))->class === self::class)
+            && ! $this->events?->hasListeners(StatementPrepared::class);
     }
 
     /**
@@ -1223,5 +1242,6 @@ class PdoConnection extends Connection
         static::$sessionConfigurators = [];
         static::$physicalSessionStates = null;
         self::$inheritedStatementRunners = [];
+        self::$defaultRowFetching = [];
     }
 }

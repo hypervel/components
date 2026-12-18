@@ -15,6 +15,7 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Session\SessionManager;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -140,6 +141,22 @@ class StartSessionTest extends TestCase
             Request::create('/'),
             $this->defaultCookieConfig(),
         )['domain']);
+    }
+
+    public function testCookieExpirationUsesTheTestClock(): void
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $manager->allows('getSessionConfig')->returns(['expire_on_close' => false, 'lifetime' => 15]);
+        $middleware = new StartSession(
+            $manager,
+            Double::for(CacheFactoryContract::class)->strict(),
+            Double::for(ExceptionHandlerContract::class)->strict(),
+        );
+
+        $now = CarbonImmutable::parse('2030-05-14 12:00:00');
+        $expiration = CarbonImmutable::withTestNow($now, fn () => (new ClassInvoker($middleware))->getCookieExpirationDate());
+
+        $this->assertSame($now->getTimestamp() + 900, $expiration);
     }
 
     public function testFailedSessionStartupDoesNotRegisterPersistenceRetry(): void

@@ -160,3 +160,20 @@ Measured on prototypes with 1,000 integers, while a call without a key still bui
 | Moving the unique collection's own array pointer | 243 | none |
 
 Gathering the result in a plain array and reading the items without their iterator took another 18% to 35% off, and writing the comparison inline 10%. Both need a second copy of the loop, for a collection class that overrides `offsetSet()`, `getIterator()` or `duplicateComparator()`.
+
+## Skipping override lookups on the base collection
+
+The base collection can use the existing loops without looking up which methods it inherits. Subclasses still check the methods they override. The cost is per call, so it matters most on small collections.
+
+Compared with `39bf7472a` on PHP 8.5.13 with CLI OPcache on and JIT off. A temporary benchmark called each method on the same two integers. Each column shows the median in ns across seven alternating pairs, with three 40 ms samples per process. The second run swapped the worktrees.
+
+| Case | Before | After | Before, swapped | After, swapped |
+| --- | ---: | ---: | ---: | ---: |
+| `uniqueStrict()` | 369 | 343 | 370 | 343 |
+| `duplicatesStrict()` | 1,208 | 1,119 | 1,191 | 1,134 |
+| Subclass, `uniqueStrict()` | 374 | 376 | 368 | 369 |
+| Subclass, `duplicatesStrict()` | 1,194 | 1,235 | 1,195 | 1,233 |
+| Subclass overriding `filter()` and `first()`, `uniqueStrict()` | 1,342 | 1,384 | 1,328 | 1,357 |
+| Same overrides, `duplicatesStrict()` | 2,672 | 2,793 | 2,698 | 2,764 |
+
+On the regular suite, `unique-strict-15` took 668 → 656 ns and `duplicates-strict-100` took 12.20 → 12.17 µs. Both ranges overlapped. Peak heap was unchanged.
