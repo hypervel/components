@@ -18,7 +18,7 @@ class NotBeforeClaim extends AbstractValidation
             return;
         }
 
-        if ($this->timestamp($nbf)->subSeconds($this->config['leeway'] ?? 0) > Date::now()) {
+        if ($this->timestamp($nbf - ($this->config['leeway'] ?? 0)) > Date::now()) {
             throw new TokenInvalidException('Not Before (nbf) timestamp cannot be in the future');
         }
     }
