@@ -99,6 +99,7 @@ trait SerializesAndRestoresModelIdentifiers
             ->useWritePdo()
             ->get();
 
+        // The queued collection can differ from the model's default, and its constructor may require an array.
         $collectionClass = $value->collectionClass ?? $collection::class;
 
         if (is_a($class, Pivot::class, true)
