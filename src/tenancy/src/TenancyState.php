@@ -51,18 +51,27 @@ final class TenancyState implements ReplicableContext
     }
 
     /**
+     * Clone a tenant model into a detached snapshot preserving its saved or unsaved attributes.
+     *
+     * @internal
+     */
+    public static function cloneTenant(Tenant&Model $tenant): Tenant&Model
+    {
+        return $tenant->newInstance([], $tenant->exists)
+            ->setRawAttributes(
+                $tenant->exists ? $tenant->getRawOriginal() : $tenant->getAttributes(),
+                $tenant->exists,
+            );
+    }
+
+    /**
      * Create a safe frame for a child coroutine.
      */
     public function replicate(): static
     {
-        // A persisted tenant passes its saved lifecycle state to the child.
-        $source = $this->tenant;
-        $tenant = $source?->newInstance([], $source->exists)
-            ->setRawAttributes($source->exists ? $source->getRawOriginal() : $source->getAttributes(), $source->exists);
-
         return new self(
             tenantKey: $this->tenantKey,
-            tenant: $tenant,
+            tenant: $this->tenant !== null ? self::cloneTenant($this->tenant) : null,
         );
     }
 }

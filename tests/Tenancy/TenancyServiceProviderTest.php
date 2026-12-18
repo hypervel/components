@@ -296,9 +296,6 @@ class TenancyServiceProviderTest extends TestCase
         }
     }
 
-    /**
-     * Assert package configuration is publishable.
-     */
     public function testProviderRegistersPublishGroups(): void
     {
         $this->assertSame(
