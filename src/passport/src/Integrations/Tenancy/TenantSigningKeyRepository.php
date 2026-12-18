@@ -123,12 +123,11 @@ class TenantSigningKeyRepository extends SigningKeyRepository
     {
         $model = $this->config->string('tenancy.tenant_model');
 
-        return (new $model)->newQuery()->useWritePdo()
-            ->whereIn('status', array_filter(TenantStatus::cases(), static fn (TenantStatus $status): bool => $status->processesBackgroundWork()))
-            // Exclude the remaining write-frozen state from Tenant::isWriteFrozenState().
-            ->where(static fn (Builder $query) => $query
-                ->where('status', '!=', TenantStatus::Provisioning)
-                ->orWhereNull('imported_manifest_hash'));
+        $query = (new $model)->newQuery()->useWritePdo()
+            ->whereIn('status', array_filter(TenantStatus::cases(), static fn (TenantStatus $status): bool => $status->processesBackgroundWork()));
+        Tenant::applyNotWriteFrozenFilter($query->getQuery());
+
+        return $query;
     }
 
     /**
