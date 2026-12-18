@@ -56,11 +56,12 @@ class DecrementTest extends RedisCacheTestCase
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');
 
+        $client->expects('smembers')->with('prefix:counter:_any:tags')->returns([]);
         $client->expects('multi')->returns($client);
         $client->expects('decrBy')->with('prefix:counter', 5)->returns($client);
         $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns(false);
-        $client->expects('smembers')->never();
+        $client->expects('del')->never();
         $client->expects('sadd')->never();
         $client->expects('hSet')->never();
         $client->expects('zadd')->never();
@@ -72,11 +73,12 @@ class DecrementTest extends RedisCacheTestCase
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');
 
+        $client->expects('smembers')->with('prefix:counter:_any:tags')->returns([]);
         $client->expects('multi')->returns($client);
         $client->expects('decrBy')->with('prefix:counter', 5)->returns($client);
         $client->expects('pexpiretime')->with('prefix:counter')->returns($client);
         $client->expects('exec')->returns([false, -1]);
-        $client->expects('smembers')->never();
+        $client->expects('del')->never();
         $client->expects('sadd')->never();
         $client->expects('hSet')->never();
         $client->expects('zadd')->never();
