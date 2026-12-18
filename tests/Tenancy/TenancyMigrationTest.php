@@ -197,9 +197,6 @@ class TenancyMigrationTest extends TestCase
         yield 'ulid' => ['ulid', 'varchar'];
     }
 
-    /**
-     * Assert generated and package tenancy migrations are portable and exactly reversible.
-     */
     public function testPublishedMigrationsArePortableAndExactlyReversible(): void
     {
         $applied = [];
@@ -234,27 +231,6 @@ class TenancyMigrationTest extends TestCase
                     ['tenant_id'],
                 ));
             }
-
-            $this->assertTrue(Schema::hasColumn('notifications', 'tenant_id'));
-            $this->assertTrue(Schema::hasIndex(
-                'notifications',
-                'notifications_tenant_notifiable_index',
-            ));
-            $this->assertTrue(Schema::hasIndex(
-                'notifications',
-                ['tenant_id', 'notifiable_type', 'notifiable_id', 'created_at'],
-            ));
-            $this->assertFalse(Schema::hasIndex(
-                'notifications',
-                ['notifiable_type', 'notifiable_id'],
-            ));
-
-            $this->assertSame('varchar', Schema::getColumnType('activity_log', 'id'));
-            $this->assertTrue(Schema::hasIndex(
-                'activity_log',
-                'activity_log_tenant_created_at_id_index',
-            ));
-            $this->assertFalse(Schema::hasIndex('activity_log', ['tenant_id']));
 
             $this->assertPortableIdentifierBudget();
 

@@ -147,6 +147,24 @@ configure a custom access-grants model with a different table name, Tenancy
 skips its stock `tenant_access_grants` migration so your application migration
 owns that table.
 
+Before migrating and running `tenancy:schema:check`, configure user ownership:
+
+- **Shared users (default):** Keep the stock traits on `App\Models\User`,
+  implement `HasTenantAccess`, add `HasTenantAccessGrants`, and list `'users'`
+  in `tenancy.schema.global_tables` in `config/tenancy.php` (see
+  [Tenant Access Grants](#tenant-access-grants)).
+- **Tenant-owned users:** See
+  [Tenant-Owned Authenticatables](#tenant-owned-authenticatables). Implement
+  `HasTenantAccess` with `TenantScoped` on `App\Models\User` and configure
+  `auth.passwords.users` with `'driver' => 'cache'` and `'store' => 'tenant'`.
+  On a fresh schema, keep `$table->string('email')` in your `users` migration
+  without chaining `->unique()`, then add `$table->tenantUuid(indexed: false)`
+  and `$table->tenantUnique('email')` (the compound unique index already starts
+  with `tenant_id`). On an already-migrated application, write a new migration
+  that adds nullable `tenant_id`, backfills existing rows to their known owners,
+  makes `tenant_id` non-null with a foreign key to `tenants`, and replaces the
+  global `email` unique index with `$table->tenantUnique('email')`.
+
 For fresh installations, stock migrations for Sanctum, Passport, OpenID Connect,
 Permission, Pennant, AI SDK, and Activity Log automatically create tenant-aware
 schemas when Tenancy is enabled—publish and run them normally without replacement
@@ -169,6 +187,10 @@ After publishing the migrations your application needs, migrate and check the sc
 php artisan migrate
 php artisan tenancy:schema:check
 ```
+
+For shared users, after migrating and creating tenants, grant access with
+`$user->grantTenantAccess($tenant)` (or backfill `tenant_access_grants` for
+existing users on an already-migrated application).
 
 Tenancy ships ready-to-use defaults for the `tenancy-data` queue connection,
 the `tenant` filesystem disk (backed by `tenant-local`), and the `tenant` cache
@@ -695,7 +717,9 @@ handling. The package does not read `Host` or `X-Forwarded-Host` directly.
 ```php
 Route::middleware('tenant.app')->group(function () {
     Route::get('/login', TenantLoginController::class);
-    Route::get('/dashboard', DashboardController::class)->middleware('auth');
+    Route::get('/dashboard', DashboardController::class)
+        ->middleware('auth')
+        ->name('dashboard');
 });
 ```
 
@@ -1041,8 +1065,10 @@ only the email address and would collide when two tenants use the same address.
 ],
 ```
 
-If the broker omits `store`, the default cache store must use the `tenant`
-driver. Cached user lookups also require tenant context.
+Tenancy registers the `tenant` cache store automatically when
+`cache.stores.redis` uses the `redis` driver. If the broker omits `store`, the
+default cache store must use the `tenant` driver. Cached user lookups also
+require tenant context.
 
 <a name="tenant-access-grants"></a>
 ### Tenant Access Grants
@@ -1449,6 +1475,12 @@ public function share(Request $request): array
 }
 ```
 
+Inertia's `shareOnce()` skips once props listed in
+`X-Inertia-Except-Once-Props` across visits. Prefer ordinary `share()` for
+current-tenant and authorization UI, or key genuinely reusable once props per
+tenant with `->as("countries:{$tenantId}")` instead of changing the
+application's asset `version()`.
+
 Frontend subscriptions add the same tenant segment only when `page.props.tenant`
 is present:
 
@@ -1492,10 +1524,11 @@ For application data, Tenancy automatically registers a `tenant` cache store
 backed by `redis` whenever `cache.stores.redis` uses the `redis` driver and your
 application has not defined `cache.stores.tenant` itself. To use a different
 backing store, define `cache.stores.tenant` yourself over a `redis` or `array`
-store. If your application does not run Redis, set `cache.stores.tenant` to
-`null` and `tenancy.redis.purge_connections` to `[]` alongside non-Redis
+store. If your application does not run Redis, configure non-Redis
 `tenancy.cache.store`, `tenancy.data_operations.lock_store`, and durable
-`tenancy.data_operations.connection` settings; otherwise purging a tenant tries
+`tenancy.data_operations.connection` settings and set
+`tenancy.redis.purge_connections` to `[]`; also set `cache.stores.tenant` to
+`null` if you do not use the `tenant` store. Otherwise purging a tenant tries
 to flush the unused Redis store or connections. A worker-local store cannot be
 cleared across workers when a tenant is purged.
 
@@ -3607,17 +3640,25 @@ before the command moves on to another tenant.
 <a name="testing"></a>
 ## Testing
 
-Add `InteractsWithTenancy` to an application test case when its tests need
-tenant helpers:
+Add `InteractsWithTenancy` alongside `RefreshDatabase` on feature tests that
+need tenant helpers (its setup ensures the landlord row exists in `tenants`, so
+the test database must be migrated):
 
 ```php
+use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Tenancy\Testing\InteractsWithTenancy;
 
-class TestCase extends BaseTestCase
+class DashboardTest extends TestCase
 {
     use InteractsWithTenancy;
+    use RefreshDatabase;
 }
 ```
+
+When running tests locally without Redis, set `TENANCY_CACHE_STORE=array` in
+`phpunit.xml` or the test environment. If a test uses `Cache::store('tenant')`
+or the tenant-cache password broker, also configure `cache.stores.tenant` with
+`'driver' => 'tenant'` and `'store' => 'array'`.
 
 The concern provides Laravel-style setup and assertions:
 
@@ -3629,10 +3670,13 @@ $this->actingAsTenant($tenant)
     ->assertCurrentTenant($tenant);
 
 // Establish landlord context...
-$this->actingAsLandlord();
+$this->actingAsLandlord()
+    ->assertCurrentTenant(Tenant::LANDLORD_KEY);
 
-// Assert that code cleared tenant context...
-$this->assertNoCurrentTenant();
+// Run an explicit central operation with no active tenant...
+Tenancy::withoutTenant(function (): void {
+    $this->assertNoCurrentTenant();
+});
 ```
 
 Use `FakeDnsResolver` when testing custom-domain ownership and routing. The
@@ -3651,13 +3695,22 @@ $this->app->instance(
 
 The package includes factories for tenants, domains, access grants, handoff
 tokens, and impersonation tokens. Prefer their factory states to manually
-changing protected lifecycle columns. Use `Tenant::factory()->withDomain()` to
-provision a serving domain and make HTTP requests against its generated URL:
+changing protected lifecycle columns. For shared users on a domain-resolved
+role, use `Tenant::factory()->withDomain()` to provision a serving domain, grant
+access to a user, and make authenticated HTTP requests against its generated URL
+or named route:
 
 ```php
 $tenant = Tenant::factory()->withDomain('acme.example.test')->create();
+$user = User::factory()->create();
+$user->grantTenantAccess($tenant);
 
-$this->get(tenant_url($tenant, 'app', '/dashboard'))
+$this->actingAs($user)
+    ->get(tenant_route($tenant, 'app', 'dashboard'))
+    ->assertOk();
+
+$this->actingAs($user)
+    ->get(tenant_url($tenant, 'app', '/dashboard'))
     ->assertOk();
 ```
 

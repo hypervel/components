@@ -626,7 +626,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
 
         if (is_string($writeKey) && $writeKey === $searchKey) {
             throw new ScoutException(
-                'The Algolia parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+                '[scout.algolia.search_key] must be a search-only parent key and must differ from [scout.algolia.secret].',
             );
         }
 
