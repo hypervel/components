@@ -3930,6 +3930,7 @@ class Builder implements BuilderContract
      */
     private function runPreparedSelect(bool $forModels = false): array
     {
+        // Fetch arrays for this select only. Hydration would cast each object back to an array, and the builder may be reused.
         return $this->connection->select(
             $this->grammar->compileSelect($this),
             $this->getBindings(),
