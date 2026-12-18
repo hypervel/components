@@ -613,16 +613,20 @@ class TenancyManager
     /**
      * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
      *
+     * Accepts a persisted tenant key (loaded fresh per execution) or an unsaved tenant
+     * model (captured as a detached snapshot and cloned once per execution).
+     *
      * @internal
      *
      * @return Closure(): (Model&TenantContract)
      */
-    public function lazyTenantResolver(string $key): Closure
+    public function lazyTenantResolver(string|(TenantContract&Model) $target): Closure
     {
+        $source = is_string($target) ? $target : TenancyState::cloneTenant($target);
         $resolvedToken = null;
         $resolvedTenant = null;
 
-        return function () use ($key, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
+        return function () use ($source, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
             $token = CoroutineContext::getOrSet(
                 self::REFRESH_TOKEN_CONTEXT_KEY,
                 static fn (): NonCopyableContext => new class implements NonCopyableContext {},
@@ -632,11 +636,12 @@ class TenancyManager
                 return $resolvedTenant;
             }
 
-            $tenant = $this->loadTenantByKey($key);
+            $resolvedTenant = is_string($source)
+                ? $this->loadTenantByKey($source)
+                : TenancyState::cloneTenant($source);
             $resolvedToken = $token;
-            $resolvedTenant = $tenant;
 
-            return $tenant;
+            return $resolvedTenant;
         };
     }
 

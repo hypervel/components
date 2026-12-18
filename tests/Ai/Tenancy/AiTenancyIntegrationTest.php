@@ -64,6 +64,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_diff_key;
@@ -692,19 +693,43 @@ class AiTenancyIntegrationTest extends TestCase
         $this->assertSame(0, DB::table('agent_conversations')->count());
     }
 
-    public function testReusedDeferredStreamRunnerIsolatesTenantModelsAcrossCoroutines(): void
+    #[TestWith([true], 'saved')]
+    #[TestWith([false], 'unsaved')]
+    public function testReusedDeferredStreamRunnerIsolatesTenantModelsAcrossCoroutines(bool $saved): void
     {
-        $tenantA = Tenant::factory()->create(['slug' => 'runner-a']);
+        if ($saved) {
+            $tenantA = Tenant::factory()->create(['slug' => 'runner-a']);
+        } else {
+            $tenantA = new Tenant(['name' => 'Draft A', 'slug' => 'draft-a']);
+            $tenantA->id = (string) Str::uuid7();
+        }
+
         $tenantB = Tenant::factory()->create(['slug' => 'runner-b']);
         $tenancy = $this->app->make(TenancyManager::class);
+
+        if (! $saved) {
+            $this->expectsDatabaseQueryCount(0);
+        }
 
         $sharedRunner = $tenancy->forTenant($tenantA, static fn (): ?Closure => Ai::captureContext());
         $this->assertNotNull($sharedRunner);
 
-        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantA, $tenantB, $sharedRunner): void {
-            $parentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
-            $this->assertSame($tenantA->id, $parentModel->getTenantKey());
+        if (! $saved) {
+            $tenantA->name = 'Mutated After Capture';
+        }
+
+        $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantA, $tenantB, $sharedRunner, $saved): void {
+            $firstParentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+            $secondParentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+
+            $this->assertSame($tenantA->id, $firstParentModel->getTenantKey());
+            $this->assertSame($firstParentModel, $secondParentModel);
             $this->assertSame($tenantB->id, $tenancy->tenantKey());
+
+            if (! $saved) {
+                $this->assertSame('Draft A', $firstParentModel->name);
+                $this->assertNotSame($tenantA, $firstParentModel);
+            }
 
             [[$childInitialKey, $childModel, $childAfterKey]] = parallel([
                 static function () use ($tenancy, $sharedRunner): array {
@@ -717,9 +742,13 @@ class AiTenancyIntegrationTest extends TestCase
 
             $this->assertSame($tenantB->id, $childInitialKey);
             $this->assertSame($tenantA->id, $childModel->getTenantKey());
-            $this->assertNotSame($parentModel, $childModel);
+            $this->assertNotSame($firstParentModel, $childModel);
             $this->assertSame($tenantB->id, $childAfterKey);
             $this->assertSame($tenantB->id, $tenancy->tenantKey());
+
+            if (! $saved) {
+                $this->assertSame('Draft A', $childModel->name);
+            }
         });
     }
 
