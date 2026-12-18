@@ -949,6 +949,7 @@ class Gate implements GateContract
             return static::$abilityMethodCache[$ability];
         }
 
+        // Ability names can vary on every request. Evict in batches to avoid copying the cache on every miss at capacity.
         if (count(static::$abilityMethodCache) >= self::MAX_ABILITY_METHODS) {
             static::$abilityMethodCache = array_slice(
                 static::$abilityMethodCache,
