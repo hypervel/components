@@ -30,6 +30,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Throwable;
+use WeakMap;
 
 use function is_string;
 
@@ -623,25 +624,19 @@ class TenancyManager
     public function lazyTenantResolver(string|(TenantContract&Model) $target): Closure
     {
         $source = is_string($target) ? $target : TenancyState::cloneTenant($target);
-        $resolvedToken = null;
-        $resolvedTenant = null;
+        /** @var WeakMap<NonCopyableContext, Model&TenantContract> $resolved */
+        $resolved = new WeakMap;
 
-        return function () use ($source, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
+        return function () use ($source, $resolved): TenantContract&Model {
+            /** @var NonCopyableContext $token */
             $token = CoroutineContext::getOrSet(
                 self::REFRESH_TOKEN_CONTEXT_KEY,
                 static fn (): NonCopyableContext => new class implements NonCopyableContext {},
             );
 
-            if ($resolvedToken === $token && $resolvedTenant !== null) {
-                return $resolvedTenant;
-            }
-
-            $resolvedTenant = is_string($source)
+            return $resolved[$token] ??= is_string($source)
                 ? $this->loadTenantByKey($source)
                 : TenancyState::cloneTenant($source);
-            $resolvedToken = $token;
-
-            return $resolvedTenant;
         };
     }
 

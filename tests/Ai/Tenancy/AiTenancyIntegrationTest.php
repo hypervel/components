@@ -719,16 +719,15 @@ class AiTenancyIntegrationTest extends TestCase
         }
 
         $tenancy->forTenant($tenantB, function () use ($tenancy, $tenantA, $tenantB, $sharedRunner, $saved): void {
-            $firstParentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
-            $secondParentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+            $parentModel = $sharedRunner(static fn () => $tenancy->tenantOrFail());
 
-            $this->assertSame($tenantA->id, $firstParentModel->getTenantKey());
-            $this->assertSame($firstParentModel, $secondParentModel);
+            $this->assertSame($tenantA->id, $parentModel->getTenantKey());
             $this->assertSame($tenantB->id, $tenancy->tenantKey());
 
             if (! $saved) {
-                $this->assertSame('Draft A', $firstParentModel->name);
-                $this->assertNotSame($tenantA, $firstParentModel);
+                $this->assertSame('Draft A', $parentModel->name);
+                $this->assertNotSame($tenantA, $parentModel);
+                $parentModel->name = 'Parent Local Edit';
             }
 
             [[$childInitialKey, $childModel, $childAfterKey]] = parallel([
@@ -742,12 +741,16 @@ class AiTenancyIntegrationTest extends TestCase
 
             $this->assertSame($tenantB->id, $childInitialKey);
             $this->assertSame($tenantA->id, $childModel->getTenantKey());
-            $this->assertNotSame($firstParentModel, $childModel);
+            $this->assertNotSame($parentModel, $childModel);
             $this->assertSame($tenantB->id, $childAfterKey);
             $this->assertSame($tenantB->id, $tenancy->tenantKey());
 
+            $parentAfterChild = $sharedRunner(static fn () => $tenancy->tenantOrFail());
+            $this->assertSame($parentModel, $parentAfterChild);
+
             if (! $saved) {
                 $this->assertSame('Draft A', $childModel->name);
+                $this->assertSame('Parent Local Edit', $parentAfterChild->name);
             }
         });
     }
