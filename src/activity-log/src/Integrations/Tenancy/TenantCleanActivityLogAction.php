@@ -10,8 +10,8 @@ use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
-use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 
 use function array_keys;
@@ -198,12 +198,8 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
             $subquery->selectRaw('1')
                 ->from($tenantTable)
                 ->whereColumn("{$tenantTable}.{$tenantKey}", $activityTenantColumn)
-                ->where("{$tenantTable}.status", '!=', TenantStatus::Archived->value)
-                ->whereNull("{$tenantTable}.purge_started_at")
-                ->where(static function (QueryBuilder $nested) use ($tenantTable): void {
-                    $nested->where("{$tenantTable}.status", '!=', TenantStatus::Provisioning->value)
-                        ->orWhereNull("{$tenantTable}.imported_manifest_hash");
-                });
+                ->whereNull("{$tenantTable}.purge_started_at");
+            Tenant::applyNotWriteFrozenFilter($subquery, $tenantTable);
         });
     }
 }
