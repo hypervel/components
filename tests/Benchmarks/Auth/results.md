@@ -109,7 +109,7 @@ Compared with `18eca99f6` using the same settings and five alternating pairs per
 | Sanctum guard, repeated guest `user()` | 2.07 → 0.85 | 2.06–2.09 / 0.84–0.87 |
 | Passport guard, repeated guest `user()` | 3.64 → 2.26 | 3.58–3.78 / 2.22–2.33 |
 
-These guards return early when the coroutine context holds no request, then resolved `'request'` through the container, whose binding reads that same context. They now read the context once. Middleware, the route dispatchers and the URL generator already read it there, so a container extension that swaps the request was never applied consistently. The session, token and request guards still resolve through the container: outside a request they rely on the binding's fallback request.
+Previously these guards returned early if the coroutine had no request. Otherwise they resolved `'request'` through the container, which read the same context again. They now read the context once. Middleware, the route dispatchers and the URL generator already read it there, so a container extension that swaps the request was never applied consistently. The session, token and request guards still resolve through the container: outside a request they rely on the binding's fallback request.
 
 ## JWT claim validation
 
