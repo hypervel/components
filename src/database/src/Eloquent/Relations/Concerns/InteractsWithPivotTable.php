@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
-use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -13,7 +12,6 @@ use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection as BaseCollection;
-use InvalidArgumentException;
 use ReflectionMethod;
 use Throwable;
 
@@ -145,14 +143,12 @@ trait InteractsWithPivotTable
         // if they exist in the array of current ones, and if not we will insert.
         // Unlike Laravel, the keys of ordinary pivots are read without building pivot models.
         // A timestamp key and a custom pivot still go through the model's conversions.
-        if ($this->createsDefaultPivots()
+        $current = $this->createsDefaultPivots()
             && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
-            ], true)) {
-            $current = $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
-        } else {
-            [$current, $records] = $this->resolvePivotKeysForSync($records);
-        }
+            ], true)
+            ? $this->newPivotQuery()->pluck($this->relatedPivotKey)->all()
+            : $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -258,60 +254,6 @@ trait InteractsWithPivotTable
 
             return [$id => $attributes];
         })->all();
-    }
-
-    /**
-     * Match converted keys against the requested records without losing stored timestamp precision.
-     *
-     * @param array<array-key, array<string, mixed>> $records
-     * @return array{list<mixed>, array<array-key, array<string, mixed>>}
-     */
-    private function resolvePivotKeysForSync(array $records): array
-    {
-        $current = $aliases = [];
-
-        foreach ($this->getCurrentlyAttachedPivots() as $pivot) {
-            $key = $pivot->getAttribute($this->relatedPivotKey);
-
-            if (! $key instanceof DateTimeInterface) {
-                $current[] = $key;
-                continue;
-            }
-
-            $stored = $pivot->getRawOriginal($this->relatedPivotKey);
-            $current[] = is_string($stored) || is_int($stored) ? $stored : $key;
-
-            // A database may return a whole second with trailing zeros. Keep the stored key for writes.
-            if (is_string($stored) && ! isset($records[$stored]) && $key->format('u') === '000000') {
-                $second = $key->format('Y-m-d H:i:s');
-                if (isset($records[$second])) {
-                    $aliases[$second] = isset($aliases[$second]) && $aliases[$second] !== $stored ? false : $stored;
-                }
-            }
-        }
-
-        if ($aliases === []) {
-            return [$current, $records];
-        }
-
-        // An exact key wins regardless of the order in which the database returned the rows.
-        foreach ($current as $key) {
-            if (is_string($key)) {
-                unset($aliases[$key]);
-            }
-        }
-
-        $matched = [];
-        foreach ($records as $key => $attributes) {
-            $stored = $aliases[$key] ?? $key;
-            if ($stored === false) {
-                throw new InvalidArgumentException("Multiple pivot keys match [{$key}]. Supply the exact timestamp.");
-            }
-
-            $matched[$stored] = $attributes;
-        }
-
-        return [$current, $matched];
     }
 
     /**
