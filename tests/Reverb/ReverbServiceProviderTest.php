@@ -21,6 +21,7 @@ use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Support\Facades\Log;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
@@ -163,16 +164,27 @@ class ReverbServiceProviderTest extends ReverbTestCase
         $this->assertSame($logger, $this->app->make(Logger::class));
     }
 
-    public function testMaintenanceContinuesAfterFailureUntilCancelled(): void
+    #[TestWith([false], 'task cancellation')]
+    #[TestWith([true], 'reporting cancellation')]
+    public function testMaintenanceContinuesAfterFailureUntilCancelled(bool $fromReporting): void
     {
         $failure = new RuntimeException('Pruning failed');
         $cancellation = new CanceledException;
         $bus = Double::for(Dispatcher::class)->strict();
         $bus->expects('dispatch')->with(Argument::type(PruneStaleConnections::class))->throws($failure);
-        $bus->expects('dispatch')->with(Argument::type(PingInactiveConnections::class))->throws($cancellation);
+
+        if (! $fromReporting) {
+            $bus->expects('dispatch')->with(Argument::type(PingInactiveConnections::class))->throws($cancellation);
+        }
+
         $this->app->instance(Dispatcher::class, $bus);
         $handler = Double::for(ExceptionHandler::class)->strict();
-        $handler->expects('report')->with(Argument::same($failure));
+        $report = $handler->expects('report')->with(Argument::same($failure));
+
+        if ($fromReporting) {
+            $report->throws($cancellation);
+        }
+
         $this->app->instance(ExceptionHandler::class, $handler);
 
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
