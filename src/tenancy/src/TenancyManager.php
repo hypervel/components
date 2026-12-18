@@ -30,6 +30,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Throwable;
+use WeakMap;
 
 use function is_string;
 
@@ -613,30 +614,29 @@ class TenancyManager
     /**
      * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
      *
+     * Accepts a persisted tenant key (loaded fresh per execution) or an unsaved tenant
+     * model (captured as a detached snapshot and cloned once per execution).
+     *
      * @internal
      *
      * @return Closure(): (Model&TenantContract)
      */
-    public function lazyTenantResolver(string $key): Closure
+    public function lazyTenantResolver(string|(TenantContract&Model) $target): Closure
     {
-        $resolvedToken = null;
-        $resolvedTenant = null;
+        $source = is_string($target) ? $target : TenancyState::cloneTenant($target);
+        /** @var WeakMap<NonCopyableContext, Model&TenantContract> $resolved */
+        $resolved = new WeakMap;
 
-        return function () use ($key, &$resolvedToken, &$resolvedTenant): TenantContract&Model {
+        return function () use ($source, $resolved): TenantContract&Model {
+            /** @var NonCopyableContext $token */
             $token = CoroutineContext::getOrSet(
                 self::REFRESH_TOKEN_CONTEXT_KEY,
                 static fn (): NonCopyableContext => new class implements NonCopyableContext {},
             );
 
-            if ($resolvedToken === $token && $resolvedTenant !== null) {
-                return $resolvedTenant;
-            }
-
-            $tenant = $this->loadTenantByKey($key);
-            $resolvedToken = $token;
-            $resolvedTenant = $tenant;
-
-            return $tenant;
+            return $resolved[$token] ??= is_string($source)
+                ? $this->loadTenantByKey($source)
+                : TenancyState::cloneTenant($source);
         };
     }
 
