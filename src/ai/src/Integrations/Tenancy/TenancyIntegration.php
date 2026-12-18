@@ -8,7 +8,6 @@ use Closure;
 use Hypervel\Ai\AiManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
@@ -92,13 +91,9 @@ class TenancyIntegration
         }
 
         $capturedKey = $capturedTenant->getTenantKey();
-
-        if ($capturedTenant->exists) {
-            $resolveTenant = $this->tenancy->lazyTenantResolver($capturedKey);
-        } else {
-            $unsavedTenant = $captured->replicate()->tenant() ?? $capturedTenant;
-            $resolveTenant = static fn (): TenantContract&Model => $unsavedTenant;
-        }
+        $resolveTenant = $this->tenancy->lazyTenantResolver(
+            $capturedTenant->exists ? $capturedKey : $capturedTenant,
+        );
 
         return function (Closure $callback) use ($capturedKey, $resolveTenant): mixed {
             $state = $this->tenancy->captureState();

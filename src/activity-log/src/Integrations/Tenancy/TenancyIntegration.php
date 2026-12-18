@@ -98,7 +98,9 @@ class TenancyIntegration
      */
     public function ownsModel(Model $model): bool
     {
-        return ! $this->policies->declaresGlobal($model->getTable());
+        return ! ($this->app->isBooted()
+            ? $this->policies->declaresGlobalForModel($model)
+            : $this->policies->declaresGlobal($model->getTable()));
     }
 
     /**
