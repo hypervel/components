@@ -14,6 +14,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
@@ -161,6 +162,39 @@ class FailureReporterTest extends TestCase
 
         $this->assertSame($failure, FailureReporter::preferCancellation(null, $failure));
         $this->assertSame($failure, FailureReporter::preferCancellation($failure, $failure));
+    }
+
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'wrapped cancellation')]
+    public function testPreferCancellationReturnsCancellationRaisedWhileReportingADisplacedFailure(bool $wrapped): void
+    {
+        $first = new RuntimeException('first failure');
+        $later = new RuntimeException('later failure');
+        $cancellation = new CanceledException('reporting canceled');
+        $reportingFailure = $wrapped
+            ? new RuntimeException('reporting wrapper', previous: $cancellation)
+            : $cancellation;
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws($reportingFailure);
+        $this->routeErrorsToTempFile();
+
+        $this->assertSame($reportingFailure, FailureReporter::preferCancellation($first, $later));
+
+        $contents = $this->errorLogContents();
+        $this->assertStringContainsString('first failure', $contents);
+        $this->assertStringNotContainsString('later failure', $contents);
+    }
+
+    public function testPreferCancellationKeepsAnExistingCancellationWhenReportingIsCanceled(): void
+    {
+        $originalCancellation = new CanceledException('original cancellation');
+        $later = new RuntimeException('later failure');
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws(
+            new CanceledException('reporting canceled')
+        );
+        $this->routeErrorsToTempFile();
+
+        $this->assertSame($originalCancellation, FailureReporter::preferCancellation($originalCancellation, $later));
+        $this->assertFileDoesNotExist($this->errorLog);
     }
 
     /**

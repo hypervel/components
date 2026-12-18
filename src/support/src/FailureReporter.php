@@ -29,25 +29,7 @@ final class FailureReporter
      */
     public static function report(Throwable $exception): void
     {
-        // @phpstan-ignore hypervel.cancellation.exactType (a terminal reporter: a cleanup failure carrying cancellation is still reported)
-        if ($exception instanceof CanceledException) {
-            return;
-        }
-
-        try {
-            $container = Container::getInstance();
-
-            if ($container->has(ExceptionHandler::class)) {
-                $container->make(ExceptionHandler::class)->report($exception);
-
-                return;
-            }
-        } catch (CanceledException) {
-            return;
-        } catch (Throwable) {
-        }
-
-        self::log($exception);
+        self::reportDisplaced($exception);
     }
 
     /**
@@ -78,9 +60,44 @@ final class FailureReporter
         $displaced = $selected === $next ? $kept : $next;
 
         if ($displaced !== null && $displaced !== $selected) {
-            self::report($displaced);
+            $reportingCancellation = self::reportDisplaced($displaced);
+
+            if ($reportingCancellation !== null && ! Coroutine::causedByCancellation($selected)) {
+                self::log($selected);
+
+                return $reportingCancellation;
+            }
         }
 
         return $selected;
+    }
+
+    /**
+     * Report a displaced failure without throwing and return any cancellation raised by reporting.
+     */
+    private static function reportDisplaced(Throwable $exception): ?Throwable
+    {
+        // @phpstan-ignore hypervel.cancellation.exactType (a terminal reporter: a cleanup failure carrying cancellation is still reported)
+        if ($exception instanceof CanceledException) {
+            return null;
+        }
+
+        try {
+            $container = Container::getInstance();
+
+            if ($container->has(ExceptionHandler::class)) {
+                $container->make(ExceptionHandler::class)->report($exception);
+
+                return null;
+            }
+        } catch (Throwable $reportingFailure) {
+            if (Coroutine::causedByCancellation($reportingFailure)) {
+                return $reportingFailure;
+            }
+        }
+
+        self::log($exception);
+
+        return null;
     }
 }
