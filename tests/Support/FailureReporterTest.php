@@ -137,6 +137,22 @@ class FailureReporterTest extends TestCase
         $this->assertFileDoesNotExist($this->errorLog);
     }
 
+    #[TestWith([false], 'rethrown cleanup failure')]
+    #[TestWith([true], 'mapped cleanup failure')]
+    public function testCancellationCarryingCleanupFailureStillFallsBackToTheErrorLog(bool $mapped): void
+    {
+        $cleanupFailure = new RuntimeException('cleanup failure during cancellation', previous: new CanceledException('canceled'));
+        $thrown = $mapped
+            ? new RuntimeException('mapped cleanup failure', previous: $cleanupFailure)
+            : $cleanupFailure;
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($cleanupFailure))->throws($thrown);
+        $this->routeErrorsToTempFile();
+
+        FailureReporter::report($cleanupFailure);
+
+        $this->assertStringContainsString('cleanup failure during cancellation', $this->errorLogContents());
+    }
+
     public function testPreferCancellationReportsTheFailureDisplacedByCancellation(): void
     {
         $failure = new RuntimeException('displaced failure');
@@ -194,6 +210,23 @@ class FailureReporterTest extends TestCase
         $this->routeErrorsToTempFile();
 
         $this->assertSame($originalCancellation, FailureReporter::preferCancellation($originalCancellation, $later));
+        $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    public function testCaptureKeepsFirstFailureAndReturnsReportingCancellation(): void
+    {
+        $first = new RuntimeException('first failure');
+        $later = new RuntimeException('later failure');
+        $reportingCancellation = new CanceledException('reporting canceled');
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws($reportingCancellation);
+        $this->routeErrorsToTempFile();
+
+        $held = null;
+        $this->assertNull(FailureReporter::capture($held, $first));
+        $this->assertSame($first, $held);
+        $this->assertNull(FailureReporter::capture($held, $first));
+        $this->assertSame($reportingCancellation, FailureReporter::capture($held, $later));
+        $this->assertSame($first, $held);
         $this->assertFileDoesNotExist($this->errorLog);
     }
 

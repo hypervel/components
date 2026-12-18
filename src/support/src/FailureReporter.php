@@ -52,6 +52,30 @@ final class FailureReporter
     }
 
     /**
+     * Keep the first ordinary failure and return any direct, wrapped, or reporting cancellation.
+     *
+     * @internal
+     */
+    public static function capture(?Throwable &$failure, Throwable $next): ?Throwable
+    {
+        if (Coroutine::causedByCancellation($next)) {
+            return $next;
+        }
+
+        if ($failure === null) {
+            $failure = $next;
+
+            return null;
+        }
+
+        if ($failure === $next) {
+            return null;
+        }
+
+        return self::reportDisplaced($next);
+    }
+
+    /**
      * Select the kept failure like Coroutine::preferCancellation() and report the one it displaces.
      */
     public static function preferCancellation(?Throwable $kept, Throwable $next): Throwable
@@ -91,7 +115,9 @@ final class FailureReporter
                 return null;
             }
         } catch (Throwable $reportingFailure) {
-            if (Coroutine::causedByCancellation($reportingFailure)) {
+            if (Coroutine::causedByCancellation($reportingFailure)
+                && ! Coroutine::causedByCancellation($exception)
+            ) {
                 return $reportingFailure;
             }
         }
