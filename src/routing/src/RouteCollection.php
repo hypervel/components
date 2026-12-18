@@ -82,7 +82,6 @@ class RouteCollection extends AbstractRouteCollection
     protected function addToCollections(Route $route): void
     {
         $this->finishRegistration();
-        $this->checkRoutePorts($route, $route->getDomain() ? $this->domainRoutes : $this->routes);
 
         // The caller can still chain domain(), prefix() or port() on the returned route.
         $this->pendingRoute = $route;
