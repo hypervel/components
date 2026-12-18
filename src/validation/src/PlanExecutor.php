@@ -74,9 +74,6 @@ trait PlanExecutor
     /**
      * Execute all compiled plans against the validation data.
      *
-     * Inline checks read $value and $exists again after each delegated check, as
-     * validateAttribute() reads the value for every rule.
-     *
      * @param array<string, AttributePlan> $compiledPlans
      * @param array<string, true> $preExcludedAttributes
      */
@@ -102,16 +99,15 @@ trait PlanExecutor
             $cleanedAttribute = $this->replacePlaceholderInString($attribute);
             $value = null;
             $exists = false;
-            $read = false;
+            $readRevision = null;
 
             foreach ($plan->checks as $check) {
                 if ($check instanceof InlineCheck) {
-                    // Only a delegated check can change the data, through setValue(),
-                    // so the inline checks between two of them share one read.
-                    if (! $read) {
+                    // Even an inline check can run an exponent callback or message replacer that changes the data.
+                    if ($readRevision !== $this->dataRevision) {
                         $value = $this->getValue($attribute);
                         $exists = $value !== null || (! $plan->nullable && Arr::has($this->data, $attribute));
-                        $read = true;
+                        $readRevision = $this->dataRevision;
                     }
 
                     if ($this->shouldFailInvalidUpload($attribute, $value)) {
@@ -137,7 +133,7 @@ trait PlanExecutor
                     // dependent-rule parameter rewriting, and dispatch — all in one place
                     // with zero duplication of upstream logic.
                     $this->validateAttribute($attribute, $check->originalRule);
-                    $read = false;
+                    $readRevision = null;
                 }
 
                 if ($this->shouldBeExcluded($attribute)) {
