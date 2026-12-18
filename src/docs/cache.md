@@ -44,7 +44,7 @@ Some of the data retrieval or processing tasks performed by your application cou
 Thankfully, Hypervel provides an expressive, unified API for various cache backends, allowing you to take advantage of their blazing fast data retrieval and speed up your web application.
 
 > [!NOTE]
-> Non-tagged Hypervel Redis cache keys and atomic lock keys can be shared with Laravel applications using the same Redis connection, cache prefix, and serialization settings. Tagged-cache storage is Hypervel-specific and is not interchangeable with Laravel's tagged caches because Hypervel uses separate `_all` and `_any` tag namespaces to support its Redis tag modes.
+> Non-tagged Hypervel Redis cache keys and atomic lock keys can be shared with Laravel applications using the same Redis connection, cache prefix, and serialization settings. To share cached `false` values or arrays whose only key is `__hypervel_cache_native_value`, configure both applications with `Redis::SERIALIZER_NONE`. Tagged-cache storage is Hypervel-specific and is not interchangeable with Laravel's tagged caches because Hypervel uses separate `_all` and `_any` tag namespaces to support its Redis tag modes.
 
 <a name="configuration"></a>
 ## Configuration

@@ -34,6 +34,7 @@ use function var_export;
  */
 function is_unary_internal_callable(callable $callback): bool
 {
+    // Retrying an argument error from inside a user callback could repeat side effects from earlier items.
     $function = new ReflectionFunction(Closure::fromCallable($callback));
 
     return $function->isInternal() && ! $function->isVariadic() && $function->getNumberOfParameters() === 1;

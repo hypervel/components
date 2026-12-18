@@ -536,6 +536,7 @@ class Store implements Session
      */
     public function put(array|UnitEnum|string $key, mixed $value = null): void
     {
+        // Updating the live array avoids copying the whole session on each write. Custom stores still need their attribute hooks.
         if (static::class === self::class || static::class === EncryptedStore::class) {
             $this->putAttributes($this->state()->attributes, $key, $value);
 

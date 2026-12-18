@@ -81,6 +81,7 @@ trait InteractsWithTime
     {
         $factory = Date::getFacadeRoot();
 
+        // Only the live clock can skip the date factory. Rounding down would shorten a positive delay.
         if ($factory::class === DateFactory::class && DateFactory::usesDefault() && ! CarbonImmutable::hasTestNow()) {
             return ($delay > 0 ? (int) ceil(microtime(true)) : time()) + $delay;
         }
