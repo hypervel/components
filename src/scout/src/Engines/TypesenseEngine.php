@@ -1076,7 +1076,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
         if (is_string($writeKey) && $writeKey === $searchKey) {
             throw new ScoutException(
-                'The Typesense parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+                '[scout.typesense.search_key] must be a search-only parent key and must differ from [scout.typesense.client-settings.api_key].',
             );
         }
 

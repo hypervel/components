@@ -202,11 +202,11 @@ class InstallCommand extends Command
 
         if ($users === 'shared') {
             $this->line(
-                'Users (shared): implement HasTenantAccess with HasTenantAccessGrants on App\Models\User, add \'users\' to tenancy.schema.global_tables in config/tenancy.php, and grant access with $user->grantTenantAccess($tenant). On an already-migrated app, also backfill tenant_access_grants for existing users.',
+                'Users (shared): before migrating, keep the stock traits on App\Models\User, implement HasTenantAccess with HasTenantAccessGrants, and add \'users\' to tenancy.schema.global_tables in config/tenancy.php. After migrating and creating tenants, grant access with $user->grantTenantAccess($tenant); on an already-migrated app, backfill tenant_access_grants for existing users.',
             );
         } else {
             $this->line(
-                'Users (tenant-owned): implement HasTenantAccess with TenantScoped on App\Models\User and update auth.passwords.users to set \'driver\' => \'cache\' and \'store\' => \'tenant\' (preserving \'provider\', \'expire\', and \'throttle\'). On a fresh schema, add $table->tenantUuid() and replace unique(\'email\') with $table->tenantUnique(\'email\') in your users migration. On an already-migrated app, add a new migration that adds nullable tenant_id, backfills existing rows, makes tenant_id non-null with a foreign key to tenants, and replaces the email unique index with $table->tenantUnique(\'email\').',
+                'Users (tenant-owned): before migrating, implement HasTenantAccess with TenantScoped on App\Models\User and update auth.passwords.users to set \'driver\' => \'cache\' and \'store\' => \'tenant\' (preserving \'provider\', \'expire\', and \'throttle\'). On a fresh schema, keep $table->string(\'email\') without chaining ->unique(), add $table->tenantUuid(indexed: false), and add $table->tenantUnique(\'email\') in your users migration. On an already-migrated app, add a new migration that adds nullable tenant_id, backfills existing rows to their known owners, makes tenant_id non-null with a foreign key to tenants, and replaces the global email unique index with $table->tenantUnique(\'email\').',
             );
         }
 

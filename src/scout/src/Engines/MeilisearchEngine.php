@@ -836,7 +836,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
         if (is_string($writeKey) && $writeKey === $searchKey) {
             throw new ScoutException(
-                'The Meilisearch parent key must be search-only and must not equal Scout\'s configured write/admin key. Equality is the only authority mistake that can be detected locally.',
+                '[scout.meilisearch.search_key] must be a search-only parent key and must differ from [scout.meilisearch.key].',
             );
         }
 
