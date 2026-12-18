@@ -46,8 +46,8 @@
         "hypervel/support": "^0.4",
         "laravel/agent-detector": "^2.0.5",
         "monolog/monolog": "^3.13",
-        "symfony/console": "^8.1.10",
-        "symfony/finder": "^8.1"
+        "symfony/console": "^8.2.2",
+        "symfony/finder": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

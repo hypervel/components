@@ -29,7 +29,6 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use LogicException;
 use OutOfBoundsException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -48,7 +47,6 @@ use function count;
 use function dirname;
 use function gc_collect_cycles;
 use function implode;
-use function method_exists;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
@@ -1543,10 +1541,6 @@ class ProcessTest extends TestCase
 
     public function testRealProcessesCanInheritStandardStreams(): void
     {
-        if (! method_exists(SymfonyProcess::class, 'inheritStdio')) {
-            $this->markTestSkipped('Requires symfony/process 8.2 or later.');
-        }
-
         $factory = new Factory;
         $result = $factory->inheritStdio()->run('exit 3');
 
@@ -1582,18 +1576,6 @@ class ProcessTest extends TestCase
             $this->assertSame('out:ping-' . $mode, $roundTrip->output());
             $this->assertSame('err:ping-' . $mode, $roundTrip->errorOutput());
         }
-    }
-
-    public function testRealProcessesCannotInheritStandardStreamsBeforeSymfony82(): void
-    {
-        if (method_exists(SymfonyProcess::class, 'inheritStdio')) {
-            $this->markTestSkipped('Requires symfony/process older than 8.2.');
-        }
-
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('Inheriting the standard streams requires symfony/process 8.2 or later.');
-
-        (new Factory)->inheritStdio()->run('ls');
     }
 
     public function testProcessesInheritingStandardStreamsCanBeFaked(): void

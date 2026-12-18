@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Mail;
 
 use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Mail\Mailer;
 use Hypervel\Mail\MailManager;
 use Hypervel\Mail\Transport\ArrayTransport;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Swoole\Server;
@@ -60,6 +62,73 @@ class TransportCleanupTest extends TestCase
             $this->assertSame('sent', $client->getOutput());
         } finally {
             $server->stop(1);
+        }
+    }
+
+    public function testInteractiveSendmailDeliveryStopsBeforeForkAndExitsCleanly(): void
+    {
+        $tempDir = ParallelTesting::tempDir('TransportCleanupTest');
+        $filesystem = new Filesystem;
+        $filesystem->deleteDirectory($tempDir);
+        $filesystem->ensureDirectoryExists($tempDir);
+        $quitLog = $tempDir . '/quits.log';
+
+        $sendmail = <<<'PHP'
+            fwrite(STDOUT, "220 localhost ESMTP\r\n");
+            fflush(STDOUT);
+            $inData = false;
+            while (($line = fgets(STDIN)) !== false) {
+                if ($inData) {
+                    if (rtrim($line, "\r\n") === '.') {
+                        $inData = false;
+                        fwrite(STDOUT, "250 OK\r\n");
+                        fflush(STDOUT);
+                    }
+                    continue;
+                }
+                if (str_starts_with($line, 'DATA')) {
+                    $inData = true;
+                    fwrite(STDOUT, "354 Go ahead\r\n");
+                } elseif (str_starts_with($line, 'QUIT')) {
+                    file_put_contents($argv[1], 'Q', FILE_APPEND);
+                    fwrite(STDOUT, "221 Bye\r\n");
+                    fflush(STDOUT);
+                    break;
+                } else {
+                    fwrite(STDOUT, "250 OK\r\n");
+                }
+                fflush(STDOUT);
+            }
+            PHP;
+
+        $script = <<<'PHP'
+            require 'vendor/autoload.php';
+
+            $app = new Hypervel\Container\Container;
+            $app->instance('config', new Hypervel\Config\Repository);
+            $manager = new Hypervel\Mail\MailManager($app);
+            $transport = $manager->createSymfonyTransport([
+                'transport' => 'sendmail',
+                'path' => escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($argv[1]) . ' -- ' . escapeshellarg($argv[2]) . ' -bs',
+            ]);
+            $send = static function () use ($transport): void {
+                $email = (new Symfony\Component\Mime\Email)->from('from@example.test')->to('to@example.test')->text('test');
+                $transport->send($email);
+                echo 'sent:';
+            };
+            Hypervel\Coroutine\run($send);
+            Hypervel\Support\CoroutineCleanup::closeAll();
+            Hypervel\Coroutine\run($send);
+            PHP;
+
+        try {
+            $client = new Process([PHP_BINARY, '-r', $script, $sendmail, $quitLog], dirname(__DIR__, 2));
+            $client->setTimeout(10)->mustRun();
+
+            $this->assertSame('sent:sent:', $client->getOutput());
+            $this->assertSame('QQ', file_get_contents($quitLog));
+        } finally {
+            $filesystem->deleteDirectory($tempDir);
         }
     }
 

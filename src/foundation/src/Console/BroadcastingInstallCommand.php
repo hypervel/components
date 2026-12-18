@@ -81,7 +81,7 @@ class BroadcastingInstallCommand extends Command
     protected array $driverPackages = [
         'pusher' => ['pusher/pusher-php-server' => '*'],
         'ably' => ['ably/pubsub-server' => '*'],
-        'mercure' => ['symfony/mercure' => '^0.8', 'symfony/http-client' => '~8.1.15 || ^8.2.2', 'web-token/jwt-library' => '^4.3.1'],
+        'mercure' => ['symfony/mercure' => '^0.10.0', 'symfony/http-client' => '^8.2.2', 'web-token/jwt-library' => '^4.3.1'],
     ];
 
     /**
