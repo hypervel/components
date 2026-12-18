@@ -9,6 +9,8 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Grammars\Grammar;
+use Hypervel\Database\QueryException;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\RateLimiter\Backoff;
 use Hypervel\RateLimiter\DatabaseStore;
 use Hypervel\RateLimiter\Limit;
@@ -18,7 +20,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
+use PDO\Sqlite;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -27,12 +32,13 @@ use UnexpectedValueException;
 use function array_fill;
 use function count;
 use function implode;
+use function str_replace;
 
 class DatabaseStoreTest extends TestCase
 {
     use VerifiesDoubles;
 
-    private const string MYSQL_CLOCK = 'FLOOR(UNIX_TIMESTAMP(SYSDATE(6)) * 1000000)';
+    public const string MYSQL_CLOCK = 'FLOOR(UNIX_TIMESTAMP(SYSDATE(6)) * 1000000)';
 
     private const string POSTGRES_CLOCK = 'FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000000)::bigint';
 
@@ -75,7 +81,8 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns($driver);
+        $connection->allows('getDriverName')->returns($driver);
+        $this->expectSingleWrite($connection);
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['physical-key'], [
             static::stateRow('physical-key', 1, 0, 61_000_000, '2000000'),
         ]);
@@ -112,6 +119,44 @@ class DatabaseStoreTest extends TestCase
         ];
     }
 
+    #[TestWith(['consume'])]
+    #[TestWith(['consumeMany'])]
+    #[TestWith(['clear'])]
+    #[TestWith(['pruneExpired'])]
+    public function testLostReplyAfterAWriteDoesNotReplayIt(string $operation): void
+    {
+        $pdo = new Sqlite('sqlite::memory:');
+        $pdo->exec('create table limits (key text primary key, value integer, secondary_value integer, expires_at integer)');
+        $pdo->exec("insert into limits values ('key', 1, 0, 1)");
+        $connection = new class($pdo, config: ['driver' => 'mysql']) extends SQLiteConnection {
+            protected function runQueryCallback(string $query, array $bindings, Closure $callback): mixed
+            {
+                // Use the server-clock write path with a fixed timestamp on SQLite.
+                $query = str_replace(DatabaseStoreTest::MYSQL_CLOCK, '100000000', $query);
+                $result = parent::runQueryCallback($query, $bindings, $callback);
+
+                if ($result === 1) {
+                    throw $this->newQueryException($query, $bindings, new PDOException('Lost connection to MySQL server during query'));
+                }
+
+                return $result;
+            }
+        };
+        $connection->setReconnector(static fn () => self::fail('Reconnected after a successful write.'));
+        $connections = Double::for(ConnectionResolverInterface::class)->strict();
+        $connections->expects('connection')->returns($connection);
+        $store = new DatabaseStore($connections, null, 'limits');
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('Lost connection to MySQL server during query');
+        match ($operation) {
+            'consume' => $store->consume('key', Limit::perMinute(5)),
+            'consumeMany' => $store->consumeMany([['key' => 'key', 'policy' => Limit::perMinute(5)]]),
+            'clear' => $store->clear('key'),
+            'pruneExpired' => $store->pruneExpired(),
+        };
+    }
+
     public function testPostgresWriteSkipsARowAnotherRequestHasLocked(): void
     {
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
@@ -121,7 +166,8 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns('pgsql');
+        $connection->allows('getDriverName')->returns('pgsql');
+        $this->expectSingleWrite($connection);
         $connection->expects('getConfig')->with('isolation_level')->returns(null);
         $this->expectStateRead($connection, self::POSTGRES_CLOCK, ['physical-key'], [
             static::stateRow('physical-key', 1, 0, 61_000_000, '2000000'),
@@ -165,7 +211,8 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns('mysql');
+        $connection->allows('getDriverName')->returns('mysql');
+        $this->expectSingleWrite($connection);
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['physical-key'], [
             static::stateRow(null, null, null, null, '1000000'),
         ]);
@@ -196,7 +243,7 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns('mysql');
+        $connection->allows('getDriverName')->returns('mysql');
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['physical-key'], [$row]);
         $connection->expects('table')->never();
         $connection->expects('transaction')->never();
@@ -236,7 +283,7 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns('mysql');
+        $connection->allows('getDriverName')->returns('mysql');
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['a-key', 'b-key'], [
             static::stateRow('a-key', 1, 0, 61_000_000, '2000000'),
         ]);
@@ -301,7 +348,7 @@ class DatabaseStoreTest extends TestCase
 
         $connections->expects('connection')->with('limiter')->returns($connection);
         $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('getDriverName')->times(2)->returns('mysql');
+        $connection->allows('getDriverName')->returns('mysql');
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['a-key', 'b-key'], [
             static::stateRow('a-key', 1, 0, 61_000_000, '2000000'),
         ]);
@@ -424,13 +471,8 @@ class DatabaseStoreTest extends TestCase
         $connection->expects('transaction')
             ->with(Argument::type(Closure::class), 3)
             ->resolves(static fn (Closure $callback): mixed => $callback($connection));
-        $connection->expects('getDriverName')
-            ->times(4)
-            ->resolves(static function () use (&$operations): string {
-                $operations[] = 'driver';
-
-                return 'mysql';
-            });
+        $connection->allows('getDriverName')->returns('mysql');
+        $this->expectSingleWrite($connection);
         $this->expectStateRead($connection, self::MYSQL_CLOCK, ['physical-key'], [
             static::stateRow('physical-key', 0, 0, 0, '1000000'),
         ]);
@@ -484,7 +526,7 @@ class DatabaseStoreTest extends TestCase
 
         $this->assertTrue($result->allowed());
         $this->assertSame(9, $result->remaining());
-        $this->assertSame(['driver', 'driver', 'lost-write', 'driver', 'lock', 'driver', 'clock', 'update'], $operations);
+        $this->assertSame(['lost-write', 'lock', 'clock', 'update'], $operations);
     }
 
     #[DataProvider('nonSqliteDrivers')]
@@ -515,13 +557,8 @@ class DatabaseStoreTest extends TestCase
 
                 return $result;
             });
-        $connection->expects('getDriverName')
-            ->times(4)
-            ->resolves(static function () use ($driver, &$operations): string {
-                $operations[] = 'driver';
-
-                return $driver;
-            });
+        $connection->allows('getDriverName')->returns($driver);
+        $this->expectSingleWrite($connection);
         $this->expectStateRead($connection, $clock, ['physical-key'], [
             static::stateRow('physical-key', 0, 0, 0, '1000000'),
         ]);
@@ -611,17 +648,13 @@ class DatabaseStoreTest extends TestCase
         $this->assertSame(9, $result->remaining());
         $this->assertSame(
             [
-                'driver',
-                'driver',
                 'lost-write',
                 'transaction-1-begin',
-                'driver',
                 'missing-lock',
                 'transaction-1-commit',
                 'transaction-2-begin',
                 'upsert',
                 'final-lock',
-                'driver',
                 'clock',
                 'update',
                 'transaction-2-commit',
@@ -656,13 +689,7 @@ class DatabaseStoreTest extends TestCase
         $connection->expects('transaction')
             ->with(Argument::type(Closure::class), 3)
             ->resolves(static fn (Closure $callback): mixed => $callback($connection));
-        $connection->expects('getDriverName')
-            ->times(4)
-            ->resolves(static function () use (&$operations): string {
-                $operations[] = 'driver';
-
-                return 'sqlite';
-            });
+        $connection->allows('getDriverName')->returns('sqlite');
         $connection->expects('select')->never();
         $connection->expects('table')
             ->times(3)
@@ -707,7 +734,7 @@ class DatabaseStoreTest extends TestCase
 
         $this->assertTrue($result->allowed());
         $this->assertSame(9, $result->remaining());
-        $this->assertSame(['driver', 'driver', 'driver', 'insert', 'lock', 'driver', 'update'], $operations);
+        $this->assertSame(['insert', 'lock', 'update'], $operations);
     }
 
     #[DataProvider('mutatingOperations')]
@@ -775,6 +802,7 @@ class DatabaseStoreTest extends TestCase
         $connection->expects('getDriverName')->returns('pgsql');
         $connection->expects('getConfig')->with('isolation_level')->returns(null);
         $connection->expects('getName')->never();
+        $this->expectSingleWrite($connection);
         $connection->expects('table')->with('custom_rate_limits')->returns($query);
         $query->expects('where')->with('key', 'physical-key');
         $query->expects('delete')->returns(1);
@@ -794,6 +822,7 @@ class DatabaseStoreTest extends TestCase
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('getDriverName')->returns('mysql');
         $connection->expects('getConfig')->never();
+        $this->expectSingleWrite($connection);
         $connection->expects('table')->with('custom_rate_limits')->returns($query);
         $query->expects('where')->with('key', 'physical-key');
         $query->expects('delete')->returns(1);
@@ -843,6 +872,16 @@ class DatabaseStoreTest extends TestCase
             'clear' => ['clear'],
             'prune expired' => ['pruneExpired'],
         ];
+    }
+
+    /**
+     * Run the write with automatic reconnect disabled.
+     */
+    private function expectSingleWrite(object $connection): void
+    {
+        $connection->expects('withPinnedSession')
+            ->with(Argument::type(Closure::class), false)
+            ->resolves(static fn (Closure $callback): mixed => $callback());
     }
 
     /**

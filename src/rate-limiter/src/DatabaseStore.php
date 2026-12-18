@@ -215,10 +215,11 @@ class DatabaseStore implements PrunableStore, Store
         $connection = $this->connections->connection($this->connectionName);
         $this->ensureCanMutate($connection);
 
-        return $connection
-            ->table($this->table)
-            ->where('key', $key)
-            ->delete() > 0;
+        // Replaying a delete after a lost reply could clear a new charge for the same key.
+        return $connection->withPinnedSession(
+            fn (): bool => $connection->table($this->table)->where('key', $key)->delete() > 0,
+            reconnect: false,
+        );
     }
 
     /**
@@ -257,10 +258,13 @@ class DatabaseStore implements PrunableStore, Store
                 break;
             }
 
-            $pruned += $connection->table($this->table)
-                ->whereIn('key', $keys)
-                ->where('expires_at', '<=', $cutoff)
-                ->delete();
+            $pruned += $connection->withPinnedSession(
+                fn (): int => $connection->table($this->table)
+                    ->whereIn('key', $keys)
+                    ->where('expires_at', '<=', $cutoff)
+                    ->delete(),
+                reconnect: false,
+            );
         } while (count($keys) === $chunkSize);
 
         return $pruned;
@@ -292,7 +296,7 @@ class DatabaseStore implements PrunableStore, Store
             $state = [$value, $secondaryValue, $expiresAt];
 
             if (! $this->shouldWriteState($result, $stored ?? [0, 0, 0], $state)
-                || $this->compareAndSetState($connection, $driver, $key, $stored, $state)) {
+                || $this->writeSingleState($connection, $driver, $key, $stored, $state)) {
                 return $result;
             }
         }
@@ -385,6 +389,22 @@ class DatabaseStore implements PrunableStore, Store
     }
 
     /**
+     * Store a single key's state without automatic retries.
+     *
+     * A replay after a lost reply would look like a competing write and charge the key again.
+     *
+     * @param null|array{int, int, int} $stored
+     * @param array{int, int, int} $state
+     */
+    private function writeSingleState(ConnectionInterface $connection, string $driver, string $key, ?array $stored, array $state): bool
+    {
+        return $connection->withPinnedSession(
+            fn (): bool => $this->compareAndSetState($connection, $driver, $key, $stored, $state),
+            reconnect: false,
+        );
+    }
+
+    /**
      * Store state for a key only if its row is still as it was read.
      *
      * @param null|array{int, int, int} $stored the state read earlier, or null when no row existed
@@ -440,7 +460,7 @@ class DatabaseStore implements PrunableStore, Store
         array $states,
     ): bool {
         if (count($keys) === 1) {
-            return $this->compareAndSetState($connection, $driver, $keys[0], $stored[$keys[0]] ?? null, $states[$keys[0]]);
+            return $this->writeSingleState($connection, $driver, $keys[0], $stored[$keys[0]] ?? null, $states[$keys[0]]);
         }
 
         $connection->beginTransaction();

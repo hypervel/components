@@ -48,11 +48,11 @@ To take the flush out, the scratch PostgreSQL database ran with `synchronous_com
 | two-key-group allowed, 1 client | 1,370 µs, 1,396 µs | 1,277 µs, 1,314 µs |
 | fixed-window denied, 1 client | 678 µs, 696 µs | 270 µs, 278 µs |
 | fixed-window allowed, 8 clients on one key | 1,363/s, 1,373/s | 1,146/s, 1,134/s |
-| two-key-group allowed, 8 clients on one key | 841/s, 871/s | 765/s, 737/s |
+| two-key-group allowed, 8 clients sharing a pair of keys | 841/s, 871/s | 765/s, 737/s |
 
-### One key at its ceiling
+### Contention on shared keys
 
-The last two rows are the cost. Eight clients in a closed loop on one key keep the row locked, so nearly every lock-free attempt loses and pays its read and write before taking the locked path: about a sixth less throughput at that ceiling when commits are cheap. With the flush on, throughput is unchanged (276/s and 280/s) and the median improves (24.9 → 9.8 ms), but the slowest requests wait longer (p99 53 → 237 ms), because a lock-free writer can get in ahead of requests already queued for the lock. Below the ceiling a request that loses pays two extra round trips and one that wins saves three.
+The last two rows are the cost. Eight clients in a closed loop on the same key or pair of keys keep the rows locked, so nearly every lock-free attempt loses and pays its read and write before taking the locked path: about a sixth less throughput at that ceiling when commits are cheap. With the flush on, throughput is unchanged (276/s and 280/s) and the median improves (24.9 → 9.8 ms), but the slowest requests wait longer (p99 53 → 237 ms), because a lock-free writer can get in ahead of requests already queued for the lock. Below the ceiling a request that loses pays two extra round trips and one that wins saves three.
 
 ### PostgreSQL's write
 
