@@ -8,12 +8,15 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function count;
 use function dirname;
 use function hash;
 use function rtrim;
 
 abstract class Compiler implements CompilerInterface
 {
+    private const int MAX_COMPILED_PATHS = 4096;
+
     /**
      * The compiled paths already worked out, keyed by source path.
      *
@@ -52,7 +55,13 @@ abstract class Compiler implements CompilerInterface
             ? $path
             : Str::replaceStart(rtrim($this->basePath, '/') . DIRECTORY_SEPARATOR, "\0", $path);
 
-        return $this->compiledPaths[$path] = $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
+        $compiled = $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
+
+        if (count($this->compiledPaths) < self::MAX_COMPILED_PATHS) {
+            $this->compiledPaths[$path] = $compiled;
+        }
+
+        return $compiled;
     }
 
     /**
