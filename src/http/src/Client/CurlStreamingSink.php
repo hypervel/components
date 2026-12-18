@@ -51,6 +51,7 @@ class CurlStreamingSink implements StreamInterface, Transient
      */
     public function write(string $string): int
     {
+        // BufferStream also returns zero for an empty write, which must not pause the transfer.
         if ($string === '') {
             return 0;
         }
