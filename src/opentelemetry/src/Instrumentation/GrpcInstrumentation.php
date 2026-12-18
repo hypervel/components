@@ -12,6 +12,7 @@ use Hypervel\Grpc\GrpcOperationRunner;
 use Hypervel\Grpc\ServerGrpcOperation;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\OpenTelemetry\Context\GrpcMetadataSetter;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\GrpcTelemetryState;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
@@ -85,6 +86,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
         protected ExceptionContextRegistry $exceptionContexts,
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
+        protected ?TenancyIntegration $tenancy = null,
     ) {
     }
 
@@ -245,6 +247,11 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
                 $span->storeInContext($parent),
                 OperationOrigin::RPC,
             );
+
+            if ($this->tenancy !== null && $span->isRecording()) {
+                $context = $this->tenancy->withGrpcServerSpan($context, $span);
+            }
+
             $scope = $context->activate();
             $logContextScope = $this->logContextScopes->activate($span->getContext());
         }

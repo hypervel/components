@@ -302,6 +302,16 @@ trait GuardsTenantWrites
     }
 
     /**
+     * Return a builder carrying the scopes that tenant forceDelete() retains.
+     *
+     * @internal
+     */
+    public function applyForceDeleteScopes(): static
+    {
+        return $this->applyScopes()->withoutGlobalScopes();
+    }
+
+    /**
      * Touch tenant-owned rows.
      */
     public function touch(array|string|null $column = null): false|int

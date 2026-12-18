@@ -60,7 +60,7 @@
 
 Hypervel Data provides an expressive way to turn arrays, requests, Eloquent models, and other input into typed PHP objects. These objects may validate incoming data, transform values for output, be collected, returned from routes and controllers, and stored with Eloquent.
 
-If you have used Spatie Laravel Data, the package's classes and methods should feel familiar. Hypervel Data provides this familiar API while remaining suitable for Hypervel's long-running workers.
+Hypervel Data is ported from [Spatie Laravel Data](https://github.com/spatie/laravel-data) and adapted for Hypervel's coroutine runtime, so its classes and methods will feel familiar if you have used it before.
 
 <a name="getting-started"></a>
 ## Getting Started

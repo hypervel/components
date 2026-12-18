@@ -373,6 +373,8 @@ When `hypervel/grpc` is installed, one span covers a complete logical RPC across
 
 WebSocket instrumentation covers each application message and active connection counts without creating connection-lifetime spans. It also covers Reverb's WebSocket handler through the shared Hypervel message boundary.
 
+When `hypervel/tenancy` is enabled, recorded single-tenant HTTP, gRPC, queue, and console spans receive the `hypervel.tenant.id` attribute without emitting tenant resource attributes or per-tenant metrics; see [Tenancy OpenTelemetry](/docs/{{version}}/tenancy#opentelemetry).
+
 <a name="runtime-pool-metrics"></a>
 ### Runtime and Pool Metrics
 

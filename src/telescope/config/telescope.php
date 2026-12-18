@@ -156,6 +156,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tenancy Attribution
+    |--------------------------------------------------------------------------
+    |
+    | When Hypervel Tenancy is enabled, Telescope automatically adds a
+    | "tenant:{uuid}" tag to entries recorded under an active tenant. You may
+    | disable entry tagging below while keeping Telescope's monitoring tables
+    | classified as global.
+    |
+    */
+
+    'tenancy' => [
+        'tag_entries' => (bool) env('TELESCOPE_TENANCY_TAG_ENTRIES', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Telescope Watchers
     |--------------------------------------------------------------------------
     |
