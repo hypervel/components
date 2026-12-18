@@ -112,7 +112,9 @@ class GetTagItems
             $native = $valueKeys !== [] && $connection->serialized();
 
             if ($this->context->isCluster()) {
-                $values = $valueKeys === [] ? array_fill(0, count($indexes), true) : $connection->mget($valueKeys);
+                $values = $valueKeys === []
+                    ? array_fill(0, count($indexes), true)
+                    : $this->context->mget($connection, $valueKeys);
 
                 foreach ($indexes as $i => $index) {
                     if ($values[$i] !== false && $values[$i] !== null && ! $connection->sismember($index, $tag)) {

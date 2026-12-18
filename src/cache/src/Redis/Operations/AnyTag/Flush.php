@@ -86,8 +86,7 @@ class Flush
 
         $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tag, $tagKey, $reverseIndexKeys, $valueKeys, $isCluster): void {
             if ($isCluster) {
-                // Remove memberships before values so racing writers leave only
-                // orphaned metadata for Prune, never unindexed live values.
+                // Remove scanned fields first so a writer can publish fresh memberships.
                 $connection->hdel($tagKey, ...$keys);
                 foreach ($reverseIndexKeys as $i => $index) {
                     if (! $connection->sismember($index, $tag)) {

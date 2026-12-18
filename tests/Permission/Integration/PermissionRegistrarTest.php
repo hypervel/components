@@ -21,6 +21,7 @@ use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Stringable;
 use Hypervel\Tests\Permission\Fixtures\Models\Permission as TestPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role as TestRole;
 use Hypervel\Tests\Permission\Fixtures\Models\Team;
@@ -777,6 +778,32 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame('edit-articles', TestPermission::findById($permission->getKey())->name);
     }
 
+    public function testItHydratesStringableRoleKeysAndDeniedPivotsFromCache(): void
+    {
+        $grantedRole = HypervelRole::create(['name' => 'granted-stringable-role']);
+        $deniedRole = HypervelRole::create(['name' => 'denied-stringable-role']);
+        $grantedRole->givePermissionTo($this->testUserPermission);
+        $deniedRole->denyPermissionTo($this->testUserPermission);
+
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setRoleClass(StringableKeyRole::class)->forgetCachedPermissions();
+
+        // Populate the serialized cache payload with Stringable role keys, then hydrate from cache.
+        $registrar->getPermissions();
+        $registrar->clearPermissionsCollection();
+
+        $permission = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+        $rolesByName = $permission->getRelation('roles')->keyBy('name');
+
+        $this->assertCount(2, $rolesByName);
+        $this->assertInstanceOf(Stringable::class, $rolesByName['granted-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertSame((string) $grantedRole->getKey(), (string) $rolesByName['granted-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertFalse((bool) $rolesByName['granted-stringable-role']->pivot->is_denied);
+        $this->assertInstanceOf(Stringable::class, $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertSame((string) $deniedRole->getKey(), (string) $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
+        $this->assertTrue((bool) $rolesByName['denied-stringable-role']->pivot->is_denied);
+    }
+
     #[DataProvider('keyedCollectionProvider')]
     public function testItReturnsTheFirstMatchingModelFromCustomCollections(bool $keyed): void
     {
@@ -927,4 +954,15 @@ class ReadConnectionRole extends HypervelRole
 class WriteConnectionRole extends HypervelRole
 {
     protected UnitEnum|string|null $connection = 'testing::write';
+}
+
+class StringableKeyRole extends HypervelRole
+{
+    /**
+     * Get the role key as a Stringable value object.
+     */
+    public function getIdAttribute(int|string $value): Stringable
+    {
+        return new Stringable((string) $value);
+    }
 }

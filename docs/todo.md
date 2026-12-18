@@ -16,6 +16,8 @@
 
 ## Framework-wide
 
+- After all performance PRs merge, audit coroutine cancellation across the framework on `0.4`. Check for cancellation raised during error reporting or logging, masked by cleanup failures, or lost when a callback wraps the exception. Verify that cancellation stops retries, fallbacks, normal lifecycle events and termination. Required cleanup must still release owned resources and return pooled connections. Reproduce each defect on a supported path and add focused regression coverage.
+
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
 ## Swoole

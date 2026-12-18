@@ -246,26 +246,12 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function add(Route $route): Route
     {
-        $this->routes->finishRegistration();
-        $this->ensureNoCrossPortConflictWithCompiledRoutes($route);
-        $this->routes->compiledPortMap = $this->compiledPortMap;
+        $this->routes->compiledPortMap ??= $this->buildCompiledPortMap();
 
         $route = $this->routes->add($route);
         $this->hasDynamicRoutes = true;
 
         return $route;
-    }
-
-    /**
-     * Ensure a dynamically-added route doesn't conflict with a compiled route on port.
-     *
-     * @throws LogicException
-     */
-    protected function ensureNoCrossPortConflictWithCompiledRoutes(Route $route): void
-    {
-        $this->compiledPortMap ??= $this->buildCompiledPortMap();
-
-        $this->checkRoutePorts($route);
     }
 
     /**

@@ -169,6 +169,7 @@ class CallQueuedHandler
                     return $this->dispatchCommand($job, $command, $lockReleased);
                 });
         } finally {
+            // Middleware can replace the command or stop early. The original command still owns any unreleased lock.
             if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command)
                 && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)
             ) {

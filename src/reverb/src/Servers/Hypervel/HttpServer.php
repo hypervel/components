@@ -162,11 +162,9 @@ class HttpServer implements OnRequestInterface, BootstrapsForServer
             try {
                 ResponseBridge::send($response, $swooleResponse, $protocol, request: $request);
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
+                if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
+                    throw $cancellation;
                 }
-
-                $terminalException = FailureReporter::preferCancellation($terminalException, $throwable);
             }
 
             $responseSent = true;
@@ -182,11 +180,9 @@ class HttpServer implements OnRequestInterface, BootstrapsForServer
                         ));
                     }
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        throw $throwable;
+                    if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
+                        throw $cancellation;
                     }
-
-                    $terminalException = FailureReporter::preferCancellation($terminalException, $throwable);
                 }
             }
         } catch (Throwable $cancellation) {

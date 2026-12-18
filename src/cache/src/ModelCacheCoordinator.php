@@ -17,7 +17,9 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
+use Hypervel\Support\FailureReporter;
 use RuntimeException;
+use Throwable;
 
 use function array_chunk;
 use function array_key_exists;
@@ -163,14 +165,26 @@ class ModelCacheCoordinator
                 }
 
                 $envelope = $this->envelope($value);
+                $failure = null;
+                $published = false;
 
                 try {
                     $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
-                } finally {
-                    // WritingKey can invalidate before the write, and KeyWritten can throw after it.
-                    if ($fill->invalidated) {
+                } catch (Throwable $exception) {
+                    $failure = $exception;
+                }
+
+                // WritingKey can invalidate before the write, and KeyWritten can throw after it.
+                if ($fill->invalidated) {
+                    try {
                         $this->invalidate($cache, $key);
+                    } catch (Throwable $cleanupFailure) {
+                        $failure = FailureReporter::preferCancellation($failure, $cleanupFailure);
                     }
+                }
+
+                if ($failure !== null) {
+                    throw $failure;
                 }
 
                 if (! $published && $this->throwOnFailedWrites) {

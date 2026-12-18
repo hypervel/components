@@ -49,6 +49,7 @@ use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Stringable;
 use WeakMap;
 use WeakReference;
 
@@ -2451,8 +2452,8 @@ class PermissionRegistrar
     /**
      * Get the hydrated role collection for a cached permission.
      *
-     * @param array<int, int|string> $roleKeys
-     * @param array<int, int|string> $deniedRoleKeys
+     * @param array<int, int|string|Stringable> $roleKeys
+     * @param array<int, int|string|Stringable> $deniedRoleKeys
      * @param array<int, Model> $roleModels
      * @param array<array-key, int> $rolePositions
      */
@@ -2479,7 +2480,8 @@ class PermissionRegistrar
         $roles = [];
 
         foreach ($roleKeys as $roleKey) {
-            $position = $rolePositions[$roleKey] ?? null;
+            $roleKeyString = (string) $roleKey;
+            $position = $rolePositions[$roleKeyString] ?? null;
 
             if ($position === null) {
                 continue;
@@ -2487,7 +2489,7 @@ class PermissionRegistrar
 
             $pivotAttributes = $basePivotAttributes;
             $pivotAttributes[$this->pivotRole] = $roleKey;
-            $pivotAttributes['is_denied'] = isset($denied[(string) $roleKey]);
+            $pivotAttributes['is_denied'] = isset($denied[$roleKeyString]);
 
             $role = clone $roleModels[$position];
             // The pivot keeps the prototype's parent, which only supplies timestamp column names, and no related

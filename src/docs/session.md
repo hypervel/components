@@ -532,7 +532,7 @@ The callback receives the current request and the session cookie configuration, 
 
 If multiple callbacks are registered, they will be executed in the order they were registered. Each callback receives the cookie configuration returned by the previous callback.
 
-Hypervel also uses these callbacks when setting or expiring the cookie session driver's data cookie, the XSRF token, remember-me cookies, and OpenID Connect browser cookies. Your callback may run more than once per request. The XSRF token remains readable by JavaScript, while the other cookies listed here remain HttpOnly.
+Hypervel also uses these callbacks when setting or expiring the cookie session driver's data cookie, the XSRF token, remember-me cookies, and OpenID Connect browser cookies. For the same session, keep the cookie domain, path, and partitioning consistent across login, authorization, and logout so the browser sends the right cookies and logout can expire them. Your callback may run more than once per request. The XSRF token remains readable by JavaScript, while the other cookies listed here remain HttpOnly.
 
 > [!NOTE]
 > Session cookie callbacks persist for the lifetime of the Swoole worker. You should register them during application boot, not dynamically during a request.

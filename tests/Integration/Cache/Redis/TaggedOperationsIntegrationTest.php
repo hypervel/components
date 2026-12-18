@@ -54,6 +54,39 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(-1, $this->redis()->ttl($this->anyModeReverseIndexKey('item')));
     }
 
+    public function testAnyModeLuaWritesSupportMoreTagsThanLuaCanUnpackAtOnce(): void
+    {
+        if ($this->usingRedisCluster()) {
+            $this->markTestSkipped('Lua tag scripts only run on standalone Redis.');
+        }
+
+        $this->setTagMode(TagMode::Any);
+        $tags = [];
+
+        for ($index = 1; $index <= 8001; ++$index) {
+            $tags[] = "bulk-tag:{$index}";
+        }
+
+        $lastTag = $tags[8000];
+        $tagged = Cache::tags($tags);
+
+        $this->assertTrue($tagged->putMany(['many' => 'many-value'], 60));
+        $this->assertTrue($tagged->put('put', 'put-value', 60));
+        $this->assertTrue($tagged->add('add', 'add-value', 60));
+        $this->assertTrue($tagged->forever('forever', 'forever-value'));
+        $this->assertSame(1, $tagged->increment('counter'));
+
+        foreach (['many', 'put', 'add', 'forever', 'counter'] as $key) {
+            $this->assertSame(8001, $this->redis()->scard($this->anyModeReverseIndexKey($key)));
+        }
+
+        $this->assertTrue(Cache::tags([$lastTag])->flush());
+
+        foreach (['many', 'put', 'add', 'forever', 'counter'] as $key) {
+            $this->assertNull(Cache::get($key));
+        }
+    }
+
     // =========================================================================
     // ALL MODE - TAG STRUCTURE VERIFICATION
     // =========================================================================
