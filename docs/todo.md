@@ -2,10 +2,6 @@
 
 ## Release preparation
 
-- After December 17, 2026 (08:39:52 UTC), remove the cooldown exceptions for the patched Symfony `8.1.15 || 8.2.2` releases from the root, `skeletons/hypervel`, and `dogfood/{ai,mcp,modules,testbench-package}` `composer.json` manifests. Keep the `~8.1.15 || ^8.2.2` minimums.
-
-- After December 17, 2026 (17:35:20 UTC), remove the cooldown exception for `nette/php-generator` `4.2.5` from the root `composer.json` manifest. Keep the `^4.2.5` minimums in the root and `src/sdk-generator` manifests.
-
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
 - Remove the `rybakit/msgpack` `>=0.12` conflict from the root and `src/broadcasting` manifests once `ably/ably-php` and `ably/pubsub-server` support `rybakit/msgpack` 0.12 ([ably/ably-php#239](https://github.com/ably/ably-php/issues/239)).
@@ -15,6 +11,8 @@
 - Create hypervel/react-starter-kit. Include the standard skeleton pieces that currently only exist as follow-ups: a `composer dev` script for running the Hypervel development server and frontend asset watcher together, plus explicit Hypervel Vite refresh paths instead of the Laravel plugin's `refresh: true` shortcut.
 
 ## Framework-wide
+
+- After all performance PRs merge, audit coroutine cancellation across the framework on `0.4`. Check for cancellation raised during error reporting or logging, masked by cleanup failures, or lost when a callback wraps the exception. Verify that cancellation stops retries, fallbacks, normal lifecycle events and termination. Required cleanup must still release owned resources and return pooled connections. Reproduce each defect on a supported path and add focused regression coverage.
 
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 

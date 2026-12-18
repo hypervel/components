@@ -48,9 +48,9 @@
         "hypervel/support": "^0.4",
         "nesbot/carbon": "^3.15.3@dev",
         "psr/http-message": "^2.0",
-        "symfony/http-foundation": "~8.1.15 || ^8.2.2",
-        "symfony/http-kernel": "~8.1.15 || ^8.2.2",
-        "symfony/mime": "~8.1.15 || ^8.2.2"
+        "symfony/http-foundation": "^8.2.2",
+        "symfony/http-kernel": "^8.2.2",
+        "symfony/mime": "^8.2.2"
     },
     "suggest": {
         "ext-gd": "Required to use Hypervel\\Http\\Testing\\FileFactory::image().",

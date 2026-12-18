@@ -1120,7 +1120,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
              */
             protected array $driverPackages = [
                 'mercure' => [
-                    'symfony/mercure' => '^0.8',
+                    'symfony/mercure' => '^0.10.0',
                     'symfony/http-client' => '*',
                     'hypervel-test/missing' => '*',
                     'hypervel-test/constrained' => '^1.0',
@@ -1135,7 +1135,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame([[
             'composer' => 'global',
-            'packages' => ['symfony/mercure:^0.8', 'hypervel-test/missing', 'hypervel-test/constrained:^1.0'],
+            'packages' => ['symfony/mercure:^0.10.0', 'hypervel-test/missing', 'hypervel-test/constrained:^1.0'],
             'pretend' => true,
         ]], TestableBroadcastingInstallCommand::$composerRequireCalls);
     }

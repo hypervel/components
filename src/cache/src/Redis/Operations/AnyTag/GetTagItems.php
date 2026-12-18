@@ -124,7 +124,7 @@ class GetTagItems
                 }
 
                 if ($hashTag === '' || (! $withValues && count($group) === 1)) {
-                    $items = $withValues ? $connection->mget($this->context->prefixedKeys($group)) : [];
+                    $items = $withValues ? $this->context->mget($connection, $this->context->prefixedKeys($group)) : [];
 
                     foreach ($group as $offset => $key) {
                         $value = $withValues ? $items[$offset] : true;

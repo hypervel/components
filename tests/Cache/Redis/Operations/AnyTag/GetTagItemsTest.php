@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
+use RedisException;
 
 use function iterator_to_array;
 use function serialize;
@@ -97,5 +98,21 @@ class GetTagItemsTest extends RedisCacheTestCase
         $this->assertSame('v1', $items['foo']);
         $this->assertSame('v2', $items['bar']);
         $this->assertSame('v3', $items['baz']);
+    }
+
+    public function testClusterTagItemsThrowsWhenMgetReturnsFalse(): void
+    {
+        [$redis, $client] = $this->createClusterStore(tagMode: 'any');
+
+        $client->expects('hlen')->with('prefix:_any:tag:users:entries')->returns(2);
+        $client->expects('hkeys')->with('prefix:_any:tag:users:entries')->returns(['foo', 'bar']);
+        $client->expects('mget')->with(['prefix:foo', 'prefix:bar'])->returns(false);
+        $client->expects('getLastError')->returns('CLUSTERDOWN Hash slot not served');
+        $client->expects('sismember')->never();
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('CLUSTERDOWN Hash slot not served');
+
+        iterator_to_array($redis->anyTagOps()->getTagItems()->execute(['users']));
     }
 }

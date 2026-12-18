@@ -208,7 +208,9 @@ class Add
             end
 
             if #newTagsList > 0 then
-                redis.call('SADD', tagsKey, unpack(newTagsList))
+                for first = 1, #newTagsList, 1000 do
+                    redis.call('SADD', tagsKey, unpack(newTagsList, first, math.min(first + 999, #newTagsList)))
+                end
 
                 if not permanent then
                     redis.call('EXPIRE', tagsKey, ttl)

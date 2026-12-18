@@ -38,7 +38,9 @@ abstract class Counter
 
         redis.call('DEL', tagsKey)
         if #ARGV >= 6 then
-            redis.call('SADD', tagsKey, unpack(ARGV, 6))
+            for first = 6, #ARGV, 1000 do
+                redis.call('SADD', tagsKey, unpack(ARGV, first, math.min(first + 999, #ARGV)))
+            end
             if expiresAt > 0 then
                 redis.call('PEXPIREAT', tagsKey, expiresAt)
             end
@@ -78,6 +80,13 @@ abstract class Counter
         $tags = array_map(strval(...), $tags);
 
         return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $tags, $method) {
+            $tagsKey = $this->context->reverseIndexKey($key);
+            $oldTags = $connection->smembers($tagsKey);
+
+            if (! is_array($oldTags)) {
+                return false;
+            }
+
             $cacheKey = $this->context->prefix() . $key;
             $multi = $connection->multi();
             $multi->{$method}($cacheKey, $value);
@@ -89,12 +98,6 @@ abstract class Counter
             }
 
             [$newValue, $expiresAt] = $results;
-            $tagsKey = $this->context->reverseIndexKey($key);
-            $oldTags = $connection->smembers($tagsKey);
-
-            if (! is_array($oldTags)) {
-                return false;
-            }
 
             $multi = $connection->multi();
             $multi->del($tagsKey);

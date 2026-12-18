@@ -135,11 +135,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
                         ));
                     }
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        $cancellation = $throwable;
-                    } else {
-                        $exception = FailureReporter::preferCancellation($exception, $throwable);
-                    }
+                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
             }
 
@@ -154,11 +150,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
                         request: $request ?? null,
                     );
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        $cancellation = $throwable;
-                    } else {
-                        $exception = FailureReporter::preferCancellation($exception, $throwable);
-                    }
+                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
 
                 $responseSent = $cancellation === null;
@@ -175,11 +167,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
                         ));
                     }
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        $cancellation = $throwable;
-                    } else {
-                        $exception = FailureReporter::preferCancellation($exception, $throwable);
-                    }
+                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
             }
 
@@ -188,11 +176,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
                 try {
                     $this->kernel->terminate($request, $response);
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        $cancellation = $throwable;
-                    } else {
-                        $exception = FailureReporter::preferCancellation($exception, $throwable);
-                    }
+                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
             }
 
@@ -207,11 +191,7 @@ class Server implements OnRequestInterface, BootstrapsForServer
                         )));
                     }
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        $cancellation = $throwable;
-                    } else {
-                        $exception = FailureReporter::preferCancellation($exception, $throwable);
-                    }
+                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
             }
 

@@ -29,7 +29,6 @@ use function is_array;
 use function is_int;
 use function is_iterable;
 use function is_string;
-use function method_exists;
 
 class PendingProcess
 {
@@ -386,11 +385,6 @@ class PendingProcess
     {
         if (! $this->inheritStdio) {
             return $process;
-        }
-
-        // @phpstan-ignore function.alreadyNarrowedType (symfony/process ^8.1 allows 8.1 installs where inheritStdio() does not exist)
-        if (! method_exists($process, 'inheritStdio')) {
-            throw new LogicException('Inheriting the standard streams requires symfony/process 8.2 or later.');
         }
 
         return $process->inheritStdio();

@@ -20,6 +20,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Coroutine;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\Support\Attributes\Unsupported;
+use Hypervel\Support\FailureReporter;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -165,6 +166,8 @@ class CurlStreamingBody implements StreamInterface
         } catch (Throwable $exception) {
             try {
                 $this->reportStats($request, $this->exposed ? $response : null, $exception);
+            } catch (Throwable $statsException) {
+                $exception = FailureReporter::preferCancellation($exception, $statsException);
             } finally {
                 $this->close();
             }

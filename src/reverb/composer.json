@@ -60,9 +60,9 @@
         "hypervel/validation": "^0.4",
         "hypervel/websocket-server": "^0.4",
         "pusher/pusher-php-server": "^7.2",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "~8.1.15 || ^8.2.2",
-        "symfony/http-kernel": "~8.1.15 || ^8.2.2"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2",
+        "symfony/http-kernel": "^8.2.2"
     },
     "config": {
         "sort-packages": true

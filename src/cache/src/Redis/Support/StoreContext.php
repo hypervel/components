@@ -12,7 +12,10 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use LogicException;
 use Redis;
+use RedisException;
 use Throwable;
+
+use function is_array;
 
 /**
  * Mode-aware context for Redis cache operations.
@@ -81,15 +84,36 @@ class StoreContext
      *
      * @param list<string> $keys
      * @return array{array<int, mixed>, bool}
+     *
+     * @throws RedisException
      */
     public function readMany(array $keys): array
     {
         $prefixedKeys = $this->prefixedKeys($keys);
 
-        return $this->withConnection(static fn (RedisConnection $connection): array => [
-            $connection->mget($prefixedKeys),
+        return $this->withConnection(fn (RedisConnection $connection): array => [
+            $this->mget($connection, $prefixedKeys),
             $connection->serialized(),
         ]);
+    }
+
+    /**
+     * Run MGET on the given connection and throw when Redis reports a command error.
+     *
+     * @param list<string> $prefixedKeys
+     * @return array<int, mixed>
+     *
+     * @throws RedisException
+     */
+    public function mget(RedisConnection $connection, array $prefixedKeys): array
+    {
+        $values = $connection->mget($prefixedKeys);
+
+        if (! is_array($values)) {
+            throw new RedisException($connection->getLastError() ?: 'Redis MGET failed.');
+        }
+
+        return $values;
     }
 
     /**

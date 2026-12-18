@@ -14,6 +14,8 @@ use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Client\ConnectionException;
@@ -24,6 +26,9 @@ use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
@@ -58,6 +63,8 @@ use function usleep;
 
 class CurlStreamingHandlerTest extends TestCase
 {
+    use VerifiesDoubles;
+
     #[DataProvider('ambiguousHosts')]
     public function testAmbiguousHostsAreRejectedBeforeConnecting(string $url, array $headers, string $message): void
     {
@@ -249,6 +256,42 @@ class CurlStreamingHandlerTest extends TestCase
         $this->assertSame($closeAtHeaders ? ['headers', 'stats'] : ['headers', 'trailers', 'stats'], $events);
         $this->assertSame(200, $response->handlerStats()['http_code']);
         $this->assertFalse($response->toPsrResponse()->getBody()->isReadable());
+    }
+
+    public function testCancellationDuringOnHeadersPreservesCancellationWhenOnStatsThrows(): void
+    {
+        $server = LoopbackHttpServer::start([['body' => str_repeat('x', 65536)]]);
+        $cancellation = new CanceledException('Header callback canceled.');
+        $statsFailure = new RuntimeException('Stats callback failed.');
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($statsFailure));
+        Container::getInstance()->instance(ExceptionHandler::class, $handler);
+        $stats = [];
+
+        try {
+            (new Factory)->withOptions([
+                'stream' => true,
+                'on_headers' => static function (ResponseInterface $response) use ($cancellation): void {
+                    $response->getBody()->close();
+
+                    throw $cancellation;
+                },
+                'on_stats' => static function (TransferStats $transfer) use (&$stats, $statsFailure): void {
+                    $stats[] = $transfer;
+
+                    throw $statsFailure;
+                },
+            ])->get('http://127.0.0.1:' . $server->port);
+
+            $this->fail('Expected header callback cancellation to propagate.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+
+        $this->assertCount(1, $stats);
+        $this->assertSame(200, $stats[0]->getHandlerStats()['http_code']);
+        $this->assertSame($cancellation, $stats[0]->getHandlerErrorData());
+        $this->assertFalse($stats[0]->getResponse()->getBody()->isReadable());
     }
 
     public function testLateFinalHeadersRetainTheirResponseInTheExceptionAndStatistics(): void

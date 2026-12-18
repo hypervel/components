@@ -2187,7 +2187,7 @@ $books = Book::withJoined([
 
 Specify each top-level relationship's columns, including its primary key. Both models must use the same connection, and the foreign key must reference the related model's primary key. Eloquent joins on the stored values, so use `with` if an accessor or event changes either key. The `__hypervel_join_` prefix is reserved for table and column aliases.
 
-Use `with` for relationships that need their own joins, ordering, grouping, limits or custom selections. A join repeats the related columns for each parent, so a separate query may be faster for wide rows shared by many parents.
+Use `with` for relationships that need their own joins, ordering, grouping, limits or custom selections, or when a constraint or global scope on the related model adds a `beforeQuery` callback or changes the fetch mode. A join repeats the related columns for each parent, so a separate query may be faster for wide rows shared by many parents.
 
 Eloquent uses ordinary eager loading when the parent query skips rows with an offset, already has joins, or requires custom row handling. For example, `paginate` can join the first page and load the relationship separately on later pages. The count query is unchanged.
 

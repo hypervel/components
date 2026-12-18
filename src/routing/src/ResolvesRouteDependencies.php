@@ -73,6 +73,7 @@ trait ResolvesRouteDependencies
     private function resolveDependencies(array $parameters, array $dependencies): array
     {
         $instanceCount = 0;
+        // Defaults use the original route values, before injected dependencies shift their positions.
         $originalParameters = $parameters;
 
         foreach ($dependencies as $key => $parameter) {

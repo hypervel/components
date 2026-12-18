@@ -51,6 +51,7 @@ use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Stringable;
 use WeakMap;
 use WeakReference;
 
@@ -2491,8 +2492,8 @@ class PermissionRegistrar
     /**
      * Get the hydrated role collection for a cached permission.
      *
-     * @param array<int, int|string> $roleKeys
-     * @param array<int, int|string> $deniedRoleKeys
+     * @param array<int, int|string|Stringable> $roleKeys
+     * @param array<int, int|string|Stringable> $deniedRoleKeys
      */
     private function getHydratedPermissionRoleCollection(
         PermissionCatalog $catalog,
@@ -2541,7 +2542,8 @@ class PermissionRegistrar
         $roles = [];
 
         foreach ($roleKeys as $roleKey) {
-            $position = $roleIndex->byKey[$roleKey] ?? null;
+            $roleKeyString = (string) $roleKey;
+            $position = $roleIndex->byKey[$roleKeyString] ?? null;
 
             if ($position === null) {
                 continue;
@@ -2549,7 +2551,7 @@ class PermissionRegistrar
 
             $pivotAttributes = $basePivotAttributes;
             $pivotAttributes[$this->pivotRole] = $roleKey;
-            $pivotAttributes['is_denied'] = isset($denied[(string) $roleKey]);
+            $pivotAttributes['is_denied'] = isset($denied[$roleKeyString]);
 
             // Cloned from a role no lookup returns, so a change a caller made to a looked-up role stays out.
             $role = clone ($catalog->pivotRoles[$position] ??= (clone $roleIndex->prototype)

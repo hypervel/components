@@ -1255,7 +1255,7 @@ return $post->toResource()
     ->ignoreFieldsAndIncludesInQueryString();
 ```
 
-You can still include previously loaded relationships. If a relationship callback returns a resource instance, that resource keeps its own query string settings.
+You can still include previously loaded relationships. If a relationship callback returns a resource instance, that resource keeps its own sparse fieldset setting, while query-requested includes stop at any resource that ignores the query string.
 
 <a name="jsonapi-including-previously-loaded-relationships"></a>
 #### Including Previously Loaded Relationships

@@ -136,6 +136,7 @@ trait ConditionallyLoadsAttributes
             return $data;
         }
 
+        // Without the declaration check, the resource can forward preserveKeys to a model attribute.
         if (property_exists($this, 'preserveKeys') && ($this->preserveKeys ?? false) === true) {
             return $data;
         }

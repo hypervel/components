@@ -1625,6 +1625,7 @@ trait HasPermissions
         $catalogFirst = $this->exists && ! $this->relationLoaded('roles');
         if ($catalogFirst) {
             if ($registrar::partitioningEnabled()) {
+                // Skipping the role query must still reject a model from a different partition.
                 $this->assignmentContext($registrar);
             }
 
