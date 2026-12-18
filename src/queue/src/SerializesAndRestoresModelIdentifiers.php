@@ -88,7 +88,7 @@ trait SerializesAndRestoresModelIdentifiers
 
         if (! $class || count($value->id) === 0) {
             return ! is_null($value->collectionClass ?? null)
-                ? new $value->collectionClass
+                ? new $value->collectionClass([])
                 : new EloquentCollection;
         }
 
