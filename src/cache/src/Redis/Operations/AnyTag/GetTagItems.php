@@ -105,37 +105,40 @@ class GetTagItems
      */
     private function fetch(string $tag, array $keys, bool $withValues, array &$seen): Generator
     {
-        $indexes = array_map($this->context->reverseIndexKey(...), $keys);
-        $valueKeys = $withValues ? $this->context->prefixedKeys($keys) : [];
+        [$values, $native] = $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tag, $withValues): array {
+            $native = $withValues && $connection->serialized();
+            $unpack = $withValues && ($native || $connection->compressed());
+            [$member] = $this->context->anyTagMembers($connection, [$tag]);
 
-        [$values, $native] = $this->context->withConnection(function (RedisConnection $connection) use ($indexes, $tag, $valueKeys) {
-            $native = $valueKeys !== [] && $connection->serialized();
+            if (! $this->context->spansSlots($connection)) {
+                return [$this->readMembers($connection, $member, $keys, $withValues, $unpack), $native];
+            }
 
-            if ($this->context->isCluster()) {
-                $values = $valueKeys === []
-                    ? array_fill(0, count($indexes), true)
-                    : $this->context->mget($connection, $valueKeys);
+            // Groups can interleave in the hash scan. Restore its order before yielding.
+            $values = array_fill(0, count($keys), false);
 
-                foreach ($indexes as $i => $index) {
-                    if ($values[$i] !== false && $values[$i] !== null && ! $connection->sismember($index, $tag)) {
-                        $values[$i] = false;
-                    }
+            foreach ($this->context->hashTagGroups($connection, $keys) as $hashTag => $positions) {
+                $group = [];
+                foreach ($positions as $position) {
+                    $group[] = $keys[$position];
                 }
-            } else {
-                $values = $connection->evalWithShaCache(
-                    $this->membersScript(),
-                    [...$indexes, ...$valueKeys],
-                    [$tag, count($indexes)],
-                );
 
-                // Lua replies bypass PhpRedis's normal MGET decoding.
-                if ($valueKeys !== [] && ($native || $connection->compressed())) {
-                    $client = $connection->client();
-                    foreach ($values as $i => $value) {
-                        if (is_string($value)) {
-                            $values[$i] = $client->_unpack($value);
+                if ($hashTag === '' || (! $withValues && count($group) === 1)) {
+                    $items = $withValues ? $this->context->mget($connection, $this->context->prefixedKeys($group)) : [];
+
+                    foreach ($group as $offset => $key) {
+                        $value = $withValues ? $items[$offset] : true;
+                        if ($value !== false && $value !== null && $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
+                            $values[$positions[$offset]] = $value;
                         }
                     }
+
+                    continue;
+                }
+
+                $items = $this->readMembers($connection, $member, $group, $withValues, $unpack);
+                foreach ($positions as $offset => $position) {
+                    $values[$position] = $items[$offset];
                 }
             }
 
@@ -149,6 +152,34 @@ class GetTagItems
                 yield $key => $withValues ? $this->serialization->unserialize($value, $native) : true;
             }
         }
+    }
+
+    /**
+     * Fetch a batch whose indexes and values can be read in one script.
+     *
+     * @param list<string> $keys
+     * @return array<int, mixed>
+     */
+    private function readMembers(RedisConnection $connection, string $member, array $keys, bool $withValues, bool $unpack): array
+    {
+        $indexes = array_map($this->context->reverseIndexKey(...), $keys);
+        $values = $connection->evalWithShaCache(
+            $this->membersScript(),
+            $withValues ? [...$indexes, ...$this->context->prefixedKeys($keys)] : $indexes,
+            [$member, count($keys)],
+        );
+
+        // Lua replies bypass PhpRedis's normal MGET decoding.
+        if ($unpack) {
+            $client = $connection->client();
+            foreach ($values as $index => $value) {
+                if (is_string($value)) {
+                    $values[$index] = $client->_unpack($value);
+                }
+            }
+        }
+
+        return $values;
     }
 
     /**

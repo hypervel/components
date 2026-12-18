@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\ModelAttributeShortcutsTest;
 
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
@@ -84,6 +85,8 @@ class ModelAttributeShortcutsTest extends TestCase
             'enum, null' => ['status', null],
             'cast with arguments' => ['price', '3.14159'],
             'created at' => ['created_at', '2026-01-02 03:04:05'],
+            'created at, date only' => ['created_at', '2026-01-02'],
+            'updated at' => ['updated_at', '2026-01-02 03:04:05'],
             'updated at, null' => ['updated_at', null],
         ];
     }
@@ -94,6 +97,31 @@ class ModelAttributeShortcutsTest extends TestCase
 
         $this->assertInstanceOf(DateTimeInterface::class, (new Post)->setRawAttributes($attributes)->created_at);
         $this->assertSame('2026-01-02 03:04:05', (new TimestamplessPost)->setRawAttributes($attributes)->created_at);
+
+        Post::withoutTimestamps(function () use ($attributes): void {
+            foreach ([Post::class, FullPathPost::class] as $class) {
+                $this->assertSame('2026-01-02 03:04:05', (new $class)->setRawAttributes($attributes)->created_at);
+            }
+        });
+    }
+
+    public function testATimestampColumnsCastAndNameDecideHowItIsRead(): void
+    {
+        $attributes = ['created_at' => '2026-01-02 03:04:05', 'made_at' => '2026-01-02 03:04:05'];
+
+        $this->assertSame(1767323045, (new TimestampCastingPost)->setRawAttributes($attributes)->created_at);
+
+        $renamed = (new RenamedTimestampPost)->setRawAttributes($attributes);
+
+        $this->assertInstanceOf(DateTimeInterface::class, $renamed->made_at);
+        $this->assertSame('2026-01-02 03:04:05', $renamed->created_at);
+    }
+
+    public function testAModelsOwnDateConversionReadsATimestampColumn(): void
+    {
+        $post = (new DayReadingPost)->setRawAttributes(['created_at' => '2026-01-02 03:04:05']);
+
+        $this->assertSame('2026-01-02 00:00:00', $post->created_at->format('Y-m-d H:i:s'));
     }
 
     public function testAModelsOwnConversionMethodReceivesTheStoredValue(): void
@@ -395,6 +423,27 @@ class FullPathPost extends Post
 class TimestamplessPost extends Model
 {
     public bool $timestamps = false;
+}
+
+class TimestampCastingPost extends Model
+{
+    protected array $casts = ['created_at' => 'timestamp'];
+}
+
+class RenamedTimestampPost extends Model
+{
+    public const ?string CREATED_AT = 'made_at';
+}
+
+class DayReadingPost extends Model
+{
+    /**
+     * Return a timestamp as DateTime object.
+     */
+    protected function asDateTime(mixed $value): CarbonInterface
+    {
+        return parent::asDateTime($value)->startOfDay();
+    }
 }
 
 class DecodingPost extends Post

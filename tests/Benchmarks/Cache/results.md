@@ -105,6 +105,26 @@ Plain batches read the connection settings once. A tagged batch uses one cached 
 
 The reverse index confirms current membership before listing, deleting or pruning. Standalone Redis checks a whole chunk in one script. Cluster requires separate checks across slots. A local comparison of 100 values took 81 µs for an unchecked MGET, 186 µs with a scripted check and 3,458 µs with sequential checks. The checks affect tag operations only. Cluster cannot make changes across slots atomic.
 
+### Redis Cluster tag batches
+
+Compared with `10dd72fa1`, which already checked membership. The same 100 small arrays belonged to two cache tags. Each sample timed a flush of one tag separately from the writes. Listing ran before the flush. Pruning ran separately and checked both tags. The stale case flushed the other tag first and reused one key without tags.
+
+The probe used PHP 8.5.13 with CLI OPcache on and JIT off, PhpRedis 6.3.0 and Redis 8.12.2. Standalone used a Unix socket and the three Cluster nodes used loopback TCP. Seven alternating pairs of fresh processes each ran one warmup followed by three samples on Cluster or 25 on standalone. Times are medians of process medians.
+
+| Flush one tag | Median ms before → after | Ranges before / after (ms) | Peak heap added (bytes) |
+| --- | ---: | --- | ---: |
+| Standalone | 0.479 → 0.463 | 0.466–0.554 / 0.450–0.487 | 56,400 → 56,496 |
+| Cluster, ordinary keys | 19.00 → 13.35 | 17.57–20.85 / 12.64–15.51 | 31,696 → 30,904 |
+| Cluster, ordinary keys, all stale | 6.37 → 7.11 | 6.18–7.99 / 6.79–7.58 | 30,808 → 30,904 |
+| Cluster, ten Redis hash tags | 18.61 → 1.67 | 17.49–20.85 / 1.57–1.89 | 34,984 → 38,152 |
+| Cluster, distinct hash tag per key | 17.75 → 8.47 | 17.40–21.37 / 7.58–9.30 | 34,992 → 63,072 |
+| Cluster, hash tag in the store prefix | 5.51 → 0.60 | 5.45–6.24 / 0.55–0.64 | 37,632 → 59,848 |
+| Cluster, 500 keys across ten hash tags | 88.61 → 3.55 | 84.88–94.48 / 3.39–4.57 | 188,208 → 183,560 |
+
+For ordinary keys, the membership check and index deletion share one script. A match still needs a separate value deletion. A stale index saves no calls and pays for the script. Reversing the starting order with five samples per process gave 6.43 → 7.15 ms for stale entries.
+
+Redis hash tags such as `{account:42}` put related keys in one slot. Grouping existing tags within each batch lets a script handle several pairs without moving keys. With ten groups, listing keys took 6.65 → 1.23 ms, listing values 12.52 → 1.40 ms and pruning 23.66 → 2.61 ms. With one group per key, listing keys still uses native membership checks. Its ranges overlapped, as did pruning ordinary keys, and the direction reversed on the second run for both.
+
 ## Swoole table reads and cached class policy
 
 Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each. The batch cases read strings via `Repository::many()`. A separate probe read a small array with an ID, title and two categories. It used the default LRU policy unless marked otherwise.
@@ -126,3 +146,40 @@ Compared with `bbe4a1ee3` on PHP 8.5.13, CLI OPcache on, JIT off. Seven alternat
 The store prepares one seeded hash options array at construction. One LRU hit recovers the extra setup time. Expiry and last use share one timestamp per read. With the class policy change alone, decoding the small array took 472 → 441 ns and peak heap fell from 13,600 to 13,224 bytes. Passing an empty options array slowed unrestricted reads, so they still call `unserialize()` with one argument.
 
 With the trees swapped and 85 ms samples, decoding an allowed object took 675 → 644 ns and a refused object took 594 → 567 ns. Unrestricted reads after boot (405 → 410 ns) and with a directly constructed policy (421 → 434 ns) had overlapping ranges. The LFU, TTL and write ranges also overlapped in both comparisons.
+
+## Script digests and pool checkout
+
+Compared with `a3aa64787` using the same PHP settings, a local Redis 8.12.2 on a Unix socket and a temporary probe. Each case ran 200 times per sample; numbers are medians of seven alternating pairs of fresh processes, in µs.
+
+`RedisConnection::evalWithShaCache()` hashed its script with `sha1()` on every call. The hash costs 0.4 µs for a 150-byte script, 3.2 µs for the fixed-window rate limiter script, 7.0 µs for the sliding-window one, 5.1 µs for the Redis session write and 16 µs for the rate limiter's group script. The worker now keeps up to 256 digests for scripts of at most 16 KiB. A lookup by a constant takes 13 ns. The two tagged counter scripts were joined on every call, which made the lookup hash 1.5 KB each time (0.5 µs); they are class constants now.
+
+| Operation | Before → after (µs) | Ranges before / after | CPU before → after |
+| --- | ---: | --- | ---: |
+| 3 KB script on a held connection | 41.0 → 34.8 | 40.6–41.7 / 34.2–35.3 | 23.1 → 16.8 |
+| Short script on a held connection | 34.8 → 33.9 | 34.2–35.4 / 33.8–35.1 | 17.5 → 16.9 |
+| Fixed-window `consume()` | 70.2 → 64.6 | 67.6–79.2 / 63.1–65.4 | 45.3 → 38.2 |
+| Sliding-window `consume()` | 75.9 → 67.4 | 75.1–88.2 / 66.7–75.0 | 47.8 → 37.5 |
+| Pool borrow and release, no command | 0.78 → 0.68 | 0.76–0.79 / 0.66–0.79 | 0.82 → 0.70 |
+| `withConnection()` with no command | 2.35 → 2.23 | 2.22–2.41 / 2.14–3.75 | 2.38 → 2.23 |
+| `withConnection()` with one `GET` | 41.4 → 41.7 | 40.4–44.4 / 40.4–42.3 | 26.2 → 26.9 |
+
+The pool now works out its wait deadline when it first has to wait. Most borrows find an idle connection and never need it. The gain shows in a tight loop and is too small to separate around a real command.
+
+### A checkout between real commands
+
+A `GET` took 31.0 µs on the native client, 33.4 µs on a held `RedisConnection` and 41.4 µs through the pool, with the same system calls per command. A checkout and release alone took 2.35 µs in a tight loop. Putting pieces of it between commands on a held connection showed where the rest goes:
+
+| Added between commands | Alone, in a tight loop | Added per command |
+| --- | ---: | ---: |
+| Empty loop | 2.5 | 2.5–3.4 |
+| Getter calls | 1.6 | 2.3–3.5 |
+| Channel push and pop | 0.3 | 0.3 |
+| Pool borrow and release | 0.8 | 2.5–3.0 |
+| Borrow, connection check and release | 1.5 | 5 |
+| Whole `withConnection()` checkout | 2.4 | 8 |
+
+Call-heavy code that runs once between two waits cost about three times its tight-loop time. The rate limiter's PHP showed the same: 3.1 µs in a tight loop and 11 µs around a real script call.
+
+Holding a connection for the coroutine, as the database does, would save about 7 µs a command after the first. A request with a Redis session reads at its start and writes at its end, so every request would hold a pool slot for its whole life. `withPinnedConnection()` covers a burst of commands.
+
+Also measured and left: a two-key `many()` through a memoized repository over the array store took 3.7 µs cold against 2.8 µs for two `get()` calls, and 1.0 against 0.6 µs warm. The Redis store adds 3.5 µs to a read and the repository 1.5 µs.

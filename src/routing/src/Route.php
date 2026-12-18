@@ -152,6 +152,13 @@ class Route
     public ?array $parameterNames = null;
 
     /**
+     * The optional parameter names for the route.
+     *
+     * @var null|array<string, null>
+     */
+    protected ?array $optionalParameterNames = null;
+
+    /**
      * Indicates "trashed" models can be retrieved when resolving implicit model bindings for this route.
      */
     protected bool $withTrashedBindings = false;
@@ -1081,6 +1088,7 @@ class Route
     private function resetRoutePattern(bool $keepPath): void
     {
         $this->parameterNames = null;
+        $this->optionalParameterNames = null;
         $this->compiled = null;
 
         if ($this->bindingFields !== []) {
@@ -1806,6 +1814,16 @@ class Route
             },
             $this->methods
         );
+    }
+
+    /**
+     * Get the optional parameter names for the route, remembered until its pattern changes.
+     *
+     * @return array<string, null>
+     */
+    public function optionalParameterNames(): array
+    {
+        return $this->optionalParameterNames ??= $this->getOptionalParameterNames();
     }
 
     /**

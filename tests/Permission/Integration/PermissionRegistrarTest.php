@@ -18,6 +18,7 @@ use Hypervel\Permission\Models\Permission as HypervelPermission;
 use Hypervel\Permission\Models\Role as HypervelRole;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -597,6 +598,51 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame($registrar->getPermissions($params)->first(), $registrar->getPermissions($params, true)->first());
     }
 
+    public function testAFullLookupAfterSingleLookupsKeepsCatalogOrderAndInstances(): void
+    {
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $blog = $registrar->getPermissions(['name' => 'edit-blog', 'guard_name' => 'web'], true)->sole();
+        $articles = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+
+        $permissions = $registrar->getPermissions();
+
+        $this->assertSame(
+            ['edit-articles', 'edit-news', 'edit-blog', 'admin-permission', 'Edit News'],
+            $permissions->pluck('name')->all(),
+        );
+        $this->assertSame($articles, $permissions[0]);
+        $this->assertSame($blog, $permissions[2]);
+    }
+
+    public function testAPermissionsRolesDoNotCarryAnUnsavedChangeToALookedUpRole(): void
+    {
+        $this->testUserRole->givePermissionTo('edit-articles');
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $role = $registrar->getRoles(['name' => 'testRole', 'guard_name' => 'web'], true)->sole();
+        $role->name = 'renamed';
+
+        $permission = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+
+        $this->assertSame('testRole', $permission->getRelation('roles')->sole()->name);
+    }
+
+    public function testPermissionsForRolesComeBackOnceInCatalogOrder(): void
+    {
+        $this->testUserRole->givePermissionTo('edit-blog', 'edit-articles');
+        $secondRole = $this->app->make(RoleContract::class)::findByName('testRole2');
+        $secondRole->givePermissionTo('edit-news', 'edit-articles');
+        $registrar = $this->app->make(PermissionRegistrar::class);
+
+        $permissions = $registrar->getPermissionsForRoles([$this->testUserRole->getKey(), $secondRole->getKey()]);
+
+        $this->assertSame(['edit-articles', 'edit-news', 'edit-blog'], $permissions->pluck('name')->all());
+        $this->assertSame(
+            $registrar->getPermissions(['name' => 'edit-news', 'guard_name' => 'web'], true)->sole(),
+            $permissions[1],
+        );
+        $this->assertEmpty($registrar->getPermissionsForRoles([0]));
+    }
+
     public function testItDoesNotResolveAnIndexedLookupAcrossGuards(): void
     {
         $registrar = $this->app->make(PermissionRegistrar::class);
@@ -745,6 +791,37 @@ class PermissionRegistrarTest extends TestCase
         $this->assertEmpty($registrar->getPermissions(['id' => $storedKey + 1000, 'guard_name' => 'web'], true));
     }
 
+    public function testCatalogPivotParentsDoNotKeepTheFirstRequestsDefaultGuard(): void
+    {
+        $this->testUserRole->givePermissionTo('edit-articles');
+        $registrar = $this->app->make(PermissionRegistrar::class);
+
+        foreach (['web', 'admin'] as $guard) {
+            Auth::shouldUse($guard);
+            $registrar->clearPermissionsCollection();
+            $permission = $registrar->getPermissions(['name' => 'edit-articles', 'guard_name' => 'web'], true)->sole();
+            $parent = $permission->getRelation('roles')->sole()->pivot->pivotParent;
+
+            $this->assertSame('web', $permission->guard_name);
+            $this->assertArrayNotHasKey('guard_name', $parent->getAttributes());
+            $this->assertArrayNotHasKey('guard_name', $parent->getRawOriginal());
+        }
+    }
+
+    public function testACustomModelsConstructorRunsForEachCatalog(): void
+    {
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setPermissionClass(TenantAwarePermission::class)->forgetCachedPermissions();
+        config(['testing.permission_tenant' => 'first']);
+
+        $this->assertSame('first', TenantAwarePermission::findByName('edit-articles')->tenant);
+
+        $registrar->clearPermissionsCollection();
+        config(['testing.permission_tenant' => 'second']);
+
+        $this->assertSame('second', TenantAwarePermission::findByName('edit-articles')->tenant);
+    }
+
     public function testItMatchesEnumLookupValuesByTheirValues(): void
     {
         $permission = HypervelPermission::create(['name' => TestRolePermissionsEnum::Writer->value]);
@@ -802,6 +879,13 @@ class PermissionRegistrarTest extends TestCase
         $this->assertInstanceOf(Stringable::class, $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
         $this->assertSame((string) $deniedRole->getKey(), (string) $rolesByName['denied-stringable-role']->pivot->getAttribute($registrar->pivotRole));
         $this->assertTrue((bool) $rolesByName['denied-stringable-role']->pivot->is_denied);
+
+        $grantedRoleKey = $rolesByName['granted-stringable-role']->getKey();
+        $this->assertInstanceOf(Stringable::class, $grantedRoleKey);
+        $this->assertSame(['edit-articles'], $registrar->getPermissionsForRoles([$grantedRoleKey])->pluck('name')->all());
+
+        $this->testUser->assignRole($rolesByName['granted-stringable-role']);
+        $this->assertSame(['edit-articles'], $this->testUser->getPermissionsViaRoles()->pluck('name')->all());
     }
 
     #[DataProvider('keyedCollectionProvider')]
@@ -927,6 +1011,21 @@ class LookupPermission extends HypervelPermission
     public function newCollection(array $models = []): LookupPermissionCollection
     {
         return new LookupPermissionCollection($models);
+    }
+}
+
+class TenantAwarePermission extends HypervelPermission
+{
+    public ?string $tenant = null;
+
+    /**
+     * Create a permission that remembers the tenant it was constructed for.
+     */
+    public function __construct(array $attributes = [])
+    {
+        parent::__construct($attributes);
+
+        $this->tenant = config('testing.permission_tenant');
     }
 }
 

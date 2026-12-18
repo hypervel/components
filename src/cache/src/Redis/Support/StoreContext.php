@@ -6,6 +6,7 @@ namespace Hypervel\Cache\Redis\Support;
 
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Redis\ClusterHashTag;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
@@ -126,6 +127,18 @@ class StoreContext
         return $connection->serialized() || $connection->compressed()
             ? $connection->pack($members)
             : $members;
+    }
+
+    /**
+     * Match native Cluster writes and the raw tag names used by standalone scripts.
+     *
+     * @internal
+     * @param array<int, string> $tags
+     * @return array<int, string>
+     */
+    public function anyTagMembers(RedisConnection $connection, array $tags): array
+    {
+        return $this->isCluster() ? $this->packTagMembers($connection, $tags) : $tags;
     }
 
     /**
@@ -283,6 +296,36 @@ class StoreContext
         return $this->redis
             ->connection($this->connectionName)
             ->isCluster();
+    }
+
+    /**
+     * Determine whether the store can place its keys in different Cluster slots.
+     *
+     * @internal
+     */
+    public function spansSlots(RedisConnection $connection): bool
+    {
+        return $this->isCluster() && ! RedisConnection::hasHashTag($this->optPrefix($connection) . $this->prefix);
+    }
+
+    /**
+     * Group positions whose values and reverse indexes share a Redis hash tag.
+     * The empty group needs separate commands even for a single value and index.
+     *
+     * @internal
+     * @param list<string> $keys
+     * @return array<string, list<int>>
+     */
+    public function hashTagGroups(RedisConnection $connection, array $keys): array
+    {
+        $prefix = $this->optPrefix($connection) . $this->prefix;
+        $groups = [];
+
+        foreach ($keys as $position => $key) {
+            $groups[ClusterHashTag::extract($prefix . $key)][] = $position;
+        }
+
+        return $groups;
     }
 
     /**

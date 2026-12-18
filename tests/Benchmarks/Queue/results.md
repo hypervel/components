@@ -189,3 +189,51 @@ The Redis runs processed 2,000 preloaded jobs with empty handlers at concurrency
 | Redis worker | 7 | 2,850 → 2,913 | 2,630–2,889 / 2,760–3,062 |
 | Redis worker with Horizon | 7 | 1,272 → 1,273 | 1,216–1,291 / 1,243–1,287 |
 | Outbox relay | 10 | 12,324 → 12,550 | 11,738–12,996 / 10,452–13,132 |
+
+## Worker lifecycle waits
+
+Compared with `2619f7a82` on PHP 8.5.13, Swoole 6.3.1 and Redis 8.12.2 over a local Unix socket, with CLI OPcache on and JIT off. Besides each job's own coroutine, the daemon runs its run check, stop check and pop in short-lived coroutines through `Waiter::wait()`, five per job at concurrency one. The waiter now joins the child instead of receiving the result through a channel, and a child coroutine only clears the detached marker when it was given one.
+
+Nine alternating pairs of a tight loop inside a booted application, 15 samples of 5,000 operations each:
+
+| Operation | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| `Coroutine::create()` and join | 1.71 → 1.40 | 1.58–1.79 / 1.30–1.51 |
+| `Waiter::wait()` | 3.80 → 1.84 | 3.48–3.90 / 1.77–1.91 |
+| `WaitConcurrent::create()` | 3.29 → 2.98 | 3.15–3.44 / 2.89–3.07 |
+
+A bare Swoole create and join took 0.70 µs on both sides. A separate `Worker::daemon()` probe consumed 5,000 preloaded jobs with empty handlers at concurrency one, over eleven alternating pairs:
+
+| Measure | Median before → after | Ranges before / after |
+| --- | ---: | --- |
+| Wall time per job (µs) | 258.1 → 232.9 | 237.5–277.5 / 221.0–237.7 |
+| CPU time per job (µs) | 213.9 → 190.6 | 198.6–229.7 / 182.3–195.0 |
+| Jobs/s | 3,874 → 4,294 | 3,604–4,211 / 4,207–4,525 |
+
+In the loop a waiter costs about three times its tight-loop time. Replacing the waiters with a bare create and join, which handles neither errors nor cancellation, measured 265 → 230 µs per job as the bound.
+
+Checked and dropped: having a full worker wait for its slot right after starting a job, so that each job costs one run check, one pop and one stop check. CPU time fell 4.5% and wall time rose 2% over eleven pairs with overlapping ranges, because the checks otherwise run while the job waits on Redis. Guarding `CoroutineContext::setMany()` for an empty context as well measured 1.47 → 1.45 µs with overlapping ranges.
+
+## Horizon pop in one script
+
+Compared with the code above. Horizon's queue now uses the base queue's script, which migrates due jobs and reserves the next one in one round trip. With a `JobsMigrated` listener the script also returns the jobs it moved, and Horizon dispatches both migration events before `JobReserved`. Subclasses of Horizon's queue keep the separate migration and retrieval calls.
+
+Five alternating pairs of `redis.php --operations=500 --samples=3`:
+
+| Scenario | Median µs before → after | Ranges before / after (µs) |
+| --- | ---: | --- |
+| `empty` | 58.1 → 58.4 | 56.4–67.0 / 56.5–69.9 |
+| `ready` | 71.2 → 70.1 | 70.6–79.0 / 69.3–76.4 |
+| `no-retry` | 56.6 → 58.3 | 56.4–62.9 / 55.9–69.6 |
+| `expired` | 73.8 → 75.9 | 72.2–75.7 / 73.9–87.3 |
+| `horizon-empty` | 183.3 → 73.9 | 179.7–203.3 / 73.1–90.2 |
+| `horizon-ready` | 198.3 → 88.0 | 194.1–227.5 / 85.7–117.7 |
+
+The `Worker::daemon()` probe with Horizon's listeners processed 3,000 preloaded jobs over nine alternating pairs. Without Horizon it processed 5,000 over thirteen:
+
+| Workload | Median µs per job before → after | Ranges before / after (µs) | Median jobs/s before → after |
+| --- | ---: | --- | ---: |
+| Redis worker with Horizon | 746.3 → 613.9 | 731.3–809.0 / 588.2–637.9 | 1,340 → 1,629 |
+| Redis worker | 234.6 → 234.8 | 222.7–254.7 / 228.5–254.3 | 4,263 → 4,258 |
+
+A Horizon job still makes five round trips against two on the base queue: the pop, the reserved listener's write, the delete, the completion write and the metrics script. With those three listeners doing nothing the same probe took 505 µs per job, and Horizon's own PHP was flat, with no frame above 2% of a profile.

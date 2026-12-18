@@ -9,6 +9,9 @@ use Hypervel\Redis\RedisConnection;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
+use function array_diff;
+use function array_keys;
+use function array_values;
 use function defined;
 use function iterator_to_array;
 use function serialize;
@@ -75,6 +78,46 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertFalse($this->anyModeTagHasEntry('123', '012'));
         $old->flush();
         $this->assertSame('replacement', $this->cache()->get('12'));
+    }
+
+    #[TestWith(['app:'])]
+    #[TestWith(['{app}:'])]
+    public function testAnyModeRespectsExistingHashTagsWithNativeSerialization(string $prefix): void
+    {
+        $connection = $this->createRedisConnectionWithOptions('cache_serialized', [
+            'serializer' => Redis::SERIALIZER_PHP,
+        ], maxConnections: 1);
+        config([
+            "database.redis.{$connection}.prefix" => $prefix,
+            'cache.stores.redis.connection' => $connection,
+        ]);
+        $this->setTagMode(TagMode::Any);
+
+        $store = $this->store();
+        $store->tags(['old', 'prune', '0'])->put('{one}:reused', 'old', 60);
+        $store->tags(['old'])->flush();
+        $store->tags(['new'])->put('{one}:reused', 'new', 60);
+
+        $values = ['{one}:a' => false, 'plain' => 'plain', '{two}:b' => 2, '{one}:c' => [3], '{}{one}:d' => 4];
+        $tagged = $store->tags(['0']);
+        $tagged->putMany($values, 60);
+        $fields = $this->redis()->hkeys($this->anyModeTagKey('0'));
+        $keys = array_values(array_diff($fields, ['{one}:reused']));
+        $this->assertSame($keys, iterator_to_array($tagged->getTags()->entries(), false));
+        $items = iterator_to_array($tagged->items());
+        $this->assertSame($keys, array_keys($items));
+        $this->assertEqualsCanonicalizing(array_keys($values), $keys);
+        foreach ($values as $key => $value) {
+            $this->assertSame($value, $items[$key]);
+        }
+
+        $tagged->flush();
+        $this->assertSame(2, $this->redis()->zcard($this->anyModeRegistryKey()));
+        $this->assertSame(1, $store->flushStaleTags()['orphans_removed']);
+        $this->assertSame(['new'], $this->redis()->zrange($this->anyModeRegistryKey(), 0, -1));
+        $this->assertSame('new', $store->get('{one}:reused'));
+        $this->assertNull($store->get('{one}:a'));
+        $this->assertNull($store->get('plain'));
     }
 
     #[TestWith(['putMany'])]

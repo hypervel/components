@@ -404,6 +404,31 @@ class ValidationCompiledExecutionTest extends TestCase
         }
     }
 
+    public function testInlineChecksReadChangesMadeByValidationCallbacks(): void
+    {
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $validator = $this->makeValidator(['value' => '1e2'], ['value' => 'numeric|min:1|max:200'], validatorClass: $validatorClass);
+            $validator->ensureExponentWithinAllowedRangeUsing(static function () use ($validator): bool {
+                $validator->setValue('value', 500);
+
+                return true;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Max'], array_keys($validator->failed()['value']));
+
+            $validator = $this->makeValidator(['value' => 'bad'], ['value' => 'integer|numeric'], validatorClass: $validatorClass);
+            $validator->addReplacer('integer', static function (string $message) use ($validator): string {
+                $validator->setValue('value', 5);
+
+                return $message;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Integer'], array_keys($validator->failed()['value']));
+        }
+    }
+
     public function testNumericExponentCallbackReceivesOriginalFloat(): void
     {
         foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
@@ -632,13 +657,43 @@ class ValidationCompiledExecutionTest extends TestCase
         $this->assertFalse($v->errors()->has('b'));
     }
 
-    public function testSometimesRespectsPresence(): void
+    #[DataProvider('requiredCases')]
+    public function testRequiredMatchesInCompiledAndDelegatedExecution(array $data, string $rules, array $failed): void
     {
-        $v = $this->makeValidator([], ['name' => 'sometimes|required|string']);
-        $this->assertTrue($v->passes());
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $validator = $this->makeValidator($data, ['name' => $rules], validatorClass: $validatorClass);
 
-        $v = $this->makeValidator(['name' => ''], ['name' => 'sometimes|required|string']);
-        $this->assertFalse($v->passes());
+            $this->assertSame($failed === [], $validator->passes(), $validatorClass);
+            $this->assertSame($failed, array_keys($validator->failed()['name'] ?? []), $validatorClass);
+        }
+    }
+
+    public static function requiredCases(): iterable
+    {
+        yield 'missing' => [[], 'required|string', ['Required']];
+        yield 'null' => [['name' => null], 'required|string', ['Required']];
+        yield 'blank string' => [['name' => '  '], 'required|string', ['Required']];
+        yield 'empty array' => [['name' => []], 'required|array', ['Required']];
+        yield 'zero' => [['name' => 0], 'required|integer', []];
+        yield 'present value failing a later rule' => [['name' => 5], 'required|string', ['String']];
+        yield 'required after a failing rule' => [['name' => ''], 'bail|string|required', ['Required']];
+        yield 'null with nullable' => [['name' => null], 'nullable|required|string', ['Required']];
+        yield 'missing with sometimes' => [[], 'sometimes|required|string', []];
+        yield 'blank string with sometimes' => [['name' => ''], 'required|sometimes|string', ['Required']];
+    }
+
+    public function testInlineChecksReadAValueChangedByAnEarlierRule(): void
+    {
+        $validator = null;
+        $validator = $this->makeValidator(['count' => 'five'], ['count' => [
+            'string',
+            function (string $attribute) use (&$validator): void {
+                $validator->setValue($attribute, 5);
+            },
+            'integer',
+        ]]);
+
+        $this->assertTrue($validator->passes());
     }
 
     public function testNullableWithRequired(): void
@@ -648,13 +703,6 @@ class ValidationCompiledExecutionTest extends TestCase
 
         $v = $this->makeValidator(['name' => null], ['name' => 'nullable|string']);
         $this->assertTrue($v->passes());
-    }
-
-    public function testRequiredOnEmptyString(): void
-    {
-        $v = $this->makeValidator(['name' => ''], ['name' => 'required|string']);
-        $this->assertFalse($v->passes());
-        $this->assertTrue($v->errors()->has('name'));
     }
 
     public function testCustomMessages(): void

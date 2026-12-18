@@ -48,62 +48,62 @@ class Prune
      */
     public function execute(int $scanCount = self::DEFAULT_SCAN_COUNT): array
     {
-        if ($this->context->isCluster()) {
-            return $this->executeCluster($scanCount);
-        }
-
-        return $this->executeUsingLua($scanCount);
-    }
-
-    /**
-     * Execute using bounded Lua operations for standard Redis.
-     *
-     * @return array{hashes_scanned: int, fields_checked: int, orphans_removed: int, empty_hashes_deleted: int, expired_tags_removed: int, orphaned_tags_removed: int}
-     */
-    private function executeUsingLua(int $scanCount): array
-    {
-        return $this->context->withConnection(function (RedisConnection $connection) use ($scanCount) {
-            $prefix = $this->context->prefix();
+        return $this->context->withConnection(function (RedisConnection $connection) use ($scanCount): array {
             $registryKey = $this->context->registryKey();
-            $now = time();
-
+            $expired = $connection->zRemRangeByScore($registryKey, '-inf', (string) time());
             $stats = [
                 'hashes_scanned' => 0,
                 'fields_checked' => 0,
                 'orphans_removed' => 0,
                 'empty_hashes_deleted' => 0,
-                'expired_tags_removed' => 0,
+                'expired_tags_removed' => is_int($expired) ? $expired : 0,
                 'orphaned_tags_removed' => 0,
             ];
-
-            // Step 1: Remove expired tags from registry
-            $expiredCount = $connection->zRemRangeByScore($registryKey, '-inf', (string) $now);
-            $stats['expired_tags_removed'] = is_int($expiredCount) ? $expiredCount : 0;
 
             // Standalone scripts store raw tag names, including names that look like JSON.
-            $tags = $connection->withoutSerializationOrCompression(
-                static fn () => $connection->zRange($registryKey, 0, -1)
-            );
+            $tags = $this->context->isCluster()
+                ? $connection->zRange($registryKey, 0, -1)
+                : $connection->withoutSerializationOrCompression(
+                    static fn () => $connection->zRange($registryKey, 0, -1)
+                );
 
-            if (empty($tags) || ! is_array($tags)) {
+            if (! is_array($tags) || $tags === []) {
                 return $stats;
             }
 
-            // Step 3: Process each tag hash
+            $distributed = $this->context->spansSlots($connection);
+
             foreach ($tags as $tag) {
                 $tag = (string) $tag;
                 $tagHash = $this->context->tagHashKey($tag);
-                $result = $this->cleanupTagHashUsingLua($connection, $tag, $tagHash, $prefix, $scanCount);
+                [$member] = $this->context->anyTagMembers($connection, [$tag]);
+                $iterator = null;
 
+                do {
+                    // Fields omit OPT_PREFIX, so scan without prefixing the pattern.
+                    $fields = $connection->withoutScanPrefix(function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
+                        return $connection->hScan($tagHash, $iterator, '*', $scanCount);
+                    });
+
+                    if (! is_array($fields)) {
+                        break;
+                    }
+
+                    if ($fields === []) {
+                        continue;
+                    }
+
+                    $keys = array_map(strval(...), array_keys($fields));
+                    $stats['fields_checked'] += count($keys);
+                    $stats['orphans_removed'] += $distributed
+                        ? $this->pruneAcrossSlots($connection, $tagHash, $tag, $member, $keys)
+                        : $this->pruneInSlot($connection, $tagHash, $member, $keys);
+                } while ($iterator !== 0);
+
+                $finalized = $this->removeEmptyTags->execute($connection, [$tag]);
                 ++$stats['hashes_scanned'];
-                $stats['fields_checked'] += $result['checked'];
-                $stats['orphans_removed'] += $result['removed'];
-
-                if ($result['deleted']) {
-                    ++$stats['empty_hashes_deleted'];
-                }
-
-                $stats['orphaned_tags_removed'] += $result['registry_removed'];
+                $stats['empty_hashes_deleted'] += $finalized['empty'];
+                $stats['orphaned_tags_removed'] += $finalized['removed'];
             }
 
             return $stats;
@@ -111,197 +111,101 @@ class Prune
     }
 
     /**
-     * Execute using sequential commands for Redis Cluster.
+     * Check and remove orphaned fields atomically when the tag hash shares the slot.
      *
-     * @return array{hashes_scanned: int, fields_checked: int, orphans_removed: int, empty_hashes_deleted: int, expired_tags_removed: int, orphaned_tags_removed: int}
+     * @param list<string> $keys
      */
-    private function executeCluster(int $scanCount): array
+    private function pruneInSlot(RedisConnection $connection, string $tagHash, string $member, array $keys): int
     {
-        return $this->context->withConnection(function (RedisConnection $connection) use ($scanCount) {
-            $prefix = $this->context->prefix();
-            $registryKey = $this->context->registryKey();
-            $now = time();
+        $prefix = $this->context->prefix();
+        $scriptKeys = [$tagHash];
 
-            $stats = [
-                'hashes_scanned' => 0,
-                'fields_checked' => 0,
-                'orphans_removed' => 0,
-                'empty_hashes_deleted' => 0,
-                'expired_tags_removed' => 0,
-                'orphaned_tags_removed' => 0,
-            ];
+        foreach ($keys as $key) {
+            $scriptKeys[] = $prefix . $key;
+            $scriptKeys[] = $this->context->reverseIndexKey($key);
+        }
 
-            // Step 1: Remove expired tags from registry
-            $expiredCount = $connection->zRemRangeByScore($registryKey, '-inf', (string) $now);
-            $stats['expired_tags_removed'] = is_int($expiredCount) ? $expiredCount : 0;
-
-            // Step 2: Get active tags from registry
-            $tags = $connection->zRange($registryKey, 0, -1);
-
-            if (empty($tags) || ! is_array($tags)) {
-                return $stats;
-            }
-
-            // Step 3: Process each tag hash
-            foreach ($tags as $tag) {
-                $tag = (string) $tag;
-                $tagHash = $this->context->tagHashKey($tag);
-                $result = $this->cleanupTagHashCluster($connection, $tag, $tagHash, $prefix, $scanCount);
-
-                ++$stats['hashes_scanned'];
-                $stats['fields_checked'] += $result['checked'];
-                $stats['orphans_removed'] += $result['removed'];
-
-                if ($result['deleted']) {
-                    ++$stats['empty_hashes_deleted'];
-                }
-
-                $stats['orphaned_tags_removed'] += $result['registry_removed'];
-            }
-
-            return $stats;
-        });
+        return $connection->evalWithShaCache($this->removeOrphanedFieldsScript(), $scriptKeys, [$member, ...$keys]);
     }
 
     /**
-     * Clean up orphaned fields from a single tag hash atomically in bounded pages.
+     * Check each group before removing orphaned fields from a separate tag hash.
      *
-     * @return array{checked: int, removed: int, deleted: bool, registry_removed: int}
+     * @param list<string> $keys
      */
-    private function cleanupTagHashUsingLua(
-        RedisConnection $connection,
-        string $tag,
-        string $tagHash,
-        string $prefix,
-        int $scanCount,
-    ): array {
-        $checked = 0;
-        $removed = 0;
+    private function pruneAcrossSlots(RedisConnection $connection, string $tagHash, string $tag, string $member, array $keys): int
+    {
+        $prefix = $this->context->prefix();
+        $orphaned = [];
 
-        $iterator = null;
+        foreach ($this->context->hashTagGroups($connection, $keys) as $hashTag => $positions) {
+            if ($hashTag === '') {
+                foreach ($positions as $position) {
+                    $key = $keys[$position];
+                    if (! $this->keyExists($connection, $prefix . $key)
+                        || ! $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
+                        $orphaned[] = $key;
+                    }
+                }
 
-        do {
-            // Tag fields omit OPT_PREFIX, so scan every field without prefixing the pattern.
-            $fields = $connection->withoutScanPrefix(function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
-                return $connection->hScan($tagHash, $iterator, '*', $scanCount);
-            });
-
-            if ($fields === false || ! is_array($fields)) {
-                break;
-            }
-
-            if ($fields === []) {
                 continue;
             }
 
-            $fieldKeys = array_map(strval(...), array_keys($fields));
-            $checked += count($fieldKeys);
-
-            $keys = [$tagHash];
-
-            foreach ($fieldKeys as $key) {
-                $keys[] = $prefix . $key;
-                $keys[] = $this->context->reverseIndexKey($key);
+            $pairs = [];
+            foreach ($positions as $position) {
+                $key = $keys[$position];
+                $pairs[] = $prefix . $key;
+                $pairs[] = $this->context->reverseIndexKey($key);
             }
 
-            /** @var int $pageRemoved */
-            $pageRemoved = $connection->evalWithShaCache(
-                $this->removeOrphanedFieldsScript(),
-                $keys,
-                [$tag, ...$fieldKeys],
-            );
+            $missing = $connection->evalWithShaCache($this->orphanedOffsetsScript(), $pairs, [$member]);
+            foreach ($missing as $offset) {
+                $orphaned[] = $keys[$positions[$offset]];
+            }
+        }
 
-            $removed += $pageRemoved;
-        } while ($iterator !== 0);
+        if ($orphaned === []) {
+            return 0;
+        }
 
-        $finalized = $this->removeEmptyTags->execute($connection, [$tag]);
+        $removed = $connection->hDel($tagHash, ...$orphaned);
 
-        return [
-            'checked' => $checked,
-            'removed' => $removed,
-            'deleted' => $finalized['empty'] === 1,
-            'registry_removed' => $finalized['removed'],
-        ];
+        if (! is_int($removed)) {
+            return 0;
+        }
+
+        $repaired = 0;
+
+        foreach ($orphaned as $key) {
+            // A writer may have republished a field between the check and HDEL.
+            // HSETNX preserves any newer metadata it has already written.
+            if ($this->keyExists($connection, $prefix . $key)
+                && $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
+                $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);
+                ++$repaired;
+            }
+        }
+
+        // A batch cannot identify which field each concurrent repair replaced.
+        return max(0, $removed - $repaired);
     }
 
     /**
-     * Clean up orphaned fields from a single tag hash using sequential commands (cluster mode).
-     *
-     * @return array{checked: int, removed: int, deleted: bool, registry_removed: int}
+     * Return the zero-based positions of missing values and stale memberships.
      */
-    private function cleanupTagHashCluster(
-        RedisConnection $connection,
-        string $tag,
-        string $tagHash,
-        string $prefix,
-        int $scanCount,
-    ): array {
-        $checked = 0;
-        $removed = 0;
+    private function orphanedOffsetsScript(): string
+    {
+        return <<<'LUA'
+            local missing = {}
 
-        $iterator = null;
+            for i = 1, #KEYS, 2 do
+                if redis.call('EXISTS', KEYS[i]) == 0 or redis.call('SISMEMBER', KEYS[i + 1], ARGV[1]) == 0 then
+                    missing[#missing + 1] = (i - 1) / 2
+                end
+            end
 
-        do {
-            // Tag fields omit OPT_PREFIX, so scan every field without prefixing the pattern.
-            $fields = $connection->withoutScanPrefix(function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
-                return $connection->hScan($tagHash, $iterator, '*', $scanCount);
-            });
-
-            if ($fields === false || ! is_array($fields)) {
-                break;
-            }
-
-            if ($fields === []) {
-                continue;
-            }
-
-            $fieldKeys = array_map(strval(...), array_keys($fields));
-            $checked += count($fieldKeys);
-            $orphanedFields = [];
-
-            foreach ($fieldKeys as $key) {
-                if (! $this->keyExists($connection, $prefix . $key)
-                    || ! $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
-                    $orphanedFields[] = $key;
-                }
-            }
-
-            if ($orphanedFields === []) {
-                continue;
-            }
-
-            $pageRemoved = $connection->hDel($tagHash, ...$orphanedFields);
-
-            if (! is_int($pageRemoved)) {
-                continue;
-            }
-
-            $repaired = 0;
-
-            foreach ($orphanedFields as $key) {
-                // Cross-slot checks cannot be atomic in Cluster. Restore only
-                // when the value and its reverse index prove a writer won the
-                // race; HSETNX preserves metadata already republished by it.
-                if ($this->keyExists($connection, $prefix . $key)
-                    && $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
-                    $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);
-                    ++$repaired;
-                }
-            }
-
-            // A batch cannot identify which field each concurrent repair
-            // replaced, so statistics can under-count only during that race.
-            $removed += max(0, $pageRemoved - $repaired);
-        } while ($iterator !== 0);
-
-        $finalized = $this->removeEmptyTags->execute($connection, [$tag]);
-
-        return [
-            'checked' => $checked,
-            'removed' => $removed,
-            'deleted' => $finalized['empty'] === 1,
-            'registry_removed' => $finalized['removed'],
-        ];
+            return missing
+            LUA;
     }
 
     /**

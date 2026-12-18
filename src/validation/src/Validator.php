@@ -69,6 +69,7 @@ use function str_ends_with;
 use function str_replace;
 use function strpos;
 use function strrchr;
+use function strrpos;
 use function substr;
 use function trim;
 use function vsprintf;
@@ -195,6 +196,8 @@ class Validator implements ValidatorContract
      * The callback that should be used to format the attribute.
      */
     protected ?Closure $implicitAttributesFormatter = null;
+
+    private int $dataRevision = 0;
 
     /**
      * The cached data for the "distinct" rule.
@@ -1284,11 +1287,16 @@ class Validator implements ValidatorContract
     {
         $parentKeys = [];
 
-        foreach (array_keys($this->getRules()) as $key) {
+        foreach ($this->getRules() as $key => $rules) {
             $key = (string) $key;
 
-            while (str_contains($key, '.')) {
-                $key = Str::beforeLast($key, '.');
+            while (($position = strrpos($key, '.')) !== false) {
+                $key = substr($key, 0, $position);
+
+                // A recorded parent has its own ancestors recorded already.
+                if (isset($parentKeys[$key])) {
+                    break;
+                }
 
                 $parentKeys[$key] = true;
             }
@@ -1925,6 +1933,7 @@ class Validator implements ValidatorContract
      */
     private function clearDataCaches(): void
     {
+        ++$this->dataRevision;
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];

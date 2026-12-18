@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Http\Client\Guzzle;
 
+use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Promise\TaskQueue;
 use GuzzleHttp\Promise\Utils;
 use Hypervel\Http\Client\Guzzle\CoroutineTaskQueue;
@@ -30,8 +31,13 @@ class CoroutineTaskQueueNonCoroutineTest extends TestCase
         try {
             CoroutineTaskQueue::install();
             $installed = Utils::queue();
+            $this->assertInstanceOf(CoroutineTaskQueue::class, $installed);
             CoroutineTaskQueue::install();
             $this->assertSame($installed, Utils::queue());
+
+            $transfer = new Promise;
+            $installed->track($transfer);
+            $transfer->resolve();
 
             run(static function () use ($installed, &$ran): void {
                 $installed->add(static function () use (&$ran): void {

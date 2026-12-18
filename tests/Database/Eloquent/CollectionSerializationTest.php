@@ -9,7 +9,6 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\SerializationPass;
-use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use LogicException;
@@ -18,7 +17,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function array_column;
 use function array_map;
 use function count;
-use function func_get_args;
 use function strtoupper;
 
 class CollectionSerializationTest extends TestCase
@@ -420,105 +418,24 @@ class CollectionSerializationTest extends TestCase
         $this->assertSame([1, 2, 3], array_column((new Collection($posts))->toArray(), 'id'));
     }
 
-    public function testACollectionClassThatCustomizesASkippedMethodHasItCalled(): void
+    public function testACollectionClassWithItsOwnAllMethodHasItCalled(): void
     {
-        $models = fn () => [(new Post)->setRawAttributes(['id' => 1]), (new Post)->setRawAttributes(['id' => 2])];
+        $collection = new class([(new Post)->setRawAttributes(['id' => 1]), (new Post)->setRawAttributes(['id' => 2])]) extends Collection {
+            public static int $calls = 0;
 
-        $collections = [
-            '__construct' => new class($models()) extends Collection {
-                public static int $calls = 0;
+            public function all(): array
+            {
+                ++self::$calls;
 
-                public function __construct(mixed $items = [])
-                {
-                    ++self::$calls;
+                return parent::all();
+            }
+        };
 
-                    parent::__construct($items);
-                }
-            },
-            'all' => new class($models()) extends Collection {
-                public static int $calls = 0;
+        $this->assertSame([['id' => 1], ['id' => 2]], $collection->toArray());
+        $this->assertSame(1, $collection::$calls);
 
-                public function all(): array
-                {
-                    ++self::$calls;
-
-                    return parent::all();
-                }
-            },
-            'contains' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
-                {
-                    ++self::$calls;
-
-                    return parent::contains(...func_get_args());
-                }
-            },
-            'getArrayableItems' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function getArrayableItems(mixed $items): array
-                {
-                    ++self::$calls;
-
-                    return parent::getArrayableItems($items);
-                }
-            },
-            'map' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function map(callable $callback): BaseCollection
-                {
-                    ++self::$calls;
-
-                    return parent::map($callback);
-                }
-            },
-            'newInstance' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function newInstance(mixed $items = []): static
-                {
-                    ++self::$calls;
-
-                    return parent::newInstance($items);
-                }
-            },
-            'toBase' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function toBase(): BaseCollection
-                {
-                    ++self::$calls;
-
-                    return parent::toBase();
-                }
-            },
-            'useAsCallable' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function useAsCallable(mixed $value): bool
-                {
-                    ++self::$calls;
-
-                    return parent::useAsCallable($value);
-                }
-            },
-        ];
-
-        foreach ($collections as $method => $collection) {
-            $collection::$calls = 0;
-
-            $this->assertSame([['id' => 1], ['id' => 2]], $collection->toArray(), $method);
-            $this->assertGreaterThan(0, $collection::$calls, $method);
-        }
-
-        // jsonSerialize() runs the models through all() alone.
-        $collections['all']::$calls = 0;
-
-        $this->assertSame([['id' => 1], ['id' => 2]], $collections['all']->jsonSerialize());
-        $this->assertSame(1, $collections['all']::$calls);
+        $this->assertSame([['id' => 1], ['id' => 2]], $collection->jsonSerialize());
+        $this->assertSame(2, $collection::$calls);
     }
 }
 

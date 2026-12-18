@@ -629,9 +629,9 @@ class QueueWorkerTest extends TestCase
     public function testDefaultPopWaiterIsUnbounded(): void
     {
         $waiter = $this->getWorker()->createPopWaiterForTest();
-        $popTimeout = new ReflectionProperty(Waiter::class, 'popTimeout');
+        $timeout = new ReflectionProperty(Waiter::class, 'timeout');
 
-        $this->assertSame(-1.0, $popTimeout->getValue($waiter));
+        $this->assertSame(-1.0, $timeout->getValue($waiter));
     }
 
     public function testTimeoutZeroDoesNotCreateADeadline(): void

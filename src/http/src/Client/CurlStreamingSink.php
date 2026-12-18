@@ -51,6 +51,11 @@ class CurlStreamingSink implements StreamInterface, Transient
      */
     public function write(string $string): int
     {
+        // BufferStream also returns zero for an empty write, which must not pause the transfer.
+        if ($string === '') {
+            return 0;
+        }
+
         if ($this->stream->write($string) === 0 && $this->handle !== null) {
             $this->paused = true;
 
@@ -63,12 +68,12 @@ class CurlStreamingSink implements StreamInterface, Transient
     }
 
     /**
-     * Resume a paused transfer after the consumer drains the buffer.
+     * Resume a paused transfer and report whether it supplied bytes immediately.
      */
-    public function resume(): void
+    public function resume(): bool
     {
         if (! $this->paused) {
-            return;
+            return false;
         }
 
         // Resuming can synchronously fill the buffer and pause the sink again.
@@ -77,6 +82,8 @@ class CurlStreamingSink implements StreamInterface, Transient
         if (curl_pause($this->handle, CURLPAUSE_CONT) !== CURLE_OK) {
             throw new RuntimeException('Unable to resume the streaming response.');
         }
+
+        return ! $this->stream->eof();
     }
 
     /**

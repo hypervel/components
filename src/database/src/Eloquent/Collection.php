@@ -17,7 +17,6 @@ use Override;
 use ReflectionMethod;
 use Stringable;
 
-use function array_all;
 use function array_diff;
 use function array_intersect;
 use function array_keys;
@@ -874,11 +873,9 @@ class Collection extends BaseCollection implements QueueableCollection
     protected function serializeModels(SerializationPass $pass): ?array
     {
         // A collection converted while related models are converted ahead of their parents keeps Laravel's path,
-        // and so does a collection class that customizes a method that path runs the models through.
-        if ($pass->convertsRelatedModels || ! (static::$defaultSerialization[static::class] ??= array_all(
-            ['__construct', 'all', 'contains', 'getArrayableItems', 'map', 'newInstance', 'toBase', 'useAsCallable'],
-            static fn (string $method): bool => ! is_subclass_of((new ReflectionMethod(static::class, $method))->class, self::class),
-        ))) {
+        // and so does a collection class with its own all(), which that path reads the models through.
+        if ($pass->convertsRelatedModels
+            || ! (static::$defaultSerialization[static::class] ??= ! is_subclass_of((new ReflectionMethod(static::class, 'all'))->class, self::class))) {
             return null;
         }
 

@@ -126,3 +126,30 @@ The temporary HTTP routes loaded a user and checked a direct grant, a role on a 
 | Chirps page | 678 | 680 | 670–701 / 665–738 | 172,664 / 172,664 |
 
 Excluding the user lookup, a direct grant with no role denials went from five queries to four. Checking a role on a user without assignments went from four queries to one because the empty result needs no catalog. The mixed request still needs both sets of assignments. Its timing ranges overlapped, as did both controls.
+
+## Catalog models on demand
+
+Compared with `9cc5a23ff` using the same PHP settings. The catalog keeps the cached rows and hydrates a role or permission when a lookup returns it. Its indexes are built from the cached attributes on the first lookup of each side. A model's permissions through roles come from a map of each role's permissions. A full lookup still hydrates everything, in cached order. The package's own `Role` and `Permission` prototypes are kept for the worker. A custom model's prototype is built per catalog, since its constructor can read the request.
+
+Temporary probes used the permission test fixtures, SQLite and the array cache store, with two role links per permission and a user holding two roles and one direct permission. Each run cleared the registrar's in-memory state before the timed call and took the median of 15 calls. Numbers are medians of five alternating pairs of fresh processes, in µs.
+
+| Operation | 50 permissions, 13 roles | 305, 23 roles | 3,005, 53 roles |
+| --- | ---: | ---: | ---: |
+| First lookup by name | 345 → 76 | 1,386 → 118 | 15,158 → 583 |
+| First check, granted through a role | 476 → 226 | 1,553 → 274 | 15,648 → 753 |
+| First check, direct grant | 431 → 172 | 1,509 → 220 | 15,688 → 699 |
+| First `hasRole()` | 372 → 70 | 1,447 → 73 | 15,386 → 89 |
+| Two permission checks and a role check | 530 → 281 | 1,618 → 337 | 15,687 → 820 |
+| Every permission | 336 → 269 | 1,445 → 1,348 | 15,684 → 14,791 |
+| `getAllPermissions()`, user with two of the roles | 688 → 384 | 2,750 → 760 | 28,972 → 3,080 |
+| Heap held after one check (bytes) | 322,240 → 33,376 | 2,007,216 → 63,424 | 19,614,064 → 265,888 |
+
+With one role holding all 305 permissions, `getAllPermissions()` took 3,904 → 3,197 µs. Part of that is the role listing no longer building two collections per permission. A warm check was unchanged: 52.97 → 52.60 µs through a role, 32.32 → 32.63 µs for a direct grant and 9.56 → 9.23 µs for `hasRole()`, with overlapping ranges.
+
+Each permission's roles are cloned from a role that no lookup returns. Building them from the cached attributes per link made a full lookup 5–17% slower. Cloning the looked-up role would carry a caller's unsaved change into permissions hydrated later.
+
+### Cache reads per request
+
+A warm check read the store four times in a row: the catalog, the assignment token, the model's permissions and the model's roles. The shared fill now takes the keys a caller reads next and fetches them in the same read, so the token arrives with the catalog and the model's two entries arrive together. It does this only through a memoized store that does not hold the key yet, and not for the array, Swoole table and file stores, which read each key of a batch on its own.
+
+On the local Redis, with each request in a fresh coroutine and a five-permission catalog, seven alternating pairs: the first check took 919 → 583 µs and three checks 1,005 → 645 µs. A plain read through the repository took 127 µs there. On the array store the first check took 252 → 254 µs with overlapping ranges. Without the store check it took 249 → 269 µs there, because three two-key reads cost 13.7 µs against 5.6 µs for single reads.

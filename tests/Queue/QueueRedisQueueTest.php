@@ -885,7 +885,7 @@ class QueueRedisQueueTest extends TestCase
         $redisProxy->expects('evalWithShaCache')->with(
             LuaScripts::migrateAndPop(),
             ['queues:{default}', 'queues:{default}:reserved', 'queues:{default}:notify', 'queues:{default}:delayed'],
-            [1061, 1000, -1, 1],
+            [1061, 1000, -1, 1, 0],
         )->returns([false, false, false]);
         $redis->expects('connection')->times(2)->returns($redisProxy);
 

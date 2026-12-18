@@ -9,7 +9,6 @@ use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Coroutine\Exceptions\ChildTerminationTimeoutException;
 use Hypervel\Coroutine\Exceptions\ExceptionThrower;
 use Hypervel\Coroutine\Exceptions\WaitTimeoutException;
-use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -20,19 +19,17 @@ use function sprintf;
 class Waiter
 {
     /**
-     * The default timeout for deferred result delivery and canceled child unwind.
+     * The default time a canceled child gets to unwind and run its deferred cleanup.
      */
-    public const float DEFAULT_PUSH_TIMEOUT_SECONDS = 10.0;
+    public const float DEFAULT_CLEANUP_TIMEOUT_SECONDS = 10.0;
 
-    protected const float DEFAULT_POP_TIMEOUT_SECONDS = 10.0;
+    protected const float DEFAULT_TIMEOUT_SECONDS = 10.0;
 
-    protected float $pushTimeout = self::DEFAULT_PUSH_TIMEOUT_SECONDS;
+    protected float $cleanupTimeout = self::DEFAULT_CLEANUP_TIMEOUT_SECONDS;
 
-    protected float $popTimeout = self::DEFAULT_POP_TIMEOUT_SECONDS;
-
-    public function __construct(float $timeout = self::DEFAULT_POP_TIMEOUT_SECONDS)
-    {
-        $this->popTimeout = $timeout;
+    public function __construct(
+        protected float $timeout = self::DEFAULT_TIMEOUT_SECONDS,
+    ) {
     }
 
     /**
@@ -58,91 +55,78 @@ class Waiter
         bool|array $copyContext = false,
         bool $waitForChildTermination = false,
     ): mixed {
-        if ($timeout === null) {
-            $timeout = $this->popTimeout;
-        }
+        $timeout ??= $this->timeout;
 
-        $channel = new Channel(1);
+        $result = null;
         $childCoroutineId = null;
         $childCancellationRequested = false;
-        $callable = function () use ($channel, $closure): void {
-            $result = null;
-
-            Coroutine::defer(function () use ($channel, &$result): void {
-                $channel->push($result, $this->pushTimeout);
-            });
-
+        $callable = static function () use ($closure, &$result): void {
             try {
                 $result = $closure();
             } catch (Throwable $exception) {
                 $result = new ExceptionThrower($exception);
             }
         };
-        $wrapper = static function (Closure $run) use (&$childCoroutineId): void {
+        $wrapper = static function (Closure $run) use (&$childCoroutineId, &$result): void {
+            // The parent can be canceled while the child is still starting, before the ID is returned.
             $childCoroutineId = Coroutine::id();
-            $run();
+
+            try {
+                $run();
+            } catch (Throwable $exception) {
+                // The child failed or was canceled during startup, before the closure could run.
+                $result = new ExceptionThrower($exception);
+            }
         };
 
         try {
-            if ($copyContext === false) {
-                Coroutine::createOwned($callable, $wrapper);
-            } else {
-                Coroutine::forkOwned($callable, $wrapper, is_array($copyContext) ? $copyContext : []);
-            }
+            $childCoroutineId = $copyContext === false
+                ? Coroutine::createOwned($callable, $wrapper)
+                : Coroutine::forkOwned($callable, $wrapper, is_array($copyContext) ? $copyContext : []);
         } catch (CanceledException $exception) {
             $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
             throw $exception;
         }
 
-        try {
-            $result = $channel->pop($timeout);
-        } catch (CanceledException $exception) {
-            $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
-            throw $exception;
-        }
-
-        if ($result === false && $channel->wasCanceled()) {
-            $exception = new CanceledException('Waiting for a child coroutine was canceled.');
-            $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
-            throw $exception;
-        }
-
-        if ($result === false && $channel->timedOut()) {
+        // A child that never waited has already ended. A join returns after its deferred work.
+        if (Coroutine::exists($childCoroutineId)) {
             try {
-                // Throw into the operation so an interrupted wait cannot be ignored accidentally,
-                // then give the child a bounded interval to unwind and run deferred cleanup.
-                $this->cancelChild($childCoroutineId, $childCancellationRequested);
-                Coroutine::join([$childCoroutineId], $this->pushTimeout);
+                $joined = Coroutine::join([$childCoroutineId], $timeout);
             } catch (CanceledException $exception) {
                 $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
                 throw $exception;
             }
 
-            // A false join may mean either timeout or a missing coroutine, so only
-            // existence proves that the child survived the cleanup allowance.
-            if ($waitForChildTermination && Coroutine::exists($childCoroutineId)) {
-                $cancellation = $this->awaitChildTermination($childCoroutineId);
-
-                if ($cancellation !== null) {
-                    throw $cancellation;
+            if (! $joined && Coroutine::exists($childCoroutineId)) {
+                try {
+                    // Throw into the operation so an interrupted wait cannot be ignored accidentally,
+                    // then give the child a bounded interval to unwind and run deferred cleanup.
+                    $this->cancelChild($childCoroutineId, $childCancellationRequested);
+                    Coroutine::join([$childCoroutineId], $this->cleanupTimeout);
+                } catch (CanceledException $exception) {
+                    $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
+                    throw $exception;
                 }
 
-                // The wait already timed out, so discard any result produced during the extended unwind.
-                throw new ChildTerminationTimeoutException(sprintf(
-                    'Channel wait failed, reason: Timed out for %s s and child coroutine did not terminate within %s s',
-                    $timeout,
-                    $this->pushTimeout,
-                ));
+                // A false join may mean either timeout or a missing coroutine, so only
+                // existence proves that the child survived the cleanup allowance.
+                if ($waitForChildTermination && Coroutine::exists($childCoroutineId)) {
+                    $cancellation = $this->awaitChildTermination($childCoroutineId);
+
+                    if ($cancellation !== null) {
+                        throw $cancellation;
+                    }
+
+                    // The wait already timed out, so discard any result produced during the extended unwind.
+                    throw new ChildTerminationTimeoutException(sprintf(
+                        'Wait failed, reason: Timed out for %s s and child coroutine did not terminate within %s s',
+                        $timeout,
+                        $this->cleanupTimeout,
+                    ));
+                }
+
+                throw new WaitTimeoutException(sprintf('Wait failed, reason: Timed out for %s s', $timeout));
             }
-
-            throw new WaitTimeoutException(sprintf('Channel wait failed, reason: Timed out for %s s', $timeout));
-        }
-
-        try {
-            Coroutine::join([$childCoroutineId]);
-        } catch (CanceledException $exception) {
-            $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
-            throw $exception;
         }
 
         if ($result instanceof ExceptionThrower) {

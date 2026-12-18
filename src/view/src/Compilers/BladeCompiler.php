@@ -411,7 +411,14 @@ class BladeCompiler extends Compiler
                 @unlink($path);
 
                 if ($view instanceof View && ($engine = $view->getEngine()) instanceof CompilerEngine) {
-                    @unlink($engine->getCompiler()->getCompiledPath($path));
+                    $compiler = $engine->getCompiler();
+
+                    @unlink($compiler->getCompiledPath($path));
+
+                    // Each temporary path is used once, so a remembered one would never be read again.
+                    if ($compiler instanceof Compiler) {
+                        $compiler->forgetCompiledPath($path);
+                    }
                 }
             }
         }

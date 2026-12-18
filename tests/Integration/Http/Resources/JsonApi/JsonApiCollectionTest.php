@@ -264,6 +264,31 @@ class JsonApiCollectionTest extends TestCase
             ]);
     }
 
+    public function testIncludedResourceSharedByPrimaryResourcesResolvesItsAttributesOnce(): void
+    {
+        $users = User::factory()->times(3)->create();
+        $team = Team::factory()->create(['name' => 'Hypervel Team']);
+
+        $users->each(function (User $user) use ($team): void {
+            $user->teams()->attach($team, ['role' => 'Member']);
+        });
+
+        CountingTeamResource::$resolutions = 0;
+
+        $data = UserWithCountingTeamResource::collection($users->fresh())
+            ->toResponse(JsonApiRequest::create('/?include=teams'))
+            ->getData(true);
+
+        $this->assertSame(1, CountingTeamResource::$resolutions);
+        $this->assertSame([
+            ['id' => (string) $team->getKey(), 'type' => 'teams', 'attributes' => ['name' => 'Hypervel Team']],
+        ], $data['included']);
+
+        foreach ($data['data'] as $user) {
+            $this->assertSame([['id' => (string) $team->getKey(), 'type' => 'teams']], $user['relationships']['teams']['data']);
+        }
+    }
+
     public function testIdentifierMetadataPreservesEachAssociationWhenIncludedResourcesMerge(): void
     {
         [$administrator, $member] = User::factory()->count(2)->create();
@@ -508,6 +533,45 @@ class JsonApiCollectionTest extends TestCase
 
         $this->assertSame(['data' => [], 'included' => []], $data);
         $this->assertSame(['data' => []], UserResource::collection([])->toResponse(JsonApiRequest::create('/'))->getData(true));
+    }
+}
+
+class UserWithCountingTeamResource extends JsonApiResource
+{
+    protected array $relationships = ['teams' => CountingTeamResource::class];
+
+    /**
+     * Keep the user identity for the relationship's parent.
+     */
+    #[Override]
+    public function toType(Request $request): string
+    {
+        return 'users';
+    }
+}
+
+class CountingTeamResource extends JsonApiResource
+{
+    public static int $resolutions = 0;
+
+    /**
+     * Keep the team identity shared by every occurrence.
+     */
+    #[Override]
+    public function toType(Request $request): string
+    {
+        return 'teams';
+    }
+
+    /**
+     * Count each time the attributes are resolved.
+     */
+    #[Override]
+    public function toAttributes(Request $request): array
+    {
+        ++static::$resolutions;
+
+        return ['name' => $this->name];
     }
 }
 

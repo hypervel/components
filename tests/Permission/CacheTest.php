@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Permission;
 
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Events\RetrievingKey;
+use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\Role as RoleContract;
@@ -13,11 +17,14 @@ use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use PHPUnit\Framework\Attributes\TestWith;
 use WeakReference;
 
 use function array_keys;
+use function count;
 use function dirname;
 use function gc_disable;
 use function gc_enable;
@@ -133,6 +140,28 @@ class CacheTest extends TestCase
         $this->assertTrue($user->hasDeniedPermission('edit-articles'));
         $this->assertFalse($user->relationLoaded('permissions'));
         $this->assertFalse($user->hasPermissionTo('edit-articles'));
+    }
+
+    #[DefineEnvironment('useDatabaseCacheStore')]
+    public function testAWarmPermissionCheckReadsADatabaseCacheStoreTwice(): void
+    {
+        $this->testUser->assignRole('testRole');
+        $this->testUserRole->givePermissionTo('edit-articles');
+        $this->assertTrue(User::findOrFail($this->testUser->getKey())->hasPermissionTo('edit-articles'));
+
+        // What a later request starts with: a warm store and nothing remembered.
+        $this->app->make(PermissionRegistrar::class)->clearPermissionsCollection();
+        $this->app->make(CacheManager::class)->memo()->getStore()->flushMemoized();
+        $reads = [];
+        Event::listen(RetrievingKey::class, function () use (&$reads): void {
+            $reads[] = 1;
+        });
+        Event::listen(RetrievingManyKeys::class, function (RetrievingManyKeys $event) use (&$reads): void {
+            $reads[] = count($event->keys);
+        });
+
+        $this->assertTrue(User::findOrFail($this->testUser->getKey())->hasPermissionTo('edit-articles'));
+        $this->assertSame([2, 2], $reads);
     }
 
     public function testPermissionCacheResetChangesModelAssignmentCacheToken(): void
@@ -504,5 +533,10 @@ class CacheTest extends TestCase
 
         $this->assertSame(0, $this->testUserRole->getConnection()->table(Config::roleHasPermissionsTable())->count());
         $this->assertNotSame($token, $registrar->modelAssignmentCacheToken());
+    }
+
+    protected function useDatabaseCacheStore(ApplicationContract $app): void
+    {
+        $app->make('config')->set('cache.default', 'database');
     }
 }

@@ -77,6 +77,24 @@ The temporary `append-*` cases buffered 128 bytes at a time with `startSection()
 
 A single view took 14.5% less time and the 500-row loop took 15.7% less. The ranges overlapped for includes, component renders and whole requests. Giving the compiler's path stack a separate object also produced overlapping ranges, so the compiler keeps its array.
 
+## Compiled paths
+
+Compared with `9b3dce341` using the same settings as above. The compiler now remembers up to 4,096 compiled paths. Before, every render, include and component tag trimmed the base path, swapped the prefix and hashed the result again.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `single` | 5,353.3 | 4,689.7 | 5,156–5,583 / 4,661–4,838 |
+| `includes-50` | 289,610.3 | 260,455.1 | 281,614–300,734 / 252,856–263,009 |
+| `components-50` | 693,391.6 | 654,468.9 | 682,943–713,904 / 641,271–678,474 |
+| `render-5` | 10,048.9 | 9,515.5 | 9,809–10,313 / 9,292–9,594 |
+| `once-500` | 3,877,627.5 | 3,551,821.2 | 3,779,470–4,034,763 / 3,503,013–3,654,419 |
+| `mail-render` | 22,207.3 | 20,783.5 | 21,602–22,965 / 20,303–21,443 |
+| `loop-500` | 468,556.2 | 464,712.4 | 461,613–474,086 / 461,091–472,503 |
+
+A single view took 12% less time and 50 includes took 10% less. The loop renders one view, so its ranges overlapped. A deletable `Blade::render()` uses a new file name on every call and forgets its path afterwards, so the list only holds files that can be rendered again.
+
+A rewrite with no remembered state (byte functions for the prefix) took 650 → 471 ns in a tight loop and showed nothing on these cases. Temporary cases with 50 and 500 includes that each push to a stack cost 9.0 and 8.7 µs per include, so the pushed string the saved parent state shares is not copied at a visible cost.
+
 ## Mail rendering
 
 Each mailable class keeps a list of the public properties it contributes to the view. Each message supplies the values, including values from property hooks. Seven alternating pairs of fresh PHP 8.5.13 processes ran three 40 ms samples each with CLI OPcache on and JIT off.

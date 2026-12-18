@@ -299,7 +299,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Queue\Queue::class);
         $this->callIfLoaded(\Hypervel\Queue\Worker::class);
         $this->callIfLoaded(\Hypervel\RateLimiter\RateLimiter::class);
-        $this->callIfLoaded(\Hypervel\Redis\RedisConnection::class, 'flushMacros');
+        $this->callIfLoaded(\Hypervel\Redis\RedisConnection::class);
         $this->callIfLoaded(\Hypervel\Routing\CallableDispatcher::class);
         $this->callIfLoaded(\Hypervel\Routing\ControllerDispatcher::class);
         $this->callIfLoaded(\Hypervel\Routing\ImplicitRouteBinding::class, 'flushCache');

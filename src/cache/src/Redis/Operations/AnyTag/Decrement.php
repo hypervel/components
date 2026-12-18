@@ -6,6 +6,8 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 class Decrement extends Counter
 {
+    private const string COMMAND_SCRIPT = "local command = 'DECRBY'\n" . self::SCRIPT;
+
     /**
      * Decrement the counter and replace its tag memberships.
      *
@@ -23,6 +25,6 @@ class Decrement extends Counter
      */
     protected function decrementWithTagsScript(): string
     {
-        return "local command = 'DECRBY'\n" . self::SCRIPT;
+        return self::COMMAND_SCRIPT;
     }
 }

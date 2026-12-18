@@ -2123,6 +2123,17 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
+     * Get the collection of items as a plain array.
+     *
+     * @return array<TKey, mixed>
+     */
+    public function toArray(): array
+    {
+        // Unlike Laravel, the items are converted without mapping them into a second collection first.
+        return array_map(static fn ($value) => $value instanceof Arrayable ? $value->toArray() : $value, $this->all());
+    }
+
+    /**
      * Determine if an item exists at an offset.
      *
      * @param TKey $offset

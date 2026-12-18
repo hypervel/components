@@ -179,17 +179,32 @@ LUA;
      * ARGV[2] - The current UNIX timestamp
      * ARGV[3] - The migration limit for each sorted set
      * ARGV[4] - Whether to retry expired reservations (1 or 0)
+     * ARGV[5] - Whether to also return the migrated delayed and expired jobs (1 or 0)
      */
     public static function migrateAndPop(): string
     {
         return self::MIGRATE . <<<'LUA'
 
-migrate(KEYS[4], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
+local delayed = migrate(KEYS[4], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
+local expired = {}
 if ARGV[4] == '1' then
-    migrate(KEYS[2], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
+    expired = migrate(KEYS[2], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
 end
 
-LUA . self::POP;
+local function pop()
+
+LUA . self::POP . <<<'LUA'
+
+end
+
+local result = pop()
+if ARGV[5] == '1' then
+    result[4] = delayed
+    result[5] = expired
+end
+
+return result
+LUA;
     }
 
     /**

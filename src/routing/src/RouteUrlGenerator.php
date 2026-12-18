@@ -213,7 +213,7 @@ class RouteUrlGenerator
             $missing[$name] = $defaultParameters[$field ? "{$name}:{$field}" : $name] ?? $value;
 
             if ($missing[$name] === null) {
-                $optional ??= $route->getOptionalParameterNames();
+                $optional ??= $route->optionalParameterNames();
                 ++$withoutDefaults;
                 if (! array_key_exists($name, $optional)) {
                     ++$required;

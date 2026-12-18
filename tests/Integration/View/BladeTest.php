@@ -13,6 +13,7 @@ use Hypervel\Support\HtmlString;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\View\Compilers\Compiler;
 use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\DynamicComponent;
@@ -23,6 +24,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
@@ -148,6 +150,23 @@ class BladeTest extends TestCase
     {
         $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
         $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
+    }
+
+    public function testDeletableRendersLeaveNoRememberedCompiledPaths(): void
+    {
+        $compiler = $this->app->make('blade.compiler');
+        $remembered = new ReflectionProperty(Compiler::class, 'compiledPaths');
+
+        $this->assertSame('Hello Taylor', Blade::render('Hello {{ $name }}', ['name' => 'Taylor'], true));
+
+        try {
+            Blade::render('{{ throw new \RuntimeException("failed") }}', deleteCachedView: true);
+            $this->fail('Expected the render to fail.');
+        } catch (ViewException $exception) {
+            $this->assertStringContainsString('failed', $exception->getMessage());
+        }
+
+        $this->assertSame([], $remembered->getValue($compiler));
     }
 
     #[DefineEnvironment('withViewCacheDisabled')]

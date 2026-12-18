@@ -177,14 +177,10 @@ class RedisQueueTest extends UnitTestCase
         [$connection, $client] = $this->redisConnection(cluster: true);
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->times(2)
+            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1], 4)
+            ->returns([false, false, false, [], []]);
+        $client->expects('evalSha')
             ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':delayed', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
-            ->returns([]);
-        $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':reserved', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
-            ->returns([]);
-        $client->expects('evalSha')
-            ->with(sha1(LuaScripts::pop()), [$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER], 3)
             ->returns([]);
 
         $queues = [];
@@ -197,6 +193,100 @@ class RedisQueueTest extends UnitTestCase
         $this->assertSame([$name, $name, '{critical}'], $queues);
     }
 
+    public function testSubclassesKeepTheMigrationAndRetrievalHooks(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::create(2026, 1, 1));
+        $key = 'queues:critical';
+        [$connection, $client] = $this->redisConnection();
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':delayed', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+            ->returns([]);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateExpiredJobs()), [$key . ':reserved', $key, $key . ':notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+            ->returns([]);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::pop()), [$key, $key . ':reserved', $key . ':notify', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER], 3)
+            ->returns([]);
+
+        $queues = [];
+        $queue = $this->queueRecordingMigrations($connection, $queues, CustomHorizonRedisQueue::class);
+
+        $this->assertNull($queue->pop('critical'));
+        $this->assertSame(['critical', 'critical'], $queues);
+    }
+
+    public function testPopWithoutRetriesReportsOneMigration(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::create(2026, 1, 1));
+        $key = 'queues:critical';
+        [$connection, $client] = $this->redisConnection();
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp(), $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 0, 1], 4)
+            ->returns([false, false, false, [], []]);
+
+        $queues = [];
+        $queue = $this->queueRecordingMigrations($connection, $queues, retryAfter: null);
+
+        $this->assertNull($queue->pop('critical'));
+        $this->assertSame(['critical'], $queues);
+    }
+
+    public function testMigrationsAreReportedBeforeABlockingWait(): void
+    {
+        [$connection, $client] = $this->redisConnection();
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')->returns([false, false, false, [], []]);
+
+        $order = [];
+        $client->expects('blPop')
+            ->with(['queues:critical:notify'], 5)
+            ->resolves(function () use (&$order): array {
+                $order[] = 'wait';
+
+                return [];
+            });
+
+        $redis = Double::for(Factory::class)->strict();
+        $redis->allows('connection')->with('default')->returns($connection);
+        $container = new Container;
+        $events = new Dispatcher($container);
+        $container->instance(DispatcherContract::class, $events);
+        $events->listen(JobsMigrated::class, function () use (&$order): void {
+            $order[] = 'migrated';
+        });
+
+        $queue = new RedisQueue($redis, 'default', 'default', blockFor: 5);
+        $queue->setContainer($container);
+        $queue->setConnectionName('redis');
+
+        $this->assertNull($queue->pop('critical'));
+        $this->assertSame(['migrated', 'migrated', 'wait'], $order);
+    }
+
+    public function testPopDoesNotAskForMigratedJobsWithoutAListener(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::create(2026, 1, 1));
+        $key = 'queues:critical';
+        [$connection, $client] = $this->redisConnection();
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')
+            ->with(sha1(LuaScripts::migrateAndPop()), [$key, $key . ':reserved', $key . ':notify', $key . ':delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 0], 4)
+            ->returns([false, false, false]);
+
+        $redis = Double::for(Factory::class)->strict();
+        $redis->allows('connection')->with('default')->returns($connection);
+        $container = new Container;
+        $container->instance(DispatcherContract::class, new Dispatcher($container));
+
+        $queue = new RedisQueue($redis, 'default', 'default');
+        $queue->setContainer($container);
+        $queue->setConnectionName('redis');
+
+        $this->assertNull($queue->pop('critical'));
+    }
+
     public function testConcurrentPopsReportTheirOwnQueueNames(): void
     {
         [$connection, $client] = $this->redisConnection(cluster: true);
@@ -204,7 +294,7 @@ class RedisQueueTest extends UnitTestCase
         $client->allows('evalSha')->resolves(function (): array {
             usleep(5000);
 
-            return [];
+            return [false, false, false, [], []];
         });
 
         $queues = [];
@@ -226,7 +316,7 @@ class RedisQueueTest extends UnitTestCase
         $client->allows('getLastError')->returns(null);
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')
-            ->with(sha1(LuaScripts::migrateExpiredJobs()), ['queues:critical:delayed', 'queues:critical', 'queues:critical:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
+            ->with(sha1(LuaScripts::migrateAndPop()), ['queues:critical', 'queues:critical:reserved', 'queues:critical:notify', 'queues:critical:delayed', $now->getTimestamp() + RedisQueue::DEFAULT_RETRY_AFTER, $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE, 1, 1], 4)
             ->throws($exception);
         $client->expects('evalSha')
             ->with(sha1(LuaScripts::migrateExpiredJobs()), ['queues:low:delayed', 'queues:low', 'queues:low:notify', $now->getTimestamp(), RedisQueue::DEFAULT_MIGRATION_BATCH_SIZE], 3)
@@ -287,8 +377,12 @@ class RedisQueueTest extends UnitTestCase
     /**
      * Create a Horizon queue that records the queue name of each migration event.
      */
-    private function queueRecordingMigrations(RedisProxy $connection, array &$queues): RedisQueue
-    {
+    private function queueRecordingMigrations(
+        RedisProxy $connection,
+        array &$queues,
+        string $class = RedisQueue::class,
+        ?int $retryAfter = RedisQueue::DEFAULT_RETRY_AFTER,
+    ): RedisQueue {
         $redis = Double::for(Factory::class)->strict();
         $redis->allows('connection')->with('default')->returns($connection);
 
@@ -299,7 +393,7 @@ class RedisQueueTest extends UnitTestCase
             $queues[] = $event->queue;
         });
 
-        $queue = new RedisQueue($redis, 'default', 'default');
+        $queue = new $class($redis, 'default', 'default', $retryAfter);
         $queue->setContainer($container);
         $queue->setConnectionName('redis');
 
@@ -345,4 +439,8 @@ class RedisQueueTest extends UnitTestCase
 
         return [$queue, $events];
     }
+}
+
+class CustomHorizonRedisQueue extends RedisQueue
+{
 }

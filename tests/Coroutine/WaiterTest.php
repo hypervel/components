@@ -50,12 +50,12 @@ class WaiterTest extends TestCase
         Container::setInstance($container);
     }
 
-    public function testDefaultPushTimeoutIsExposed(): void
+    public function testDefaultCleanupTimeoutIsExposed(): void
     {
-        $this->assertSame(10.0, Waiter::DEFAULT_PUSH_TIMEOUT_SECONDS);
+        $this->assertSame(10.0, Waiter::DEFAULT_CLEANUP_TIMEOUT_SECONDS);
         $this->assertSame(
-            Waiter::DEFAULT_PUSH_TIMEOUT_SECONDS,
-            (new ReflectionProperty(Waiter::class, 'pushTimeout'))->getValue(new Waiter),
+            Waiter::DEFAULT_CLEANUP_TIMEOUT_SECONDS,
+            (new ReflectionProperty(Waiter::class, 'cleanupTimeout'))->getValue(new Waiter),
         );
     }
 
@@ -257,6 +257,50 @@ class WaiterTest extends TestCase
         ];
     }
 
+    public function testChildCancellationDuringStartupReportingIsNotReturnedAsAResult(): void
+    {
+        $handler = Double::for(ExceptionHandlerContract::class)->strict();
+        Container::getInstance()->instance(ExceptionHandlerContract::class, $handler);
+        $hookFailure = new RuntimeException('The startup hook failed.');
+        $reportStarted = new Channel(1);
+        $releaseReport = new Channel(1);
+        $childCoroutineId = null;
+        $childBodyRan = false;
+
+        $handler->expects('report')
+            ->with(Argument::same($hookFailure))
+            ->resolves(static function () use ($reportStarted, $releaseReport, &$childCoroutineId): void {
+                $childCoroutineId = EngineCoroutine::id();
+                $reportStarted->push(true);
+                $releaseReport->pop();
+            });
+
+        Coroutine::afterCreated(static function () use ($hookFailure): void {
+            throw $hookFailure;
+        });
+
+        $canceller = EngineCoroutine::create(static function () use ($reportStarted, &$childCoroutineId): void {
+            $reportStarted->pop();
+            EngineCoroutine::cancelById($childCoroutineId, throwException: true);
+        });
+
+        try {
+            (new Waiter)->wait(static function () use (&$childBodyRan): void {
+                $childBodyRan = true;
+            });
+
+            $this->fail('A child canceled during startup should not produce a result.');
+        } catch (ChildCancellationException $exception) {
+            $this->assertInstanceOf(CanceledException::class, $exception->getPrevious());
+        } finally {
+            $releaseReport->push(true, 0.001);
+            Coroutine::join([$canceller->getId()], 1);
+        }
+
+        $this->assertFalse($childBodyRan);
+        $this->assertFalse(Coroutine::exists($childCoroutineId));
+    }
+
     public function testParentCancellationCancelsTheOwnedChildAndEscapesExactly(): void
     {
         $waiter = new Waiter;
@@ -336,7 +380,7 @@ class WaiterTest extends TestCase
         try {
             $this->assertTrue(EngineCoroutine::cancelById($parent->getId()));
             $this->assertInstanceOf(CanceledException::class, $parentCancellation);
-            $this->assertSame('Waiting for a child coroutine was canceled.', $parentCancellation->getMessage());
+            $this->assertSame('Waiting for child coroutines was canceled.', $parentCancellation->getMessage());
             $this->assertIsInt($childCoroutineId);
             $this->assertFalse(Coroutine::exists($childCoroutineId));
         } finally {
@@ -398,7 +442,7 @@ class WaiterTest extends TestCase
         }
 
         $this->assertInstanceOf(CanceledException::class, $exception);
-        $this->assertNotSame('Waiting for a child coroutine was canceled.', $exception->getMessage());
+        $this->assertNotSame('Waiting for child coroutines was canceled.', $exception->getMessage());
         $this->assertTrue($exitedFirst);
         $this->assertFalse($childAlive);
     }
@@ -534,13 +578,6 @@ class WaiterTest extends TestCase
         $this->assertSame($message, $result->getMessage());
     }
 
-    public function testPushTimeout(): void
-    {
-        $channel = new Channel(1);
-        $this->assertSame(true, $channel->push(1, 0.05));
-        $this->assertSame(false, $channel->push(1, 0.05));
-    }
-
     public function testTimeout(): void
     {
         $childCoroutineId = null;
@@ -554,7 +591,7 @@ class WaiterTest extends TestCase
             wait($callback, 0.001);
             $this->fail('The waiter should time out.');
         } catch (WaitTimeoutException $exception) {
-            $this->assertSame('Channel wait failed, reason: Timed out for 0.001 s', $exception->getMessage());
+            $this->assertSame('Wait failed, reason: Timed out for 0.001 s', $exception->getMessage());
         }
 
         $this->assertIsInt($childCoroutineId);
@@ -565,7 +602,7 @@ class WaiterTest extends TestCase
     {
         $childCoroutineId = null;
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.001;
+            protected float $cleanupTimeout = 0.001;
         };
 
         try {
@@ -596,7 +633,7 @@ class WaiterTest extends TestCase
         $childCoroutineId = null;
         [$reader, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.001;
+            protected float $cleanupTimeout = 0.001;
         };
 
         try {
@@ -629,7 +666,7 @@ class WaiterTest extends TestCase
         $childCoroutineId = null;
         $deferredWorkCompleted = false;
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.05;
+            protected float $cleanupTimeout = 0.05;
         };
 
         try {
@@ -654,7 +691,7 @@ class WaiterTest extends TestCase
     {
         $childCoroutineId = null;
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.05;
+            protected float $cleanupTimeout = 0.05;
         };
 
         try {
@@ -678,7 +715,7 @@ class WaiterTest extends TestCase
         $trailingWorkStarted = new Channel(1);
         $releaseTrailingWork = new Channel(1);
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.001;
+            protected float $cleanupTimeout = 0.001;
         };
 
         try {
@@ -721,7 +758,7 @@ class WaiterTest extends TestCase
         $releaseTrailingWork = new Channel(1);
         $outcome = new Channel(1);
         $waiter = new class extends Waiter {
-            protected float $pushTimeout = 0.001;
+            protected float $cleanupTimeout = 0.001;
         };
 
         Container::getInstance()->instance(Waiter::class, $waiter);
@@ -764,7 +801,7 @@ class WaiterTest extends TestCase
 
         $this->assertInstanceOf(ChildTerminationTimeoutException::class, $exception);
         $this->assertSame(
-            'Channel wait failed, reason: Timed out for 0.002 s and child coroutine did not terminate within 0.001 s',
+            'Wait failed, reason: Timed out for 0.002 s and child coroutine did not terminate within 0.001 s',
             $exception->getMessage(),
         );
         $this->assertFalse(Coroutine::exists($childCoroutineId));

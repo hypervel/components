@@ -116,9 +116,7 @@ class AnyTagSetTest extends RedisCacheTestCase
         $this->connection->client()->expects('hlen')
             ->with('prefix:_any:tag:users:entries')
             ->returns(0);
-        $this->connection->client()->expects('hkeys')
-            ->with('prefix:_any:tag:users:entries')
-            ->returns([]);
+        $this->connection->client()->expects('hkeys')->never();
 
         $entries = $tagSet->entries();
 

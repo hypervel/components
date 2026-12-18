@@ -74,9 +74,6 @@ trait PlanExecutor
     /**
      * Execute all compiled plans against the validation data.
      *
-     * Per-check fresh reads of $value and $exists match validateAttribute()'s
-     * per-rule getValue() call.
-     *
      * @param array<string, AttributePlan> $compiledPlans
      * @param array<string, true> $preExcludedAttributes
      */
@@ -100,35 +97,43 @@ trait PlanExecutor
             }
 
             $cleanedAttribute = $this->replacePlaceholderInString($attribute);
+            $value = null;
+            $exists = false;
+            $readRevision = null;
 
             foreach ($plan->checks as $check) {
                 if ($check instanceof InlineCheck) {
-                    // Fresh read per check — matches validateAttribute()'s per-rule
-                    // getValue() call. Required because an earlier delegated check
-                    // on the same attribute can mutate $this->data via setValue().
-                    $value = $this->getValue($attribute);
-                    $exists = $value !== null || (! $plan->nullable && Arr::has($this->data, $attribute));
+                    // Even an inline check can run an exponent callback or message replacer that changes the data.
+                    if ($readRevision !== $this->dataRevision) {
+                        $value = $this->getValue($attribute);
+                        $exists = $value !== null || (! $plan->nullable && Arr::has($this->data, $attribute));
+                        $readRevision = $this->dataRevision;
+                    }
 
                     if ($this->shouldFailInvalidUpload($attribute, $value)) {
                         $this->addFailure($attribute, 'uploaded', []);
                         break;
                     }
 
-                    if ($this->shouldSkipNonImplicitCheck($plan, $value, $exists)) {
+                    if ($check->type !== CheckType::Required && $this->shouldSkipNonImplicitCheck($plan, $value, $exists)) {
                         continue;
                     }
 
                     $this->numericRules = $this->defaultNumericRules;
 
-                    if (! $this->executeInline($check, $value, $attribute)) {
-                        $this->addFailure($attribute, $check->getRuleName(), $check->parameters);
+                    // A passing inline check changes nothing the stopping rules below read.
+                    if ($this->executeInline($check, $value, $attribute)) {
+                        continue;
                     }
+
+                    $this->addFailure($attribute, $check->getRuleName(), $check->parameters);
                 } else {
                     // Delegated checks go through the normal validateAttribute() path.
                     // This handles parsing, isValidatable gating, currentRule assignment,
                     // dependent-rule parameter rewriting, and dispatch — all in one place
                     // with zero duplication of upstream logic.
                     $this->validateAttribute($attribute, $check->originalRule);
+                    $readRevision = null;
                 }
 
                 if ($this->shouldBeExcluded($attribute)) {
@@ -214,6 +219,7 @@ trait PlanExecutor
         }
 
         return match ($check->type) {
+            CheckType::Required,
             CheckType::TypeString,
             CheckType::TypeNumeric,
             CheckType::TypeInteger,
@@ -275,6 +281,8 @@ trait PlanExecutor
     protected function executeInline(InlineCheck $check, mixed $value, string $attribute): bool
     {
         return match ($check->type) {
+            CheckType::Required => $this->validateRequired($attribute, $value),
+
             CheckType::TypeString => is_string($value),
             CheckType::TypeNumeric => $this->isNumeric($value),
             CheckType::TypeInteger => filter_var(is_float($value) ? Number::toString($value) : $value, FILTER_VALIDATE_INT) !== false

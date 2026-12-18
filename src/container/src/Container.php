@@ -546,7 +546,7 @@ class Container implements ContainerContract
     {
         $abstract = $this->getAlias($abstract);
 
-        return CoroutineContext::has($this->contextKey('scoped.' . $abstract))
+        return CoroutineContext::has($this->scopedContextKeys[$abstract] ?? $this->contextKey('scoped.' . $abstract))
             || (array_key_exists($abstract, $this->instances) && $this->isScoped($abstract));
     }
 

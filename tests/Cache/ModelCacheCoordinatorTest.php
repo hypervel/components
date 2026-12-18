@@ -17,6 +17,7 @@ use Hypervel\Cache\Lock;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\ModelCacheFill;
+use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
@@ -190,6 +191,36 @@ class ModelCacheCoordinatorTest extends TestCase
             300,
             fn (): never => throw new RuntimeException('The published value must be reused without locking.'),
         ));
+    }
+
+    public function testPrefetchKeysAreReadWithTheKeyWhenThatSavesARoundTrip(): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container);
+        $seedRepository = new Repository(new ArrayStore);
+        $coordinator->fill($seedRepository, $this->source, 'key', 300, fn (): string => 'cached');
+        $envelope = $seedRepository->getStore()->get('key');
+        $hit = fn (): never => throw new RuntimeException('The source must not be read on a cache hit.');
+
+        $batchingStore = new MemoizedStore('null', new Repository(new NullStore));
+        $repository = Double::for(CacheRepository::class)->strict();
+        $repository->allows('getStore')->returns($batchingStore);
+        $repository->expects('many')->with(['key', 'next'])->returns(['key' => $envelope, 'next' => 'token']);
+
+        $this->assertSame('cached', $coordinator->fill($repository, $this->source, 'key', 300, $hit, prefetchKeys: fn (): array => ['next']));
+
+        // A key the memoized store already holds is read on its own.
+        $batchingStore->memoize('key', fn (): array => $envelope);
+        $repository = Double::for(CacheRepository::class)->strict();
+        $repository->allows('getStore')->returns($batchingStore);
+        $repository->expects('get')->with('key')->returns($envelope);
+        $unused = fn (): never => throw new RuntimeException('The other keys must not be built when they are not read.');
+
+        $this->assertSame('cached', $coordinator->fill($repository, $this->source, 'key', 300, $hit, prefetchKeys: $unused));
+
+        // So is one in a store that reads each key of a batch on its own.
+        $memoizedRepository = new Repository(new MemoizedStore('array', $seedRepository));
+
+        $this->assertSame('cached', $coordinator->fill($memoizedRepository, $this->source, 'key', 300, $hit, prefetchKeys: $unused));
     }
 
     #[TestWith([WritingKey::class])]

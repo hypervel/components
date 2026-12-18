@@ -979,13 +979,11 @@ Checking whether a key is a timestamp adds about 1 µs to a dated pivot. The ran
 
 ### Timestamp keys and custom pivot factories
 
-Compared with `2f747d237` using the same settings and run counts. Both versions keep the same rows. The sync cases use 50 timestamps stored with six zero fractional digits. One supplies the exact keys and the other supplies whole seconds. The ranges overlap and peak heap was unchanged.
+Compared with `2f747d237` using the same settings and run counts. Both versions keep the same rows. The ranges overlap and peak heap was unchanged.
 
 | Operation | Before (µs) | After (µs) | Before / after ranges (µs) |
 | --- | ---: | ---: | --- |
 | Build a pivot keyed by a timestamp ending in `.123456` | 32.65 | 32.45 | 32.12–35.68 / 31.75–37.47 |
-| Sync exact keys | 2639.38 | 2651.78 | 2562.62–2831.68 / 2609.37–2859.93 |
-| Sync whole seconds | 2834.57 | 2691.22 | 2746.13–3084.90 / 2671.84–2942.89 |
 | `get()` of 50 with a delegating factory | 1715.32 | 1717.29 | 1666.59–1809.54 / 1681.74–1787.40 |
 | HTTP, 50 bookmarks | 1987.43 | 1903.85 | 1818.24–2018.11 / 1859.98–2046.25 |
 
@@ -1010,13 +1008,11 @@ Compared with `8d441b2e6` on PHP 8.5.13 with CLI OPcache enabled and JIT off. Th
 | `get()` of 50, delegating factory | 1,680.85 | 506.55 | 1,674.07–1,894.78 / 491.00–545.40 | −119,432 |
 | Sync 50 ordinary keys | 55.56 | 56.60 | 54.51–61.88 / 54.50–59.31 | −32 |
 | Sync 50 keys via `using()` | 313.38 | 317.32 | 307.80–317.09 / 311.54–321.30 | −32 |
-| Sync 50 exact timestamp keys | 2,593.48 | 833.20 | 2,557.31–2,613.86 / 820.75–866.69 | −141,728 |
-| Sync 50 whole seconds against stored zero fractions | 2,656.59 | 986.87 | 2,618.07–2,851.50 / 966.03–1,067.32 | −126,568 |
 | HTTP, 50 bookmarks | 2,013.82 | 866.76 | 1,851.37–2,052.35 / 855.57–987.79 | −127,416 |
 
-An earlier prototype with raw hydration alone took 191 µs to hydrate 50 timestamped rows. The version that also reused the first pivot took 139 µs. The ranges overlapped between revisions for both ordinary syncs and those with `using()`. A whole-second match checks the stored timestamp, including its offset, only when the exact key is absent.
+An earlier prototype with raw hydration alone took 191 µs to hydrate 50 timestamped rows. The version that also reused the first pivot took 139 µs. The ranges overlapped between revisions for both ordinary syncs and those with `using()`.
 
-Checking the pivot's date format prevents a day-first key from matching the wrong month. Looking up the format and trying it on every unmatched row took 977 → 1,076 µs for 50 whole seconds against stored zero fractions. Built-in relations with default pivots now share the connection format for one sync, and PHP parses standard timestamps directly. Against `1882ba000` with the same settings, that case took 975 → 1,001 µs (951–1,108 / 977–1,021) and 996 → 1,008 µs with the worktrees swapped. A custom `Y/m/d H:i:s.u` format took 681 → 670 µs via `using()` and 601 → 585 µs via a custom relation. All ranges overlapped and peak heap was unchanged.
+`sync()` no longer matches a whole second to a stored timestamp key with a fraction, an offset or a custom format. A relation keyed by a timestamp column compares the pivot's converted dates, as Laravel does. The matching added about 70 lines for a relation shape with no known use.
 
 ## Instance-dependent casts
 
@@ -1442,6 +1438,57 @@ Capturing just the relationship name in the default resolver removed a cycle. Wi
 
 For ordinary JSON resources, comparing the entire change with `37da5e33e` gave overlapping ranges for 100 rows (45.0 → 45.4 µs) and the HTTP request (732 → 747 µs). One nested resource took 405 → 425 ns. Skipping key preservation checks on intact lists brought 20 list merges from 20.28 to 16.71 µs.
 
+### Repeated work per resource
+
+Compared `7112cb3bd` with the changes below. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from five alternating pairs of fresh processes on one pinned core, with the default seven 200 ms samples per case. The two `json-api-included-*` cases resolve the included resources and then the data, as a response does.
+
+| Operation | Before, µs (range) | After, µs (range) |
+| --- | ---: | ---: |
+| `json-api-1` | 32.1 (31.7–32.6) | 24.0 (23.6–25.0) |
+| `json-api-100` | 2,020 (1,966–2,041) | 921 (919–934) |
+| `json-api-sparse-100` | 2,071 (2,006–2,140) | 918 (910–966) |
+| `json-api-author-100` | 4,698 (4,572–4,711) | 1,774 (1,726–1,792) |
+| `json-api-included-authors-100` | 8,776 (8,645–9,136) | 2,603 (2,571–2,667) |
+| `json-api-included-chirps-200` | 8,139 (8,065–8,211) | 4,447 (4,282–4,514) |
+| `request-json-api` | 5,380 (5,235–5,504) | 2,271 (2,213–2,394) |
+
+`resource-collection-100` (417 → 412 µs), `request-resources` (730 → 741 µs) and `request-chirps-page` (678 → 679 µs) had overlapping ranges.
+
+Each step was measured against the one before it, five pairs each:
+
+| Step | Case | Before, µs | After, µs |
+| --- | --- | ---: | ---: |
+| Skip preparing the relationships of a resource its collection already prepared | `json-api-100` | 2,041 | 1,723 |
+| Take the type name from `StrCache` | `json-api-100` | 1,721 | 1,217 |
+| Resolve a collection's resources in one serialization pass | `json-api-100` | 1,230 | 906 |
+| Call `loadMissing()` only when a relationship is not loaded | `json-api-author-100` | 2,982 | 1,835 |
+| Resolve an included resource in full once per response | `request-json-api` | 3,152 | 2,642 |
+| Resolve the included resources in one serialization pass | `json-api-included-chirps-200` | 6,122 | 5,287 |
+| Skip the batching step when one resource is prepared on its own | `json-api-included-chirps-200` | 5,282 | 4,856 |
+| Read an included resource's members without dotted keys | `json-api-included-authors-100` | 3,034 | 2,924 |
+| Drop empty linkage for a resource the response already holds | `json-api-included-authors-100` | 2,906 | 2,765 |
+| Compile a later copy's relationships without the preparation step | `json-api-included-authors-100` | 2,763 | 2,657 |
+| Return at once for a resource with no related resources | 100 chirps, nothing included | 1,136 | 1,083 |
+
+Before these changes each primary resource resolved every resource it included, and all but the first copy's attributes, links and meta were discarded. Later copies now resolve only their relationships. All ranges separated except the dotted-key step on `json-api-included-chirps-200` (4,760 → 4,596 µs).
+
+A model's resource class was looked up again on every `toResource()` call. Remembering the class its `UseResource` attribute names and which guessed name exists gave, per call:
+
+| Model | Before, ns | After, ns |
+| --- | ---: | ---: |
+| With a `UseResource` attribute | 832 | 259 |
+| With a resource class found by name | 480 | 320 |
+| In a `Models` namespace, no resource class | 2,186 | 565 |
+| Outside a `Models` namespace, no resource class | 832 | 652 |
+
+The first two rows measure the added benefit of caching the `UseResource` lookup once guessed names were already cached. The last two measure both changes together. What is left for a model without a resource class is the exception the fallback catches.
+
+Checked and dropped:
+
+- Removing the two skips once a lone resource no longer runs the batching step: `json-api-100` went from 912 to 1,098 µs.
+- Remembering the whole guess per model class: an override of `resolveResourceFromAttribute()` that answers per instance would be ignored.
+- Skipping resources the preparation step has already prepared, so a second call does not walk them again: overlapping ranges on every case, including ten authors with `include=chirps.author` (6,969 → 6,953 µs).
+
 ## Reading serialized arrays
 
 Compared `get()->toArray()` with `asArray()->get()->all()` on the same queries. The final three micro cases keep their existing calls on both sides. The HTTP controller added `asArray()` before `paginate(50)` and `find($id)`. Both requests produced identical SQL, bindings and response bodies.
@@ -1478,3 +1525,78 @@ The same controller change on MySQL 8.4, one worker, one application CPU, gzip e
 | Fixed-rate p95 latency, ms | 4.11 (4.05–4.17) | 3.98 (3.95–4.02) |
 
 Throughput rose 10% and application CPU per request fell 9%. This comparison requires opting into array reads. Four out of five requests fetch a page of 50 chirps with their authors.
+
+## Stored dates outside UTC
+
+A stored `Y-m-d H:i:s` timestamp was only serialized without a date object when the default timezone was UTC. In any other zone every date was parsed by Carbon and copied to UTC, about 4.6 µs each. The four date steps now send what the UTC branch does not take to one helper, which converts a stored timestamp with `gmdate(strtotime())` when the model uses the framework's date methods, the default date factory, no test clock and the standard format. Anything else still takes the parser. Writes and the dirty check keep the UTC-only rule, because a clock change can move a stored local time.
+
+Compared with the code just before on PHP 8.5.13, CLI OPcache on and JIT off. Medians in µs across seven alternating pairs of fresh processes.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `collection-to-array-zone-100` | 1,860.7 | 518.6 | 1,815.3–1,892.6 / 508.2–547.0 |
+| `collection-to-array-casts-100` | 134.8 | 137.2 | 132.5–140.5 / 135.1–141.2 |
+| `collection-to-array-general-100` | 193.1 | 195.4 | 190.1–198.3 / 194.0–200.4 |
+| `collection-to-array-refused-100` | 394.9 | 395.5 | 388.6–402.6 / 389.4–400.5 |
+| `collection-to-array-merged-casts-100` | 166.7 | 169.8 | 163.4–171.3 / 167.5–173.1 |
+| `model-to-array` | 8.05 | 8.16 | 7.90–8.31 / 8.08–8.53 |
+| `query-array-author-50` | 303.0 | 300.9 | 299.9–307.5 / 299.0–306.7 |
+
+The UTC rows overlap. Running identical code on both sides gave medians up to 1.7% apart on the same rows, so the table shows no cost in UTC. The native form equaled Carbon's on 971,779 values across every time zone, including the hours around each clock change since 1960.
+
+Two versions were dropped. Reading a zone flag at each of the four steps cost UTC 2–3% on planned models and 9% on `collection-to-array-refused-100` (402 → 439 µs). Sharing the date format rule between the UTC and zoned decisions through one method added a call per model and cost UTC 4–5% on `collection-to-array-refused-100` and `model-to-array`, so the helper repeats the rule.
+
+## Collection arrays, relation writes and date parsing
+
+Three local changes, each compared with the code just before it. Medians in µs across five alternating pairs.
+
+`Collection::toArray()` converts its items with `array_map()` and no longer maps them into a second collection first. Lazy collections keep converting one item at a time. An empty Eloquent collection took 0.83 → 0.15 µs and an empty base collection 0.45 → 0.13 µs in direct timing.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `collection-to-array-empty-children-100` | 359.7 | 248.3 | 355.1–371.4 / 244.6–254.4 |
+| `collection-to-array-nested` | 257.2 | 252.8 | 254.2–260.4 / 249.1–254.5 |
+| `collection-to-array-100` | 160.0 | 160.5 | 158.6–161.4 / 157.3–162.6 |
+
+`setRelation()` skips the relation autoload callback step when the model has no callback.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `belongs-to-match-50` | 20.8 | 19.2 | 20.6–21.1 / 18.4–19.4 |
+| `eager-steps-has-many-100` | 183.7 | 177.1 | 182.3–185.0 / 174.7–178.5 |
+
+`asDateTime()` parses a stored date on `CarbonImmutable` directly when the default date factory is in use, skipping the facade and the factory's forwarding call.
+
+| Scenario | Before | After | Ranges before / after |
+| --- | ---: | ---: | --- |
+| `model-read-casts-first` | 5.41 | 4.99 | 5.26–5.50 / 4.75–5.04 |
+| `model-read-casts-repeat` | 5.10 | 4.78 | 5.00–5.16 / 4.50–4.83 |
+| `collection-to-array-zone-100` | 1,965 | 1,840 | 1,933–2,016 / 1,781–1,910 |
+
+Removing the cast reference scan from a verified hydration prototype changed nothing measurable on `hydrate-1` to `hydrate-100`, so it stays.
+
+## Timestamp reads
+
+Compared `df4d2d490` with the changes below. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from five alternating pairs of fresh processes on one pinned core, with the default seven 200 ms samples per case.
+
+A `created_at` or `updated_at` column with no accessor is read straight after the direct attribute check: when it has no cast and the model uses timestamps it goes to `asDateTime()`, without the accessor, cast and `getDates()` lookups of the full path. `isStandardDateFormat()` checks the length before running its pattern, which a stored timestamp is too long to match.
+
+| Scenario | Before, ns (range) | After, ns (range) |
+| --- | ---: | ---: |
+| `model-read-timestamp` | 4,230 (4,210–4,292) | 3,034 (3,003–3,065) |
+| `resource-model-fields-100` | 714,399 (702,051–723,627) | 550,601 (543,938–567,685) |
+| `model-read-casts-first` | 4,906 (4,889–5,106) | 4,732 (4,699–4,787) |
+| `model-read-casts-repeat` | 4,686 (4,608–4,763) | 4,470 (4,394–4,579) |
+| `model-read` | 510.7 (509–512) | 510.2 (507–520) |
+| `model-read-uuid` | 623.1 (620–629) | 626.8 (624–642) |
+| `hydrate-1` | 2,401 (2,381–2,432) | 2,429 (2,393–2,455) |
+| `hydrate-100` | 25,837 (25,553–26,578) | 25,441 (25,219–25,720) |
+| `resource-collection-100` | 411,455 (405,939–415,408) | 411,099 (405,917–416,749) |
+| `collection-to-array-100` | 158,437 (153,603–161,488) | 157,205 (155,984–157,770) |
+| `model-to-array` | 8,135 (8,065–8,290) | 8,210 (8,137–8,498) |
+
+Measured one step at a time, the timestamp read alone took `model-read-timestamp` from 4,337 to 3,220 ns, and the length check took `asDateTime()` on a stored timestamp from 2,681 to 2,563 ns.
+
+A first version marked the timestamp columns as direct reads with a value that is true in a condition, which added a comparison to every read of a plain attribute: 157.9 → 170.0 ns (ranges 156–159 / 170–171). The mark is now one the plain read's own condition already rejects.
+
+What is left of a timestamp read is `asDateTime()`: Carbon's `createFromFormat()` is 1,350 ns against 700 ns for the native call, the connection's date format 420 ns across a chain of eight calls, and the default date factory check about 200 ns. Remembering the date format per class was not tried: the chain is what honors a held connection and a changed default connection.

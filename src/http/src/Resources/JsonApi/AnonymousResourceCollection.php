@@ -7,6 +7,7 @@ namespace Hypervel\Http\Resources\JsonApi;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\AnonymousResourceCollection as BaseAnonymousResourceCollection;
@@ -55,9 +56,12 @@ class AnonymousResourceCollection extends BaseAnonymousResourceCollection
             $this->loadMissingRequestedRelationships($request);
         }
 
-        return $this->collection
+        $resolve = fn (): array => $this->collection
             ->map(fn ($resource) => $resource->resolveResourceData($request))
             ->all();
+
+        // The resources share one serialization pass, with the known difference noted in ResourceCollection::toArray().
+        return $this->collection->count() < 2 ? $resolve() : SerializationPass::run($resolve);
     }
 
     /**

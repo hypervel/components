@@ -96,3 +96,47 @@ The existing harnesses used three samples with 1,000 operations and 100 warmups 
 | Data, 5,000 nested items | 341.82 (339.04–352.32) | 309.01 (306.37–321.64) |
 
 The two Data rule collections still issued one query each. The flat database workload stayed at three queries and the mixed workload at two. The retention check measured zero additional bytes in the second block of 4,096 changing declarations on both sides.
+
+## Inline required check
+
+Compared with `9b3dce341`. PHP 8.5.13, CLI OPcache enabled, file update protection and JIT off, pinned to CPU 2. `required` runs as an inline check unless the field also has `sometimes`. Before, every `required` took the general path through `validateAttribute()`, about 1.4 µs per field. Inline checks share a read until a callback changes the data or a delegated check runs. A passing inline check skips the stopping rules, and `validated()` stops walking a key's parents at the first one it has already recorded.
+
+The [form benchmark](README.md#form-requests) ran seven alternating pairs with three 40 ms samples per process. Times are medians in microseconds with the range of process medians.
+
+| Case | Before (µs) | After (µs) |
+| --- | ---: | ---: |
+| `request-flat` | 168 (164–174) | 159 (156–163) |
+| `request-list` | 172 (165–181) | 160 (157–161) |
+| `request-conditional` | 178 (173–208) | 164 (163–186) |
+| `request-wildcard` | 998 (985–1,015) | 705 (696–728) |
+| `request-missing` | 152 (149–162) | 150 (148–158) |
+| `request-escaped` | 178 (175–187) | 169 (164–176) |
+| `execute-flat` | 6.28 (6.15–7.45) | 2.87 (2.84–3.05) |
+| `execute-wildcard` | 418 (412–431) | 183 (180–201) |
+| `validated-flat` | 1.36 (1.33–1.43) | 1.37 (1.35–1.39) |
+| `validated-wildcard` | 191 (189–201) | 156 (155–164) |
+| `complete-flat` | 17.7 (17.3–18.2) | 12.1 (11.6–13.8) |
+| `complete-wildcard` | 733 (723–766) | 455 (447–460) |
+| `setup-flat` | 2.36 (2.30–2.49) | 2.30 (2.27–2.44) |
+| `setup-wildcard` | 67.0 (66.1–73.5) | 67.7 (65.5–84.8) |
+
+Executing the prepared checks took 54% less time for three fields and 56% less for 50 rows. Creating a validator and reading the validated data took 32% and 38% less. The request with 50 rows took 29% less. The missing-field request has no `required` rule and its ranges overlapped, as did setup and the flat `validated()`.
+
+The existing harnesses ran three pairs with 1,000 operations and 100 warmups for Validation, and two pairs with 200 operations and 20 warmups for Data, before workload scaling. Query counts were the same on both sides.
+
+| Workload | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Simple rules on 500 items | 25.29 (25.18–26.17) | 19.65 (18.83–21.38) |
+| Nested orders | 73.22 (72.66–74.14) | 47.16 (46.05–47.86) |
+| Conditional exclusions | 28.26 (27.77–28.45) | 24.13 (23.71–26.69) |
+| Flat form | 0.042 (0.042–0.043) | 0.037 (0.037–0.037) |
+| Fluent membership, 500 items | 5.65 (5.62–5.83) | 3.37 (3.31–3.38) |
+| Numeric strings | 7.20 (6.92–7.29) | 6.42 (6.21–6.54) |
+| Numeric floats | 7.32 (7.25–7.43) | 6.90 (6.49–8.85) |
+| Flat database form | 0.370 (0.368–0.372) | 0.371 (0.363–0.377) |
+| Database hits | 2.94 (2.92–3.08) | 2.83 (2.83–2.88) |
+| Data, 1,000 items with attributes | 33.5, 34.6 | 30.9, 32.0 |
+| Data, 1,000 items with class rules | 68.2, 66.9 | 68.1, 70.2 |
+| Data, 5,000 nested items | 313.3, 306.7 | 276.0, 282.6 |
+| Data, flat | 0.139, 0.142 | 0.131, 0.132 |
+| Data, nested request | 0.165, 0.161 | 0.144, 0.152 |

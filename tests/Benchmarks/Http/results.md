@@ -337,6 +337,40 @@ Compared with `b8ad15a15` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and
 
 Swapping the worktrees kept the eight-pattern medians 6–7% lower. The CORS ranges overlapped in that run. [Whole-request](README.md) ranges overlapped throughout. A CORS GET took 62.69 → 62.20 µs, a plain GET 59.38 → 58.95 µs and a chirps page 698.96 → 693.55 µs.
 
+### Fixed work around the route
+
+Compared `df4d2d490` with the changes below. PHP 8.5.13, CLI OPcache on, file protection and JIT off. Medians and ranges from five alternating pairs of fresh processes on one pinned core, with the default seven 200 ms samples per case.
+
+- The maintenance middleware asks the worker's cached maintenance state whether the application is known to be up, and passes the request on without matching the excluded paths when it is. The driver is never read for that answer, so an excluded path is still served on a worker that cannot reach it.
+- `Kernel::terminateMiddleware()` keeps the parsed class name of a terminable middleware, so later requests do not parse its string again.
+- `isJson()` reads the content type from the header bag. Both input-cleaning middleware and every input read call it.
+
+| Scenario | Before, ns (range) | After, ns (range) |
+| --- | ---: | ---: |
+| `request-plain` | 59,112 (57,513–59,500) | 54,521 (53,891–55,076) |
+| `request-json-post` | 67,265 (66,571–68,303) | 62,425 (61,605–62,838) |
+| `request-cors` | 61,813 (60,978–62,729) | 57,300 (56,351–57,894) |
+| `request-web` | 253,999 (252,976–259,571) | 245,051 (242,972–254,307) |
+| `request-chirp` | 364,106 (359,710–369,583) | 359,005 (353,426–361,845) |
+| `request-resources` | 722,859 (715,064–742,362) | 723,210 (719,371–734,990) |
+
+Each step on its own:
+
+| Step | Measure | Before | After |
+| --- | --- | ---: | ---: |
+| Maintenance state asked first | `request-plain`, five pairs | 57,892 ns (57,337–58,583) | 55,097 ns (54,852–55,812) |
+| Terminable name kept | `terminateMiddleware()` timed in place over 50,000 requests, three runs | 3,820 / 3,817 / 3,877 ns | 3,261 / 3,290 / 3,254 ns |
+| `isJson()` | direct timing, two runs | 239 / 242 ns | 166 / 168 ns |
+
+Checked and dropped:
+
+- Asking the maintenance driver's `active()` before the excluded paths saved less (58,321 → 56,597 ns) and reads the driver on a fresh worker and at every refresh, so a health check on an excluded path would fail while the maintenance store is unreachable.
+- Working the scheme out once in `getSchemeAndHttpHost()`, which asks for it three times: about 200 ns of its 770 ns for two more overrides of Symfony methods.
+- Reading the header bag inside `header()` as well: every `header()` call the framework made in the suite's 15 request scenarios was the one in `isJson()`.
+- A list of terminable middleware per route: it would remove a 440 ns loop over names the kernel already skips, for new state per route.
+
+`whenCounted()`, `whenAggregated()` and `whenExistsLoaded()` build their attribute name from the cached snake-case form of the relationship name without `Stringable` objects. Direct timing of the name alone: 456 → 141 ns for `comments`, 1,006 → 143 ns for `recentComments`, and 945 → 160 ns and 1,511 → 161 ns for the aggregate form.
+
 ## Request construction and response dispatch
 
 The bridge uses a fixed set of common header names for both the server variables and the header bag. Other names still accept mixed case, underscores and numeric keys. Fresh requests skip resetting fields already at their defaults. JSON requests reuse the decoded input bag for POST data, avoiding a copy of every top-level value. Ordinary responses and HEAD requests share the header send.

@@ -376,6 +376,14 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
+     * Determine whether a value or a miss is memoized for the key.
+     */
+    public function hasMemoized(string $key): bool
+    {
+        return array_key_exists($this->prefix($key), $this->cache);
+    }
+
+    /**
      * Forget a memoized value without changing the underlying cache.
      */
     public function forgetMemoized(string $key): void

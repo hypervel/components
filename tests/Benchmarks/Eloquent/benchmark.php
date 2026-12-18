@@ -20,8 +20,10 @@ use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\AuthorResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpFieldsResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CustomizedInstantChirp;
@@ -382,6 +384,18 @@ try {
         };
     };
 
+    // The included resources are resolved before the data, as a response resolves them.
+    $jsonApiIncluded = static fn (string $resource, Closure $models, string $url): Closure => static function (int $operations) use ($resource, $models, $url): void {
+        $request = JsonApiRequest::create($url);
+        $models = $models();
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $collection = $resource::collection($models);
+            $collection->with($request);
+            $collection->resolve($request);
+        }
+    };
+
     $named = ['id' => 1];
     $list = ['a'];
 
@@ -491,7 +505,7 @@ try {
         // Every account has a cast its class does not, as withCasts() and withExists() give each model of a query.
         'collection-to-array-merged-casts-100' => $accounts('merged-casts', change: static fn (Collection $accounts) => $accounts->each->mergeCasts(['name' => 'string'])),
         'collection-to-array-made-hidden-100' => $accounts('made-hidden', change: static fn (Collection $accounts) => $accounts->makeHidden('email')),
-        // In a zone other than UTC no stored date serializes directly, so every date takes the date parser.
+        // In a zone other than UTC every stored date is converted to UTC.
         'collection-to-array-zone-100' => static function (int $operations) use ($accounts): void {
             $timezone = date_default_timezone_get();
             date_default_timezone_set('Asia/Tokyo');
@@ -545,6 +559,14 @@ try {
         'json-api-100' => $jsonApi(100),
         'json-api-sparse-100' => $jsonApi(100, '/?fields[chirps]=text'),
         'json-api-author-100' => $jsonApi(100, '/?include=author'),
+        'json-api-included-authors-100' => $jsonApiIncluded(ChirpResource::class, static fn () => $chirps(100, true), '/?include=author'),
+        'json-api-included-chirps-200' => $jsonApiIncluded(
+            AuthorResource::class,
+            static function () use (&$fixtures): Collection {
+                return $fixtures['nested'] ??= Author::query()->with('chirps')->get();
+            },
+            '/?include=chirps'
+        ),
         'resource-wrap-100' => static function (int $operations) use ($chirps): void {
             $models = $chirps(100, true);
 
@@ -555,6 +577,14 @@ try {
         // Resources without a toArray() of their own return their model's array.
         'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
             [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $resources->resolve($request);
+            }
+        },
+        // Most resources name their fields, so each one reads its model's attributes.
+        'resource-model-fields-100' => static function (int $operations) use ($chirps, &$fixtures): void {
+            [$resources, $request] = $fixtures['field-resources'] ??= [ChirpFieldsResource::collection($chirps(100, true)), Request::create('/')];
 
             for ($index = 0; $index < $operations; ++$index) {
                 $resources->resolve($request);
@@ -580,6 +610,13 @@ try {
         'model-read-uuid' => $readStored(UuidInstantChirp::class, $uuidChirp),
         'model-read-casts-first' => $readCasts(true),
         'model-read-casts-repeat' => $readCasts(false),
+        'model-read-timestamp' => static function (int $operations) use ($chirps): void {
+            $chirp = $chirps(15, false)->first();
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $chirp->created_at;
+            }
+        },
         'model-new' => static function (int $operations): void {
             for ($index = 0; $index < $operations; ++$index) {
                 new Chirp;

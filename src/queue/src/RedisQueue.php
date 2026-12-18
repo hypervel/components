@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Queue\ClearableQueue;
@@ -27,6 +28,7 @@ use UnitEnum;
 
 use function array_keys;
 use function array_merge;
+use function array_splice;
 use function array_values;
 use function count;
 use function intdiv;
@@ -649,13 +651,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
         $queue = $this->normalizeQueue($queue);
         $prefixed = $this->getQueueRedisKey($queue);
 
-        if (static::class === self::class) {
-            [$job, $reserved, $attempts] = $this->migrateAndPop($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
-        } else {
-            // Horizon's migration listeners must finish before a job is reserved.
-            $this->migrate($prefixed);
-            [$job, $reserved, $attempts] = $this->retrieveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
-        }
+        [$job, $reserved, $attempts] = $this->reserveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
 
         if ($index === 0) {
             $this->secondaryQueueHadJob = false;
@@ -681,18 +677,46 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     }
 
     /**
-     * Migrate due jobs and reserve the next job in a single Redis script.
+     * Migrate due jobs and reserve the next job.
      *
      * @return array{false|string, false|string, false|int}
      */
-    private function migrateAndPop(string $queue, bool $block): array
+    protected function reserveNextJob(string $queue, bool $block): array
+    {
+        if (static::class === self::class) {
+            return $this->migrateAndPop($queue, $block);
+        }
+
+        // A subclass may override the migration and retrieval hooks.
+        $this->migrate($queue);
+
+        return $this->retrieveNextJob($queue, $block);
+    }
+
+    /**
+     * Migrate due jobs and reserve the next job in a single Redis script.
+     *
+     * @param null|Closure(list<string>, list<string>): void $afterMigration receives the delayed and expired jobs the script moved, before any blocking wait
+     * @return array{false|string, false|string, false|int}
+     */
+    protected function migrateAndPop(string $queue, bool $block, ?Closure $afterMigration = null): array
     {
         $now = $this->currentTime();
         $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::migrateAndPop(),
             [$queue, $queue . ':reserved', $queue . ':notify', $queue . ':delayed'],
-            [$this->availableAt($this->retryAfter), $now, $this->migrationBatchSize, (int) ($this->retryAfter !== null)],
+            [
+                $this->availableAt($this->retryAfter),
+                $now,
+                $this->migrationBatchSize,
+                (int) ($this->retryAfter !== null),
+                (int) ($afterMigration !== null),
+            ],
         );
+
+        if ($afterMigration !== null && ! empty($nextJob)) {
+            $afterMigration(...array_splice($nextJob, 3));
+        }
 
         return $this->resolvePopResult($queue, $nextJob, $block);
     }
