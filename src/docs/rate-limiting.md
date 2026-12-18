@@ -99,7 +99,7 @@ Hypervel includes four rate limiter stores:
 | `swoole` | Workers belonging to one Swoole server instance | Very high-throughput local limiting |
 | `worker-array` | One worker process | Automated tests only |
 
-The Redis store evaluates each fixed-window, sliding-window, leaky-bucket, and backoff decision atomically in a single cached Lua script, using one pooled connection checkout per operation. The database store writes a decision only if no other request changed the limit first, and uses a transaction and row lock when one did. It is a portable shared option when Redis is not available, but does not offer the same throughput.
+The Redis store evaluates each fixed-window, sliding-window, leaky-bucket, and backoff decision atomically in a single cached Lua script, using one pooled connection checkout per operation. The database store is a portable shared option when Redis is not available, but does not offer the same throughput. MySQL, MariaDB, and PostgreSQL use conditional writes and fall back to row locks on contention, while SQLite uses a write transaction.
 
 The Swoole store keeps native integer state in shared memory. It is shared by workers forked from the same server master, but not by independent Hypervel server instances or different machines.
 

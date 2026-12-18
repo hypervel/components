@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\DetectsConcurrencyErrors;
 use Hypervel\Database\Query\Builder;
 use Hypervel\RateLimiter\Concerns\CalculatesRateLimits;
 use Hypervel\RateLimiter\Contracts\PrunableStore;
@@ -36,6 +37,7 @@ use function strcasecmp;
 class DatabaseStore implements PrunableStore, Store
 {
     use CalculatesRateLimits;
+    use DetectsConcurrencyErrors;
 
     protected const int MAX_PRUNE_CHUNK_SIZE = 10_000;
 
@@ -363,12 +365,12 @@ class DatabaseStore implements PrunableStore, Store
     {
         $grammar = $connection->getQueryGrammar();
         $table = $grammar->wrapTable($this->table);
-        $key = $table . '.' . $grammar->wrap('key');
+        $key = 'rate_limiter_state.' . $grammar->wrap('key');
 
         // The one-row derived table returns the clock even when no key is stored.
         $rows = $connection->select(
-            "select {$key}, {$table}.value, {$table}.secondary_value, {$table}.expires_at, {$clock} as database_time"
-                . " from (select 1) as rate_limiter_clock left join {$table} on {$key} in ("
+            "select {$key}, rate_limiter_state.value, rate_limiter_state.secondary_value, rate_limiter_state.expires_at, {$clock} as database_time"
+                . " from (select 1) as rate_limiter_clock left join {$table} as rate_limiter_state on {$key} in ("
                 . implode(', ', array_fill(0, count($keys), '?')) . ')',
             $keys,
             useReadPdo: false,
@@ -398,10 +400,21 @@ class DatabaseStore implements PrunableStore, Store
      */
     private function writeSingleState(ConnectionInterface $connection, string $driver, string $key, ?array $stored, array $state): bool
     {
-        return $connection->withPinnedSession(
-            fn (): bool => $this->compareAndSetState($connection, $driver, $key, $stored, $state),
-            reconnect: false,
-        );
+        try {
+            return $connection->withPinnedSession(
+                fn (): bool => $this->compareAndSetState($connection, $driver, $key, $stored, $state),
+                reconnect: false,
+            );
+        } catch (Throwable $exception) {
+            if (! Coroutine::causedByCancellation($exception)
+                && $this->causedByConcurrencyError($exception)
+                && $connection->transactionLevel() === 0
+            ) {
+                return false;
+            }
+
+            throw $exception;
+        }
     }
 
     /**
@@ -465,6 +478,7 @@ class DatabaseStore implements PrunableStore, Store
 
         $connection->beginTransaction();
         $written = true;
+        $committing = false;
 
         try {
             foreach ($keys as $key) {
@@ -476,17 +490,22 @@ class DatabaseStore implements PrunableStore, Store
             }
 
             if ($written) {
+                $committing = true;
                 $connection->commit();
             }
         } catch (Throwable $exception) {
             try {
                 $connection->rollBack();
             } catch (Throwable $cleanup) {
-                if (Coroutine::causedByCancellation($cleanup) && ! Coroutine::causedByCancellation($exception)) {
-                    throw $cleanup;
-                }
+                throw Coroutine::preferCancellation($exception, $cleanup);
+            }
 
-                // Preserve the failed write.
+            if (! $committing
+                && ! Coroutine::causedByCancellation($exception)
+                && $this->causedByConcurrencyError($exception)
+                && $connection->transactionLevel() === 0
+            ) {
+                return false;
             }
 
             throw $exception;

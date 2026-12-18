@@ -14,6 +14,7 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\RateLimiter\Backoff;
 use Hypervel\RateLimiter\DatabaseStore;
 use Hypervel\RateLimiter\Limit;
+use Hypervel\RateLimiter\LimitResult;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -126,8 +127,8 @@ class DatabaseStoreTest extends TestCase
     public function testLostReplyAfterAWriteDoesNotReplayIt(string $operation): void
     {
         $pdo = new Sqlite('sqlite::memory:');
-        $pdo->exec('create table limits (key text primary key, value integer, secondary_value integer, expires_at integer)');
-        $pdo->exec("insert into limits values ('key', 1, 0, 1)");
+        $pdo->exec('create table rate_limiter_clock (key text primary key, value integer, secondary_value integer, expires_at integer)');
+        $pdo->exec("insert into rate_limiter_clock values ('key', 1, 0, 1)");
         $connection = new class($pdo, config: ['driver' => 'mysql']) extends SQLiteConnection {
             protected function runQueryCallback(string $query, array $bindings, Closure $callback): mixed
             {
@@ -145,7 +146,7 @@ class DatabaseStoreTest extends TestCase
         $connection->setReconnector(static fn () => self::fail('Reconnected after a successful write.'));
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
         $connections->expects('connection')->returns($connection);
-        $store = new DatabaseStore($connections, null, 'limits');
+        $store = new DatabaseStore($connections, null, 'rate_limiter_clock');
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('Lost connection to MySQL server during query');
@@ -339,7 +340,7 @@ class DatabaseStoreTest extends TestCase
     #[DataProvider('failedGroupWrites')]
     public function testFailedGroupWriteRollsBackAndKeepsTheRightException(
         Throwable $failure,
-        Throwable $cleanup,
+        ?Throwable $cleanup,
         Throwable $expected,
     ): void {
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
@@ -356,7 +357,13 @@ class DatabaseStoreTest extends TestCase
         $connection->expects('table')->with('custom_rate_limits')->returns($update);
         $update->expects('where')->times(4);
         $update->expects('update')->throws($failure);
-        $connection->expects('rollBack')->throws($cleanup);
+
+        if ($cleanup !== null) {
+            $connection->expects('rollBack')->throws($cleanup);
+        } else {
+            $connection->expects('rollBack');
+        }
+
         $connection->expects('commit')->never();
         $connection->expects('transaction')->never();
 
@@ -375,20 +382,93 @@ class DatabaseStoreTest extends TestCase
     }
 
     /**
-     * @return array<string, array{Throwable, Throwable, Throwable}>
+     * @return array<string, array{Throwable, null|Throwable, Throwable}>
      */
     public static function failedGroupWrites(): array
     {
         $write = new RuntimeException('The write failed.');
+        $deadlock = new PDOException('Deadlock found when trying to get lock');
         $rollback = new RuntimeException('The rollback failed.');
         $canceledWrite = new CanceledException('The write was canceled.');
+        $canceledDeadlock = new PDOException('Deadlock found when trying to get lock', 0, $canceledWrite);
         $canceledRollback = new CanceledException('The rollback was canceled.');
 
         return [
             'the write error survives a failed rollback' => [$write, $rollback, $write],
+            'a deadlock does not retry when rollback fails' => [$deadlock, $rollback, $deadlock],
+            'a canceled deadlock does not retry after rollback' => [$canceledDeadlock, null, $canceledDeadlock],
             'cancellation during the rollback wins over a write error' => [$write, $canceledRollback, $canceledRollback],
             'a canceled write survives a canceled rollback' => [$canceledWrite, $canceledRollback, $canceledWrite],
         ];
+    }
+
+    public function testGroupDeadlockFallsBackToTheLockedTransactionAfterCleanRollback(): void
+    {
+        $connections = Double::for(ConnectionResolverInterface::class)->strict();
+        $connection = Double::for(Connection::class)->strict();
+        $deadlocked = Double::for(Builder::class)->strict();
+        $fallback = [new LimitResult(false, 10, 0, 59_000_000, 59_000_000)];
+
+        $connections->expects('connection')->with('limiter')->returns($connection);
+        $connection->expects('transactionLevel')->times(2)->returns(0);
+        $connection->allows('getDriverName')->returns('mysql');
+        $this->expectStateRead($connection, self::MYSQL_CLOCK, ['a-key', 'b-key'], [
+            static::stateRow('a-key', 1, 0, 61_000_000, '2000000'),
+            static::stateRow('b-key', 1, 0, 61_000_000, '2000000'),
+        ]);
+        $connection->expects('beginTransaction')->ordered();
+        $connection->expects('table')->with('custom_rate_limits')->returns($deadlocked);
+        $deadlocked->expects('where')->times(4);
+        $deadlocked->expects('update')->throws(new PDOException('Deadlock found when trying to get lock'));
+        $connection->expects('rollBack')->ordered();
+        $connection->expects('commit')->never();
+        $connection->expects('transaction')
+            ->with(Argument::type(Closure::class), 3)
+            ->returns($fallback)
+            ->ordered();
+
+        $results = (new DatabaseStore($connections, 'limiter', 'custom_rate_limits'))->consumeMany([
+            ['key' => 'a-key', 'policy' => Limit::perMinute(10)],
+            ['key' => 'b-key', 'policy' => Limit::perMinute(10)],
+        ]);
+
+        $this->assertSame($fallback, $results);
+    }
+
+    public function testGroupCommitConcurrencyErrorIsNotRetried(): void
+    {
+        $connections = Double::for(ConnectionResolverInterface::class)->strict();
+        $connection = Double::for(Connection::class)->strict();
+        $updateA = Double::for(Builder::class)->strict();
+        $updateB = Double::for(Builder::class)->strict();
+        $failure = new PDOException('Deadlock found when trying to get lock');
+
+        $connections->expects('connection')->with('limiter')->returns($connection);
+        $connection->expects('transactionLevel')->returns(0);
+        $connection->allows('getDriverName')->returns('mysql');
+        $this->expectStateRead($connection, self::MYSQL_CLOCK, ['a-key', 'b-key'], [
+            static::stateRow('a-key', 1, 0, 61_000_000, '2000000'),
+            static::stateRow('b-key', 1, 0, 61_000_000, '2000000'),
+        ]);
+        $connection->expects('beginTransaction');
+        $connection->expects('table')->times(2)->with('custom_rate_limits')->returns($updateA, $updateB);
+        $updateA->expects('where')->times(4);
+        $updateA->expects('update')->returns(1);
+        $updateB->expects('where')->times(4);
+        $updateB->expects('update')->returns(1);
+        $connection->expects('commit')->throws($failure);
+        $connection->expects('rollBack');
+        $connection->expects('transaction')->never();
+
+        try {
+            (new DatabaseStore($connections, 'limiter', 'custom_rate_limits'))->consumeMany([
+                ['key' => 'a-key', 'policy' => Limit::perMinute(10)],
+                ['key' => 'b-key', 'policy' => Limit::perMinute(10)],
+            ]);
+            $this->fail('Expected the commit error to propagate.');
+        } catch (PDOException $thrown) {
+            $this->assertSame($failure, $thrown);
+        }
     }
 
     #[DataProvider('readingOperations')]
@@ -457,7 +537,8 @@ class DatabaseStoreTest extends TestCase
         ];
     }
 
-    public function testMutationThatLosesItsWriteLocksBeforeReadingServerTimeWithoutInserting(): void
+    #[DataProvider('scalarWriteFallbacks')]
+    public function testMutationThatLosesItsWriteLocksBeforeReadingServerTimeWithoutInserting(?Throwable $failure): void
     {
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
@@ -467,7 +548,7 @@ class DatabaseStoreTest extends TestCase
         $operations = [];
 
         $connections->expects('connection')->with('limiter')->returns($connection);
-        $connection->expects('transactionLevel')->returns(0);
+        $connection->expects('transactionLevel')->times($failure === null ? 1 : 2)->returns(0);
         $connection->expects('transaction')
             ->with(Argument::type(Closure::class), 3)
             ->resolves(static fn (Closure $callback): mixed => $callback($connection));
@@ -481,8 +562,12 @@ class DatabaseStoreTest extends TestCase
             ->with('custom_rate_limits')
             ->returns($lost, $locked, $update);
         $lost->expects('where')->times(4);
-        $lost->expects('update')->resolves(static function () use (&$operations): int {
+        $lost->expects('update')->resolves(static function () use (&$operations, $failure): int {
             $operations[] = 'lost-write';
+
+            if ($failure !== null) {
+                throw $failure;
+            }
 
             return 0;
         });
@@ -527,6 +612,17 @@ class DatabaseStoreTest extends TestCase
         $this->assertTrue($result->allowed());
         $this->assertSame(9, $result->remaining());
         $this->assertSame(['lost-write', 'lock', 'clock', 'update'], $operations);
+    }
+
+    /**
+     * @return array<string, array{null|Throwable}>
+     */
+    public static function scalarWriteFallbacks(): array
+    {
+        return [
+            'competing write' => [null],
+            'lock wait timeout' => [new PDOException('Lock wait timeout exceeded; try restarting transaction')],
+        ];
     }
 
     #[DataProvider('nonSqliteDrivers')]
@@ -899,10 +995,10 @@ class DatabaseStoreTest extends TestCase
         $grammar->expects('wrap')->with('key')->returns('"key"');
         $connection->expects('select')
             ->with(
-                'select "custom_rate_limits"."key", "custom_rate_limits".value, "custom_rate_limits".secondary_value,'
-                    . " \"custom_rate_limits\".expires_at, {$clock} as database_time"
-                    . ' from (select 1) as rate_limiter_clock left join "custom_rate_limits"'
-                    . ' on "custom_rate_limits"."key" in (' . implode(', ', array_fill(0, count($keys), '?')) . ')',
+                'select rate_limiter_state."key", rate_limiter_state.value, rate_limiter_state.secondary_value,'
+                    . " rate_limiter_state.expires_at, {$clock} as database_time"
+                    . ' from (select 1) as rate_limiter_clock left join "custom_rate_limits" as rate_limiter_state'
+                    . ' on rate_limiter_state."key" in (' . implode(', ', array_fill(0, count($keys), '?')) . ')',
                 $keys,
                 false,
             )
