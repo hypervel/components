@@ -54,7 +54,7 @@
         "league/commonmark": "^2.10.3",
         "league/uri": "^7.6",
         "league/uri-interfaces": "^7.6",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "phpoption/phpoption": "^1.9",
         "symfony/console": "^8.2.2",
         "symfony/http-foundation": "^8.2.2",

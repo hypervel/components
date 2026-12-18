@@ -75,7 +75,7 @@
         "league/uri": "^7.6",
         "league/uri-interfaces": "^7.6",
         "monolog/monolog": "^3.13",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "nette/php-generator": "^4.2.5",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",

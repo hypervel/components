@@ -69,7 +69,7 @@
         "jeremykendall/php-domain-parser": "^6.4.1",
         "league/flysystem": "^3.25.1",
         "monolog/monolog": "^3.13",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "psr/log": "^3.0",
         "symfony/console": "^8.2.2",
         "symfony/http-foundation": "^8.2.2",
