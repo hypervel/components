@@ -336,7 +336,7 @@ Scout::guardModelFlushUsing(function (Model $model, Engine $engine, bool $force)
 });
 ```
 
-Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, lazy Typesense collection creation, and the `schema` and `distance_metric` settings Scout sends with each Turbopuffer write.
+Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`, except during tenant purges, which skip the application builder callback while still enforcing framework tenant verification. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, lazy Typesense collection creation, and the `schema` and `distance_metric` settings Scout sends with each Turbopuffer write. When [Tenancy](/docs/{{version}}/tenancy#scout) is enabled, Scout runs your callbacks first and enforces tenant isolation on the final operation.
 
 > [!WARNING]
 > Lifecycle callbacks persist for the worker lifetime. Register them only during application boot and do not capture request-scoped state. Arbitrary direct engine and search SDK calls remain low-level operations and do not invoke these callbacks automatically; `DeletesByFilter::deleteByFilter` is an explicit prepared Builder terminal.
@@ -1716,6 +1716,20 @@ abstract public function deleteIndex(string $name): mixed;
 ```
 
 You may find it helpful to review the implementations of these methods on the `Hypervel\Scout\Engines\AlgoliaEngine` class. This class will provide you with a good starting point for learning how to implement each of these methods in your own engine.
+
+<a name="engine-capabilities"></a>
+#### Engine Capabilities
+
+Custom external engines may opt into additional Scout features by implementing the matching capability contracts in `Hypervel\Scout\Contracts`:
+
+- `PreparesPartitionedSearch` — declares that the engine honors the `Builder` Scout prepares before calling it on reads, passes every indexed document through `Scout::prepareSearchableDocument()`, and passes any engine-owned index or schema settings through `Scout::prepareIndexSettings()`, allowing tenant-scoped models to run on the engine when [Tenancy](/docs/{{version}}/tenancy#scout) is enabled.
+- `DeletesByFilter` — deletes matching documents by filter expression (used by tenant purge). Implementations must call `Scout::prepareBuilder()` explicitly before compiling filters and omit model default filters when `$builder->explicitFiltersOnly` is true.
+- `ConfiguresFilterAttributes` — configures an attribute as filter-only in the engine's index settings or schema.
+- `UpdatesIndexSettings` — supports `scout:sync-index-settings` and settings updates from `scout:index`.
+- `IssuesScopedSearchKeys` — issues short-lived `Hypervel\Scout\ScopedSearchKey` browser credentials restricted to one filter value and index set.
+- `SupportsSemanticSearch` — declares support for `semantic()` and `hybrid()` queries.
+
+Built-in external engines advertise only the capabilities they support. Algolia, Meilisearch, Typesense, and Turbopuffer all implement `PreparesPartitionedSearch`, `DeletesByFilter`, and `ConfiguresFilterAttributes`. Algolia, Meilisearch, and Typesense also implement `IssuesScopedSearchKeys` using their driver-owned `search_key` settings in `config/scout.php`; Turbopuffer does not issue browser search credentials.
 
 <a name="registering-the-engine"></a>
 #### Registering the Engine

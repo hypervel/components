@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Notifications;
 
 use Carbon\CarbonInterface;
+use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
+use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Collection as BaseCollection;
+use InvalidArgumentException;
 
 use function array_key_exists;
+use function func_get_args;
+use function is_a;
 
 /**
  * @property null|CarbonInterface $read_at
@@ -20,6 +27,8 @@ class DatabaseNotification extends Model
 {
     /** @use HasCollection<DatabaseNotificationCollection> */
     use HasCollection;
+
+    public const string MODEL_BINDING = 'notifications.database_model';
 
     /**
      * The type of collection that should be used for the model.
@@ -59,6 +68,86 @@ class DatabaseNotification extends Model
         'data' => 'array',
         'read_at' => 'datetime',
     ];
+
+    /**
+     * Get the configured database notification model class.
+     *
+     * @return class-string<DatabaseNotification>
+     */
+    public static function model(): string
+    {
+        $container = Container::getInstance();
+
+        if (! $container->bound(self::MODEL_BINDING)) {
+            return self::class;
+        }
+
+        /** @var class-string<DatabaseNotification> $model */
+        $model = $container->make(self::MODEL_BINDING);
+
+        return $model;
+    }
+
+    /**
+     * Specify the database notification model class to use.
+     *
+     * The model class name persists on the application container for the worker
+     * lifetime and affects every notification relation and base-model query.
+     *
+     * @param class-string<DatabaseNotification> $model
+     */
+    #[BootOnly]
+    public static function useModel(string $model): void
+    {
+        if (! is_a($model, self::class, true)) {
+            throw new InvalidArgumentException(
+                'The database notification model must extend ' . self::class . '.',
+            );
+        }
+
+        Container::getInstance()->instance(self::MODEL_BINDING, $model);
+    }
+
+    /**
+     * Destroy the models for the given IDs.
+     *
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
+     */
+    public static function destroy(Collection|BaseCollection|array|int|string $ids): int
+    {
+        if (static::class === self::class && ($modelClass = self::model()) !== self::class) {
+            return $modelClass::destroy(...func_get_args());
+        }
+
+        return parent::destroy(...func_get_args());
+    }
+
+    /**
+     * Get a new query builder for the model's table.
+     *
+     * @return Builder<static>
+     */
+    public function newQuery(): Builder
+    {
+        if (static::class === self::class && ($modelClass = self::model()) !== self::class) {
+            $model = new $modelClass;
+
+            if ($this->connection !== null) {
+                $model->setConnection($this->connection);
+            }
+
+            if ($this->table !== 'notifications') {
+                $model->setTable($this->table);
+            }
+
+            /** @var Builder<static> $query */
+            $query = $model->newQuery();
+
+            return $query;
+        }
+
+        return parent::newQuery();
+    }
 
     /**
      * Get the notifiable entity that the notification belongs to.

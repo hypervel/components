@@ -8,6 +8,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\DomainParser\DomainParserServiceProvider;
@@ -33,6 +34,7 @@ use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Throwable;
 
 use function array_filter;
 use function array_key_exists;
@@ -219,6 +221,7 @@ class PermissionIntegrationProviderOrderTest extends TestCase
         $previousConnectionResolver = Model::getConnectionResolver();
         $previousEventDispatcher = Model::getEventDispatcher();
         $independentApps = [];
+        $failure = null;
 
         try {
             // Cached config with Permission registered before Tenancy enables partitioning and tenant UUIDs.
@@ -259,6 +262,8 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             $this->assertFalse(PermissionRegistrar::partitioningEnabled());
             $this->assertFalse(PermissionRegistrar::usesTenantIntegration());
             $this->assertTrue((new Role)->getIncrementing());
+        } catch (Throwable $throwable) {
+            $failure = $throwable;
         } finally {
             $this->overridePackageProviders = null;
             if ($hadCachedConfigEnv) {
@@ -267,7 +272,11 @@ class PermissionIntegrationProviderOrderTest extends TestCase
                 unset($_SERVER['APP_CONFIG_CACHE']);
             }
             foreach ($independentApps as $independent) {
-                static::terminateAndFlushApplication($independent);
+                $cleanupFailure = static::terminateAndFlushApplication($independent);
+
+                if ($cleanupFailure !== null) {
+                    $failure = Coroutine::preferCancellation($failure, $cleanupFailure);
+                }
             }
             Container::setInstance($this->app);
             Facade::clearResolvedInstances();
@@ -275,6 +284,10 @@ class PermissionIntegrationProviderOrderTest extends TestCase
             Model::setConnectionResolver($previousConnectionResolver);
             Model::setEventDispatcher($previousEventDispatcher);
             $this->app->make('files')->deleteDirectory($tempDir);
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 }

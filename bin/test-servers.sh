@@ -162,7 +162,7 @@ start_grpc() {
     echo "  Hypervel TLS gRPC server starting on port 19522 (PID: $!)..."
     wait_for_tcp 19522 "Hypervel TLS gRPC"
 
-    setsid php "$PROJECT_DIR/tests/Integration/Tenancy/Fixtures/Grpc/server.php" &
+    setsid php "$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tenancy/server.php" &
     PIDS+=($!)
     wait_for_tcp 19530 "Hypervel tenancy gRPC"
 

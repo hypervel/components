@@ -24,7 +24,7 @@ readonly class ConversationPartition
     /**
      * Resolve the configured column and the current operation's partition together.
      */
-    public static function current(): ?self
+    public static function current(?string $writeTarget = null): ?self
     {
         $manager = Container::getInstance()->make(AiManager::class);
         $column = $manager->conversationPartitionColumn();
@@ -33,7 +33,13 @@ readonly class ConversationPartition
             return null;
         }
 
-        return new self($column, $manager->conversationPartition());
+        $value = $manager->conversationPartition();
+
+        if ($writeTarget !== null) {
+            $manager->ensureConversationWriteAllowed($writeTarget);
+        }
+
+        return new self($column, $value);
     }
 
     /**

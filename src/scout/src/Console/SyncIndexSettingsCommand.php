@@ -11,7 +11,6 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Scout;
-use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
@@ -52,7 +51,10 @@ class SyncIndexSettingsCommand extends Command
             return self::FAILURE;
         }
 
-        $indexes = $config->array("scout.{$driver}.index-settings", []);
+        [$indexes, $owners] = Scout::prepareSyncIndexSettings(
+            $config->array("scout.{$driver}.index-settings", []),
+            $engine,
+        );
 
         if (count($indexes) === 0) {
             $this->info("No index settings found for the \"{$driver}\" engine.");
@@ -72,14 +74,16 @@ class SyncIndexSettingsCommand extends Command
                 $model = new $name;
             }
 
-            if ($model !== null
+            $indexName = $this->indexName($name, $config);
+            $owner = $model ?? ($owners[$indexName] ?? null);
+
+            if ($owner instanceof Model
                 && $config->boolean('scout.soft_delete')
-                && in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
+                && in_array(SoftDeletes::class, class_uses_recursive($owner), true)) {
                 $settings = $engine->configureSoftDeleteFilter($settings);
             }
 
-            $indexName = $this->indexName($name, $config);
-            $settings = Scout::prepareIndexSettings($settings, $model, $engine, $indexName);
+            $settings = Scout::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $indexName);
             $engine->updateIndexSettings($indexName, $settings);
 
             $this->info("Settings for the [{$indexName}] index synced successfully.");
@@ -93,12 +97,6 @@ class SyncIndexSettingsCommand extends Command
      */
     protected function indexName(string $name, Repository $config): string
     {
-        if (class_exists($name)) {
-            return (new $name)->indexableAs();
-        }
-
-        $prefix = $config->string('scout.prefix');
-
-        return ! Str::startsWith($name, $prefix) ? $prefix . $name : $name;
+        return Scout::resolveIndexName($name, $config);
     }
 }
