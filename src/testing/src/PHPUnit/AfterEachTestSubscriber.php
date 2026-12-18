@@ -411,6 +411,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushActivityLogState(): void
     {
         $this->callIfLoaded(\Hypervel\ActivityLog\Actions\LogActivityAction::class);
+        $this->callIfLoaded(\Hypervel\ActivityLog\Models\Activity::class, 'flushActivityTenancyState');
         $this->callIfLoaded(\Hypervel\ActivityLog\Support\ActivityLogger::class, 'flushMacros');
     }
 

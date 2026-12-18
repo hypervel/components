@@ -427,6 +427,7 @@ class ActivityLogTenancyTest extends TestCase
 
                 $this->assertFalse(Schema::hasColumn('activity_log', 'tenant_id'));
                 $this->assertTrue((new Activity)->getIncrementing());
+                $this->assertSame('int', (new Activity)->getKeyType());
                 $this->assertSame(
                     CleanActivityLogAction::class,
                     $isolatedApp->make(ActivityLogConfiguration::class)->cleanActivityLogAction()::class,
@@ -1027,6 +1028,55 @@ class ActivityLogTenancyTest extends TestCase
         ], false];
     }
 
+    public function testSettledTableOwnershipCacheSkipsRepeatedLookupsAndHonorsInstanceOverridesAndIsolatedApps(): void
+    {
+        $countingRegistrar = new class($this->app->make('config')) extends TenantTablePolicyRegistrar {
+            public int $declaresGlobalCalls = 0;
+
+            public function declaresGlobal(string $table): bool
+            {
+                ++$this->declaresGlobalCalls;
+
+                return parent::declaresGlobal($table);
+            }
+        };
+
+        $this->app->instance(TenantTablePolicyRegistrar::class, $countingRegistrar);
+        $this->app->forgetInstance(TenancyIntegration::class);
+        $this->app->forgetInstance(ActivityLogConfiguration::class);
+        Activity::flushActivityTenancyState();
+
+        $preWarmNonIncrementing = (new Activity)->setIncrementing(false);
+        $this->assertFalse($preWarmNonIncrementing->usesUniqueIds());
+        $this->assertSame(0, $countingRegistrar->declaresGlobalCalls);
+
+        $first = new Activity(['log_name' => 'default', 'description' => 'one']);
+        $second = new Activity(['log_name' => 'default', 'description' => 'two']);
+
+        $this->assertFalse($first->getIncrementing());
+        $this->assertSame('string', $first->getKeyType());
+        $this->assertSame('one', $first->description);
+        $this->assertSame('two', $second->description);
+        $this->assertFalse($second->getIncrementing());
+        $this->assertSame(1, $countingRegistrar->declaresGlobalCalls);
+
+        $this->assertFalse((new Activity)->setIncrementing(false)->usesUniqueIds());
+        $this->assertFalse((new Activity)->setKeyType('string')->usesUniqueIds());
+
+        $countingRegistrar->registerGlobal('test-custom-global', 'custom_global_activities');
+        $this->assertTrue((new Activity)->setTable('custom_global_activities')->getIncrementing());
+        $this->assertFalse((new Activity)->getIncrementing());
+
+        $this->withIsolatedApplication(
+            providers: [ActivityLogServiceProvider::class],
+            callback: function (): void {
+                $this->assertTrue((new Activity)->getIncrementing());
+            },
+        );
+
+        $this->assertFalse((new Activity)->getIncrementing());
+    }
+
     #[WithMigration('cache')]
     public function testEndToEndSchemaCheckExportPurgeAndImportWithNotificationsAndActivityLog(): void
     {
@@ -1428,6 +1478,7 @@ class EarlyActivityObserverProvider extends ServiceProvider
     public function boot(): void
     {
         Activity::observe(NoopActivityObserver::class);
+        (new Activity)->getIncrementing();
     }
 }
 
