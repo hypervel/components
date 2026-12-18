@@ -60,6 +60,7 @@ use function hrtime;
 use function realpath;
 use function serialize;
 use function sha1;
+use function str_repeat;
 use function str_starts_with;
 use function stream_get_contents;
 use function strlen;
@@ -3153,6 +3154,28 @@ class RedisConnectionTest extends TestCase
         ]);
     }
 
+    public function testGeneratedScriptsRunWithoutGrowingTheDigestCacheIndefinitely(): void
+    {
+        $connection = $this->mockRedisConnection();
+        $client = $connection->nativeClientForTest();
+        $client->allows('clearLastError')->returns(true);
+        $client->allows('evalSha')->resolves(static fn (string $digest): string => $digest);
+        $digests = new ReflectionProperty(RedisConnection::class, 'scriptDigests');
+        $large = 'return 1 --' . str_repeat('x', 65_536);
+
+        $this->assertSame(sha1($large), $connection->evalWithShaCache($large));
+        $this->assertArrayNotHasKey($large, $digests->getValue());
+
+        for ($i = 0; $i < 512; ++$i) {
+            $connection->evalWithShaCache("return {$i}");
+        }
+
+        $before = $digests->getValue();
+        $this->assertArrayHasKey('return 0', $before);
+        $this->assertSame(sha1('return 512'), $connection->evalWithShaCache('return 512'));
+        $this->assertSame($before, $digests->getValue());
+    }
+
     public function testEvalWithShaCacheThrowsOnNonNoscriptError(): void
     {
         $connection = $this->mockRedisConnection();
@@ -3169,10 +3192,13 @@ class RedisConnectionTest extends TestCase
         $redisConnection->expects('getLastError')
             ->returns('ERR Error compiling script');
 
-        $this->expectException(LuaScriptException::class);
-        $this->expectExceptionMessageIs('Lua script execution failed: ERR Error compiling script');
-
-        $connection->evalWithShaCache($script, ['mykey']);
+        try {
+            $connection->evalWithShaCache($script, ['mykey']);
+            $this->fail('Expected the script error to propagate.');
+        } catch (LuaScriptException $exception) {
+            $this->assertSame('Lua script execution failed: ERR Error compiling script', $exception->getMessage());
+            $this->assertArrayNotHasKey($script, (new ReflectionProperty(RedisConnection::class, 'scriptDigests'))->getValue());
+        }
     }
 
     public function testEvalWithShaCacheInvalidatesAReadOnlyReplica(): void

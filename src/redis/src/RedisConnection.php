@@ -53,6 +53,7 @@ use function method_exists;
 use function sha1;
 use function sprintf;
 use function str_contains;
+use function strlen;
 use function strtolower;
 use function swoole_clear_error;
 use function ucfirst;
@@ -345,10 +346,14 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         'tcp_keepalive',
     ];
 
+    private const int MAX_SCRIPT_DIGESTS = 256;
+
+    private const int MAX_CACHED_SCRIPT_BYTES = 16_384;
+
     protected Redis|RedisCluster|null $connection = null;
 
     /**
-     * The SHA-1 digest of each Lua script this worker has run.
+     * Digests for commonly reused scripts, bounded because callers can generate Lua at runtime.
      *
      * @var array<string, string>
      */
@@ -2127,8 +2132,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 return $this->connection->eval($script, $combinedArgs, $numKeys);
             }
 
-            // Try evalSha first - uses cached compiled script
-            $result = $this->connection->evalSha(self::$scriptDigests[$script] ??= sha1($script), $combinedArgs, $numKeys);
+            $cached = self::$scriptDigests[$script] ?? null;
+            $digest = $cached ?? sha1($script);
+            $result = $this->connection->evalSha($digest, $combinedArgs, $numKeys);
 
             if ($result === false) {
                 $error = $this->connection->getLastError();
@@ -2150,6 +2156,10 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                     throw $this->scriptException($error);
                 }
                 // If $error is null and $result is false, the script legitimately returned false
+            }
+
+            if ($cached === null && count(self::$scriptDigests) < self::MAX_SCRIPT_DIGESTS && strlen($script) <= self::MAX_CACHED_SCRIPT_BYTES) {
+                self::$scriptDigests[$script] = $digest;
             }
 
             return $this->normalizeNullReplies($result);
