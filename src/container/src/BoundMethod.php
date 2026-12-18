@@ -25,6 +25,7 @@ use function is_string;
 use function method_exists;
 use function str_contains;
 use function strcasecmp;
+use function strrpos;
 
 class BoundMethod
 {
@@ -420,7 +421,13 @@ class BoundMethod
      */
     protected static function isCallableWithAtSign(mixed $callback): bool
     {
-        // An anonymous class has an @ in its name, so Class::method is ruled out first.
-        return is_string($callback) && str_contains($callback, '@') && ! str_contains($callback, '::');
+        if (! is_string($callback) || ($at = strrpos($callback, '@')) === false) {
+            return false;
+        }
+
+        // Compare the final delimiters so anonymous Class::method callables stay static while binding::names@method still resolve.
+        $separator = strrpos($callback, '::');
+
+        return $separator === false || $at > $separator;
     }
 }
