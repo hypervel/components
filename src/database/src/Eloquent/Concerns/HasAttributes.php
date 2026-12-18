@@ -625,7 +625,7 @@ trait HasAttributes
     /**
      * Compile the serialization plan for the class, or return false when it converts through the general methods.
      */
-    protected function compileSerializationPlan(): SerializationPlan|false
+    private function compileSerializationPlan(): SerializationPlan|false
     {
         // A model can be converted from its class's boot hooks, where another instance cannot be built yet.
         if (isset(static::$booting[static::class])) {
@@ -794,7 +794,7 @@ trait HasAttributes
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
      * @return array<string, mixed>
      */
-    protected function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
+    private function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
     {
         // The plan's keys follow from the casts, so a model whose casts were changed gets the plan for those.
         // Every other setting a model can change is read from the model below.
