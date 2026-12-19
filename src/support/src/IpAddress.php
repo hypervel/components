@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Hypervel\Support\Attributes\BootOnly;
+use InvalidArgumentException;
 
 use function chr;
 use function filter_var;
@@ -31,6 +32,10 @@ class IpAddress
      */
     public static function network(string $address, ?int $ipv6PrefixLength = null): string
     {
+        if ($ipv6PrefixLength !== null) {
+            static::validateIpv6PrefixLength($ipv6PrefixLength);
+        }
+
         if (! str_contains($address, ':')) {
             return $address;
         }
@@ -47,7 +52,7 @@ class IpAddress
 
         $length = $ipv6PrefixLength ?? static::$ipv6PrefixLength;
 
-        if ($length >= 128) {
+        if ($length === 128) {
             return (string) inet_ntop($packed);
         }
 
@@ -69,7 +74,21 @@ class IpAddress
     #[BootOnly]
     public static function useIpv6PrefixLength(int $length): void
     {
+        static::validateIpv6PrefixLength($length);
+
         static::$ipv6PrefixLength = $length;
+    }
+
+    /**
+     * Validate that an IPv6 prefix length is within the valid CIDR range.
+     *
+     * @throws InvalidArgumentException
+     */
+    protected static function validateIpv6PrefixLength(int $length): void
+    {
+        if ($length < 0 || $length > 128) {
+            throw new InvalidArgumentException("IPv6 prefix length must be between 0 and 128, {$length} given.");
+        }
     }
 
     /**
