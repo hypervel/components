@@ -11,6 +11,12 @@ use GuzzleHttp\Psr7\Response as Psr7Response;
 use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Approvals\Decisions;
+use Hypervel\Ai\Classification;
+use Hypervel\Ai\Classification\Boolean;
+use Hypervel\Ai\Classification\Choice;
+use Hypervel\Ai\Classification\Score;
+use Hypervel\Ai\Embeddings;
+use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Exceptions\InsufficientCreditsException;
 use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
@@ -43,6 +49,7 @@ use Throwable;
 
 use function array_column;
 use function array_map;
+use function base64_encode;
 use function Hypervel\Ai\agent;
 use function implode;
 use function in_array;
@@ -79,8 +86,8 @@ class LaravelCloudGatewayTest extends TestCase
         $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
         $this->assertInstanceOf(LaravelCloudProvider::class, $provider);
-        $this->assertSame('anthropic/claude-sonnet-5', $provider->defaultTextModel());
-        $this->assertSame('anthropic/claude-haiku-4-5', $provider->cheapestTextModel());
+        $this->assertSame('anthropic/claude-sonnet-5-5', $provider->defaultTextModel());
+        $this->assertSame('anthropic/claude-haiku-5-5', $provider->cheapestTextModel());
         $this->assertSame('anthropic/claude-opus-5-5', $provider->smartestTextModel());
     }
 
@@ -532,6 +539,141 @@ class LaravelCloudGatewayTest extends TestCase
             fn (RequestException $exception): bool => $exception->getPrevious() === $canceled,
         );
         Http::assertSentCount(1);
+    }
+
+    public function testEmbeddingsAreSentToTheGatewayEmbeddingsEndpointWithNovaAt1024DimensionsByDefaultAndReturnedInInputOrder(): void
+    {
+        Http::fake(['*' => Http::response([
+            'object' => 'list',
+            'model' => 'amazon/nova-2-multimodal-embeddings',
+            'data' => [
+                ['object' => 'embedding', 'index' => 1, 'embedding' => [0.3, 0.4]],
+                ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2]],
+            ],
+            'usage' => ['prompt_tokens' => 4, 'total_tokens' => 4],
+        ])]);
+
+        $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'laravel-cloud');
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/openai/v1/embeddings'
+            && $request->hasHeader('Authorization', 'Bearer cloud-key')
+            && $request->data() === ['model' => 'amazon/nova-2-multimodal-embeddings', 'input' => ['Hello', 'World'], 'dimensions' => 1024]);
+
+        $this->assertSame([[0.1, 0.2], [0.3, 0.4]], $response->embeddings);
+        $this->assertSame(4, $response->usage->inputTokens);
+        $this->assertSame('laravel-cloud', $response->meta->provider);
+    }
+
+    public function testClassificationIsSentToTheClefEndpointAtTheGatewayRootInTheCloudflareWireFormat(): void
+    {
+        config(['ai.providers.laravel-cloud.url' => 'https://gateway.laravel.cloud/v1/openai/v1']);
+
+        Http::fake(['*' => Http::response([
+            'model' => 'cloudflare/clef-2',
+            'answers' => [
+                'urgent' => ['type' => 'noul', 'noul' => 0.9943],
+                'team' => ['type' => 'choice', 'choice' => 'technical', 'probabilities' => ['billing' => 0.0346, 'technical' => 0.9654], 'confidence' => 0.8664],
+                'severity' => ['type' => 'score', 'score' => 2.9464, 'legend' => ['0' => 'None', '1' => 'Minor', '2' => 'Major', '3' => 'Critical'], 'probabilities' => ['0' => 0.0011, '1' => 0.0014, '2' => 0.0475, '3' => 0.95], 'confidence' => 0.873],
+            ],
+            'usage' => ['input_tokens' => 303, 'output_tokens' => 0],
+        ])]);
+
+        $response = Classification::of('Checkout failing for everyone for an hour.')
+            ->questions([
+                'urgent' => new Boolean('Is this urgent?'),
+                'team' => new Choice('Which team?', ['billing' => 'Payments', 'technical' => 'Outages']),
+                'severity' => new Score('How severe?', ['None', 'Minor', 'Major', 'Critical']),
+            ])->classify(provider: 'laravel-cloud');
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/cloudflare/v1/evaluate'
+            && $request->hasHeader('Authorization', 'Bearer cloud-key')
+            && $this->body($request) === [
+                'model' => 'cloudflare/clef-2',
+                'state' => 'Checkout failing for everyone for an hour.',
+                'questions' => [
+                    'urgent' => ['type' => 'noul', 'instructions' => 'Is this urgent?'],
+                    'team' => ['type' => 'choice', 'instructions' => 'Which team?', 'criteria' => ['billing' => 'Payments', 'technical' => 'Outages']],
+                    'severity' => ['type' => 'score', 'instructions' => 'How severe?', 'criteria' => ['None', 'Minor', 'Major', 'Critical']],
+                ],
+            ]);
+
+        $this->assertSame(0.9943, $response['urgent']->probability);
+        $this->assertSame('technical', $response['team']->choice);
+        $this->assertSame(2.9464, $response['severity']->score);
+        $this->assertSame(0.95, $response['severity']->probabilities[3]);
+        $this->assertSame(303, $response->usage->inputTokens);
+        $this->assertSame('cloudflare/clef-2', $response->meta->model);
+    }
+
+    #[DataProvider('classificationImageStates')]
+    public function testClassificationImagesAreSentInlineWithTheirOptionsAndNamedImagesAreLabeledByPositionInTheState(string|array $state, array $expected): void
+    {
+        Http::fake(['*' => Http::response(['model' => 'cloudflare/clef-2', 'answers' => [], 'usage' => ['input_tokens' => 1, 'output_tokens' => 0]])]);
+
+        $red = file_get_contents(__DIR__ . '/../../../Fixtures/Images/red.png');
+        $blue = file_get_contents(__DIR__ . '/../../../Fixtures/Images/blue.jpg');
+
+        Classification::of($state, [
+            Image::fromPath(__DIR__ . '/../../../Fixtures/Images/red.png')->withProviderOptions(fn (Lab|string $provider): array => $provider === Lab::LaravelCloud ? ['detail' => 'high'] : []),
+            'back' => Image::fromPath(__DIR__ . '/../../../Fixtures/Images/blue.jpg'),
+        ])->question('color', new Boolean('Is the back blue?'))->classify(provider: 'laravel-cloud');
+
+        Http::assertSent(fn (Request $request): bool => $this->body($request)['state'] === $expected
+            && $this->body($request)['images'] === [
+                ['detail' => 'high', 'content_type' => 'image/png', 'base64' => base64_encode($red)],
+                ['content_type' => 'image/jpeg', 'base64' => base64_encode($blue)],
+            ]);
+    }
+
+    /**
+     * Provide classification states paired with their expected labeled states.
+     */
+    public static function classificationImageStates(): array
+    {
+        return [
+            'text state' => ['Product photos.', ['Product photos.', 'Image 2: back']],
+            'list state' => [['Product photos.', 'Uploaded today.'], ['Product photos.', 'Uploaded today.', 'Image 2: back']],
+            'structured state' => [['order' => 42], [['order' => 42], 'Image 2: back']],
+        ];
+    }
+
+    #[DataProvider('embeddingsAndClassificationErrorCases')]
+    public function testEmbeddingsAndClassificationUseTheGatewayErrorHandling(string $operation, int $status, array $body, array $headers, string $exception, int $requests): void
+    {
+        Sleep::fake();
+
+        Http::fake(['*' => Http::response($body, $status, $headers)]);
+
+        $this->assertThrows(
+            fn () => $operation === 'embeddings'
+                ? Embeddings::for(['Hi'])->generate(provider: 'laravel-cloud')
+                : Classification::of('Hi')->question('a', new Boolean('Is it?'))->classify(provider: 'laravel-cloud'),
+            $exception,
+        );
+
+        Http::assertSentCount($requests);
+    }
+
+    /**
+     * Provide gateway error cases across embeddings and classification.
+     */
+    public static function embeddingsAndClassificationErrorCases(): array
+    {
+        $cases = [
+            'failed auth lockout' => [429, ['error' => ['code' => 'rate_limited']], [], InvalidApiKeyException::class, 1],
+            'internal error' => [500, ['error' => ['code' => 'upstream_error']], ['Retry-After' => '1'], ProviderOverloadedException::class, 2],
+            'out of credits' => [402, ['error' => ['code' => 'payment_required']], [], InsufficientCreditsException::class, 1],
+        ];
+
+        $dataset = [];
+
+        foreach (['embeddings', 'classification'] as $operation) {
+            foreach ($cases as $name => $arguments) {
+                $dataset["{$operation} / {$name}"] = [$operation, ...$arguments];
+            }
+        }
+
+        return $dataset;
     }
 
     /**

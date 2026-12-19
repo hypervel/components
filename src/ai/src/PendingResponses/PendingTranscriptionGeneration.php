@@ -10,6 +10,7 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Events\ProviderFailedOver;
 use Hypervel\Ai\Exceptions\FailoverableException;
 use Hypervel\Ai\Files\LocalAudio;
+use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Files\StoredAudio;
 use Hypervel\Ai\Jobs\GenerateTranscription;
 use Hypervel\Ai\PendingResponses\Concerns\ResolvesProviderOptions;
@@ -114,13 +115,14 @@ class PendingTranscriptionGeneration
     /**
      * Queue the generation of the transcription.
      *
-     * @throws LogicException if the audio attachment is not a local audio or an audio file stored on a filesystem disk
+     * @throws LogicException if the audio attachment is not a local, stored, or remote audio file
      */
     public function queue(Provider|Lab|array|string|null $provider = null, ?string $model = null): QueuedTranscriptionResponse
     {
         if (! $this->audio instanceof StoredAudio
-            && ! $this->audio instanceof LocalAudio) {
-            throw new LogicException('Only local audio or audio stored on a filesystem disk may be attachments for queued transcription generations.');
+            && ! $this->audio instanceof LocalAudio
+            && ! $this->audio instanceof RemoteAudio) {
+            throw new LogicException('Only local audio, remote audio, or audio stored on a filesystem disk may be attachments for queued transcription generations.');
         }
 
         if (Ai::transcriptionsAreFaked()) {
