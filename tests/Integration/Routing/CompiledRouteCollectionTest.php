@@ -310,6 +310,24 @@ class CompiledRouteCollectionTest extends RoutingTestCase
         $this->collection()->match(Request::create('/foo'));
     }
 
+    public function testMatchingNeverAnswersMethodNotAllowedForPathsTheCompiledMatcherRefuses(): void
+    {
+        $this->routeCollection->add(
+            $this->newRoute('GET', 'files/{path}', ['uses' => 'FooController@index', 'as' => 'files'])->where('path', '.*')
+        );
+
+        $routes = $this->collection();
+
+        foreach (['/files/a%2f..%2fb.txt', '/files/a/./b.txt'] as $uri) {
+            try {
+                $routes->match(Request::create($uri));
+                $this->fail("Expected NotFoundHttpException for [{$uri}].");
+            } catch (NotFoundHttpException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     #[TestWith(['account', 'account'])]
     #[TestWith(['secure/{resource}', 'secure/report'])]
     public function testMatchingRespectsHttpsOnlyRoutes(string $uri, string $path): void
