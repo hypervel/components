@@ -13,6 +13,7 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
 use function is_array;
 use function sprintf;
 
@@ -79,6 +80,8 @@ class Waiter
             }
         };
 
+        // Creating a coroutine runs the child synchronously until its first yield.
+        $deadline = $timeout > 0 ? hrtime(true) / 1e9 + $timeout : null;
         try {
             $childCoroutineId = $copyContext === false
                 ? Coroutine::createOwned($callable, $wrapper)
@@ -91,7 +94,8 @@ class Waiter
         // A child that never waited has already ended. A join returns after its deferred work.
         if (Coroutine::exists($childCoroutineId)) {
             try {
-                $joined = Coroutine::join([$childCoroutineId], $timeout);
+                $remaining = $deadline === null ? $timeout : $deadline - hrtime(true) / 1e9;
+                $joined = ($deadline === null || $remaining > 0) && Coroutine::join([$childCoroutineId], $remaining);
             } catch (CanceledException $exception) {
                 $this->cancelChild($childCoroutineId, $childCancellationRequested, $waitForChildTermination);
                 throw $exception;
