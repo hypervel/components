@@ -6,6 +6,7 @@ namespace Hypervel\Telescope\Watchers;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\TransferStats;
@@ -97,7 +98,10 @@ class ClientRequestWatcher extends Watcher
                     return $response;
                 },
                 function (mixed $reason) use ($request, $options, $customTags, &$stats): PromiseInterface {
-                    $this->recordTransfer($request, $stats, $reason instanceof ResponseException ? $reason->getResponse() : null, $options, $customTags);
+                    $response = $reason instanceof ResponseException && ! $reason instanceof ResponseTransferException
+                        ? $reason->getResponse()
+                        : null;
+                    $this->recordTransfer($request, $stats, $response, $options, $customTags);
 
                     return Create::rejectionFor($reason);
                 }

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Engine;
 use GuzzleHttp;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Hypervel\Engine\Http\Client;
+use Swoole\Coroutine\Http\Client as NativeClient;
 use Swoole\Exception as SwooleException;
 use Throwable;
 
@@ -122,7 +123,7 @@ class ClientTest extends EngineIntegrationTestCase
 
     public function testClientRejectsInvalidDeferredSocketSettings(): void
     {
-        $client = new Client($this->getServerHost(), $this->getServerPort());
+        $client = new NativeClient($this->getServerHost(), $this->getServerPort());
 
         try {
             $this->assertTrue($client->set([
@@ -131,7 +132,7 @@ class ClientTest extends EngineIntegrationTestCase
             ]));
 
             try {
-                $client->request('GET', '/');
+                $client->get('/');
                 $this->fail('Invalid deferred socket settings must stop the request.');
             } catch (SwooleException $exception) {
                 $this->assertSame(SWOOLE_ERROR_INVALID_PARAMS, $exception->getCode());

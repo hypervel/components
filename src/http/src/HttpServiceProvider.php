@@ -9,6 +9,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Core\Events\BeforeServerFork;
+use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Guzzle\CoroutineTaskQueue;
 use Hypervel\Http\Discovery\GuzzlePsr18Strategy;
@@ -43,6 +44,12 @@ class HttpServiceProvider extends ServiceProvider
             // identifies the auto-singleton that would cross the fork.
             if ($this->app->resolved(Factory::class)) {
                 $this->app->make(Factory::class)->forgetConnectionHandlers();
+            }
+        });
+
+        $events->listen(OnWorkerExit::class, function (): void {
+            if ($this->app->resolved(Factory::class)) {
+                $this->app->make(Factory::class)->forgetSwooleHandlers();
             }
         });
     }

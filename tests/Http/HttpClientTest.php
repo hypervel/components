@@ -15,6 +15,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\NetworkException;
 use GuzzleHttp\Exception\RequestException as GuzzleRequestException;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\TooManyRedirectsException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -705,10 +706,38 @@ class HttpClientTest extends TestCase
     }
 
     #[DataProvider('transportResponseModes')]
+    public function testIncompleteErrorResponsesRemainConnectionFailures(bool $async): void
+    {
+        $events = new EventFake(new EventDispatcher);
+        $factory = new Factory($events);
+        $request = new GuzzleRequest('GET', 'https://example.test/slow');
+        $failure = new ResponseTimeoutException('Timed out', $request, new Psr7Response(500, [], 'Partial'));
+        $factory->fake(['*' => Create::rejectionFor($failure)]);
+
+        if ($async) {
+            $result = $factory->async()->get((string) $request->getUri())->wait();
+        } else {
+            try {
+                $factory->get((string) $request->getUri());
+                $this->fail('Expected a connection failure.');
+            } catch (ConnectionException $exception) {
+                $result = $exception;
+            }
+        }
+
+        $this->assertInstanceOf(ConnectionException::class, $result);
+        $this->assertSame($failure, $result->getPrevious());
+        $factory->assertSentCount(1);
+        $factory->assertSent(fn (Request $request, ?Response $response): bool => $response === null);
+        $events->assertDispatchedTimes(ConnectionFailedEvent::class, 1);
+        $events->assertNotDispatched(ResponseReceived::class);
+    }
+
+    #[DataProvider('transportResponseModes')]
     public function testTransportResponseIsConvertedAndRecordedOnce(bool $async): void
     {
         $request = new GuzzleRequest('GET', 'https://response-error.hypervel.example');
-        $response = new Psr7Response(500, [], 'Incomplete response');
+        $response = new Psr7Response(500, [], 'Server error');
         $exception = new ResponseException('Response failed', $request, $response);
         $this->factory->fake(['*' => Create::rejectionFor($exception)]);
 
@@ -7189,6 +7218,35 @@ class HttpClientTest extends TestCase
 
         $this->assertSame(['customized' => true], $stats);
         $this->assertTrue($onStatsFunctionCalled);
+    }
+
+    public function testStatsCallablesFollowOptionPrecedenceAndPreserveTheCollector(): void
+    {
+        $collector = new class {
+            public array $requests = [];
+
+            /**
+             * Record the call without replacing the transfer statistics.
+             */
+            public function __invoke(TransferStats $stats): bool
+            {
+                $this->requests[] = $stats->getRequest()->getUri()->getPath();
+
+                return true;
+            }
+        };
+        $override = clone $collector;
+        $this->factory->fake();
+        $request = $this->factory->withOptions(['on_stats' => $collector]);
+        $first = $request->get('https://example.test/first');
+        $second = $request->send('GET', 'https://example.test/second', [
+            'on_stats' => [$override, '__invoke'],
+        ]);
+
+        $this->assertSame(['/first'], $collector->requests);
+        $this->assertSame(['/second'], $override->requests);
+        $this->assertSame('/first', $first->effectiveUri()->getPath());
+        $this->assertSame('/second', $second->effectiveUri()->getPath());
     }
 
     public function testTheTransferStatsAreCustomizableOnFake(): void

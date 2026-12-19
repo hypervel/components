@@ -37,8 +37,7 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
     /**
      * The HTTP client connection for SSR requests.
      *
-     * The service provider registers it with the configured timeouts. Its shared
-     * transport handler reuses connections to the SSR server across requests.
+     * The shared handler can reuse connections across render, health and shutdown requests.
      */
     public const string CONNECTION = 'inertia-ssr';
 
@@ -82,6 +81,11 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
         }
 
         $pendingRequest = $this->pendingRequest();
+
+        // The SSR server reads the full page. Swoole cannot handle Guzzle's automatic 100-continue handshake.
+        if ($pendingRequest->usesSwooleTransport() && ! isset($pendingRequest->getOptions()['expect'])) {
+            $pendingRequest->withOptions(['expect' => false]);
+        }
 
         try {
             $response = $pendingRequest->post($url, $page);

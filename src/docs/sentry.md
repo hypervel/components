@@ -282,6 +282,16 @@ Overlapping transactions share a recording, so a continuous profile linked from 
 
 Requests that include Sentry trace headers continue the incoming trace, and outgoing HTTP client requests and queued jobs carry the trace onward. Incoming trace headers are still propagated when local trace recording is disabled, so a Hypervel service can remain part of a distributed trace without recording its own transaction.
 
+By default, Sentry adds trace headers to outgoing HTTP requests to any host. You may limit propagation to specific hosts using the `trace_propagation_targets` option in `config/sentry.php`.
+
+```php
+'trace_propagation_targets' => ['api.example.com', 'billing.example.com'],
+```
+
+Hypervel checks each redirect destination. A redirect to an unlisted host drops the trace information Sentry added. Headers you supplied yourself can still travel with the request. An empty list disables automatic propagation for all hosts.
+
+To keep local spans and breadcrumbs while omitting automatic trace headers for a particular request, use `Http::withoutTracePropagation()`. This also disables OpenTelemetry propagation for the request.
+
 To connect a page's frontend telemetry to the request that rendered it, add the Sentry meta tags to the `<head>` of your Blade layout. Sentry's JavaScript SDK reads these tags to continue the trace:
 
 ```blade
