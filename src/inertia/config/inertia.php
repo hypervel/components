@@ -40,6 +40,21 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | SSR Transport
+        |--------------------------------------------------------------------------
+        |
+        | Choose "curl" or "swoole" for the SSR server. The idle handle limit
+        | applies per worker. Leave it null to use the transport's default or
+        | set it to zero to disable connection reuse.
+        |
+        */
+
+        'transport' => env('INERTIA_SSR_TRANSPORT', 'curl'),
+
+        'max_idle_handles' => ($limit = env('INERTIA_SSR_MAX_IDLE_HANDLES')) === null ? null : (int) $limit,
+
+        /*
+        |--------------------------------------------------------------------------
         | SSR Timeouts
         |--------------------------------------------------------------------------
         |
