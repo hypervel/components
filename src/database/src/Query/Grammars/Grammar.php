@@ -85,14 +85,26 @@ class Grammar extends BaseGrammar
     ];
 
     /**
+     * Whether the current root select compilation targets the read connection.
+     */
+    protected bool $compilingReadSelect = false;
+
+    /**
      * Compile a select query into SQL.
      */
     public function compileSelect(Builder $query): string
     {
-        return $this->compileSelectTimeout(
-            $query,
-            $this->compileSelectQuery($query),
-        );
+        $previous = $this->compilingReadSelect;
+        $this->compilingReadSelect = ! $query->useWritePdo;
+
+        try {
+            return $this->compileSelectTimeout(
+                $query,
+                $this->compileSelectQuery($query),
+            );
+        } finally {
+            $this->compilingReadSelect = $previous;
+        }
     }
 
     /**
@@ -1268,12 +1280,19 @@ class Grammar extends BaseGrammar
      */
     public function compileExists(Builder $query): string
     {
-        $select = $this->compileSelectQuery($query);
+        $previous = $this->compilingReadSelect;
+        $this->compilingReadSelect = ! $query->useWritePdo;
 
-        return $this->compileSelectTimeout(
-            $query,
-            "select exists({$select}) as {$this->wrap('exists')}",
-        );
+        try {
+            $select = $this->compileSelectQuery($query);
+
+            return $this->compileSelectTimeout(
+                $query,
+                "select exists({$select}) as {$this->wrap('exists')}",
+            );
+        } finally {
+            $this->compilingReadSelect = $previous;
+        }
     }
 
     /**

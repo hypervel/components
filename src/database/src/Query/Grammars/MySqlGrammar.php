@@ -7,7 +7,10 @@ namespace Hypervel\Database\Query\Grammars;
 use DateTimeInterface;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\BinaryParameter;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\MariaDbConnection;
 use Hypervel\Database\MySqlConnection;
+use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\IndexHint;
 use Hypervel\Database\Query\JoinLateralClause;
@@ -15,6 +18,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
+use PDO;
 use Stringable;
 
 use function array_key_first;
@@ -300,10 +304,31 @@ class MySqlGrammar extends Grammar
      */
     public function useLegacyGroupLimit(Builder $query): bool
     {
-        $version = $query->getConnection()->getServerVersion();
+        if (isset($query->groupLimit['legacy'])) {
+            return $query->groupLimit['legacy'];
+        }
 
-        // @phpstan-ignore method.notFound (MySqlGrammar is only used with MySqlConnection which has isMaria())
-        return ! $query->getConnection()->isMaria() && version_compare($version, '8.0.11', '<');
+        return $this->isMySqlBelowVersion($query->getConnection(), '8.0.11', ! $query->useWritePdo);
+    }
+
+    /**
+     * Determine whether the target server is MySQL older than the given version.
+     */
+    protected function isMySqlBelowVersion(ConnectionInterface $connection, string $minimumVersion, bool $useReadPdo): bool
+    {
+        if ($connection instanceof MariaDbConnection) {
+            return false;
+        }
+
+        if ($connection instanceof PdoConnection) {
+            $connection->reconnectIfMissingConnection();
+            $version = ($useReadPdo ? $connection->getReadPdo() : $connection->getPdo())
+                ->getAttribute(PDO::ATTR_SERVER_VERSION);
+        } else {
+            $version = $connection->getServerVersion();
+        }
+
+        return ! str_contains($version, 'MariaDB') && version_compare($version, $minimumVersion, '<');
     }
 
     /**
@@ -471,8 +496,7 @@ class MySqlGrammar extends Grammar
     {
         $query = $union['query'];
 
-        if (! $query->unions || $this->connection->isMaria()
-            || version_compare($this->connection->getServerVersion(), '8.0.31', '>=')) {
+        if (! $query->unions || ! $this->isMySqlBelowVersion($this->connection, '8.0.31', $this->compilingReadSelect)) {
             return parent::compileUnion($union);
         }
 

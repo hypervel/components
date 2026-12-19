@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use DateTimeImmutable;
+use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\PostgresConnection;
+use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -150,6 +155,145 @@ class DatabasePostgresConnectionTest extends TestCase
         $this->newCommitIdConnection($readPdo)->hasCommitId('0/16B3748', 5);
     }
 
+    public function testFullTextLanguageCheckUsesReadPdoForReads(): void
+    {
+        $pg19 = $this->newCommitIdConnection($this->commitIdReadPdo('19.0'));
+        $pg17 = $this->newCommitIdConnection($this->commitIdReadPdo('17.6'));
+
+        $query = $pg19->table('articles')->whereFullText('body', 'term', ['language' => 'polish']);
+        $this->assertSame(
+            'select * from "articles" where (to_tsvector(\'polish\', "body")) @@ plainto_tsquery(\'polish\', ?)',
+            $query->toSql()
+        );
+        $this->assertSame(
+            'select exists(select * from "articles" where (to_tsvector(\'polish\', "body")) @@ plainto_tsquery(\'polish\', ?)) as "exists"',
+            $pg19->getQueryGrammar()->compileExists($query)
+        );
+
+        $this->assertSame(
+            'select * from "articles" where (to_tsvector(\'english\', "body")) @@ plainto_tsquery(\'english\', ?)',
+            $pg17->table('articles')->whereFullText('body', 'term', ['language' => 'polish'])->toSql()
+        );
+    }
+
+    public function testFullTextLanguageCheckUsesWritePdoForWritesAndForcedWriterQueries(): void
+    {
+        $writePdo = Double::for(PDO::class)->strict();
+        $writePdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('19.0');
+
+        $statement = Double::for(PDOStatement::class)->strict();
+        $statement->allows('setFetchMode')->returns(true);
+        $statement->allows('bindValue')->returns(true);
+        $statement->allows('execute')->returns(true);
+        $statement->allows('fetchAll')->returns([]);
+        $statement->allows('rowCount')->returns(1);
+        $writePdo->allows('prepare')->returns($statement);
+
+        $connection = (new PostgresConnection($writePdo, 'test_db', '', ['name' => 'pgsql', 'driver' => 'pgsql']))
+            ->setReadPdo(fn () => $this->fail('The read connection was used.'));
+
+        $nestedFilter = fn (EloquentBuilder|QueryBuilder $query) => $query->whereIn(
+            'posts.id',
+            fn (QueryBuilder $sub) => $sub->select('id')->from('articles')->whereFullText('body', 'term', ['language' => 'polish'])
+        );
+
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('posts')->useWritePdo()->where($nestedFilter)->toSql()
+        );
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('posts')->useWritePdo()->select('id')
+                ->unionAll(fn (QueryBuilder $union) => $union->select('id')->from('posts')->where($nestedFilter))
+                ->toSql()
+        );
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('posts')->useWritePdo()
+                ->join('articles', fn ($join) => $join->on('articles.post_id', '=', 'posts.id')->where($nestedFilter))
+                ->toSql()
+        );
+
+        $archive = $connection->table('archive')->select('id')
+            ->whereFullText('body', 'term', ['language' => 'polish'])->limit(10);
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('posts')->select('id')->unionAll($archive)->useWritePdo()->forPageAfterId(5, 10)->toSql()
+        );
+
+        $paged = $connection->table('posts')->select('id')->unionAll($archive)->forPageAfterId(5, 10);
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('posts')->useWritePdo()->fromSub($paged, 'page')->toSql()
+        );
+        $this->assertFalse($paged->useWritePdo);
+
+        $callbackRuns = 0;
+        $beforeChild = $connection->table('posts')->select('id')->beforeQuery(function (QueryBuilder $query) use (&$callbackRuns, $nestedFilter): void {
+            ++$callbackRuns;
+            $nestedFilter($query);
+        });
+        $this->assertStringContainsString(
+            "to_tsvector('polish', \"body\")",
+            $connection->table('users')->useWritePdo()->whereExists($beforeChild)->toSql()
+        );
+        $this->assertFalse($beforeChild->useWritePdo);
+        $this->assertSame(1, $callbackRuns);
+        $beforeChild->applyBeforeQueryCallbacks();
+        $this->assertSame(1, $callbackRuns);
+
+        $lockingChild = $connection->table('orders')->beforeQuery(fn (QueryBuilder $query) => $query->lockForUpdate());
+        $connection->table('orders_archive')->useWritePdo()->whereExists($lockingChild);
+        $this->assertTrue($lockingChild->useWritePdo);
+        $this->assertSame([], $lockingChild->get()->all());
+
+        $writeQuery = $connection->table('articles')->whereFullText('body', 'term', ['language' => 'polish']);
+        $this->assertStringContainsString("to_tsvector('polish', \"body\")", $connection->getQueryGrammar()->compileUpdate($writeQuery, ['body' => 'updated']));
+        $this->assertStringContainsString("to_tsvector('polish', \"body\")", $connection->getQueryGrammar()->compileUpdateFrom($writeQuery, ['body' => 'updated']));
+        $this->assertStringContainsString("to_tsvector('polish', \"body\")", $connection->getQueryGrammar()->compileDelete($writeQuery));
+
+        $this->assertSame(1, $connection->table('archive')->insertUsing(
+            ['id'],
+            fn (QueryBuilder $sub) => $sub->select('id')->from('articles')->whereFullText('body', 'term', ['language' => 'polish'])
+        ));
+        $this->assertSame(1, $connection->table('posts')->update([
+            'title' => $connection->table('articles')->select('body')->whereFullText('body', 'term', ['language' => 'polish'])->limit(1),
+        ]));
+
+        $previousResolver = Model::getConnectionResolver();
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->returns($connection);
+        Model::setConnectionResolver($resolver);
+
+        try {
+            $this->assertStringContainsString(
+                "to_tsvector('polish', \"body\")",
+                DatabasePostgresConnectionPostStub::query()->useWritePdo()->where($nestedFilter)->toSql()
+            );
+            $this->assertStringContainsString(
+                "to_tsvector('polish', \"body\")",
+                DatabasePostgresConnectionPostStub::query()->useWritePdo()->whereHas('articles', $nestedFilter)->toSql()
+            );
+            $this->assertStringContainsString(
+                "to_tsvector('polish', \"body\")",
+                DatabasePostgresConnectionPostStub::query()->useWritePdo()
+                    ->withExists(['articles' => fn ($query) => $query->whereFullText('body', 'term', ['language' => 'polish'])])
+                    ->toSql()
+            );
+
+            $scoped = DatabasePostgresConnectionPostStub::query()->select('id')->withGlobalScope('visibility', $nestedFilter);
+            $this->assertStringContainsString(
+                "to_tsvector('polish', \"body\")",
+                $connection->table('users')->useWritePdo()->fromSub($scoped, 'visible_posts')->toSql()
+            );
+            $this->assertFalse($scoped->getQuery()->useWritePdo);
+        } finally {
+            $previousResolver !== null
+                ? Model::setConnectionResolver($previousResolver)
+                : Model::unsetConnectionResolver();
+        }
+    }
+
     /**
      * Create a read PDO reporting the given server version.
      */
@@ -216,4 +360,22 @@ class DatabasePostgresConnectionPdoStub extends PDO
     public function __construct()
     {
     }
+}
+
+class DatabasePostgresConnectionPostStub extends Model
+{
+    protected ?string $table = 'posts';
+
+    /**
+     * @return HasMany<DatabasePostgresConnectionArticleStub, $this>
+     */
+    public function articles(): HasMany
+    {
+        return $this->hasMany(DatabasePostgresConnectionArticleStub::class, 'post_id');
+    }
+}
+
+class DatabasePostgresConnectionArticleStub extends Model
+{
+    protected ?string $table = 'articles';
 }

@@ -206,6 +206,78 @@ SQL],
         $this->assertSame('(select `id` from `posts`) union all (select `id` from `archives`)', $query->toSql());
     }
 
+    public function testReadRoutedGroupLimitAndNestedUnionsDoNotOpenTheWriteConnection(): void
+    {
+        $readPdo = Double::for(PDO::class)->strict();
+        $readPdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.4.0');
+
+        $connection = (new MySqlConnection(
+            fn () => $this->fail('The write connection was used.'),
+            'database',
+        ))->setReadPdo($readPdo);
+
+        $grouped = $connection->table('posts')->select('id')->groupLimit(2, 'user_id');
+        $this->assertStringContainsString('row_number() over (partition by `user_id`)', $grouped->toSql());
+
+        $member = $connection->table('posts')->select('id')->where('id', '<=', 3)
+            ->unionAll($connection->table('posts')->select('id')->whereBetween('id', [4, 6]));
+        $union = $connection->table('posts')->select('id')->where('id', 7)->unionAll($member);
+
+        $this->assertStringNotContainsString('union_table', $union->toSql());
+    }
+
+    public function testForcedWriterNestedUnionsUseTheWriteConnectionRegardlessOfChainingOrder(): void
+    {
+        $writePdo = Double::for(PDO::class)->strict();
+        $writePdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.0.30');
+
+        $connection = (new MySqlConnection($writePdo, 'database'))
+            ->setReadPdo(fn () => $this->fail('The read connection was used.'));
+
+        $member = $connection->table('posts')->select('id')->where('id', '<=', 3)
+            ->unionAll($connection->table('posts')->select('id')->whereBetween('id', [4, 6]));
+
+        $before = $connection->table('posts')->select('id')->where('id', 7)->useWritePdo()->unionAll($member);
+        $after = $connection->table('posts')->select('id')->where('id', 7)->unionAll($member)->useWritePdo();
+
+        $this->assertStringContainsString('as `union_table`', $before->toSql());
+        $this->assertStringContainsString('as `union_table`', $after->toSql());
+    }
+
+    public function testMariaDbSkipsPdoVersionLookupForGroupLimitAndNestedUnions(): void
+    {
+        $connection = new MariaDbConnection(fn () => $this->fail('PDO should not be opened for MariaDB.'), 'database');
+
+        $grouped = $connection->table('posts')->select('id')->groupLimit(2, 'user_id');
+        $this->assertStringContainsString('row_number() over (partition by `user_id`)', $grouped->toSql());
+
+        $member = $connection->table('posts')->select('id')->where('id', '<=', 3)
+            ->unionAll($connection->table('posts')->select('id')->whereBetween('id', [4, 6]));
+        $union = $connection->table('posts')->select('id')->where('id', 7)->unionAll($member);
+
+        $this->assertStringNotContainsString('union_table', $union->toSql());
+    }
+
+    public function testGroupLimitReconnectsAfterDisconnectBeforeInspectingServerVersion(): void
+    {
+        $pdo = Double::for(PDO::class)->strict();
+        $pdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.4.0');
+        $pdo->allows('inTransaction')->returns(false);
+
+        $reconnected = false;
+        $connection = new MySqlConnection($pdo, 'database');
+        $connection->setReconnector(function (MySqlConnection $connection) use ($pdo, &$reconnected): void {
+            $reconnected = true;
+            $connection->setPdo($pdo);
+        });
+
+        $query = $connection->table('posts')->select('id')->groupLimit(2, 'user_id');
+        $connection->disconnect();
+
+        $this->assertStringContainsString('row_number() over (partition by `user_id`)', $query->toSql());
+        $this->assertTrue($reconnected);
+    }
+
     public function testOuterTimeoutLeavesAnUntimedSubqueryUndecorated(): void
     {
         $subquery = $this->getBuilder()->select('user_id')->from('memberships')->where('active', true);

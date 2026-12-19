@@ -444,8 +444,14 @@ class Builder implements BuilderContract
     public function where(array|Closure|self|QueryBuilder|Relation|Expression|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
         if ($column instanceof Closure && is_null($operator) && is_null($value)) {
+            $query = $this->model->newQueryWithoutRelationships();
+
+            if ($this->query->inheritsWritePdo()) {
+                $query->useWritePdo();
+            }
+
             // @phpstan-ignore argument.type (closure receives Builder instance, static type not required)
-            $column($query = $this->model->newQueryWithoutRelationships());
+            $column($query);
 
             $this->mergeEagerLoads($query->getEagerLoads());
 
