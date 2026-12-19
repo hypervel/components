@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing;
 
+use Closure;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Pipeline\Pipeline as BasePipeline;
+use ReflectionMethod;
 use Throwable;
 
 use function Hypervel\Support\throw_with_previous;
@@ -23,9 +25,33 @@ use function method_exists;
 class Pipeline extends BasePipeline
 {
     /**
+     * Get the passable-aware carry handler, or null when a subclass overrides handleCarry().
+     *
+     * @return null|Closure(mixed, mixed): mixed
+     */
+    protected function carryHandler(): ?Closure
+    {
+        if (static::class === self::class
+            || (new ReflectionMethod($this, 'handleCarry'))->class === self::class
+        ) {
+            return $this->convertCarry(...);
+        }
+
+        return null;
+    }
+
+    /**
      * Handle the value returned from each pipe before passing it to the next.
      */
     protected function handleCarry(mixed $carry): mixed
+    {
+        return $this->convertCarry($carry);
+    }
+
+    /**
+     * Convert a Responsable carry value using the invocation request when available.
+     */
+    private function convertCarry(mixed $carry, mixed $passable = null): mixed
     {
         // Built-in Responsable responses return themselves, so skip resolving Request per middleware layer.
         if (! $carry instanceof Responsable
@@ -35,7 +61,9 @@ class Pipeline extends BasePipeline
             return $carry;
         }
 
-        return $carry->toResponse($this->getContainer()->make(Request::class));
+        return $carry->toResponse(
+            $passable instanceof Request ? $passable : $this->getContainer()->make(Request::class)
+        );
     }
 
     /**
@@ -61,7 +89,11 @@ class Pipeline extends BasePipeline
                 $response->withException($e);
             }
 
-            return $this->handleCarry($response);
+            $carryHandler = $this->carryHandler();
+
+            return $carryHandler !== null
+                ? $carryHandler($response, $passable)
+                : $this->handleCarry($response);
         } catch (Throwable $failure) {
             throw_with_previous($failure, $e);
         }

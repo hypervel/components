@@ -90,6 +90,35 @@ class RoutingPipelineTest extends TestCase
         $this->assertSame($response, $this->pipeline($handler)->handleThrowable(new Request, $original));
     }
 
+    public function testExceptionHandlingConvertsResponsableUsingTheInvocationRequest(): void
+    {
+        $original = new RuntimeException('original');
+        $request = Request::create('/failing-path');
+        $custom = new class(['error' => true], 500) extends JsonResponse {
+            public ?string $convertedPath = null;
+
+            public function toResponse(mixed $request): static
+            {
+                $this->convertedPath = $request->path();
+
+                return $this;
+            }
+        };
+
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($original));
+        $handler->expects('render')->with(Argument::same($request), Argument::same($original))->returns($custom);
+
+        $container = new Container;
+        $container->instance(ExceptionHandler::class, $handler);
+        $container->bind(Request::class, fn () => $this->fail('Container Request should not be resolved.'));
+
+        $result = (new ExposedRoutingPipeline($container))->handleThrowable($request, $original);
+
+        $this->assertSame($custom, $result);
+        $this->assertSame('failing-path', $custom->convertedPath);
+    }
+
     public function testHandleCarrySkipsRequestResolutionForBuiltInResponsableResponses(): void
     {
         $requestResolutions = 0;
