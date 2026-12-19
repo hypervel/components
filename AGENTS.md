@@ -42,7 +42,7 @@ Key paths:
 | `src/testbench/hypervel/` | Committed Hypervel app skeleton. On bootstrap, testbench clones this to a disposable temp directory (`/tmp/hypervel-components-testbench-{token}-{pid}/`) and points `BASE_PATH` at the clone — tests that write files under `BASE_PATH` (generated providers, migrations, fixtures, etc.) hit the temp copy, not this committed path. The clone is deleted on shutdown and stale copies from crashed runs are cleaned up. Testbench also exports `TESTBENCH_BASE_PATH` so subprocesses can locate the active runtime. |
 | `src/testbench/workbench/` | Committed shared test fixtures (NOT cloned). Subdirs are psr-4-mapped from the monorepo root as `Workbench\App\*`, `Workbench\Database\Factories\*`, `Workbench\Database\Seeders\*` so multiple tests can reuse the same models/factories/seeders without redefining them. Not the runtime app — that's the disposable clone of `src/testbench/hypervel/`. |
 | `skeletons/` | Application skeletons and starter kits, each published to its own read-only split repository. `hypervel/` is the base application skeleton; `react-starter-kit/` is the React starter kit. |
-| `docs/agents/` | Read `performance.md` before investigating performance, optimizing code, or designing or redesigning a framework component. Use `porting-hyperf.md` for Hyperf ports. |
+| `docs/agents/` | Read `performance-audits.md` for performance investigations, audits and benchmarking. Use `porting-hyperf.md` for Hyperf ports. |
 | `docs/todo.md` | Tracked gaps and improvements worth doing. |
 
 ### Running tests
@@ -83,7 +83,7 @@ When bringing an existing upstream feature, fix, or API change into Hypervel:
 
 ### Audit changes during modification and code review
 
-Every audit must explicitly check for overengineering, Laravel-style ergonomics, and avoidable performance or scalability costs, especially repeated hot-path work, excessive database or network round trips (e.g. Redis), inefficient query or index design, unnecessary allocation or serialization, unbounded work, and worker-lifetime memory growth.
+Every audit must explicitly check for overengineering, Laravel-style ergonomics and avoidable [performance and scalability costs](#performance).
 
 Modifying code is an implicit assessment of it. Whenever you edit a method, move code, copy a file, or port from upstream, check what you touch for:
 
@@ -369,9 +369,34 @@ public function boot(): void
 
 Resolve from the container (`$this->app->make(...)`) rather than injecting or instantiating directly — this ensures constructor dependencies are resolved and the listener benefits from auto-singleton caching.
 
+## Performance
+
+For every Hypervel change, including upstream ports, actively look for and apply worthwhile performance improvements in the code you design, modify or review. Ask what a warm worker must do for the next request or job. Eliminate unnecessary work, prepare stable decisions once and supply live values at execution. Preserve Laravel API compatibility by default. Prefer internal optimizations that require no application changes. Actively consider new APIs or compatibility departures when substantial performance or scalability gains justify the cost to applications and packages. Compare the best compatible alternative and obtain owner approval before changing public contracts or adding performance-driven public APIs. Preserve existing optimizations and remove shortcuts that the underlying design makes redundant.
+
+- **Count repeated work.** Trace the caller through cleanup. Count work per request, query, row, attribute or listener. Check growth with input size, unbounded work, query plans and indexes, allocations, serialization, round trips and retained memory.
+- **Remove unnecessary steps.** Skip empty pipelines and conversions. Let producers supply the representation readers need. Pass resolved values down instead of repeating lookups. Preserve callbacks, errors and cleanup.
+- **Decide once.** Parse fixed options at registration or first use. Reuse instructions for applying metadata when caching reflection alone still leaves repeated interpretation. Check for early loading, construction or exceptions. Preserve container lifetimes, contextual bindings, callbacks and swaps. Reuse how to resolve a value without freezing the result.
+- **Avoid copying growing arrays.** Repeated copies can make a loop quadratic. Update data where it lives. Avoid holding a PHP element reference across callbacks that copy the array. The copy shares that element.
+- **Share work across a batch.** Deduplicate keys and group compatible reads. Reduce database, Redis and network calls before adding concurrency. Preserve ordering, duplicates, identity, streaming and partial failure behavior. Account for memory and pool pressure. For parallel I/O, check session ownership, callback order, atomicity and cancellation.
+- **Check teardown.** Look for cycles, closures capturing requests, repeated context scans and deferred work. Release the previous payload before waiting for the next one. Release only resources the operation still owns. See [Coroutine and Worker-Lifetime State](#coroutine-and-worker-lifetime-state).
+- **Prefer one implementation.** If specialization pays, choose the path once where possible and share behavior. If a shortcut stops applying, resume from work already done to avoid repeating queries or callbacks. Verify optimized and general paths against the public contract, including types, keys, order, supported overrides, exceptions and side effects. Reuse existing tests.
+
+| Proposed cost | What justifies it |
+| --- | --- |
+| Local change with no new state, path or API | A repeatable gain on real inputs can justify even a small change on a frequent path. |
+| More startup work or retained memory | Show where reuse recovers the cost. Include first use, memory across workers and short-lived commands. |
+| Cache, second path or slower fallback | Show a repeatable benefit on a frequent or growing path over the simplest correct alternative. Include lookup, rebuild and miss costs and how paths stay in sync. |
+| Less dynamic configuration | Establish which real uses change and how callers express them. |
+| Narrower extension point | Weigh actual use against duplication, invalidation and fallback costs. |
+| New API or result contract | If speed alone motivates it, require a substantial measured gain unavailable internally. |
+
+Follow [When to Stop and Report](#when-to-stop-and-report) and [Porting Packages](#porting-packages) for second opinions, compatibility and approvals. Never trade correctness, isolation, cancellation or resource ownership for speed.
+
 ## Coroutine and Worker-Lifetime State
 
-Decide where state lives before writing code:
+Give state the shortest lifetime that lets its consumers share it. Separate boot definitions, worker or class metadata, physical connection state, request or job values, batch or nested operation state and per-instance data. Check what changes on reconnect, reset, tenant switch or release.
+
+Common storage choices include the following.
 
 | State | Storage |
 |---|---|
@@ -381,11 +406,15 @@ Decide where state lives before writing code:
 | Fresh mutable object per resolution | `bind()`, contextual parameters, or `Transient` for an intrinsically fresh class hierarchy |
 
 - **Use `Hypervel\Context\CoroutineContext` for invocation-scoped state** — anything that must not be visible to other concurrent coroutines in the same worker. Static properties and singleton fields leak across coroutines: whatever one coroutine sets becomes visible to all others in the worker. Use the established key-naming convention: `__<package>.<key>` value prefix, `_CONTEXT_KEY` / `_CONTEXT_KEY_PREFIX` constant suffixes, public only when other classes or tests reference the constant. Do not use `Hypervel\Support\Facades\Context` as the low-level coroutine store; it provides Laravel-style application context instead.
-- **Group related coroutine state in `…State` classes when useful.** Store the object in `CoroutineContext` so callers can retrieve it once and read or update several properties without repeated context lookups or array copying. Use named properties for known fields and arrays for keyed collections. When copied child coroutines need independent state, implement `ReplicableContext` with the appropriate copying behavior. See `InertiaState` and `ContainerResolutionState`.
+- **Group related coroutine state in `…State` classes when useful.** Store the object in `CoroutineContext` so callers can retrieve it once and read or update several properties without repeated context lookups or array copying. Use named properties for known fields and arrays for keyed collections. Copied contexts share objects by default. Use `ReplicableContext` for independent state and `NonCopyableContext` to exclude it. See `InertiaState` and `ContainerResolutionState`.
+- **Trace ownership.** Check what closures retain, including implicit `$this`. Account for nested calls, long-running commands and cleanup outside coroutines.
 - **Configure process-global values only during worker boot** — config is a process-global singleton, so `Config::set()` during request handling changes behavior for every concurrent request in the worker. Never mutate config for request-specific behavior; use `CoroutineContext` or middleware instead. Provider boot-time configuration is fine — it runs once per worker.
 - **Create Swoole tables from a `BeforeServerStart` listener, never in `register()`** — `register()` runs in every process, including ones that never use the table. Managers that create tables by name also `seal()` there. Swoole frees table memory only on `destroy()`, which only the creating process may call — never from a destructor, since forked workers run those too.
+- **Keep live handles out of forked state.** Create sockets, PDO, Redis and cURL handles and coroutine channels in the owning process or release them before forking (`BeforeServerFork`). Check closures capturing them.
 - **Name static cache properties for what they store** — not with a `Cache` suffix; static properties in Swoole workers are caches by nature. Exception: matching an existing Laravel-ported pattern in the same class (e.g. `$classCastCache`, `$attributeCastCache` on `HasAttributes`).
-- **Bound worker-lifetime lookup caches** — any internal lookup cache retained across requests in a worker—for example, in static properties or singleton instances—must have a naturally limited set of keys or discard entries that are safe to recompute. Do not add a size limit merely to hide growth from request- or user-derived keys. This governs framework-derived caches, not application-owned cache stores such as the `worker-array` driver.
+- **Bound worker-lifetime lookup caches** — any internal lookup cache retained across requests in a worker—for example, in static properties or singleton instances—must have a naturally limited set of keys or discard entries that are safe to recompute. Count key combinations, cached misses and what values retain. Registered routes can bound keys. Raw URLs and tenant IDs cannot. Do not add a size limit merely to hide growth from request- or user-derived keys. This governs framework-derived caches, not application-owned cache stores such as the `worker-array` driver.
+- **Invalidate at the writer.** Reuse the existing owner’s invalidation mechanism where possible. Cover registration, replacement (including the container), purge and reset, including cached misses. Prefer clearing cheap derived data on rare writes over checking settings on every read. Verify warm reads after changes, including mid-operation changes reachable through supported callbacks.
+- **Check first use.** If a shared build can yield or re-enter, publish only complete state and establish what waiters see on failure. Coordinate only where overlap is realistic and harmful.
 - **Review worker-lifetime state explicitly** — before introducing or modifying static properties/caches, singletons or other long-lived state, assess the Swoole persistence impact (memory leaks, cross-request behavior) and reach consensus on the design through a second-opinion loop with your peer agent. Routine boot- or test-only static config or callback slots marked with `#[BootOnly]`, `#[TestsOnly]`, or `#[BootOrTestsOnly]` and reset in `flushState()` do not need a second opinion.
 - **Mark restricted worker-state mutators** — when adding or changing a public mutator intended only for startup or tests, use an attribute from `Hypervel\Support\Attributes`:
   - `#[BootOnly]` — startup configuration
@@ -398,6 +427,7 @@ Decide where state lives before writing code:
 Classes that use static caching need a `flushState()` method for test cleanup — see "Static state and test cleanup" under Writing Tests.
 
 - **Release idle pooled connections before unrelated long waits** — Holding connections while waiting for external services or child coroutines can exhaust pools and limit concurrency. Release them at the appropriate shared boundary, preserving active operations and session ownership; consider reacquisition costs rather than adding release calls indiscriminately. For database sessions, reuse `ConnectionResolver::releaseIdleConnections()`, which preserves transactions and explicit pins. See `Mailer::sendSymfonyMessage()` and `ConcurrentImportRunner::wait()` for examples.
+- **Check nested borrows.** A callback or wakeup hook may need the same pool. Release unneeded leases before invoking it. For contention risks, verify with a pool of one and check the next borrower.
 - Before returning a cURL handle to a pool, **clear request callbacks installed by your code or its SDK**. Set their options to `null` in one `curl_setopt_array()` call before `curl_reset()`, which can retain the objects those callbacks capture.
 
 ### Coroutine cancellation
@@ -413,7 +443,7 @@ See [Coroutine Cancellation](src/docs/coroutines.md#coroutine-cancellation) for 
 
 For bug fixes, follow step 4 under Framework bug fixes. Ask the owner only for unapproved public API departures or capability removals; changes to existing migration files that applications run; meaningful performance regressions or weakened guarantees; consequential tradeoffs the requirements do not settle; unresolved peer disagreements; or actions requiring owner authorization.
 
-- **Investigate performance regressions** — Before accepting or escalating any performance or scalability regression, both agents must read [`docs/agents/performance.md`](docs/agents/performance.md) if not already read since their last compaction, and apply its principles to find a solution that avoids the regression. Escalate only if the best consensus solution still involves a meaningful regression, with evidence and the alternatives considered.
+- **Investigate performance regressions** — Before accepting or escalating any performance or scalability regression, both agents must read [`docs/agents/performance-audits.md`](docs/agents/performance-audits.md) if not already read since their last compaction, and apply its principles to find a solution that avoids the regression. Escalate only if the best consensus solution still involves a meaningful regression, with evidence and the alternatives considered.
 - **Investigate anything unusual** — missing dependencies, logic needing special consideration, things that don't make sense for Hypervel, etc. Investigate the cause and impact before acting. Do not dismiss concerns as theoretical without investigation. If no supported, realistic path or meaningful harm is found, do not present it as a defect or add machinery to address it.
 - **Do not defer work without owner authorization** — do not remove functionality or substitute stubs or TODOs for implementation unless the owner authorizes it. Adding an item to `docs/todo.md` should be rare and requires explicit owner approval for that item. Preserve existing TODO comments unless their underlying work is verified complete or the owner directs otherwise. If blocked, reach consensus on a complete solution through a second-opinion loop with your peer agent.
 - **Investigate source code bugs** — trace the root cause of bugs found in Hypervel or ported upstream code, including bugs exposed by PHPStan or tests. Upstream bugs must be fixed, not ported as-is.
