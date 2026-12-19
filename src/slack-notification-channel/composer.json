@@ -32,9 +32,13 @@
         "hypervel/contracts": "^0.4",
         "hypervel/guzzle": "^8.8.1.1",
         "hypervel/http": "^0.4",
+        "hypervel/macroable": "^0.4",
         "hypervel/notifications": "^0.4",
         "hypervel/support": "^0.4",
         "psr/http-message": "^2.0"
+    },
+    "suggest": {
+        "phpunit/phpunit": "Required to use SlackMessage assertion methods (^13.0)."
     },
     "autoload": {
         "psr-4": {
