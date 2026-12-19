@@ -101,7 +101,7 @@ final class WebAuthn
     public static function attestationValidator(): AuthenticatorAttestationResponseValidator
     {
         return AuthenticatorAttestationResponseValidator::create(
-            ceremonyStepManager: Passkeys::hasRequestAwareAllowedOrigins()
+            ceremonyStepManager: Passkeys::hasDynamicAllowedOrigins()
                 ? self::ceremonyStepManagerFactory()->creationCeremony()
                 : self::$creationCeremony ??= self::ceremonyStepManagerFactory()->creationCeremony()
         );
@@ -113,7 +113,7 @@ final class WebAuthn
     public static function assertionValidator(): AuthenticatorAssertionResponseValidator
     {
         return AuthenticatorAssertionResponseValidator::create(
-            ceremonyStepManager: Passkeys::hasRequestAwareAllowedOrigins()
+            ceremonyStepManager: Passkeys::hasDynamicAllowedOrigins()
                 ? self::ceremonyStepManagerFactory()->requestCeremony()
                 : self::$requestCeremony ??= self::ceremonyStepManagerFactory()->requestCeremony()
         );

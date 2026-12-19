@@ -16,9 +16,7 @@ use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 
-use function array_filter;
-use function array_values;
-use function is_array;
+use function is_iterable;
 use function is_string;
 use function parse_url;
 
@@ -47,8 +45,8 @@ class Passkeys
     /** @var null|Closure(Request): ?string */
     private static ?Closure $defaultRelyingPartyIdResolver = null;
 
-    /** @var null|Closure(Request): list<string> */
-    private static ?Closure $allowedOriginsResolver = null;
+    /** @var null|Closure(): iterable<int, string> */
+    private static ?Closure $allowedOriginsUsing = null;
 
     /** @var null|Closure(Request): ?list<string> */
     private static ?Closure $defaultAllowedOriginsResolver = null;
@@ -147,11 +145,15 @@ class Passkeys
     {
         $request = RequestContext::getOrNull();
 
-        if (self::$allowedOriginsResolver instanceof Closure && $request instanceof Request) {
-            $origins = self::filterOrigins((self::$allowedOriginsResolver)($request));
+        if (self::$allowedOriginsUsing instanceof Closure) {
+            $origins = self::filterOrigins((self::$allowedOriginsUsing)());
 
             if ($origins === []) {
-                throw new RuntimeException("Passkey allowed origins resolver returned no values for host [{$request->getHost()}].");
+                throw new RuntimeException(
+                    $request instanceof Request
+                        ? "Passkey allowed origins resolver returned no values for host [{$request->getHost()}]."
+                        : 'At least one passkey allowed origin must be configured.'
+                );
             }
 
             return $origins;
@@ -194,16 +196,16 @@ class Passkeys
     }
 
     /**
-     * Register a callback to resolve WebAuthn allowed origins for the current request.
+     * Override the configured origins for passkey ceremonies.
      *
      * The callback persists in static state for the worker lifetime and affects every subsequent WebAuthn ceremony.
      *
-     * @param null|(callable(Request): list<string>) $callback
+     * @param null|(callable(): iterable<int, string>) $callback
      */
     #[BootOnly]
-    public static function resolveAllowedOriginsUsing(?callable $callback): void
+    public static function allowedOriginsUsing(?callable $callback): void
     {
-        self::$allowedOriginsResolver = $callback === null
+        self::$allowedOriginsUsing = $callback === null
             ? null
             : Closure::fromCallable($callback);
     }
@@ -212,7 +214,7 @@ class Passkeys
      * Register an internal fallback callback to resolve allowed origins when unconfigured.
      *
      * The callback persists in static state for the worker lifetime and applies only when neither
-     * resolveAllowedOriginsUsing() nor explicit passkeys.allowed_origins config is set.
+     * allowedOriginsUsing() nor explicit passkeys.allowed_origins config is set.
      *
      * @internal
      *
@@ -225,19 +227,16 @@ class Passkeys
     }
 
     /**
-     * Determine if allowed origins are currently resolved from request-aware state.
+     * Determine if allowed origins are resolved dynamically rather than from static configuration.
      */
-    public static function hasRequestAwareAllowedOrigins(): bool
+    public static function hasDynamicAllowedOrigins(): bool
     {
-        if (! RequestContext::has()) {
-            return false;
-        }
-
-        if (self::$allowedOriginsResolver instanceof Closure) {
+        if (self::$allowedOriginsUsing instanceof Closure) {
             return true;
         }
 
-        return self::$defaultAllowedOriginsResolver instanceof Closure
+        return RequestContext::has()
+            && self::$defaultAllowedOriginsResolver instanceof Closure
             && self::config()->nullableArray('passkeys.allowed_origins', null) === null;
     }
 
@@ -461,12 +460,19 @@ class Passkeys
      */
     private static function filterOrigins(mixed $origins): array
     {
-        return is_array($origins)
-            ? array_values(array_filter(
-                $origins,
-                static fn (mixed $origin): bool => is_string($origin) && $origin !== '',
-            ))
-            : [];
+        if (! is_iterable($origins)) {
+            return [];
+        }
+
+        $filtered = [];
+
+        foreach ($origins as $origin) {
+            if (is_string($origin) && $origin !== '') {
+                $filtered[] = $origin;
+            }
+        }
+
+        return $filtered;
     }
 
     /**
@@ -480,7 +486,7 @@ class Passkeys
         self::$restrictLoginUsing = null;
         self::$relyingPartyIdResolver = null;
         self::$defaultRelyingPartyIdResolver = null;
-        self::$allowedOriginsResolver = null;
+        self::$allowedOriginsUsing = null;
         self::$defaultAllowedOriginsResolver = null;
         self::$redirectUsingCallback = null;
     }

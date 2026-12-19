@@ -171,8 +171,8 @@ class WebAuthnTest extends TestCase
         $calls = 0;
         $source = $this->createCredentialSource('user-handle');
 
-        Passkeys::resolveAllowedOriginsUsing(
-            static fn (Request $request): array => ['https://' . $request->getHost()],
+        Passkeys::allowedOriginsUsing(
+            static fn (): array => ['https://' . RequestContext::get()->getHost()],
         );
         WebAuthn::configureCeremonyStepManagerFactoryUsing(
             static function (CeremonyStepManagerFactory $factory) use (&$calls): CeremonyStepManagerFactory {
@@ -219,11 +219,11 @@ class WebAuthnTest extends TestCase
         $this->assertSame(2, $calls);
     }
 
-    public function testAllowedOriginsResolverWithoutRequestUsesCachedConfigCeremonyManagers(): void
+    public function testAllowedOriginsCallbackWithoutRequestUsesFreshCeremonyManagers(): void
     {
         $calls = 0;
 
-        Passkeys::resolveAllowedOriginsUsing(
+        Passkeys::allowedOriginsUsing(
             static fn (): array => ['https://dynamic.example.com'],
         );
         WebAuthn::configureCeremonyStepManagerFactoryUsing(
@@ -237,7 +237,7 @@ class WebAuthnTest extends TestCase
         WebAuthn::assertionValidator();
         WebAuthn::assertionValidator();
 
-        $this->assertSame(1, $calls);
+        $this->assertSame(2, $calls);
     }
 
     public function testPasskeysSourceDoesNotUseDeprecatedPublicKeyCredentialSource(): void

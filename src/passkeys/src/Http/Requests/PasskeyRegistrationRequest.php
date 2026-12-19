@@ -8,6 +8,7 @@ use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Passkeys\Passkeys;
 use Hypervel\Passkeys\Support\WebAuthn;
 use Hypervel\Validation\ValidationException;
+use Override;
 use Throwable;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
@@ -45,6 +46,18 @@ class PasskeyRegistrationRequest extends FormRequest
             'credential.type' => ['required', 'string', 'in:public-key'],
             'credential.response' => ['required', 'array'],
         ];
+    }
+
+    /**
+     * Determine if unknown fields should be rejected.
+     *
+     * The browser generates the credential and the WebAuthn deserializer parses it
+     * strictly, so fields a browser adds later should not fail validation.
+     */
+    #[Override]
+    protected function shouldFailOnUnknownFields(): bool
+    {
+        return false;
     }
 
     /**
