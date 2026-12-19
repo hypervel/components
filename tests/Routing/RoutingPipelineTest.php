@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Routing;
 use DomainException;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Http\JsonResponse;
+use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Routing\Pipeline;
@@ -88,6 +90,41 @@ class RoutingPipelineTest extends TestCase
         $this->assertSame($response, $this->pipeline($handler)->handleThrowable(new Request, $original));
     }
 
+    public function testHandleCarrySkipsRequestResolutionForBuiltInResponsableResponses(): void
+    {
+        $requestResolutions = 0;
+        $request = Request::create('/test');
+        $container = new Container;
+        $container->bind(Request::class, function () use (&$requestResolutions, $request): Request {
+            ++$requestResolutions;
+
+            return $request;
+        });
+
+        $pipeline = new ExposedRoutingPipeline($container);
+        $json = new JsonResponse(['ok' => true]);
+        $redirect = new RedirectResponse('/home');
+
+        $this->assertSame($json, $pipeline->carryValue($json));
+        $this->assertSame($redirect, $pipeline->carryValue($redirect));
+        $this->assertSame(0, $requestResolutions);
+
+        $custom = new class(['ok' => true]) extends JsonResponse {
+            public bool $converted = false;
+
+            public function toResponse(mixed $request): static
+            {
+                $this->converted = true;
+
+                return $this;
+            }
+        };
+
+        $this->assertSame($custom, $pipeline->carryValue($custom));
+        $this->assertTrue($custom->converted);
+        $this->assertSame(1, $requestResolutions);
+    }
+
     /**
      * Handle an exception and return the handling failure.
      */
@@ -122,5 +159,13 @@ class ExposedRoutingPipeline extends Pipeline
     public function handleThrowable(Request $request, Throwable $throwable): mixed
     {
         return $this->handleException($request, $throwable);
+    }
+
+    /**
+     * Handle a carried pipe value through the routing boundary.
+     */
+    public function carryValue(mixed $carry): mixed
+    {
+        return $this->handleCarry($carry);
     }
 }

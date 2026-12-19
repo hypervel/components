@@ -6,6 +6,8 @@ namespace Hypervel\Routing;
 
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Support\Responsable;
+use Hypervel\Http\JsonResponse;
+use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Pipeline\Pipeline as BasePipeline;
 use Throwable;
@@ -25,9 +27,15 @@ class Pipeline extends BasePipeline
      */
     protected function handleCarry(mixed $carry): mixed
     {
-        return $carry instanceof Responsable
-            ? $carry->toResponse($this->getContainer()->make(Request::class))
-            : $carry;
+        // Built-in Responsable responses return themselves, so skip resolving Request per middleware layer.
+        if (! $carry instanceof Responsable
+            || $carry::class === JsonResponse::class
+            || $carry::class === RedirectResponse::class
+        ) {
+            return $carry;
+        }
+
+        return $carry->toResponse($this->getContainer()->make(Request::class));
     }
 
     /**
