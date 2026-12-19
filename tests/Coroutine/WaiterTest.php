@@ -579,36 +579,28 @@ class WaiterTest extends TestCase
         $this->assertSame($message, $result->getMessage());
     }
 
-    public function testTimeout(): void
+    #[TestWith([0, 0.05, 0.001], 'during join')]
+    #[TestWith([25_000_000, 0.001, 0.02], 'before the first yield')]
+    public function testTimeout(int $startupNanoseconds, float $sleep, float $timeout): void
     {
         $childCoroutineId = null;
-        $callback = function () use (&$childCoroutineId) {
+        $callback = static function () use (&$childCoroutineId, $startupNanoseconds, $sleep): void {
             $childCoroutineId = Coroutine::id();
-            Coroutine::sleep(0.05);
-            return true;
+            $until = hrtime(true) + $startupNanoseconds;
+            while (hrtime(true) < $until);
+
+            Coroutine::sleep($sleep);
         };
 
         try {
-            wait($callback, 0.001);
+            wait($callback, $timeout);
             $this->fail('The waiter should time out.');
         } catch (WaitTimeoutException $exception) {
-            $this->assertSame('Wait failed, reason: Timed out for 0.001 s', $exception->getMessage());
+            $this->assertSame("Wait failed, reason: Timed out for {$timeout} s", $exception->getMessage());
         }
 
         $this->assertIsInt($childCoroutineId);
         $this->assertFalse(Coroutine::exists($childCoroutineId));
-    }
-
-    public function testTimeoutIncludesWorkBeforeTheFirstYield(): void
-    {
-        $this->expectException(WaitTimeoutException::class);
-
-        wait(static function (): void {
-            $until = hrtime(true) + 25_000_000;
-            while (hrtime(true) < $until);
-
-            Coroutine::sleep(0.001);
-        }, 0.02);
     }
 
     public function testTimeoutCancellationTerminatesLoopingOperations(): void
