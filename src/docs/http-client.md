@@ -1106,7 +1106,9 @@ Http::connection('catalog')->transport(HttpTransport::Curl)
 Http::transport(HttpTransport::Swoole)->post($url, $data);
 ```
 
-Swoole buffers the request and response in memory. It supports JSON, form data and seekable memory or temporary streams with a known length. Guzzle still handles cookies, Basic and Digest authentication, redirects and retries. Guzzle normally adds an `Expect` header for bodies of 1 MiB or larger. If your service accepts the body immediately, you may disable this behavior with `withOptions(['expect' => false])`.
+Swoole buffers the request and response in memory. It supports JSON, form data and seekable memory or temporary streams with a known length. Guzzle still handles cookies, Basic and Digest authentication, redirects and retries.
+
+Guzzle normally adds an `Expect` header for request bodies of 1 MiB or larger. If your service accepts the body immediately, you may disable this behavior with `withOptions(['expect' => false])`. [Inertia SSR](/docs/{{version}}/inertia#server-side-rendering-configuring-the-ssr-request) does this automatically for Swoole render requests.
 
 Use `parallel()` inside a coroutine for concurrent requests. Each Swoole handler keeps up to 32 idle connections per worker across all origins by default. Set `max_idle_handles` to zero to disable reuse. Active requests can open additional connections. Swoole only reuses connections with matching TLS settings. HTTPS uses TLS 1.2 or later by default and supports a CA file and an unencrypted PEM client certificate and key pair.
 

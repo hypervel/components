@@ -82,6 +82,11 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
         $pendingRequest = $this->pendingRequest();
 
+        // The SSR server reads the full page. Swoole cannot handle Guzzle's automatic 100-continue handshake.
+        if ($pendingRequest->usesSwooleTransport() && ! isset($pendingRequest->getOptions()['expect'])) {
+            $pendingRequest->withOptions(['expect' => false]);
+        }
+
         try {
             $response = $pendingRequest->post($url, $page);
         } catch (RequestException $e) {

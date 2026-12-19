@@ -15138,6 +15138,8 @@ You may set the environment variable in your `phpunit.xml` to enable this only d
 
 Inertia uses a dedicated `inertia-ssr` connection for rendering, health checks and shutdown. By default, it uses cURL. To use the [Swoole transport](/docs/{{version}}/http-client#swoole-transport) for a local HTTP/1.1 server, set `INERTIA_SSR_TRANSPORT=swoole` in your application's `.env` file.
 
+When rendering with Swoole, Inertia disables Guzzle's automatic `Expect: 100-continue` header so it can send pages of 1 MiB or larger. Inertia preserves any `expect` option or `Expect` header you supply. Use cURL if your server requires the handshake.
+
 The `ssr.max_idle_handles` option in `config/inertia.php` controls how many idle handles each worker keeps for SSR. Leave it `null` to use the transport's default or set it to `0` to disable reuse. You may also set `INERTIA_SSR_MAX_IDLE_HANDLES` in your `.env` file.
 
 Requests to the SSR server default to a 2-second connect timeout and a 5-second total timeout. You may set the `connect_timeout` and `timeout` options in your `config/inertia.php` file so a slow or unresponsive SSR server doesn't delay your responses, as Inertia falls back to client-side rendering when the request fails. Set either option to `null` to use the HTTP client's global timeout instead.

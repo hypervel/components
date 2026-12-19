@@ -2096,12 +2096,7 @@ class PendingRequest implements Transient
      */
     private function ensureAsyncTransport(): void
     {
-        if ($this->client !== null || $this->handler !== null) {
-            return;
-        }
-
-        $transport = $this->transport ?? ($this->connection === null ? null : $this->factory?->getConnectionTransport($this->connection));
-        if ($transport === HttpTransport::Swoole) {
+        if ($this->usesSwooleTransport()) {
             throw new UnsupportedTransportException('async');
         }
     }
@@ -2877,6 +2872,22 @@ class PendingRequest implements Transient
         $this->transport = $transport;
 
         return $this;
+    }
+
+    /**
+     * Determine if the request selects the built-in Swoole transport.
+     *
+     * @internal
+     */
+    public function usesSwooleTransport(): bool
+    {
+        if ($this->client !== null || $this->handler !== null) {
+            return false;
+        }
+
+        $transport = $this->transport ?? ($this->connection === null ? null : $this->factory?->getConnectionTransport($this->connection));
+
+        return $transport === HttpTransport::Swoole;
     }
 
     /**
