@@ -86,10 +86,12 @@ class SwooleTlsTest extends TestCase
         try {
             $this->assertSame(200, $factory->connection('api')->get('/')->status());
             usleep(20000);
-            $factory->connection('api')->timeout(0.32)->get('/slow');
-            $this->fail('Expected the combined deadline to expire during receive.');
-        } catch (ConnectionException $exception) {
-            $this->assertInstanceOf(NetworkTimeoutException::class, $exception->getPrevious());
+            try {
+                $factory->connection('api')->timeout(0.32)->get('/slow');
+                $this->fail('Expected the combined deadline to expire during receive.');
+            } catch (ConnectionException $exception) {
+                $this->assertInstanceOf(NetworkTimeoutException::class, $exception->getPrevious());
+            }
         } finally {
             $factory->forgetConnectionHandlers();
         }

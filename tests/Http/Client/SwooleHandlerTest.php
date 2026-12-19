@@ -95,8 +95,8 @@ class SwooleHandlerTest extends TestCase
     public function testUnsupportedOptionsRejectBeforeDispatch(string $option, mixed $value): void
     {
         $request = new Request('GET', 'http://127.0.0.1:1/');
-        $promise = (new SwooleHandler)($request, [
-            $option => $value,
+        $promise = (new SwooleHandler)($request, [$option => $value] + [
+            'proxy' => '',
             'synchronous' => true,
             'on_stats' => fn () => $this->fail('Unexpected transfer.'),
         ]);
@@ -139,10 +139,12 @@ class SwooleHandlerTest extends TestCase
     }
 
     #[DataProvider('unsupportedRequests')]
-    public function testUnsupportedPreparedRequestsNeverReachTheServer(Request $request): void
+    public function testUnsupportedPreparedRequestsNeverReachTheServer(Request $request, string $feature): void
     {
         $this->expectException(UnsupportedTransportException::class);
+        $this->expectExceptionMessage($feature);
         (new SwooleHandler)($request, [
+            'proxy' => '',
             'synchronous' => true,
             'on_stats' => fn () => $this->fail('Unexpected transfer.'),
         ])->wait();
@@ -154,18 +156,18 @@ class SwooleHandlerTest extends TestCase
     public static function unsupportedRequests(): iterable
     {
         $uri = 'http://127.0.0.1:1/';
-        yield 'version' => [new Request('GET', $uri, version: '2')];
-        yield 'explicit zero port' => [new Request('GET', 'http://127.0.0.1:0/')];
-        yield 'credentials' => [new Request('GET', 'http://user:secret@127.0.0.1:1/')];
-        yield 'CONNECT' => [new Request('CONNECT', $uri)];
-        yield 'HEAD length' => [new Request('HEAD', $uri, ['Content-Length' => '1'])];
-        yield 'chunked' => [new Request('POST', $uri, ['Transfer-Encoding' => 'chunked'])];
-        yield 'upgrade' => [new Request('GET', $uri, ['Upgrade' => 'h2c'])];
-        yield 'proxy credentials' => [new Request('GET', $uri, ['Proxy-Authorization' => 'Basic secret'])];
-        yield 'duplicate fields' => [new Request('GET', $uri, ['X-Field' => ['one', 'two']])];
-        yield 'multipart' => [new Request('POST', $uri, ['Content-Type' => 'multipart/form-data; boundary=abc'])];
-        yield 'nonseekable' => [new Request('POST', $uri, [], new NoSeekStream(Utils::streamFor('body')))];
-        yield 'file' => [new Request('POST', $uri, [], (new HttpFactory)->createStreamFromFile(__FILE__))];
+        yield [new Request('GET', $uri, version: '2'), 'version'];
+        yield [new Request('GET', 'http://127.0.0.1:0/'), 'port zero'];
+        yield [new Request('GET', 'http://user:secret@127.0.0.1:1/'), 'URI credentials'];
+        yield [new Request('CONNECT', $uri), 'CONNECT'];
+        yield [new Request('HEAD', $uri, ['Content-Length' => '1']), 'HEAD Content-Length'];
+        yield [new Request('POST', $uri, ['Transfer-Encoding' => 'chunked']), 'Transfer-Encoding'];
+        yield [new Request('GET', $uri, ['Upgrade' => 'h2c']), 'Upgrade'];
+        yield [new Request('GET', $uri, ['Proxy-Authorization' => 'Basic secret']), 'Proxy-Authorization'];
+        yield [new Request('GET', $uri, ['X-Field' => ['one', 'two']]), 'repeated X-Field'];
+        yield [new Request('POST', $uri, ['Content-Type' => 'multipart/form-data; boundary=abc']), 'multipart'];
+        yield [new Request('POST', $uri, [], new NoSeekStream(Utils::streamFor('body'))), 'streaming request body'];
+        yield [new Request('POST', $uri, [], (new HttpFactory)->createStreamFromFile(__FILE__)), 'file'];
     }
 
     public function testRedirectsPreserveCookiesOnlyForTheLogicalRequest(): void

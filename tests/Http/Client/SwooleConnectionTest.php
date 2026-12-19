@@ -28,7 +28,6 @@ use Swoole\Coroutine\Http\Server;
 use Swoole\Coroutine\Socket;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
-use Swoole\Timer;
 
 use function gzencode;
 use function hrtime;
@@ -210,8 +209,9 @@ class SwooleConnectionTest extends TestCase
     #[TestWith(["Content-Type: text/event-stream\r\n"])]
     public function testPartialDataDoesNotExtendTheTotalOrPoisonTheNextRequest(string $headers): void
     {
+        $finished = false;
         $server = LoopbackHttpServer::start([
-            static function (Socket $socket) use ($headers): void {
+            static function (Socket $socket) use ($headers, &$finished): void {
                 $socket->sendAll("HTTP/1.1 200 OK\r\n{$headers}\r\n");
                 for ($index = 0; $index < 30; ++$index) {
                     if ($socket->sendAll('x') === false) {
@@ -219,6 +219,7 @@ class SwooleConnectionTest extends TestCase
                     }
                     usleep(10000);
                 }
+                $finished = true;
             },
             ['body' => 'recovered'],
         ]);
@@ -229,6 +230,7 @@ class SwooleConnectionTest extends TestCase
                 $this->fail('Expected a response timeout.');
             } catch (ConnectionException $exception) {
                 $this->assertInstanceOf(NetworkTimeoutException::class, $exception->getPrevious());
+                $this->assertFalse($finished);
             }
             $this->assertSame('recovered', $factory->connection('api')->get('/fast')->body());
         } finally {
@@ -244,29 +246,50 @@ class SwooleConnectionTest extends TestCase
     {
         $socket = $this->listen();
         $parent = Coroutine::id();
-        $attempts = 0;
+        $attempts = [];
         $request = (new Factory)->transport(HttpTransport::Swoole)->timeout(2)
             ->retry(2, when: fn () => $this->fail('Cancellation reached the retry predicate.'))
             ->withOptions([
                 'delay' => $phase === 'delay' ? 1500 : 0,
                 'expect' => false,
                 'on_stats' => static function (TransferStats $stats) use (&$attempts): void {
-                    ++$attempts;
+                    $attempts[] = $stats->getHandlerStats();
                 },
             ]);
         if ($phase === 'upload') {
             $request->withBody(str_repeat('x', 8 * 1024 * 1024));
         }
         $url = ($phase === 'handshake' ? 'https' : 'http') . '://127.0.0.1:' . $socket->getsockname()['port'];
-        $timer = Timer::after(75, static fn () => EngineCoroutine::cancelById($parent));
+        $peer = Coroutine::create(static function () use ($phase, $socket, $parent): void {
+            if ($phase === 'delay') {
+                Coroutine::sleep(0.075);
+                EngineCoroutine::cancelById($parent);
+
+                return;
+            }
+
+            $client = $socket->accept(1);
+            if ($client === false) {
+                return;
+            }
+            try {
+                if (strlen((string) $client->recv(1, 1)) === 1) {
+                    EngineCoroutine::cancelById($parent);
+                }
+            } finally {
+                $client->close();
+            }
+        });
         try {
             $request->post($url);
             $this->fail('Expected cancellation.');
         } catch (CanceledException) {
-            $this->assertSame($phase === 'delay' ? 0 : 1, $attempts);
+            $this->assertCount($phase === 'delay' ? 0 : 1, $attempts);
+            $this->assertSame($phase === 'upload' || $phase === 'receive', isset($attempts[0]['pretransfer_time']));
+            $this->assertSame($phase === 'receive', isset($attempts[0]['request_size']));
         } finally {
-            Timer::clear($timer);
             $socket->close();
+            Coroutine::join([$peer], 2);
         }
     }
 
