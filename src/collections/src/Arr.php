@@ -662,15 +662,27 @@ class Arr
             return false;
         }
 
+        $native = static::class === self::class;
+
         foreach ($keys as $key) {
             $subKeyArray = $array;
 
-            if (static::exists($array, $key)) {
+            if ($native && is_array($array)) {
+                if (array_key_exists(is_float($key) || is_null($key) ? (string) $key : $key, $array)) {
+                    continue;
+                }
+            } elseif (static::exists($array, $key)) {
                 continue;
             }
 
             foreach (explode('.', (string) $key) as $segment) {
-                if (static::accessible($subKeyArray) && static::exists($subKeyArray, $segment)) {
+                if ($native && is_array($subKeyArray)) {
+                    if (! array_key_exists($segment, $subKeyArray)) {
+                        return false;
+                    }
+
+                    $subKeyArray = $subKeyArray[$segment];
+                } elseif (static::accessible($subKeyArray) && static::exists($subKeyArray, $segment)) {
                     $subKeyArray = $subKeyArray[$segment];
                 } else {
                     return false;
