@@ -196,7 +196,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new SecondJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--memory' => 1024,
         ])->assertExitCode(0);
@@ -216,7 +215,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new FirstJob);
 
         $this->assertSame(0, $this->withoutMockingConsoleOutput()->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--max-jobs' => 1,
             '--memory' => 1024,
@@ -232,7 +230,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new SecondJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--memory' => 1,
         ])->assertExitCode(12);
@@ -251,7 +248,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new SecondJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--max-jobs' => 1,
             '--memory' => 1024,
@@ -271,7 +267,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new SecondJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--max-time' => 1,
             '--memory' => 1024,
@@ -410,7 +405,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new SecondJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--memory' => 1024,
         ])->expectsOutputToContain('Queue empty')
@@ -425,7 +419,6 @@ class WorkCommandTest extends QueueTestCase
         $connection = $this->app->make('config')->string('queue.default');
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--memory' => 1,
             '--queue' => 'high,default',
@@ -444,7 +437,6 @@ class WorkCommandTest extends QueueTestCase
         Queue::push(new FirstJob);
 
         $this->artisan('queue:work', [
-            '--daemon' => true,
             '--stop-when-empty' => true,
             '--memory' => 1024,
             '--queue' => 'high,default',
