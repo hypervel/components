@@ -124,6 +124,49 @@ class SupportHelpersTest extends TestCase
         }
     }
 
+    public function testIntegerEncodingPreservesCustomEncoders(): void
+    {
+        $this->assertSame((string) PHP_INT_MIN, e(PHP_INT_MIN));
+        $this->assertSame('0', e(0, false));
+
+        EncodedHtmlString::encodeUsing(function (mixed $value, bool $doubleEncode): string {
+            $this->assertSame(42, $value);
+            $this->assertFalse($doubleEncode);
+
+            return 'custom';
+        });
+
+        try {
+            $this->assertSame('custom', e(42, false));
+        } finally {
+            EncodedHtmlString::flushState();
+        }
+
+        $scoped = EncodedHtmlString::withEncoding(
+            function (mixed $value, bool $doubleEncode): string {
+                $this->assertSame(42, $value);
+                $this->assertFalse($doubleEncode);
+
+                return 'scoped';
+            },
+            fn (): string => e(42, false),
+        );
+
+        $this->assertSame('scoped', $scoped);
+    }
+
+    public function testIntegerEncodingRespectsOverriddenConversion(): void
+    {
+        $html = new class(-42) extends EncodedHtmlString {
+            public static function convert(?string $value, bool $withQuote = true, bool $doubleEncode = true): string
+            {
+                return 'custom:' . $value;
+            }
+        };
+
+        $this->assertSame('custom:-42', $html->toHtml());
+    }
+
     public function testBlank(): void
     {
         $this->assertTrue(blank(null));

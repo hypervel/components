@@ -163,6 +163,10 @@ if (! function_exists('e')) {
 
         // Skip the encoder lookup on Blade's hot path while no encoder exists.
         if (HtmlEncoderMarker::$live === 0) {
+            if (is_int($value)) {
+                return (string) $value;
+            }
+
             return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode);
         }
 
