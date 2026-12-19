@@ -23,7 +23,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-openssl": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/auth": "^0.4",

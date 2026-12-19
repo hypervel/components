@@ -76,7 +76,7 @@ class PackageMetadataTest extends TestCase
             'symfony/var-dumper',
         ];
 
-        $this->assertSame('^8.4', $composer['require']['php']);
+        $this->assertSame('^8.5', $composer['require']['php']);
 
         foreach ($hypervelDependencies as $dependency) {
             $this->assertArrayHasKey($dependency, $composer['require']);

@@ -23,7 +23,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-mbstring": "*",
         "ext-pdo": "*",
         "hypervel/attributes": "^0.4",

@@ -43,7 +43,6 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhp;
 use Psr\Container\ContainerExceptionInterface;
 use ReflectionProperty;
 use stdClass;
@@ -56,19 +55,11 @@ use function Hypervel\Coroutine\parallel;
 use function in_array;
 use function spl_object_id;
 use function usleep;
-use function version_compare;
+
+require_once __DIR__ . '/Fixtures/ContainerBindWhenFixtures.php';
 
 class ContainerTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        if (version_compare(PHP_VERSION, '8.5.0', '>=')) {
-            require_once __DIR__ . '/Fixtures/ContainerBindWhenFixtures.php';
-        }
-    }
-
     public function testContainerSingleton(): void
     {
         $container = Container::setInstance(new Container);
@@ -1679,7 +1670,6 @@ class ContainerTest extends TestCase
         $this->assertInstanceOf(DevConcrete::class, $second);
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenBindsFirstConditionThatPasses(): void
     {
         $container = new Container;
@@ -1687,7 +1677,6 @@ class ContainerTest extends TestCase
         $this->assertInstanceOf(BindWhenTrueConcrete::class, $container->make(BindWhenInterface::class));
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenSingletonAttribute(): void
     {
         $container = new Container;
@@ -1699,7 +1688,6 @@ class ContainerTest extends TestCase
         $this->assertSame($first, $second);
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenScopedAttribute(): void
     {
         $container = new Container;
@@ -1713,7 +1701,6 @@ class ContainerTest extends TestCase
         $this->assertNotSame($first, $container->make(BindWhenScopedInterface::class));
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenThrowsWhenNoConditionPasses(): void
     {
         $this->expectException(BindingResolutionException::class);
@@ -1721,7 +1708,6 @@ class ContainerTest extends TestCase
         (new Container)->make(BindWhenNoMatchInterface::class);
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenIsReevaluatedAfterAnInitialMiss(): void
     {
         $container = new Container;
@@ -1742,7 +1728,6 @@ class ContainerTest extends TestCase
         );
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenTakesPrecedenceOverBind(): void
     {
         $container = new Container;
@@ -1754,7 +1739,6 @@ class ContainerTest extends TestCase
         );
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindWhenFallsThroughToBind(): void
     {
         $container = new Container;
@@ -1766,7 +1750,6 @@ class ContainerTest extends TestCase
         );
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testBindAndBindWhenResolveInDeclarationOrder(): void
     {
         $container = new Container;
@@ -1778,7 +1761,6 @@ class ContainerTest extends TestCase
         );
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testFirstWildcardBindWinsDuringAttributeResolution(): void
     {
         $container = new Container;
@@ -1790,7 +1772,6 @@ class ContainerTest extends TestCase
         );
     }
 
-    #[RequiresPhp('>= 8.5.0')]
     public function testMatchingBindWhenConditionMaterializesWorkerLifetimeBinding(): void
     {
         $container = new Container;

@@ -29,7 +29,7 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "firebase/php-jwt": "^7.0",
         "hypervel/attributes": "^0.4",

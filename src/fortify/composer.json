@@ -24,7 +24,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "chillerlan/php-qrcode": "^6.0",
         "guzzlehttp/psr7": "^3.1",
         "hypervel/attributes": "^0.4",

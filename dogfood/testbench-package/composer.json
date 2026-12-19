@@ -27,7 +27,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/console": "0.4.x-dev",
         "hypervel/contracts": "0.4.x-dev",
         "hypervel/support": "0.4.x-dev"

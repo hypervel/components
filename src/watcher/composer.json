@@ -30,10 +30,10 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-pcntl": "*",
         "ext-posix": "*",
-        "ext-swoole": "^6.3.1-stable",
+        "ext-swoole": "^6.3.2-stable",
         "hypervel/console": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/coroutine": "^0.4",

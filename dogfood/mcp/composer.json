@@ -3,7 +3,7 @@
     "description": "Local conformance harness for Hypervel MCP.",
     "type": "project",
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/components": "0.4.x-dev"
     },
     "license": "MIT",

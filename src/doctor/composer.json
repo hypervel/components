@@ -25,7 +25,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "composer-runtime-api": "^2.2",
         "composer/semver": "^3.5.1",
         "hypervel/attributes": "^0.4",

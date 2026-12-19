@@ -18,7 +18,7 @@ class StandaloneTest extends TestCase
     {
         $package = dirname(__DIR__, 2) . '/src/yaml';
         $metadata = json_decode(file_get_contents($package . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(['php' => '^8.4', 'ext-mbstring' => '*'], $metadata['require']);
+        $this->assertSame(['php' => '^8.5', 'ext-mbstring' => '*'], $metadata['require']);
 
         $probe = new Process([PHP_BINARY, '-n', '-r', 'echo extension_loaded("mbstring") ? "1" : "0";']);
         $probe->mustRun();

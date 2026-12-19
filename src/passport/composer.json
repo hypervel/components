@@ -25,7 +25,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-openssl": "*",
         "defuse/php-encryption": "^2.4",
         "firebase/php-jwt": "^7.0",

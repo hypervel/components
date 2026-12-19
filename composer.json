@@ -25,7 +25,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-ctype": "*",
         "ext-curl": "*",
         "ext-dom": "*",
@@ -42,7 +42,7 @@
         "ext-session": "*",
         "ext-simplexml": "*",
         "ext-sockets": "*",
-        "ext-swoole": "^6.3.1-stable",
+        "ext-swoole": "^6.3.2-stable",
         "ext-tokenizer": "*",
         "ext-zlib": "*",
         "composer-runtime-api": "^2.2",
@@ -109,7 +109,6 @@
         "symfony/http-kernel": "^8.2.2",
         "symfony/mailer": "^8.2.2",
         "symfony/mime": "^8.2.2",
-        "symfony/polyfill-php85": "^1.44.0",
         "symfony/polyfill-php86": "^1.44.1",
         "symfony/process": "^8.2.2",
         "symfony/property-access": "^8.2.2",

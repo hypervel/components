@@ -24,13 +24,12 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/conditionable": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/macroable": "^0.4",
-        "symfony/polyfill-php85": "^1.44.0",
         "symfony/polyfill-php86": "^1.44.1"
     },
     "suggest": {
