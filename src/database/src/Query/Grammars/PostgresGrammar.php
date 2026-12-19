@@ -40,6 +40,7 @@ use function str_contains;
 use function str_replace;
 use function strtolower;
 use function trim;
+use function version_compare;
 use function vsprintf;
 
 class PostgresGrammar extends Grammar
@@ -180,7 +181,9 @@ class PostgresGrammar extends Grammar
     {
         $language = $where['options']['language'] ?? 'english';
 
-        if (! in_array($language, $this->validFullTextLanguages())) {
+        if (! in_array($language, $this->validFullTextLanguages(), true)
+            || ! $this->serverSupportsFullTextLanguage($language)
+        ) {
             $language = 'english';
         }
 
@@ -260,6 +263,27 @@ class PostgresGrammar extends Grammar
             'turkish',
             'yiddish',
         ];
+    }
+
+    /**
+     * Determine if the database server ships with the given full text language.
+     */
+    protected function serverSupportsFullTextLanguage(string $language): bool
+    {
+        $version = match ($language) {
+            'estonian' => '18',
+            'esperanto', 'polish' => '19',
+            default => null,
+        };
+
+        if ($version === null) {
+            return true;
+        }
+
+        // Reopen a closed connection first, just like running the query would...
+        $this->connection->reconnectIfMissingConnection();
+
+        return version_compare($this->connection->getServerVersion(), $version, '>=');
     }
 
     /**
