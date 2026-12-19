@@ -8,6 +8,7 @@ use ArrayObject;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
+use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Support\Json;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
@@ -30,7 +31,7 @@ use function json_last_error_msg;
 use function sprintf;
 use function time;
 
-class JsonResponse extends BaseJsonResponse implements Transient
+class JsonResponse extends BaseJsonResponse implements Responsable, Transient
 {
     use Concerns\PreparesResponse;
     use ResponseTrait, Macroable {
@@ -197,6 +198,17 @@ class JsonResponse extends BaseJsonResponse implements Transient
     public function hasEncodingOption(int $option): bool
     {
         return (bool) ($this->encodingOptions & $option);
+    }
+
+    /**
+     * Create an HTTP response that represents the object.
+     *
+     * @param Request $request
+     * @return $this
+     */
+    public function toResponse(mixed $request): static
+    {
+        return $this;
     }
 
     /**

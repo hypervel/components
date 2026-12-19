@@ -393,6 +393,8 @@ return response()->json([
 ]);
 ```
 
+JSON responses implement `Hypervel\Contracts\Support\Responsable`, so you may return them from routes or controller methods that declare this return type.
+
 If you would like to create a JSONP response, you may use the `json` method in combination with the `withCallback` method:
 
 ```php

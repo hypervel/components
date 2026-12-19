@@ -73,13 +73,15 @@ class DebounceLock
     protected function resolveLockValues(mixed $job, ?int $debounceFor, ?int $maxWait): array
     {
         $cache = $this->resolveCache($job);
-        $ttl = max(($debounceFor ?? $this->getDebounceDelay($job)) * 10, 300);
+        $debounceDelay = $debounceFor ?? $this->getDebounceDelay($job) ?? 0;
+        $maxWait ??= $this->getMaxDebounceWait($job);
+        $ttl = max($debounceDelay * 10, 300, $maxWait !== null ? $maxWait + max($debounceDelay, 1) : 0);
 
         return [
             $cache,
             static::getKeyForConnection($job, $this->connection),
             $ttl,
-            $maxWait ?? $this->getMaxDebounceWait($job),
+            $maxWait,
         ];
     }
 
@@ -218,7 +220,11 @@ class DebounceLock
      */
     public function getMaxDebounceWait(mixed $job): ?int
     {
-        return $this->getAttributeInstance($job, DebounceFor::class)?->maxWait;
+        /** @var null|int $debounceMaxWait */
+        $debounceMaxWait = $job->debounceMaxWait
+            ?? $this->getAttributeInstance($job, DebounceFor::class)?->maxWait;
+
+        return $debounceMaxWait;
     }
 
     /**

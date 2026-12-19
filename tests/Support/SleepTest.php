@@ -747,6 +747,37 @@ class SleepTest extends TestCase
         $this->assertSame($datetime, Date::now()->toDateTimeString());
     }
 
+    public function testItCanPreventStraySleeping(): void
+    {
+        $this->assertFalse(Sleep::preventingStraySleeping());
+
+        Sleep::preventStraySleeping();
+
+        $this->assertTrue(Sleep::preventingStraySleeping());
+
+        $this->assertSame(
+            'completed',
+            Sleep::for(1)->second()->while(fn (): bool => false)->then(fn (): string => 'completed'),
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Attempted to sleep for [1000ms] without faking.');
+
+        Sleep::for(1)->second();
+    }
+
+    public function testFakeWorksWhenPreventingStray(): void
+    {
+        Sleep::preventStraySleeping();
+        Sleep::fake();
+
+        $this->assertFalse(Sleep::preventingStraySleeping());
+
+        Sleep::for(1)->second();
+
+        Sleep::assertSleptTimes(1);
+    }
+
     public function testFakeDoesNotNeedToSyncWithCarbon(): void
     {
         Carbon::setTestNow('2000-01-01 00:00:00');

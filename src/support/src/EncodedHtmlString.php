@@ -13,6 +13,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Override;
 
 use function htmlspecialchars;
+use function is_int;
 
 class EncodedHtmlString extends HtmlString
 {
@@ -65,9 +66,15 @@ class EncodedHtmlString extends HtmlString
     {
         $encoder = CoroutineContext::get(self::ENCODER_CONTEXT_KEY) ?? static::$encodeUsingFactory;
 
-        return $encoder === null
-            ? static::convert((string) ($value ?? ''), doubleEncode: $doubleEncode)
-            : $encoder($value, $doubleEncode);
+        if ($encoder !== null) {
+            return $encoder($value, $doubleEncode);
+        }
+
+        if (is_int($value) && static::class === self::class) {
+            return (string) $value;
+        }
+
+        return static::convert((string) ($value ?? ''), doubleEncode: $doubleEncode);
     }
 
     /**

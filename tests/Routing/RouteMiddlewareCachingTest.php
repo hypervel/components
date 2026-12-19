@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Pipeline\PipeDescriptor;
 use Hypervel\Routing\CallableDispatcher;
@@ -286,6 +287,39 @@ class RouteMiddlewareCachingTest extends RoutingTestCase
         $this->assertNull($route->middlewareDescriptors);
         $this->assertNull($route->middlewarePipeline);
         $this->assertNull($route->resolvedMiddleware);
+    }
+
+    public function testDirectDispatchConvertsCustomResponsableUsingInvocationRequest(): void
+    {
+        $router = $this->getRouter();
+        $paths = [];
+
+        $router->get('{slug}', [
+            'middleware' => TestMiddleware::class,
+            'uses' => function () use (&$paths): JsonResponse {
+                return new class($paths) extends JsonResponse {
+                    /**
+                     * @param list<string> $paths
+                     */
+                    public function __construct(private array &$paths)
+                    {
+                        parent::__construct(['ok' => true]);
+                    }
+
+                    public function toResponse(mixed $request): static
+                    {
+                        $this->paths[] = $request->path();
+
+                        return $this;
+                    }
+                };
+            },
+        ]);
+
+        $router->dispatch(Request::create('/example', 'GET'));
+        $router->dispatch(Request::create('/second', 'GET'));
+
+        $this->assertSame(['example', 'example', 'example', 'second', 'second', 'second'], $paths);
     }
 
     protected function getRouter(?Container $container = null): Router

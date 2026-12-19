@@ -1228,6 +1228,24 @@ class Collection extends BaseCollection implements QueueableCollection
     }
 
     /**
+     * Prepare the object after unserialization.
+     */
+    public function __wakeup(): void
+    {
+        if (! Model::isAutomaticallyEagerLoadingRelationships()) {
+            return;
+        }
+
+        $callback = fn (array $tuples) => $this->loadMissingRelationshipChain($tuples);
+
+        foreach ($this->items as $model) {
+            if ($model instanceof Model) {
+                $model->autoloadRelationsUsing($callback, $this);
+            }
+        }
+    }
+
+    /**
      * Flush all static state.
      */
     public static function flushState(): void

@@ -133,13 +133,6 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     protected static array $defaultMapping = [];
 
     /**
-     * Whether each collection class inherits the methods duplicates() does without when it walks the unique items.
-     *
-     * @var array<class-string<self>, bool>
-     */
-    protected static array $defaultShifting = [];
-
-    /**
      * Create a new collection.
      *
      * The object template preserves key and value inference for Arrayable inputs.
@@ -475,32 +468,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             ])));
 
         $items = $useOriginal ? $this : $this->map($this->valueRetriever($callback));
-        $uniqueItems = $items->unique(null, $strict);
+        $unique = array_values($items->unique(null, $strict)->all());
 
+        // Mapping can downgrade the collection type to match projected values, so resolve the comparator from $items.
         $compare = $items->duplicateComparator($strict);
 
         $duplicates = $this->newInstance();
 
-        // A collection class that customizes a method the walk below does without keeps Laravel's loop.
-        $uniqueClass = $uniqueItems::class;
-        if ($uniqueClass !== self::class && ! (static::$defaultShifting[$uniqueClass] ??= static::inheritsCollectionMethods($uniqueClass, [
-            'first', 'isEmpty', 'isNotEmpty', 'shift',
-        ]))) {
-            foreach ($items as $key => $value) {
-                if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
-                    $uniqueItems->shift();
-                } else {
-                    // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
-                    $duplicates[$key] = $value;
-                }
-            }
-
-            return $duplicates;
-        }
-
-        // Unlike Laravel, the unique items are walked by position. Shifting each one off the front
-        // renumbers the rest every time, so the cost grew with the square of the item count.
-        $unique = array_values($uniqueItems->items);
         $count = count($unique);
         $position = 0;
 
@@ -2186,8 +2160,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         static::flushMacros();
         static::flushProxies();
+        static::flushResolvedResources();
         static::$defaultFiltering = [];
         static::$defaultMapping = [];
-        static::$defaultShifting = [];
     }
 }

@@ -25,14 +25,6 @@ class SyncJob extends Job
     }
 
     /**
-     * Release the job back into the queue after (n) seconds.
-     */
-    public function release(int $delay = 0): void
-    {
-        parent::release($delay);
-    }
-
-    /**
      * Get the number of times the job has been attempted.
      */
     public function attempts(): int

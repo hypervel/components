@@ -870,6 +870,7 @@ class SupportStrTest extends TestCase
     public function testIsUrl(): void
     {
         $this->assertTrue(Str::isUrl('https://hypervel.org'));
+        $this->assertTrue(Str::isUrl('HTTPS://hypervel.org'));
         $this->assertTrue(Str::isUrl('http://localhost'));
         $this->assertTrue(Str::isUrl('http://l'));
         $this->assertTrue(Str::isUrl('http://l:8000'));
@@ -881,10 +882,24 @@ class SupportStrTest extends TestCase
         $this->assertTrue(Str::isUrl('https://xn--e1afmkfd.xn--p1ai'));
         $this->assertTrue(Str::isUrl('https://xn--e1afmkfd.xn--e1afmkfd.xn--p1ai'));
         $this->assertTrue(Str::isUrl('https://1.xn--e1afmkfd.xn--p1ai'));
+        $this->assertTrue(Str::isUrl('coap+tcp://example.com'));
+        $this->assertFalse(Str::isUrl('iris-beep://example.com'));
+        $this->assertFalse(Str::isUrl("http\u{017F}://example.com"));
         $this->assertFalse(Str::isUrl('invalid url'));
         $this->assertFalse(Str::isUrl('http://.'));
         $this->assertFalse(Str::isUrl('http://...'));
         $this->assertFalse(Str::isUrl('http:///path'));
+    }
+
+    public function testIsUrlWithProtocolsThatContainRegexCharacters(): void
+    {
+        $this->assertTrue(Str::isUrl('git+https://github.com/hypervel/components.git', ['git+https']));
+        $this->assertTrue(Str::isUrl('git+HTTPS://github.com/hypervel/components.git', ['git+https']));
+        $this->assertFalse(Str::isUrl('gitttthttps://github.com/hypervel/components.git', ['git+https']));
+        $this->assertFalse(Str::isUrl("git+http\u{017F}://github.com/hypervel/components.git", ['git+https']));
+        $this->assertFalse(Str::isUrl("http\u{017F}://example.com", ['http', 'https']));
+        $this->assertTrue(Str::isUrl('iris.beep://example.com', ['iris.beep']));
+        $this->assertFalse(Str::isUrl('iris-beep://example.com', ['iris.beep']));
     }
 
     #[DataProvider('validUuidList')]
@@ -991,6 +1006,12 @@ class SupportStrTest extends TestCase
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 1, false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 4, false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 42, false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', null, false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', 4, false],
+            ['urn:uuid:a0a2a2d2-0b87-4a18-83f2-2529882be2de', 4, false],
+            ['a0a2a2d20b874a1883f22529882be2de', 4, false],
+            ['{00000000-0000-0000-0000-000000000000}', 0, false],
+            ['{FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF}', 'max', false],
         ];
     }
 

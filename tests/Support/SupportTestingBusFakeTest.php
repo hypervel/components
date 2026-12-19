@@ -857,6 +857,32 @@ class SupportTestingBusFakeTest extends TestCase
         }
     }
 
+    public function testAssertBatchedJob(): void
+    {
+        $this->fake->batch([
+            [new BusJobWithPropertiesStub('pending'), new BusJobWithPropertiesStub('complete')],
+            new BusJobWithPropertiesStub('failed'),
+        ])->dispatch();
+
+        $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, 3);
+        $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, ['status' => 'complete']);
+        $this->fake->assertBatchedJob(fn (BusJobWithPropertiesStub $job): bool => $job->status === 'failed');
+
+        try {
+            $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, ['status' => 'cancelled']);
+            $this->fail();
+        } catch (ExpectationFailedException $e) {
+            $this->assertStringContainsString('The expected [' . BusJobWithPropertiesStub::class . '] job was not batched.', $e->getMessage());
+        }
+
+        try {
+            $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, 2);
+            $this->fail();
+        } catch (ExpectationFailedException $e) {
+            $this->assertStringContainsString('The expected [' . BusJobWithPropertiesStub::class . '] job was batched 3 times instead of 2 times.', $e->getMessage());
+        }
+    }
+
     public function testAssertNothingPlacedPasses(): void
     {
         $this->fake->assertNothingPlaced();

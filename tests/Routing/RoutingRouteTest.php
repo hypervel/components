@@ -34,6 +34,7 @@ use Hypervel\Routing\Events\ResponsePrepared;
 use Hypervel\Routing\Events\Routing;
 use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Routing\Middleware\SubstituteBindings;
+use Hypervel\Routing\Middleware\ThrottleRequests;
 use Hypervel\Routing\ResourceRegistrar;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteCollection;
@@ -432,6 +433,30 @@ class RoutingRouteTest extends TestCase
         $this->assertTrue($_SERVER['__middleware.group']);
 
         unset($_SERVER['__middleware.group']);
+    }
+
+    public function testMiddlewareGroupsAreExpandedForBothTheStackAndExclusions(): void
+    {
+        $router = $this->getRouter();
+        $router->aliasMiddleware('two', RoutingTestMiddlewareGroupTwo::class);
+        $router->middlewareGroup('first', [RoutingTestMiddlewareGroupOne::class, 'two:abigail']);
+        $router->middlewareGroup('web', ['first', 'two:taylor']);
+        $closure = fn ($request, $next) => $next($request);
+
+        $this->assertSame([
+            RoutingTestMiddlewareGroupTwo::class . ':taylor',
+            $closure,
+        ], $router->resolveMiddleware(['web', 'inline' => $closure, 'two:taylor'], ['first']));
+    }
+
+    public function testExcludingParentMiddlewarePreservesParameterizedMiddleware(): void
+    {
+        $router = $this->getRouter();
+        $router->aliasMiddleware('throttle', RoutingTestChildThrottleMiddleware::class);
+
+        $this->assertSame([
+            RoutingTestChildThrottleMiddleware::class . ':60,1',
+        ], $router->resolveMiddleware(['throttle', 'throttle:60,1'], [ThrottleRequests::class]));
     }
 
     public function testMiddlewareGroupsCannotReferenceItself(): void
@@ -1315,6 +1340,24 @@ class RoutingRouteTest extends TestCase
         }]);
         $router->model('bar', RouteModelInterface::class);
         $this->assertSame('TAYLOR', $router->dispatch(Request::create('foo/taylor', 'GET'))->getContent());
+    }
+
+    public function testRouteDependenciesPreserveBoundSubclassesAfterInjection(): void
+    {
+        $router = $this->getRouter();
+        $model = new RouteModelBindingStub;
+
+        $router->bind('post', fn () => $model);
+        $router->get('teams/{team}/posts/{post}', [
+            'middleware' => SubstituteBindings::class,
+            'uses' => function (stdClass $service, string $team, Model $post) use ($model): string {
+                $this->assertSame($model, $post);
+
+                return $team;
+            },
+        ]);
+
+        $this->assertSame('north', $router->dispatch(Request::create('teams/north/posts/1'))->getContent());
     }
 
     public function testRouteDependenciesCanBeResolvedThroughAttributes(): void
@@ -2899,6 +2942,10 @@ class RoutingTestMiddlewareGroupTwo
     {
         return new Response('caught ' . $parameter);
     }
+}
+
+class RoutingTestChildThrottleMiddleware extends ThrottleRequests
+{
 }
 
 // See comment on RouteModelBindingStub for why resolveRouteBinding() is overridden.

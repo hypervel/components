@@ -204,7 +204,9 @@ class Pipeline implements PipelineContract, Transient
      */
     protected function carry(): Closure
     {
-        return function ($stack, $pipe) {
+        $carryHandler = $this->carryHandler();
+
+        return function ($stack, $pipe) use ($carryHandler) {
             $method = $this->method;
             $parameters = [];
 
@@ -226,7 +228,7 @@ class Pipeline implements PipelineContract, Transient
                 $isService = is_string($pipe) && ! str_contains($pipe, ':') && ! function_exists($pipe);
             }
 
-            return function ($passable) use ($stack, $pipe, $isService, $method, $parameters) {
+            return function ($passable) use ($stack, $pipe, $isService, $method, $parameters, $carryHandler) {
                 try {
                     if ($isService) {
                         $pipe = $this->getContainer()->make($pipe);
@@ -245,7 +247,9 @@ class Pipeline implements PipelineContract, Transient
                         ? $pipe->{$method}($value, $stack, ...$parameters)
                         : $pipe($value, $stack, ...$parameters);
 
-                    return $this->handleCarry($carry);
+                    return $carryHandler !== null
+                        ? $carryHandler($carry, $passable)
+                        : $this->handleCarry($carry);
                 } catch (Throwable $e) {
                     return $this->handleException($passable, $e);
                 }
@@ -315,6 +319,16 @@ class Pipeline implements PipelineContract, Transient
         $this->container = $container;
 
         return $this;
+    }
+
+    /**
+     * Get the passable-aware carry handler, or null to call handleCarry().
+     *
+     * @return null|Closure(mixed, mixed): mixed
+     */
+    protected function carryHandler(): ?Closure
+    {
+        return null;
     }
 
     /**

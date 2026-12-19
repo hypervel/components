@@ -26,6 +26,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function serialize;
+use function unserialize;
 
 class FailOnExceptionMiddlewareTest extends TestCase
 {
@@ -67,6 +68,15 @@ class FailOnExceptionMiddlewareTest extends TestCase
         $expectedToFail ? $job->assertFailed() : $job->assertNotFailed();
     }
 
+    #[DataProvider('middlewareDataProvider')]
+    public function testMiddlewareCanBeSerialized(
+        string $thrown,
+        FailOnException $middleware,
+        bool $expectedToFail
+    ): void {
+        $this->testMiddleware($thrown, unserialize(serialize($middleware)), $expectedToFail);
+    }
+
     /**
      * Provide exceptions and their failure predicates.
      *
@@ -86,6 +96,37 @@ class FailOnExceptionMiddlewareTest extends TestCase
                 false,
             ],
         ];
+    }
+
+    #[TestWith(['abc', true])]
+    #[TestWith(['tots', false])]
+    public function testMiddlewareWithClosureCanBeSerialized(mixed $value, bool $expectedToFail): void
+    {
+        $expected = 'abc';
+
+        FailOnExceptionMiddlewareTestJob::$_middleware = [
+            unserialize(serialize(new FailOnException(fn (Throwable $thrown, FailOnExceptionMiddlewareTestJob $job): bool => $job->value === $expected))),
+        ];
+
+        $job = new FailOnExceptionMiddlewareTestJob(InvalidArgumentException::class, $value);
+        $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
+
+        $fakeJob = new FakeJob;
+        $job->setJob($fakeJob);
+
+        $caughtException = null;
+
+        try {
+            $instance->call($fakeJob, [
+                'command' => serialize($job),
+            ]);
+        } catch (InvalidArgumentException $exception) {
+            $caughtException = $exception;
+        }
+
+        $this->assertInstanceOf(InvalidArgumentException::class, $caughtException, 'Did not throw expected exception');
+
+        $expectedToFail ? $job->assertFailed() : $job->assertNotFailed();
     }
 
     #[TestWith(['abc', true])]

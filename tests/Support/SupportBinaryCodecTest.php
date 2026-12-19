@@ -12,6 +12,7 @@ use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
 use function array_is_list;
+use function bin2hex;
 use function str_repeat;
 
 class SupportBinaryCodecTest extends TestCase
@@ -93,8 +94,6 @@ class SupportBinaryCodecTest extends TestCase
 
     public function testBlankValuesDoNotReachCustomOrInvalidFormats(): void
     {
-        $blankBinary = str_repeat("\0", 16);
-
         BinaryCodec::register(
             'custom',
             static fn (Uuid|Ulid|string|null $value): ?string => 'custom-encode',
@@ -106,26 +105,63 @@ class SupportBinaryCodecTest extends TestCase
             static fn (?string $value): ?string => 'custom-decode',
         );
 
-        $this->assertNull(BinaryCodec::encode($blankBinary, 'custom'));
-        $this->assertNull(BinaryCodec::decode($blankBinary, 'custom'));
-        $this->assertNull(BinaryCodec::encode($blankBinary, 'uuid'));
-        $this->assertNull(BinaryCodec::decode($blankBinary, 'uuid'));
-        $this->assertNull(BinaryCodec::encode($blankBinary, 'invalid'));
-        $this->assertNull(BinaryCodec::decode($blankBinary, 'invalid'));
+        foreach ([null, '', " \t\n", str_repeat(' ', 16)] as $blank) {
+            $this->assertNull(BinaryCodec::encode($blank, 'custom'));
+            $this->assertNull(BinaryCodec::decode($blank, 'custom'));
+            $this->assertNull(BinaryCodec::encode($blank, 'uuid'));
+            $this->assertNull(BinaryCodec::decode($blank, 'uuid'));
+            $this->assertNull(BinaryCodec::encode($blank, 'invalid'));
+            $this->assertNull(BinaryCodec::decode($blank, 'invalid'));
+        }
     }
 
-    public function testEncodeThrowsOnInvalidFormat(): void
+    public function testNullByteBinaryValuesReachCustomAndOverriddenCodecs(): void
+    {
+        $ipv4Zero = str_repeat("\0", 4);
+        $nilUuid = str_repeat("\0", 16);
+
+        BinaryCodec::register(
+            'custom',
+            static fn (Uuid|Ulid|string|null $value): string => bin2hex((string) $value),
+            static fn (?string $value): string => bin2hex((string) $value),
+        );
+        BinaryCodec::register(
+            'uuid',
+            static fn (Uuid|Ulid|string|null $value): string => bin2hex((string) $value),
+            static fn (?string $value): string => bin2hex((string) $value),
+        );
+
+        $this->assertSame('00000000', BinaryCodec::encode($ipv4Zero, 'custom'));
+        $this->assertSame('00000000', BinaryCodec::decode($ipv4Zero, 'custom'));
+        $this->assertSame(str_repeat('00', 16), BinaryCodec::encode($nilUuid, 'uuid'));
+        $this->assertSame(str_repeat('00', 16), BinaryCodec::decode($nilUuid, 'uuid'));
+    }
+
+    #[DataProvider('invalidFormatValueProvider')]
+    public function testEncodeThrowsOnInvalidFormat(string $value): void
     {
         $this->expectExceptionObject(new InvalidArgumentException('Format [invalid] is invalid.'));
 
-        BinaryCodec::encode('value', 'invalid');
+        BinaryCodec::encode($value, 'invalid');
     }
 
-    public function testDecodeThrowsOnInvalidFormat(): void
+    #[DataProvider('invalidFormatValueProvider')]
+    public function testDecodeThrowsOnInvalidFormat(string $value): void
     {
         $this->expectExceptionObject(new InvalidArgumentException('Format [invalid] is invalid.'));
 
-        BinaryCodec::decode('value', 'invalid');
+        BinaryCodec::decode($value, 'invalid');
+    }
+
+    /**
+     * Provide non-blank values that must trigger invalid-format errors.
+     */
+    public static function invalidFormatValueProvider(): array
+    {
+        return [
+            'string' => ['value'],
+            'null bytes' => [str_repeat("\0", 16)],
+        ];
     }
 
     public function testUuidEncodeFromString(): void
@@ -200,8 +236,30 @@ class SupportBinaryCodecTest extends TestCase
         $this->assertSame($ulid, BinaryCodec::decode($ulid, 'ulid'));
     }
 
-    #[DataProvider('blankBuiltInBinaryProvider')]
-    public function testBlankBuiltInBinaryValuesRoundTrip(string $format, string $binary): void
+    public function testNilUuidBinaryRoundTrip(): void
+    {
+        $bytes = str_repeat("\0", 16);
+        $uuid = '00000000-0000-0000-0000-000000000000';
+
+        $this->assertSame($bytes, BinaryCodec::encode($bytes, 'uuid'));
+        $this->assertSame($uuid, BinaryCodec::decode($bytes, 'uuid'));
+        $this->assertSame($bytes, BinaryCodec::encode($uuid, 'uuid'));
+        $this->assertSame($uuid, BinaryCodec::decode(BinaryCodec::encode($uuid, 'uuid'), 'uuid'));
+    }
+
+    public function testZeroUlidBinaryRoundTrip(): void
+    {
+        $bytes = str_repeat("\0", 16);
+        $ulid = str_repeat('0', 26);
+
+        $this->assertSame($bytes, BinaryCodec::encode($bytes, 'ulid'));
+        $this->assertSame($ulid, BinaryCodec::decode($bytes, 'ulid'));
+        $this->assertSame($bytes, BinaryCodec::encode($ulid, 'ulid'));
+        $this->assertSame($ulid, BinaryCodec::decode(BinaryCodec::encode($ulid, 'ulid'), 'ulid'));
+    }
+
+    #[DataProvider('spaceBuiltInBinaryProvider')]
+    public function testSpaceBuiltInBinaryValuesRoundTrip(string $format, string $binary): void
     {
         $text = match ($format) {
             'uuid' => Uuid::fromBinary($binary)->toString(),
@@ -214,15 +272,40 @@ class SupportBinaryCodecTest extends TestCase
     }
 
     /**
-     * Provide binary identifiers whose bytes are blank strings.
+     * Provide 16-byte whitespace binary identifiers for built-in formats.
      */
-    public static function blankBuiltInBinaryProvider(): array
+    public static function spaceBuiltInBinaryProvider(): array
     {
         return [
-            'nil uuid' => ['uuid', str_repeat("\0", 16)],
             'space uuid' => ['uuid', str_repeat(' ', 16)],
-            'nil ulid' => ['ulid', str_repeat("\0", 16)],
             'space ulid' => ['ulid', str_repeat(' ', 16)],
+        ];
+    }
+
+    #[DataProvider('wrongLengthNullBinaryProvider')]
+    public function testWrongLengthNullBinaryThrowsForBuiltInFormats(string $format, string $operation): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $bytes = str_repeat("\0", 4);
+
+        if ($operation === 'encode') {
+            BinaryCodec::encode($bytes, $format);
+        } else {
+            BinaryCodec::decode($bytes, $format);
+        }
+    }
+
+    /**
+     * Provide built-in format and operation pairs for wrong-length NUL binary checks.
+     */
+    public static function wrongLengthNullBinaryProvider(): array
+    {
+        return [
+            'encode uuid' => ['uuid', 'encode'],
+            'decode uuid' => ['uuid', 'decode'],
+            'encode ulid' => ['ulid', 'encode'],
+            'decode ulid' => ['ulid', 'decode'],
         ];
     }
 

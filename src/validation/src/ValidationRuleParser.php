@@ -591,10 +591,10 @@ class ValidationRuleParser
             return false;
         }
 
-        // A name character keeps common numeric and ISO date literals inline while
-        // still allowing digit-leading and hyphenated field path segments.
+        // A name or wildcard character keeps common numeric and ISO date literals inline while
+        // still allowing leading wildcards, digit-leading, and hyphenated field path segments.
         return preg_match(
-            '/^(?=.*[A-Za-z_])[A-Za-z0-9_-]+(\\\?\.[A-Za-z0-9_*-]+)*$/',
+            '/^(?=.*[A-Za-z_*])[A-Za-z0-9_*-]+(\\\?\.[A-Za-z0-9_*-]+)*$/',
             $argument,
         ) === 1;
     }

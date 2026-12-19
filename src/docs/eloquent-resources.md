@@ -124,6 +124,8 @@ class User extends Model
 }
 ```
 
+If a model subclass does not declare its own `UseResource` attribute and no matching resource class is found by naming convention, Hypervel checks parent classes in inheritance order for a `UseResource` attribute.
+
 Alternatively, you may specify the resource class by passing it to the `toResource` method:
 
 ```php
@@ -169,6 +171,8 @@ class User extends Model
     // ...
 }
 ```
+
+If a model subclass does not declare its own `UseResourceCollection` or `UseResource` attribute and no matching resource collection or resource class is found by naming convention, Hypervel checks parent classes in inheritance order for those attributes.
 
 Alternatively, you may specify the resource collection class by passing it to the `toResourceCollection` method:
 

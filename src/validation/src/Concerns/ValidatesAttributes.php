@@ -330,10 +330,11 @@ trait ValidatesAttributes
             return false;
         }
 
-        $target = $this->getDateTimestamp($parameters[0]);
+        $isWildcardField = $this->comparesToWildcardField();
+        $target = $isWildcardField ? null : $this->getDateTimestamp($parameters[0]);
 
-        if ($target === null && ValidationRuleParser::looksLikeDateFieldReference($parameters[0])) {
-            $fieldValue = $this->getValue($parameters[0]);
+        if ($target === null && ($isWildcardField || ValidationRuleParser::looksLikeDateFieldReference($parameters[0]))) {
+            $fieldValue = $this->getValue((string) $parameters[0]);
 
             if ($fieldValue === null) {
                 return true;
@@ -387,23 +388,24 @@ trait ValidatesAttributes
             return false;
         }
 
-        $target = $this->getDateTimeWithOptionalFormat($format, $argument);
+        $isWildcardField = $this->comparesToWildcardField();
+        $target = $isWildcardField ? null : $this->getDateTimeWithOptionalFormat($format, $argument);
 
         if ($target !== null) {
             return $this->compare($current, $target, $operator);
         }
 
-        if (! ValidationRuleParser::looksLikeDateFieldReference($argument)) {
+        if (! $isWildcardField && ! ValidationRuleParser::looksLikeDateFieldReference($argument)) {
             return false;
         }
 
-        $fieldValue = $this->getValue($argument);
+        $fieldValue = $this->getValue((string) $argument);
 
         if ($fieldValue === null) {
             return true;
         }
 
-        $targetFormat = $this->getDateFormat($argument) ?: $format;
+        $targetFormat = $this->getDateFormat((string) $argument) ?: $format;
         $target = $this->getDateTimeWithOptionalFormat($targetFormat, $fieldValue);
 
         return $target !== null && $this->compare($current, $target, $operator);
@@ -3326,6 +3328,20 @@ trait ValidatesAttributes
         }
 
         return $value instanceof File;
+    }
+
+    /**
+     * Determine if the current rule compares against a wildcard field, whose asterisks were replaced by data keys.
+     */
+    protected function comparesToWildcardField(): bool
+    {
+        if ($this->currentRule === null || (is_string($this->currentRule) && ! str_contains($this->currentRule, '*'))) {
+            return false;
+        }
+
+        [, $parameters] = $this->parseRuleDeclaration($this->currentRule);
+
+        return is_string($parameters[0] ?? null) && str_contains($parameters[0], '*');
     }
 
     /**

@@ -38,6 +38,13 @@ class WithoutMiddlewareAttributeTest extends RoutingTestCase
             'all',
             'except-index',
         ], $route->excludedMiddleware());
+
+        $route = Route::get('/', [MethodOnlyWithoutMiddlewareController::class, 'index']);
+        $this->assertSame(['only-index'], $route->excludedMiddleware());
+
+        $route = Route::get('/', [MethodOnlyWithoutMiddlewareController::class, 'show']);
+        $this->assertSame([], $route->excludedMiddleware());
+        $this->assertSame(['merged'], $route->withoutMiddleware('merged')->excludedMiddleware());
     }
 
     public function testAttributePreservesFalsyMiddlewareNames(): void
@@ -67,6 +74,20 @@ class WithoutMiddlewareAttributeController
 
 class ChildWithoutMiddlewareAttributeController extends WithoutMiddlewareAttributeController
 {
+}
+
+class MethodOnlyWithoutMiddlewareController
+{
+    #[WithoutMiddleware('only-index')]
+    public function index(): void
+    {
+        // ...
+    }
+
+    public function show(): void
+    {
+        // ...
+    }
 }
 
 #[WithoutMiddleware('0')]

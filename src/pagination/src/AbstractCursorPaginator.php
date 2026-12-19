@@ -594,6 +594,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public static function flushState(): void
     {
+        static::flushResolvedResources();
         static::$currentCursorResolver = null;
     }
 

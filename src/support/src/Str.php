@@ -28,6 +28,7 @@ use Traversable;
 use voku\helper\ASCII;
 
 use function array_all;
+use function array_any;
 use function array_fill;
 use function array_filter;
 use function array_key_exists;
@@ -86,6 +87,7 @@ use function str_repeat;
 use function str_replace;
 use function str_starts_with;
 use function str_word_count;
+use function strcasecmp;
 use function strip_tags;
 use function strlen;
 use function strpos;
@@ -108,6 +110,114 @@ class Str
      * The list of characters that are considered "invisible" in strings.
      */
     public const string INVISIBLE_CHARACTERS = '\x{0009}\x{0020}\x{00A0}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180E}\x{2000}\x{2001}\x{2002}\x{2003}\x{2004}\x{2005}\x{2006}\x{2007}\x{2008}\x{2009}\x{200A}\x{200B}\x{200C}\x{200D}\x{200E}\x{200F}\x{202F}\x{205F}\x{2060}\x{2061}\x{2062}\x{2063}\x{2064}\x{2065}\x{206A}\x{206B}\x{206C}\x{206D}\x{206E}\x{206F}\x{3000}\x{2800}\x{3164}\x{FEFF}\x{FFA0}\x{1D159}\x{1D173}\x{1D174}\x{1D175}\x{1D176}\x{1D177}\x{1D178}\x{1D179}\x{1D17A}\x{E0020}';
+
+    /**
+     * The default URL protocols accepted by Str::isUrl().
+     */
+    private const array DEFAULT_URL_PROTOCOLS = [
+        'aaa' => true, 'aaas' => true, 'about' => true, 'acap' => true, 'acct' => true, 'acd' => true,
+        'acr' => true, 'adiumxtra' => true, 'adt' => true, 'afp' => true, 'afs' => true, 'aim' => true,
+        'amss' => true, 'android' => true, 'appdata' => true, 'apt' => true, 'ark' => true,
+        'attachment' => true, 'aw' => true, 'barion' => true, 'beshare' => true, 'bitcoin' => true,
+        'bitcoincash' => true, 'blob' => true, 'bolo' => true, 'browserext' => true, 'calculator' => true,
+        'callto' => true, 'cap' => true, 'cast' => true, 'casts' => true, 'chrome' => true,
+        'chrome-extension' => true, 'cid' => true, 'coap' => true, 'coap+tcp' => true, 'coap+ws' => true,
+        'coaps' => true, 'coaps+tcp' => true, 'coaps+ws' => true, 'com-eventbrite-attendee' => true,
+        'content' => true, 'conti' => true, 'crid' => true, 'cvs' => true, 'dab' => true, 'data' => true,
+        'dav' => true, 'diaspora' => true, 'dict' => true, 'did' => true, 'dis' => true,
+        'dlna-playcontainer' => true, 'dlna-playsingle' => true, 'dns' => true, 'dntp' => true,
+        'dpp' => true, 'drm' => true, 'drop' => true, 'dtn' => true, 'dvb' => true, 'ed2k' => true,
+        'elsi' => true, 'example' => true, 'facetime' => true, 'fax' => true, 'feed' => true,
+        'feedready' => true, 'file' => true, 'filesystem' => true, 'finger' => true,
+        'first-run-pen-experience' => true, 'fish' => true, 'fm' => true, 'ftp' => true,
+        'fuchsia-pkg' => true, 'geo' => true, 'gg' => true, 'git' => true, 'gizmoproject' => true,
+        'go' => true, 'gopher' => true, 'graph' => true, 'gtalk' => true, 'h323' => true, 'ham' => true,
+        'hcap' => true, 'hcp' => true, 'http' => true, 'https' => true, 'hxxp' => true, 'hxxps' => true,
+        'hydrazone' => true, 'iax' => true, 'icap' => true, 'icon' => true, 'im' => true, 'imap' => true,
+        'info' => true, 'iotdisco' => true, 'ipn' => true, 'ipp' => true, 'ipps' => true, 'irc' => true,
+        'irc6' => true, 'ircs' => true, 'iris' => true, 'iris.beep' => true, 'iris.lwz' => true,
+        'iris.xpc' => true, 'iris.xpcs' => true, 'isostore' => true, 'itms' => true, 'jabber' => true,
+        'jar' => true, 'jms' => true, 'keyparc' => true, 'lastfm' => true, 'ldap' => true, 'ldaps' => true,
+        'leaptofrogans' => true, 'lorawan' => true, 'lvlt' => true, 'magnet' => true, 'mailserver' => true,
+        'mailto' => true, 'maps' => true, 'market' => true, 'message' => true, 'mid' => true, 'mms' => true,
+        'modem' => true, 'mongodb' => true, 'moz' => true, 'ms-access' => true,
+        'ms-browser-extension' => true, 'ms-calculator' => true, 'ms-drive-to' => true,
+        'ms-enrollment' => true, 'ms-excel' => true, 'ms-eyecontrolspeech' => true,
+        'ms-gamebarservices' => true, 'ms-gamingoverlay' => true, 'ms-getoffice' => true, 'ms-help' => true,
+        'ms-infopath' => true, 'ms-inputapp' => true, 'ms-lockscreencomponent-config' => true,
+        'ms-media-stream-id' => true, 'ms-mixedrealitycapture' => true, 'ms-mobileplans' => true,
+        'ms-officeapp' => true, 'ms-people' => true, 'ms-project' => true, 'ms-powerpoint' => true,
+        'ms-publisher' => true, 'ms-restoretabcompanion' => true, 'ms-screenclip' => true,
+        'ms-screensketch' => true, 'ms-search' => true, 'ms-search-repair' => true,
+        'ms-secondary-screen-controller' => true, 'ms-secondary-screen-setup' => true,
+        'ms-settings' => true, 'ms-settings-airplanemode' => true, 'ms-settings-bluetooth' => true,
+        'ms-settings-camera' => true, 'ms-settings-cellular' => true, 'ms-settings-cloudstorage' => true,
+        'ms-settings-connectabledevices' => true, 'ms-settings-displays-topology' => true,
+        'ms-settings-emailandaccounts' => true, 'ms-settings-language' => true,
+        'ms-settings-location' => true, 'ms-settings-lock' => true, 'ms-settings-nfctransactions' => true,
+        'ms-settings-notifications' => true, 'ms-settings-power' => true, 'ms-settings-privacy' => true,
+        'ms-settings-proximity' => true, 'ms-settings-screenrotation' => true, 'ms-settings-wifi' => true,
+        'ms-settings-workplace' => true, 'ms-spd' => true, 'ms-sttoverlay' => true, 'ms-transit-to' => true,
+        'ms-useractivityset' => true, 'ms-virtualtouchpad' => true, 'ms-visio' => true,
+        'ms-walk-to' => true, 'ms-whiteboard' => true, 'ms-whiteboard-cmd' => true, 'ms-word' => true,
+        'msnim' => true, 'msrp' => true, 'msrps' => true, 'mss' => true, 'mtqp' => true, 'mumble' => true,
+        'mupdate' => true, 'mvn' => true, 'news' => true, 'nfs' => true, 'ni' => true, 'nih' => true,
+        'nntp' => true, 'notes' => true, 'ocf' => true, 'oid' => true, 'onenote' => true,
+        'onenote-cmd' => true, 'opaquelocktoken' => true, 'openpgp4fpr' => true, 'pack' => true,
+        'palm' => true, 'paparazzi' => true, 'payto' => true, 'pkcs11' => true, 'platform' => true,
+        'pop' => true, 'pres' => true, 'prospero' => true, 'proxy' => true, 'pwid' => true, 'psyc' => true,
+        'pttp' => true, 'qb' => true, 'query' => true, 'redis' => true, 'rediss' => true, 'reload' => true,
+        'res' => true, 'resource' => true, 'rmi' => true, 'rsync' => true, 'rtmfp' => true, 'rtmp' => true,
+        'rtsp' => true, 'rtsps' => true, 'rtspu' => true, 's3' => true, 'secondlife' => true,
+        'service' => true, 'session' => true, 'sftp' => true, 'sgn' => true, 'shttp' => true,
+        'sieve' => true, 'simpleledger' => true, 'sip' => true, 'sips' => true, 'skype' => true,
+        'smb' => true, 'sms' => true, 'smtp' => true, 'snews' => true, 'snmp' => true, 'soap.beep' => true,
+        'soap.beeps' => true, 'soldat' => true, 'spiffe' => true, 'spotify' => true, 'ssh' => true,
+        'steam' => true, 'stun' => true, 'stuns' => true, 'submit' => true, 'svn' => true, 'tag' => true,
+        'teamspeak' => true, 'tel' => true, 'teliaeid' => true, 'telnet' => true, 'tftp' => true,
+        'tg' => true, 'things' => true, 'thismessage' => true, 'tip' => true, 'tn3270' => true,
+        'tool' => true, 'ts3server' => true, 'turn' => true, 'turns' => true, 'tv' => true, 'udp' => true,
+        'unreal' => true, 'urn' => true, 'ut2004' => true, 'v-event' => true, 'vemmi' => true,
+        'ventrilo' => true, 'videotex' => true, 'vnc' => true, 'view-source' => true, 'wais' => true,
+        'webcal' => true, 'wpid' => true, 'ws' => true, 'wss' => true, 'wtai' => true, 'wyciwyg' => true,
+        'xcon' => true, 'xcon-userid' => true, 'xfire' => true, 'xmlrpc.beep' => true,
+        'xmlrpc.beeps' => true, 'xmpp' => true, 'xri' => true, 'ymsgr' => true, 'z39.50' => true,
+        'z39.50r' => true, 'z39.50s' => true,
+    ];
+
+    /**
+     * The pattern used to validate URLs after the "scheme://" prefix.
+     *
+     * Derived from Symfony\Component\Validator\Constraints\UrlValidator (5.0.7).
+     * (c) Fabien Potencier <fabien@symfony.com> http://symfony.com
+     */
+    private const string URL_PATTERN = '~\G
+        (((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+:)?((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+)@)?  # basic auth
+        (
+            (?:
+                (?:
+                    (?:[\pL\pN\pS\pM\-\_]++\.)+
+                    (?:
+                        (?:xn--[a-z0-9-]++)     # punycode in tld
+                        |
+                        (?:[\pL\pN\pM]++)       # no punycode in tld
+                    )
+                )                               # a multi-level domain name
+                    |
+                [a-z0-9\-\_]++                  # a single-level domain name
+            )\.?
+                |                               # or
+            \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}  # an IP address
+                |                               # or
+            \[
+                (?:(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){6})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:::(?:(?:(?:[0-9a-f]{1,4})):){5})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){4})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,1}(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){3})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,2}(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){2})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,3}(?:(?:[0-9a-f]{1,4})))?::(?:(?:[0-9a-f]{1,4})):)(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,4}(?:(?:[0-9a-f]{1,4})))?::)(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,5}(?:(?:[0-9a-f]{1,4})))?::)(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,6}(?:(?:[0-9a-f]{1,4})))?::))))
+            \]  # an IPv6 address
+        )
+        (:[0-9]+)?                              # a port (optional)
+        (?:/ (?:[\pL\pN\-._\~!$&\'()*+,;=:@]|%[0-9A-Fa-f]{2})* )*          # a path
+        (?:\? (?:[\pL\pN\-._\~!$&\'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?   # a query (optional)
+        (?:\# (?:[\pL\pN\-._\~!$&\'()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?       # a fragment (optional)
+    $~ixu';
 
     /**
      * The callback that should be used to generate UUIDs.
@@ -645,45 +755,24 @@ class Str
             return false;
         }
 
-        $protocolList = empty($protocols)
-            ? 'aaa|aaas|about|acap|acct|acd|acr|adiumxtra|adt|afp|afs|aim|amss|android|appdata|apt|ark|attachment|aw|barion|beshare|bitcoin|bitcoincash|blob|bolo|browserext|calculator|callto|cap|cast|casts|chrome|chrome-extension|cid|coap|coap\+tcp|coap\+ws|coaps|coaps\+tcp|coaps\+ws|com-eventbrite-attendee|content|conti|crid|cvs|dab|data|dav|diaspora|dict|did|dis|dlna-playcontainer|dlna-playsingle|dns|dntp|dpp|drm|drop|dtn|dvb|ed2k|elsi|example|facetime|fax|feed|feedready|file|filesystem|finger|first-run-pen-experience|fish|fm|ftp|fuchsia-pkg|geo|gg|git|gizmoproject|go|gopher|graph|gtalk|h323|ham|hcap|hcp|http|https|hxxp|hxxps|hydrazone|iax|icap|icon|im|imap|info|iotdisco|ipn|ipp|ipps|irc|irc6|ircs|iris|iris\.beep|iris\.lwz|iris\.xpc|iris\.xpcs|isostore|itms|jabber|jar|jms|keyparc|lastfm|ldap|ldaps|leaptofrogans|lorawan|lvlt|magnet|mailserver|mailto|maps|market|message|mid|mms|modem|mongodb|moz|ms-access|ms-browser-extension|ms-calculator|ms-drive-to|ms-enrollment|ms-excel|ms-eyecontrolspeech|ms-gamebarservices|ms-gamingoverlay|ms-getoffice|ms-help|ms-infopath|ms-inputapp|ms-lockscreencomponent-config|ms-media-stream-id|ms-mixedrealitycapture|ms-mobileplans|ms-officeapp|ms-people|ms-project|ms-powerpoint|ms-publisher|ms-restoretabcompanion|ms-screenclip|ms-screensketch|ms-search|ms-search-repair|ms-secondary-screen-controller|ms-secondary-screen-setup|ms-settings|ms-settings-airplanemode|ms-settings-bluetooth|ms-settings-camera|ms-settings-cellular|ms-settings-cloudstorage|ms-settings-connectabledevices|ms-settings-displays-topology|ms-settings-emailandaccounts|ms-settings-language|ms-settings-location|ms-settings-lock|ms-settings-nfctransactions|ms-settings-notifications|ms-settings-power|ms-settings-privacy|ms-settings-proximity|ms-settings-screenrotation|ms-settings-wifi|ms-settings-workplace|ms-spd|ms-sttoverlay|ms-transit-to|ms-useractivityset|ms-virtualtouchpad|ms-visio|ms-walk-to|ms-whiteboard|ms-whiteboard-cmd|ms-word|msnim|msrp|msrps|mss|mtqp|mumble|mupdate|mvn|news|nfs|ni|nih|nntp|notes|ocf|oid|onenote|onenote-cmd|opaquelocktoken|openpgp4fpr|pack|palm|paparazzi|payto|pkcs11|platform|pop|pres|prospero|proxy|pwid|psyc|pttp|qb|query|redis|rediss|reload|res|resource|rmi|rsync|rtmfp|rtmp|rtsp|rtsps|rtspu|s3|secondlife|service|session|sftp|sgn|shttp|sieve|simpleledger|sip|sips|skype|smb|sms|smtp|snews|snmp|soap\.beep|soap\.beeps|soldat|spiffe|spotify|ssh|steam|stun|stuns|submit|svn|tag|teamspeak|tel|teliaeid|telnet|tftp|tg|things|thismessage|tip|tn3270|tool|ts3server|turn|turns|tv|udp|unreal|urn|ut2004|v-event|vemmi|ventrilo|videotex|vnc|view-source|wais|webcal|wpid|ws|wss|wtai|wyciwyg|xcon|xcon-userid|xfire|xmlrpc\.beep|xmlrpc\.beeps|xmpp|xri|ymsgr|z39\.50|z39\.50r|z39\.50s'
-            : implode('|', $protocols);
+        $schemeEnd = strpos($value, '://');
 
-        /*
-         * This pattern is derived from Symfony\Component\Validator\Constraints\UrlValidator (5.0.7).
-         *
-         * (c) Fabien Potencier <fabien@symfony.com> http://symfony.com
-         */
-        $pattern = '~^
-            (HYPERVEL_PROTOCOLS)://                                 # protocol
-            (((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+:)?((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+)@)?  # basic auth
-            (
-                (?:
-                    (?:
-                        (?:[\pL\pN\pS\pM\-\_]++\.)+
-                        (?:
-                            (?:xn--[a-z0-9-]++)     # punycode in tld
-                            |
-                            (?:[\pL\pN\pM]++)       # no punycode in tld
-                        )
-                    )                               # a multi-level domain name
-                        |
-                    [a-z0-9\-\_]++                  # a single-level domain name
-                )\.?
-                    |                               # or
-                \d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}  # an IP address
-                    |                               # or
-                \[
-                    (?:(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){6})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:::(?:(?:(?:[0-9a-f]{1,4})):){5})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){4})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,1}(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){3})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,2}(?:(?:[0-9a-f]{1,4})))?::(?:(?:(?:[0-9a-f]{1,4})):){2})(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,3}(?:(?:[0-9a-f]{1,4})))?::(?:(?:[0-9a-f]{1,4})):)(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,4}(?:(?:[0-9a-f]{1,4})))?::)(?:(?:(?:(?:(?:[0-9a-f]{1,4})):(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9]))\.){3}(?:(?:25[0-5]|(?:[1-9]|1[0-9]|2[0-4])?[0-9])))))))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,5}(?:(?:[0-9a-f]{1,4})))?::)(?:(?:[0-9a-f]{1,4})))|(?:(?:(?:(?:(?:(?:[0-9a-f]{1,4})):){0,6}(?:(?:[0-9a-f]{1,4})))?::))))
-                \]  # an IPv6 address
-            )
-            (:[0-9]+)?                              # a port (optional)
-            (?:/ (?:[\pL\pN\-._\~!$&\'()*+,;=:@]|%[0-9A-Fa-f]{2})* )*          # a path
-            (?:\? (?:[\pL\pN\-._\~!$&\'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?   # a query (optional)
-            (?:\# (?:[\pL\pN\-._\~!$&\'()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?       # a fragment (optional)
-        $~ixu';
+        if ($schemeEnd === false) {
+            return false;
+        }
 
-        return preg_match(str_replace('HYPERVEL_PROTOCOLS', $protocolList, $pattern), $value) > 0;
+        // Validate the scheme in PHP so matching stays ASCII case-insensitive on PCRE2 < 10.43 and keeps URL_PATTERN constant.
+        $scheme = substr($value, 0, $schemeEnd);
+
+        $hasValidProtocol = $protocols === []
+            ? isset(self::DEFAULT_URL_PROTOCOLS[strtolower($scheme)])
+            : array_any($protocols, static fn (string $protocol): bool => strcasecmp($scheme, $protocol) === 0);
+
+        if (! $hasValidProtocol) {
+            return false;
+        }
+
+        return preg_match(self::URL_PATTERN, $value, offset: $schemeEnd + 3) > 0;
     }
 
     /**

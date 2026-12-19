@@ -41,7 +41,12 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
+
+use function explode;
+use function mb_strwidth;
+use function str_repeat;
 
 enum CommandInputType: string
 {
@@ -603,6 +608,26 @@ class CommandTest extends TestCase
 
         $this->assertNull($command->choice('Pick one', ['a', 'b']));
         $this->assertNull($command->choice('Pick many', ['a', 'b'], null, null, true));
+    }
+
+    public function testAlertBoxFitsWideCharacters(): void
+    {
+        $output = new BufferedOutput;
+
+        $command = new Command;
+        $command->setOutput(new OutputStyle(new ArrayInput([]), $output));
+
+        $command->alert('ユーザーを同期');
+
+        [$border, $message] = explode(PHP_EOL, $output->fetch());
+
+        $this->assertSame(mb_strwidth($border), mb_strwidth($message));
+
+        $command->alert('👍🏽');
+
+        [$emojiBorder] = explode(PHP_EOL, $output->fetch());
+
+        $this->assertSame(str_repeat('*', 14), $emojiBorder);
     }
 
     public function testSignatureAttributeCanSetAliases(): void
