@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View;
 
+use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Collection;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Support\Concerns\TestsInteractsWithDataContract;
@@ -219,6 +221,25 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame(4.2, $bag->float('city', 4.2));
     }
 
+    public function testMergePreservesAttributeOrderAndEscapingWhenKeysAreInterleaved(): void
+    {
+        $bag = new ComponentAttributeBag([
+            'id' => 'button',
+            'style' => 'display:block',
+            'data-controller' => 'toggle',
+            'disabled' => true,
+            'class' => 'large',
+        ]);
+
+        $merged = $bag->merge([
+            'data-controller' => $bag->prepends('menu&nav'),
+            'type' => 'button',
+        ]);
+
+        $this->assertSame('data-controller="menu&amp;nav toggle" type="button" style="display:block;" class="large" id="button" disabled="disabled"', (string) $merged);
+        $this->assertSame('toggle', $bag->get('data-controller'));
+    }
+
     public function testMergeTerminatesDefaultStyleWithSemicolon(): void
     {
         $bag = new ComponentAttributeBag(['style' => 'color: blue']);
@@ -425,6 +446,39 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame($callback, $bag->get('callback'));
     }
 
+    public function testMergePreservesObjectDefaults(): void
+    {
+        $date = CarbonImmutable::parse('2026-01-02');
+        $options = new Collection(['a' => 'A']);
+        $formatter = new stdClass;
+
+        $bag = (new ComponentAttributeBag)->merge(['date' => $date, 'options' => $options, 'formatter' => $formatter]);
+
+        $this->assertSame($date, $bag->get('date'));
+        $this->assertSame($options, $bag->get('options'));
+        $this->assertSame($formatter, $bag->get('formatter'));
+    }
+
+    public function testObjectDefaultsAreEscapedOnceWhenRendered(): void
+    {
+        $xssPayload = 'x" onmouseover=alert(1) data-x="';
+        $escaped = 'data-options="[&quot;x\&quot; onmouseover=alert(1) data-x=\&quot;&quot;]"';
+
+        $options = new Collection([$xssPayload]);
+        $bag = (new ComponentAttributeBag)->merge(['data-options' => $options]);
+        $this->assertSame($escaped, (string) $bag);
+        $this->assertSame($options->toJson(), (string) $options);
+
+        $bag = new ComponentAttributeBag(['data-options' => (new Collection([$xssPayload]))->escapeWhenCastingToString()]);
+        $this->assertSame($escaped, (string) $bag);
+
+        $bag = (new ComponentAttributeBag(['class' => 'foo']))->merge(['class' => new Stringable($xssPayload)]);
+        $this->assertSame('class="x&quot; onmouseover=alert(1) data-x=&quot; foo"', (string) $bag);
+
+        $bag = (new ComponentAttributeBag)->merge(['class' => new Stringable($xssPayload)])->merge(['class' => 'foo']);
+        $this->assertSame('class="foo x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag);
+    }
+
     public function testStringableAttributesInPrependsAreEscaped(): void
     {
         $xssPayload = 'x" onmouseover=alert(1) data-x="';
@@ -432,6 +486,10 @@ class ViewComponentAttributeBagTest extends TestCase
         $bag = new ComponentAttributeBag(['class' => 'bar']);
         $bag = $bag->merge(['class' => $bag->prepends(new Stringable($xssPayload))]);
         $this->assertStringContainsString('x&quot; onmouseover=alert(1) data-x=&quot;', (string) $bag);
+
+        $bag = new ComponentAttributeBag(['data-items' => 'extra']);
+        $collection = (new Collection(['A&B']))->escapeWhenCastingToString();
+        $this->assertSame('data-items="[&quot;A&amp;B&quot;] extra"', (string) $bag->merge(['data-items' => $bag->prepends($collection)]));
     }
 
     public function testPrependsAreEscapedWhenAttributeIsNotPresent(): void
@@ -442,6 +500,7 @@ class ViewComponentAttributeBagTest extends TestCase
         $this->assertSame('class="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag->merge(['class' => $bag->prepends($xssPayload)]));
         $this->assertSame('data-foo="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag->merge(['data-foo' => $bag->prepends($xssPayload)]));
         $this->assertSame('data-foo="x&quot; onmouseover=alert(1) data-x=&quot;"', (string) $bag->merge(['data-foo' => $bag->prepends(new Stringable($xssPayload))]));
+        $this->assertSame('data-items="[&quot;A&amp;B&quot;]"', (string) $bag->merge(['data-items' => $bag->prepends((new Collection(['A&B']))->escapeWhenCastingToString())]));
         $this->assertSame('data-foo="<em>safe</em>"', (string) $bag->merge(['data-foo' => $bag->prepends(new HtmlString('<em>safe</em>'))]));
         $this->assertSame('data-foo="<em>raw</em>"', (string) $bag->merge(['data-foo' => $bag->prepends('<em>raw</em>')], false));
     }
