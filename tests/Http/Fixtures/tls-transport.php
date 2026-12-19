@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 $directory = __DIR__ . '/../../Integration/HttpServer/Fixtures/Tls';
 $mode = $argv[1];
+$protocols = $mode === 'tls12' ? STREAM_CRYPTO_METHOD_TLSv1_2_SERVER : STREAM_CRYPTO_METHOD_TLS_SERVER;
 $host = $mode === 'wrong-name' ? '127.0.0.2' : '127.0.0.1';
 $context = stream_context_create(['ssl' => [
     'local_cert' => $directory . '/server.crt',
@@ -34,7 +35,7 @@ for ($attempt = 0; $attempt < 5; ++$attempt) {
             usleep(200000);
         }
 
-        if (! @stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_SERVER)) {
+        if (! @stream_socket_enable_crypto($socket, true, $protocols)) {
             continue;
         }
         while (($line = fgets($socket)) !== "\r\n") {

@@ -50,6 +50,21 @@ class SwooleTlsTest extends TestCase
         }
     }
 
+    public function testRejectsAPeerBelowTheMinimumTlsVersion(): void
+    {
+        $factory = $this->factory($this->startServer('tls12'));
+        try {
+            $this->assertSame('TLSv1.2', $factory->connection('api')->get('/')->body());
+
+            $this->expectException(ConnectionException::class);
+            $factory->connection('api')->withOptions([
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ])->get('/');
+        } finally {
+            $factory->forgetConnectionHandlers();
+        }
+    }
+
     #[TestWith(['wrong-name'])]
     #[TestWith(['untrusted'])]
     public function testVerificationIsOnlyDisabledExplicitly(string $mode): void
