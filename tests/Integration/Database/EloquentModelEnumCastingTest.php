@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database;
 
+use Hypervel\Database\Eloquent\Casts\ArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsEnumArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsEnumCollection;
+use Hypervel\Database\Eloquent\Casts\Json;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
@@ -16,6 +18,7 @@ use Hypervel\Tests\Database\Fixtures\Enums\StringStatus;
 use ValueError;
 
 use function is_string;
+use function json_decode;
 use function json_encode;
 use function sprintf;
 use function str_replace;
@@ -86,6 +89,174 @@ class EloquentModelEnumCastingTest extends DatabaseTestCase
             [IntegerStatus::Pending, IntegerStatus::Done],
             $model->integer_status_array->toArray(),
         );
+        $this->assertFalse($model->isDirty());
+
+        $model->string_status = StringStatus::Draft;
+        $model->save();
+
+        $fresh = $model->fresh();
+
+        $this->assertSame(['1', '2'], json_decode($fresh->getRawOriginal('integer_status_collection'), true));
+        $this->assertSame(['1', '2'], json_decode($fresh->getRawOriginal('integer_status_array'), true));
+
+        $fresh->integer_status_collection = collect([1, 2]);
+        $fresh->integer_status_array = new ArrayObject([1, 2]);
+
+        $this->assertTrue($fresh->isDirty('integer_status_collection'));
+        $this->assertTrue($fresh->isDirty('integer_status_array'));
+
+        $fresh->save();
+
+        $updated = $fresh->fresh();
+
+        $this->assertSame([1, 2], json_decode($updated->getRawOriginal('integer_status_collection'), true));
+        $this->assertSame([1, 2], json_decode($updated->getRawOriginal('integer_status_array'), true));
+    }
+
+    public function testReadingEnumArrayObjectsWithStringBackedIntegerValuesPreservesTheirKeysWhenSavingAnotherAttribute(): void
+    {
+        DB::table('enum_casts')->insert([
+            'integer_status_collection' => '{"2":"1","5":"2"}',
+            'integer_status_array' => '{"2":"1","5":"2"}',
+        ]);
+
+        $model = EloquentModelEnumCastingTestModel::first();
+
+        $this->assertSame([2 => IntegerStatus::Pending, 5 => IntegerStatus::Done], $model->integer_status_collection->all());
+        $this->assertSame([2 => IntegerStatus::Pending, 5 => IntegerStatus::Done], $model->integer_status_array->toArray());
+        $this->assertFalse($model->isDirty());
+
+        $model->string_status = StringStatus::Draft;
+        $model->save();
+
+        $fresh = $model->fresh();
+
+        $this->assertSame(StringStatus::Draft, $fresh->string_status);
+        $this->assertSame([2 => '1', 5 => '2'], json_decode($fresh->getRawOriginal('integer_status_collection'), true));
+        $this->assertSame([2 => '1', 5 => '2'], json_decode($fresh->getRawOriginal('integer_status_array'), true));
+    }
+
+    public function testReadingPureEnumConstantAliasesDoesNotMarkEnumCastsDirty(): void
+    {
+        $model = new class extends Model {
+            protected array $casts = [
+                'statuses_collection' => AsEnumCollection::class . ':' . EloquentModelEnumCastingAliasedUnitStatus::class,
+                'statuses_array' => AsEnumArrayObject::class . ':' . EloquentModelEnumCastingAliasedUnitStatus::class,
+            ];
+        };
+
+        $model->setRawAttributes([
+            'statuses_collection' => '{"primary":"Live"}',
+            'statuses_array' => '{"primary":"Live"}',
+        ], true);
+
+        $this->assertSame(['primary' => EloquentModelEnumCastingAliasedUnitStatus::Published], $model->statuses_collection->all());
+        $this->assertSame(['primary' => EloquentModelEnumCastingAliasedUnitStatus::Published], $model->statuses_array->toArray());
+        $this->assertFalse($model->isDirty());
+        $this->assertSame('{"primary":"Live"}', $model->getAttributes()['statuses_collection']);
+        $this->assertSame('{"primary":"Live"}', $model->getAttributes()['statuses_array']);
+    }
+
+    public function testReadingEnumArrayObjectsPreservesTheirKeysWhenSavingAnotherAttribute(): void
+    {
+        DB::table('enum_casts')->insert([
+            'string_status_array' => '{"a":"pending","b":"done"}',
+            'integer_status_array' => '{"2":0,"5":2}',
+        ]);
+
+        $model = EloquentModelEnumCastingTestModel::first();
+
+        $this->assertSame(['a' => StringStatus::Pending, 'b' => StringStatus::Done], $model->string_status_array->toArray());
+        $this->assertSame([2 => IntegerStatus::Draft, 5 => IntegerStatus::Done], $model->integer_status_array->toArray());
+        $this->assertFalse($model->isDirty());
+
+        $model->string_status = StringStatus::Draft;
+        $model->save();
+
+        $fresh = $model->fresh();
+
+        $this->assertSame(StringStatus::Draft, $fresh->string_status);
+        $this->assertSame(['a' => 'pending', 'b' => 'done'], json_decode($fresh->getRawOriginal('string_status_array'), true));
+        $this->assertSame([2 => 0, 5 => 2], json_decode($fresh->getRawOriginal('integer_status_array'), true));
+        $this->assertSame(['a' => 'pending', 'b' => 'done'], $fresh->toArray()['string_status_array']);
+        $this->assertSame([2 => 0, 5 => 2], $fresh->toArray()['integer_status_array']);
+    }
+
+    public function testReassigningAnEquivalentEnumArrayObjectPreservesItsKeys(): void
+    {
+        $model = new EloquentModelEnumCastingTestModel;
+        $model->setRawAttributes(['string_status_array' => '{"a":"pending","b":"done"}'], true);
+
+        $model->string_status_array = new ArrayObject(['a' => StringStatus::Pending, 'b' => StringStatus::Done]);
+
+        $this->assertFalse($model->isDirty());
+
+        $model->string_status_array = new ArrayObject(['b' => StringStatus::Done, 'a' => StringStatus::Pending]);
+
+        $this->assertTrue($model->isDirty('string_status_array'));
+        $this->assertSame('["done","pending"]', $model->getAttributes()['string_status_array']);
+    }
+
+    public function testUpdatingAJsonPathAfterReadingAnEnumArrayObjectPreservesOtherKeys(): void
+    {
+        $model = new EloquentModelEnumCastingTestModel;
+        $model->setRawAttributes(['string_status_array' => '{"a":"pending","b":"done"}'], true);
+
+        $this->assertSame(StringStatus::Pending, $model->string_status_array['a']);
+
+        $model->setAttribute('string_status_array->a', 'draft');
+
+        $this->assertSame(['a' => 'draft', 'b' => 'done'], $model->toArray()['string_status_array']);
+    }
+
+    public function testModifiedEnumArrayObjectsAreStoredAsLists(): void
+    {
+        DB::table('enum_casts')->insert([
+            'string_status_array' => '{"a":"pending","b":"done"}',
+            'integer_status_array' => '[0,1,2]',
+        ]);
+
+        $model = EloquentModelEnumCastingTestModel::first();
+        $model->string_status_array['a'] = StringStatus::Draft;
+        unset($model->integer_status_array[1]);
+        $model->save();
+
+        $fresh = $model->fresh();
+
+        $this->assertSame(['draft', 'done'], json_decode($fresh->getRawOriginal('string_status_array')));
+        $this->assertSame([0, 2], json_decode($fresh->getRawOriginal('integer_status_array')));
+    }
+
+    public function testAssigningAnArrayOfEnumsStoresAList(): void
+    {
+        $model = new EloquentModelEnumCastingTestModel([
+            'string_status_array' => ['a' => StringStatus::Draft],
+            'integer_status_array' => [],
+        ]);
+
+        $this->assertSame(['draft'], $model->toArray()['string_status_array']);
+        $this->assertSame([], $model->toArray()['integer_status_array']);
+    }
+
+    public function testEnumArrayObjectCanReplaceInvalidJsonWithAStrictDecoder(): void
+    {
+        $model = new EloquentModelEnumCastingTestModel;
+        $model->setRawAttributes(['string_status_array' => '{']);
+
+        Json::decodeUsing(fn ($json, $associative) => json_decode($json, $associative, flags: JSON_THROW_ON_ERROR));
+
+        try {
+            $model->string_status_array = new ArrayObject(['a' => StringStatus::Draft]);
+
+            $this->assertSame('["draft"]', $model->getAttributes()['string_status_array']);
+        } finally {
+            Json::decodeUsing(null);
+        }
+
+        $model->setRawAttributes(['string_status_array' => '{"a":"invalid"}']);
+        $model->string_status_array = new ArrayObject(['a' => StringStatus::Draft]);
+
+        $this->assertSame('["draft"]', $model->getAttributes()['string_status_array']);
     }
 
     public function testEnumsReturnNullWhenNull(): void
@@ -392,4 +563,11 @@ class EloquentModelEnumCastingUniqueTestModel extends Model
     public array $casts = [
         'string_status' => StringStatus::class,
     ];
+}
+
+enum EloquentModelEnumCastingAliasedUnitStatus
+{
+    case Published;
+
+    public const self Live = self::Published;
 }
