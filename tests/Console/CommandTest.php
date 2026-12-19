@@ -46,6 +46,7 @@ use Symfony\Component\Console\Output\NullOutput;
 
 use function explode;
 use function mb_strwidth;
+use function str_repeat;
 
 enum CommandInputType: string
 {
@@ -621,6 +622,12 @@ class CommandTest extends TestCase
         [$border, $message] = explode(PHP_EOL, $output->fetch());
 
         $this->assertSame(mb_strwidth($border), mb_strwidth($message));
+
+        $command->alert('👍🏽');
+
+        [$emojiBorder] = explode(PHP_EOL, $output->fetch());
+
+        $this->assertSame(str_repeat('*', 14), $emojiBorder);
     }
 
     public function testSignatureAttributeCanSetAliases(): void
