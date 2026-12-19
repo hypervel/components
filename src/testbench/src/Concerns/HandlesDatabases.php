@@ -6,25 +6,40 @@ namespace Hypervel\Testbench\Concerns;
 
 use Closure;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Support\Env;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Features\TestingFeature;
 
 use function Hypervel\Testbench\hypervel_or_fail;
+use function is_string;
+use function json_encode;
 
 /**
  * @internal
  */
 trait HandlesDatabases
 {
+    /**
+     * The parallel testing databases prepared by the current process.
+     *
+     * Intentionally process-lifetime across tests in the same parallel worker so each
+     * independent Testbench database is recreated once per worker, not before every test.
+     *
+     * @var array<string, true>
+     */
+    protected static array $parallelTestingDatabases = [];
+
     /**
      * Setup database requirements.
      *
@@ -109,6 +124,225 @@ trait HandlesDatabases
 
         return $configuration !== null
             && SQLiteDatabase::isInMemoryConfiguration($configuration);
+    }
+
+    /**
+     * Use a separate database for each parallel testing process on the given connection.
+     *
+     * Hypervel's parallel database setup only manages the default connection automatically.
+     * This is called automatically for migration targets; call it from `defineEnvironment()`
+     * when replacing the default connection there or building a schema on another connection
+     * directly. Independent Testbench databases are dropped and recreated the first time the
+     * current process uses them, while the framework-managed worker database is preserved intact.
+     *
+     * @api
+     */
+    protected function usesParallelTestingDatabase(ApplicationContract $app, ?string $connection = null): void
+    {
+        $token = $this->parallelTestingDatabaseToken();
+
+        if ($token === null) {
+            return;
+        }
+
+        /** @var Repository $config */
+        $config = $app->make('config');
+        $default = $config->nullableString('database.default', null);
+        $defaultBase = $default !== null && $default !== ''
+            ? ConnectionName::parse($default)->base
+            : null;
+
+        $connection ??= $default;
+
+        if ($connection === null || $connection === '') {
+            return;
+        }
+
+        $connection = ConnectionName::parse($connection)->base;
+
+        $configurationPath = "database.connections.{$connection}";
+        $declaredConfiguration = $config->nullableArray($configurationPath, null);
+
+        if ($declaredConfiguration === null) {
+            return;
+        }
+
+        $configuration = $this->normalizeParallelDatabaseConfiguration($declaredConfiguration);
+        $driver = $configuration['driver'] ?? null;
+        $database = $configuration['database'] ?? null;
+
+        if (! is_string($database) || ! $this->shouldManageParallelDatabase($driver, $database)) {
+            return;
+        }
+
+        $testDatabase = $this->parallelTestDatabase($database, $token);
+        $targetConfiguration = [...$configuration, 'database' => $testDatabase];
+        $identity = $this->parallelDatabaseIdentity($driver, $testDatabase, $targetConfiguration);
+        $databaseManager = $app->make('db');
+
+        // Preserve any worker database managed through the default connection without dropping it.
+        if ($this->matchesDefaultParallelDatabase($config, $defaultBase, $driver, $testDatabase, $token)) {
+            if ($targetConfiguration !== $declaredConfiguration) {
+                $config->set($configurationPath, $targetConfiguration);
+                $databaseManager->purge($connection);
+            }
+
+            if (! isset(static::$parallelTestingDatabases[$identity])) {
+                $this->ensureParallelDatabaseExistsFor($app, $connection, $targetConfiguration, $token);
+
+                static::$parallelTestingDatabases[$identity] = true;
+            }
+
+            return;
+        }
+
+        $baseConfiguration = [...$configuration, 'database' => $this->parallelDatabaseBaseName($database, $token)];
+        $configUpdated = false;
+
+        if (! isset(static::$parallelTestingDatabases[$identity])) {
+            if ($baseConfiguration !== $declaredConfiguration) {
+                $config->set($configurationPath, $baseConfiguration);
+                $databaseManager->purge($connection);
+                $configUpdated = true;
+            }
+
+            $schema = $databaseManager->connection($connection)->getSchemaBuilder();
+            $schema->dropDatabaseIfExists($testDatabase);
+            $schema->createDatabase($testDatabase);
+
+            static::$parallelTestingDatabases[$identity] = true;
+        }
+
+        if ($configUpdated || $targetConfiguration !== $declaredConfiguration) {
+            $config->set($configurationPath, $targetConfiguration);
+            $databaseManager->purge($connection);
+        }
+    }
+
+    /**
+     * Align a routed runtime connection with its provisioned migration target without running DDL through it.
+     */
+    protected function alignParallelTestingConnection(
+        ApplicationContract $app,
+        ?string $requestedConnection,
+        string $migrationConnection
+    ): void {
+        if ($requestedConnection === null || $requestedConnection === '') {
+            return;
+        }
+
+        $requestedBase = ConnectionName::parse($requestedConnection)->base;
+        $migrationBase = ConnectionName::parse($migrationConnection)->base;
+
+        if ($requestedBase === $migrationBase) {
+            return;
+        }
+
+        $token = $this->parallelTestingDatabaseToken();
+
+        if ($token === null) {
+            return;
+        }
+
+        /** @var Repository $config */
+        $config = $app->make('config');
+        $requestedPath = "database.connections.{$requestedBase}";
+        $declaredRequested = $config->nullableArray($requestedPath, null);
+        $declaredMigration = $config->nullableArray("database.connections.{$migrationBase}", null);
+
+        if ($declaredRequested === null || $declaredMigration === null) {
+            return;
+        }
+
+        $requestedConfiguration = $this->normalizeParallelDatabaseConfiguration($declaredRequested);
+        $migrationConfiguration = $this->normalizeParallelDatabaseConfiguration($declaredMigration);
+        $requestedDriver = $requestedConfiguration['driver'] ?? null;
+        $requestedDatabase = $requestedConfiguration['database'] ?? null;
+
+        if (! is_string($requestedDatabase) || ! $this->shouldManageParallelDatabase($requestedDriver, $requestedDatabase)) {
+            return;
+        }
+
+        $targetDatabase = $this->parallelTestDatabase($requestedDatabase, $token);
+
+        if ($requestedDriver !== ($migrationConfiguration['driver'] ?? null)
+            || $targetDatabase !== ($migrationConfiguration['database'] ?? null)) {
+            return;
+        }
+
+        $targetConfiguration = [...$requestedConfiguration, 'database' => $targetDatabase];
+
+        if ($targetConfiguration !== $declaredRequested) {
+            $config->set($requestedPath, $targetConfiguration);
+            $app->make('db')->purge($requestedBase);
+        }
+    }
+
+    /**
+     * Resolve the active parallel testing worker token when parallel database management is enabled.
+     */
+    private function parallelTestingDatabaseToken(): ?string
+    {
+        if (! empty($_SERVER['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES'])) {
+            return null;
+        }
+
+        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the parallel test runner sets each process's token in its environment)
+        $token = Env::get('TEST_TOKEN');
+
+        if ($token === null) {
+            return null;
+        }
+
+        $token = (string) $token;
+
+        return $token === '' ? null : $token;
+    }
+
+    /**
+     * Determine whether the target matches the default connection's parallel worker database.
+     */
+    private function matchesDefaultParallelDatabase(
+        Repository $config,
+        ?string $defaultBase,
+        mixed $driver,
+        string $testDatabase,
+        string $token
+    ): bool {
+        if ($defaultBase === null) {
+            return false;
+        }
+
+        $declaredDefault = $config->nullableArray("database.connections.{$defaultBase}", null);
+
+        if ($declaredDefault === null) {
+            return false;
+        }
+
+        $defaultConfiguration = $this->normalizeParallelDatabaseConfiguration($declaredDefault);
+        $defaultDriver = $defaultConfiguration['driver'] ?? null;
+        $defaultDatabase = $defaultConfiguration['database'] ?? null;
+
+        if (! is_string($defaultDatabase) || ! $this->shouldManageParallelDatabase($defaultDriver, $defaultDatabase)) {
+            return false;
+        }
+
+        return $driver === $defaultDriver
+            && $testDatabase === $this->parallelTestDatabase($defaultDatabase, $token);
+    }
+
+    /**
+     * Build a process-lifetime identity key for a parallel worker database.
+     *
+     * @param array<string, mixed> $configuration
+     */
+    private function parallelDatabaseIdentity(mixed $driver, string $database, array $configuration): string
+    {
+        if ($driver === 'sqlite') {
+            return "sqlite:{$database}";
+        }
+
+        return json_encode([$driver, $database, $this->parallelDatabaseAddress($configuration)], JSON_THROW_ON_ERROR);
     }
 
     /**

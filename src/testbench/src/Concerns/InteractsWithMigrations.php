@@ -7,8 +7,10 @@ namespace Hypervel\Testbench\Concerns;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
+use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Arr;
@@ -221,6 +223,20 @@ trait InteractsWithMigrations
      */
     protected function runMigrationProcessor(ApplicationContract $app, array $options): void
     {
+        /** @var null|string $requestedConnection */
+        $requestedConnection = $options['--database'] ?? $app->make('db')->getDefaultConnection();
+        $migrationConnection = Migrator::resolveMigrationConnectionName($requestedConnection);
+
+        if ($migrationConnection !== null) {
+            $options['--database'] ??= $requestedConnection ?? $migrationConnection;
+
+            if (! $this->isTraitManagedDefaultConnection($app, $migrationConnection)) {
+                $this->usesParallelTestingDatabase($app, $migrationConnection);
+            }
+
+            $this->alignParallelTestingConnection($app, $requestedConnection, $migrationConnection);
+        }
+
         $migrator = new MigrateProcessor(
             $this,
             $app->make(Migrator::class),
@@ -242,6 +258,27 @@ trait InteractsWithMigrations
         array_unshift($this->cachedTestMigratorProcessors, $migrator);
 
         $this->resetApplicationArtisanCommands($app);
+    }
+
+    /**
+     * Determine whether a database testing concern already owns the default connection.
+     */
+    protected function isTraitManagedDefaultConnection(ApplicationContract $app, string $connection): bool
+    {
+        $default = $app->make('config')->nullableString('database.default', null);
+
+        if ($default === null || $default === '') {
+            return false;
+        }
+
+        if (ConnectionName::parse($connection)->base !== ConnectionName::parse($default)->base) {
+            return false;
+        }
+
+        return static::usesRefreshDatabaseTestingConcern()
+            || static::usesTestingConcern(DatabaseMigrations::class)
+            || static::usesTestingConcern(DatabaseTransactions::class)
+            || static::usesTestingConcern(DatabaseTruncation::class);
     }
 
     /**

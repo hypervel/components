@@ -24,6 +24,7 @@
     - [Loading Migrations](#loading-migrations)
     - [Loading Hypervel Migrations](#loading-hypervel-migrations)
     - [Database Attributes](#database-attributes)
+    - [Parallel Testing Databases](#parallel-testing-databases)
 - [Defining Routes](#defining-routes)
     - [Cached Routes](#cached-routes)
 - [Workbench](#workbench)
@@ -527,6 +528,21 @@ class CourierTest extends TestCase
 }
 ```
 
+You may also pass a static closure or first-class callable instead of a method name to `#[DefineEnvironment]`, `#[DefineDatabase]`, `#[DefineRoute]`, `#[Define]`, and `#[ResolvesHypervel]`:
+
+```php
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
+
+#[DefineEnvironment(static function (Application $app): void {
+    $app->make('config')->set('cache.default', 'array');
+})]
+class CourierTest extends TestCase
+{
+    //
+}
+```
+
 Most Testbench attributes may be placed on a test class or on an individual test method. Method-only attributes such as `#[DefineDatabase]` and `#[DefineRoute]` should be placed on the test method they configure, while `#[ResetRefreshDatabaseState]` is class-only.
 
 For simple per-test config overrides, you may use `#[WithConfig]`:
@@ -810,6 +826,27 @@ class CourierRefreshDatabaseTest extends TestCase
     //
 }
 ```
+
+<a name="parallel-testing-databases"></a>
+### Parallel Testing Databases
+
+Hypervel isolates the default database connection automatically during parallel test runs, and Testbench isolates connections migrated through `loadMigrationsFrom`, `loadHypervelMigrations`, and `runHypervelMigrations`. If a test replaces the default connection in `defineEnvironment` or builds a schema directly on another connection, call `usesParallelTestingDatabase` from `defineEnvironment`:
+
+```php
+use Hypervel\Contracts\Foundation\Application;
+
+protected function defineEnvironment(Application $app): void
+{
+    $app->make('config')->set('database.connections.reporting', [
+        'driver' => 'sqlite',
+        'database' => '/path/to/reporting.sqlite',
+    ]);
+
+    $this->usesParallelTestingDatabase($app, 'reporting');
+}
+```
+
+Independent Testbench databases are dropped and recreated the first time each parallel worker process uses them, then reused for the rest of that worker's tests. In-memory SQLite databases are skipped, and the framework-managed default worker database is preserved intact.
 
 <a name="defining-routes"></a>
 ## Defining Routes
@@ -1268,6 +1305,23 @@ $process->mustRun();
 ```
 
 The `remote` helper reuses the parent test's runtime skeleton. If a subprocess may be force-killed, such as a queue worker running a job that times out, pass `'TESTBENCH_BASE_PATH' => false` in its environment so it gets its own disposable runtime. Pass the database connection and database path the worker needs. An explicit `APP_BASE_PATH` or a configured custom skeleton still takes precedence.
+
+If a test needs a live HTTP server in a separate process, use `RemoteWebServer`:
+
+```php
+use Hypervel\Testbench\Foundation\Process\RemoteWebServer;
+
+$server = new RemoteWebServer(host: '127.0.0.1', port: 8001);
+$server->start();
+
+try {
+    // Send HTTP requests to http://127.0.0.1:8001...
+} finally {
+    $server->stop();
+}
+```
+
+`RemoteWebServer` starts the Testbench `serve` command in a background process, waits until the configured host and port accept connections, registers a shutdown handler to stop the server if the process exits unexpectedly, and waits for the port to be released when `stop()` is called.
 
 <a name="credits"></a>
 ## Credits

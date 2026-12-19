@@ -12,8 +12,6 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Env;
-use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
 
 use function array_key_exists;
@@ -144,8 +142,9 @@ trait InteractsWithParallelDatabase
      * Get the configured server address without opening a database connection.
      *
      * @param array<string, mixed> $configuration
+     * @return array<string, mixed>
      */
-    private function parallelDatabaseAddress(array $configuration): array
+    protected function parallelDatabaseAddress(array $configuration): array
     {
         $mysql = in_array($configuration['driver'], ['mysql', 'mariadb'], true);
         if ($mysql && ! empty($configuration['unix_socket'])) {
@@ -222,23 +221,43 @@ trait InteractsWithParallelDatabase
             $config->set($configurationPath, $configuration);
         }
 
-        // The database name has already been suffixed by configureParallelDatabaseName().
+        $this->ensureParallelDatabaseExistsFor($this->app, $connection, $configuration, (string) $token);
+    }
+
+    /**
+     * Ensure the given normalized worker database exists, creating it from its base database if missing.
+     *
+     * @param array<string, mixed> $configuration
+     */
+    protected function ensureParallelDatabaseExistsFor(
+        mixed $app,
+        string $connection,
+        array $configuration,
+        string $token
+    ): void {
+        /** @var string $database */
+        $database = $configuration['database'];
+        $configurationPath = "database.connections.{$connection}";
+        /** @var ConfigContract $config */
+        $config = $app->make('config');
+        $databaseManager = $app->make('db');
+
         // Try to connect — if it fails, create the database from the base connection.
         try {
-            Schema::connection($connection)->hasTable('__parallel_check');
+            $databaseManager->connection($connection)->getSchemaBuilder()->hasTable('__parallel_check');
         } catch (QueryException) {
             $baseConfiguration = $configuration;
-            $baseConfiguration['database'] = $this->parallelDatabaseBaseName($database, (string) $token);
+            $baseConfiguration['database'] = $this->parallelDatabaseBaseName($database, $token);
 
             // Switch to the original database to run CREATE DATABASE.
             $config->set($configurationPath, $baseConfiguration);
-            DB::purge($connection);
+            $databaseManager->purge($connection);
 
-            Schema::connection($connection)->createDatabase($database);
+            $databaseManager->connection($connection)->getSchemaBuilder()->createDatabase($database);
 
             // Switch back to the per-worker database.
             $config->set($configurationPath, $configuration);
-            DB::purge($connection);
+            $databaseManager->purge($connection);
         }
     }
 
@@ -282,7 +301,7 @@ trait InteractsWithParallelDatabase
     /**
      * Get the database name before any parallel-testing suffix.
      */
-    private function parallelDatabaseBaseName(string $database, string $token): string
+    protected function parallelDatabaseBaseName(string $database, string $token): string
     {
         $suffix = "_test_{$token}";
 
@@ -297,7 +316,7 @@ trait InteractsWithParallelDatabase
      * @param array<string, mixed> $configuration
      * @return array<string, mixed>
      */
-    private function normalizeParallelDatabaseConfiguration(array $configuration): array
+    protected function normalizeParallelDatabaseConfiguration(array $configuration): array
     {
         $configuration = (new ConfigurationUrlParser)->parseConfiguration($configuration);
 
