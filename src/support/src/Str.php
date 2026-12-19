@@ -655,7 +655,7 @@ class Str
          * (c) Fabien Potencier <fabien@symfony.com> http://symfony.com
          */
         $pattern = '~^
-            (HYPERVEL_PROTOCOLS)://                                 # protocol
+            (?r:HYPERVEL_PROTOCOLS)://                              # protocol
             (((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+:)?((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+)@)?  # basic auth
             (
                 (?:

@@ -890,7 +890,10 @@ class SupportStrTest extends TestCase
     public function testIsUrlWithProtocolsThatContainRegexCharacters(): void
     {
         $this->assertTrue(Str::isUrl('git+https://github.com/hypervel/components.git', ['git+https']));
+        $this->assertTrue(Str::isUrl('git+HTTPS://github.com/hypervel/components.git', ['git+https']));
         $this->assertFalse(Str::isUrl('gitttthttps://github.com/hypervel/components.git', ['git+https']));
+        $this->assertFalse(Str::isUrl("git+http\u{017F}://github.com/hypervel/components.git", ['git+https']));
+        $this->assertFalse(Str::isUrl("http\u{017F}://example.com", ['http', 'https']));
         $this->assertTrue(Str::isUrl('iris.beep://example.com', ['iris.beep']));
         $this->assertFalse(Str::isUrl('iris-beep://example.com', ['iris.beep']));
     }
