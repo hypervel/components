@@ -157,7 +157,6 @@ class Coroutine implements CoroutineInterface
      */
     public static function cancelById(int $id, bool $throwException = false, mixed $reason = null): bool
     {
-        /* @phpstan-ignore arguments.count (@TODO: Remove once PHPStan's bundled Swoole stub includes the throw_exception and reason parameters.) */
         return SwooleCo::cancel($id, $throwException, $reason);
     }
 
@@ -181,7 +180,6 @@ class Coroutine implements CoroutineInterface
      */
     public static function join(array $coroutineIds, float $timeout = -1): bool
     {
-        /* @phpstan-ignore argument.type (@TODO: Remove once PHPStan's bundled JetBrains Swoole stub declares Swoole 6.2's float join() timeout; the extension exposes float.) */
         return SwooleCo::join($coroutineIds, $timeout);
     }
 

@@ -8,8 +8,12 @@ use Aws\Handler\Guzzle\GuzzleHandler;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\InvalidArgumentException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Request as PsrRequest;
@@ -22,11 +26,13 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Tests\Sentry\Fixtures\HttpClientOriginFixture;
 use Hypervel\Tests\Sentry\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use ReflectionMethod;
 use RuntimeException;
 use Sentry\Breadcrumb;
 use Sentry\SentrySdk;
+use Sentry\State\Scope;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 
@@ -100,6 +106,7 @@ class HttpClientIntegrationTest extends TestCase
         $this->assertEquals('http.client', $span->getOp());
         $this->assertEquals('GET https://example.com', $span->getDescription());
         $this->assertEquals('auto.http.guzzle', $span->getOrigin());
+        Http::assertSent(fn (Request $request): bool => $request->header('sentry-trace') === [$span->toTraceparent()]);
     }
 
     public function testHttpClientSpanIsRecordedWithCorrectResult(): void
@@ -165,6 +172,119 @@ class HttpClientIntegrationTest extends TestCase
         Http::assertSent(function (Request $request): bool {
             return ! $request->hasHeader('baggage') && ! $request->hasHeader('sentry-trace');
         });
+    }
+
+    public function testWithoutTracePropagationPreservesCallerHeadersAndLocalRecording(): void
+    {
+        $transaction = $this->startTransaction();
+        Http::fake();
+        Http::withoutTracePropagation()->beforeSending(function (Request $request, array $options): void {
+            $this->assertArrayNotHasKey('map_request', $options);
+            $this->assertFalse($request->hasHeader('sentry-trace'));
+            $this->assertFalse($request->hasHeader('baggage'));
+        })->get('https://example.test/first');
+
+        Http::withoutTracePropagation()->withHeader('baggage', 'vendor=ok')->withOptions([
+            'map_request' => static fn (RequestInterface $request): RequestInterface => $request->withHeader('sentry-trace', 'caller'),
+        ])->get('https://example.test/second');
+
+        Http::assertSent(static fn (Request $request): bool => $request->header('sentry-trace') === ['caller']
+            && $request->header('baggage') === ['vendor=ok']);
+        $this->assertCount(3, $transaction->getSpanRecorder()->getSpans());
+        $this->assertCount(2, $this->getCurrentSentryBreadcrumbs());
+    }
+
+    public function testExternalTraceContextLeavesExistingHeadersAlone(): void
+    {
+        Scope::registerExternalPropagationContext(static fn (): array => [
+            'trace_id' => '0123456789abcdef0123456789abcdef',
+            'span_id' => '0123456789abcdef',
+        ]);
+
+        try {
+            $mock = new MockHandler([new Response, new Response]);
+            $client = new Client(['handler' => HandlerStack::create($mock)]);
+            $client->get('https://example.com');
+            $this->assertFalse($mock->getLastRequest()->hasHeader('sentry-trace'));
+            $this->assertFalse($mock->getLastRequest()->hasHeader('baggage'));
+
+            $client->send(new PsrRequest('GET', 'https://example.com', ['baggage' => 'vendor=ok']));
+            $this->assertSame(['vendor=ok'], $mock->getLastRequest()->getHeader('baggage'));
+        } finally {
+            Scope::clearExternalPropagationContext();
+        }
+    }
+
+    public function testTraceTargetsApplyToEachRedirectWithPreparedHeaders(): void
+    {
+        $this->resetApplicationWithConfig(['sentry.trace_propagation_targets' => ['listed.test']]);
+        $transaction = $this->startTransaction();
+        $sent = [];
+        $client = $this->makeClient([
+            new Response(302, ['Location' => 'https://other.test/']),
+            new Response(302, ['Location' => 'https://listed.test/final']),
+            new Response,
+        ]);
+        $client->get('https://listed.test/', [
+            'headers' => ['baggage' => 'vendor=ok,sentry-release=old', 'sentry-trace' => 'caller'],
+            'map_request' => static fn (RequestInterface $request): RequestInterface => $request->withHeader('X-Hop', $request->getUri()->getHost()),
+            'on_stats' => static function (TransferStats $stats) use (&$sent): void {
+                $sent[] = $stats->getRequest();
+            },
+        ]);
+
+        $spans = $transaction->getSpanRecorder()->getSpans();
+        $this->assertCount(2, $spans);
+        $span = last($spans);
+        foreach ([$sent[0], $sent[2]] as $request) {
+            $this->assertSame([$span->toTraceparent()], $request->getHeader('sentry-trace'));
+            $this->assertSame(['vendor=ok,' . $span->toBaggage()], $request->getHeader('baggage'));
+            $this->assertSame('listed.test', $request->getHeaderLine('X-Hop'));
+        }
+        $this->assertSame('caller', $sent[1]->getHeaderLine('sentry-trace'));
+        $this->assertSame(['vendor=ok,sentry-release=old'], $sent[1]->getHeader('baggage'));
+        $this->assertSame('other.test', $sent[1]->getHeaderLine('X-Hop'));
+    }
+
+    public function testInvalidCallerMapperRejectsThePromiseAndFinishesTheSpan(): void
+    {
+        $transaction = $this->startTransaction();
+        $promise = $this->makeClient([])->getAsync('https://example.com', [
+            'map_request' => static fn () => null,
+        ]);
+
+        try {
+            $promise->wait();
+            $this->fail('Expected Guzzle to reject the mapper result.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('map_request must return a request', $exception->getMessage());
+        }
+
+        $span = last($transaction->getSpanRecorder()->getSpans());
+        $this->assertEquals(SpanStatus::internalError(), $span->getStatus());
+        $this->assertNotNull($span->getEndTimestamp());
+    }
+
+    public function testRetryingTheOriginalRequestReappliesRedirectTraceTargets(): void
+    {
+        $this->resetApplicationWithConfig(['sentry.trace_propagation_targets' => ['listed.test']]);
+        $redirect = new Response(302, ['Location' => 'https://other.test/']);
+        $stack = HandlerStack::create(new MockHandler([$redirect, new Response(503), $redirect, new Response]));
+        $stack->before('allow_redirects', Middleware::retry(
+            static fn (int $retries, RequestInterface $request, ?Response $response): bool => $retries === 0 && $response?->getStatusCode() === 503,
+            static fn (): int => 0,
+        ));
+        $history = [];
+        $stack->push(Middleware::history($history));
+        $client = new Client(['handler' => $stack]);
+        $client->send(new PsrRequest('GET', 'https://listed.test/', ['baggage' => 'vendor=ok']));
+
+        $this->assertCount(4, $history);
+        $this->assertTrue($history[0]['request']->hasHeader('sentry-trace'));
+        foreach ([$history[1]['request'], $history[3]['request']] as $request) {
+            $this->assertFalse($request->hasHeader('sentry-trace'));
+            $this->assertSame(['vendor=ok'], $request->getHeader('baggage'));
+        }
     }
 
     public function testHttpClientOriginIsResolvedWhenEnabled(): void
@@ -318,6 +438,27 @@ class HttpClientIntegrationTest extends TestCase
         $this->assertSame(404, $span->getData()['http.response.status_code']);
         $this->assertSame('warning', $this->getLastSentryBreadcrumb()->getLevel());
         $this->assertSame(404, $this->getLastSentryBreadcrumb()->getMetadata()['http.response.status_code']);
+    }
+
+    #[TestWith([200, ResponseTransferException::class])]
+    #[TestWith([500, ResponseTimeoutException::class])]
+    public function testIncompleteResponsesAreReportedAsTransferFailures(int $status, string $exceptionClass): void
+    {
+        $transaction = $this->startTransaction();
+        $request = new PsrRequest('GET', 'https://example.com');
+        $failure = new $exceptionClass('Incomplete response', $request, new Response($status, [], 'Partial'));
+
+        try {
+            $this->makeClient([$failure])->send($request);
+            $this->fail('Expected a transfer failure.');
+        } catch (ResponseTransferException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $span = last($transaction->getSpanRecorder()->getSpans());
+        $this->assertSame(SpanStatus::internalError(), $span->getStatus());
+        $this->assertArrayNotHasKey('http.response.status_code', $span->getData());
+        $this->assertSame('error', $this->getLastSentryBreadcrumb()->getLevel());
     }
 
     public function testRedirectedRequestIsRecordedOnceWithTheFinalRequestAndResponse(): void

@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Telescope\Watchers;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\Create;
@@ -888,6 +890,26 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertSame('GET', $entry->content['method']);
         $this->assertSame('https://unreachable.example.com/api?access_token=********&fields=id', $entry->content['uri']);
         $this->assertArrayNotHasKey('response_status', $entry->content);
+    }
+
+    #[TestWith([200, ResponseTransferException::class])]
+    #[TestWith([500, ResponseTimeoutException::class])]
+    public function testIncompleteResponsesAreNotRecordedAsHttpResponses(int $status, string $exceptionClass): void
+    {
+        $request = new Request('GET', 'https://example.com');
+        $failure = new $exceptionClass('Incomplete response', $request, new Response($status, [], 'Partial'));
+
+        try {
+            $this->makeClient([$failure])->send($request);
+            $this->fail('Expected a transfer failure.');
+        } catch (ResponseTransferException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $entry = $this->loadTelescopeEntries()->sole();
+        $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
+        $this->assertArrayNotHasKey('response_status', $entry->content);
+        $this->assertArrayNotHasKey('response', $entry->content);
     }
 
     public function testRecordingFailuresSurfaceFromTheTransfer(): void

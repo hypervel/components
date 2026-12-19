@@ -39,6 +39,7 @@ use Hypervel\Grpc\Health\V1\HealthCheckRequest;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\Factory;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Request;
 use Hypervel\Notifications\Channels\SlackWebhookChannel;
 use Hypervel\Notifications\Messages\SlackMessage;
@@ -229,16 +230,18 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $this->pool()->getIdleCount());
     }
 
-    public function testConcurrentHttpRequestsReleaseSessionsBeforeWaitingForHeaders(): void
+    #[TestWith([HttpTransport::Curl])]
+    #[TestWith([HttpTransport::Swoole])]
+    public function testConcurrentHttpRequestsReleaseSessionsBeforeWaitingForHeaders(HttpTransport $transport): void
     {
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
         $this->assertTrue($server->bind('127.0.0.1', 0));
         $this->assertTrue($server->listen());
         $url = 'http://127.0.0.1:' . $server->getsockname()['port'];
-        $request = function () use ($url): int {
+        $request = function () use ($url, $transport): int {
             $connection = DB::connection('leases');
             $value = $connection->selectOne('select 1 as value')->value;
-            $response = (new Factory)->timeout(3)->beforeSending(function () use ($connection): void {
+            $response = (new Factory)->transport($transport)->timeout(3)->beforeSending(function () use ($connection): void {
                 $connection->selectOne('select 1');
                 $this->assertSame(0, $this->pool()->getIdleCount());
             })->get($url);

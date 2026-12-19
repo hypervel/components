@@ -240,7 +240,9 @@ A traced request sends its trace context to the server it calls. To keep the cli
 Http::withoutTracePropagation()->post($webhookUrl, $payload);
 ```
 
-These controls affect tracing and propagation only. An enabled duration metric still observes each outgoing request. They are ordinary HTTP client methods, so they are safe to call when tracing is disabled or OpenTelemetry is not installed.
+If the request already has a `baggage` header, OpenTelemetry replaces entries with matching keys and keeps the others, including entries added by Sentry.
+
+The `withTrace` and `withoutTrace` methods control only OpenTelemetry tracing. The `withoutTracePropagation` method also prevents [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers. An enabled duration metric still observes each outgoing request. You may call these methods even when OpenTelemetry is disabled or not installed.
 
 Outgoing HTTP clients do not know an application's route template. You may provide one during application boot:
 

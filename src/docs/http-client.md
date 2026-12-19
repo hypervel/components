@@ -25,6 +25,7 @@
     - [Running Concurrent Requests After the Response](#running-concurrent-requests-after-the-response)
     - [Guzzle Promises](#guzzle-promises)
 - [Connections](#connections)
+    - [Using the Swoole Transport](#swoole-transport)
 - [Restricting Destinations](#restricting-destinations)
     - [Validating URLs](#validating-destination-urls)
     - [Allowing Internal Networks](#allowing-internal-networks)
@@ -415,7 +416,7 @@ The `timeout` method may be used to specify the maximum number of seconds to wai
 $response = Http::timeout(3)->get(/* ... */);
 ```
 
-If the given timeout is exceeded, an instance of `Hypervel\Http\Client\ConnectionException` will be thrown.
+If the given timeout is exceeded, an instance of `Hypervel\Http\Client\ConnectionException` will be thrown. This also applies when a transfer fails after the server sends an error status but before the response is complete. If Guzzle received the headers, you may inspect them through the previous `GuzzleHttp\Exception\ResponseTransferException`.
 
 You may specify the maximum number of seconds to wait while trying to connect to a server using the `connectTimeout` method. The default is 10 seconds:
 
@@ -775,7 +776,9 @@ These methods only set options that the Telescope watcher reads, so they are saf
 <a name="opentelemetry-tracing"></a>
 ### OpenTelemetry Tracing
 
-When [OpenTelemetry](/docs/{{version}}/opentelemetry#http) tracing is enabled, outgoing requests are traced automatically and send the current trace context to the server they call. You may skip tracing a request using the `withoutTrace` method, or keep the trace without automatically adding trace headers using the `withoutTracePropagation` method. This method leaves any headers you supplied yourself unchanged. Use `withoutTracePropagation` for third-party and customer-supplied URLs, which should not receive your internal trace identifiers:
+When [OpenTelemetry](/docs/{{version}}/opentelemetry#http) tracing is enabled, outgoing requests are traced automatically and send the current trace context to the server they call. You may skip OpenTelemetry tracing for a request using the `withoutTrace` method.
+
+To keep local traces while preventing OpenTelemetry and [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers, use `withoutTracePropagation`. This leaves headers you supplied yourself unchanged. For example, you may wish to keep internal trace identifiers off requests to customer-supplied URLs:
 
 ```php
 $response = Http::withoutTracePropagation()->post($webhookUrl, $payload);
@@ -1005,7 +1008,7 @@ Hypervel installs `hypervel/guzzle` in place of `guzzlehttp/guzzle` and `hyperve
 <a name="connections"></a>
 ## Connections
 
-Hypervel's HTTP client reuses connections for both synchronous and asynchronous requests. Requests without a connection share one transport, and each named connection has its own. Every pending request still receives a fresh Guzzle client, middleware stack, and cookie jar, so request-specific middleware, callbacks, and options stay with that request.
+By default, Hypervel's HTTP client uses cURL and reuses connections for both synchronous and asynchronous requests. Each named connection has its own handlers. Requests without a name share the default handlers. Every pending request still receives a fresh Guzzle client, middleware stack, and cookie jar, so request-specific middleware, callbacks, and options stay with that request.
 
 Asynchronous requests borrow a cURL multi-handler for their coroutine while it has work. Once idle, the handler returns to a pool so another coroutine can reuse its connections. Each transport retains up to 64 idle multi-handlers by default. For streamed responses, each transport keeps up to 32 idle connections per worker. These limits apply to idle resources, not concurrent requests; connections are opened as needed.
 
@@ -1035,14 +1038,15 @@ The second argument is a request-option preset. It accepts normal Guzzle request
 - `handler` is rejected. Use `setHandler()` for a request-specific handler.
 - `pool` is rejected. HTTP clients are not object-pooled.
 - `max_host_connections` and `max_total_connections` are rejected. Use bounded coroutine fan-out or the rate limiter instead.
-- `transport_sharing` configures the connection's shared and isolated handlers. It accepts Guzzle's `TransportSharing` modes and is never passed into request options.
-- `max_idle_handles` sets how many idle cURL easy handles each buffered handler keeps (256 for the synchronous handler and 50 per asynchronous multi-handler by default; 0 keeps none). Synchronous easy handles keep their own connections; asynchronous ones use their multi-handler's connection cache. This is not a limit on concurrent requests or open sockets. Streamed responses use the separate retention limit described above.
+- `transport` selects the connection's [HTTP transport](#swoole-transport). You may pass an `HttpTransport` case or its string value (`curl` or `swoole`).
+- `transport_sharing` configures the connection's shared and isolated cURL handlers. It accepts Guzzle's `TransportSharing` modes and is never passed into request options.
+- `max_idle_handles` sets how many idle connections Swoole keeps (32 by default) or how many idle easy handles cURL keeps (256 for synchronous requests and 50 per asynchronous multi-handler by default). Set it to `0` to keep none. Synchronous cURL handles keep their own connections. Asynchronous ones use their multi-handler's connection cache. This setting does not limit concurrent requests or open sockets. Streamed responses use the separate retention limit described above.
 - `max_idle_multi_handlers` sets how many idle asynchronous multi-handlers the connection retains (64 by default; 0 keeps none). Active handlers are additional. Increase this when recurring bursts benefit from more warm connections, or decrease it to retain fewer idle resources.
 - `multiplex` remains a request option. The `Multiplexing::NONE` mode also configures the connection handler so its guarantee applies to every request using that handler.
 
-The dedicated connection-cap options are rejected at every option layer. `pool`, `handler`, `cookies`, `transport_sharing`, `max_idle_handles`, and `max_idle_multi_handlers` are also rejected from global options, per-call connection overrides, fluent `withOptions()` calls, and raw `send()` options. This keeps cookie and handler ownership consistent regardless of which option layer supplied a value.
+The dedicated connection-cap options are rejected at every option layer. `pool`, `handler`, `cookies`, `transport`, `transport_sharing`, `max_idle_handles`, and `max_idle_multi_handlers` are also rejected from global options, per-call connection overrides, fluent `withOptions()` calls, and raw `send()` options.
 
-Requests with raw `CURLOPT_RESOLVE` DNS pins use an isolated transport so their pins cannot affect later requests. Connections that require persistent transport sharing can't send these requests, and `PERSISTENT_PREFER` falls back to handler-level sharing.
+cURL requests with raw `CURLOPT_RESOLVE` DNS pins use an isolated transport so their pins cannot affect later requests. Connections that require persistent transport sharing can't send these requests, and `PERSISTENT_PREFER` falls back to handler-level sharing.
 
 Once registered, select a connection for a request by chaining the `connection` method:
 
@@ -1070,7 +1074,57 @@ Requests sent without data, including `get($url)`, `head($url)` and `delete($url
 
 Each pending request constructs one cookie jar and reuses it only across that request's redirects and retry attempts. Concurrent requests never share cookies, including requests made without `connection()`.
 
-Calling `registerConnection()` or `setConnectionConfig()` again invalidates the connection's cached low-level handler. Subsequent requests lazily create a handler from the new configuration, while in-flight requests safely finish on their existing handler reference.
+Calling `registerConnection()` or `setConnectionConfig()` again invalidates both transports for the connection. Active transfers finish on their existing connections. Subsequent requests create handlers from the new configuration.
+
+<a name="swoole-transport"></a>
+### Using the Swoole Transport
+
+> [!WARNING]
+> Use Swoole only for short, buffered HTTP/1.1 requests to known services, such as a local Inertia SSR server. Keep the default cURL transport for general use, unfamiliar APIs, streaming and large responses. Hypervel checks each prepared request, including redirects. Unsupported requests raise `Hypervel\Http\Client\UnsupportedTransportException` without retrying or falling back to cURL.
+
+For example, you may register a Swoole connection for an internal catalog service in your application's `AppServiceProvider`.
+
+```php
+use Hypervel\Http\Client\HttpTransport;
+use Hypervel\Support\Facades\Http;
+
+Http::registerConnection('catalog', [
+    'base_uri' => 'https://catalog.internal/',
+    'transport' => HttpTransport::Swoole,
+    'max_idle_handles' => 16,
+]);
+```
+
+The `transport` method overrides the selected connection for a single pending request. It also works without a named connection:
+
+```php
+$products = Http::connection('catalog')->get('products');
+
+Http::connection('catalog')->transport(HttpTransport::Curl)
+    ->sink($path)->get('export');
+
+Http::transport(HttpTransport::Swoole)->post($url, $data);
+```
+
+Swoole buffers the request and response in memory. It supports JSON, form data and seekable memory or temporary streams with a known length. Guzzle still handles cookies, Basic and Digest authentication, redirects and retries.
+
+Guzzle normally adds an `Expect` header for request bodies of 1 MiB or larger. If your service accepts the body immediately, you may disable this behavior with `withOptions(['expect' => false])`. [Inertia SSR](/docs/{{version}}/inertia#server-side-rendering-configuring-the-ssr-request) does this automatically for Swoole render requests.
+
+Use `parallel()` inside a coroutine for concurrent requests. Each Swoole handler keeps up to 32 idle connections per worker across all origins by default. Set `max_idle_handles` to zero to disable reuse. Active requests can open additional connections. Swoole only reuses connections with matching TLS settings. HTTPS uses TLS 1.2 or later by default and supports a CA file and an unencrypted PEM client certificate and key pair.
+
+After a response larger than 1 MiB, Hypervel closes the Swoole connection to release its buffer. You still receive the entire response. If you regularly receive large responses, use cURL to avoid reconnecting for each request.
+
+The connect timeout covers DNS, TCP and TLS. The total timeout includes connecting, uploading and receiving the response. Each redirect or retry gets its own budget after any request delay. Zero disables the corresponding timeout.
+
+Choose cURL for the following features:
+
+- Asynchronous requests, HTTP/2, protocol upgrades, proxies, destination policies and DNS pinning.
+- File uploads, multipart or chunked requests, streaming, sinks and services that send trailers or long-lived event streams.
+- Repeated request fields other than cookies, `Expect`, progress and header callbacks, debugging, raw cURL options, transport sharing and multi-handler settings.
+
+A custom client or handler overrides the registered transport and cannot be combined with an explicit `transport()` call.
+
+Swoole lowercases response header names and uses standard reason phrases. It can include trailers in the response headers and cannot reliably distinguish them. A failed transfer may have no status or headers to inspect. To identify a Swoole transfer, check whether `($response->handlerStats()['transport'] ?? null) === 'swoole'`. The other available statistics differ from cURL's.
 
 <a name="restricting-destinations"></a>
 ## Restricting Destinations

@@ -10,6 +10,7 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Hypervel\Http\Client\Factory;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Client\Request;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Context\PsrRequestHeadersSetter;
@@ -19,6 +20,7 @@ use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -309,6 +311,26 @@ class HttpClientInstrumentationTest extends TestCase
         $this->metricReader->collect();
         $point = $this->metric(HttpMetrics::HTTP_CLIENT_REQUEST_DURATION)->data->dataPoints[0];
         $this->assertSame(RuntimeException::class, $point->attributes->get(ErrorAttributes::ERROR_TYPE));
+    }
+
+    public function testNativeRedirectsPropagateThePhysicalClientSpans(): void
+    {
+        $this->instrumentation()->register($this->options());
+        $server = LoopbackHttpServer::start([
+            ['status' => 302, 'headers' => ['Location' => '/final']],
+            [],
+        ]);
+
+        try {
+            $this->factory->transport(HttpTransport::Swoole)->get("http://127.0.0.1:{$server->port}/start");
+            $spans = $this->spanExporter->getSpans();
+            $this->assertCount(2, $spans);
+            foreach ($spans as $span) {
+                $this->assertStringContainsString($span->getSpanId(), $server->request());
+            }
+        } finally {
+            $server->close();
+        }
     }
 
     public function testPromiseCancellationEndsTheSpanWithoutAnError(): void
