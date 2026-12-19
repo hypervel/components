@@ -395,7 +395,20 @@ class DebouncedJobTest extends QueueTestCase
     {
         $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
 
-        // Keep dispatching past the 300-second owner token TTL until the 600-second cap fires.
+        // Keep dispatching up to the 300-second floor until a 295-second cap fires.
+        for ($elapsed = 0; $elapsed <= 300; $elapsed += 20) {
+            if ($elapsed > 0) {
+                $this->travelTo(CarbonImmutable::now()->addSeconds(20));
+            }
+
+            $job = new DebouncedWithMaxWaitPropertyJob('entity-295');
+            $job->debounceMaxWait = 295;
+            dispatch($job);
+
+            $this->assertSame($elapsed >= 295 ? 0 : 30, $job->delay);
+        }
+
+        // Keep dispatching past the 300-second default floor until the 600-second cap fires.
         foreach ([30, 30, 30, 0] as $index => $expectedDelay) {
             if ($index > 0) {
                 $this->travelTo(CarbonImmutable::now()->addSeconds(200));
@@ -407,6 +420,24 @@ class DebouncedJobTest extends QueueTestCase
 
             $this->assertSame($expectedDelay, $job->delay);
         }
+    }
+
+    public function testMaxDebounceWaitExpiresWithAnAbandonedOwnerToken(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        $job = new DebouncedWithMaxWaitJob('entity-abandoned');
+        dispatch($job);
+
+        $this->assertSame(30, $job->delay);
+
+        // Once the 300-second owner token expires, a fresh burst starts debouncing again.
+        $this->travelTo(CarbonImmutable::now()->addSeconds(310));
+
+        $fresh = new DebouncedWithMaxWaitJob('entity-abandoned');
+        dispatch($fresh);
+
+        $this->assertSame(30, $fresh->delay);
     }
 
     public function testMaxDebounceWaitStartsOverAfterTheDebouncedJobRuns(): void

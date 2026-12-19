@@ -73,13 +73,15 @@ class DebounceLock
     protected function resolveLockValues(mixed $job, ?int $debounceFor, ?int $maxWait): array
     {
         $cache = $this->resolveCache($job);
-        $ttl = max(($debounceFor ?? $this->getDebounceDelay($job)) * 10, 300);
+        $debounceDelay = $debounceFor ?? $this->getDebounceDelay($job) ?? 0;
+        $maxWait ??= $this->getMaxDebounceWait($job);
+        $ttl = max($debounceDelay * 10, 300, $maxWait !== null ? $maxWait + max($debounceDelay, 1) : 0);
 
         return [
             $cache,
             static::getKeyForConnection($job, $this->connection),
             $ttl,
-            $maxWait ?? $this->getMaxDebounceWait($job),
+            $maxWait,
         ];
     }
 
@@ -123,8 +125,7 @@ class DebounceLock
         $firstDispatchedAt = $cache->get($timestampKey);
 
         if ($firstDispatchedAt === null) {
-            // Keep the timestamp past the maximum wait window so sustained dispatches do not reset it.
-            $cache->add($timestampKey, CarbonImmutable::now()->getTimestamp(), max($ttl, $maxWait + $ttl));
+            $cache->add($timestampKey, CarbonImmutable::now()->getTimestamp(), $ttl);
 
             return false;
         }
