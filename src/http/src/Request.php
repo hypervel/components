@@ -16,6 +16,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\IpAddress;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
@@ -840,6 +841,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     public function ips(): array
     {
         return $this->getClientIps();
+    }
+
+    /**
+     * Get the network of the client IP address.
+     */
+    public function ipNetwork(): ?string
+    {
+        return ($ip = $this->ip()) === null ? null : IpAddress::network($ip);
     }
 
     /**

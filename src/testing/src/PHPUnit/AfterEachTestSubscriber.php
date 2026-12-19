@@ -340,6 +340,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Support\Facades\Facade::setFacadeApplication(null);
         }
         $this->callIfLoaded(\Hypervel\Support\Fluent::class);
+        $this->callIfLoaded(\Hypervel\Support\IpAddress::class);
         $this->callIfLoaded(\Hypervel\Support\LazyCollection::class);
         $this->callIfLoaded(\Hypervel\Support\Lottery::class);
         $this->callIfLoaded(\Hypervel\Support\Number::class);
