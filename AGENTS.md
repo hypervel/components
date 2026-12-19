@@ -1,5 +1,7 @@
 # Hypervel Components Agent Guide
 
+Read this file in full before starting work. If automatic loading or a file read is incomplete, read the missing sections in smaller chunks.
+
 **External contributions:** When preparing an issue or pull request as an external contributor, read `src/docs/contributions.md` in full and follow its requirements. This does not apply to maintainer-directed work.
 
 **Agent workflow:** This guide assumes two agents: an implementer and an independent peer providing second opinions and code review. Without a peer, replace each required second opinion with a concise, plain-language explanation of the issue and recommended solution to the owner, and wait for approval. Replace peer code review with a full self-review after implementation.
@@ -103,7 +105,7 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 3. Establish the intended behavior from Hypervel’s contract and check upstream where it defines that behavior.
 4. Seek a second opinion before implementing a fix if it changes what callers are entitled to rely on, requires owner approval, or leaves a consequential design choice unresolved.
 5. Fix the underlying defect — never add a workaround for incorrect framework code.
-6. Add a regression test for the bug and run that test file immediately.
+6. Ensure the regression suite catches the bug. Reuse the reproducing test or extend existing coverage where practical.
 7. Check types, the public API contract, coroutine isolation, and worker-lifetime state around the changed code.
 8. Complete the verification workflow below.
 
@@ -118,8 +120,6 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 ### Verification
 
 **Run verification commands sequentially** — Never overlap formatting, static analysis or tests. Wait for each command to finish before starting another. A tool’s built-in parallelism, such as ParaTest workers, is fine.
-
-**During implementation**, run each new or changed test file immediately with `./vendor/bin/phpunit --no-progress path/to/TestClass.php` (add `-c phpunit.phpstan.xml.dist` for `tests/PHPStan`).
 
 Do not routinely run formatting or PHPStan during edits. Run targeted PHPStan earlier only when investigating a typing issue or when its feedback is needed to guide implementation.
 
@@ -185,11 +185,10 @@ Build complete, long-term solutions, not MVPs or local workarounds. A broad chan
 
 - **Do not add behavior to guard against unsupported API use.** Before adding defensive code, show that normal supported use actually behaves incorrectly and causes meaningful harm. Behavior that is only possible or surprising when an API is used outside its contract is not a bug.
 - Prefer the simplest existing Laravel or Hypervel API, PHP feature, or database constraint. Do not duplicate framework behavior with package-owned machinery.
-- Do not add a new mechanism merely because it sounds robust, flexible, or potentially useful — for example, a registry, retry loop, configuration option, or extension point. It must solve a verified problem, meet a clear approved requirement, support a clearly likely need whose shape is understood, or remove greater complexity elsewhere.
+- Do not add a new mechanism merely because it sounds robust, flexible, or potentially useful — for example, a registry, retry loop, configuration option, or extension point. It must solve a verified problem, meet a clear approved requirement, support a clearly likely need whose shape is understood even before its first use, or remove greater complexity elsewhere. Do not add generic flexibility for hypothetical consumers.
 - Do not add machinery to preserve invariants across deliberate Laravel-style escape hatches such as `withoutEvents()`, quiet methods, raw builders, raw SQL, disabled middleware, or direct transport access unless the public contract explicitly promises that behavior.
 - For a suspected coroutine race, identify the shared state, which supported calls can overlap in the same worker, and what goes wrong when they do. A `parallel()` test can demonstrate the failure. Before adding synchronization, establish how an application reaches that overlap. For other worker-lifetime concerns, identify what persists between operations and what harm that causes.
 - Fix related symptoms in the lowest shared layer that owns the behavior instead of adding separate defensive paths. The size of the resulting change is not a reason to patch around the defect.
-- A capability may be worth adding before its first use when the need is clearly likely and its design is understood. Do not add generic flexibility for hypothetical consumers.
 - Avoiding overengineering never justifies an incomplete fix, weaker correctness, missing security or isolation safeguards, or deferring a worthwhile improvement.
 
 ### Code conventions
@@ -207,8 +206,8 @@ Build complete, long-term solutions, not MVPs or local workarounds. A broad chan
 - **Use attributed local scopes** — define local Eloquent query scopes as protected methods marked with `#[Scope]`, rather than legacy public `scopeFoo()` methods. Use separate scope classes only for genuine global scopes.
 - **Use attributed Eloquent trait hooks** — In new model traits, put `#[Boot]` on a public or protected static method and `#[Initialize]` on a public or protected instance method, so the hook keeps working if the trait is renamed. Use the `boot{Trait}` or `initialize{Trait}` name instead when models are expected to override or wrap the hook by name.
 - **No class docblocks unless warranted** — only add a class-level docblock if something unusual or complex needs explanation: purpose, architectural role, usage patterns. Never write one that inventories the class — trait lists, method summaries, "registers X, configures Y" — that duplicates the members' own docblocks and goes stale. Method docblocks (title only, Laravel-style, imperative mood: "Return", not "Returns") are always added, except on test methods, whether identified by a test name prefix or PHPUnit’s `#[Test]` attribute. A body can accompany the title for complex methods that need further explanation.
-- **Add comments only where they're genuinely useful** (required Laravel-style method title docblocks and config section comment blocks still apply) — a short WHY for logic that isn't obvious from reading the code, the reason behind a bug fix, or logic that's coupled to code in other files and hard to understand in isolation. Avoid unnecessary code comments; don't comment what the code does, and don't annotate routine casts or type normalizations. When reconciling upstream changes, add missing explanations for non-obvious Hypervel behavior being retained, so future syncs can understand why it exists.
-- **Explain intentional differences from upstream** — Where a future sync could misunderstand, revert, or overwrite an intentional difference, add a concise comment beside the relevant code explaining why it differs. Do not annotate obvious or mechanical porting changes.
+- **Add comments only where they're genuinely useful** (required Laravel-style method title docblocks and config section comment blocks still apply) — a short WHY for logic that isn't obvious from reading the code, the reason behind a bug fix, or logic that's coupled to code in other files and hard to understand in isolation. Avoid unnecessary code comments; don't comment what the code does, and don't annotate routine casts or type normalizations.
+- **Explain intentional differences from upstream** — Where a future sync could misunderstand, revert, or overwrite an intentional difference, add a concise comment beside the relevant code explaining why it differs. When reconciling upstream changes, supply missing explanations for non-obvious differences you retain. Do not annotate obvious or mechanical porting changes.
 - **Don't make classes final by default** — keep classes open; add `final` only when it protects a real invariant or avoids a concrete framework/API problem, e.g. immutability, coroutine-safety, or a security guarantee.
 - **Place methods logically, not at the end** — group new methods with related ones (getters with getters, setters with setters). Two exceptions: preserve upstream order in straightforward ports (see Porting rules), and `flushState()` has its own placement rule (see Static state and test cleanup).
 - **Only extract methods when justified** — extract only when the logic is complex enough to benefit from a name, it's likely to be reused, or two or more methods call it. Don't extract a simple one-liner with a single caller.
@@ -467,7 +466,7 @@ These rules apply to all tests — new tests for framework work and ported tests
 
 ### Avoid overengineered tests
 
-Test supported public behavior, meaningful branches, verified regressions, and realistic coroutine or worker-lifetime failures. Do not add production APIs, branches, or defensive machinery solely to make speculative states testable. Do not require invariants to survive deliberate framework escape hatches unless the public contract promises that behavior.
+Test supported public behavior, meaningful branches, verified regressions, and realistic coroutine or worker-lifetime failures. Check existing coverage first. Avoid duplicate tests and assertions that merely restate the implementation. Preserve every applicable upstream test under [Handling failing tests](#handling-failing-tests). Do not add production APIs, branches, or defensive machinery solely to make speculative states testable. Do not require invariants to survive deliberate framework escape hatches unless the public contract promises that behavior.
 
 ### Exceptions in tests
 
@@ -685,8 +684,8 @@ public bool $timestamps = false;
 **Mock return types must match:**
 ```php
 // Use the native type required by the consumer.
-$connection = Double::for(PDO::class);
-$query = Double::for(QueryBuilder::class);
+$connection = Double::for(PDO::class)->strict();
+$query = Double::for(QueryBuilder::class)->strict();
 ```
 
 **Fluent return values:**
@@ -699,7 +698,7 @@ Methods like `newInstance()` have `static` return type, meaning they must return
 
 ```php
 // Returning the parent class violates the generated subclass's static return type.
-$this->related = Double::for(MyModel::class);
+$this->related = Double::for(MyModel::class)->strict();
 $this->related->expects('newInstance')->returns(new MyModel);
 
 // Initialize real model behavior and intentionally return the double itself.
@@ -855,11 +854,7 @@ When Laravel or a tracked upstream introduces an equivalent to a Hypervel-specif
 
 Approved adaptations take precedence over upstream fidelity. Preserve Laravel upstream naming, structure, and style everywhere else.
 
-Hyperf is a historical reference rather than an ongoing merge target. For the rare Hyperf port, follow `docs/agents/porting-hyperf.md`.
-
-When working on a package, check its README for the upstream reference before making changes. Most Hypervel packages are ports of Laravel first-party or third-party ecosystem packages, such as Spatie packages. Most low-level Swoole infrastructure packages were originally ported from Hyperf, and a few packages are Hypervel-specific.
-
-Read `docs/agents/porting-hyperf.md` only when porting a Hyperf package or update.
+Most packages track Laravel first-party or third-party upstreams such as Spatie. Much of the low-level Swoole infrastructure originated in Hyperf. Some packages are Hypervel-specific.
 
 ### Global upstream exclusions
 
@@ -902,10 +897,6 @@ After porting is complete, run phpstan on the newly ported package and fix error
 #### 5. Complete verification
 
 Complete the verification workflow under Change Workflow. For failures, follow Handling failing tests.
-
-### Provider and listener reminder
-
-When ported code adds a provider or listener, wire providers in both Composer metadata locations and register listeners in the service provider's `boot()` method through closures that resolve them from the container. Follow the full rules under Providers and Listeners.
 
 ### Porting rules
 
@@ -960,22 +951,13 @@ One entry per test file. Note the strategy:
 
 **For stub/helper files:** Copy `Stub/` directory files the same way.
 
-#### 5. Run tests after each file
+#### 5. Complete verification
 
-Use this exact cadence for each test class:
-1. Port the test class.
-2. Run that test class immediately (`./vendor/bin/phpunit --no-progress path/to/TestClass.php`).
-3. Fix all straightforward failures.
-4. If a failure exposes a source bug, or behavior missing from an API Hypervel already supports, follow Framework bug fixes. If it's unclear what Hypervel should support, reach agreement with your peer before proceeding.
-5. Once the test class is green, move to the next test class. Work serially on one test class at a time.
-
-#### 6. Complete verification
-
-After all test files are ported, complete the verification workflow under Change Workflow.
+After porting the tests, follow [Verification](#verification) and [Handling failing tests](#handling-failing-tests). If a failure exposes a source bug or missing behavior in a supported API, follow [Framework bug fixes](#framework-bug-fixes). If support is unclear, reach agreement with your peer before proceeding.
 
 ## Porting Laravel Tests
 
-Most conversion work is applying general rules from Writing Tests — especially "Stricter typing", "When tests expose source code type errors", and "Helper class namespacing", since Laravel's loose typing and shared test namespaces hide problems that Hypervel exposes. The subsections below cover what is specific to Laravel ports.
+Apply the general rules from Writing Tests, especially [Base classes](#base-classes), [Helper class namespacing](#helper-class-namespacing), [Test doubles](#test-doubles), [Stricter typing](#stricter-typing), [When tests expose source code type errors](#when-tests-expose-source-code-type-errors), [Docblocks and types](#docblocks-and-types) and [Handling failing tests](#handling-failing-tests). Laravel's loose typing and shared test namespaces can hide problems that Hypervel exposes. The subsections below cover what is specific to Laravel ports.
 
 ### Namespace changes
 
@@ -1005,17 +987,3 @@ Tests for these features should be **removed** (not commented out) without askin
 - **Cache drivers:** Memcached, APC / APCu, DynamoDB, MongoDB
 - **Dynamic connections:** `DB::build()`, `DB::connectUsing()` — incompatible with Swoole connection pooling
 - **Container access:** ArrayAccess and dynamic service properties
-
-### Laravel porting quick checklist
-
-1. Update namespace to `Hypervel\Tests\{Package}`
-2. Add `declare(strict_types=1);`
-3. Change `Illuminate\` imports to `Hypervel\`
-4. Extend the appropriate test base listed under [Base classes](#base-classes)
-5. Ensure `parent::setUp()` is called
-6. Add type declarations to model properties
-7. Convert direct Mockery doubles to Double (see [Test doubles](#test-doubles)) and double the correct native types (PDO, QueryBuilder, Grammar, etc.)
-8. Ensure fluent doubles return the intended object, accounting for Double's automatic self-return
-9. Use a test-specific namespace only when helper classes have generic, collision-prone names — already-specific helper names do not need extra namespace ceremony.
-10. Remove tests only under the rules in Handling failing tests
-11. Run tests and fix any remaining type errors
