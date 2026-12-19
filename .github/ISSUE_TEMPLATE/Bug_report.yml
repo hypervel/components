@@ -31,7 +31,7 @@ body:
     attributes:
       label: PHP version
       description: Provide the PHP version that you are using.
-      placeholder: 8.4.3
+      placeholder: 8.5.14
     validations:
       required: true
   - type: input

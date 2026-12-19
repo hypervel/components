@@ -37,7 +37,7 @@ Install the package with Composer:
 composer require hypervel/jmespath
 ```
 
-The package requires PHP 8.4 or later and the `mbstring` extension. Its service provider is registered automatically.
+The package requires PHP 8.5 or later and the `mbstring` extension. Its service provider is registered automatically.
 
 <a name="configuration"></a>
 ### Configuration

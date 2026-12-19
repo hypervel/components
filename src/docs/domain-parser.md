@@ -38,7 +38,7 @@ You may install the package via Composer:
 composer require hypervel/domain-parser
 ```
 
-The package requires PHP 8.4 or later, Hypervel 0.4, and the PHP `intl`
+The package requires PHP 8.5 or later, Hypervel 0.4, and the PHP `intl`
 extension. Its service provider is discovered automatically.
 
 <a name="configuration"></a>

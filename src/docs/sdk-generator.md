@@ -41,7 +41,7 @@ PHP definition. Generated SDKs use the framework's requests, authentication,
 responses and pagination. For handwritten integrations, you may use Saloon
 directly or the lighter API client package.
 
-The generator requires PHP 8.4. It runs without an application container, so
+The generator requires PHP 8.5. It runs without an application container, so
 you may use it in applications, packages and package monorepos.
 
 The generator reads Swagger 2.0 and OpenAPI 3.0 and 3.1 descriptions in JSON or
@@ -99,7 +99,7 @@ in the component's `composer.json`:
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/data": "^0.4",
         "hypervel/saloon": "^0.4",
         "hypervel/support": "^0.4"

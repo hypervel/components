@@ -196,7 +196,7 @@ Constant::OPTION_HTTP_COMPRESSION_TYPES => ['application/json', 'text/html; char
 Swoole matches the entire `Content-Type` value, including the charset. A nonempty `http_compression_types` list enables compression even when `SERVER_HTTP_COMPRESSION` is `false`.
 
 > [!WARNING]
-> Keep the minimum length above zero. With a zero minimum, Swoole 6.3.1 can send an incorrect `Content-Length` for an empty response, causing clients to time out.
+> Keep the minimum length above zero. With a zero minimum, Swoole can send an incorrect `Content-Length` for an empty response, causing clients to time out.
 
 <a name="multiple-servers"></a>
 ### Multiple Servers

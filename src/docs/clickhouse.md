@@ -71,7 +71,7 @@ Install the package with Composer:
 composer require hypervel/clickhouse
 ```
 
-The package requires Hypervel 0.4, 64-bit PHP 8.4+, Swoole 6.3.1+, curl, zlib, and ClickHouse 26.11+. The driver checks the server version when connecting and rejects unsupported versions.
+The package requires Hypervel 0.4, 64-bit PHP 8.5+, Swoole 6.3.2+, curl, zlib, and ClickHouse 26.11+. The driver checks the server version when connecting and rejects unsupported versions.
 
 > [!NOTE]
 > Official x86 ClickHouse images require x86-64-v3/AVX2. If you're running ClickHouse in a VM, ensure it exposes those CPU features.
