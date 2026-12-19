@@ -133,6 +133,14 @@ class Factory
      */
     protected ?Closure $defaultHandler = null;
 
+    /** @var array<string, HttpTransport> */
+    private array $connectionTransports = [];
+
+    /** @var array<string, SwooleHandler> */
+    private array $swooleHandlers = [];
+
+    private ?SwooleHandler $defaultSwooleHandler = null;
+
     /**
      * Create a new factory instance.
      */
@@ -764,7 +772,43 @@ class Factory
      */
     public function getConnectionHandler(string $name): callable
     {
-        return $this->connectionHandlers[$name] ??= $this->createConnectionHandler($this->connectionHandlerOptions($name));
+        return $this->getTransportHandler($this->getConnectionTransport($name), $name);
+    }
+
+    /**
+     * Get the registered transport without building a handler.
+     *
+     * @internal
+     */
+    public function getConnectionTransport(string $name): HttpTransport
+    {
+        return $this->connectionTransports[$name] ?? throw new InvalidArgumentException("Connection [{$name}] is not registered.");
+    }
+
+    /**
+     * Resolve the selected transport without changing the connection preset.
+     *
+     * @internal
+     */
+    public function getTransportHandler(HttpTransport $transport, ?string $name): callable
+    {
+        if ($transport === HttpTransport::Curl) {
+            return $name === null
+                ? $this->getDefaultHandler()
+                : $this->connectionHandlers[$name] ??= $this->createConnectionHandler($this->connectionHandlerOptions($name));
+        }
+
+        if ($name === null) {
+            return $this->defaultSwooleHandler ??= new SwooleHandler;
+        }
+
+        if (! isset($this->swooleHandlers[$name])) {
+            $options = $this->connectionHandlerOptions($name);
+            $this->validateSwooleOptions($options);
+            $this->swooleHandlers[$name] = new SwooleHandler($options['max_idle_handles'] ?? SwooleHandler::MAX_IDLE_CONNECTIONS);
+        }
+
+        return $this->swooleHandlers[$name];
     }
 
     /**
@@ -866,7 +910,7 @@ class Factory
     {
         $this->ensureConnectionIsRegistered($name);
 
-        return Arr::except($this->connectionConfigs[$name], ['transport_sharing', 'max_idle_handles', 'max_idle_multi_handlers']);
+        return Arr::except($this->connectionConfigs[$name], ['transport', 'transport_sharing', 'max_idle_handles', 'max_idle_multi_handlers']);
     }
 
     /**
@@ -883,8 +927,22 @@ class Factory
     {
         $this->validateConnectionConfig($config);
 
+        $transport = array_key_exists('transport', $config) ? $config['transport'] : HttpTransport::Curl;
+        if (is_string($transport)) {
+            $transport = HttpTransport::tryFrom($transport);
+        }
+        if (! $transport instanceof HttpTransport) {
+            throw new InvalidArgumentException('The [transport] option must be an HttpTransport case or its backing value.');
+        }
+        if ($transport === HttpTransport::Swoole) {
+            $this->validateSwooleOptions($config);
+        }
+
         $this->connectionConfigs[$name] = $config;
-        unset($this->connectionHandlers[$name]);
+        $this->connectionTransports[$name] = $transport;
+        $handler = $this->swooleHandlers[$name] ?? null;
+        unset($this->connectionHandlers[$name], $this->swooleHandlers[$name]);
+        $handler?->close();
 
         return $this;
     }
@@ -902,8 +960,28 @@ class Factory
     {
         $this->connectionHandlers = [];
         $this->defaultHandler = null;
+        $this->forgetSwooleHandlers();
 
         return $this;
+    }
+
+    /**
+     * Close worker-owned sockets without interrupting requests already in flight.
+     *
+     * @internal
+     */
+    #[BootOrTestsOnly(whenShared: true)]
+    public function forgetSwooleHandlers(): void
+    {
+        $default = $this->defaultSwooleHandler;
+        $handlers = $this->swooleHandlers;
+        $this->defaultSwooleHandler = null;
+        $this->swooleHandlers = [];
+
+        $default?->close();
+        foreach ($handlers as $handler) {
+            $handler->close();
+        }
     }
 
     /**
@@ -929,6 +1007,21 @@ class Factory
             if (array_key_exists($option, $config) && (! is_int($config[$option]) || $config[$option] < 0)) {
                 throw new InvalidArgumentException("The [{$option}] connection option must be an integer of 0 or more.");
             }
+        }
+    }
+
+    /**
+     * Reject cURL-only settings on a native connection or override.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function validateSwooleOptions(array $options): void
+    {
+        if (array_key_exists('max_idle_multi_handlers', $options)) {
+            throw new UnsupportedTransportException('max_idle_multi_handlers');
+        }
+        if (CurlShareHandleState::normalizeMode($options['transport_sharing'] ?? null, 'transport_sharing') !== TransportSharing::NONE) {
+            throw new UnsupportedTransportException('transport_sharing');
         }
     }
 

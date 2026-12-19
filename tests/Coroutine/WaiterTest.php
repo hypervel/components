@@ -31,6 +31,7 @@ use Throwable;
 use function array_filter;
 use function array_values;
 use function fwrite;
+use function hrtime;
 use function Hypervel\Coroutine\wait;
 use function rand;
 use function str_repeat;
@@ -596,6 +597,18 @@ class WaiterTest extends TestCase
 
         $this->assertIsInt($childCoroutineId);
         $this->assertFalse(Coroutine::exists($childCoroutineId));
+    }
+
+    public function testTimeoutIncludesWorkBeforeTheFirstYield(): void
+    {
+        $this->expectException(WaitTimeoutException::class);
+
+        wait(static function (): void {
+            $until = hrtime(true) + 25_000_000;
+            while (hrtime(true) < $until);
+
+            Coroutine::sleep(0.001);
+        }, 0.02);
     }
 
     public function testTimeoutCancellationTerminatesLoopingOperations(): void

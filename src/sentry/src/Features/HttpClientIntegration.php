@@ -6,9 +6,12 @@ namespace Hypervel\Sentry\Features;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\TransferStats;
+use GuzzleHttp\Utils;
+use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
 use Hypervel\Sentry\Integration;
 use Hypervel\Support\Attributes\BootOnly;
@@ -21,16 +24,21 @@ use Sentry\DataCollection\HttpMessageType;
 use Sentry\DataCollection\HttpSpanDataCollector;
 use Sentry\DataCollection\HttpUrlCollector;
 use Sentry\SentrySdk;
+use Sentry\State\HubInterface;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Throwable;
 
 use function debug_backtrace;
+use function explode;
+use function implode;
 use function in_array;
 use function microtime;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
+use function str_starts_with;
+use function trim;
 
 /**
  * Instrument the requests of every Guzzle client: the HTTP client, directly constructed
@@ -91,15 +99,10 @@ class HttpClientIntegration extends Feature
                 return $handler($request, $options);
             }
 
-            if ($this->shouldAttachTracingHeaders($request)) {
-                $request = $request
-                    ->withHeader('sentry-trace', getTraceparent())
-                    ->withHeader('baggage', getBaggage());
-            }
-
+            $hub = SentrySdk::getCurrentHub();
             $span = null;
             if ($this->tracingEnabled) {
-                $parentSpan = SentrySdk::getCurrentHub()->getSpan();
+                $parentSpan = $hub->getSpan();
 
                 if ($parentSpan !== null && $parentSpan->getSampled()) {
                     $span = $parentSpan->startChild(
@@ -111,32 +114,35 @@ class HttpClientIntegration extends Feature
                 }
             }
 
-            if ($span === null && ! $this->breadcrumbsEnabled) {
-                return $handler($request, $options);
-            }
-
-            // Guzzle applies the request options and middleware after this point and calls on_stats once
-            // per redirect, so keep the last prepared request and record once when the transfer settles.
             $stats = null;
-            $callerOnStats = $options['on_stats'] ?? null;
-            $options['on_stats'] = static function (TransferStats $transferStats) use (&$stats, $callerOnStats): void {
-                $stats = $transferStats;
-
-                if ($callerOnStats !== null) {
-                    $callerOnStats($transferStats);
-                }
-            };
-
-            // An async request can settle after its caller has returned, so capture its origin now. SDKs such as AWS
-            // also send synchronous calls this way, below their own middleware and any storage decorators.
-            $backtrace = $span !== null && $this->traceOrigin && ($options['synchronous'] ?? false) !== true
-                ? debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 64)
-                : null;
-
+            $backtrace = null;
             try {
+                self::configurePropagation($options, $hub, $span);
+                if ($span === null && ! $this->breadcrumbsEnabled) {
+                    return $handler($request, $options);
+                }
+
+                // Guzzle calls on_stats once per hop. Record the last prepared request when the transfer settles.
+                $callerOnStats = $options['on_stats'] ?? null;
+                $options['on_stats'] = static function (TransferStats $transferStats) use (&$stats, $callerOnStats): void {
+                    $stats = $transferStats;
+
+                    if ($callerOnStats !== null) {
+                        $callerOnStats($transferStats);
+                    }
+                };
+
+                // An async request can settle after its caller has returned. SDKs such as AWS
+                // also send synchronous calls this way, below their own middleware.
+                if ($span !== null && $this->traceOrigin && ($options['synchronous'] ?? false) !== true) {
+                    $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 64);
+                }
+
                 $promise = $handler($request, $options);
             } catch (Throwable $exception) {
-                $this->recordTransfer($span, $request, $stats, $exception instanceof ResponseException ? $exception->getResponse() : null, $backtrace);
+                if ($span !== null || $this->breadcrumbsEnabled) {
+                    $this->recordTransfer($span, $request, $stats, self::responseFromFailure($exception), $backtrace);
+                }
 
                 throw $exception;
             }
@@ -148,12 +154,22 @@ class HttpClientIntegration extends Feature
                     return $response;
                 },
                 function (mixed $reason) use ($span, $request, &$stats, $backtrace): PromiseInterface {
-                    $this->recordTransfer($span, $request, $stats, $reason instanceof ResponseException ? $reason->getResponse() : null, $backtrace);
+                    $this->recordTransfer($span, $request, $stats, self::responseFromFailure($reason), $backtrace);
 
                     return Create::rejectionFor($reason);
                 }
             );
         };
+    }
+
+    /**
+     * Exclude partial responses whose status would mask a failed transfer.
+     */
+    private static function responseFromFailure(mixed $reason): ?ResponseInterface
+    {
+        return $reason instanceof ResponseException && ! $reason instanceof ResponseTransferException
+            ? $reason->getResponse()
+            : null;
     }
 
     /**
@@ -256,23 +272,99 @@ class HttpClientIntegration extends Feature
     }
 
     /**
-     * Determine if tracing headers should be attached to the request.
+     * Apply the originating span's headers to each eligible destination.
+     *
+     * @param array<string, mixed> $options
      */
-    private function shouldAttachTracingHeaders(RequestInterface $request): bool
+    private static function configurePropagation(array &$options, HubInterface $hub, ?Span $span): void
     {
-        $client = SentrySdk::getCurrentHub()->getClient();
+        if (($options[PendingRequest::TRACE_PROPAGATION_OPTION] ?? true) === false) {
+            return;
+        }
+
+        $client = $hub->getClient();
         if ($client === null) {
-            return false;
+            return;
         }
 
         $targets = $client->getOptions()->getTracePropagationTargets();
-
-        // When null, attach to all targets
-        if ($targets === null) {
-            return true;
+        if ($targets === []) {
+            return;
         }
 
-        return in_array($request->getUri()->getHost(), $targets, true);
+        // A pending HTTP span must never become the parent of another concurrent request.
+        $traceparent = $span?->toTraceparent() ?? getTraceparent($hub);
+        $baggage = $span?->toBaggage() ?? getBaggage($hub);
+        if ($traceparent === '' && $baggage === '') {
+            return;
+        }
+
+        $mapper = $options['map_request'] ?? null;
+        $trackChanges = $targets !== null || $mapper !== null;
+        $initial = $previous = [];
+        $options['map_request'] = static function (RequestInterface $request) use ($targets, $traceparent, $baggage, $mapper, $trackChanges, &$initial, &$previous): RequestInterface {
+            // Redirects inherit the previous hop's headers. An outer retry can replay the
+            // initial request instead, even after a redirect changed its baggage.
+            foreach ($previous as $name => [$before, $after]) {
+                $values = $request->getHeader($name);
+                if ($values !== $after) {
+                    if ($values !== $initial[$name][1]) {
+                        continue;
+                    }
+
+                    $before = $initial[$name][0];
+                }
+
+                $request = $before === [] ? $request->withoutHeader($name) : $request->withHeader($name, $before);
+            }
+
+            if ($mapper !== null) {
+                $request = Utils::mapRequest($request, $mapper);
+            }
+
+            if ($targets !== null && ! in_array($request->getUri()->getHost(), $targets, true)) {
+                return $request;
+            }
+
+            if ($traceparent !== '') {
+                if ($trackChanges) {
+                    $previous['sentry-trace'] = [$request->getHeader('sentry-trace'), [$traceparent]];
+                }
+                $request = $request->withHeader('sentry-trace', $traceparent);
+            }
+
+            if ($baggage !== '') {
+                $value = $request->hasHeader('baggage') ? self::mergeBaggage($request->getHeaderLine('baggage'), $baggage) : $baggage;
+                if ($trackChanges) {
+                    $previous['baggage'] = [$request->getHeader('baggage'), [$value]];
+                }
+                $request = $request->withHeader('baggage', $value);
+            }
+
+            if ($trackChanges && $initial === []) {
+                $initial = $previous;
+            }
+
+            return $request;
+        };
+    }
+
+    /**
+     * Replace Sentry's sampling context without discarding other vendors' members.
+     */
+    private static function mergeBaggage(string $existing, string $baggage): string
+    {
+        $members = [];
+        foreach (explode(',', $existing) as $member) {
+            $member = trim($member);
+            if ($member !== '' && ! str_starts_with($member, 'sentry-')) {
+                $members[] = $member;
+            }
+        }
+
+        $members[] = $baggage;
+
+        return implode(',', $members);
     }
 
     /**

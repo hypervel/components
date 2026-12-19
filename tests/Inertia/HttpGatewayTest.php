@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Inertia;
 
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\TransferStats;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\ConnectionException;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\Request as ClientRequest;
 use Hypervel\Http\Client\Response as ClientResponse;
 use Hypervel\Http\Client\StrayRequestException;
+use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\Ssr\HttpGateway;
 use Hypervel\Inertia\Ssr\SsrErrorType;
 use Hypervel\Inertia\Ssr\SsrException;
@@ -21,17 +24,23 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Vite;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 
+use function array_fill;
+use function count;
 use function dirname;
+use function explode;
 use function file_exists;
 use function file_put_contents;
+use function json_decode;
 use function json_encode;
 use function microtime;
 use function str_contains;
+use function str_repeat;
 
 class HttpGatewayTest extends TestCase
 {
@@ -997,6 +1006,89 @@ class HttpGatewayTest extends TestCase
         $this->assertSame(9, $captured->getOptions()['timeout']);
     }
 
+    #[DefineEnvironment('useSwooleTransport')]
+    public function testSwooleTransportAppliesToRenderHealthAndShutdownAndHonorsBackoff(): void
+    {
+        $this->assertSame(0, Http::getConnectionConfig(HttpGateway::CONNECTION)['max_idle_handles']);
+        $server = LoopbackHttpServer::start([
+            ['body' => '{"head":["<title>Page</title>"],"body":"<main>Page</main>"}'],
+            ['delay' => 0.1],
+            [],
+            [],
+        ]);
+        $url = "http://127.0.0.1:{$server->port}";
+        config([
+            'inertia.ssr.enabled' => true,
+            'inertia.ssr.ensure_bundle_exists' => false,
+            'inertia.ssr.url' => $url,
+            'inertia.ssr.backoff' => 5.0,
+        ]);
+        Http::allowStrayRequests([$url . '/*']);
+        $transports = [];
+        Inertia::configureSsrRequestUsing(static function (PendingRequest $request) use (&$transports): void {
+            $request->withHeader('X-Tenant', 'acme')
+                ->timeout(count($transports) === 1 ? 0.025 : 2)
+                ->withOptions(['on_stats' => static function (TransferStats $stats) use (&$transports): void {
+                    $transports[] = $stats->getHandlerStat('transport');
+                }]);
+        });
+
+        $page = self::EXAMPLE_PAGE_OBJECT;
+        $page['props']['content'] = str_repeat('x', 1048576);
+
+        try {
+            $this->assertSame('<main>Page</main>', $this->gateway->dispatch($page)->body);
+            $this->assertNull($this->gateway->dispatch(self::EXAMPLE_PAGE_OBJECT));
+            $this->assertNull($this->gateway->dispatch(self::EXAMPLE_PAGE_OBJECT));
+            $this->assertTrue($this->gateway->isHealthy());
+            $this->assertTrue($this->gateway->shutdown());
+            $this->assertSame(array_fill(0, 4, 'swoole'), $transports);
+            foreach (['POST /render', 'POST /render', 'GET /health', 'GET /shutdown'] as $index => $target) {
+                $request = $server->request();
+                $this->assertStringStartsWith($target . ' ', $request);
+                $this->assertStringContainsString("X-Tenant: acme\r\n", $request);
+                if ($index === 0) {
+                    [$headers, $body] = explode("\r\n\r\n", $request, 2);
+                    $this->assertDoesNotMatchRegularExpression('/^Expect:/mi', $headers);
+                    $this->assertSame($page, json_decode($body, true));
+                }
+            }
+        } finally {
+            $server->close();
+        }
+    }
+
+    #[DefineEnvironment('useSwooleTransport')]
+    public function testRenderPreservesTransportOverridesAndExplicitExpectSettings(): void
+    {
+        config([
+            'inertia.ssr.enabled' => true,
+            'inertia.ssr.ensure_bundle_exists' => false,
+        ]);
+        Http::fake([$this->renderUrl => Http::response(['head' => [], 'body' => ''])]);
+        $page = self::EXAMPLE_PAGE_OBJECT;
+        $page['props']['content'] = str_repeat('x', 1048576);
+
+        $this->gateway->configureRequestUsing(fn (PendingRequest $request): PendingRequest => $request->transport(HttpTransport::Curl));
+        $this->gateway->dispatch($page);
+
+        $this->gateway->configureRequestUsing(fn (): PendingRequest => Http::transport(HttpTransport::Swoole));
+        $this->gateway->dispatch($page);
+
+        $this->gateway->configureRequestUsing(fn (PendingRequest $request): PendingRequest => $request->withOptions(['expect' => 1]));
+        $this->gateway->dispatch(self::EXAMPLE_PAGE_OBJECT);
+
+        $this->gateway->configureRequestUsing(fn (PendingRequest $request): PendingRequest => $request->withHeader('Expect', 'custom'));
+        $this->gateway->dispatch(self::EXAMPLE_PAGE_OBJECT);
+
+        Http::assertSentInOrder([
+            fn (ClientRequest $request): bool => $request->hasHeader('Expect', '100-Continue'),
+            fn (ClientRequest $request): bool => ! $request->hasHeader('Expect'),
+            fn (ClientRequest $request): bool => $request->hasHeader('Expect', '100-Continue'),
+            fn (ClientRequest $request): bool => $request->hasHeader('Expect', 'custom'),
+        ]);
+    }
+
     public function testItConfiguresTheSsrRequestUsingTheGivenCallback(): void
     {
         config([
@@ -1127,6 +1219,8 @@ class HttpGatewayTest extends TestCase
     public function testPartialSsrConfigUsesTransportDefaults(): void
     {
         $shippedConfig = $this->withEnvironmentValues([
+            'INERTIA_SSR_TRANSPORT' => null,
+            'INERTIA_SSR_MAX_IDLE_HANDLES' => null,
             'INERTIA_SSR_CONNECT_TIMEOUT' => null,
             'INERTIA_SSR_TIMEOUT' => null,
             'INERTIA_SSR_BACKOFF' => null,
@@ -1134,6 +1228,9 @@ class HttpGatewayTest extends TestCase
 
         $gateway = new HttpGateway;
 
+        $connection = Http::getConnectionConfig(HttpGateway::CONNECTION);
+        $this->assertSame(HttpTransport::from($shippedConfig['ssr']['transport']), $connection['transport']);
+        $this->assertArrayNotHasKey('max_idle_handles', $connection);
         $this->assertSame([
             'connect_timeout' => $shippedConfig['ssr']['connect_timeout'],
             'timeout' => $shippedConfig['ssr']['timeout'],
@@ -1169,6 +1266,17 @@ class HttpGatewayTest extends TestCase
         $this->gateway->dispatch(self::EXAMPLE_PAGE_OBJECT);
 
         return $captured;
+    }
+
+    /**
+     * Select the native transport before the SSR connection is registered.
+     */
+    protected function useSwooleTransport(ApplicationContract $app): void
+    {
+        $app->make('config')->set([
+            'inertia.ssr.transport' => 'swoole',
+            'inertia.ssr.max_idle_handles' => 0,
+        ]);
     }
 
     /**

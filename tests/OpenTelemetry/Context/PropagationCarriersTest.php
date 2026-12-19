@@ -50,6 +50,17 @@ class PropagationCarriersTest extends TestCase
         $this->assertSame(['new'], $request->getHeader('traceparent'));
     }
 
+    public function testBaggageReplacesMatchingKeysAndRetainsOtherVendors(): void
+    {
+        $request = new Request('GET', 'https://example.test', [
+            'Baggage' => ['sentry-trace_id=abc, region = old', 'Region=EU;ttl=3'],
+        ]);
+
+        (new PsrRequestHeadersSetter)->set($request, 'baggage', 'region=west;ttl=2,team=blue');
+
+        $this->assertSame(['sentry-trace_id=abc,Region=EU;ttl=3,region=west;ttl=2,team=blue'], $request->getHeader('Baggage'));
+    }
+
     public function testRejectsUnsupportedCarriers(): void
     {
         $getter = new HeaderBagGetter;

@@ -15136,6 +15136,12 @@ You may set the environment variable in your `phpunit.xml` to enable this only d
 
 ### Configuring the SSR Request
 
+Inertia uses a dedicated `inertia-ssr` connection for rendering, health checks and shutdown. By default, it uses cURL. To use the [Swoole transport](/docs/{{version}}/http-client#swoole-transport) for a local HTTP/1.1 server, set `INERTIA_SSR_TRANSPORT=swoole` in your application's `.env` file.
+
+When rendering with Swoole, Inertia disables Guzzle's automatic `Expect: 100-continue` header so it can send pages of 1 MiB or larger. Inertia preserves any `expect` option or `Expect` header you supply. Use cURL if your server requires the handshake.
+
+The `ssr.max_idle_handles` option in `config/inertia.php` controls how many idle handles each worker keeps for SSR. Leave it `null` to use the transport's default or set it to `0` to disable reuse. You may also set `INERTIA_SSR_MAX_IDLE_HANDLES` in your `.env` file.
+
 Requests to the SSR server default to a 2-second connect timeout and a 5-second total timeout. You may set the `connect_timeout` and `timeout` options in your `config/inertia.php` file so a slow or unresponsive SSR server doesn't delay your responses, as Inertia falls back to client-side rendering when the request fails. Set either option to `null` to use the HTTP client's global timeout instead.
 
 You may also configure these timeouts using the `INERTIA_SSR_CONNECT_TIMEOUT` and `INERTIA_SSR_TIMEOUT` environment variables.
@@ -15149,18 +15155,19 @@ You may also configure these timeouts using the `INERTIA_SSR_CONNECT_TIMEOUT` an
 
 The `inertia.ssr.backoff` option determines how long a worker skips SSR after a connection failure or malformed response. It defaults to 5 seconds, preventing concurrent requests from repeatedly contacting an unavailable SSR server.
 
-For more control, you may use the `Inertia::configureSsrRequestUsing()` method, typically from a service provider. The callback receives the `PendingRequest` before it is sent, so you may add retries, headers, or any other option supported by Hypervel's [HTTP client](/docs/{{version}}/http-client).
+For more control, you may use the `Inertia::configureSsrRequestUsing()` method. The callback receives the `PendingRequest` before it is sent, allowing you to override the configured transport, set headers or retry a failed request.
 
 ```php
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Inertia\Inertia;
 
 Inertia::configureSsrRequestUsing(function (PendingRequest $request) {
-    $request->timeout(5)->retry(2, throw: false);
+    $request->transport(HttpTransport::Swoole)->retry(2, throw: false);
 });
 ```
 
-Both the timeouts and the callback apply to render, health-check and shutdown requests. Since SSR requests use Hypervel's HTTP client, `Http::fake()` and `Http::preventStrayRequests()` also apply to them in tests.
+The callback applies to the current coroutine. Register it before rendering, checking the server's health or sending a shutdown request in each context where you need it. The configured timeouts apply to all three operations. Since SSR requests use Hypervel's HTTP client, `Http::fake()` and `Http::preventStrayRequests()` also apply to them in tests.
 
 <a name="server-side-rendering-disabling-ssr"></a>
 

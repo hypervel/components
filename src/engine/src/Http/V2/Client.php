@@ -151,7 +151,7 @@ class Client implements ClientInterface
      */
     public function isDraining(): bool
     {
-        return $this->client->connected && $this->client->serverLastStreamId > 0; // @phpstan-ignore property.notFound (@TODO: Remove once PHPStan's bundled Swoole stub declares the serverLastStreamId property.)
+        return $this->client->connected && $this->client->serverLastStreamId > 0;
     }
 
     /**
@@ -178,7 +178,7 @@ class Client implements ClientInterface
             $response->data,
             $response->pipeline,
             $response->statusCode === SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET ? $response->errCode : null,
-            $response->trailers, // @phpstan-ignore property.notFound (@TODO: Remove once PHPStan's bundled Swoole stub declares the trailers property.)
+            $response->trailers,
             $response->headers !== null,
         );
     }
@@ -194,7 +194,7 @@ class Client implements ClientInterface
         $nativeRequest->headers = $request->getHeaders();
         $nativeRequest->data = $request->getBody();
         $nativeRequest->pipeline = $request->isPipeline();
-        $nativeRequest->usePipelineRead = $request->usesPipelineRead(); // @phpstan-ignore property.notFound (exists in Swoole 5.1.0+)
+        $nativeRequest->usePipelineRead = $request->usesPipelineRead();
 
         return $nativeRequest;
     }

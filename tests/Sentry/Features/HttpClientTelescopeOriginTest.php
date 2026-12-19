@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sentry\Features;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Http\Client\ConnectionException;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Telescope\Watchers\ClientRequestWatcher;
+use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\Sentry\Fixtures\HttpClientOriginFixture;
 use Hypervel\Tests\Sentry\TestCase;
 use ReflectionMethod;
 use Sentry\Tracing\Span;
+use Sentry\Tracing\SpanStatus;
+use Swoole\Coroutine\Socket;
 
 use function array_filter;
 use function array_values;
@@ -75,6 +80,43 @@ class HttpClientTelescopeOriginTest extends TestCase
     {
         // Nothing is stored, so the deferred store has no database to write to.
         Telescope::flushEntries();
+    }
+
+    public function testNativeRedirectsAndFailuresAreObservedOncePerLogicalRequest(): void
+    {
+        $transaction = $this->startTransaction();
+        $server = LoopbackHttpServer::start([
+            ['status' => 302, 'headers' => ['Location' => '/final']],
+            ['status' => 201],
+            static fn (Socket $socket) => $socket->sendAll("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nshort"),
+        ]);
+        $url = "http://127.0.0.1:{$server->port}";
+
+        try {
+            Http::transport(HttpTransport::Swoole)->get($url . '/start');
+            try {
+                Http::transport(HttpTransport::Swoole)->get($url . '/truncated');
+                $this->fail('Expected an incomplete transfer.');
+            } catch (ConnectionException) {
+                $entries = array_values(array_filter(
+                    Telescope::getEntriesQueue(),
+                    static fn (IncomingEntry $entry): bool => $entry->type === EntryType::CLIENT_REQUEST,
+                ));
+                $this->assertCount(2, $entries);
+                $this->assertSame($url . '/final', $entries[0]->content['uri']);
+                $this->assertSame(201, $entries[0]->content['response_status']);
+                $this->assertArrayNotHasKey('response_status', $entries[1]->content);
+            }
+
+            $spans = $transaction->getSpanRecorder()->getSpans();
+            $this->assertCount(3, $spans);
+            $this->assertEquals(SpanStatus::ok(), $spans[1]->getStatus());
+            $this->assertEquals(SpanStatus::internalError(), $spans[2]->getStatus());
+            $this->assertStringContainsString($spans[1]->toTraceparent(), $server->request());
+            $this->assertStringContainsString($spans[1]->toTraceparent(), $server->request());
+        } finally {
+            $server->close();
+        }
     }
 
     public function testOriginOfASynchronousRequestIsTheApplicationCaller(): void

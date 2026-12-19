@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Http\Client;
 
 use Closure;
 use CurlHandle;
+use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlFactoryInterface;
@@ -316,13 +317,16 @@ class CurlStreamingHandlerTest extends TestCase
             ])->get('http://127.0.0.1:' . $server->port);
 
             $this->fail('Expected the late response to time out.');
-        } catch (RequestException $exception) {
-            $this->assertSame(503, $exception->response->status());
-            $this->assertSame('10', $exception->response->header('Retry-After'));
+        } catch (ConnectionException $exception) {
+            $timeout = $exception->getPrevious();
+            $this->assertInstanceOf(ResponseTimeoutException::class, $timeout);
+            $this->assertSame(503, $timeout->getResponse()->getStatusCode());
+            $this->assertSame('10', $timeout->getResponse()->getHeaderLine('Retry-After'));
         }
 
         $this->assertCount(1, $stats);
-        $this->assertSame(503, $stats[0]->getResponse()->getStatusCode());
+        $this->assertSame($timeout, $stats[0]->getHandlerErrorData());
+        $this->assertSame($timeout->getResponse(), $stats[0]->getResponse());
         $this->assertSame('Timed out while receiving the response headers', $stats[0]->getHandlerErrorData()->getMessage());
         $this->assertFalse($stats[0]->getResponse()->getBody()->isReadable());
         $this->assertTrue($stats[0]->getResponse()->getBody()->getMetadata('timed_out'));
