@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Foundation\Process;
 
 use Closure;
+use Hypervel\Concurrency\SerializedClosureResult;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -14,20 +15,24 @@ use Hypervel\Testbench\Foundation\Process\ProcessDecorator;
 use Hypervel\Testbench\Foundation\Process\ProcessResult;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
-use ReflectionClass;
 use ReflectionProperty;
-use Stringable;
+use RuntimeException;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
 use function array_key_exists;
 use function array_keys;
 use function base64_encode;
+use function bin2hex;
 use function getenv;
 use function hash_hmac;
+use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\remote;
 use function json_decode;
 use function json_encode;
 use function putenv;
+use function random_bytes;
+use function serialize;
+use function str_repeat;
 
 #[WithConfig('app.key', 'SECXIvnK5r28GVIWUAxmbBSjTsmF')]
 class RemoteCommandTest extends TestCase
@@ -74,11 +79,60 @@ class RemoteCommandTest extends TestCase
 
             $this->assertInstanceOf(ProcessDecorator::class, $process);
             $this->assertInstanceOf(ProcessResult::class, $result);
+            $hmacKey = $process->process->getEnv()[SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE] ?? null;
+            $this->assertIsString($hmacKey);
+            $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $hmacKey);
             $encoded = base64_encode('{"successful":true,"result":"aToyOw=="}');
-            $signature = hash_hmac('sha256', $encoded, $this->processEnvironment($process)['HYPERVEL_CONCURRENCY_HMAC_KEY']);
+            $signature = hash_hmac('sha256', $encoded, $hmacKey);
             $this->assertSame("\n@@HYPERVEL-CONCURRENCY-V1@@{$encoded}@@{$signature}@@\n", $process->getOutput());
             $this->assertSame(2, $result->output());
         });
+    }
+
+    #[Test]
+    public function itCanReadAnAuthenticatedResultEnvelope(): void
+    {
+        $key = bin2hex(random_bytes(32));
+        $encoded = base64_encode(json_encode([
+            'successful' => true,
+            'result' => base64_encode(serialize('result')),
+        ], JSON_THROW_ON_ERROR));
+        $signature = hash_hmac('sha256', $encoded, $key);
+        $output = "\n" . SerializedClosureResult::ENVELOPE_MARKER . "{$encoded}@@{$signature}@@\n";
+        $process = new SymfonyProcess([
+            php_binary(),
+            '-r',
+            'echo base64_decode($argv[1]);',
+            base64_encode($output),
+        ], null, [SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE => $key]);
+        $process->run();
+
+        $result = new ProcessResult($process, static fn (): null => null);
+
+        $this->assertSame('result', $result->output());
+    }
+
+    #[Test]
+    public function itRejectsAnUnauthenticatedResultEnvelope(): void
+    {
+        $key = bin2hex(random_bytes(32));
+        $encoded = base64_encode(json_encode([
+            'successful' => true,
+            'result' => base64_encode(serialize('forged')),
+        ], JSON_THROW_ON_ERROR));
+        $output = "\n" . SerializedClosureResult::ENVELOPE_MARKER . "{$encoded}@@" . str_repeat('0', 64) . "@@\n";
+        $process = new SymfonyProcess([
+            php_binary(),
+            '-r',
+            'echo base64_decode($argv[1]);',
+            base64_encode($output),
+        ], null, [SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE => $key]);
+        $process->run();
+        $result = new ProcessResult($process, static fn (): null => null);
+
+        $this->expectException(RuntimeException::class);
+
+        $result->output();
     }
 
     #[Test]
@@ -121,7 +175,7 @@ class RemoteCommandTest extends TestCase
                 'TESTBENCH_RUNTIME_COPY' => '(true)',
             ], function () use ($serveCommands): void {
                 foreach ($serveCommands as $serveCommand) {
-                    $environment = $this->processEnvironment(remote($serveCommand));
+                    $environment = remote($serveCommand)->process->getEnv();
                     $description = 'Forwarded the parent runtime copy to ' . json_encode($serveCommand) . '.';
 
                     $this->assertFalse($environment['TESTBENCH_BASE_PATH'], $description);
@@ -129,7 +183,7 @@ class RemoteCommandTest extends TestCase
                 }
             });
 
-            $aboutEnvironment = $this->processEnvironment(remote('about --json'));
+            $aboutEnvironment = remote('about --json')->process->getEnv();
 
             $this->assertSame(BASE_PATH, $aboutEnvironment['TESTBENCH_BASE_PATH'] ?? null);
             $this->assertSame('(true)', $aboutEnvironment['TESTBENCH_RUNTIME_COPY']);
@@ -142,12 +196,12 @@ class RemoteCommandTest extends TestCase
         $this->withoutSqliteDatabase(function (): void {
             $this->withInheritedEnvironment(['TESTBENCH_PACKAGE_TESTER' => null], function (): void {
                 // An explicit false keeps a root-off decision; Process removes false values.
-                $this->assertSame('false', $this->processEnvironment(remote('about --json'))['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
-                $this->assertFalse($this->processEnvironment(remote('serve --help'))['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
+                $this->assertSame('false', remote('about --json')->process->getEnv()['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
+                $this->assertFalse(remote('serve --help')->process->getEnv()['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
             });
 
             $this->withInheritedEnvironment(['TESTBENCH_PACKAGE_TESTER' => '(true)'], function (): void {
-                $this->assertSame('true', $this->processEnvironment(remote('about --json'))['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
+                $this->assertSame('true', remote('about --json')->process->getEnv()['TESTBENCH_DISCOVERS_ROOT_PACKAGE']);
             });
         });
     }
@@ -161,7 +215,7 @@ class RemoteCommandTest extends TestCase
 
             $this->withInheritedEnvironment(['TESTBENCH_RUNTIME_COPY' => '(true)'], function () use ($runtimePath, $ownedRuntimePath): void {
                 // A caller-supplied path has no known origin, whatever this process inherited.
-                $environment = $this->processEnvironment(remote('about --json', ['TESTBENCH_BASE_PATH' => BASE_PATH]));
+                $environment = remote('about --json', ['TESTBENCH_BASE_PATH' => BASE_PATH])->process->getEnv();
 
                 $this->assertSame(BASE_PATH, $environment['TESTBENCH_BASE_PATH']);
                 $this->assertFalse($environment['TESTBENCH_RUNTIME_COPY']);
@@ -170,14 +224,14 @@ class RemoteCommandTest extends TestCase
                 $runtimePath->setValue(null, null);
 
                 try {
-                    $this->assertFalse($this->processEnvironment(remote('about --json'))['TESTBENCH_RUNTIME_COPY']);
+                    $this->assertFalse(remote('about --json')->process->getEnv()['TESTBENCH_RUNTIME_COPY']);
 
                     // A remote child passes on the copy it borrowed from its parent.
                     $this->withInheritedEnvironment([
                         'TESTBENCH_PACKAGE_REMOTE' => '(true)',
                         'TESTBENCH_BASE_PATH' => BASE_PATH,
                     ], function (): void {
-                        $this->assertSame('(true)', $this->processEnvironment(remote('about --json'))['TESTBENCH_RUNTIME_COPY']);
+                        $this->assertSame('(true)', remote('about --json')->process->getEnv()['TESTBENCH_RUNTIME_COPY']);
                     });
                 } finally {
                     $runtimePath->setValue(null, $ownedRuntimePath);
@@ -273,20 +327,5 @@ class RemoteCommandTest extends TestCase
                 }
             }
         }
-    }
-
-    /**
-     * Get the configured environment variables for the wrapped Symfony process.
-     *
-     * @return array<string, null|false|string|Stringable>
-     */
-    private function processEnvironment(ProcessDecorator $process): array
-    {
-        $reflection = new ReflectionClass($process);
-        $property = $reflection->getProperty('process');
-        /** @var SymfonyProcess $symfonyProcess */
-        $symfonyProcess = $property->getValue($process);
-
-        return $symfonyProcess->getEnv();
     }
 }
