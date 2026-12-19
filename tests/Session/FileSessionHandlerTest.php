@@ -210,4 +210,25 @@ class FileSessionHandlerTest extends TestCase
             (new Filesystem)->deleteDirectory($tempDir);
         }
     }
+
+    public function testGcSkipsDotFilesAndDirectories(): void
+    {
+        $tempDir = ParallelTesting::tempDir('FileSessionHandlerTest');
+        (new Filesystem)->deleteDirectory($tempDir);
+        mkdir($tempDir, 0777, true);
+
+        try {
+            $session = new FileSessionHandler($this->files, $tempDir, 30);
+            $this->files->expects('delete')->with(join_paths($tempDir, 'a1'))->returns(true);
+
+            mkdir(join_paths($tempDir, 'dir'));
+            touch(join_paths($tempDir, 'a1'), time() - 10);
+            touch(join_paths($tempDir, '.gitignore'), time() - 10);
+            touch(join_paths($tempDir, 'dir'), time() - 10);
+
+            $this->assertSame(1, $session->gc(5));
+        } finally {
+            (new Filesystem)->deleteDirectory($tempDir);
+        }
+    }
 }
