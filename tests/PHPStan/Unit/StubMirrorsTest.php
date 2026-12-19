@@ -15,6 +15,8 @@ use Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Support\Enumerable;
+use Hypervel\Support\LazyCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +59,8 @@ class StubMirrorsTest extends TestCase
         yield 'belongs to' => ['Database/Eloquent/Relations.stub', BelongsTo::class];
         yield 'morph to' => ['Database/Eloquent/Relations.stub', MorphTo::class];
         yield 'arrayable' => ['Contracts/Support.stub', Arrayable::class];
+        yield 'enumerable' => ['Support/Collections.stub', Enumerable::class];
+        yield 'lazy collection' => ['Support/Collections.stub', LazyCollection::class];
         yield 'eloquent builder' => ['EloquentBuilder.stub', EloquentBuilder::class];
         yield 'has one or many' => ['HasOneOrMany.stub', HasOneOrMany::class];
         yield 'has one or many through' => ['HasOneOrManyThrough.stub', HasOneOrManyThrough::class];
@@ -84,6 +88,8 @@ class StubMirrorsTest extends TestCase
             yield "config {$method}" => ['Config/Repository.stub', ConfigRepository::class, $method];
             yield "cache {$method}" => ['Cache/Repository.stub', CacheRepository::class, $method];
         }
+
+        yield 'lazy collection getIterator' => ['Support/Collections.stub', LazyCollection::class, 'getIterator'];
     }
 
     /**
