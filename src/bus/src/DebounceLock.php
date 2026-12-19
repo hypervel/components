@@ -123,7 +123,8 @@ class DebounceLock
         $firstDispatchedAt = $cache->get($timestampKey);
 
         if ($firstDispatchedAt === null) {
-            $cache->add($timestampKey, CarbonImmutable::now()->getTimestamp(), $ttl);
+            // Keep the timestamp past the maximum wait window so sustained dispatches do not reset it.
+            $cache->add($timestampKey, CarbonImmutable::now()->getTimestamp(), max($ttl, $maxWait + $ttl));
 
             return false;
         }
@@ -218,7 +219,11 @@ class DebounceLock
      */
     public function getMaxDebounceWait(mixed $job): ?int
     {
-        return $this->getAttributeInstance($job, DebounceFor::class)?->maxWait;
+        /** @var null|int $debounceMaxWait */
+        $debounceMaxWait = $job->debounceMaxWait
+            ?? $this->getAttributeInstance($job, DebounceFor::class)?->maxWait;
+
+        return $debounceMaxWait;
     }
 
     /**

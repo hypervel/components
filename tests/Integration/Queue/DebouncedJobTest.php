@@ -363,6 +363,52 @@ class DebouncedJobTest extends QueueTestCase
         $this->assertSame(0, $job->delay);
     }
 
+    public function testMaxDebounceWaitCanBeSetWithAProperty(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        dispatch(new DebouncedWithMaxWaitPropertyJob('entity-1'));
+
+        $this->travelTo(CarbonImmutable::now()->addSeconds(61));
+        $job = new DebouncedWithMaxWaitPropertyJob('entity-1');
+        $pending = dispatch($job);
+        unset($pending);
+
+        $this->assertSame(0, $job->delay);
+    }
+
+    public function testMaxDebounceWaitPropertyTakesPrecedenceOverTheAttribute(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        dispatch(new DebouncedWithMaxWaitPropertyAndAttributeJob('entity-1'));
+
+        $this->travelTo(CarbonImmutable::now()->addSeconds(61));
+        $job = new DebouncedWithMaxWaitPropertyAndAttributeJob('entity-1');
+        $pending = dispatch($job);
+        unset($pending);
+
+        $this->assertSame(0, $job->delay);
+    }
+
+    public function testLongMaxDebounceWaitTakesEffectUnderSustainedDispatch(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        // Keep dispatching past the 300-second owner token TTL until the 600-second cap fires.
+        foreach ([30, 30, 30, 0] as $index => $expectedDelay) {
+            if ($index > 0) {
+                $this->travelTo(CarbonImmutable::now()->addSeconds(200));
+            }
+
+            $job = new DebouncedWithMaxWaitPropertyJob('entity-1');
+            $job->debounceMaxWait = 600;
+            dispatch($job);
+
+            $this->assertSame($expectedDelay, $job->delay);
+        }
+    }
+
     public function testMaxDebounceWaitStartsOverAfterTheDebouncedJobRuns(): void
     {
         $this->markTestSkippedWhenUsingQueueDrivers(['beanstalkd']);
@@ -623,6 +669,53 @@ class DebouncedWithMaxWaitJob implements ShouldQueue
     public function handle(): void
     {
         ++static::$handleCount;
+    }
+}
+
+class DebouncedWithMaxWaitPropertyJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $debounceFor = 30;
+
+    public int $debounceMaxWait = 60;
+
+    public function __construct(public string $entityId)
+    {
+    }
+
+    public function debounceId(): string
+    {
+        return $this->entityId;
+    }
+
+    public function handle(): void
+    {
+    }
+}
+
+#[DebounceFor(30, maxWait: 600)]
+class DebouncedWithMaxWaitPropertyAndAttributeJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $debounceMaxWait = 60;
+
+    public function __construct(public string $entityId)
+    {
+    }
+
+    public function debounceId(): string
+    {
+        return $this->entityId;
+    }
+
+    public function handle(): void
+    {
     }
 }
 
