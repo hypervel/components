@@ -27,7 +27,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-fileinfo": "*",
         "ext-filter": "*",
         "ext-intl": "*",
@@ -37,7 +37,7 @@
         "ext-pdo": "*",
         "ext-posix": "*",
         "ext-session": "*",
-        "ext-swoole": "^6.3.1-stable",
+        "ext-swoole": "^6.3.2-stable",
         "ext-tokenizer": "*",
         "composer-runtime-api": "^2.2",
         "hypervel/api-client": "^0.4",

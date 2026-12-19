@@ -12,7 +12,7 @@ docker compose run --rm tests
 docker compose down --volumes
 ```
 
-Set `PHP_VERSION=8.5` to run the other CI matrix entry. The default is PHP 8.4.
+Set `PHP_VERSION` or `SWOOLE_IMAGE_TAG` to override the default `php8.5-swoole6.3.2` CI image.
 
 The three OpenSSH servers share one Alpine image and use different host keys. Tests reach B and C through A, including the two-hop route from A through B to C. Each server provides SFTP, rsync and a TCP echo service on port 9000. One user can run commands with sudo and a second user exercises credential isolation. The test container uses its own Redis service and needs no local `.env` settings.
 

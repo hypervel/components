@@ -21,7 +21,7 @@ The YAML package provides expressive APIs for reading configuration, editing
 documents, and generating YAML. You may work with ordinary PHP values or retain
 a document's comments, styles, tags, and anchors while making changes.
 
-The package requires PHP 8.4 and mbstring. It works in Hypervel applications,
+The package requires PHP 8.5 and mbstring. It works in Hypervel applications,
 packages, and standalone PHP scripts without a container, Swoole, or another
 YAML parser:
 

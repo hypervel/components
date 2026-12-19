@@ -23,7 +23,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "ext-tokenizer": "*",
         "hypervel/attributes": "^0.4",

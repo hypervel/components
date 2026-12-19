@@ -247,7 +247,7 @@ If you discover a security vulnerability within Hypervel, please send an email t
 <a name="coding-style"></a>
 ## Coding Style
 
-Hypervel follows the [PSR-4](https://github.com/php-fig/fig-standards/blob/master/accepted/PSR-4-autoloader.md) autoloading standard and uses php-cs-fixer to enforce coding style. All PHP files must declare strict types. Use modern PHP 8.4+ features where appropriate.
+Hypervel follows the [PSR-4](https://github.com/php-fig/fig-standards/blob/master/accepted/PSR-4-autoloader.md) autoloading standard and uses php-cs-fixer to enforce coding style. All PHP files must declare strict types. Use modern PHP 8.5+ features where appropriate.
 
 Parameters, return values, properties, class constants, and closure signatures must be fully typed wherever PHP and inherited signatures permit.
 

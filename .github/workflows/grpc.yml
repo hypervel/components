@@ -24,17 +24,14 @@ jobs:
     timeout-minutes: 10
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
 
     name: gRPC Integration Tests (PHP ${{ matrix.php }})
-
-    env:
-      GRPC_GO_CLIENT_EXPECTED_ECHO: ${{ inputs.swoole == 'swoole-nightly' && 'one,two' || 'two' }}
 
     steps:
       - name: Checkout code

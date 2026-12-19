@@ -31,10 +31,10 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "ext-mbstring": "*",
-        "ext-swoole": "^6.3.1-stable",
+        "ext-swoole": "^6.3.2-stable",
         "guzzlehttp/psr7": "^3.1",
         "hypervel/attributes": "^0.4",
         "hypervel/cache": "^0.4",

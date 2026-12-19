@@ -29,7 +29,7 @@ The Hypervel framework has a few system requirements:
 
 <div class="content-list" markdown="1">
 
-- PHP >= 8.4
+- PHP >= 8.5
 - Composer
 - Ctype PHP Extension
 - cURL PHP Extension
@@ -50,7 +50,7 @@ The Hypervel framework has a few system requirements:
 - Session PHP Extension
 - SimpleXML PHP Extension
 - Sockets PHP Extension
-- Swoole PHP Extension >= 6.3.1
+- Swoole PHP Extension >= 6.3.2
 - Tokenizer PHP Extension
 
 </div>
@@ -63,16 +63,16 @@ If your application uses Redis for cache, queues, sessions, or broadcasting, you
 You may install Swoole using [PIE](https://github.com/php/pie):
 
 ```shell
-pie install "swoole/swoole:^6.3.1" --enable-swoole-curl --enable-swoole-sqlite
+pie install "swoole/swoole:^6.3.2" --enable-swoole-curl --enable-swoole-sqlite
 ```
 
 The command above enables SQLite for the default application and requires the OpenSSL, libcurl and SQLite development libraries. For PostgreSQL, add `--enable-swoole-pgsql` and install the libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
 
-On macOS, you may also install Swoole via Homebrew. The formula already includes the required build options. Replace `8.4` with your installed PHP version:
+On macOS, you may also install Swoole via Homebrew. The formula already includes the required build options. Replace `8.5` with your installed PHP version:
 
 ```shell
 brew tap shivammathur/extensions
-brew install shivammathur/extensions/swoole@8.4
+brew install shivammathur/extensions/swoole@8.5
 ```
 
 You should also ensure that `swoole.use_shortname` is disabled in your `php.ini` file:

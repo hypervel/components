@@ -26,14 +26,15 @@ jobs:
 
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
         swoole:
-          - tag: swoole6.3.1
-            base_prefix: 6.3.1-
+          - tag: swoole6.3.2
+            ref: 864072a0e8fa8d703a1bbd23a1f05402bf433229 # v6.3.2
+            exact: "true"
           - tag: swoole-nightly
-            base_prefix: ""
+            ref: master
+            exact: "false"
 
     name: Build php${{ matrix.php }}-${{ matrix.swoole.tag }}
     env:
@@ -55,14 +56,21 @@ jobs:
       # Publish a plain manifest: cleanup deletes untagged versions,
       # including the required children of an image index.
       - name: Build image
-        env:
-          SWOOLE_BASE_TAG: ${{ matrix.swoole.base_prefix }}php${{ matrix.php }}
+        shell: bash
         run: |
+          set -euo pipefail
+          swoole_ref="${{ matrix.swoole.ref }}"
+          if [ "$swoole_ref" = "master" ]; then
+            swoole_ref="$(git ls-remote --exit-code https://github.com/swoole/swoole-src.git refs/heads/master | cut -f1)"
+            echo "Resolved swoole-src master to ${swoole_ref}"
+          fi
           docker build \
             --pull \
             --provenance=false \
             --build-arg PHP_VERSION=${{ matrix.php }} \
-            --build-arg SWOOLE_BASE_TAG="$SWOOLE_BASE_TAG" \
+            --build-arg SWOOLE_REF="$swoole_ref" \
+            --build-arg SWOOLE_VERSION=6.3.2 \
+            --build-arg SWOOLE_EXPECT_EXACT=${{ matrix.swoole.exact }} \
             --tag "$IMAGE" \
             --file .github/docker/ci/Dockerfile \
             .github/docker/ci

@@ -31,7 +31,7 @@ Although Hypervel is pre-1.0, the framework is used in production by the core te
 
 | Version | PHP  | Runtime | Status     |
 | ------- | ---- | ------- | ---------- |
-| 0.4     | 8.4+ | Swoole  | Active     |
+| 0.4     | 8.5+ | Swoole  | Active     |
 | 0.3     | —    | —       | Superseded |
 
 </div>
@@ -50,10 +50,10 @@ The upgrade from Hypervel 0.3 to 0.4 is expected to be the largest breaking chan
 
 For step-by-step migration instructions, please consult the [upgrade guide](/docs/{{version}}/upgrade). This page explains what changed at a high level, while the upgrade guide explains how to update an application.
 
-<a name="php-84"></a>
-### PHP 8.4
+<a name="php-85"></a>
+### PHP 8.5
 
-Hypervel 0.4 requires PHP 8.4 or greater.
+Hypervel 0.4 requires PHP 8.5 or greater.
 
 <a name="swoole-runtime"></a>
 ### Swoole Runtime

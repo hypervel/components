@@ -23,7 +23,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/components": "0.4.x-dev",
         "modules/billing": "*",
         "modules/blog": "*"

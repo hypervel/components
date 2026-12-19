@@ -29,7 +29,7 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "dragonmantank/cron-expression": "^3.4",
         "guzzlehttp/psr7": "^3.1",

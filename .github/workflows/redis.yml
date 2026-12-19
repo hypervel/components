@@ -34,12 +34,12 @@ jobs:
 
     # Hash field expiration coverage requires phpredis 6.3.0+ for HSETEX support.
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
 
     name: Redis 8 (PHP ${{ matrix.php }})
 
@@ -72,12 +72,12 @@ jobs:
     # also exercises near-minimum behavior while redis_8 tracks current Redis 8,
     # so a Cluster-only failure may be topology-specific or version-specific.
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
 
     name: Redis Cluster (PHP ${{ matrix.php }})
 
@@ -215,12 +215,12 @@ jobs:
 
     # Hash field expiration coverage requires phpredis 6.3.0+ for HSETEX support.
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
 
     name: Valkey 9 (PHP ${{ matrix.php }})
 
