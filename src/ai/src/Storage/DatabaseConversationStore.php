@@ -146,7 +146,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             'agent' => $agent,
             'role' => 'user',
             'content' => $message->content,
-            'attachments' => $message->attachments->toJson(),
+            'attachments' => $message->attachments->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
@@ -203,9 +203,9 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 'role' => 'assistant',
                 'content' => $content,
                 'attachments' => '[]',
-                'steps' => $steps->toJson(),
-                'usage' => json_encode($response->usage),
-                'meta' => json_encode($this->metaFor($response, $exception)),
+                'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'usage' => json_encode($response->usage, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'meta' => json_encode($this->metaFor($response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'status' => $this->statusFor($response, $exception),
                 'has_replay_blocks' => $steps->contains(fn (array $step): bool => $step['replay_blocks'] !== []),
             ]));
@@ -369,9 +369,9 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
         $this->table($this->messagesTable())->where('id', $paused->id)->update([
             'content' => $content,
-            'steps' => $steps->toJson(),
-            'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage)),
-            'meta' => json_encode($this->mergedMeta($paused, $response, $exception)),
+            'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'meta' => json_encode($this->mergedMeta($paused, $response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'status' => $this->statusFor($response, $exception),
             'approval_claim' => null,
             'has_replay_blocks' => $steps->contains(fn (array $step): bool => $step['replay_blocks'] !== []),
@@ -504,7 +504,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 }
 
                 $this->table($this->messagesTable())->where('id', $record->id)->update([
-                    'steps' => $this->withoutReplayBlocks($this->decodedSteps($record))->toJson(),
+                    'steps' => $this->withoutReplayBlocks($this->decodedSteps($record))->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'has_replay_blocks' => false,
                 ]);
             });
@@ -871,7 +871,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             }
 
             $this->table($this->messagesTable())->where('id', $record->id)->update([
-                'steps' => $this->stepsWithApprovalResults($record, [$result])->toJson(),
+                'steps' => $this->stepsWithApprovalResults($record, [$result])->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'updated_at' => now(),
             ]);
         });
@@ -922,7 +922,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
             $this->table($this->messagesTable())
                 ->where('id', $row->id)
-                ->update(['steps' => $this->stepsWithApprovalResults($row, $toolResults)->toJson(), 'updated_at' => now()]);
+                ->update(['steps' => $this->stepsWithApprovalResults($row, $toolResults)->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'updated_at' => now()]);
         });
     }
 
