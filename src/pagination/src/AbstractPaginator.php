@@ -638,6 +638,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public static function flushState(): void
     {
+        static::flushResolvedResources();
         static::$currentPathResolver = null;
         static::$currentPageResolver = null;
         static::$queryStringResolver = null;
