@@ -10,6 +10,7 @@ use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
+require __DIR__ . '/Fixtures/metrics.php';
 
 $options = getopt('', ['endpoint:', 'ca:', 'requests:', 'concurrency:', 'samples:', 'chunks:', 'bytes:', 'pace-us:', 'burst-gap-us:', 'consumer-us:', 'unnamed', 'buffered', 'bytewise', 'help']);
 
@@ -39,35 +40,6 @@ foreach ($settings as $name => $default) {
     }
 
     $settings[$name] = $value;
-}
-
-/**
- * Return latency percentiles and the slowest observation in milliseconds.
- */
-function percentiles(array $values): array
-{
-    sort($values, SORT_NUMERIC);
-
-    return [
-        'p50' => $values[(int) ceil(count($values) * 0.5) - 1],
-        'p95' => $values[(int) ceil(count($values) * 0.95) - 1],
-        'max' => $values[array_key_last($values)],
-    ];
-}
-
-/**
- * Read current Linux process resources without including the origin process.
- */
-function resources(): array
-{
-    $status = file_get_contents('/proc/self/status');
-    preg_match('/^VmRSS:\s+(\d+) kB$/m', $status, $resident);
-
-    return [
-        'heap_bytes' => memory_get_usage(),
-        'rss_bytes' => (int) $resident[1] * 1024,
-        'open_fds' => count(scandir('/proc/self/fd')) - 2,
-    ];
 }
 
 /**
