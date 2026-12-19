@@ -26,7 +26,7 @@ final class ProcessDecorator
      * @param array<int, string>|Closure|string $command The original command
      */
     public function __construct(
-        protected Process $process,
+        public readonly Process $process,
         protected Closure|array|string $command,
     ) {
     }
