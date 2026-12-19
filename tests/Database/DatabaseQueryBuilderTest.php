@@ -3641,13 +3641,11 @@ class DatabaseQueryBuilderTest extends TestCase
     #[DataProvider('groupLimitEmbeddingCases')]
     public function testGroupLimitBindingsStayInSqlOrderWhenEmbedded(string $driver, string $attachment): void
     {
+        $inner = $driver === 'sqlite' ? $this->getSQLiteBuilder() : $this->getMySqlBuilder();
         $legacy = $driver === 'mysql-legacy';
-        if ($driver === 'sqlite') {
-            $inner = $this->getSQLiteBuilder();
-        } else {
-            $pdo = Double::for(PDO::class)->strict();
-            $pdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns($legacy ? '5.7.44' : '8.4.0');
-            $inner = (new MySqlConnection($pdo, 'database'))->table('posts');
+        if ($driver !== 'sqlite') {
+            $inner->getConnection()->allows('getServerVersion')->returns($legacy ? '5.7.44' : '8.4.0');
+            $inner->getConnection()->allows('isMaria')->returns(false);
         }
 
         $inner->select('id')->from('posts')->where('enabled', true)
@@ -3708,47 +3706,6 @@ class DatabaseQueryBuilderTest extends TestCase
                 yield $driver . '-' . $attachment => [$driver, $attachment];
             }
         }
-    }
-
-    public function testEmbeddedMySqlGroupLimitPreservesDialectAndRespectsForcedWriter(): void
-    {
-        $writer57 = Double::for(PDO::class)->strict();
-        $writer57->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('5.7.44');
-
-        $writeOnly = (new MySqlConnection($writer57, 'database'))
-            ->setReadPdo(fn () => $this->fail('The read connection was used.'));
-
-        $inner = $writeOnly->table('posts')->select('id')->where('enabled', true)
-            ->orderByRaw('case when status = ? then 0 else 1 end', ['priority'])
-            ->groupLimit(2, 'user_id');
-
-        $forcedOuter = $writeOnly->table('users')->select('id')->where('id', '>', 2)
-            ->useWritePdo()
-            ->whereExists($inner);
-
-        $this->assertStringContainsString('where `enabled` = ? order by `user_id` asc, case when status = ? then 0 else 1 end', $forcedOuter->toSql());
-        $this->assertSame([2, true, 'priority'], $forcedOuter->getBindings());
-
-        $reader57 = Double::for(PDO::class)->strict();
-        $reader57->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('5.7.44');
-        $writer84 = Double::for(PDO::class)->strict();
-        $writer84->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.4.0');
-
-        $mixed = (new MySqlConnection($writer84, 'database'))->setReadPdo($reader57);
-        $liveInner = $mixed->table('posts')->select('id')->where('enabled', true)
-            ->orderByRaw('case when status = ? then 0 else 1 end', ['priority'])
-            ->groupLimit(2, 'user_id');
-
-        $capturedOuter = $mixed->table('users')->select('id')->where('id', '>', 2)->whereExists($liveInner);
-
-        // Switching to the 8.4 writer keeps the already-captured legacy SQL paired with its bindings.
-        $sqlOnWriter = $mixed->usingWritePdo(fn (): string => $capturedOuter->toSql());
-        $this->assertStringContainsString('where `enabled` = ? order by `user_id` asc, case when status = ? then 0 else 1 end', $sqlOnWriter);
-        $this->assertSame([2, true, 'priority'], $capturedOuter->getBindings());
-
-        // The standalone child builder remains live and compiles window SQL for the 8.4 writer.
-        $this->assertStringContainsString('row_number() over (partition by `user_id` order by case when status = ? then 0 else 1 end)', $liveInner->useWritePdo()->toSql());
-        $this->assertSame(['priority', true], $liveInner->getBindings());
     }
 
     public function testGroupedPaginationAppliesTimeoutToTheOuterCountStatement(): void

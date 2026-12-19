@@ -24,7 +24,6 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Grammars\Grammar;
-use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Pagination\Cursor;
@@ -274,7 +273,7 @@ class Builder implements BuilderContract
     /**
      * The maximum number of records to return per group.
      *
-     * @var null|array{value: int, column: string, legacy?: bool}
+     * @var null|array{value: int, column: string}
      */
     public ?array $groupLimit = null;
 
@@ -363,11 +362,6 @@ class Builder implements BuilderContract
      * Whether to use the write connection for the select.
      */
     public bool $useWritePdo = false;
-
-    /**
-     * Whether nested queries created during preparation inherit write-PDO routing.
-     */
-    private bool $inheritingWritePdo = false;
 
     /**
      * The PDO fetch mode arguments for the query.
@@ -532,8 +526,16 @@ class Builder implements BuilderContract
      */
     protected function parseSub(mixed $query): array
     {
-        if ($query instanceof Relation || $query instanceof EloquentBuilder || $query instanceof self) {
-            $query = $this->prepareQueryForEmbedding($this->resolveEmbeddedQuery($query));
+        if ($query instanceof Relation) {
+            $query = $query->getQuery();
+        }
+
+        if ($query instanceof EloquentBuilder) {
+            $query = $query->toBase();
+        }
+
+        if ($query instanceof self) {
+            $query = $this->prepareQueryForEmbedding($query);
 
             $query = $this->prependDatabaseNameIfCrossDatabaseQuery($query);
 
@@ -2240,7 +2242,6 @@ class Builder implements BuilderContract
     public function forNestedWhere(): static
     {
         $query = $this->newQuery();
-        $query->useWritePdo = $this->inheritsWritePdo();
 
         if (! is_null($this->from)) {
             $query->from($this->from);
@@ -2285,7 +2286,7 @@ class Builder implements BuilderContract
             // in the array of where clauses for the "main" parent query instance.
             $callback($query = $this->forSubQuery());
         } else {
-            $query = $this->resolveEmbeddedQuery($callback);
+            $query = $callback instanceof self ? $callback : $callback->toBase();
         }
 
         $query = $this->prepareQueryForEmbedding($query);
@@ -2317,7 +2318,7 @@ class Builder implements BuilderContract
             // compile the whole thing in the grammar and insert it into the SQL.
             $callback($query);
         } else {
-            $query = $this->resolveEmbeddedQuery($callback);
+            $query = $callback instanceof EloquentBuilder ? $callback->toBase() : $callback;
         }
 
         return $this->addWhereExistsQuery($query, $boolean, $not);
@@ -3537,9 +3538,11 @@ class Builder implements BuilderContract
     public function union(Closure|self|EloquentBuilder $query, bool $all = false): static
     {
         if ($query instanceof Closure) {
-            $query($query = $this->forSubQuery());
-        } else {
-            $query = $this->resolveEmbeddedQuery($query);
+            $query($query = $this->newQuery());
+        }
+
+        if ($query instanceof EloquentBuilder) {
+            $query = $query->toBase();
         }
 
         $query = $this->prepareQueryForEmbedding($query);
@@ -4627,16 +4630,9 @@ class Builder implements BuilderContract
      */
     protected function applyUnionKeysetConditions(self $root, array $conditions, array $parameters): static
     {
-        if ($root->useWritePdo) {
-            $this->useWritePdo = true;
-        }
-
         $mapping = $root->mapUnionKeysetColumns($this, $parameters);
         if ($this->unions && ($this->unionLimit !== null || $this->unionOffset !== null)) {
-            $wrapper = $this->newQuery();
-            $wrapper->useWritePdo = $this->useWritePdo;
-
-            return $wrapper->fromSub($this, 'cursor_table')->appendKeysetConditions($conditions, $mapping, true);
+            return $this->newQuery()->fromSub($this, 'cursor_table')->appendKeysetConditions($conditions, $mapping, true);
         }
 
         $isolate = $this->requiresKeysetIsolation(true);
@@ -5466,7 +5462,7 @@ class Builder implements BuilderContract
     {
         $this->applyBeforeQueryCallbacks();
 
-        [$sql, $bindings] = ($this->useWritePdo ? $this : $this->clone()->useWritePdo())->createSub($query);
+        [$sql, $bindings] = $this->createSub($query);
 
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertUsing($this, $columns, $sql),
@@ -5484,7 +5480,7 @@ class Builder implements BuilderContract
     {
         $this->applyBeforeQueryCallbacks();
 
-        [$sql, $bindings] = ($this->useWritePdo ? $this : $this->clone()->useWritePdo())->createSub($query);
+        [$sql, $bindings] = $this->createSub($query);
 
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertOrIgnoreUsing($this, $columns, $sql),
@@ -5515,7 +5511,7 @@ class Builder implements BuilderContract
             if ($value instanceof Collection) {
                 $columns[$key] = $bindings[$key] = $value->all();
             } elseif ($value instanceof self || $value instanceof EloquentBuilder || $value instanceof Relation) {
-                [$query, $subBindings] = ($this->useWritePdo ? $this : $this->clone()->useWritePdo())->parseSub($value);
+                [$query, $subBindings] = $this->parseSub($value);
 
                 $columns[$key] = new Expression("({$query})");
                 $bindings[$key] = fn (): array => $subBindings;
@@ -5817,20 +5813,7 @@ class Builder implements BuilderContract
      */
     protected function forSubQuery(): self
     {
-        $query = $this->newQuery();
-        $query->useWritePdo = $this->inheritsWritePdo();
-
-        return $query;
-    }
-
-    /**
-     * Determine whether child queries should target the write connection.
-     *
-     * @internal
-     */
-    public function inheritsWritePdo(): bool
-    {
-        return $this->useWritePdo || $this->inheritingWritePdo;
+        return $this->newQuery();
     }
 
     /**
@@ -6198,66 +6181,15 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Resolve a supplied queryable into a base query while preserving forced-writer intent during scopes.
-     *
-     * @param self|EloquentBuilder<*>|Relation<*, *, *> $query
-     */
-    protected function resolveEmbeddedQuery(self|EloquentBuilder|Relation $query): self
-    {
-        if ($query instanceof Relation) {
-            $query = $query->getQuery();
-        }
-
-        if ($query instanceof EloquentBuilder) {
-            $base = $query->getQuery();
-
-            if ($this->inheritsWritePdo() && ! $base->useWritePdo) {
-                $previous = $base->inheritingWritePdo;
-                $base->inheritingWritePdo = true;
-
-                try {
-                    $resolved = $query->toBase();
-                } finally {
-                    $base->inheritingWritePdo = $previous;
-                }
-
-                if ($resolved !== $base) {
-                    $resolved->inheritingWritePdo = false;
-                    $resolved->useWritePdo = true;
-                }
-
-                return $resolved;
-            }
-
-            return $query->toBase();
-        }
-
-        return $query;
-    }
-
-    /**
      * Prepare the query for embedding in another statement.
      *
      * @throws InvalidArgumentException
      */
     protected function prepareQueryForEmbedding(self $query): self
     {
-        $inheritWritePdo = $this->inheritsWritePdo() && ! $query->useWritePdo;
-
-        if ($inheritWritePdo && $query->beforeQueryCallbacks !== []) {
-            $previous = $query->inheritingWritePdo;
-            $query->inheritingWritePdo = true;
-
-            try {
-                // Callbacks can change both bindings and statement options. Complete them
-                // before validation and before the parent captures the embedded query.
-                $query->applyBeforeQueryCallbacks();
-            } finally {
-                $query->inheritingWritePdo = $previous;
-            }
-        } else {
-            $query->applyBeforeQueryCallbacks();
-        }
+        // Callbacks can change both bindings and statement options. Complete them
+        // before validation and before the parent captures the embedded query.
+        $query->applyBeforeQueryCallbacks();
 
         if ($query->timeout !== null) {
             throw new InvalidArgumentException(
@@ -6265,25 +6197,7 @@ class Builder implements BuilderContract
             );
         }
 
-        if ($this->inheritsWritePdo() && ! $query->useWritePdo) {
-            $prepared = clone $query;
-            $prepared->inheritingWritePdo = false;
-            $prepared->useWritePdo = true;
-        } else {
-            $prepared = $query;
-        }
-
-        $prepared = $prepared->prepareForSelect();
-
-        if (isset($prepared->groupLimit) && ($grammar = $prepared->grammar) instanceof MySqlGrammar) {
-            if ($prepared === $query) {
-                $prepared = clone $prepared;
-            }
-
-            $prepared->groupLimit['legacy'] = $grammar->useLegacyGroupLimit($prepared);
-        }
-
-        return $prepared;
+        return $query->prepareForSelect();
     }
 
     /**

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Database\Query\Grammars;
 
 use Hypervel\Contracts\Database\Query\Expression;
-use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\JoinLateralClause;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 use Override;
-use PDO;
 use RuntimeException;
 
 use function abs;
@@ -285,11 +283,7 @@ class PostgresGrammar extends Grammar
         // Reopen a closed connection first, just like running the query would...
         $this->connection->reconnectIfMissingConnection();
 
-        $serverVersion = $this->compilingReadSelect && $this->connection instanceof PdoConnection
-            ? $this->connection->getReadPdo()->getAttribute(PDO::ATTR_SERVER_VERSION)
-            : $this->connection->getServerVersion();
-
-        return version_compare($serverVersion, $version, '>=');
+        return version_compare($this->connection->getServerVersion(), $version, '>=');
     }
 
     /**

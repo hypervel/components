@@ -92,10 +92,6 @@ trait QueriesRelationships
         // Next we will call any given callback as an "anonymous" scope so they can get the
         // proper logical grouping of the where clauses if needed by this Eloquent query
         // builder. Then, we will be ready to finalize and return this query instance.
-        if ($this->query->inheritsWritePdo()) {
-            $hasQuery->useWritePdo();
-        }
-
         if ($callback) {
             $hasQuery->callScope($callback);
         }
@@ -957,10 +953,6 @@ trait QueriesRelationships
                 $this,
                 new Expression($expression)
             )->setBindings([], 'select');
-
-            if ($this->query->inheritsWritePdo()) {
-                $query->useWritePdo();
-            }
 
             $query->callScope($constraints);
 

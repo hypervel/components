@@ -61,8 +61,6 @@ class JoinClause extends Builder
             $this->parentGrammar,
             $this->parentProcessor
         );
-
-        $this->useWritePdo = $parentQuery->inheritsWritePdo();
     }
 
     /**
@@ -118,10 +116,7 @@ class JoinClause extends Builder
      */
     protected function forSubQuery(): Builder
     {
-        $query = $this->newParentQuery()->newQuery();
-        $query->useWritePdo = $this->inheritsWritePdo();
-
-        return $query;
+        return $this->newParentQuery()->newQuery();
     }
 
     /**
