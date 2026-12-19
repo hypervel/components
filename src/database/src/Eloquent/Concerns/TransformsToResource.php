@@ -12,6 +12,7 @@ use ReflectionClass;
 
 use function array_find;
 use function class_exists;
+use function class_parents;
 use function is_string;
 use function sprintf;
 
@@ -71,11 +72,19 @@ trait TransformsToResource
             $resourceClass = self::findGuessedResource();
         }
 
-        if ($resourceClass === false) {
-            throw ResourceClassNotFoundException::forModel($this);
+        if ($resourceClass !== false) {
+            return $resourceClass::make($this);
         }
 
-        return $resourceClass::make($this);
+        foreach (class_parents(static::class) as $parentClass) {
+            $resourceClass = $this->resolveResourceFromAttribute($parentClass);
+
+            if ($resourceClass !== null && class_exists($resourceClass)) {
+                return $resourceClass::make($this);
+            }
+        }
+
+        throw ResourceClassNotFoundException::forModel($this);
     }
 
     /**

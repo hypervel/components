@@ -75,6 +75,24 @@ class DebouncedListenerTest extends QueueTestCase
 
         $this->assertSame(['first', 'second'], DebouncedWithMaxWaitListener::$handledValues);
     }
+
+    public function testMaxDebounceWaitPropertyTakesPrecedenceOverTheAttributeForListeners(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        DebouncedWithMaxWaitPropertyAndAttributeListener::$handledValues = [];
+
+        Event::listen(DebouncedTestEvent::class, DebouncedWithMaxWaitPropertyAndAttributeListener::class);
+
+        Event::dispatch(new DebouncedTestEvent('entity-1', 'first'));
+
+        $this->travelTo(CarbonImmutable::now()->addSeconds(61));
+
+        Event::dispatch(new DebouncedTestEvent('entity-1', 'second'));
+        $this->runQueueWorkerCommand(['--once' => true], 2);
+
+        $this->assertSame(['second'], DebouncedWithMaxWaitPropertyAndAttributeListener::$handledValues);
+    }
 }
 
 class DebouncedTestEvent
@@ -103,6 +121,24 @@ class DebouncedTestListener implements ShouldQueue
 #[DebounceFor(30, maxWait: 60)]
 class DebouncedWithMaxWaitListener implements ShouldQueue
 {
+    public static array $handledValues = [];
+
+    public function debounceId(DebouncedTestEvent $event): string
+    {
+        return $event->entityId;
+    }
+
+    public function handle(DebouncedTestEvent $event): void
+    {
+        static::$handledValues[] = $event->value;
+    }
+}
+
+#[DebounceFor(30, maxWait: 600)]
+class DebouncedWithMaxWaitPropertyAndAttributeListener implements ShouldQueue
+{
+    public int $debounceMaxWait = 60;
+
     public static array $handledValues = [];
 
     public function debounceId(DebouncedTestEvent $event): string

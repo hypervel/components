@@ -122,6 +122,7 @@ namespace Hypervel\Support\Facades;
  * @method static ($strict is true ? int|TDefault : int) integer<TDefault of int|null>(string $key, \Closure(): TDefault|TDefault $default = 0, bool $strict = false)
  * @method static \Carbon\CarbonInterval|null interval(string $key, \Carbon\Unit|string|null $unit = null)
  * @method static string|null ip()
+ * @method static string|null ipNetwork()
  * @method static array<int, null|string> ips()
  * @method static bool is(mixed ...$patterns)
  * @method static bool isAttemptingPrecognition()

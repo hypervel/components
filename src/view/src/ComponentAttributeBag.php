@@ -8,6 +8,7 @@ use ArrayAccess;
 use ArrayIterator;
 use BackedEnum;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Contracts\Support\DeferringDisplayableValue;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Support\Arr;
@@ -224,27 +225,28 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
     public function merge(array $attributeDefaults = [], bool $escape = true): static
     {
         $attributeDefaults = array_map(function ($value) use ($escape) {
-            if ($value instanceof AppendableAttributeValue) {
-                return $value;
-            }
-
             return $this->shouldEscapeAttributeValue($escape, $value)
                 ? e($value)
                 : $value;
         }, $attributeDefaults);
 
-        [$appendableAttributes, $nonAppendableAttributes] = (new Collection($this->attributes))
-            ->partition(function ($value, $key) use ($attributeDefaults) {
-                return $key === 'class' || $key === 'style' || (
-                    isset($attributeDefaults[$key])
-                    && $attributeDefaults[$key] instanceof AppendableAttributeValue
-                );
-            });
+        $appendableAttributes = $nonAppendableAttributes = [];
 
-        $attributes = $appendableAttributes->mapWithKeys(function ($value, $key) use ($attributeDefaults, $escape) {
-            $defaultsValue = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue
+        foreach ($this->attributes as $key => $value) {
+            $appendable = ($attributeDefaults[$key] ?? null) instanceof AppendableAttributeValue;
+
+            if ($key !== 'class' && $key !== 'style' && ! $appendable) {
+                $nonAppendableAttributes[$key] = $value;
+
+                continue;
+            }
+
+            $defaultsValue = $appendable
                 ? $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape)
                 : ($attributeDefaults[$key] ?? '');
+
+            $value = $this->escapeObjectAttributeValue($value);
+            $defaultsValue = $this->escapeObjectAttributeValue($defaultsValue);
 
             if ($key === 'style') {
                 $value = Str::finish($value, ';');
@@ -254,17 +256,17 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
                 }
             }
 
-            return [$key => implode(' ', array_unique(array_filter([$defaultsValue, $value])))];
-        })->merge($nonAppendableAttributes)->all();
+            $appendableAttributes[$key] = implode(' ', array_unique(array_filter([$defaultsValue, $value])));
+        }
 
         // Present attributes already include their resolved default, so resolve only the missing ones once.
         foreach ($attributeDefaults as $key => $value) {
-            if ($value instanceof AppendableAttributeValue && ! array_key_exists($key, $attributes)) {
+            if ($value instanceof AppendableAttributeValue && ! array_key_exists($key, $appendableAttributes)) {
                 $attributeDefaults[$key] = $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape);
             }
         }
 
-        return new static(array_merge($attributeDefaults, $attributes));
+        return new static(array_merge($attributeDefaults, $appendableAttributes, $nonAppendableAttributes));
     }
 
     /**
@@ -272,23 +274,30 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     protected function shouldEscapeAttributeValue(bool $escape, mixed $value): bool
     {
-        if (! $escape) {
-            return false;
+        return $escape
+            && ! is_object($value)
+            && ! is_null($value)
+            && ! is_bool($value);
+    }
+
+    /**
+     * Escape the given attribute value if it is an object that is not already HTML.
+     */
+    protected function escapeObjectAttributeValue(mixed $value): mixed
+    {
+        if (! is_object($value) || $value instanceof Htmlable) {
+            return $value;
         }
 
-        if (is_null($value) || is_bool($value)) {
-            return false;
+        if ($value instanceof CanBeEscapedWhenCastToString && $value instanceof Stringable) {
+            return (string) (clone $value)->escapeWhenCastingToString();
         }
 
-        if ($value instanceof Htmlable) {
-            return false;
+        if ($value instanceof Stringable || $value instanceof BackedEnum || $value instanceof DeferringDisplayableValue) {
+            return e($value);
         }
 
-        // Other objects cannot be rendered as attribute values, so keep them as given for reading from the bag.
-        return ! is_object($value)
-            || $value instanceof Stringable
-            || $value instanceof BackedEnum
-            || $value instanceof DeferringDisplayableValue;
+        return $value;
     }
 
     /**
@@ -469,6 +478,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
             if ($value === true) {
                 $value = $key === 'x-data' || str_starts_with($key, 'wire:') ? '' : $key;
             }
+
+            $value = $this->escapeObjectAttributeValue($value);
 
             $string .= ' ' . $key . '="' . str_replace('"', '\"', trim((string) $value)) . '"';
         }

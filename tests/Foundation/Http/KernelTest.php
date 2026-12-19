@@ -41,7 +41,12 @@ class KernelTest extends TestCase
         $this->assertSame([], $kernel->getMiddlewareGroups());
     }
 
-    // REMOVED: testGetRouteMiddleware - the deprecated getRouteMiddleware() alias is not ported; use getMiddlewareAliases().
+    public function testGetMiddlewareAliases(): void
+    {
+        $kernel = $this->getKernel();
+
+        $this->assertSame([], $kernel->getMiddlewareAliases());
+    }
 
     public function testGetMiddlewarePriority(): void
     {

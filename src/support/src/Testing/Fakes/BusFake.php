@@ -26,6 +26,7 @@ use function count;
 use function get_class;
 use function implode;
 use function is_array;
+use function is_int;
 use function is_numeric;
 use function is_string;
 use function serialize;
@@ -494,6 +495,39 @@ class BusFake implements Fake, QueueingDispatcher
     }
 
     /**
+     * Assert if a job was batched based on a truth-test callback.
+     *
+     * @param null|array<string, mixed>|callable|int $callback
+     */
+    public function assertBatchedJob(Closure|string $command, callable|array|int|null $callback = null): void
+    {
+        if ($command instanceof Closure) {
+            [$command, $callback] = [$this->firstClosureParameterType($command), $command];
+        }
+
+        if (is_int($callback)) {
+            $count = $this->batchedJobs($command)->count();
+
+            PHPUnit::assertSame(
+                $callback,
+                $count,
+                sprintf(
+                    "The expected [{$command}] job was batched {$count} %s instead of {$callback} %s.",
+                    Str::plural('time', $count),
+                    Str::plural('time', $callback)
+                )
+            );
+
+            return;
+        }
+
+        PHPUnit::assertTrue(
+            $this->batchedJobs($command, $callback)->isNotEmpty(),
+            "The expected [{$command}] job was not batched."
+        );
+    }
+
+    /**
      * Assert the number of batches that have been dispatched.
      */
     public function assertBatchCount(int $count): void
@@ -591,6 +625,22 @@ class BusFake implements Fake, QueueingDispatcher
         }
 
         return (new Collection($this->batches))->filter(fn ($batch) => $callback($batch));
+    }
+
+    /**
+     * Get all of the batched jobs, including chained jobs, matching a truth-test callback.
+     *
+     * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
+     */
+    public function batchedJobs(string $command, callable|array|null $callback = null): Collection
+    {
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
+
+        return (new Collection($this->batches))
+            ->flatMap(fn (PendingBatch $batch) => $batch->jobs->flatten())
+            ->filter(fn ($job) => $job instanceof $command && $callback($job))
+            ->values();
     }
 
     /**

@@ -50,7 +50,15 @@ if (! function_exists('data_has')) {
         $key = is_array($key) ? $key : explode('.', (string) $key);
 
         foreach ($key as $segment) {
-            if (Arr::accessible($target) && Arr::exists($target, $segment)) {
+            if (is_array($target)) {
+                $segment ??= '';
+
+                if (! array_key_exists($segment, $target)) {
+                    return false;
+                }
+
+                $target = $target[$segment];
+            } elseif ($target instanceof ArrayAccess && Arr::exists($target, $segment)) {
                 $target = $target[$segment];
             } elseif (is_object($target) && property_exists($target, $segment)) {
                 $target = $target->{$segment};

@@ -249,7 +249,7 @@ class NoLegacyQueuePropertiesRule implements Rule
 
     /**
      * Get the arguments of the attribute taking a setting's value. A debounce keeps the maximum wait of the
-     * nearest of the given levels' attributes, which the queue reads from the attribute alone.
+     * nearest of the given levels' attributes, which the queue falls back to when `$debounceMaxWait` is not set.
      *
      * @param list<array{class: string, own: array<class-string, array<string, mixed>>, traits: array<string, array<class-string, array<string, mixed>>>}> $levels
      * @return array<string, mixed>
@@ -290,8 +290,8 @@ class NoLegacyQueuePropertiesRule implements Rule
      * non-null property declared below the nearest attribute's class wins, otherwise the attribute, else the
      * property. A broadcast's connection and queue read a set property first.
      *
-     * Connection and queue names compare as strings, as the attributes store them. A debounce reads the maximum
-     * wait from the attribute alone.
+     * Connection and queue names compare as strings, as the attributes store them. A debounce falls back to the
+     * attribute's maximum wait when `$debounceMaxWait` is not set.
      *
      * @param list<array{class: string, own: array<class-string, array<string, mixed>>, traits: array<string, array<class-string, array<string, mixed>>>}> $levels
      */

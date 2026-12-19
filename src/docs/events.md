@@ -839,6 +839,8 @@ class UpdateProductSearchIndex implements ShouldQueue
 }
 ```
 
+You may also set the maximum wait with a public `$debounceMaxWait` property on the listener. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
+
 You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your listener. The method receives the event instance and should return a cache repository:
 
 ```php

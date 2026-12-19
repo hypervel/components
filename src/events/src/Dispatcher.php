@@ -1175,10 +1175,12 @@ class Dispatcher implements DispatcherContract
             $connection = $this->resolveQueue()->connection($resolvedConnection);
 
             if ($debounceFor !== null) {
-                $debounce = (new DebounceLock($this->container->make(Cache::class), $resolvedConnection))->acquireForDispatch(
+                $debounceLock = new DebounceLock($this->container->make(Cache::class), $resolvedConnection);
+
+                $debounce = $debounceLock->acquireForDispatch(
                     $job,
                     $debounceFor,
-                    $this->getAttributeInstance($listener, DebounceFor::class)?->maxWait,
+                    $debounceLock->getMaxDebounceWait($listener),
                 );
 
                 $delay ??= $debounce['maxWaitExceeded'] ? 0 : $debounceFor;

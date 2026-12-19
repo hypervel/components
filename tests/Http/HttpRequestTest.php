@@ -397,6 +397,45 @@ class HttpRequestTest extends TestCase
         $this->assertTrue($request->fullUrlIs('*'));
     }
 
+    public function testPathAndFullUrlMatchingAcceptIterablePatterns(): void
+    {
+        $request = Request::create('https://example.com/foo%20bar?page=1');
+
+        $this->assertTrue($request->is('other', ['missing', 'foo bar']));
+        $this->assertTrue($request->fullUrlIs('other', ['missing', 'https://example.com/foo%20bar?page=*']));
+    }
+
+    public function testPathAndFullUrlMatchingOnlyResolveValuesForPatternsChecked(): void
+    {
+        $request = new class extends Request {
+            public int $paths = 0;
+
+            public int $urls = 0;
+
+            public function decodedPath(): string
+            {
+                return 'path/' . ++$this->paths;
+            }
+
+            public function fullUrl(): string
+            {
+                return 'https://example.com/' . ++$this->urls;
+            }
+        };
+
+        $this->assertFalse($request->is());
+        $this->assertFalse($request->fullUrlIs());
+        $this->assertSame(0, $request->paths);
+        $this->assertSame(0, $request->urls);
+
+        // Hypervel intentionally resolves decodedPath() and fullUrl() once per call
+        // rather than once per pattern as upstream Laravel does.
+        $this->assertTrue($request->is('missing', 'path/1', 'other'));
+        $this->assertTrue($request->fullUrlIs('missing', 'https://example.com/1', 'other'));
+        $this->assertSame(1, $request->paths);
+        $this->assertSame(1, $request->urls);
+    }
+
     public function testRouteIsMethod(): void
     {
         $request = Request::create('/foo/bar');
@@ -506,6 +545,22 @@ class HttpRequestTest extends TestCase
         $this->assertFalse($request->secure());
         $request = Request::create('https://example.com');
         $this->assertTrue($request->secure());
+    }
+
+    public function testIpNetworkMethod(): void
+    {
+        $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '203.0.113.10']);
+        $this->assertSame('203.0.113.10', $request->ipNetwork());
+
+        $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:2:aaaa::b']);
+        $this->assertSame('2001:db8:1:2::/64', $request->ipNetwork());
+
+        $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '::ffff:203.0.113.10']);
+        $this->assertSame('203.0.113.10', $request->ipNetwork());
+
+        $request = Request::create('/', 'GET', [], [], [], []);
+        $request->server->remove('REMOTE_ADDR');
+        $this->assertNull($request->ipNetwork());
     }
 
     public function testUserAgentMethod(): void
@@ -1333,6 +1388,67 @@ class HttpRequestTest extends TestCase
         $this->assertInstanceOf(UploadedFile::class, $result['profile']['avatar']);
         // The 'bio' key doesn't have a collision, so it should be from files
         $this->assertInstanceOf(UploadedFile::class, $result['profile']['bio']);
+    }
+
+    public function testAllInputAllowsNestedFileToReplaceNonEmptyScalar(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'avatar.jpg');
+        $request = Request::create('/', 'POST', ['user' => '1'], [], [
+            'user' => ['avatar' => $file],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertIsArray($result['user']);
+        $this->assertInstanceOf(UploadedFile::class, $result['user']['avatar']);
+        $this->assertSame('avatar.jpg', $result['user']['avatar']->getClientOriginalName());
+    }
+
+    public function testAllInputAllowsFileListToReplaceNonEmptyScalar(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'a.jpg');
+        $request = Request::create('/', 'POST', ['attachments' => '1'], [], [
+            'attachments' => [0 => $file],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertIsArray($result['attachments']);
+        $this->assertInstanceOf(UploadedFile::class, $result['attachments'][0]);
+        $this->assertSame('a.jpg', $result['attachments'][0]->getClientOriginalName());
+    }
+
+    public function testAllInputPreservesNonEmptyScalarWhenNestedFilesAreEmpty(): void
+    {
+        $failedUpload = new SymfonyUploadedFile(__FILE__, 'broken.jpg', null, UPLOAD_ERR_INI_SIZE, true);
+        $request = Request::create('/', 'POST', [
+            'user' => '1',
+            'attachments' => '2',
+            'profile' => '3',
+            'failed' => '4',
+        ], [], [
+            'user' => [
+                'avatar' => [
+                    'name' => '',
+                    'type' => '',
+                    'tmp_name' => '',
+                    'error' => UPLOAD_ERR_NO_FILE,
+                    'size' => 0,
+                ],
+            ],
+            'attachments' => [],
+            'profile' => ['avatar' => null, 'nested' => ['banner' => null]],
+            'failed' => ['avatar' => $failedUpload],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertSame('1', $result['user']);
+        $this->assertSame('2', $result['attachments']);
+        $this->assertSame('3', $result['profile']);
+        $this->assertIsArray($result['failed']);
+        $this->assertInstanceOf(UploadedFile::class, $result['failed']['avatar']);
+        $this->assertSame(UPLOAD_ERR_INI_SIZE, $result['failed']['avatar']->getError());
     }
 
     public function testInputWithEmptyFilename(): void

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\EloquentModelRelationAutoloadTest;
 
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Repository;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
@@ -14,6 +16,7 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
 use function array_merge;
+use function range;
 use function serialize;
 use function unserialize;
 
@@ -127,6 +130,62 @@ class EloquentModelRelationAutoloadTest extends DatabaseTestCase
         }
 
         $this->assertCount(2, DB::getQueryLog());
+
+        Model::automaticallyEagerLoadRelationships(false);
+
+        DB::disableQueryLog();
+    }
+
+    public function testRelationAutoloadForCachedCollection(): void
+    {
+        Model::automaticallyEagerLoadRelationships();
+
+        foreach (range(1, 3) as $ignored) {
+            Post::create()->comments()->create(['parent_id' => null]);
+        }
+
+        $cache = new Repository(new ArrayStore(serializesValues: true, serializableClasses: true));
+
+        $cache->forever('posts', Post::get());
+
+        $posts = $cache->get('posts');
+
+        DB::enableQueryLog();
+
+        foreach ($posts as $post) {
+            $this->assertCount(1, $post->comments);
+        }
+
+        $this->assertCount(1, DB::getQueryLog());
+
+        Model::automaticallyEagerLoadRelationships(false);
+
+        DB::disableQueryLog();
+    }
+
+    public function testNestedRelationAutoloadForCachedCollection(): void
+    {
+        Model::automaticallyEagerLoadRelationships();
+
+        foreach (range(1, 3) as $ignored) {
+            Post::create()->comments()->create(['parent_id' => null])->likes()->create();
+        }
+
+        $cache = new Repository(new ArrayStore(serializesValues: true, serializableClasses: true));
+
+        $cache->forever('posts', Post::with('comments')->get());
+
+        $posts = $cache->get('posts');
+
+        DB::enableQueryLog();
+
+        foreach ($posts as $post) {
+            foreach ($post->comments as $comment) {
+                $this->assertCount(1, $comment->likes);
+            }
+        }
+
+        $this->assertCount(1, DB::getQueryLog());
 
         Model::automaticallyEagerLoadRelationships(false);
 

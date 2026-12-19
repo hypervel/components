@@ -363,6 +363,83 @@ class DebouncedJobTest extends QueueTestCase
         $this->assertSame(0, $job->delay);
     }
 
+    public function testMaxDebounceWaitCanBeSetWithAProperty(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        dispatch(new DebouncedWithMaxWaitPropertyJob('entity-1'));
+
+        $this->travelTo(CarbonImmutable::now()->addSeconds(61));
+        $job = new DebouncedWithMaxWaitPropertyJob('entity-1');
+        $pending = dispatch($job);
+        unset($pending);
+
+        $this->assertSame(0, $job->delay);
+    }
+
+    public function testMaxDebounceWaitPropertyTakesPrecedenceOverTheAttribute(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        dispatch(new DebouncedWithMaxWaitPropertyAndAttributeJob('entity-1'));
+
+        $this->travelTo(CarbonImmutable::now()->addSeconds(61));
+        $job = new DebouncedWithMaxWaitPropertyAndAttributeJob('entity-1');
+        $pending = dispatch($job);
+        unset($pending);
+
+        $this->assertSame(0, $job->delay);
+    }
+
+    public function testLongMaxDebounceWaitTakesEffectUnderSustainedDispatch(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        // Keep dispatching up to the 300-second floor until a 295-second cap fires.
+        for ($elapsed = 0; $elapsed <= 300; $elapsed += 20) {
+            if ($elapsed > 0) {
+                $this->travelTo(CarbonImmutable::now()->addSeconds(20));
+            }
+
+            $job = new DebouncedWithMaxWaitPropertyJob('entity-295');
+            $job->debounceMaxWait = 295;
+            dispatch($job);
+
+            $this->assertSame($elapsed >= 295 ? 0 : 30, $job->delay);
+        }
+
+        // Keep dispatching past the 300-second default floor until the 600-second cap fires.
+        foreach ([30, 30, 30, 0] as $index => $expectedDelay) {
+            if ($index > 0) {
+                $this->travelTo(CarbonImmutable::now()->addSeconds(200));
+            }
+
+            $job = new DebouncedWithMaxWaitPropertyJob('entity-1');
+            $job->debounceMaxWait = 600;
+            dispatch($job);
+
+            $this->assertSame($expectedDelay, $job->delay);
+        }
+    }
+
+    public function testMaxDebounceWaitExpiresWithAnAbandonedOwnerToken(): void
+    {
+        $this->markTestSkippedWhenUsingQueueDrivers(['sync', 'beanstalkd']);
+
+        $job = new DebouncedWithMaxWaitJob('entity-abandoned');
+        dispatch($job);
+
+        $this->assertSame(30, $job->delay);
+
+        // Once the 300-second owner token expires, a fresh burst starts debouncing again.
+        $this->travelTo(CarbonImmutable::now()->addSeconds(310));
+
+        $fresh = new DebouncedWithMaxWaitJob('entity-abandoned');
+        dispatch($fresh);
+
+        $this->assertSame(30, $fresh->delay);
+    }
+
     public function testMaxDebounceWaitStartsOverAfterTheDebouncedJobRuns(): void
     {
         $this->markTestSkippedWhenUsingQueueDrivers(['beanstalkd']);
@@ -623,6 +700,53 @@ class DebouncedWithMaxWaitJob implements ShouldQueue
     public function handle(): void
     {
         ++static::$handleCount;
+    }
+}
+
+class DebouncedWithMaxWaitPropertyJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $debounceFor = 30;
+
+    public int $debounceMaxWait = 60;
+
+    public function __construct(public string $entityId)
+    {
+    }
+
+    public function debounceId(): string
+    {
+        return $this->entityId;
+    }
+
+    public function handle(): void
+    {
+    }
+}
+
+#[DebounceFor(30, maxWait: 600)]
+class DebouncedWithMaxWaitPropertyAndAttributeJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $debounceMaxWait = 60;
+
+    public function __construct(public string $entityId)
+    {
+    }
+
+    public function debounceId(): string
+    {
+        return $this->entityId;
+    }
+
+    public function handle(): void
+    {
     }
 }
 

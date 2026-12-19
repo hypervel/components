@@ -7,6 +7,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 use BackedEnum;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Database\Eloquent\Casts\Concerns\ComparesStoredEnumAttributes;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
@@ -34,6 +35,8 @@ class AsEnumCollection implements Castable
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
+            use ComparesStoredEnumAttributes;
+
             /** @var array{class-string<UnitEnum>} */
             protected array $arguments;
 
@@ -80,11 +83,17 @@ class AsEnumCollection implements Castable
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
-                $encoded = $value !== null
-                    ? Json::encode((new Collection($value))->map(function ($enum) {
-                        return $this->getStorableEnumValue($enum);
-                    })->jsonSerialize())
-                    : null;
+                if ($value === null) {
+                    return [$key => null];
+                }
+
+                if ($value instanceof Collection && isset($attributes[$key]) && $this->matchesCurrentAttribute($this->arguments[0], $attributes[$key], $value->all())) {
+                    return [$key => $attributes[$key]];
+                }
+
+                $encoded = Json::encode((new Collection($value))->map(function ($enum) {
+                    return $this->getStorableEnumValue($enum);
+                })->jsonSerialize());
 
                 if ($encoded === false) {
                     throw JsonEncodingException::forAttribute($model, $key, json_last_error_msg());

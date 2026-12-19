@@ -1090,6 +1090,8 @@ Route::middleware(['throttle:60,1'])->group(function () {
 });
 ```
 
+Inline limits group authenticated requests by user identifier and guest requests by route domain and [client IP network](/docs/{{version}}/requests#request-ip-address). For named rate limiters, you may group requests by passing a key to the `by` method.
+
 The throttle middleware automatically uses the selected rate limiter store. To use Redis, select it on the named limiter as shown above or configure it as `rate-limiter.default`.
 
 Successful responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A denied request receives a 429 response with `Retry-After` and `X-RateLimit-Reset` headers in addition to the limit and remaining headers.

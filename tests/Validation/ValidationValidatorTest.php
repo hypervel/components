@@ -81,7 +81,9 @@ use function implode;
 use function in_array;
 use function is_null;
 use function json_encode;
+use function microtime;
 use function preg_match;
+use function range;
 use function sprintf;
 use function str_replace;
 use function strtolower;
@@ -921,6 +923,23 @@ class ValidationValidatorTest extends TestCase
         $this->assertFalse($v->passes());
         $v->messages()->setFormat(':message');
         $this->assertSame('empty is not a valid email', $v->messages()->first('email'));
+    }
+
+    public function testUnlessRulesRespectPlaceholderCase(): void
+    {
+        $trans = $this->getArrayTranslator();
+        $trans->addLines([
+            'validation.missing_unless' => 'Missing unless :Other is :value.',
+            'validation.present_unless' => 'Present unless :other is :VALUE.',
+        ], 'en');
+
+        $v = new Validator($trans, ['status' => 'draft', 'title' => 'Example'], [
+            'title' => 'missing_unless:status,published',
+            'body' => 'present_unless:status,published',
+        ]);
+
+        $this->assertSame('Missing unless Status is published.', $v->errors()->first('title'));
+        $this->assertSame('Present unless status is PUBLISHED.', $v->errors()->first('body'));
     }
 
     public function testInputIsReplacedByItsDisplayableValue(): void
@@ -2814,6 +2833,17 @@ class ValidationValidatorTest extends TestCase
         $trans->addLines(['validation.in_array' => 'The value of :attribute does not exist in :other.'], 'en');
         $v = new Validator($trans, ['foo' => [1, 2, 3], 'bar' => [1, 2]], ['foo.*' => 'in_array:bar.*']);
         $this->assertSame('The value of foo.2 does not exist in bar.*.', $v->messages()->first('foo.2'));
+    }
+
+    public function testValidateInArrayOnLargeArrays(): void
+    {
+        $trans = $this->getArrayTranslator();
+        $data = ['foo' => range(1, 3000), 'bar' => range(1, 3000)];
+        $v = new Validator($trans, $data, ['foo.*' => 'in_array:bar.*']);
+
+        $start = microtime(true);
+        $this->assertTrue($v->passes());
+        $this->assertLessThan(1, microtime(true) - $start);
     }
 
     public function testValidateHexColor(): void
@@ -6538,6 +6568,13 @@ class ValidationValidatorTest extends TestCase
 
         $v = new Validator($trans, ['x' => 'http://localhost'], ['x' => 'url']);
         $this->assertTrue($v->passes());
+
+        // Protocols are matched literally
+        $v = new Validator($trans, ['x' => 'git+ssh://git@github.com/hypervel/components.git'], ['x' => 'url:https,git+ssh']);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, ['x' => 'gitssh://github.com/hypervel/components.git'], ['x' => 'url:https,git+ssh']);
+        $this->assertFalse($v->passes());
     }
 
     #[DataProvider('validUrls')]
@@ -10330,6 +10367,46 @@ class ValidationValidatorTest extends TestCase
             ],
         ], ['foo.*.start' => ['after:foo.*.end']]);
         $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, [
+            '@4102444800' => ['start' => '2099-06-01', 'end' => '2000-01-01'],
+        ], ['*.start' => ['before:*.end']]);
+        $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, [
+            '@4102444800' => ['start' => '1999-06-01', 'end' => '2000-01-01'],
+        ], ['*.start' => ['before:*.end']]);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, [
+            '@0' => ['start' => '2099-06-01', 'end' => '2000-01-01'],
+        ], ['*.end' => ['after:*.start']]);
+        $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, [
+            '@4102444800' => ['start' => '2099-06-01', 'end' => '2000-01-01'],
+        ], ['*.start' => ['date_format:Y-m-d', 'before_or_equal:*.end']]);
+        $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, [
+            'customer:42' => ['start' => '2026-01-01', 'end' => '2026-01-02'],
+        ], ['*.start' => [['before', '*.end']]]);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, [
+            'customer:42' => ['start' => '2026-01-03', 'end' => '2026-01-02'],
+        ], ['*.start' => [['before', '*.end']]]);
+        $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, [
+            'customer:42' => ['start' => '2026-01-01', 'end' => '2026-01-02'],
+        ], ['*.start' => ['date_format:Y-m-d', ['before_or_equal', '*.end']]]);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, [
+            'customer:42' => ['start' => '2026-01-03', 'end' => '2026-01-02'],
+        ], ['*.start' => ['date_format:Y-m-d', ['before_or_equal', '*.end']]]);
+        $this->assertTrue($v->fails());
     }
 
     public function testGetLeadingExplicitAttributePath(): void
@@ -11338,6 +11415,10 @@ class ValidationValidatorTest extends TestCase
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 'uuid:1', false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 'uuid:4', false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 'uuid:42', false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', 'uuid', false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', 'uuid:4', false],
+            ['urn:uuid:a0a2a2d2-0b87-4a18-83f2-2529882be2de', 'uuid:4', false],
+            ['a0a2a2d20b874a1883f22529882be2de', 'uuid:4', false],
         ];
     }
 

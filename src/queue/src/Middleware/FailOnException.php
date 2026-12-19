@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Middleware;
 
 use Closure;
 use Hypervel\Coroutine\Coroutine;
+use Laravel\SerializableClosure\SerializableClosure;
 use Throwable;
 
 use function call_user_func;
@@ -75,5 +76,25 @@ class FailOnException
 
             throw $e;
         }
+    }
+
+    /**
+     * Prepare the middleware for serialization.
+     *
+     * @return array{callback: SerializableClosure}
+     */
+    public function __serialize(): array
+    {
+        return ['callback' => new SerializableClosure($this->callback)];
+    }
+
+    /**
+     * Restore the middleware after serialization.
+     *
+     * @param array{callback: SerializableClosure} $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->callback = $data['callback']->getClosure();
     }
 }

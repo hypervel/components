@@ -43,7 +43,6 @@ use function microtime;
 use function round;
 use function rtrim;
 use function sprintf;
-use function str_contains;
 use function str_repeat;
 use function stream_isatty;
 use function Termwind\terminal;
@@ -64,12 +63,10 @@ class WorkCommand extends Command
                             {connection? : The name of the queue connection to work}
                             {--name=default : The name of the worker}
                             {--queue= : The names of the queues to work}
-                            {--daemon : Run the worker in daemon mode (Deprecated)}
                             {--once : Only process the next job on the queue}
                             {--concurrency= : The number of jobs to process at once}
                             {--stop-when-empty : Stop when the queue is empty}
                             {--stop-when-empty-for=0 : Stop when no jobs have been processed for the given number of seconds}
-                            {--delay=0 : The number of seconds to delay failed jobs (Deprecated)}
                             {--backoff=0 : The number of seconds to wait before retrying a job that encountered an uncaught exception}
                             {--max-jobs=0 : The number of jobs to process before stopping}
                             {--max-time=0 : The maximum number of seconds the worker should run}
@@ -184,12 +181,9 @@ class WorkCommand extends Command
             ? max(1, $this->config->integer('queue.concurrency'))
             : max(1, (int) $this->option('concurrency'));
 
-        $backoff = (string) $this->option('backoff');
-
         return new WorkerOptions(
             name: (string) $this->option('name'),
-            // A comma-separated schedule has no single delay to compare with the deprecated --delay option.
-            backoff: str_contains($backoff, ',') ? $backoff : (string) max($backoff, $this->option('delay')),
+            backoff: (string) $this->option('backoff'),
             memory: (string) $this->option('memory'),
             timeout: (int) $this->option('timeout'),
             sleep: (float) $this->option('sleep'),

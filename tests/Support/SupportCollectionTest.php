@@ -56,6 +56,7 @@ use function array_intersect_assoc;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function asort;
 use function chunk_split;
 use function collator_create;
 use function count;
@@ -1857,10 +1858,26 @@ class SupportCollectionTest extends TestCase
         $this->assertSame([1 => $expected, 2 => $expected, 5 => '2'], $duplicates);
     }
 
+    #[DataProvider('collectionClassProvider')]
+    public function testDuplicatesPreserveSparseKeysAndNullValues($collection): void
+    {
+        $items = $collection::make([
+            4 => 'first',
+            'again' => 'first',
+            12 => null,
+            16 => 'second',
+            'last' => null,
+            25 => 'second',
+        ]);
+
+        $expected = ['again' => 'first', 'last' => null, 25 => 'second'];
+
+        $this->assertSame($expected, $items->duplicates()->all());
+        $this->assertSame($expected, $items->duplicatesStrict()->all());
+    }
+
     public function testDuplicatesUsesTheMethodsACollectionClassOverrides(): void
     {
-        $everyItem = [0 => 1, 1 => 2, 2 => 2];
-
         $collections = [
             '__construct' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
                 public function __construct(mixed $items = [])
@@ -1875,9 +1892,14 @@ class SupportCollectionTest extends TestCase
                 }
             }],
             'map' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
-                public function map(callable $callback): static
+                public function map(callable $callback): Collection
                 {
-                    return parent::map(fn (): string => 'x');
+                    return parent::map(fn (): string => 'x')->toBase();
+                }
+
+                protected function duplicateComparator(bool $strict): callable
+                {
+                    return fn (int $a, int $b): bool => $a === $b;
                 }
             }],
             'newInstance' => [[0 => 4, 1 => 4], new class([8, 8, 4]) extends Collection {
@@ -1892,28 +1914,18 @@ class SupportCollectionTest extends TestCase
                     return fn (): string => 'x';
                 }
             }],
-            'first' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function first(?callable $callback = null, mixed $default = null): mixed
+            'all' => [[2 => 2], new class([2, 1, 2]) extends Collection {
+                public function all(): array
                 {
-                    return null;
+                    $items = parent::all();
+                    asort($items);
+
+                    return $items;
                 }
-            }],
-            'isEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function isEmpty(): bool
+
+                public function getIterator(): ArrayIterator
                 {
-                    return true;
-                }
-            }],
-            'isNotEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function isNotEmpty(): bool
-                {
-                    return false;
-                }
-            }],
-            'shift' => [[1 => 2, 2 => 2], new class([1, 2, 2]) extends Collection {
-                public function shift(int $count = 1): mixed
-                {
-                    return null;
+                    return new ArrayIterator($this->all());
                 }
             }],
         ];
@@ -2033,7 +2045,15 @@ class SupportCollectionTest extends TestCase
             $result[] = [$number, $character, $key];
         });
         $this->assertEquals([[1, 'a', 0], [2, 'b', 1]], $result);
-        $this->assertSame([[1, 'a'], [2, 'b']], $c->toArray());
+        $this->assertSame([[1, 'a'], [2, 'b']], $c->map->all()->all());
+
+        $c = (new $collection([1, 'a', 2, 'b']))->chunk(2);
+        $result = [];
+        $c->eachSpread(function ($number, $character, $key) use (&$result): void {
+            $result[] = [$number, $character, $key];
+        });
+        $this->assertEquals([[1, 'a', 0], [2, 'b', 1]], $result);
+        $this->assertSame([[1, 'a'], [2 => 2, 3 => 'b']], $c->map->all()->all());
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -4007,7 +4027,14 @@ class SupportCollectionTest extends TestCase
             return "{$number}-{$character}-{$key}";
         });
         $this->assertEquals(['1-a-0', '2-b-1'], $result->all());
-        $this->assertSame([[1, 'a'], [2, 'b']], $c->toArray());
+        $this->assertSame([[1, 'a'], [2, 'b']], $c->map->all()->all());
+
+        $c = (new $collection([1, 'a', 2, 'b']))->chunk(2);
+        $result = $c->mapSpread(function ($number, $character, $key): string {
+            return "{$number}-{$character}-{$key}";
+        });
+        $this->assertEquals(['1-a-0', '2-b-1'], $result->all());
+        $this->assertSame([[1, 'a'], [2 => 2, 3 => 'b']], $c->map->all()->all());
 
         $result = (new $collection([0, 1, 2, 3]))->chunk(2)->mapSpread(
             fn ($even, $odd) => $even + $odd

@@ -23,7 +23,6 @@ class ListenCommand extends Command
     protected ?string $signature = 'queue:listen
                             {connection? : The name of connection}
                             {--name=default : The name of the worker}
-                            {--delay=0 : The number of seconds to delay failed jobs (Deprecated)}
                             {--backoff=0 : The number of seconds to wait before retrying a job that encountered an uncaught exception}
                             {--force : Force the worker to run even in maintenance mode}
                             {--memory=128 : The memory limit in megabytes, or as a percentage of the PHP memory limit}
@@ -92,14 +91,10 @@ class ListenCommand extends Command
      */
     protected function gatherOptions(): ListenerOptions
     {
-        $backoff = $this->hasOption('backoff')
-            ? $this->option('backoff')
-            : $this->option('delay');
-
         return new ListenerOptions(
             name: $this->option('name'),
             environment: $this->option('env'),
-            backoff: (string) $backoff,
+            backoff: (string) $this->option('backoff'),
             memory: (string) $this->option('memory'),
             timeout: (int) $this->option('timeout'),
             sleep: (float) $this->option('sleep'),
