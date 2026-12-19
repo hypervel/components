@@ -870,6 +870,7 @@ class SupportStrTest extends TestCase
     public function testIsUrl(): void
     {
         $this->assertTrue(Str::isUrl('https://hypervel.org'));
+        $this->assertTrue(Str::isUrl('HTTPS://hypervel.org'));
         $this->assertTrue(Str::isUrl('http://localhost'));
         $this->assertTrue(Str::isUrl('http://l'));
         $this->assertTrue(Str::isUrl('http://l:8000'));
@@ -881,6 +882,9 @@ class SupportStrTest extends TestCase
         $this->assertTrue(Str::isUrl('https://xn--e1afmkfd.xn--p1ai'));
         $this->assertTrue(Str::isUrl('https://xn--e1afmkfd.xn--e1afmkfd.xn--p1ai'));
         $this->assertTrue(Str::isUrl('https://1.xn--e1afmkfd.xn--p1ai'));
+        $this->assertTrue(Str::isUrl('coap+tcp://example.com'));
+        $this->assertFalse(Str::isUrl('iris-beep://example.com'));
+        $this->assertFalse(Str::isUrl("http\u{017F}://example.com"));
         $this->assertFalse(Str::isUrl('invalid url'));
         $this->assertFalse(Str::isUrl('http://.'));
         $this->assertFalse(Str::isUrl('http://...'));
