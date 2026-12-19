@@ -11,7 +11,7 @@ interface ClientInterface
      *
      * @param array<string, mixed> $settings
      */
-    public function set(array $settings): bool;
+    public function set(array $settings): void;
 
     /**
      * Send an HTTP request.
@@ -19,4 +19,21 @@ interface ClientInterface
      * @param array<string, string|string[]> $headers
      */
     public function request(string $method = 'GET', string $path = '/', array $headers = [], string $contents = '', string $version = '1.1'): RawResponseInterface;
+
+    /**
+     * Return the statistics from the last transfer.
+     *
+     * @return array<string, scalar>
+     */
+    public function getStats(): array;
+
+    /**
+     * Determine if the client has a connected socket.
+     */
+    public function isConnected(): bool;
+
+    /**
+     * Close the connection.
+     */
+    public function close(): void;
 }
