@@ -357,8 +357,12 @@ class SwooleHandlerTest extends TestCase
 
     public function testAnUnsolicitedProtocolSwitchCannotReuseTheSocket(): void
     {
+        $received = null;
         $server = LoopbackHttpServer::start([
-            static fn (Socket $socket) => $socket->sendAll("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: example\r\n\r\nother protocol"),
+            static function (Socket $socket) use (&$received): void {
+                $socket->sendAll("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: example\r\n\r\nother protocol");
+                $received = $socket->recv(1, 1);
+            },
             ['body' => 'fresh'],
         ]);
         $factory = (new Factory)->registerConnection('api', ['transport' => 'swoole', 'base_uri' => "http://127.0.0.1:{$server->port}"]);
@@ -368,6 +372,7 @@ class SwooleHandlerTest extends TestCase
             $this->assertSame('example', $response->header('Upgrade'));
             $this->assertSame('', $response->body());
             $next = $factory->connection('api')->get('/');
+            $this->assertSame('', $received);
             $this->assertSame('fresh', $next->body());
             $this->assertNotSame($response->handlerStats()['local_port'], $next->handlerStats()['local_port']);
         } finally {
