@@ -35,7 +35,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\InputBag;
 
+use function array_fill;
 use function is_a;
+use function microtime;
 use function property_exists;
 
 class FoundationFormRequestTest extends TestCase
@@ -597,6 +599,25 @@ class FoundationFormRequestTest extends TestCase
         });
 
         $this->assertTrue($exception->validator->errors()->has('user.role'));
+    }
+
+    public function testFailOnUnknownFieldsFlattensManyNestedArraysInLinearTime(): void
+    {
+        $request = $this->createRequest(
+            ['name' => 'Taylor', 'items' => array_fill(0, 100000, [1])],
+            FoundationTestFormRequestFailOnUnknownFieldsStub::class,
+            'POST'
+        );
+
+        $start = microtime(true);
+
+        $exception = $this->catchException(ValidationException::class, function () use ($request): void {
+            $request->validateResolved();
+        });
+
+        $this->assertLessThan(5, microtime(true) - $start);
+        $this->assertTrue($exception->validator->errors()->has('items.0.0'));
+        $this->assertTrue($exception->validator->errors()->has('items.99999.0'));
     }
 
     public function testFailOnUnknownFieldsUsesPreparedInput(): void
