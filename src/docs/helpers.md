@@ -3877,6 +3877,12 @@ Sleep::for(1)->second();
 $start->diffForHumans(); // 1 second ago
 ```
 
+If you would like to ensure that your tests never perform real sleeps without calling `Sleep::fake()`, you may invoke the `preventStraySleeping` method. If a sleep is attempted without faking, a `RuntimeException` will be thrown:
+
+```php
+Sleep::preventStraySleeping();
+```
+
 Hypervel uses the `Sleep` class internally whenever it is pausing execution. For example, the [retry](#method-retry) helper uses the `Sleep` class when sleeping, allowing for improved testability when using that helper.
 
 <a name="timebox"></a>
