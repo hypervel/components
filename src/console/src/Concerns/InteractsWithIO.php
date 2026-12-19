@@ -9,7 +9,6 @@ use Hypervel\Console\CommandInput;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\Factory;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Support\Str;
 use Stringable;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 use Symfony\Component\Console\Helper\ProgressBar;
@@ -27,6 +26,7 @@ use function is_countable;
 use function is_int;
 use function is_iterable;
 use function is_null;
+use function mb_strwidth;
 use function str_repeat;
 use function strip_tags;
 
@@ -334,7 +334,7 @@ trait InteractsWithIO
      */
     public function alert(string $string, int|string|null $verbosity = null): void
     {
-        $length = Str::length(strip_tags($string)) + 12;
+        $length = mb_strwidth(strip_tags($string)) + 12;
 
         $this->comment(str_repeat('*', $length), $verbosity);
         $this->comment('*     ' . $string . '     *', $verbosity);
