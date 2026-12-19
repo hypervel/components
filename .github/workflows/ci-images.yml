@@ -30,7 +30,7 @@ jobs:
         php: ["8.5"]
         swoole:
           - tag: swoole6.3.2
-            ref: refs/tags/v6.3.2
+            ref: 864072a0e8fa8d703a1bbd23a1f05402bf433229 # v6.3.2
             exact: "true"
           - tag: swoole-nightly
             ref: master

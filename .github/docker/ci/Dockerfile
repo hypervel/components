@@ -140,7 +140,8 @@ RUN set -eux; \
 COPY --from=composer/composer:latest-bin /composer /usr/local/bin/composer
 
 # Declare Swoole args and labels right before the source build so changing the ref reuses prior layers.
-ARG SWOOLE_REF=refs/tags/v6.3.2
+# v6.3.2
+ARG SWOOLE_REF=864072a0e8fa8d703a1bbd23a1f05402bf433229
 ARG SWOOLE_VERSION=6.3.2
 ARG SWOOLE_EXPECT_EXACT=true
 
