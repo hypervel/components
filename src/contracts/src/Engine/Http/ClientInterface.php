@@ -16,7 +16,7 @@ interface ClientInterface
     /**
      * Send an HTTP request.
      *
-     * @param array<string, string|string[]> $headers
+     * @param array<string, string|string[]> $headers supply one value per field, except Cookie, which accepts multiple values
      */
     public function request(string $method = 'GET', string $path = '/', array $headers = [], string $contents = '', string $version = '1.1'): RawResponseInterface;
 

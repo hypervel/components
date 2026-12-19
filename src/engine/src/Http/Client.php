@@ -17,6 +17,7 @@ use Swoole\Exception as SwooleException;
 use function array_first;
 use function count;
 use function explode;
+use function hrtime;
 use function implode;
 use function is_array;
 use function is_bool;
@@ -28,6 +29,7 @@ use function is_readable;
 use function is_string;
 use function rtrim;
 use function strcasecmp;
+use function strlen;
 
 class Client implements ClientInterface
 {
@@ -71,12 +73,18 @@ class Client implements ClientInterface
 
         $this->client = new NativeClient($host, $port, $ssl);
         $this->client->set($settings + [
-            'defer' => true,
             'keep_alive' => true,
             'http_compression' => false,
             'collect_stats' => true,
             'max_retries' => 0,
         ]);
+    }
+
+    /**
+     * Keep the native socket and its busy flag on the same instance.
+     */
+    private function __clone(): void
+    {
     }
 
     /**
@@ -124,6 +132,7 @@ class Client implements ClientInterface
             throw new InvalidArgumentException('The HTTP client only sends HTTP/1.1 requests.');
         }
 
+        $headers = $this->encodeHeaders($headers);
         $client = $this->client;
         $this->busy = true;
         $this->stats = [];
@@ -131,12 +140,12 @@ class Client implements ClientInterface
 
         try {
             $client->setMethod($method);
-            $client->setHeaders($this->encodeHeaders($headers));
+            $client->setHeaders($headers);
             if ($contents !== '') {
                 $client->setData($contents);
             }
 
-            if (! $client->execute($path) || ! $client->recv()) {
+            if (! $client->execute($path)) {
                 $this->throwFailure($client->errCode, $client->errMsg);
             }
 
@@ -172,6 +181,7 @@ class Client implements ClientInterface
             // On Swoole 6.3.2 an empty string body adds Content-Length and an empty jar sends a Cookie header.
             $client->requestMethod = $client->requestHeaders = $client->requestBody = $client->cookies = null;
             $client->headers = $client->set_cookie_headers = $client->stats = null;
+            $client->statusCode = 0;
             $client->body = '';
             $this->busy = false;
         }
@@ -239,14 +249,21 @@ class Client implements ClientInterface
     {
         $socket = $this->client->socket;
         $body = '';
-        while (($chunk = $socket->recvWithBuffer()) !== '') {
-            if ($chunk === false) {
-                $this->throwFailure($socket->errCode, $socket->errMsg);
+        $started = hrtime(true);
+        try {
+            while (($chunk = $socket->recvWithBuffer()) !== '') {
+                if ($chunk === false) {
+                    $this->throwFailure($socket->errCode, $socket->errMsg);
+                }
+                $body .= $chunk;
             }
-            $body .= $chunk;
-        }
 
-        return $body;
+            return $body;
+        } finally {
+            // Swoole stops accounting for the response when it hands off the socket.
+            $this->client->stats['total_time'] += (hrtime(true) - $started) / 1e9;
+            $this->client->stats['size_download'] = strlen($body);
+        }
     }
 
     /**

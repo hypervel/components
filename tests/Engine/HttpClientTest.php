@@ -18,6 +18,7 @@ use Swoole\Coroutine\Socket;
 
 use function file_put_contents;
 use function preg_match_all;
+use function strlen;
 
 class HttpClientTest extends TestCase
 {
@@ -84,6 +85,15 @@ class HttpClientTest extends TestCase
             $this->assertFalse($client->isConnected());
             $this->assertSame('next', $client->request()->body);
             $this->assertTrue($client->isConnected());
+            $stats = $client->getStats();
+
+            try {
+                $client->request(headers: ['Accept' => ['text/plain', 'application/json']]);
+                $this->fail('Expected repeated header values to be rejected.');
+            } catch (InvalidArgumentException) {
+                $this->assertTrue($client->isConnected());
+                $this->assertSame($stats, $client->getStats());
+            }
         } finally {
             $client->close();
         }
@@ -223,6 +233,9 @@ class HttpClientTest extends TestCase
 
         try {
             $this->assertSame($body, $client->request()->body);
+            $stats = $client->getStats();
+            $this->assertGreaterThanOrEqual($stats['starttransfer_time'], $stats['total_time']);
+            $this->assertSame(strlen($body), $stats['size_download']);
             $this->assertFalse($client->isConnected());
             $this->assertSame('next', $client->request()->body);
         } finally {
