@@ -34,9 +34,12 @@ use function array_unique;
 use function array_values;
 use function implode;
 use function in_array;
+use function is_array;
 use function is_string;
 use function json_encode;
 use function parse_url;
+use function preg_match;
+use function rawurldecode;
 use function rtrim;
 use function strtolower;
 use function trim;
@@ -75,10 +78,7 @@ class OAuthRegisterController
                     return;
                 }
 
-                $allowedDomains = $this->allowedDomains();
-
-                if (! Str::startsWith($value, $allowedDomains)
-                    && ! in_array(Str::before($value, '?') . '/', $allowedDomains, true)) {
+                if (! $this->matchesRedirectDomain($value)) {
                     $fail($attribute . ' is not a permitted redirect domain.');
                 }
             }],
@@ -96,6 +96,7 @@ class OAuthRegisterController
             'name' => ['nullable', 'string', 'min:1', 'max:255'],
             'logo_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'client_uri' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+            'token_endpoint_auth_method' => ['nullable', 'string'],
         ])->stopOnFirstFailure();
 
         if ($validator->fails()) {
@@ -109,20 +110,31 @@ class OAuthRegisterController
 
         $clients = Container::getInstance()->make(ClientRepository::class);
 
+        $authMethod = in_array($validated['token_endpoint_auth_method'] ?? null, ['client_secret_basic', 'client_secret_post'], true)
+            ? $validated['token_endpoint_auth_method']
+            : 'none';
+        $confidential = $authMethod !== 'none';
+
         try {
-            $statelessClient = $this->statelessClientModel($clients);
+            $statelessClient = $confidential ? null : $this->statelessClientModel($clients);
 
             if ($statelessClient instanceof Client) {
                 return $this->registerStatelessClient($clients, $statelessClient, $validated);
             }
 
-            [$client, $metadata] = Passport::client()->getConnection()->transaction(function () use ($clients, $validated): array {
+            [$client, $secret, $metadata] = Passport::client()->getConnection()->transaction(function () use ($clients, $validated, $confidential): array {
                 $client = $clients->createAuthorizationCodeGrantClient(
                     name: $this->resolveClientName($validated),
                     redirectUris: $validated['redirect_uris'],
-                    confidential: false,
+                    confidential: $confidential,
                     enableDeviceFlow: false,
                 );
+
+                $secret = $client->plainSecret;
+
+                if ($confidential && (! is_string($secret) || $secret === '')) {
+                    throw new RuntimeException('The client repository did not return a plain client secret.');
+                }
 
                 // Commit registration only after the client is classified as untrusted.
                 if (! $client->forceFill(['third_party' => true])->save()) {
@@ -131,7 +143,7 @@ class OAuthRegisterController
 
                 $this->grantMcpScope($client);
 
-                return [$client, $this->persistClientMetadata($client, $validated)];
+                return [$client, $secret, $this->persistClientMetadata($client, $validated)];
             });
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {
@@ -153,7 +165,8 @@ class OAuthRegisterController
             'response_types' => ['code'],
             'redirect_uris' => $client->redirect_uris,
             ...($client->scopes === null ? [] : ['scope' => implode(' ', $client->scopes)]),
-            'token_endpoint_auth_method' => 'none',
+            'token_endpoint_auth_method' => $authMethod,
+            ...($confidential ? ['client_secret' => $secret, 'client_secret_expires_at' => 0] : []),
             ...$metadata,
         ], 201, ['Cache-Control' => 'no-store', 'Pragma' => 'no-cache']);
     }
@@ -432,11 +445,51 @@ class OAuthRegisterController
 
         return collect($allowedDomains)
             ->map(
-                fn (string $domain): string => Str::endsWith($domain, '/')
+                fn (string $domain): string => Str::contains($domain, '*') || Str::endsWith($domain, '/')
                 ? $domain
                 : "{$domain}/"
             )
             ->all();
+    }
+
+    /**
+     * Determine whether the redirect URI matches a permitted redirect domain or wildcard pattern.
+     */
+    private function matchesRedirectDomain(string $value): bool
+    {
+        $redirect = parse_url($value);
+
+        if (! is_array($redirect)) {
+            return false;
+        }
+
+        foreach ($this->allowedDomains() as $domain) {
+            if (! Str::contains($domain, '*')) {
+                if (Str::startsWith($value, $domain) || Str::before($value, '?') . '/' === $domain) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            $pattern = parse_url($domain);
+
+            if (! is_array($pattern) || ! isset($pattern['host'], $redirect['host'])) {
+                continue;
+            }
+
+            $path = $redirect['path'] ?? '';
+
+            if (Str::is($pattern['host'], $redirect['host'], ignoreCase: true)
+                && Str::is($pattern['path'] ?? '*', $path)
+                && Str::is($pattern['query'] ?? '*', $redirect['query'] ?? '')
+                && preg_match('#(^|[/\\\])\.\.?([/\\\]|$)#', rawurldecode($path)) === 0
+                && Arr::except($pattern, ['host', 'path', 'query']) === Arr::except($redirect, ['host', 'path', 'query'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

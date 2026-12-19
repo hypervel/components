@@ -23,12 +23,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | These domains are the domains that OAuth clients are permitted to use
-    | for redirect URIs. Each domain should be specified with its scheme
-    | and host. Domains not in this list will raise validation errors.
-    |
-    | A "*" allows HTTPS and HTTP loopback callbacks. Other HTTP callbacks
-    | require an explicit domain allowance and should only be used where
-    | the administrator has accepted the risk of an unencrypted callback.
+    | for redirect URIs. Use "*" to allow HTTPS and HTTP loopback callbacks,
+    | or use it in a host or path like "https://*.example.com/*". Other HTTP
+    | callbacks require an explicit domain allowance and should only be used
+    | where the administrator has accepted the risk of an unencrypted callback.
     |
     */
 

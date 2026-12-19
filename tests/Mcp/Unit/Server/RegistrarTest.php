@@ -221,6 +221,7 @@ class RegistrarTest extends TestCase
                     ...($this->initialScopes === null ? [] : ['scopes' => $this->initialScopes]),
                 ]);
                 $client->save();
+                $client->plainSecret = $confidential ? 'test-secret' : null;
 
                 return $this->client = $client;
             }
@@ -967,6 +968,76 @@ class RegistrarTest extends TestCase
             'scope' => 'mcp:use',
             'token_endpoint_auth_method' => 'none',
         ]);
+    }
+
+    #[TestWith([
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-123-app_example_com',
+    ], 'wildcard path')]
+    #[TestWith([
+        'https://*.example.com/*',
+        'https://tenant.example.com/oauth/callback',
+    ], 'wildcard host')]
+    #[TestWith([
+        'https://*.example.com/callback-*',
+        'https://tenant.example.com/callback-123',
+    ], 'wildcard host and path')]
+    #[TestWith([
+        'https://*.example.com',
+        'https://tenant.example.com/oauth/callback',
+    ], 'wildcard host without a path')]
+    #[TestWith([
+        'https://*.example.com/*',
+        'https://tenant.example.com/oauth/callback?state=1',
+    ], 'wildcard path with a query')]
+    #[TestWith([
+        'https://*.example.com/*',
+        'https://Tenant.Example.com/oauth/callback',
+    ], 'wildcard host in a different case')]
+    public function testRegistersConcreteRedirectUrisMatchingWildcardPatterns(string $domain, string $redirect): void
+    {
+        $repository = $this->prepareOauthRegistration(metadataColumns: []);
+
+        config()->set('mcp.redirect_domains', [$domain]);
+
+        $this->postJson('/oauth/register', ['redirect_uris' => [$redirect]])
+            ->assertCreated()
+            ->assertJsonPath('redirect_uris', [$redirect]);
+
+        $this->assertSame([$redirect], $repository->client->fresh()->redirect_uris);
+    }
+
+    #[TestWith([
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/another-project',
+    ], 'different path')]
+    #[TestWith([
+        'https://*.example.com/*',
+        'https://outside.example/callback.example.com/oauth',
+    ], 'configured host suffix appears only in the path')]
+    #[TestWith([
+        'https://example.com/callback-*/finish',
+        'https://example.com/callback-123?next=/finish',
+    ], 'configured path suffix appears only in the query')]
+    #[TestWith([
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1/../../r/other',
+    ], 'dot segments escape the wildcard path')]
+    #[TestWith([
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-*',
+        'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1/%2e%2e%2F%2e%2e%2Fr/other',
+    ], 'encoded dot segments escape the wildcard path')]
+    public function testRejectsRedirectUrisOutsidePermittedWildcardPatterns(string $domain, string $redirect): void
+    {
+        $this->prepareOauthRegistration(metadataColumns: []);
+
+        config()->set('mcp.redirect_domains', [$domain]);
+
+        $this->postJson('/oauth/register', ['redirect_uris' => [$redirect]])
+            ->assertBadRequest()
+            ->assertJsonPath('error', 'invalid_redirect_uri');
+
+        $this->assertSame(0, PassportClient::count());
     }
 
     #[DataProvider('loopbackRedirects')]
@@ -1854,6 +1925,117 @@ class RegistrarTest extends TestCase
                 'error' => 'server_error',
                 'error_description' => 'The client could not be registered.',
             ]);
+    }
+
+    #[TestWith(['client_secret_basic'])]
+    #[TestWith(['client_secret_post'])]
+    public function testRegistersAConfidentialClientWhenASecretAuthMethodIsRequested(string $method): void
+    {
+        $this->prepareOauthRegistration();
+
+        $this->postJson('/oauth/register', [
+            'client_name' => 'Copilot',
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'token_endpoint_auth_method' => $method,
+        ])->assertCreated()->assertExactJson([
+            'client_id' => 'test-client-id',
+            'client_name' => 'Copilot',
+            'grant_types' => ['authorization_code'],
+            'response_types' => ['code'],
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'scope' => 'mcp:use',
+            'token_endpoint_auth_method' => $method,
+            'client_secret' => 'test-secret',
+            'client_secret_expires_at' => 0,
+        ])->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    #[TestWith([['token_endpoint_auth_method' => 'none']], 'none')]
+    #[TestWith([[]], 'missing')]
+    #[TestWith([['token_endpoint_auth_method' => null]], 'null')]
+    #[TestWith([['token_endpoint_auth_method' => 'private_key_jwt']], 'unsupported')]
+    public function testRegistersAPublicClientForNoneAMissingOrAnUnsupportedAuthMethod(array $request): void
+    {
+        $this->prepareOauthRegistration();
+
+        $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            ...$request,
+        ])->assertCreated()
+            ->assertJsonPath('token_endpoint_auth_method', 'none')
+            ->assertJsonMissingPath('client_secret')
+            ->assertJsonMissingPath('client_secret_expires_at');
+    }
+
+    public function testStoresConfidentialClientsEvenWhenStatelessClientsAreAvailable(): void
+    {
+        $repository = $this->prepareStatelessRegistration();
+
+        $response = $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'token_endpoint_auth_method' => 'client_secret_post',
+        ])->assertCreated();
+
+        $this->assertTrue(Str::isUuid($response->json('client_id')));
+        $this->assertNotEmpty($response->json('client_secret'));
+        $this->assertSame([], $repository->calls);
+        $this->assertDatabaseCount('oauth_clients', 1);
+    }
+
+    public function testKeepsUsingStatelessClientsForPublicRegistrations(): void
+    {
+        $repository = $this->prepareStatelessRegistration();
+
+        $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'token_endpoint_auth_method' => 'none',
+        ])->assertCreated()
+            ->assertJsonPath('client_id', 'sc_1')
+            ->assertJsonMissingPath('client_secret');
+
+        $this->assertCount(1, $repository->calls);
+    }
+
+    public function testRemovesTheStoredClientWhenAConfidentialClientComesBackWithoutAPlainSecret(): void
+    {
+        $this->prepareOauthRegistration();
+        $this->app->instance(ClientRepository::class, new class extends ClientRepository {
+            /**
+             * Store a client without populating its plain secret.
+             */
+            public function createAuthorizationCodeGrantClient(string $name, array $redirectUris, bool $confidential = true, ?Authenticatable $user = null, bool $enableDeviceFlow = false): Client
+            {
+                $client = Passport::client()->forceFill([
+                    'id' => 'test-client-id',
+                    'name' => $name,
+                    'grant_types' => ['authorization_code'],
+                    'redirect_uris' => $redirectUris,
+                ]);
+                $client->save();
+
+                return $client;
+            }
+        });
+
+        $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'token_endpoint_auth_method' => 'client_secret_basic',
+        ])->assertStatus(500)->assertExactJson([
+            'error' => 'server_error',
+            'error_description' => 'The client could not be registered.',
+        ]);
+
+        $this->assertSame(0, Passport::client()->newQuery()->count());
+    }
+
+    public function testRejectsANonStringTokenEndpointAuthMethod(): void
+    {
+        $this->prepareOauthRegistration();
+
+        $this->postJson('/oauth/register', [
+            'redirect_uris' => ['http://localhost:3000/callback'],
+            'token_endpoint_auth_method' => ['client_secret_post'],
+        ])->assertStatus(400)->assertJsonPath('error', 'invalid_client_metadata');
     }
 }
 
