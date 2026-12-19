@@ -78,6 +78,25 @@ class HttpServerTest extends ReverbTestCase
         $server->onRequest($swooleRequest, $swooleResponse);
     }
 
+    public function testRequiresAnUpgradeForAPlainRequestToTheWebsocketRoute(): void
+    {
+        CoordinatorManager::until(Constants::WORKER_START)->resume();
+
+        $headers = [];
+        $swooleResponse = Double::for(SwooleResponse::class)->strict();
+        $swooleResponse->expects('status')->with(426)->returns(true);
+        $swooleResponse->allows('header')->resolves(static function (string $name, string $value) use (&$headers): bool {
+            $headers[$name] = $value;
+
+            return true;
+        });
+        $swooleResponse->expects('end')->with('Upgrade Required')->returns(true);
+
+        $this->makeHttpServer()->onRequest($this->makeSwooleRequest('/app/reverb-key'), $swooleResponse);
+
+        $this->assertSame('websocket', $headers['upgrade'] ?? $headers['Upgrade'] ?? null);
+    }
+
     public function testDispatchesHttpLifecycleForRoutedRequests(): void
     {
         CoordinatorManager::until(Constants::WORKER_START)->resume();
