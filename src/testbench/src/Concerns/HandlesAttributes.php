@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Concerns;
 
+use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
@@ -39,7 +40,12 @@ trait HandlesAttributes
                 }
 
                 if ($instance instanceof Actionable) {
-                    return $instance->handle($app, fn ($method, $parameters) => $this->{$method}(...$parameters));
+                    return $instance->handle(
+                        $app,
+                        fn (Closure|string $method, array $parameters) => $method instanceof Closure
+                            ? $method(...$parameters)
+                            : $this->{$method}(...$parameters)
+                    );
                 }
 
                 return null;

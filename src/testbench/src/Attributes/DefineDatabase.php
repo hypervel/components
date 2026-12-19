@@ -25,7 +25,7 @@ final class DefineDatabase implements Actionable, AfterEach, BeforeEach
      * Construct a new attribute.
      */
     public function __construct(
-        public readonly string $method,
+        public readonly Closure|string $method,
         public readonly bool $defer = true
     ) {
     }
