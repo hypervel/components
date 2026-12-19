@@ -887,6 +887,14 @@ class SupportStrTest extends TestCase
         $this->assertFalse(Str::isUrl('http:///path'));
     }
 
+    public function testIsUrlWithProtocolsThatContainRegexCharacters(): void
+    {
+        $this->assertTrue(Str::isUrl('git+https://github.com/hypervel/components.git', ['git+https']));
+        $this->assertFalse(Str::isUrl('gitttthttps://github.com/hypervel/components.git', ['git+https']));
+        $this->assertTrue(Str::isUrl('iris.beep://example.com', ['iris.beep']));
+        $this->assertFalse(Str::isUrl('iris-beep://example.com', ['iris.beep']));
+    }
+
     #[DataProvider('validUuidList')]
     public function testIsUuidWithValidUuid(string $uuid): void
     {
@@ -991,6 +999,12 @@ class SupportStrTest extends TestCase
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 1, false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 4, false],
             ['zf6f8cb0-c57d-11e1-9b21-0800200c9a66', 42, false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', null, false],
+            ['{a0a2a2d2-0b87-4a18-83f2-2529882be2de}', 4, false],
+            ['urn:uuid:a0a2a2d2-0b87-4a18-83f2-2529882be2de', 4, false],
+            ['a0a2a2d20b874a1883f22529882be2de', 4, false],
+            ['{00000000-0000-0000-0000-000000000000}', 0, false],
+            ['{FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF}', 'max', false],
         ];
     }
 

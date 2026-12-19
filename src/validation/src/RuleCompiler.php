@@ -25,6 +25,7 @@ use function is_scalar;
 use function is_string;
 use function preg_match;
 use function serialize;
+use function str_contains;
 use function trim;
 
 /**
@@ -570,7 +571,9 @@ final class RuleCompiler
             return null;
         }
 
-        if (ValidationRuleParser::looksLikeDateFieldReference($parameters[0])) {
+        if (ValidationRuleParser::looksLikeDateFieldReference($parameters[0])
+            || (is_string($parameters[0]) && str_contains($parameters[0], '*'))
+        ) {
             return null;
         }
 

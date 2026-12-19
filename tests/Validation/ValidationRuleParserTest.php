@@ -1082,6 +1082,8 @@ class ValidationRuleParserTest extends TestCase
             'digit-leading field' => ['2fa-expiry', true],
             'nested field' => ['items.*.start', true],
             'nested hyphenated field' => ['items.*.start-date', true],
+            'leading wildcard' => ['*.end', true],
+            'leading numeric wildcard' => ['*.0', true],
             'escaped dot' => ['a\.b', true],
             'multiple escaped dots' => ['a\.b\.c', true],
             'ambiguous timestamp delegates' => ['20250102T120000Z', true],

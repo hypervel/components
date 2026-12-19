@@ -839,6 +839,50 @@ class ValidationCompiledExecutionTest extends TestCase
         $this->assertFalse($v->errors()->has('items.0.end'));
     }
 
+    public function testParameterizedRuleWildcardDateTargetsWorkOnBaseAndDelegatedValidators(): void
+    {
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            foreach ([['before', []], ['before_or_equal', ['date_format:Y-m-d']]] as [$name, $prefixRules]) {
+                $rule = new class($name) implements ParameterizedRule {
+                    use FormatsParameters;
+
+                    public int $exports = 0;
+
+                    /**
+                     * Set the date comparison rule name.
+                     */
+                    public function __construct(private string $name)
+                    {
+                    }
+
+                    /**
+                     * Export a wildcard date comparison declaration.
+                     */
+                    public function toArray(): array
+                    {
+                        ++$this->exports;
+
+                        return [$this->name, '*.end'];
+                    }
+                };
+
+                $validator = $this->makeValidator(
+                    [
+                        'customer:42' => ['start' => '2026-01-01', 'end' => '2026-01-02'],
+                        'customer:99' => ['start' => '2026-01-03', 'end' => '2026-01-02'],
+                    ],
+                    ['*.start' => [...$prefixRules, $rule]],
+                    validatorClass: $validatorClass,
+                );
+
+                $this->assertFalse($validator->passes());
+                $this->assertFalse($validator->errors()->has('customer:42.start'));
+                $this->assertTrue($validator->errors()->has('customer:99.start'));
+                $this->assertSame(1, $rule->exports);
+            }
+        }
+    }
+
     #[DataProvider('literalConditionalRules')]
     public function testConditionalComparisonValuesRemainLiteral(
         string|ParameterizedRule $rule,
