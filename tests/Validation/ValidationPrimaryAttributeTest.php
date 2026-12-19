@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Validation;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
+use Hypervel\Validation\Rule;
 use Hypervel\Validation\Validator;
 
 class ValidationPrimaryAttributeTest extends TestCase
@@ -66,6 +67,36 @@ class ValidationPrimaryAttributeTest extends TestCase
         $validator->setData(['items' => [['email' => 'a'], ['email' => 'b']]]);
 
         $this->assertSame('items.*.email', $validator->getPrimaryAttribute('items.1.email'));
+    }
+
+    public function testItDropsOldExpansionsWhenAWildcardMatchesDifferentKeys(): void
+    {
+        $validator = $this->validator(['items' => ['old' => ['email' => 'a']]], ['items.*.email' => 'string']);
+
+        $this->assertSame('items.*.email', $validator->getPrimaryAttribute('items.old.email'));
+
+        $validator->setData(['items' => ['new' => ['email' => 'b']]]);
+
+        $this->assertSame('items.old.email', $validator->getPrimaryAttribute('items.old.email'));
+        $this->assertSame('items.*.email', $validator->getPrimaryAttribute('items.new.email'));
+    }
+
+    public function testNestedForEachRulesTakePrecedenceOverALaterOverlappingWildcard(): void
+    {
+        $validator = $this->validator(['orders' => [
+            'west' => ['lines' => [4 => ['sku' => 'a', 'copy' => 'a']]],
+            'east' => ['lines' => [7 => ['sku' => 'b', 'copy' => 'wrong']]],
+        ]], [
+            'orders.*' => Rule::forEach(fn ($order, $key): array => [
+                'lines.*.copy' => 'same:' . $key . '.lines.*.sku',
+            ]),
+            'orders.*.lines.*.copy' => 'string',
+        ]);
+
+        $this->assertFalse($validator->passes());
+        $this->assertSame([
+            'orders.east.lines.7.copy' => ['Same' => ['orders.east.lines.7.sku']],
+        ], $validator->failed());
     }
 
     public function testSometimesPreservesItsWildcardPrecedenceEvenWhenNoRulesAreAdded(): void
