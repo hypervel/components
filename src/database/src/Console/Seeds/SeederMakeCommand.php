@@ -32,14 +32,6 @@ class SeederMakeCommand extends GeneratorCommand
     protected string $type = 'Seeder';
 
     /**
-     * Execute the console command.
-     */
-    public function handle(): bool|int
-    {
-        return parent::handle();
-    }
-
-    /**
      * Get the stub file for the generator.
      */
     protected function getStub(): string
