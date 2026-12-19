@@ -134,7 +134,7 @@ trait InteractsWithInput
                 } elseif (is_array($inputValue) && is_array($value)) {
                     // Recursively merge nested arrays
                     $input[$key] = $this->mergeFilesWithInput($inputValue, $value);
-                } elseif (is_array($value)) {
+                } elseif (is_array($value) && $this->containsUploadedFile($value)) {
                     // Nested files must still be validated
                     $input[$key] = $value;
                 }
@@ -144,6 +144,26 @@ trait InteractsWithInput
         }
 
         return $input;
+    }
+
+    /**
+     * Determine if a nested files array contains at least one uploaded file.
+     *
+     * @param array<array-key, mixed> $files
+     */
+    protected function containsUploadedFile(array $files): bool
+    {
+        foreach ($files as $file) {
+            if ($file instanceof SymfonyUploadedFile) {
+                return true;
+            }
+
+            if (is_array($file) && $this->containsUploadedFile($file)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

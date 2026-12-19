@@ -1418,6 +1418,39 @@ class HttpRequestTest extends TestCase
         $this->assertSame('a.jpg', $result['attachments'][0]->getClientOriginalName());
     }
 
+    public function testAllInputPreservesNonEmptyScalarWhenNestedFilesAreEmpty(): void
+    {
+        $failedUpload = new SymfonyUploadedFile(__FILE__, 'broken.jpg', null, UPLOAD_ERR_INI_SIZE, true);
+        $request = Request::create('/', 'POST', [
+            'user' => '1',
+            'attachments' => '2',
+            'profile' => '3',
+            'failed' => '4',
+        ], [], [
+            'user' => [
+                'avatar' => [
+                    'name' => '',
+                    'type' => '',
+                    'tmp_name' => '',
+                    'error' => UPLOAD_ERR_NO_FILE,
+                    'size' => 0,
+                ],
+            ],
+            'attachments' => [],
+            'profile' => ['avatar' => null, 'nested' => ['banner' => null]],
+            'failed' => ['avatar' => $failedUpload],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertSame('1', $result['user']);
+        $this->assertSame('2', $result['attachments']);
+        $this->assertSame('3', $result['profile']);
+        $this->assertIsArray($result['failed']);
+        $this->assertInstanceOf(UploadedFile::class, $result['failed']['avatar']);
+        $this->assertSame(UPLOAD_ERR_INI_SIZE, $result['failed']['avatar']->getError());
+    }
+
     public function testInputWithEmptyFilename(): void
     {
         $invalidFiles = [
