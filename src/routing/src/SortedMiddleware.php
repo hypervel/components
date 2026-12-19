@@ -12,9 +12,10 @@ use function array_splice;
 use function array_values;
 use function class_implements;
 use function class_parents;
-use function explode;
 use function is_null;
 use function is_string;
+use function str_contains;
+use function strstr;
 
 /**
  * @extends Collection<int, mixed>
@@ -121,7 +122,7 @@ class SortedMiddleware extends Collection
      */
     protected function middlewareNames(string $middleware): Generator
     {
-        $stripped = head(explode(':', $middleware));
+        $stripped = str_contains($middleware, ':') ? strstr($middleware, ':', true) : $middleware;
 
         if (isset(static::$middlewareNamesCache[$stripped])) {
             yield from static::$middlewareNamesCache[$stripped];
