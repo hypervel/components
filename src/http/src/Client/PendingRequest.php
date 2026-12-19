@@ -13,6 +13,7 @@ use GuzzleHttp\Cookie\SetCookie;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -318,6 +319,8 @@ class PendingRequest implements Transient
      * @var null|array<string, mixed>
      */
     protected ?array $connectionConfig = null;
+
+    protected ?HttpTransport $transport = null;
 
     /**
      * The length at which request exceptions will be truncated.
@@ -1212,6 +1215,8 @@ class PendingRequest implements Transient
         [$this->pendingBody, $this->pendingFiles] = [null, []];
 
         if ($this->async) {
+            $this->ensureAsyncTransport();
+
             return $this->makePromise($method, $url, $options);
         }
 
@@ -1234,12 +1239,7 @@ class PendingRequest implements Transient
 
                         // A caller-supplied client bypasses the middleware that captures the request.
                         try {
-                            $shouldRetry = $this->retryWhenCallback ? call_user_func(
-                                $this->retryWhenCallback,
-                                $response->toException(),
-                                $this,
-                                $this->request?->toPsrRequest()->getMethod()
-                            ) : true;
+                            $shouldRetry = $this->retryWhenCallback === null || $this->shouldRetry($response->toException());
                         } catch (Exception $exception) {
                             $shouldRetry = false;
 
@@ -1278,18 +1278,29 @@ class PendingRequest implements Transient
                 }
             }
         }, $this->retryDelay, function ($exception) use (&$shouldRetry) {
-            // Destination rejections and missing cURL capabilities fail the same way on every attempt.
-            $result = $shouldRetry ?? (! $exception instanceof DisallowedDestinationException && ! $exception instanceof DestinationPolicyException && ($this->retryWhenCallback ? call_user_func( // @phpstan-ignore nullCoalesce.variable ($shouldRetry is set by the retry callback closure via shared &$ref)
-                $this->retryWhenCallback,
-                $exception,
-                $this,
-                $this->request?->toPsrRequest()->getMethod()
-            ) : true));
+            $result = $shouldRetry ?? $this->shouldRetry($exception); // @phpstan-ignore nullCoalesce.variable ($shouldRetry is set by the retry callback closure via shared &$ref)
 
             $shouldRetry = null;
 
             return $result;
         });
+    }
+
+    /**
+     * Exclude policy and transport refusals before consulting the retry callback.
+     */
+    private function shouldRetry(?Throwable $exception): bool
+    {
+        if ($exception instanceof DisallowedDestinationException || $exception instanceof DestinationPolicyException
+            || $exception instanceof UnsupportedTransportException) {
+            return false;
+        }
+
+        return $this->retryWhenCallback === null || ($this->retryWhenCallback)(
+            $exception,
+            $this,
+            $this->request?->toPsrRequest()->getMethod()
+        );
     }
 
     /**
@@ -1346,7 +1357,7 @@ class PendingRequest implements Transient
 
         return (new Collection($options))
             ->map(function (mixed $value, int|string $key): mixed {
-                if ($key === 'json' && $value instanceof JsonSerializable) {
+                if (($key === 'json' && $value instanceof JsonSerializable) || $key === 'on_stats') {
                     return $value;
                 }
 
@@ -1504,20 +1515,10 @@ class PendingRequest implements Transient
             return $response;
         }
 
-        if ($response instanceof ResponseException) {
-            $response = $this->marshalAsyncTransportExceptionWithResponse($response, $response->getResponse());
-        }
-
         try {
             $exception = $response instanceof Response ? $response->toException() : $response;
 
-            // Destination rejections and missing cURL capabilities fail the same way on every attempt.
-            $shouldRetry = ! $exception instanceof DisallowedDestinationException && ! $exception instanceof DestinationPolicyException && ($this->retryWhenCallback ? call_user_func(
-                $this->retryWhenCallback,
-                $exception,
-                $this,
-                $this->request?->toPsrRequest()->getMethod()
-            ) : true);
+            $shouldRetry = $this->shouldRetry($exception);
         } catch (Exception $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -1589,18 +1590,16 @@ class PendingRequest implements Transient
 
         $clientMethod = $this->async ? 'requestAsync' : 'request';
 
-        $onStats = function (TransferStats $transferStats) {
-            if (($callback = ($this->getOptions()['on_stats'] ?? false)) instanceof Closure) {
-                $transferStats = $callback($transferStats) ?: $transferStats;
-            }
+        $mergedOptions = $this->mergeOptions([self::PRIOR_SENDS_OPTION => $this->sendCount], $options);
 
-            $this->transferStats = $transferStats;
-        };
-
-        $mergedOptions = $this->mergeOptions([
-            'on_stats' => $onStats,
-            self::PRIOR_SENDS_OPTION => $this->sendCount,
-        ], $options);
+        // A send-level callback must not replace the collector. Leave invalid callbacks for Guzzle to reject.
+        $onStats = $mergedOptions['on_stats'] ?? null;
+        if ($onStats === null || is_callable($onStats)) {
+            $mergedOptions['on_stats'] = function (TransferStats $stats) use ($onStats): void {
+                $result = $onStats === null ? null : $onStats($stats);
+                $this->transferStats = $result instanceof TransferStats ? $result : $stats;
+            };
+        }
 
         // Parts can come from any option layer, and every attempt must send them from the start.
         // Guzzle's transports rewind the whole body anyway, so this also matches fakes to them.
@@ -2036,9 +2035,18 @@ class PendingRequest implements Transient
      */
     public function buildHandlerStack(): HandlerStack
     {
+        if ($this->async) {
+            $this->ensureAsyncTransport();
+        }
+
         $handler = $this->handler;
 
-        if ($handler === null && $this->factory !== null) {
+        if ($handler === null && $this->transport !== null) {
+            $handler = $this->factory?->getTransportHandler($this->transport, $this->connection);
+            if ($handler === null && $this->transport === HttpTransport::Swoole) {
+                $handler = new SwooleHandler(0);
+            }
+        } elseif ($handler === null && $this->factory !== null) {
             $handler = $this->connection !== null
                 ? $this->factory->getConnectionHandler($this->connection)
                 : $this->factory->getDefaultHandler();
@@ -2048,7 +2056,18 @@ class PendingRequest implements Transient
 
         $stack = $this->pushHandlers(HandlerStack::create($handler));
 
-        if ($this->handler === null) {
+        if ($handler instanceof SwooleHandler) {
+            $stack->before('destination_policy', static fn (callable $next): Closure => static function (RequestInterface $request, array $options) use ($next): PromiseInterface {
+                if (isset($options[self::DESTINATION_POLICY_OPTION])) {
+                    throw new UnsupportedTransportException('destination policy');
+                }
+                if (isset($options['curl'][CURLOPT_RESOLVE])) {
+                    throw new UnsupportedTransportException('CURLOPT_RESOLVE');
+                }
+
+                return $next($request, $options);
+            });
+        } elseif ($this->handler === null) {
             $allowUrlFopen = (bool) ini_get('allow_url_fopen');
 
             $stack->before('destination_policy', fn (callable $handler): Closure => function (RequestInterface $request, array $options) use ($handler, $allowUrlFopen): PromiseInterface {
@@ -2070,6 +2089,21 @@ class PendingRequest implements Transient
         }
 
         return $stack;
+    }
+
+    /**
+     * Reject native asynchronous requests before constructing a promise or a stack.
+     */
+    private function ensureAsyncTransport(): void
+    {
+        if ($this->client !== null || $this->handler !== null) {
+            return;
+        }
+
+        $transport = $this->transport ?? ($this->connection === null ? null : $this->factory?->getConnectionTransport($this->connection));
+        if ($transport === HttpTransport::Swoole) {
+            throw new UnsupportedTransportException('async');
+        }
     }
 
     /**
@@ -2730,11 +2764,14 @@ class PendingRequest implements Transient
     }
 
     /**
-     * Get the PSR-7 response carried by the given exception, if any.
+     * Get the response to use for HTTP error handling, if any.
      */
     protected function responseFromException(Throwable $e): ?ResponseInterface
     {
-        return $e instanceof ResponseException ? $e->getResponse() : null;
+        // Guzzle can attach a response as soon as headers arrive, even if the body transfer fails.
+        return $e instanceof ResponseException && ! $e instanceof ResponseTransferException
+            ? $e->getResponse()
+            : null;
     }
 
     /**
@@ -2785,6 +2822,10 @@ class PendingRequest implements Transient
      */
     public function setClient(ClientInterface $client): static
     {
+        if ($this->transport !== null) {
+            throw new InvalidArgumentException('A custom client cannot be combined with transport().');
+        }
+
         $this->client = $client;
 
         return $this;
@@ -2799,6 +2840,10 @@ class PendingRequest implements Transient
      */
     public function setHandler(callable $handler): static
     {
+        if ($this->transport !== null) {
+            throw new InvalidArgumentException('A custom handler cannot be combined with transport().');
+        }
+
         $this->handler = $handler;
 
         return $this;
@@ -2816,6 +2861,22 @@ class PendingRequest implements Transient
             $this->connectionOptions(),
             $this->options,
         );
+    }
+
+    /**
+     * Override the connection's transport for this request.
+     *
+     * @return $this
+     */
+    public function transport(HttpTransport $transport): static
+    {
+        if ($this->client !== null || $this->handler !== null) {
+            throw new InvalidArgumentException('The transport cannot be combined with a custom client or handler.');
+        }
+
+        $this->transport = $transport;
+
+        return $this;
     }
 
     /**
