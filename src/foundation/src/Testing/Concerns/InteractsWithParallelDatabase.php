@@ -248,15 +248,17 @@ trait InteractsWithParallelDatabase
             $baseConfiguration = $configuration;
             $baseConfiguration['database'] = $this->parallelDatabaseBaseName($database, $token);
 
-            // Switch to the original database to run CREATE DATABASE.
-            $config->set($configurationPath, $baseConfiguration);
-            $databaseManager->purge($connection);
+            try {
+                // Switch to the original database to run CREATE DATABASE.
+                $config->set($configurationPath, $baseConfiguration);
+                $databaseManager->purge($connection);
 
-            $databaseManager->connection($connection)->getSchemaBuilder()->createDatabase($database);
-
-            // Switch back to the per-worker database.
-            $config->set($configurationPath, $configuration);
-            $databaseManager->purge($connection);
+                $databaseManager->connection($connection)->getSchemaBuilder()->createDatabase($database);
+            } finally {
+                // Switch back to the per-worker database.
+                $config->set($configurationPath, $configuration);
+                $databaseManager->purge($connection);
+            }
         }
     }
 

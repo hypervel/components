@@ -18,6 +18,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 
 use function touch;
 
@@ -232,5 +233,67 @@ class ParallelTestingDatabaseTest extends TestCase
         );
 
         $this->usesParallelTestingDatabase($this->app, 'aliased');
+    }
+
+    #[Test]
+    public function itRestoresTheWorkerConfigurationWhenIndependentDatabaseCreationFails(): void
+    {
+        $originalDb = $this->app->make('db');
+        $failure = new RuntimeException('Access denied for CREATE DATABASE.');
+        $db = Double::for(DatabaseManager::class)->strict();
+        $schema = Double::for(Builder::class)->strict();
+        $connection = Double::for(Connection::class)->strict();
+
+        $connection->allows('getSchemaBuilder')->returns($schema);
+        $db->expects('connection')->with('secondary')->times(2)->returns($connection);
+        $db->expects('purge')->with('secondary')->times(4);
+
+        $createCalls = 0;
+        $schema->expects('dropDatabaseIfExists')->with('app_test_9999')->times(2)->returns(true);
+        $schema->expects('createDatabase')->with('app_test_9999')->times(2)->resolves(static function () use (&$createCalls, $failure): bool {
+            ++$createCalls;
+
+            if ($createCalls === 1) {
+                throw $failure;
+            }
+
+            return true;
+        });
+
+        config([
+            'database.default' => 'pgsql',
+            'database.connections.pgsql' => [
+                'driver' => 'pgsql',
+                'host' => '10.0.0.1',
+                'port' => 5432,
+                'database' => 'app_test_9999',
+            ],
+            'database.connections.secondary' => [
+                'driver' => 'pgsql',
+                'host' => '10.0.0.2',
+                'port' => 5432,
+                'database' => 'app_test_9999',
+            ],
+        ]);
+
+        $this->app->instance('db', $db);
+        $caught = null;
+
+        try {
+            try {
+                $this->usesParallelTestingDatabase($this->app, 'secondary');
+            } catch (RuntimeException $exception) {
+                $caught = $exception;
+            }
+
+            $this->assertSame($failure, $caught);
+            $this->assertSame('app_test_9999', config('database.connections.secondary.database'));
+
+            $this->usesParallelTestingDatabase($this->app, 'secondary');
+
+            $this->assertSame('app_test_9999', config('database.connections.secondary.database'));
+        } finally {
+            $this->app->instance('db', $originalDb);
+        }
     }
 }

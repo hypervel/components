@@ -830,7 +830,7 @@ class CourierRefreshDatabaseTest extends TestCase
 <a name="parallel-testing-databases"></a>
 ### Parallel Testing Databases
 
-Hypervel isolates the default database connection automatically during parallel test runs, and Testbench isolates the selected connection migrated through `loadMigrationsFrom`, `loadHypervelMigrations`, and `runHypervelMigrations`. If a test replaces the default connection in `defineEnvironment`, builds a schema directly on another connection, or loads migrations that declare their own `$connection`, call `usesParallelTestingDatabase` from `defineEnvironment`:
+Hypervel isolates the default database connection automatically during parallel test runs, and Testbench isolates the selected connection migrated through `loadMigrationsFrom`, `loadHypervelMigrations`, and `runHypervelMigrations`. If a test replaces the default connection in `defineEnvironment` or builds a schema directly on another connection, call `usesParallelTestingDatabase` from `defineEnvironment`. If a migration declares its own `$connection`, call `usesParallelTestingDatabase` in `defineEnvironment` for the connection that runs the migration (`migrations_connection` when configured):
 
 ```php
 use Hypervel\Contracts\Foundation\Application;

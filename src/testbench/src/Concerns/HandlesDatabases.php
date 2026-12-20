@@ -204,23 +204,25 @@ trait HandlesDatabases
         $baseConfiguration = [...$configuration, 'database' => $this->parallelDatabaseBaseName($database, $token)];
         $configUpdated = false;
 
-        if (! isset(static::$parallelTestingDatabases[$identity])) {
-            if ($baseConfiguration !== $declaredConfiguration) {
-                $config->set($configurationPath, $baseConfiguration);
-                $databaseManager->purge($connection);
-                $configUpdated = true;
+        try {
+            if (! isset(static::$parallelTestingDatabases[$identity])) {
+                if ($baseConfiguration !== $declaredConfiguration) {
+                    $configUpdated = true;
+                    $config->set($configurationPath, $baseConfiguration);
+                    $databaseManager->purge($connection);
+                }
+
+                $schema = $databaseManager->connection($connection)->getSchemaBuilder();
+                $schema->dropDatabaseIfExists($testDatabase);
+                $schema->createDatabase($testDatabase);
+
+                static::$parallelTestingDatabases[$identity] = true;
             }
-
-            $schema = $databaseManager->connection($connection)->getSchemaBuilder();
-            $schema->dropDatabaseIfExists($testDatabase);
-            $schema->createDatabase($testDatabase);
-
-            static::$parallelTestingDatabases[$identity] = true;
-        }
-
-        if ($configUpdated || $targetConfiguration !== $declaredConfiguration) {
-            $config->set($configurationPath, $targetConfiguration);
-            $databaseManager->purge($connection);
+        } finally {
+            if ($configUpdated || $targetConfiguration !== $declaredConfiguration) {
+                $config->set($configurationPath, $targetConfiguration);
+                $databaseManager->purge($connection);
+            }
         }
     }
 
