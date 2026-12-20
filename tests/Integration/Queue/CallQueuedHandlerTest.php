@@ -236,7 +236,7 @@ class CallQueuedHandlerTest extends TestCase
         $lock->expects('forceRelease');
 
         $cache = Double::for(Cache::class)->strict();
-        $cache->allows('lock')->with('laravel_unique_job:TestJob:42')->returns($lock);
+        $cache->allows('lock')->with('hypervel:queue:unique:TestJob:42')->returns($lock);
 
         $cacheFactory = Double::for(CacheFactory::class)->strict();
         $cacheFactory->allows('store')->with('array')->returns($cache);
@@ -247,7 +247,7 @@ class CallQueuedHandlerTest extends TestCase
         $job = Double::for(Job::class)->strict();
         $job->allows('payload')->returns([
             'deleteWhenMissingModels' => true,
-            'illuminate:log:context' => ['hidden' => $this->uniqueLockMetadata()],
+            'hypervel:log:context' => ['hidden' => $this->uniqueLockMetadata()],
         ]);
         $job->allows('attempts')->returns(1);
         $job->expects('resolveQueuedJobClass')->returns(CallQueuedHandlerExceptionThrower::class);
@@ -266,7 +266,7 @@ class CallQueuedHandlerTest extends TestCase
         $cache = Double::for(Cache::class)->strict();
         $cache->allows('supportsLocks')->returns(true);
         $cache->expects('restoreLock')
-            ->with('laravel_unique_job:TestJob:42', 'owner-token')
+            ->with('hypervel:queue:unique:TestJob:42', 'owner-token')
             ->returns($lock);
         $cache->expects('lock')->never();
 
@@ -279,7 +279,7 @@ class CallQueuedHandlerTest extends TestCase
         $job = Double::for(Job::class)->strict();
         $job->allows('payload')->returns([
             'deleteWhenMissingModels' => true,
-            'illuminate:log:context' => ['hidden' => $this->uniqueLockMetadata('owner-token')],
+            'hypervel:log:context' => ['hidden' => $this->uniqueLockMetadata('owner-token')],
         ]);
         $job->expects('resolveQueuedJobClass')->returns(CallQueuedHandlerExceptionThrower::class);
         $job->expects('delete');
@@ -294,13 +294,13 @@ class CallQueuedHandlerTest extends TestCase
     public function testUniqueJobLockIsReleasedOnlyFromThePayloadWhenFailingWithMissingModel(bool $payloadHasLockMetadata): void
     {
         $cache = $this->app->make(CacheFactory::class)->store('worker-array');
-        $this->assertTrue($cache->lock('laravel_unique_job:TestJob:42')->acquire());
-        $this->assertTrue($cache->lock('laravel_unique_job:Other:1')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:Other:1')->acquire());
 
         // Another job's metadata in the ambient context, as in the worker's timeout monitor.
         ContextRepository::getInstance()->addHidden([
-            'laravel_unique_job_cache_store' => 'worker-array',
-            'laravel_unique_job_key' => 'laravel_unique_job:Other:1',
+            'hypervel:queue:unique:cache-store' => 'worker-array',
+            'hypervel:queue:unique:key' => 'hypervel:queue:unique:Other:1',
         ]);
 
         $job = new CallQueuedHandlerMissingModelQueueJob($this->app, $this->missingModelPayload(
@@ -314,8 +314,8 @@ class CallQueuedHandlerTest extends TestCase
         } catch (ModelNotFoundException) {
         }
 
-        $this->assertSame($payloadHasLockMetadata, $cache->lock('laravel_unique_job:TestJob:42')->acquire());
-        $this->assertFalse($cache->lock('laravel_unique_job:Other:1')->acquire());
+        $this->assertSame($payloadHasLockMetadata, $cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
+        $this->assertFalse($cache->lock('hypervel:queue:unique:Other:1')->acquire());
     }
 
     public function testOwnerlessUniqueUntilProcessingLockIsKeptWhenFailingWithMissingModelAfterProcessingMayHaveStarted(): void
@@ -323,7 +323,7 @@ class CallQueuedHandlerTest extends TestCase
         $cache = $this->app->make(CacheFactory::class)->store('worker-array');
 
         // A replacement dispatch holds the lock the failed job released when its attempt began processing.
-        $this->assertTrue($cache->lock('laravel_unique_job:TestJob:42')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
 
         $job = new CallQueuedHandlerMissingModelQueueJob($this->app, $this->missingModelPayload(
             CallQueuedHandlerMissingModelUniqueUntilProcessingJob::class,
@@ -336,13 +336,13 @@ class CallQueuedHandlerTest extends TestCase
         } catch (ModelNotFoundException) {
         }
 
-        $this->assertFalse($cache->lock('laravel_unique_job:TestJob:42')->acquire());
+        $this->assertFalse($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
     }
 
     public function testOwnerlessRegularUniqueListenerLockIsReleasedWhenFailingWithMissingModel(): void
     {
         $cache = $this->app->make(CacheFactory::class)->store('worker-array');
-        $this->assertTrue($cache->lock('laravel_unique_job:TestJob:42')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
 
         $payload = $this->missingModelPayload(CallQueuedListener::class, $this->uniqueLockMetadata(store: 'worker-array'));
         $payload['displayName'] = CallQueuedHandlerUniqueListener::class;
@@ -355,7 +355,7 @@ class CallQueuedHandlerTest extends TestCase
         } catch (ModelNotFoundException) {
         }
 
-        $this->assertTrue($cache->lock('laravel_unique_job:TestJob:42')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
     }
 
     #[TestWith([1, 1])]
@@ -366,7 +366,7 @@ class CallQueuedHandlerTest extends TestCase
         $lock->expects('forceRelease')->times($releases);
 
         $cache = Double::for(Cache::class)->strict();
-        $cache->allows('lock')->with('laravel_unique_job:TestJob:42')->returns($lock);
+        $cache->allows('lock')->with('hypervel:queue:unique:TestJob:42')->returns($lock);
 
         $cacheFactory = Double::for(CacheFactory::class)->strict();
         $cacheFactory->allows('store')->with('array')->returns($cache);
@@ -392,12 +392,12 @@ class CallQueuedHandlerTest extends TestCase
     public function testUniqueJobLockIsReleasedFromContextWhenFailingWithMissingModelWithoutAJob(string $commandName, string $owner, bool $released): void
     {
         $cache = $this->app->make(CacheFactory::class)->store('worker-array');
-        $this->assertTrue($cache->lock('laravel_unique_job:TestJob:42', 0, 'owner-token')->acquire());
+        $this->assertTrue($cache->lock('hypervel:queue:unique:TestJob:42', 0, 'owner-token')->acquire());
 
         ContextRepository::getInstance()->addHidden([
-            'laravel_unique_job_cache_store' => 'worker-array',
-            'laravel_unique_job_key' => 'laravel_unique_job:TestJob:42',
-            'laravel_unique_job_lock_owner' => $owner,
+            'hypervel:queue:unique:cache-store' => 'worker-array',
+            'hypervel:queue:unique:key' => 'hypervel:queue:unique:TestJob:42',
+            'hypervel:queue:unique:owner' => $owner,
         ]);
 
         try {
@@ -409,7 +409,7 @@ class CallQueuedHandlerTest extends TestCase
         } catch (ModelNotFoundException) {
         }
 
-        $this->assertSame($released, $cache->lock('laravel_unique_job:TestJob:42')->acquire());
+        $this->assertSame($released, $cache->lock('hypervel:queue:unique:TestJob:42')->acquire());
     }
 
     public function testDebouncedJobEventIsSkippedWithoutListeners(): void
@@ -477,9 +477,9 @@ class CallQueuedHandlerTest extends TestCase
     protected function uniqueLockMetadata(string $owner = '', string $store = 'array'): array
     {
         return [
-            'laravel_unique_job_cache_store' => serialize($store),
-            'laravel_unique_job_key' => serialize('laravel_unique_job:TestJob:42'),
-            'laravel_unique_job_lock_owner' => serialize($owner),
+            'hypervel:queue:unique:cache-store' => serialize($store),
+            'hypervel:queue:unique:key' => serialize('hypervel:queue:unique:TestJob:42'),
+            'hypervel:queue:unique:owner' => serialize($owner),
         ];
     }
 
@@ -492,7 +492,7 @@ class CallQueuedHandlerTest extends TestCase
     protected function missingModelPayload(string $commandName, array $hidden): array
     {
         return [
-            'job' => 'Illuminate\Queue\CallQueuedHandler@call',
+            'job' => 'Hypervel\Queue\CallQueuedHandler@call',
             'uuid' => 'job-uuid',
             'displayName' => $commandName,
             'deleteWhenMissingModels' => false,
@@ -500,7 +500,7 @@ class CallQueuedHandlerTest extends TestCase
                 'commandName' => $commandName,
                 'command' => serialize(new CallQueuedHandlerExceptionThrowerWithoutDelete),
             ],
-            'illuminate:log:context' => ['hidden' => $hidden],
+            'hypervel:log:context' => ['hidden' => $hidden],
         ];
     }
 }

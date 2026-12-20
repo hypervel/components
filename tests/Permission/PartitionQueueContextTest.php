@@ -39,7 +39,7 @@ class PartitionQueueContextTest extends PartitionTestCase
 
         $this->assertSame(
             self::PARTITION_A,
-            unserialize($payload['illuminate:log:context']['data'][PartitionContext::KEY]),
+            unserialize($payload['hypervel:log:context']['data'][PartitionContext::KEY]),
         );
 
         CoroutineContext::flush();

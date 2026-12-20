@@ -14,7 +14,7 @@ class JobContextTest extends TestCase
     public function testReadsDecodedScalarsFromVisibleAndHiddenContext(): void
     {
         $payload = [
-            JobContext::PAYLOAD_KEY => [
+            'hypervel:log:context' => [
                 'data' => [
                     'string' => serialize('tenant-1'),
                     'int' => serialize(42),

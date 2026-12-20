@@ -189,8 +189,7 @@ class UniqueLock
             ? Queue::resolveJobLockScope($job, $connection)
             : null;
 
-        // Uses Laravel's prefix for cross-framework queue interoperability.
-        return 'laravel_unique_job:'
+        return Queue::protocol()->uniqueLockPrefix
             . ($scope !== null ? $scope . ':' : '')
             . $jobName . ':' . $uniqueId;
     }

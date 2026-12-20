@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
+use Hypervel\Queue\QueueProtocol;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
@@ -34,10 +35,8 @@ class WithoutOverlapping
 
     /**
      * The prefix of the lock key.
-     *
-     * IMPORTANT: Uses Laravel's prefix for cross-framework queue interoperability.
      */
-    public string $prefix = 'laravel-queue-overlap:';
+    public string $prefix = QueueProtocol::DEFAULT_OVERLAP_LOCK_PREFIX;
 
     /**
      * Share the key across different jobs.
@@ -68,6 +67,10 @@ class WithoutOverlapping
     ) {
         $this->key = (string) enum_value($key);
         $this->expiresAfter = $this->secondsUntil($expiresAfter);
+
+        if ($this->prefix === QueueProtocol::DEFAULT_OVERLAP_LOCK_PREFIX) {
+            $this->prefix = Queue::protocol()->overlapLockPrefix;
+        }
     }
 
     /**

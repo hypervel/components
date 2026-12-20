@@ -13,6 +13,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
 use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
+use Hypervel\Queue\Queue;
 use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
@@ -100,16 +101,17 @@ class ForgetOutboxCommand extends Command
     protected function releaseUniqueLock(string $payload): void
     {
         $decoded = json_decode($payload, true, flags: JSON_THROW_ON_ERROR);
-        $context = is_array($decoded) ? ($decoded[JobContext::PAYLOAD_KEY] ?? null) : null;
+        $protocol = Queue::protocol();
+        $context = is_array($decoded) ? ($decoded[$protocol->logContextKey] ?? null) : null;
         $hidden = is_array($context) && is_array($context['hidden'] ?? null) ? $context['hidden'] : [];
 
-        if (! array_key_exists('laravel_unique_job_key', $hidden)) {
+        if (! array_key_exists($protocol->uniqueJobKeyContextKey, $hidden)) {
             return;
         }
 
-        $store = JobContext::hidden($decoded, 'laravel_unique_job_cache_store');
-        $key = JobContext::hidden($decoded, 'laravel_unique_job_key');
-        $owner = JobContext::hidden($decoded, 'laravel_unique_job_lock_owner');
+        $store = JobContext::hidden($decoded, $protocol->uniqueJobCacheStoreContextKey);
+        $key = JobContext::hidden($decoded, $protocol->uniqueJobKeyContextKey);
+        $owner = JobContext::hidden($decoded, $protocol->uniqueJobLockOwnerContextKey);
 
         if (! is_string($store) || $store === '' || ! is_string($key) || $key === '' || ! is_string($owner) || $owner === '') {
             throw new LogicException('Unique-lock cleanup requires a named cache store, key, and owner token.');

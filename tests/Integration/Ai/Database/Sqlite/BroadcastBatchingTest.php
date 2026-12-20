@@ -62,7 +62,7 @@ class BroadcastBatchingTest extends TestCase
             DB::usingConnection('broadcasts', static fn () => $response->broadcast(new BroadcastChannel('conversation'), now: false));
             $this->assertSame('Hello', DB::connection('broadcasts')->table('turns')->value('content'));
             $payload = json_decode(DB::connection('broadcasts')->table('jobs')->value('payload'), true, flags: JSON_THROW_ON_ERROR);
-            $this->assertSame(serialize('queued-request'), $payload['illuminate:log:context']['data']['request_id']);
+            $this->assertSame(serialize('queued-request'), $payload['hypervel:log:context']['data']['request_id']);
         } finally {
             $queued->close();
         }

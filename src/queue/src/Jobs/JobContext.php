@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Jobs;
 
+use Hypervel\Queue\Queue;
+
 use function is_array;
 use function is_scalar;
 use function is_string;
@@ -11,13 +13,6 @@ use function unserialize;
 
 final class JobContext
 {
-    /**
-     * The payload key carrying dehydrated log context.
-     *
-     * Uses Laravel's payload key for cross-framework queue interoperability.
-     */
-    public const string PAYLOAD_KEY = 'illuminate:log:context';
-
     /**
      * Prevent construction of this static utility.
      */
@@ -52,7 +47,7 @@ final class JobContext
      */
     private static function decode(array $payload, string $section, string $key): bool|float|int|string|null
     {
-        $context = $payload[self::PAYLOAD_KEY] ?? null;
+        $context = $payload[Queue::protocol()->logContextKey] ?? null;
 
         if (! is_array($context)) {
             return null;
