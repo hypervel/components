@@ -15,15 +15,13 @@ class EmbeddedResourceTool extends Tool
     protected string $description = 'Tests embedded resource content response';
 
     /**
-     * Return the resource link fixture.
+     * Return the embedded resource fixture.
      */
     public function handle(Request $request): Response
     {
-        return Response::resourceLink(
+        return Response::text('This is an embedded resource content.')->asResource(
             uri: 'test://embedded-resource',
-            name: 'embedded-resource',
             mimeType: 'text/plain',
-            description: 'This is an embedded resource content.',
         );
     }
 }

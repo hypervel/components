@@ -50,6 +50,7 @@
 - [Metadata](#metadata)
 - [Icons](#icons)
 - [Client Capabilities](#client-capabilities)
+- [Elicitation](#elicitation)
 - [Authentication](#authentication)
     - [OAuth 2.1](#oauth)
     - [Sanctum](#sanctum)
@@ -383,7 +384,7 @@ In this example, `CurrentWeatherTool` is advertised directly, while the historic
 
 The maximum number of tools that may be executed in one `execute_tools` call and the maximum response size are controlled by the `mcp.tool_search.max_tool_calls` and `mcp.tool_search.max_output_bytes` configuration values.
 
-Notifications yielded by catalog tools are sent when the `execute_tools` call finishes. Register tools directly when they need to stream progress as it happens.
+Notifications yielded by catalog tools are sent when the `execute_tools` call finishes. Register tools directly when they need to stream progress as it happens or request client input via [elicitation](#elicitation) — inside a searchable catalog, `$request->canAsk()` returns `false`.
 
 <a name="tool-name-title-description"></a>
 #### Tool Name, Title, and Description
@@ -2007,9 +2008,10 @@ Icons defined via the attribute and the `icons` method are combined automaticall
 <a name="client-capabilities"></a>
 ## Client Capabilities
 
-Inside any tool, prompt, or resource handler, you may use the `clientSupports` method on the `Hypervel\Mcp\Request` instance to inspect the capabilities declared in the current request's metadata. The following handler uses dot notation to check for `sampling.tools`.
+Inside any tool, prompt, or resource handler, you may use the `clientSupports` method on the `Hypervel\Mcp\Request` instance to inspect the capabilities declared in the current request's metadata. It accepts either a `Hypervel\Mcp\Enums\ClientCapability` case or a dot-notation string such as `sampling.tools`:
 
 ```php
+use Hypervel\Mcp\Enums\ClientCapability;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 
@@ -2018,7 +2020,7 @@ use Hypervel\Mcp\Response;
  */
 public function handle(Request $request): Response
 {
-    if ($request->clientSupports('sampling.tools')) {
+    if ($request->clientSupports(ClientCapability::SamplingTools)) {
         // ...
     }
 
@@ -2041,6 +2043,56 @@ if ($request->clientSupportsExtension('io.modelcontextprotocol/tasks')) {
     // ...
 }
 ```
+
+<a name="elicitation"></a>
+## Elicitation
+
+Tools, prompts, and resources can request structured input from the user on modern clients (`2026-07-28` or later) using stateless multi-round elicitation. Call `$request->ask()` with a prompt message and a flat form schema (either a `JsonSchema` closure or a schema array):
+
+```php
+use Hypervel\Contracts\JsonSchema\JsonSchema;
+use Hypervel\Mcp\Request;
+use Hypervel\Mcp\Response;
+
+/**
+ * Handle the tool request.
+ */
+public function handle(Request $request): Response
+{
+    if (! $request->canAsk()) {
+        return Response::error('This client does not support form elicitation.');
+    }
+
+    $response = $request->ask('Confirm the deployment target', fn (JsonSchema $schema): array => [
+        'environment' => $schema->string()->enum(['staging', 'production'])->required(),
+        'confirm' => $schema->boolean()->required(),
+    ]);
+
+    if (! $response->accepted() || ! $response['confirm']) {
+        return Response::error('Deployment cancelled.');
+    }
+
+    return Response::text("Deploying to {$response['environment']}...");
+}
+```
+
+When input has not yet been provided, `ask()` suspends execution and returns an `input_required` result containing an encrypted, request-scoped `requestState` token. When the client retries the call with the user's answer and that `requestState`, the handler runs again and `ask()` validates the submitted values against the schema before returning an `ElicitResponse`.
+
+Form schemas must use a root `object` with primitive (`string`, `number`, `integer`, `boolean`) or enum-array properties. You may pass an optional third `$key` argument to `ask()` to assign a stable identifier for each request across rounds.
+
+On an `ElicitResponse`, inspect the user's decision with `accepted()`, `declined()`, `cancelled()`, or `action()`, and read accepted fields via array access, `get($key, $default)`, `content()`, or custom `validate($rules)`.
+
+Because handlers replay on each continuation round, wrap one-time work whose result should carry across rounds in `$request->remember($key, $callback)`. Remembered values must be JSON-serializable and are sealed inside `requestState`:
+
+```php
+$deploymentId = $request->remember('deployment_id', fn (): string => (string) Str::uuid());
+
+$confirmation = $request->ask("Confirm deployment {$deploymentId}?", fn (JsonSchema $schema): array => [
+    'ok' => $schema->boolean()->required(),
+], 'confirm');
+```
+
+For lower-level client input requests such as `sampling/createMessage`, `roots/list`, or requesting multiple inputs in one round, inspect `$request->inputResponses()` and throw `Hypervel\Mcp\Exceptions\InputRequiredException`.
 
 <a name="authentication"></a>
 ## Authentication
@@ -2839,6 +2891,18 @@ For streaming tools that yield `Response::progress`, you may assert the emitted 
 $response
     ->assertSentProgress(1, total: 2, message: 'Checking Paris...')
     ->assertSentProgress(2, total: 2, message: 'Checking London...');
+```
+
+To test tools, prompts, or resources that request client input, declare the required client capabilities with `withClientCapabilities()`, then chain `assertInputRequired()`, `assertElicits()`, `respond()`, `decline()`, `cancel()`, or `respondWith()` to drive continuation rounds:
+
+```php
+WeatherServer::withClientCapabilities(['elicitation' => ['form' => []]])
+    ->tool(DeployTool::class)
+    ->assertInputRequired()
+    ->assertElicits('Confirm the deployment target')
+    ->respond(['environment' => 'staging', 'confirm' => true])
+    ->assertOk()
+    ->assertSee('Deploying to staging...');
 ```
 
 Finally, if you wish to inspect the raw response content, you may use the `dd` or `dump` methods to output the response for debugging purposes:

@@ -4,26 +4,43 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Transport;
 
+use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Mcp\Enums\RequestHeader;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
+use Hypervel\Mcp\Server\Elicitations\ElicitResponse;
 use Hypervel\Mcp\Support\ValidationMessages;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\ValidationException;
+use JsonException;
 use stdClass;
 
+use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
+use function hash;
+use function hash_equals;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
+use function json_decode;
 use function json_encode;
+use function ksort;
+use function method_exists;
 
 class JsonRpcRequest
 {
+    protected const int REQUEST_STATE_TTL = 3600;
+
+    private ?string $scope = null;
+
+    private ?string $server = null;
+
     /**
      * @internal
      */
@@ -219,6 +236,17 @@ class JsonRpcRequest
     }
 
     /**
+     * Bind the request to the server class handling it.
+     */
+    public function forServer(string $server): static
+    {
+        $this->server = $server;
+        $this->scope = null;
+
+        return $this;
+    }
+
+    /**
      * Convert the protocol arguments to an application request.
      */
     public function toRequest(): Request
@@ -233,7 +261,30 @@ class JsonRpcRequest
             $arguments = [];
         }
 
-        $request = new Request((array) $arguments, $this->meta());
+        $payload = $this->requestState();
+        $inputResponses = $this->inputResponses();
+
+        $sealed = is_array($payload['inputResponses'] ?? null) ? $payload['inputResponses'] : [];
+        $issued = is_array($payload['issued'] ?? null) ? $payload['issued'] : [];
+
+        $answered = array_intersect_key($inputResponses, $issued);
+
+        foreach ($answered as $key => $inputResponse) {
+            if ($issued[$key] === 'elicitation/create') {
+                try {
+                    ElicitResponse::from($inputResponse);
+                } catch (JsonRpcException $jsonRpcException) {
+                    throw new JsonRpcException($jsonRpcException->getMessage(), -32602, $this->id);
+                }
+            }
+        }
+
+        $request = new Request(
+            arguments: (array) $arguments,
+            meta: $this->meta(),
+            inputResponses: $sealed + $answered,
+            state: is_array($payload['state'] ?? null) ? $payload['state'] : [],
+        );
         $request->setSource($this->source);
 
         if (! $arguments instanceof stdClass && ! $request->isObject()) {
@@ -241,6 +292,155 @@ class JsonRpcRequest
         }
 
         return $request;
+    }
+
+    /**
+     * Extract and validate client input responses from request parameters.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function inputResponses(): array
+    {
+        if (! array_key_exists('inputResponses', $this->params)) {
+            return [];
+        }
+
+        $inputResponses = $this->params['inputResponses'];
+        $rawInputResponses = null;
+
+        if ($this->source !== null) {
+            $decoded = json_decode($this->source, flags: JSON_THROW_ON_ERROR);
+            $rawInputResponses = $decoded instanceof stdClass && ($decoded->params ?? null) instanceof stdClass
+                ? ($decoded->params->inputResponses ?? null)
+                : null;
+        }
+
+        $isValidContainer = match (true) {
+            $inputResponses instanceof stdClass => true,
+            ! is_array($inputResponses) => false,
+            $this->source !== null => $rawInputResponses instanceof stdClass,
+            default => self::isObject($inputResponses),
+        };
+
+        if (! $isValidContainer) {
+            throw new JsonRpcException('Invalid params: The [inputResponses] member must be an object.', -32602, $this->id);
+        }
+
+        $responses = (array) $inputResponses;
+
+        foreach ($responses as $key => $inputResponse) {
+            $rawEntry = $rawInputResponses instanceof stdClass ? ($rawInputResponses->{(string) $key} ?? null) : null;
+
+            $isValidEntry = match (true) {
+                $inputResponse instanceof stdClass => true,
+                ! is_array($inputResponse) => false,
+                $this->source !== null => $rawEntry instanceof stdClass,
+                default => self::isObject($inputResponse),
+            };
+
+            if (! $isValidEntry) {
+                throw new JsonRpcException("Invalid params: The [inputResponses.{$key}] member must be an object.", -32602, $this->id);
+            }
+
+            if ($inputResponse instanceof stdClass) {
+                $responses[$key] = (array) $inputResponse;
+            }
+        }
+
+        return $responses;
+    }
+
+    /**
+     * Encrypt and seal input responses, handler state, and issued requests for the next round.
+     *
+     * @param array<array-key, mixed> $inputResponses
+     * @param array<string, mixed> $state
+     * @param array<array-key, string> $issued
+     */
+    public function encodeRequestState(array $inputResponses, array $state = [], array $issued = []): string
+    {
+        return encrypt(json_encode([
+            'scope' => $this->scope(),
+            'expiresAt' => now()->getTimestamp() + static::REQUEST_STATE_TTL,
+            'inputResponses' => $inputResponses,
+            'state' => $state,
+            'issued' => $issued,
+        ], JSON_THROW_ON_ERROR), false);
+    }
+
+    /**
+     * Decrypt and verify the sealed request state from request parameters.
+     *
+     * @return array<string, mixed>
+     */
+    private function requestState(): array
+    {
+        if (! array_key_exists('requestState', $this->params)) {
+            return [];
+        }
+
+        $requestState = $this->params['requestState'];
+
+        if (! is_string($requestState)) {
+            throw new JsonRpcException('Invalid params: The [requestState] member must be a string.', -32602, $this->id);
+        }
+
+        try {
+            $payload = json_decode(decrypt($requestState, false), true, 512, JSON_THROW_ON_ERROR);
+        } catch (DecryptException|JsonException) {
+            throw new JsonRpcException('Invalid params: The [requestState] member failed integrity verification.', -32602, $this->id);
+        }
+
+        if (! is_array($payload) || ! hash_equals($this->scope(), is_string($payload['scope'] ?? null) ? $payload['scope'] : '')) {
+            throw new JsonRpcException('Invalid params: The [requestState] member was issued for a different request.', -32602, $this->id);
+        }
+
+        if (! is_int($payload['expiresAt'] ?? null) || $payload['expiresAt'] < now()->getTimestamp()) {
+            throw new JsonRpcException('Invalid params: The [requestState] member has expired.', -32602, $this->id);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Compute the request binding hash used to scope sealed state.
+     */
+    private function scope(): string
+    {
+        if ($this->scope !== null) {
+            return $this->scope;
+        }
+
+        $user = (new Request)->user();
+        $arguments = $this->get('arguments');
+        $arguments = match (true) {
+            is_array($arguments) => $arguments,
+            $arguments instanceof stdClass => (array) $arguments,
+            default => [],
+        };
+
+        return $this->scope = hash('sha256', json_encode([
+            $this->server,
+            $this->method,
+            $this->get('name'),
+            $this->get('uri'),
+            self::canonicalize($arguments),
+            $user?->getAuthIdentifier(),
+            $user instanceof Authenticatable && method_exists($user, 'token') ? data_get($user->token(), 'client_id') : null,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Sort argument keys recursively so equivalent objects hash identically.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return array<array-key, mixed>
+     */
+    private static function canonicalize(array $arguments): array
+    {
+        ksort($arguments);
+
+        return Arr::map($arguments, fn (mixed $value): mixed => is_array($value) ? self::canonicalize($value) : $value);
     }
 
     /**

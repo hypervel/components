@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Mcp\Unit\Tools;
 
 use Generator;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
+use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\ResponseFactory;
@@ -38,6 +39,7 @@ use function array_map;
 use function is_array;
 use function iterator_to_array;
 use function json_decode;
+use function json_encode;
 use function str_repeat;
 
 class ToolSearchTest extends TestCase
@@ -565,6 +567,140 @@ class ToolSearchTest extends TestCase
             ['{"0":"value","nested":{"0":"child"}}', false, 'object'],
             ['{"0":"value","nested":["child"]}', false, 'list'],
         ];
+    }
+
+    #[DataProvider('elicitingCatalogCases')]
+    public function testFailsCatalogToolsThatRequestUserInput(string $name, array $capabilities): void
+    {
+        $context = toolSearchContext([ElicitingCatalogTool::class, StreamingElicitingCatalogTool::class]);
+        $executeTools = toolFromContext($context, 'execute_tools');
+
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => $executeTools->name(),
+                'arguments' => ['calls' => [['name' => $name, 'arguments' => []]]],
+                '_meta' => [MetaKey::CLIENT_CAPABILITIES->value => $capabilities],
+            ],
+        ]);
+
+        $response = RequestContext::run($request->toRequest(), static function () use ($request, $context): JsonRpcResponse {
+            $response = (new CallTool)->handle($request, $context);
+
+            return $response instanceof JsonRpcResponse ? $response : iterator_to_array($response)[0];
+        });
+
+        $result = $response->toArray()['result'];
+
+        $this->assertTrue($result['isError']);
+        $this->assertStringContainsString(
+            "Tool [{$name}] requested user input, which is not supported through tool search.",
+            $result['content'][0]['text'],
+        );
+    }
+
+    /**
+     * Supply eliciting catalog tools with and without client elicitation capabilities.
+     */
+    public static function elicitingCatalogCases(): array
+    {
+        return [
+            'eliciting with elicitation' => ['eliciting-catalog-tool', ['elicitation' => ['form' => []]]],
+            'eliciting without elicitation' => ['eliciting-catalog-tool', []],
+            'streaming with elicitation' => ['streaming-eliciting-catalog-tool', ['elicitation' => ['form' => []]]],
+            'streaming without elicitation' => ['streaming-eliciting-catalog-tool', []],
+        ];
+    }
+
+    public function testTellsCatalogToolsTheyCannotAskSoTheyFallBack(): void
+    {
+        $context = toolSearchContext([FallbackCatalogTool::class]);
+        $executeTools = toolFromContext($context, 'execute_tools');
+
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => $executeTools->name(),
+                'arguments' => ['calls' => [['name' => 'fallback-catalog-tool', 'arguments' => []]]],
+                '_meta' => [MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => ['form' => []]]],
+            ],
+        ]);
+
+        $response = RequestContext::run($request->toRequest(), static function () use ($request, $context): JsonRpcResponse {
+            $response = (new CallTool)->handle($request, $context);
+
+            return $response instanceof JsonRpcResponse ? $response : iterator_to_array($response)[0];
+        });
+
+        $encoded = json_encode($response->toArray()['result'], JSON_THROW_ON_ERROR);
+
+        $this->assertStringContainsString('Hi stranger', $encoded);
+        $this->assertStringNotContainsString('requested user input', $encoded);
+    }
+}
+
+class ElicitingCatalogTool extends Tool
+{
+    protected string $name = 'eliciting-catalog-tool';
+
+    protected string $description = 'Asks the user for their name';
+
+    /**
+     * Ask the user for their name.
+     */
+    public function handle(Request $request): Response
+    {
+        $response = $request->ask('Your name', fn (JsonSchema $schema): array => [
+            'name' => $schema->string()->required(),
+        ]);
+
+        return Response::text("Hi {$response['name']}");
+    }
+}
+
+class StreamingElicitingCatalogTool extends Tool
+{
+    protected string $name = 'streaming-eliciting-catalog-tool';
+
+    protected string $description = 'Asks the user for their name while streaming';
+
+    /**
+     * Ask the user for their name while streaming.
+     */
+    public function handle(Request $request): Generator
+    {
+        $response = $request->ask('Your name', fn (JsonSchema $schema): array => [
+            'name' => $schema->string()->required(),
+        ]);
+
+        yield Response::text("Hi {$response['name']}");
+    }
+}
+
+class FallbackCatalogTool extends Tool
+{
+    protected string $name = 'fallback-catalog-tool';
+
+    protected string $description = 'Asks the user for their name when it can';
+
+    /**
+     * Fall back when form elicitation is unavailable.
+     */
+    public function handle(Request $request): Response
+    {
+        if (! $request->canAsk()) {
+            return Response::text('Hi stranger');
+        }
+
+        $response = $request->ask('Your name', fn (JsonSchema $schema): array => [
+            'name' => $schema->string()->required(),
+        ]);
+
+        return Response::text("Hi {$response['name']}");
     }
 }
 

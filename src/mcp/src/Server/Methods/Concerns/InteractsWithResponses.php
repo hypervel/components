@@ -7,8 +7,11 @@ namespace Hypervel\Mcp\Server\Methods\Concerns;
 use Generator;
 use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Mcp\Exceptions\InputRequiredException;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
+use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\ResponseFactory;
 use Hypervel\Mcp\Server\Content\Notification;
@@ -89,6 +92,15 @@ trait InteractsWithResponses
 
                 $pendingResponses[] = $response;
             }
+        } catch (InputRequiredException $inputRequiredException) {
+            $currentRequest = CoroutineContext::get(Request::class);
+
+            yield $inputRequiredException->toJsonRpcResponse(
+                $request,
+                $currentRequest instanceof Request ? $currentRequest : null,
+            );
+
+            return;
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {
                 throw $throwable;
@@ -117,6 +129,8 @@ trait InteractsWithResponses
     {
         try {
             return $handler();
+        } catch (InputRequiredException $inputRequiredException) {
+            throw $inputRequiredException;
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {
                 throw $throwable;

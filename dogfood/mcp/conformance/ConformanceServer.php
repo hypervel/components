@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Dogfood\Mcp\Conformance;
 
+use Hypervel\Dogfood\Mcp\Conformance\Prompts\InputRequiredElicitationPrompt;
 use Hypervel\Dogfood\Mcp\Conformance\Prompts\PromptWithArguments;
 use Hypervel\Dogfood\Mcp\Conformance\Prompts\PromptWithEmbeddedResource;
 use Hypervel\Dogfood\Mcp\Conformance\Prompts\PromptWithImage;
@@ -13,16 +14,24 @@ use Hypervel\Dogfood\Mcp\Conformance\Resources\StaticTextResource;
 use Hypervel\Dogfood\Mcp\Conformance\Resources\TemplateResource;
 use Hypervel\Dogfood\Mcp\Conformance\Resources\WatchedResource;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\AudioContentTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\CapabilityCheckElicitationTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\CustomHeaderTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\EmbeddedResourceTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\ErrorHandlingTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\ImageContentTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\InputRequiredElicitationTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\JsonSchema202012Tool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\ListRootsInputRequiredTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\LoggingTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\MultipleContentTypesTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\MultipleInputsRequiredTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\MultiRoundInputRequiredTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\ProgressTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\RequestStateInputRequiredTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\SamplingInputRequiredTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\SimpleTextTool;
 use Hypervel\Dogfood\Mcp\Conformance\Tools\StreamingElicitationTool;
+use Hypervel\Dogfood\Mcp\Conformance\Tools\TamperedStateInputRequiredTool;
 use Hypervel\Mcp\Server;
 
 class ConformanceServer extends Server
@@ -49,6 +58,14 @@ class ConformanceServer extends Server
         CustomHeaderTool::class,
         LoggingTool::class,
         StreamingElicitationTool::class,
+        InputRequiredElicitationTool::class,
+        MultiRoundInputRequiredTool::class,
+        RequestStateInputRequiredTool::class,
+        TamperedStateInputRequiredTool::class,
+        CapabilityCheckElicitationTool::class,
+        MultipleInputsRequiredTool::class,
+        SamplingInputRequiredTool::class,
+        ListRootsInputRequiredTool::class,
     ];
 
     public array $resources = [
@@ -63,6 +80,7 @@ class ConformanceServer extends Server
         PromptWithArguments::class,
         PromptWithEmbeddedResource::class,
         PromptWithImage::class,
+        InputRequiredElicitationPrompt::class,
     ];
 
     /**

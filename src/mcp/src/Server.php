@@ -12,6 +12,7 @@ use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Mcp\Enums\Extension;
 use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Mcp\Enums\ProtocolVersion;
+use Hypervel\Mcp\Exceptions\InputRequiredException;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Schema\Implementation;
@@ -466,9 +467,11 @@ abstract class Server
             $result = (array) $response->content['result'];
             $result['_meta'][MetaKey::SERVER_INFO->value] = $context->implementation->toArray();
 
+            $resultType = $result['resultType'] ?? 'complete';
+
             $response->content['result'] = [
-                'resultType' => 'complete',
-                ...$this->resolveCacheHints($request, $context),
+                'resultType' => $resultType,
+                ...$resultType === 'complete' ? $this->resolveCacheHints($request, $context) : [],
                 ...$result,
             ];
         }
@@ -569,7 +572,15 @@ abstract class Server
             $this->methods[$request->method],
         );
 
-        return RequestContext::run($request->toRequest(), fn (): iterable|JsonRpcResponse => $methodClass->handle($request, $context));
+        $invocationRequest = $request->forServer(static::class)->toRequest();
+
+        return RequestContext::run($invocationRequest, function () use ($methodClass, $request, $context, $invocationRequest): iterable|JsonRpcResponse {
+            try {
+                return $methodClass->handle($request, $context);
+            } catch (InputRequiredException $inputRequiredException) {
+                return $inputRequiredException->toJsonRpcResponse($request, $invocationRequest);
+            }
+        });
     }
 
     /**
