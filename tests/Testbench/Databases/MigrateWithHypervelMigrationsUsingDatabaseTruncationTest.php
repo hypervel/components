@@ -16,6 +16,7 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\workbench_path;
 
 #[WithConfig('database.default', 'testing')]
@@ -61,6 +62,7 @@ class MigrateWithHypervelMigrationsUsingDatabaseTruncationTest extends TestCase
         $this->assertTrue(RefreshDatabaseState::$migrated);
         $this->assertSame($lifecycle === 2, $this->truncated);
         $this->assertTrue(Schema::hasTable('users'));
+        $this->assertFalse(Schema::hasTable('notifications'));
         $this->assertTrue(Schema::hasTable('testbench_users'));
         DB::releaseIdleConnections();
         $this->assertTrue(Schema::hasTable('testbench_users'));
@@ -69,6 +71,12 @@ class MigrateWithHypervelMigrationsUsingDatabaseTruncationTest extends TestCase
             0,
             DB::table('testbench_users')->where('email', 'truncation@example.com')->count(),
         );
+
+        if ($lifecycle === 1) {
+            $this->loadMigrationsFrom(default_migration_path('notifications'));
+            $this->assertTrue(Schema::hasTable('notifications'));
+            $this->truncateTablesForAllConnections();
+        }
 
         DB::table('testbench_users')->insert([
             'email' => 'truncation@example.com',

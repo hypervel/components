@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Closure;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\PdoConnection;
@@ -18,6 +19,13 @@ trait RefreshDatabase
 {
     use CanConfigureMigrationCommands;
     use InteractsWithParallelDatabase;
+
+    /**
+     * Seed fixtures that need the test's wrapper transaction.
+     *
+     * @var null|(Closure($this): void)
+     */
+    protected ?Closure $seedAfterRefresh = null;
 
     /**
      * Define hooks to migrate the database before and after each test.
@@ -44,7 +52,7 @@ trait RefreshDatabase
         // For coroutine tests, this runs in setUpRefreshDatabaseInCoroutine()
         // to maintain correct ordering: transaction → afterRefreshing → test
         if (! $this->runsTestsInCoroutine()) {
-            $this->afterRefreshingDatabase();
+            $this->finishDatabaseRefresh();
         }
 
         // Coroutine refresh hooks run after outer trait setup. Publish schema readiness now so
@@ -262,7 +270,19 @@ trait RefreshDatabase
     protected function setUpRefreshDatabaseInCoroutine(): void
     {
         $this->beginDatabaseTransactionWork();
+        $this->finishDatabaseRefresh();
+    }
+
+    /**
+     * Run per-test hooks once the wrapper transaction is active.
+     */
+    private function finishDatabaseRefresh(): void
+    {
         $this->afterRefreshingDatabase();
+
+        if ($this->seedAfterRefresh !== null) {
+            ($this->seedAfterRefresh)($this);
+        }
     }
 
     /**

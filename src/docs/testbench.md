@@ -705,7 +705,7 @@ class CourierDatabaseTest extends TestCase
 }
 ```
 
-By default, `#[DefineDatabase]` defers the callback until after the database refresh callback has run. You may disable this behavior by passing `defer: false`:
+By default, `#[DefineDatabase]` defers the callback until after the database traits have been set up. With `LazilyRefreshDatabase`, paths registered by the callback are included in the refresh on the first query. You may disable deferral by passing `defer: false`:
 
 ```php
 #[DefineDatabase('loadCourierMigrations', defer: false)]
@@ -715,7 +715,7 @@ public function test_courier_tables_exist(): void
 }
 ```
 
-If your package needs to seed the database after migrations have run, override `defineDatabaseSeeders`:
+If your package needs to seed the database after migrations have run, override `defineDatabaseSeeders`. With `RefreshDatabase`, the seeder runs inside each test's transaction after `afterRefreshingDatabase`. With `LazilyRefreshDatabase`, it waits until the test first uses the database.
 
 ```php
 use Workbench\Database\Seeders\CourierSeeder;

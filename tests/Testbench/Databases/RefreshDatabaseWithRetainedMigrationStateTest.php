@@ -56,6 +56,15 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
         }
     }
 
+    /**
+     * Reuse a fixed primary key to detect seeds that survive a test rollback.
+     */
+    #[Override]
+    protected function defineDatabaseSeeders(): void
+    {
+        DB::table('testbench_users')->insert(['id' => 42, 'email' => 'seed@example.org', 'password' => 'secret']);
+    }
+
     #[Test]
     public function itMigratesDefaultAndPackageTablesDespiteRetainedPersistentState(): PDO
     {
@@ -72,11 +81,13 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     public function itReusesTheMigratedSchemaWithoutKeepingWrites(PDO $database): void
     {
         $this->assertSame($database, DB::connection()->getPdo());
+        $this->assertSame('seed@example.org', DB::table('testbench_users')->where('id', 42)->value('email'));
         $this->assertSame(0, DB::table('users')->count());
         $this->assertFalse(Schema::hasTable('notifications'));
     }
 
     #[Test]
+    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWrites')]
     #[WithMigration('notifications')]
     public function itAddsMethodSpecificMigrations(): void
     {

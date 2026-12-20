@@ -14,7 +14,9 @@ use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Env;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -110,12 +112,24 @@ trait HandlesDatabases
 
         $callback();
 
-        $attributeCallbacks->handle();
+        // A deferred migration path still belongs to the first lazy refresh.
+        $lazy = isset($uses[LazilyRefreshDatabase::class]);
+        $this->registeringMigrationPaths = $lazy && ! RefreshDatabaseState::$migrated && ! RefreshDatabaseState::$lazilyRefreshed;
 
-        TestingFeature::run(
-            testCase: $this,
-            default: fn () => $this->defineDatabaseSeeders(),
-        );
+        try {
+            $attributeCallbacks->handle();
+        } finally {
+            $this->registeringMigrationPaths = false;
+        }
+
+        if (isset($uses[RefreshDatabase::class])
+            && ($this->runsTestsInCoroutine() || ($lazy && ! RefreshDatabaseState::$lazilyRefreshed))) {
+            // @phpstan-ignore property.notFound (provided by RefreshDatabase, checked above)
+            $this->seedAfterRefresh = static fn (self $test) => $test->defineDatabaseSeeders();
+            return;
+        }
+
+        $this->defineDatabaseSeeders();
     }
 
     /**

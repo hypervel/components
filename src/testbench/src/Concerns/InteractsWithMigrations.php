@@ -48,8 +48,12 @@ trait InteractsWithMigrations
         $this->cachedTestMigratorProcessors = [];
         $failure = null;
 
-        if ($processors !== [] && static::usesRefreshDatabaseTestingConcern()) {
-            ResetRefreshDatabaseState::run();
+        if ($processors !== []) {
+            if (static::usesRefreshDatabaseTestingConcern()) {
+                ResetRefreshDatabaseState::run();
+            }
+
+            $this->forgetTablesToTruncate();
         }
 
         foreach ($processors as $migrator) {
@@ -195,6 +199,8 @@ trait InteractsWithMigrations
             $options,
         );
 
+        $this->forgetTablesToTruncate();
+
         try {
             $migrator->up();
         } catch (Throwable $throwable) {
@@ -210,6 +216,16 @@ trait InteractsWithMigrations
         array_unshift($this->cachedTestMigratorProcessors, $migrator);
 
         $this->resetApplicationArtisanCommands($app);
+    }
+
+    /**
+     * Forget the table list when immediate migrations change a retained schema.
+     */
+    private function forgetTablesToTruncate(): void
+    {
+        if (static::usesTestingConcern(DatabaseTruncation::class)) {
+            static::$allTables = []; // @phpstan-ignore staticProperty.notFound (provided by DatabaseTruncation, checked above)
+        }
     }
 
     /**
