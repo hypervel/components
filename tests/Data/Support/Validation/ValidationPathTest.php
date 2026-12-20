@@ -228,10 +228,13 @@ class ValidationPathTest extends TestCase
 
     public function testCanFindValuesInObjectsWithArrayAccessInAPayload(): void
     {
-        $payload = ['items' => new Collection(['a' => ['title' => 'Hello']])];
+        $payload = ['items' => new Collection(['a' => ['title' => 'Hello'], 'empty' => null])];
 
         $this->assertSame('Hello', ValidationPath::create('items.a.title')->valueIn($payload));
         $this->assertTrue(ValidationPath::create('items.a.title')->existsIn($payload));
+        $this->assertNull(ValidationPath::create('items.empty')->valueIn($payload, 'default'));
+        $this->assertTrue(ValidationPath::create('items.empty')->existsIn($payload));
+        $this->assertSame('default', ValidationPath::create('items.b')->valueIn($payload, 'default'));
         $this->assertFalse(ValidationPath::create('items.b')->existsIn($payload));
     }
 }

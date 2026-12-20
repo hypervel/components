@@ -9552,6 +9552,55 @@ class ValidationValidatorTest extends TestCase
         ], $validator->errors()->toArray());
     }
 
+    public function testEscapedDotAndAsteriskMessagesAndLabelsMatchLiterallyWithoutCollidingWithNestedPaths(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            [
+                'a' => ['inner' => ['name' => '']],
+                'a.inner' => ['name' => ''],
+                'items' => [
+                    'a\.*' => ['name' => '', 'code' => 'ab'],
+                    'a\.b*c' => ['name' => ''],
+                    'a\.bXc' => ['name' => ''],
+                ],
+            ],
+            [
+                'a.inner.name' => 'required',
+                'a\.inner.name' => 'required',
+                'items.a\\\.\*.name' => 'required',
+                'items.a\\\.\*.code' => 'min:5',
+                'items.a\\\.b\*c.name' => 'required',
+                'items.a\\\.bXc.name' => 'required',
+            ],
+            [
+                'a.inner.name.required' => 'Nested :attribute.',
+                'a\.inner.name.required' => 'Literal :attribute.',
+                'items.a\\\.\*.name' => ['required' => 'Mapped :attribute.'],
+                'items.a\\\.\*.code' => ['required' => 'Unused rule.'],
+                'items.*.code.min' => ['string' => 'Wildcard min :attribute.'],
+                'items.a\\\.b\*c.name.required' => 'Backslash star :attribute.',
+                'items.a\\\.bXc.name.required' => 'Backslash sibling :attribute.',
+            ],
+            [
+                'a.inner.name' => 'nested name',
+                'a\.inner.name' => 'literal name',
+                'items.a\\\.\*.name' => 'backslash dot star name',
+                'items.a\\\.\*.code' => 'backslash dot star code',
+                'items.a\\\.b\*c.name' => 'backslash star name',
+                'items.a\\\.bXc.name' => 'backslash sibling name',
+            ],
+        );
+
+        $this->assertSame([
+            'a.inner.name' => ['Nested nested name.', 'Literal literal name.'],
+            'items.a\.*.name' => ['Mapped backslash dot star name.'],
+            'items.a\.*.code' => ['Wildcard min backslash dot star code.'],
+            'items.a\.b*c.name' => ['Backslash star backslash star name.'],
+            'items.a\.bXc.name' => ['Backslash sibling backslash sibling name.'],
+        ], $validator->errors()->toArray());
+    }
+
     #[TestWith(['items.list.*.required', ['items.list' => ['']], 'items\.list.*'])]
     #[TestWith(['a.*.required', ['a' => ['b' => ['c' => '']]], 'a.b.c'])]
     #[TestWith(['a.*.required', ['a' => ["line\nbreak" => '']], "a.line\nbreak"])]

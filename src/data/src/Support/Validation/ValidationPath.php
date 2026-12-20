@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Data\Support\Validation;
 
 use ArrayAccess;
+use Hypervel\Support\Arr;
 use Stringable;
 
 use function array_key_exists;
@@ -194,7 +195,7 @@ class ValidationPath implements Stringable
     {
         return match (true) {
             is_array($value) => array_key_exists($key, $value),
-            $value instanceof ArrayAccess => $value->offsetExists($key),
+            $value instanceof ArrayAccess => Arr::exists($value, $key),
             default => false,
         };
     }

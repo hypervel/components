@@ -147,6 +147,23 @@ trait FormatsMessages
         // that is not attribute specific. If we find either we'll return it.
         foreach ($keys as $index => $key) {
             $displayKey = $this->replacePlaceholderInString($key);
+
+            if ($key !== $displayKey) {
+                $decodedKey = static::decodeAttributeWithPlaceholder($key);
+
+                if (isset($source[$decodedKey])) {
+                    $message = $source[$decodedKey];
+
+                    if ($index === 2 && is_array($message)) {
+                        if (isset($message[$lowerRule])) {
+                            return $message[$lowerRule];
+                        }
+                    } else {
+                        return $message;
+                    }
+                }
+            }
+
             $ruleSuffix = match ($index) {
                 0 => ".{$lowerRule}",
                 3 => ".{$shortRuleName}",
@@ -452,6 +469,14 @@ trait FormatsMessages
         $source = $source ?: $this->customAttributes;
 
         $displayAttribute = $this->replacePlaceholderInString($attribute);
+
+        if ($attribute !== $displayAttribute) {
+            $decodedAttribute = static::decodeAttributeWithPlaceholder($attribute);
+
+            if (isset($source[$decodedAttribute])) {
+                return $source[$decodedAttribute];
+            }
+        }
 
         if (isset($source[$displayAttribute])) {
             return $source[$displayAttribute];

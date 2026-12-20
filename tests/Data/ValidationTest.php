@@ -1314,6 +1314,45 @@ class ValidationTest extends TestCase
             ->assertErrors(['collection' => [['items' => [['foo' => 'bar']]], ['items' => [['string' => null]]]]], [
                 'collection.1.items.0.string' => ['The collection.1.items.0.string field is required.'],
             ]);
+
+        $nestedIndexedGroupClass = new class extends Data {
+            /** @var array<TestValidationNestedIndexedOverrideGroupData> */
+            public array $groups;
+        };
+
+        DataValidationAsserter::for($nestedIndexedGroupClass)
+            ->assertOk([
+                'groups' => [
+                    ['children' => [['items' => [['foo' => 'bar']]], ['items' => [['string' => 'ok']]]]],
+                ],
+            ])
+            ->assertErrors([
+                'groups' => [
+                    ['children' => [['items' => [['foo' => 'bar']]], ['items' => [['string' => null]]]]],
+                ],
+            ], [
+                'groups.0.children.1.items.0.string' => ['The groups.0.children.1.items.0.string field is required.'],
+            ]);
+
+        $nestedWildcardGroupClass = new class extends Data {
+            /** @var array<TestValidationNestedWildcardOverrideGroupData> */
+            public array $groups;
+        };
+
+        DataValidationAsserter::for($nestedWildcardGroupClass)
+            ->assertOk([
+                'groups' => [
+                    ['children' => [['items' => ['a']]]],
+                    ['children' => []],
+                ],
+            ])
+            ->assertErrors([
+                'groups' => [
+                    ['children' => [['items' => [['foo' => 'bar']]]]],
+                ],
+            ], [
+                'groups.0.children.0.items.0' => ['The groups.0.children.0.items.0 field must be a string.'],
+            ]);
     }
 
     public function testRejectsCollectionItemsWithATrailingBackslashKeyWhileSupportingLiteralAsterisks(): void
@@ -1395,6 +1434,33 @@ class ValidationTest extends TestCase
             'collection' => ['array', 'min:1'],
             'collection.a\\' => [new EnsureSupportedCollectionKey],
         ], $dataClass::getValidationRules(['collection' => ['a\\' => ['string' => 123]]]));
+
+        $nestedOverrideClass = new class extends Data {
+            /** @var array<SimpleData> */
+            public array $collection;
+
+            /**
+             * Get the validation rules.
+             */
+            public static function rules(): array
+            {
+                return [
+                    'collection.*.string' => ['required', 'string'],
+                    'collection.*' => ['array'],
+                ];
+            }
+        };
+
+        DataValidationAsserter::for($nestedOverrideClass)
+            ->assertErrors(['collection' => ['a\\' => ['string' => 123]]], [
+                'collection.a\\' => ['The collection.a\ key must not end with a backslash.'],
+            ]);
+
+        $this->assertEquals([
+            'collection.*' => [],
+            'collection' => ['present', 'array'],
+            'collection.a\\' => ['array', new EnsureSupportedCollectionKey],
+        ], $nestedOverrideClass::getValidationRules(['collection' => ['a\\' => ['string' => 123]]]));
     }
 
     // Complex examples
@@ -3929,6 +3995,50 @@ class ValidationTest extends TestCase
                 'morphables.*.other' => ['The custom attribute field is required.'],
                 'morphables.other.string' => ['B custom message'],
                 'morphables.other.other' => ['The B custom attribute field is required.'],
+            ])
+            ->assertErrors([
+                'items' => [
+                    'a\.*' => ['morphable' => ['type' => 'a']],
+                    'a\.b*c' => ['morphable' => ['type' => 'a']],
+                    'a\.bXc' => ['morphable' => ['type' => 'b']],
+                ],
+                'morphables' => [
+                    'a\.*' => ['type' => 'a'],
+                    'a\.b*c' => ['type' => 'b'],
+                ],
+            ], [
+                'items.a\.*.morphable.string' => ['A custom message'],
+                'items.a\.*.morphable.other' => ['The custom attribute field is required.'],
+                'items.a\.b*c.morphable.string' => ['A custom message'],
+                'items.a\.b*c.morphable.other' => ['The custom attribute field is required.'],
+                'items.a\.bXc.morphable.string' => ['B custom message'],
+                'items.a\.bXc.morphable.other' => ['The B custom attribute field is required.'],
+                'morphables.a\.*.string' => ['A custom message'],
+                'morphables.a\.*.other' => ['The custom attribute field is required.'],
+                'morphables.a\.b*c.string' => ['B custom message'],
+                'morphables.a\.b*c.other' => ['The B custom attribute field is required.'],
+            ]);
+
+        $samePrefixCollisionClass = new class extends Data {
+            /** @var array<TestValidationDottedKeyCollisionNodeData> */
+            public array $items;
+        };
+
+        DataValidationAsserter::for($samePrefixCollisionClass)
+            ->assertErrors([
+                'items' => [
+                    'a' => ['inner' => ['string' => null, 'other' => null], 'string' => 'ok', 'other' => 'ok'],
+                    'a.inner' => ['string' => null, 'other' => null],
+                ],
+            ], [
+                'items.a.inner.string' => [
+                    'Nested custom message',
+                    'Literal custom message',
+                ],
+                'items.a.inner.other' => [
+                    'The nested label field is required.',
+                    'The literal label field is required.',
+                ],
             ]);
     }
 
@@ -4822,6 +4932,38 @@ class TestValidationWildcardOverrideNestedData extends Data
     public array $items;
 }
 
+class TestValidationNestedIndexedOverrideGroupData extends Data
+{
+    /** @var array<TestValidationWildcardOverrideNestedData> */
+    public array $children;
+
+    /**
+     * Get the validation rules.
+     */
+    public static function rules(): array
+    {
+        return [
+            'children.0.items.*' => ['array', 'min:1'],
+        ];
+    }
+}
+
+class TestValidationNestedWildcardOverrideGroupData extends Data
+{
+    /** @var array<TestValidationWildcardOverrideNestedData> */
+    public array $children;
+
+    /**
+     * Get the validation rules.
+     */
+    public static function rules(): array
+    {
+        return [
+            'children.*.items.*' => ['string'],
+        ];
+    }
+}
+
 class TestValidationDottedKeyCollectionData extends Data
 {
     /** @var array<SimpleData> */
@@ -4996,4 +5138,52 @@ class TestValidationDottedKeyMappedData extends Data
 {
     /** @var array<TestValidationDottedKeyMappedItemData> */
     public array $items;
+}
+
+class TestValidationDottedKeyCollisionInnerData extends Data
+{
+    public string $string;
+
+    public string $other;
+
+    /**
+     * Get custom validation messages.
+     */
+    public static function messages(): array
+    {
+        return ['string.required' => 'Nested custom message'];
+    }
+
+    /**
+     * Get custom validation attributes.
+     */
+    public static function attributes(): array
+    {
+        return ['other' => 'nested label'];
+    }
+}
+
+class TestValidationDottedKeyCollisionNodeData extends Data
+{
+    public Optional|TestValidationDottedKeyCollisionInnerData $inner;
+
+    public string $string;
+
+    public string $other;
+
+    /**
+     * Get custom validation messages for the literal branch.
+     */
+    public static function messages(): array
+    {
+        return ['string.required' => 'Literal custom message'];
+    }
+
+    /**
+     * Get custom validation attributes for the literal branch.
+     */
+    public static function attributes(): array
+    {
+        return ['other' => 'literal label'];
+    }
 }

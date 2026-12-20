@@ -41,6 +41,7 @@ use Hypervel\Validation\ValidationRuleParser;
 use TypeError;
 use UnitEnum;
 
+use function array_any;
 use function array_filter;
 use function array_key_exists;
 use function array_key_first;
@@ -61,7 +62,6 @@ use function spl_object_id;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
-use function str_replace;
 use function str_starts_with;
 use function strcasecmp;
 use function trim;
@@ -292,7 +292,7 @@ class DataValidationCompiler
                 $classRules,
                 $dataClass,
                 $state,
-                $path,
+                $context->path,
                 $structuralPath,
                 $observed,
                 $overwrittenCollections,
@@ -1117,6 +1117,7 @@ class DataValidationCompiler
         Closure $resolveField,
     ): void {
         $classOwnedRules = [];
+        $unsupportedKeyPaths = [];
 
         foreach ($classRules as $key => $declaration) {
             $rulePaths = $this->collapseTranslatedRulePaths(
@@ -1127,6 +1128,7 @@ class DataValidationCompiler
                     $path,
                     $structuralPath,
                     $observed,
+                    unsupportedKeyPaths: $unsupportedKeyPaths,
                 ),
                 $accumulator,
             );
@@ -1179,6 +1181,17 @@ class DataValidationCompiler
             // Class rules follow their declaration order, which decides how overlapping exact and wildcard keys merge.
             unset($accumulator->rules[$rulePath]);
             $accumulator->rules[$rulePath] = $rules;
+        }
+
+        foreach (array_keys($unsupportedKeyPaths) as $unsupportedPath) {
+            $existingRules = $accumulator->rules[$unsupportedPath] ?? [];
+
+            if (! array_any(
+                $existingRules,
+                static fn (mixed $rule): bool => $rule instanceof EnsureSupportedCollectionKey,
+            )) {
+                $accumulator->rules[$unsupportedPath][] = new EnsureSupportedCollectionKey;
+            }
         }
     }
 
@@ -1256,8 +1269,7 @@ class DataValidationCompiler
                 }
 
                 foreach ($paths as $messagePath) {
-                    // Unescape literal dots to match Validator display keys while keeping \* escaped so FormatsMessages does not treat it as a wildcard.
-                    $key = str_replace('\.', '.', $messagePath->path->get());
+                    $key = $messagePath->path->get();
 
                     if (! array_key_exists($key, $accumulator->messages)) {
                         $accumulator->messages[$key] = $message;
@@ -1289,7 +1301,7 @@ class DataValidationCompiler
                 $structuralPath,
                 $observed,
             ) as $attributePath) {
-                $key = str_replace('\.', '.', $attributePath->path->get());
+                $key = $attributePath->path->get();
 
                 if (! array_key_exists($key, $accumulator->attributes)) {
                     $accumulator->attributes[$key] = $attribute;
@@ -1385,6 +1397,7 @@ class DataValidationCompiler
      * Translate a class rule key to its observed wire paths.
      *
      * @param bool $allowsRuleSuffix whether the key may end with a rule, as a string message key may
+     * @param null|array<string, true> $unsupportedKeyPaths
      * @return list<TranslatedValidationPath>
      */
     protected function translateRulePaths(
@@ -1395,6 +1408,7 @@ class DataValidationCompiler
         ValidationPath $structuralPath,
         bool $observed,
         bool $allowsRuleSuffix = false,
+        ?array &$unsupportedKeyPaths = null,
     ): array {
         return $this->translateRuleSegments(
             ValidationPath::create($key)->rawSegments(),
@@ -1405,6 +1419,7 @@ class DataValidationCompiler
             $structuralPath,
             $observed,
             $allowsRuleSuffix,
+            $unsupportedKeyPaths,
         );
     }
 
@@ -1412,6 +1427,7 @@ class DataValidationCompiler
      * Recursively translate class-rule segments through Data metadata.
      *
      * @param list<null|array-key> $segments
+     * @param null|array<string, true> $unsupportedKeyPaths
      * @return list<TranslatedValidationPath>
      */
     protected function translateRuleSegments(
@@ -1423,6 +1439,7 @@ class DataValidationCompiler
         ValidationPath $structuralPath,
         bool $observed,
         bool $allowsRuleSuffix = false,
+        ?array &$unsupportedKeyPaths = null,
     ): array {
         if (! array_key_exists($offset, $segments)) {
             return [new TranslatedValidationPath(
@@ -1493,6 +1510,7 @@ class DataValidationCompiler
                     $structuralPath,
                     $hasValue && is_array($value),
                     $allowsRuleSuffix,
+                    $unsupportedKeyPaths,
                 );
             } finally {
                 $state->leave();
@@ -1531,6 +1549,7 @@ class DataValidationCompiler
                         $structuralPath->key($itemSegment),
                         array_key_exists($itemSegment, $values) && is_array($itemValue),
                         $allowsRuleSuffix,
+                        $unsupportedKeyPaths,
                     );
                 } finally {
                     $state->leave();
@@ -1547,6 +1566,7 @@ class DataValidationCompiler
                     $structuralPath->wildcard(),
                     false,
                     $allowsRuleSuffix,
+                    $unsupportedKeyPaths,
                 );
             }
 
@@ -1567,6 +1587,7 @@ class DataValidationCompiler
                             $structuralPath->wildcard(),
                             is_array($values[$firstKey]),
                             $allowsRuleSuffix,
+                            $unsupportedKeyPaths,
                         );
                     }
                 } finally {
@@ -1579,6 +1600,10 @@ class DataValidationCompiler
 
             foreach ($values as $itemKey => $itemValue) {
                 if ($hasRemainingSegments && ! EnsureSupportedCollectionKey::supports($itemKey)) {
+                    if ($unsupportedKeyPaths !== null) {
+                        $unsupportedKeyPaths[$path->key($itemKey)->get()] = true;
+                    }
+
                     continue;
                 }
 
@@ -1606,6 +1631,7 @@ class DataValidationCompiler
                         $structuralPath->wildcard(),
                         is_array($itemValue),
                         $allowsRuleSuffix,
+                        $unsupportedKeyPaths,
                     ));
                 } finally {
                     $state->leave();

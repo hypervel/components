@@ -1090,7 +1090,7 @@ use Hypervel\Data\Support\Creation\ValidationStrategy;
 <a name="inferred-rules"></a>
 ### Inferred Rules
 
-Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules. When inferring item rules, collection keys containing dots or asterisks are supported, while keys ending with a backslash fail validation because `\.` escapes literal dots in validation rule paths.
+Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules. When inferring item rules or applying explicit rules targeting fields beneath an item, collection keys containing dots or asterisks are supported, while keys ending with a backslash fail validation because `\.` escapes literal dots in validation rule paths.
 
 For example, `public int $age` requires an integer, while `public ?string $phone` accepts a string or `null`. Defaults and `Optional` allow input to be omitted unless a declared presence rule applies. Use `getValidationRules($payload)` to inspect the rules for a particular input; nested rules depend on which values are present.
 
