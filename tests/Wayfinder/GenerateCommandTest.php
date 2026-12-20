@@ -15,7 +15,6 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Http\Controllers\PostController;
 use Hypervel\Tests\Wayfinder\Fixtures\Controllers\Index as IndexController;
@@ -23,7 +22,6 @@ use Hypervel\Tests\Wayfinder\Fixtures\Controllers\TwoRoutesSameActionController;
 use Hypervel\View\Factory;
 use Hypervel\View\FileViewFinder;
 use Hypervel\Wayfinder\ControllerPathResolver;
-use Hypervel\Wayfinder\WayfinderServiceProvider;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
 use function basename;
@@ -31,35 +29,30 @@ use function Hypervel\Filesystem\join_paths;
 use function preg_match;
 use function symlink;
 
-class GenerateCommandTest extends TestCase
+class GenerateCommandTest extends GenerateCommandTestCase
 {
     private string $middlewareSourcePath;
 
-    private string $tempPath;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [WayfinderServiceProvider::class];
-    }
-
+    /**
+     * Prepare an isolated middleware source directory and route collection.
+     */
     protected function setUp(): void
     {
         parent::setUp();
 
         $filesystem = new Filesystem;
         $this->middlewareSourcePath = ParallelTesting::tempDir('wayfinder-generate-command-middleware');
-        $this->tempPath = ParallelTesting::tempDir('wayfinder-generate-command');
         $filesystem->deleteDirectory($this->middlewareSourcePath);
-        $filesystem->deleteDirectory($this->tempPath);
         $filesystem->ensureDirectoryExists($this->middlewareSourcePath);
         $this->app->make(Router::class)->setRoutes(new RouteCollection);
     }
 
+    /**
+     * Remove the middleware source directory.
+     */
     protected function tearDown(): void
     {
-        $filesystem = new Filesystem;
-        $filesystem->deleteDirectory($this->middlewareSourcePath);
-        $filesystem->deleteDirectory($this->tempPath);
+        (new Filesystem)->deleteDirectory($this->middlewareSourcePath);
 
         parent::tearDown();
     }

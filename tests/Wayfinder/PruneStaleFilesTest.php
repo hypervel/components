@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Wayfinder;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
-use Hypervel\Wayfinder\WayfinderServiceProvider;
 use RuntimeException;
 
 use function clearstatcache;
@@ -20,35 +16,22 @@ use function time;
 use function touch;
 use function umask;
 
-class PruneStaleFilesTest extends TestCase
+class PruneStaleFilesTest extends GenerateCommandTestCase
 {
-    private string $tempPath;
-
     private RecordingWayfinderFilesystem $files;
 
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [WayfinderServiceProvider::class];
-    }
-
+    /**
+     * Record changes to the generated route files.
+     */
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->files = new RecordingWayfinderFilesystem;
-        $this->tempPath = ParallelTesting::tempDir('wayfinder-prune');
-        $this->files->deleteDirectory($this->tempPath);
         $this->app->instance(Filesystem::class, $this->files);
 
         Route::get('/prune-test/alpha', fn () => '')->name('prune.test.alpha');
         Route::get('/prune-test/beta', fn () => '')->name('prune.test.beta');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->deleteDirectory($this->tempPath);
-
-        parent::tearDown();
     }
 
     private function generate(): void

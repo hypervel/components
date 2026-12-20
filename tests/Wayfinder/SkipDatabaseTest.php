@@ -4,34 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Wayfinder;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
-use Hypervel\Wayfinder\WayfinderServiceProvider;
 
 use function Hypervel\Filesystem\join_paths;
 
-class SkipDatabaseTest extends TestCase
+class SkipDatabaseTest extends GenerateCommandTestCase
 {
     use RefreshDatabase;
-
-    private string $tempPath;
-
-    private Filesystem $files;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [WayfinderServiceProvider::class];
-    }
 
     /**
      * Set up the test environment.
@@ -39,10 +23,6 @@ class SkipDatabaseTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->files = new Filesystem;
-        $this->tempPath = ParallelTesting::tempDir('wayfinder-skip-database');
-        $this->files->deleteDirectory($this->tempPath);
 
         Route::get('/docblock-posts/{post}', function (DocblockPost $post) {
             return $post;
@@ -57,16 +37,6 @@ class SkipDatabaseTest extends TestCase
         Schema::create('docblock_posts', function (Blueprint $table): void {
             $table->id();
         });
-    }
-
-    /**
-     * Clean up the test environment.
-     */
-    protected function tearDown(): void
-    {
-        $this->files->deleteDirectory($this->tempPath);
-
-        parent::tearDown();
     }
 
     public function testSkippingTheDatabaseReadsModelDocblocks(): void
@@ -87,7 +57,7 @@ class SkipDatabaseTest extends TestCase
             '--skip-database' => $skipDatabase,
         ])->assertSuccessful();
 
-        return $this->files->get(join_paths($this->tempPath, 'routes', 'docblock-posts', 'index.ts'));
+        return (new Filesystem)->get(join_paths($this->tempPath, 'routes', 'docblock-posts', 'index.ts'));
     }
 }
 
