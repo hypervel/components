@@ -21,9 +21,14 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Features\TestingFeature;
 
+use function array_replace;
+use function array_unique;
+use function array_values;
 use function Hypervel\Testbench\hypervel_or_fail;
+use function is_array;
 use function is_string;
 use function json_encode;
+use function sort;
 
 /**
  * @internal
@@ -181,7 +186,7 @@ trait HandlesDatabases
         $databaseManager = $app->make('db');
 
         // Preserve any worker database managed through the default connection without dropping it.
-        if ($this->matchesDefaultParallelDatabase($config, $defaultBase, $driver, $testDatabase, $token)) {
+        if ($this->matchesDefaultParallelDatabase($config, $defaultBase, $connection, $targetConfiguration, $identity)) {
             if ($targetConfiguration !== $declaredConfiguration) {
                 $config->set($configurationPath, $targetConfiguration);
                 $databaseManager->purge($connection);
@@ -301,13 +306,15 @@ trait HandlesDatabases
 
     /**
      * Determine whether the target matches the default connection's parallel worker database.
+     *
+     * @param array<string, mixed> $targetConfiguration
      */
     private function matchesDefaultParallelDatabase(
         Repository $config,
         ?string $defaultBase,
-        mixed $driver,
-        string $testDatabase,
-        string $token
+        string $connection,
+        array $targetConfiguration,
+        string $identity
     ): bool {
         if ($defaultBase === null) {
             return false;
@@ -327,8 +334,25 @@ trait HandlesDatabases
             return false;
         }
 
-        return $driver === $defaultDriver
-            && $testDatabase === $this->parallelTestDatabase($defaultDatabase, $token);
+        if (($targetConfiguration['driver'] ?? null) !== $defaultDriver
+            || ($targetConfiguration['database'] ?? null) !== $defaultDatabase) {
+            return false;
+        }
+
+        $targetMigrationBase = is_string($targetConfiguration['migrations_connection'] ?? null)
+            && $targetConfiguration['migrations_connection'] !== ''
+            ? ConnectionName::parse($targetConfiguration['migrations_connection'])->base
+            : $connection;
+        $defaultMigrationBase = is_string($defaultConfiguration['migrations_connection'] ?? null)
+            && $defaultConfiguration['migrations_connection'] !== ''
+            ? ConnectionName::parse($defaultConfiguration['migrations_connection'])->base
+            : $defaultBase;
+
+        if ($targetMigrationBase === $defaultMigrationBase) {
+            return true;
+        }
+
+        return $identity === $this->parallelDatabaseIdentity($defaultDriver, $defaultDatabase, $defaultConfiguration);
     }
 
     /**
@@ -342,7 +366,24 @@ trait HandlesDatabases
             return "sqlite:{$database}";
         }
 
-        return json_encode([$driver, $database, $this->parallelDatabaseAddress($configuration)], JSON_THROW_ON_ERROR);
+        $write = isset($configuration['read']) ? ($configuration['write'] ?? null) : null;
+        $endpoints = is_array($write)
+            ? (isset($write[0]) ? $write : [$write])
+            : [[]];
+        $addresses = [];
+
+        foreach ($endpoints as $endpoint) {
+            if (is_array($endpoint)) {
+                $addresses[] = json_encode(
+                    $this->parallelDatabaseAddress(array_replace($configuration, $endpoint)),
+                    JSON_THROW_ON_ERROR,
+                );
+            }
+        }
+
+        sort($addresses, SORT_STRING);
+
+        return json_encode([$driver, $database, array_values(array_unique($addresses))], JSON_THROW_ON_ERROR);
     }
 
     /**

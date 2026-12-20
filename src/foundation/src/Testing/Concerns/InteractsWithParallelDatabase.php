@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
+use Hypervel\Foundation\Testing\ParallelDatabaseConfiguration;
 use Hypervel\Support\Env;
 use InvalidArgumentException;
 
-use function array_key_exists;
 use function array_replace;
 use function in_array;
 use function is_array;
@@ -318,37 +317,6 @@ trait InteractsWithParallelDatabase
      */
     protected function normalizeParallelDatabaseConfiguration(array $configuration): array
     {
-        $configuration = (new ConfigurationUrlParser)->parseConfiguration($configuration);
-
-        foreach (['read', 'write'] as $role) {
-            $endpoints = $configuration[$role] ?? null;
-
-            if (! is_array($endpoints)) {
-                continue;
-            }
-
-            $hasEndpointIdentity = array_key_exists('database', $endpoints)
-                || array_key_exists('url', $endpoints);
-
-            if (isset($endpoints[0])) {
-                foreach ($endpoints as $endpoint) {
-                    if (is_array($endpoint)
-                        && (array_key_exists('database', $endpoint) || array_key_exists('url', $endpoint))) {
-                        $hasEndpointIdentity = true;
-
-                        break;
-                    }
-                }
-            }
-
-            if ($hasEndpointIdentity) {
-                throw new InvalidArgumentException(
-                    'Read/write connections with endpoint-specific databases or URLs cannot be automatically managed during parallel testing. '
-                    . 'Configure a single database identity or run with --without-databases.'
-                );
-            }
-        }
-
-        return $configuration;
+        return ParallelDatabaseConfiguration::normalize($configuration);
     }
 }
