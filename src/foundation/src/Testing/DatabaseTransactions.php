@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
-use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
 
-use function in_array;
 use function property_exists;
 
 trait DatabaseTransactions
@@ -27,8 +25,8 @@ trait DatabaseTransactions
     public function beginDatabaseTransaction(): void
     {
         $this->ensureParallelDatabaseExists();
-        // If using RunTestsInCoroutine, defer to coroutine-aware methods
-        if (in_array(RunTestsInCoroutine::class, class_uses_recursive(static::class), true)) {
+
+        if ($this->runsTestsInCoroutine()) {
             return;
         }
 
