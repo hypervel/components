@@ -73,7 +73,7 @@ class TenancyDisabledPackagesTest extends TestCase
         $appUrl = rtrim((string) config('app.url'), '/');
         $this->assertSame(parse_url($appUrl, PHP_URL_HOST), Passkeys::relyingPartyId());
         $this->assertSame([$appUrl], Passkeys::allowedOrigins());
-        $this->assertFalse(Passkeys::hasRequestAwareAllowedOrigins());
+        $this->assertFalse(Passkeys::hasDynamicAllowedOrigins());
 
         $this->assertTrue((new Activity)->getIncrementing());
         $this->assertInstanceOf(DatabaseConversationStore::class, $this->app->make(ConversationStore::class));
