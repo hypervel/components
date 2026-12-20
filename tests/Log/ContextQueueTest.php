@@ -45,9 +45,9 @@ class ContextQueueTest extends TestCase
         $queue = $this->createSyncQueue();
         $payload = $queue->testCreatePayload('SomeJob', null);
 
-        $this->assertArrayHasKey('illuminate:log:context', $payload);
-        $this->assertArrayHasKey('data', $payload['illuminate:log:context']);
-        $this->assertArrayHasKey('trace_id', $payload['illuminate:log:context']['data']);
+        $this->assertArrayHasKey('hypervel:log:context', $payload);
+        $this->assertArrayHasKey('data', $payload['hypervel:log:context']);
+        $this->assertArrayHasKey('trace_id', $payload['hypervel:log:context']['data']);
     }
 
     public function testEmptyContextDoesNotAddToPayload(): void
@@ -58,7 +58,7 @@ class ContextQueueTest extends TestCase
         $queue = $this->createSyncQueue();
         $payload = $queue->testCreatePayload('SomeJob', null);
 
-        $this->assertArrayNotHasKey('illuminate:log:context', $payload);
+        $this->assertArrayNotHasKey('hypervel:log:context', $payload);
     }
 
     public function testPayloadHookSkipsWhenNoContextExists(): void
@@ -66,7 +66,7 @@ class ContextQueueTest extends TestCase
         $queue = $this->createSyncQueue();
         $payload = $queue->testCreatePayload('SomeJob', null);
 
-        $this->assertArrayNotHasKey('illuminate:log:context', $payload);
+        $this->assertArrayNotHasKey('hypervel:log:context', $payload);
         $this->assertFalse(Repository::hasInstance());
     }
 
@@ -77,9 +77,9 @@ class ContextQueueTest extends TestCase
         $queue = $this->createSyncQueue();
         $payload = $queue->testCreatePayload('SomeJob', null);
 
-        $this->assertArrayHasKey('illuminate:log:context', $payload);
-        $this->assertArrayHasKey('hidden', $payload['illuminate:log:context']);
-        $this->assertArrayHasKey('api_key', $payload['illuminate:log:context']['hidden']);
+        $this->assertArrayHasKey('hypervel:log:context', $payload);
+        $this->assertArrayHasKey('hidden', $payload['hypervel:log:context']);
+        $this->assertArrayHasKey('api_key', $payload['hypervel:log:context']['hidden']);
     }
 
     public function testUniqueJobMetadataIsScopedToItsPayloadWithoutReplacingExistingContext(): void
@@ -94,13 +94,13 @@ class ContextQueueTest extends TestCase
         $queue = $this->createSyncQueue();
         $payload = $queue->testCreatePayload($job, null);
 
-        $this->assertSame('unique', unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_cache_store']));
+        $this->assertSame('unique', unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:cache-store']));
         $this->assertSame(
-            'laravel_unique_job:' . ContextQueueUniqueJob::class . ':unique-id',
-            unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_key'])
+            'hypervel:queue:unique:' . ContextQueueUniqueJob::class . ':unique-id',
+            unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:key'])
         );
-        $this->assertNotSame('', unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner']));
-        $this->assertSame('value', unserialize($payload['illuminate:log:context']['hidden']['persistent']));
+        $this->assertNotSame('', unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:owner']));
+        $this->assertSame('value', unserialize($payload['hypervel:log:context']['hidden']['persistent']));
         $this->assertSame('abc-123', $context->get('trace_id'));
         $this->assertSame(['persistent' => 'value'], $context->allHidden());
         $this->assertNotNull(DispatchLockContext::peekPayloadMetadata($job));
@@ -126,26 +126,26 @@ class ContextQueueTest extends TestCase
         ) use (&$observedCommandName, &$observedCommand): array {
             $observedCommandName = $payload['data']['commandName'];
             $observedCommand = $payload['data']['command'];
-            $context = $payload['illuminate:log:context'];
+            $context = $payload['hypervel:log:context'];
             $context['data']['trace_id'] = serialize('updated');
 
-            return ['illuminate:log:context' => $context];
+            return ['hypervel:log:context' => $context];
         });
 
         $payload = $this->createSyncQueue()->testCreatePayload($job, null);
-        $context = $payload['illuminate:log:context'];
+        $context = $payload['hypervel:log:context'];
 
         $this->assertSame($job, $observedCommandName);
         $this->assertSame($job, $observedCommand);
         $this->assertSame('updated', unserialize($context['data']['trace_id']));
         $this->assertSame('request-123', unserialize($context['data']['request_id']));
         $this->assertSame('hidden-value', unserialize($context['hidden']['persistent']));
-        $this->assertSame('unique', unserialize($context['hidden']['laravel_unique_job_cache_store']));
+        $this->assertSame('unique', unserialize($context['hidden']['hypervel:queue:unique:cache-store']));
         $this->assertSame(
-            'laravel_unique_job:' . ContextQueueUniqueJob::class . ':composed-payload',
-            unserialize($context['hidden']['laravel_unique_job_key']),
+            'hypervel:queue:unique:' . ContextQueueUniqueJob::class . ':composed-payload',
+            unserialize($context['hidden']['hypervel:queue:unique:key']),
         );
-        $this->assertNotSame('', unserialize($context['hidden']['laravel_unique_job_lock_owner']));
+        $this->assertNotSame('', unserialize($context['hidden']['hypervel:queue:unique:owner']));
         $this->assertSame(ContextQueueUniqueJob::class, $payload['data']['commandName']);
         $this->assertInstanceOf(ContextQueueUniqueJob::class, unserialize($payload['data']['command']));
         $this->assertNotNull(DispatchLockContext::peekPayloadMetadata($job));
@@ -186,12 +186,12 @@ class ContextQueueTest extends TestCase
         $payload = $queue->testCreatePayload(new ContextQueueTestJob, null);
 
         $this->assertArrayNotHasKey(
-            'laravel_unique_job_cache_store',
-            $payload['illuminate:log:context']['hidden']
+            'hypervel:queue:unique:cache-store',
+            $payload['hypervel:log:context']['hidden']
         );
         $this->assertArrayNotHasKey(
-            'laravel_unique_job_key',
-            $payload['illuminate:log:context']['hidden']
+            'hypervel:queue:unique:key',
+            $payload['hypervel:log:context']['hidden']
         );
     }
 
@@ -264,7 +264,7 @@ class ContextQueueTest extends TestCase
 
         $this->assertTrue($called);
         // The dehydrating callback's addition should be in the payload
-        $this->assertArrayHasKey('dehydrated_at', $payload['illuminate:log:context']['data']);
+        $this->assertArrayHasKey('dehydrated_at', $payload['hypervel:log:context']['data']);
     }
 
     public function testDehydratingHookContributesContextInAFreshCoroutine(): void
@@ -282,7 +282,7 @@ class ContextQueueTest extends TestCase
 
         $payload = $result->pop(1);
 
-        $this->assertSame(serialize('en'), $payload['illuminate:log:context']['hidden']['locale']);
+        $this->assertSame(serialize('en'), $payload['hypervel:log:context']['hidden']['locale']);
     }
 
     public function testHydratedHookFiresWhenJobProcesses(): void
@@ -340,8 +340,8 @@ class ContextQueueTest extends TestCase
         $payload = $queue->testCreatePayload('SomeJob', null);
 
         // Payload should reflect the dehydrating callback's modifications
-        $this->assertArrayHasKey('extra', $payload['illuminate:log:context']['data']);
-        $this->assertArrayNotHasKey('trace_id', $payload['illuminate:log:context']['data']);
+        $this->assertArrayHasKey('extra', $payload['hypervel:log:context']['data']);
+        $this->assertArrayNotHasKey('trace_id', $payload['hypervel:log:context']['data']);
 
         // Original context should be untouched
         $this->assertSame('abc-123', Repository::getInstance()->get('trace_id'));

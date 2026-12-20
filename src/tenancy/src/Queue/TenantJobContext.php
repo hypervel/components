@@ -10,6 +10,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Jobs\JobName;
+use Hypervel\Queue\Queue;
 use Hypervel\Tenancy\Contracts\NotTenantAware;
 use Hypervel\Tenancy\Contracts\TenantRequired;
 use Hypervel\Tenancy\Events\TenantContextRestored;
@@ -62,7 +63,8 @@ class TenantJobContext
             return [];
         }
 
-        $context = $payload[JobContext::PAYLOAD_KEY] ?? null;
+        $contextKey = Queue::protocol()->logContextKey;
+        $context = $payload[$contextKey] ?? null;
 
         if (! is_array($context)) {
             return [];
@@ -70,7 +72,7 @@ class TenantJobContext
 
         unset($context['data'][TenancyManager::LOG_CONTEXT_KEY]);
 
-        return [JobContext::PAYLOAD_KEY => $context];
+        return [$contextKey => $context];
     }
 
     /**
@@ -202,9 +204,7 @@ class TenantJobContext
      */
     protected function tenantKey(array $payload): ?string
     {
-        $serialized = $payload[JobContext::PAYLOAD_KEY]['data'][
-            TenancyManager::LOG_CONTEXT_KEY
-        ] ?? null;
+        $serialized = $payload[Queue::protocol()->logContextKey]['data'][TenancyManager::LOG_CONTEXT_KEY] ?? null;
 
         if ($serialized === null) {
             return null;

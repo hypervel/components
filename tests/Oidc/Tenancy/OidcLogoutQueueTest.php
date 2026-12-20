@@ -85,7 +85,7 @@ class OidcLogoutQueueTest extends OidcTestCase
         }
 
         $payload = json_decode(DB::table('jobs')->sole()->payload, true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(serialize($owner->id), $payload['illuminate:log:context']['data'][TenancyManager::LOG_CONTEXT_KEY]);
+        $this->assertSame(serialize($owner->id), $payload['hypervel:log:context']['data'][TenancyManager::LOG_CONTEXT_KEY]);
 
         if ($suspended) {
             $this->app->make(SuspendTenant::class)->handle($owner);

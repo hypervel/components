@@ -193,7 +193,7 @@ class DebouncedJobTest extends QueueTestCase
 
         $key = DebounceLock::getKey($job);
 
-        $this->assertStringStartsWith('laravel_debounced_job:', $key);
+        $this->assertStringStartsWith('hypervel:queue:debounce:', $key);
         $this->assertStringEndsWith(':entity-1', $key);
     }
 

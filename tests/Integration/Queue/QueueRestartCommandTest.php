@@ -16,7 +16,7 @@ class QueueRestartCommandTest extends TestCase
             ->expectsOutputToContain('Broadcasting queue restart signal.')
             ->assertSuccessful();
 
-        $this->assertNotNull(Cache::get(Worker::RESTART_SIGNAL_CACHE_KEY));
+        $this->assertNotNull(Cache::get('hypervel:queue:restart'));
     }
 
     public function testFailsWhenRestartingIsDisabled(): void
@@ -27,6 +27,6 @@ class QueueRestartCommandTest extends TestCase
             ->expectsOutputToContain('Queue restarting is currently disabled.')
             ->assertFailed();
 
-        $this->assertNull(Cache::get(Worker::RESTART_SIGNAL_CACHE_KEY));
+        $this->assertNull(Cache::get('hypervel:queue:restart'));
     }
 }

@@ -7,6 +7,8 @@ Documentation: https://hypervel.org/docs/mail
 
 ## Differences From Laravel
 
+Subclasses of `MailServiceProvider` should override `registerHypervelMailer()` in place of Laravel's `registerIlluminateMailer()`.
+
 Hypervel uses `mail.default` and named `mail.mailers` entries. Laravel 6-style `mail.driver` and top-level transport configuration are not supported.
 
 Hypervel omits Laravel's legacy `Attachment::fromCloudStorage()` helper. Use `Attachment::fromStorageDisk(...)` with a named disk instead.

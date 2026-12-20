@@ -261,21 +261,21 @@ class QueuePauseResumeTest extends TestCase
             $this->manager->getPausedQueues(['default', 'emails', 'notifications'], 'redis'),
         );
         $this->assertSame(
-            ['emails'],
-            $this->manager->getPausedQueues(['mail' => 'emails', 'fallback' => 'default'], 'redis'),
+            ['emails', 'emails'],
+            $this->manager->getPausedQueues(['mail' => 'emails', 'fallback' => 'default', 'copy' => 'emails'], 'redis'),
         );
     }
 
     public function testGetPausedQueuesUsesTheCacheRepositoryContract(): void
     {
         $cache = Double::for(CacheContract::class)->strict();
-        $cache->expects('get')->with('illuminate:queues:paused', false)->returns(false);
+        $cache->expects('get')->with('hypervel:queues:paused', false)->returns(false);
         $cache->expects('get')->with([
-            'illuminate:queue:paused:redis:default',
-            'illuminate:queue:paused:redis:emails',
+            'hypervel:queue:paused:redis:default',
+            'hypervel:queue:paused:redis:emails',
         ])->returns([
-            'illuminate:queue:paused:redis:default' => null,
-            'illuminate:queue:paused:redis:emails' => true,
+            'hypervel:queue:paused:redis:default' => null,
+            'hypervel:queue:paused:redis:emails' => true,
         ]);
 
         $this->assertSame(['emails'], $this->createManager($cache)->getPausedQueues(['default', 'emails'], 'redis'));
@@ -319,7 +319,7 @@ class QueuePauseResumeTest extends TestCase
              */
             public function many(array $keys): array
             {
-                if (count($keys) > 1 && in_array('illuminate:queues:paused', $keys, true)) {
+                if (count($keys) > 1 && in_array('hypervel:queues:paused', $keys, true)) {
                     throw new RuntimeException("CROSSSLOT Keys in request don't hash to the same slot");
                 }
 

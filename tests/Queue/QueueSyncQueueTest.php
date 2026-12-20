@@ -22,7 +22,6 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Events\Dispatcher as EventsDispatcher;
-use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobExceptionOccurred;
 use Hypervel\Queue\Events\JobFailed;
@@ -43,8 +42,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
-use function class_alias;
-use function class_exists;
 use function func_get_args;
 use function json_encode;
 
@@ -134,18 +131,6 @@ class QueueSyncQueueTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('beforeCommit()');
         $queue->ensureBatchCanBeEnqueued([(object) ['afterCommit' => false]], 'owner', true);
-    }
-
-    /**
-     * Set up the test environment.
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        if (! class_exists('Illuminate\Queue\CallQueuedHandler', autoload: false)) {
-            class_alias(CallQueuedHandler::class, 'Illuminate\Queue\CallQueuedHandler');
-        }
     }
 
     public function testPushShouldFireJobInstantly(): void

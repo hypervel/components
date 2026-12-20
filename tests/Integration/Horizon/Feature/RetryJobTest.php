@@ -113,7 +113,7 @@ class RetryJobTest extends IntegrationTestCase
                 'tags' => ['stored-tag'],
                 'silenced' => true,
                 'retryUntil' => now()->addMinute(3)->timestamp,
-                'job' => 'Illuminate\Queue\CallQueuedHandler@call',
+                'job' => 'Hypervel\Queue\CallQueuedHandler@call',
                 'data' => [
                     'commandName' => FailingJob::class,
                     'command' => serialize($job),
@@ -149,7 +149,7 @@ class RetryJobTest extends IntegrationTestCase
             'id' => 'original-id',
             'uuid' => 'original-id',
             'displayName' => 'foo',
-            'job' => 'Illuminate\Queue\CallQueuedHandler@call',
+            'job' => 'Hypervel\Queue\CallQueuedHandler@call',
             'data' => [
                 'commandName' => FailingJob::class,
                 'command' => serialize(new FailingJob),

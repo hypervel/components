@@ -291,7 +291,7 @@ class CallQueuedHandler
 
         // Jobs without Queueable carry ownership in their payload. Ambient
         // context may have been replaced by a nested synchronous dispatch.
-        $owner = JobContext::hidden($job->payload(), 'laravel_unique_job_lock_owner');
+        $owner = JobContext::hidden($job->payload(), Queue::protocol()->uniqueJobLockOwnerContextKey);
 
         return is_string($owner) ? $owner : '';
     }
@@ -309,7 +309,7 @@ class CallQueuedHandler
 
         if ($job !== null) {
             $payload = $job->payload();
-            $key = JobContext::hidden($payload, 'laravel_unique_job_key');
+            $key = JobContext::hidden($payload, Queue::protocol()->uniqueJobKeyContextKey);
 
             if (is_string($key) && $key !== '') {
                 $owner = $this->getUniqueJobLockOwner($job, $command);
@@ -433,7 +433,7 @@ class CallQueuedHandler
     {
         if ($job === null) {
             $owner = ContextRepository::hasInstance()
-                ? ContextRepository::getInstance()->getHidden('laravel_unique_job_lock_owner')
+                ? ContextRepository::getInstance()->getHidden(Queue::protocol()->uniqueJobLockOwnerContextKey)
                 : null;
 
             if ((is_string($owner) && $owner !== '')
@@ -447,9 +447,10 @@ class CallQueuedHandler
 
         // The payload identifies this job's lock even when the ambient context belongs to
         // another job, such as in the worker's timeout monitor.
-        $store = JobContext::hidden($payload, 'laravel_unique_job_cache_store');
-        $key = JobContext::hidden($payload, 'laravel_unique_job_key');
-        $owner = JobContext::hidden($payload, 'laravel_unique_job_lock_owner');
+        $protocol = Queue::protocol();
+        $store = JobContext::hidden($payload, $protocol->uniqueJobCacheStoreContextKey);
+        $key = JobContext::hidden($payload, $protocol->uniqueJobKeyContextKey);
+        $owner = JobContext::hidden($payload, $protocol->uniqueJobLockOwnerContextKey);
 
         if (! is_string($store) || $store === ''
             || ! is_string($key) || $key === ''
@@ -509,12 +510,10 @@ class CallQueuedHandler
 
         $context = ContextRepository::getInstance();
 
-        // IMPORTANT: Uses Laravel's keys for cross-framework queue interoperability.
-        [$store, $key, $owner] = [
-            $context->getHidden('laravel_unique_job_cache_store'),
-            $context->getHidden('laravel_unique_job_key'),
-            $context->getHidden('laravel_unique_job_lock_owner'),
-        ];
+        $protocol = Queue::protocol();
+        $store = $context->getHidden($protocol->uniqueJobCacheStoreContextKey);
+        $key = $context->getHidden($protocol->uniqueJobKeyContextKey);
+        $owner = $context->getHidden($protocol->uniqueJobLockOwnerContextKey);
 
         if ($store && $key) {
             $cache = $this->container->make(CacheFactory::class)->store($store);

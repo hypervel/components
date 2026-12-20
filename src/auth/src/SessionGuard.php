@@ -62,7 +62,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     protected int $rememberDuration = 576000;
 
     /**
-     * The Illuminate cookie creator service.
+     * The Hypervel cookie creator service.
      */
     protected ?CookieJar $cookie = null;
 

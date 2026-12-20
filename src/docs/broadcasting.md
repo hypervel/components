@@ -245,6 +245,8 @@ php artisan install:broadcasting --mercure
 
 Hypervel publishes to a standalone Mercure hub over HTTP.
 
+Hypervel prefixes channel and whisper topics with `https://hypervel.alt/echo/`. If several applications share a hub, set a distinct `topic_prefix` for each Mercure connection in `config/broadcasting.php`. Echo reads the prefix from the authorization response.
+
 <a name="mercure-manual-installation"></a>
 #### Manual Installation
 

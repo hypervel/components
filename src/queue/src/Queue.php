@@ -121,6 +121,11 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     protected ?Closure $afterCommitDispatcher = null;
 
     /**
+     * The protocol shared by all queue drivers in this worker.
+     */
+    private static ?QueueProtocol $protocol = null;
+
+    /**
      * The create payload callbacks.
      *
      * @var callable[]
@@ -483,11 +488,11 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      */
     protected function createObjectPayload(object $job, ?string $queue): array
     {
+        $protocol = self::protocol();
         $payload = [
             'uuid' => (string) Str::uuid(),
             'displayName' => $this->getDisplayName($job),
-            // IMPORTANT: Uses Laravel's handler reference for cross-framework queue interoperability.
-            'job' => 'Illuminate\Queue\CallQueuedHandler@call',
+            'job' => $protocol->objectJobHandler,
             'maxTries' => $this->getJobTries($job),
             'maxExceptions' => $this->getAttributeValue($job, MaxExceptions::class, 'maxExceptions'),
             'failOnTimeout' => $this->getAttributeValue($job, FailOnTimeout::class, 'failOnTimeout') ?? false,
@@ -510,17 +515,18 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
         $uniqueJobMetadata = DispatchLockContext::peekPayloadMetadata($job);
 
-        $payload = $uniqueJobMetadata === null && (! ContextRepository::hasInstance() || ! ContextRepository::getInstance()->hasHidden('laravel_unique_job_key'))
-            ? $this->withCreatePayloadHooks($queue, $payload)
-            : Context::scope(
-                function () use ($uniqueJobMetadata, $queue, $payload): array {
+        if ($uniqueJobMetadata !== null
+            || (ContextRepository::hasInstance() && ContextRepository::getInstance()->hasHidden($protocol->uniqueJobKeyContextKey))
+        ) {
+            $payload = Context::scope(
+                function () use ($uniqueJobMetadata, $queue, $payload, $protocol): array {
                     if ($uniqueJobMetadata === null) {
                         // A child without its own lock must not inherit its parent's
                         // ownership and release that lock during missing-model cleanup.
                         Context::forgetHidden([
-                            'laravel_unique_job_cache_store',
-                            'laravel_unique_job_key',
-                            'laravel_unique_job_lock_owner',
+                            $protocol->uniqueJobCacheStoreContextKey,
+                            $protocol->uniqueJobKeyContextKey,
+                            $protocol->uniqueJobLockOwnerContextKey,
                         ]);
                     }
 
@@ -528,6 +534,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
                 },
                 hidden: $uniqueJobMetadata ?? [],
             );
+        } else {
+            $payload = $this->withCreatePayloadHooks($queue, $payload);
+        }
 
         try {
             $command = $this->jobShouldBeEncrypted($job) && $this->container->has(Encrypter::class)
@@ -667,6 +676,29 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             'data' => $data,
             'createdAt' => CarbonImmutable::now()->getTimestamp(),
         ]);
+    }
+
+    /**
+     * Set the protocol shared by all queue drivers in this worker.
+     *
+     * Changing protocols during dispatch can separate lock acquisition from release.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public static function useProtocol(?QueueProtocol $protocol): void
+    {
+        self::$protocol = $protocol;
+    }
+
+    /**
+     * Get the active queue protocol.
+     *
+     * @internal
+     */
+    public static function protocol(): QueueProtocol
+    {
+        return self::$protocol ??= new QueueProtocol;
     }
 
     /**
@@ -1488,6 +1520,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      */
     public static function flushState(): void
     {
+        self::$protocol = null;
         static::$createPayloadCallbacks = [];
         static::$jobContextCallbacks = [];
         static::$jobLockScopeResolver = null;

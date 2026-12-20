@@ -284,8 +284,8 @@ class CallQueuedHandlerTest extends TestCase
         $job->allows('attempts')->returns(2);
         $job->allows('getConnectionName')->returns('sync');
         $job->allows('payload')->returns([
-            'illuminate:log:context' => [
-                'hidden' => ['laravel_unique_job_lock_owner' => serialize('original-owner')],
+            'hypervel:log:context' => [
+                'hidden' => ['hypervel:queue:unique:owner' => serialize('original-owner')],
             ],
         ]);
 
