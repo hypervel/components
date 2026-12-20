@@ -72,14 +72,6 @@ class ValidationPath implements Stringable
     }
 
     /**
-     * Append one raw collection key.
-     */
-    public function item(string|int $key): self
-    {
-        return $this->key($key);
-    }
-
-    /**
      * Append a collection wildcard.
      */
     public function wildcard(): self
