@@ -10,12 +10,8 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Attributes\BootOnly;
 
 /**
- * Do not use constructor property promotion here.
- *
- * The order these properties are declared in is part of the serialized output,
- * and Laravel expects that exact order. If this class is switched to constructor
- * property promotion, PHP will change the property declaration order and the
- * serialized string will no longer match Laravel.
+ * Keep these properties in declaration order for stable serialized payloads.
+ * PHP restores them by name, but writes them in declaration order.
  */
 class ModelIdentifier
 {
