@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Support\Validation;
 
 use Hypervel\Data\Support\Validation\ValidationPath;
+use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
 
 use function array_map;
@@ -108,7 +109,7 @@ class ValidationPathTest extends TestCase
     {
         $path = ValidationPath::create()
             ->property('profile.names')
-            ->item('first.item')
+            ->key('first.item')
             ->property('label');
 
         $this->assertSame(
@@ -184,5 +185,56 @@ class ValidationPathTest extends TestCase
             ['a.b'],
             ValidationPath::create($path->get())->rawSegments(),
         );
+    }
+
+    public function testTreatsDotsInAPropertyAsNesting(): void
+    {
+        $path = ValidationPath::create('items')->property('meta.title');
+
+        $this->assertSame('items.meta.title', $path->get());
+        $this->assertTrue($path->equals('items.meta.title'));
+        $this->assertSame('Hello', $path->valueIn(['items' => ['meta' => ['title' => 'Hello']]]));
+    }
+
+    public function testTreatsDotsInAKeyAsPartOfTheKey(): void
+    {
+        $path = ValidationPath::create('items')->key('en.greeting')->property('title');
+
+        $this->assertSame('items.en\.greeting.title', $path->get());
+        $this->assertSame('items.en.greeting.title', $path->get(escaped: false));
+        $this->assertSame('Hello', $path->valueIn(['items' => ['en.greeting' => ['title' => 'Hello']]]));
+        $this->assertNull($path->valueIn(['items' => ['en' => ['greeting' => ['title' => 'Hello']]]]));
+    }
+
+    public function testCanFindValuesInAPayload(): void
+    {
+        $payload = ['items' => [3 => ['title' => null], '*' => ['title' => 'Star']]];
+
+        $this->assertSame($payload, ValidationPath::create()->valueIn($payload));
+        $this->assertSame(['title' => null], ValidationPath::create('items')->key(3)->valueIn($payload));
+        $this->assertNull(ValidationPath::create('items.3.title')->valueIn($payload, 'default'));
+        $this->assertSame('default', ValidationPath::create('items.3.missing')->valueIn($payload, 'default'));
+        $this->assertSame('default', ValidationPath::create('items.3.title.deeper')->valueIn($payload, 'default'));
+        $this->assertSame('Star', ValidationPath::create('items')->key('*')->property('title')->valueIn($payload));
+        $this->assertSame('default', ValidationPath::create('items.*.title')->valueIn($payload, 'default'));
+
+        $this->assertTrue(ValidationPath::create()->existsIn($payload));
+        $this->assertTrue(ValidationPath::create('items.3.title')->existsIn($payload));
+        $this->assertFalse(ValidationPath::create('items.3.missing')->existsIn($payload));
+        $this->assertFalse(ValidationPath::create('items.3.title.deeper')->existsIn($payload));
+        $this->assertTrue(ValidationPath::create('items')->key('*')->property('title')->existsIn($payload));
+        $this->assertFalse(ValidationPath::create('items.*.title')->existsIn($payload));
+    }
+
+    public function testCanFindValuesInObjectsWithArrayAccessInAPayload(): void
+    {
+        $payload = ['items' => new Collection(['a' => ['title' => 'Hello'], 'empty' => null])];
+
+        $this->assertSame('Hello', ValidationPath::create('items.a.title')->valueIn($payload));
+        $this->assertTrue(ValidationPath::create('items.a.title')->existsIn($payload));
+        $this->assertNull(ValidationPath::create('items.empty')->valueIn($payload, 'default'));
+        $this->assertTrue(ValidationPath::create('items.empty')->existsIn($payload));
+        $this->assertSame('default', ValidationPath::create('items.b')->valueIn($payload, 'default'));
+        $this->assertFalse(ValidationPath::create('items.b')->existsIn($payload));
     }
 }

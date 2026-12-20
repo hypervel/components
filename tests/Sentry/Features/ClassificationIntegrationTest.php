@@ -42,6 +42,7 @@ use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Integration;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Sentry\TestCase;
+use InvalidArgumentException;
 use RuntimeException;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
@@ -229,6 +230,22 @@ class ClassificationIntegrationTest extends TestCase
         $this->classifyWithTypeSafe();
 
         $this->assertNull($this->findEvaluateSpan($transaction));
+    }
+
+    public function testFailureBeforeHttpFinishesSpanAndRestoresParent(): void
+    {
+        Classification::fake(function (): never {
+            throw new InvalidArgumentException('Unsupported image format.');
+        });
+
+        $transaction = $this->startTransaction();
+
+        $this->assertInstanceOf(InvalidArgumentException::class, $this->classifyExpectingFailure());
+
+        $span = $this->findEvaluateSpan($transaction);
+        $this->assertEquals(SpanStatus::internalError(), $span->getStatus());
+        $this->assertNotNull($span->getEndTimestamp());
+        $this->assertSame($transaction, $this->getSentryHubFromContainer()->getSpan());
     }
 
     public function testErrorResponseFinishesSpanWithHttpStatus(): void

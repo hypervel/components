@@ -51,6 +51,7 @@
     - [Setting the Current Team](#setting-the-current-team)
     - [Team Roles](#team-roles)
     - [Switching Teams](#switching-teams)
+    - [Resolving `teams()` Method Collisions](#resolving-teams-method-collisions)
 - [Wildcard Permissions](#wildcard-permissions)
 - [Polymorphic Models](#polymorphic-models)
 - [Custom Models](#custom-models)
@@ -454,6 +455,8 @@ These methods accept a model, an ID, or an array or collection mixing models and
 $role->assignToModels([1, 2, 3], App\Models\User::class);
 ```
 
+When [teams](#teams) are enabled, these methods only affect assignments in the current team (set with `setPermissionsTeamId`), just like `assignRole`, `removeRole`, and `syncRoles`. For example, `syncModels` replaces the models that have the role in the current team and leaves the role's assignments in other teams untouched.
+
 <a name="checking-roles"></a>
 ### Checking Roles
 
@@ -717,7 +720,7 @@ $user->revokePermissionTo('edit articles');
 $user->revokePermissionTo(['edit articles', 'delete articles']);
 ```
 
-This removes the assignment whether it currently allows or denies the permission.
+Both `givePermissionTo` and `revokePermissionTo` accept a permission name, a permission ID (integer, UUID, or ULID), a `Hypervel\Permission\Models\Permission` instance, a backed or unit enum, or an array or collection of these. Revoking removes the assignment whether it currently allows or denies the permission.
 
 <a name="retrieving-permissions"></a>
 ### Retrieving Permissions
@@ -1590,6 +1593,27 @@ Before and after the callback, the helper clears the supplied user's loaded `rol
 
 The active team ID is scoped to the current coroutine. Only the supplied user's cached relations and wildcard index are cleared; if your callback uses other loaded user instances, clear their team-specific state as well. The helper does not check whether the user belongs to the requested team; authorize that separately when needed.
 
+<a name="resolving-teams-method-collisions"></a>
+### Resolving `teams()` Method Collisions
+
+The `HasRoles` trait defines a `teams()` relationship regardless of whether the teams feature is enabled. If your `User` model also uses another trait that defines a `teams()` method (such as a `HasTeams` trait), PHP raises a trait method collision error. Keep your own `teams()` method and alias the permission relation instead:
+
+```php
+use App\Concerns\HasTeams;
+use Hypervel\Foundation\Auth\User as Authenticatable;
+use Hypervel\Permission\Traits\HasRoles;
+
+class User extends Authenticatable
+{
+    use HasRoles, HasTeams {
+        HasTeams::teams insteadof HasRoles;
+        HasRoles::teams as permissionTeams;
+    }
+}
+```
+
+The package does not call `teams()` internally, so roles and permissions continue to work normally. Use `$user->permissionTeams` when you need the teams the user has roles in.
+
 <a name="wildcard-permissions"></a>
 ## Wildcard Permissions
 
@@ -1612,7 +1636,7 @@ $user->hasPermissionTo('posts.create'); // true
 $user->hasPermissionTo('posts.edit'); // true
 ```
 
-A trailing `*` is implied, so assigning `posts` also grants `posts.create` and `posts.edit`. In a checked name, `*` means "all" rather than "any": checking `posts.*` passes when the user was given `posts.*` or `posts`, but not when they only have `posts.create`.
+Assigning `posts` grants both `posts` itself and permissions with additional parts, such as `posts.create` and `posts.edit`. Assigning `posts.*` grants permissions with at least one part after `posts`, but does not grant `posts` itself because a trailing `*` does not match an omitted part. In a checked name, `*` means "all" rather than "any": checking `posts.*` passes when the user was given `posts.*` or `posts`, but not when they only have `posts.create`.
 
 A part may also list several values separated by commas:
 

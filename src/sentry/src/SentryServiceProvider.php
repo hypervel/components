@@ -92,7 +92,6 @@ class SentryServiceProvider extends ServiceProvider
      * List of configuration options that are Hypervel specific and should not be sent to the base PHP SDK.
      */
     protected const array HYPERVEL_SPECIFIC_OPTIONS = [
-        // We do not want these settings to hit the PHP SDK because they are Hypervel specific and the PHP SDK will throw errors
         'tracing',
         'breadcrumbs',
         'crons',

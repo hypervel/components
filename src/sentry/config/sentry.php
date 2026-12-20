@@ -239,6 +239,7 @@ return [
         ConsoleSchedulingIntegration::class,
         AiIntegration::class,
         ClassificationIntegration::class,
+        // AgentHintIntegration is intentionally omitted; Hypervel documents installation directly and provides sentry:publish and sentry:test.
     ],
 
     // HTTP timeout for the Sentry SDK transport (seconds)

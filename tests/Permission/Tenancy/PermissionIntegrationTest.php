@@ -6,8 +6,10 @@ namespace Hypervel\Tests\Permission\Tenancy;
 
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
@@ -55,7 +57,11 @@ use RuntimeException;
 use UnitEnum;
 
 use function array_column;
+use function array_filter;
+use function array_values;
 use function dirname;
+use function serialize;
+use function str_contains;
 use function str_repeat;
 
 #[WithConfig('database.default', 'testing')]
@@ -1101,6 +1107,72 @@ class PermissionIntegrationTest extends TestCase
                 ->where('model_type', $cleanupUser->getMorphClass())
                 ->count(),
         );
+    }
+
+    public function testStockTenantCatalogCacheBuildStreamsUuidLinksAndDeniesIdenticallyToEagerLoading(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId(10);
+
+        $tenantA = $this->tenant('cache-build-a');
+        $tenantB = $this->tenant('cache-build-b');
+
+        $tenancy->forTenant($tenantB, static function (): void {
+            $otherRole = Role::create(['name' => 'other-editor', 'guard_name' => 'web']);
+            $otherPermission = Permission::create(['name' => 'other-publish', 'guard_name' => 'web']);
+            $otherRole->givePermissionTo($otherPermission);
+        });
+
+        $tenancy->forTenant($tenantA, function () use ($registrar): void {
+            $editor = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+            $reviewer = Role::create(['name' => 'reviewer', 'guard_name' => 'web']);
+            $publish = Permission::create(['name' => 'publish', 'guard_name' => 'web']);
+            $delete = Permission::create(['name' => 'delete', 'guard_name' => 'web']);
+
+            $editor->givePermissionTo($publish);
+            $editor->denyPermissionTo($delete);
+            $reviewer->givePermissionTo([$publish, $delete]);
+
+            $stock = new PermissionRegistrar(
+                $this->app->make(ConfigRepository::class),
+                $this->app,
+                $this->app->make(ModelCacheCoordinator::class),
+            );
+            $stock->forgetCachedPermissions();
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->assertTrue($stock->hasDeniedRolePermissions());
+            $queries = array_column(DB::getQueryLog(), 'query');
+            DB::disableQueryLog();
+
+            $linkQueries = array_values(array_filter(
+                $queries,
+                static fn (string $sql): bool => str_contains($sql, 'role_has_permissions'),
+            ));
+            $this->assertCount(1, $linkQueries);
+            $this->assertStringContainsString('role_key', $linkQueries[0]);
+            $this->assertStringContainsString('permission_key', $linkQueries[0]);
+            $this->assertStringContainsString('is_denied', $linkQueries[0]);
+            $this->assertStringNotContainsString('"roles".*', $linkQueries[0]);
+
+            $stockPayload = $stock->getCacheRepository()->get($stock->getCacheKey())['value'];
+
+            $eager = new class($this->app->make(ConfigRepository::class), $this->app, $this->app->make(ModelCacheCoordinator::class)) extends PermissionRegistrar {};
+            $eager->forgetCachedPermissions();
+            $this->assertTrue($eager->hasDeniedRolePermissions());
+            $eagerPayload = $eager->getCacheRepository()->get($eager->getCacheKey())['value'];
+
+            $this->assertSame(serialize($eagerPayload), serialize($stockPayload));
+
+            $user = PermissionTenantUser::create(['name' => 'Cache Build User']);
+            $user->assignRole($editor, $reviewer);
+            $registrar->clearPermissionsCollection();
+            $this->assertTrue($user->hasPermissionTo('publish'));
+            $this->assertFalse($user->hasPermissionTo('delete'));
+            $this->assertSame(['delete'], $user->getDeniedPermissions()->pluck('name')->all());
+        });
     }
 
     /**

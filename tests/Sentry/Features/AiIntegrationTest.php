@@ -111,6 +111,7 @@ use Hypervel\Ai\Events\AgentFailedOver;
 use Hypervel\Ai\Events\AgentPrompted;
 use Hypervel\Ai\Events\AgentStreamAbandoned;
 use Hypervel\Ai\Events\AgentStreamed;
+use Hypervel\Ai\Events\EmbeddingsFailed;
 use Hypervel\Ai\Events\EmbeddingsGenerated;
 use Hypervel\Ai\Events\GeneratingEmbeddings;
 use Hypervel\Ai\Events\InvokingTool;
@@ -119,6 +120,7 @@ use Hypervel\Ai\Events\StartingStep;
 use Hypervel\Ai\Events\StepCompleted;
 use Hypervel\Ai\Events\StepFailed;
 use Hypervel\Ai\Events\StreamingAgent;
+use Hypervel\Ai\Events\ToolFailed;
 use Hypervel\Ai\Events\ToolInvoked;
 use Hypervel\Ai\Exceptions\RateLimitedException;
 use Hypervel\Ai\Files\Base64Image;
@@ -158,6 +160,7 @@ use JsonSerializable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
@@ -359,6 +362,24 @@ class AiIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('gen_ai.tool.call.result', $data);
     }
 
+    public function testFailedToolFinishesItsSpan(): void
+    {
+        $transaction = $this->startTransaction();
+        [$prompt, $response] = $this->makePromptAndResponse();
+        $agent = new TestAgent;
+        $tool = new WeatherLookup;
+        $this->dispatchHypervelEvent(new PromptingAgent('inv-tf', $prompt));
+        $this->dispatchStartingStep('inv-tf', $prompt, $response);
+        $this->dispatchCompletedStep('inv-tf', $prompt, $response);
+        $parentSpan = SentrySdk::getCurrentHub()->getSpan();
+        $this->dispatchHypervelEvent(new InvokingTool('inv-tf', 'tool-1', $agent, $tool, ['city' => 'Paris']));
+        $this->dispatchHypervelEvent(new ToolFailed('inv-tf', 'tool-1', $agent, $tool, ['city' => 'Paris'], new RuntimeException('Lookup failed'), 0.0));
+        $toolSpan = $this->findSpanByOp($transaction, 'gen_ai.execute_tool');
+        $this->assertEquals(SpanStatus::internalError(), $toolSpan->getStatus());
+        $this->assertNotNull($toolSpan->getEndTimestamp());
+        $this->assertSame($parentSpan, SentrySdk::getCurrentHub()->getSpan());
+    }
+
     public function testStreamingAgentHasStreamingFlag(): void
     {
         $transaction = $this->startTransaction();
@@ -384,6 +405,19 @@ class AiIntegrationTest extends TestCase
         $this->assertEquals('text-embedding-3-small-2024', $data['gen_ai.response.model']);
         $this->assertEquals('openai', $data['gen_ai.provider.name']);
         $this->assertEquals(25, $data['gen_ai.usage.input_tokens']);
+    }
+
+    public function testFailedEmbeddingsFinishItsSpan(): void
+    {
+        $transaction = $this->startTransaction();
+        [$provider, $prompt] = $this->makeEmbeddingsPromptAndResponse();
+        $parentSpan = SentrySdk::getCurrentHub()->getSpan();
+        $this->dispatchHypervelEvent(new GeneratingEmbeddings('emb-f', $provider, 'text-embedding-3-small', $prompt));
+        $this->dispatchHypervelEvent(new EmbeddingsFailed('emb-f', $provider, 'text-embedding-3-small', $prompt, new RuntimeException('Rate limited')));
+        $span = $this->findSpanByOp($transaction, 'gen_ai.embeddings');
+        $this->assertEquals(SpanStatus::internalError(), $span->getStatus());
+        $this->assertNotNull($span->getEndTimestamp());
+        $this->assertSame($parentSpan, SentrySdk::getCurrentHub()->getSpan());
     }
 
     public function testEmbeddingsAfterAnAgentGetTheConversationId(): void

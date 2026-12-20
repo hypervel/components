@@ -31,6 +31,7 @@ use Hypervel\Tests\Permission\TestCase;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use UnitEnum;
 use WeakReference;
 
@@ -928,6 +929,104 @@ class PermissionRegistrarTest extends TestCase
     }
 
     // REMOVED: upstream's excluded-primary-key lookup test; required model columns cannot be excluded from the cache (see testInitializeCacheRejectsRequiredDefaultModelColumns).
+
+    #[DataProvider('observerMutatedLookupProvider')]
+    public function testItPreservesLookupComparisonsWhenAnObserverChangesALaterPermission(
+        string $attribute,
+        mixed $value,
+        array $matchingParams,
+        array $nonMatchingParams,
+    ): void {
+        HypervelPermission::retrieved(function (HypervelPermission $permission) use ($attribute, $value): void {
+            if ($permission->name === 'edit-news') {
+                $permission->setAttribute($attribute, $value);
+            }
+        });
+
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+
+        $expectedAttributes = ['name' => 'edit-news', 'guard_name' => 'web'];
+        $expectedAttributes[$attribute] = $value;
+
+        foreach (['cold', 'warm'] as $state) {
+            if ($state === 'warm') {
+                $registrar->clearPermissionsCollection();
+            }
+
+            $matched = $registrar->getPermissions($matchingParams, true)->first();
+            $this->assertNotNull($matched, $state);
+            foreach ($expectedAttributes as $key => $expected) {
+                $this->assertSame($expected, $matched->getAttributes()[$key] ?? null, "{$state}:{$key}");
+            }
+
+            foreach ($nonMatchingParams as $params) {
+                $this->assertEmpty($registrar->getPermissions($params, true), $state);
+            }
+        }
+    }
+
+    /**
+     * Provide observer attribute mutations and expected strict lookup results.
+     */
+    public static function observerMutatedLookupProvider(): array
+    {
+        return [
+            'non-string name' => [
+                'name',
+                true,
+                ['name' => true, 'guard_name' => 'web'],
+                [
+                    ['name' => '1', 'guard_name' => 'web'],
+                    ['name' => 'anything', 'guard_name' => 'web'],
+                ],
+            ],
+            'non-string guard' => [
+                'guard_name',
+                true,
+                ['name' => 'edit-news', 'guard_name' => true],
+                [
+                    ['name' => 'edit-news', 'guard_name' => '1'],
+                    ['name' => 'edit-news', 'guard_name' => 'admin'],
+                ],
+            ],
+            'null key' => [
+                'id',
+                null,
+                ['id' => null, 'guard_name' => 'web'],
+                [
+                    ['id' => 0, 'guard_name' => 'web'],
+                    ['id' => '', 'guard_name' => 'web'],
+                ],
+            ],
+        ];
+    }
+
+    #[TestWith([true])]
+    #[TestWith([1])]
+    public function testItFallsBackWhenAnObserverCausesACastOrDuplicatePrimaryKeyCollision(bool|int $mutatedKey): void
+    {
+        HypervelPermission::retrieved(function (HypervelPermission $permission) use ($mutatedKey): void {
+            if ($permission->name === 'edit-news') {
+                $permission->setAttribute('id', $mutatedKey);
+            }
+        });
+
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+
+        foreach (['cold', 'warm'] as $state) {
+            if ($state === 'warm') {
+                $registrar->clearPermissionsCollection();
+            }
+
+            $this->assertSame(
+                ['edit-articles', 'edit-news'],
+                $registrar->getPermissions(['id' => 1, 'guard_name' => 'web'])->pluck('name')->all(),
+                $state,
+            );
+        }
+    }
 
     public function testItInvalidatesLookupsAfterSavedNameAndGuardChangesAndDeletion(): void
     {

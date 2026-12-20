@@ -12,9 +12,7 @@ use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Helper\TableCell;
 
-use function array_merge;
 use function array_pop;
-use function array_unshift;
 use function explode;
 use function implode;
 
@@ -81,32 +79,31 @@ class ShowCommand extends Command
                 )->prepend($permission)
             );
 
-            $teams = null;
+            $roleNames = [
+                new TableCell(''),
+                ...$roles->keys()->map(function ($val): string {
+                    $name = explode('_', $val);
+                    array_pop($name);
+
+                    return implode('_', $name);
+                })->all(),
+            ];
+
+            $headers = $roleNames;
 
             if ($teamsEnabled) {
-                $teams = $roles->groupBy($teamKey)->map(
-                    fn ($group, $id) => new TableCell('Team ID: ' . ($id === null || $id === '' ? 'NULL' : $id), ['colspan' => $group->count()])
-                )->values();
+                // groupBy() keys each group by its team id ('' for global roles).
+                $teams = [
+                    new TableCell(''),
+                    ...$roles->groupBy($teamKey)->map(
+                        fn ($group, $id): TableCell => new TableCell('Team ID: ' . ($id === '' ? 'NULL' : $id), ['colspan' => $group->count()])
+                    )->values()->all(),
+                ];
+
+                $headers = [$teams, $roleNames];
             }
 
-            $roleHeaders = $roles->keys()->map(function ($val) {
-                $name = explode('_', $val);
-                array_pop($name);
-
-                return implode('_', $name);
-            })->all();
-            array_unshift($roleHeaders, new TableCell(''));
-
-            $teamHeaders = $teams ? $teams->toArray() : [];
-            if ($teamHeaders !== []) {
-                array_unshift($teamHeaders, new TableCell(''));
-            }
-
-            $this->table(
-                array_merge($teamHeaders, $roleHeaders),
-                $body->toArray(),
-                $style
-            );
+            $this->table($headers, $body->toArray(), $style);
         }
 
         return self::SUCCESS;
