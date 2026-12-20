@@ -31,29 +31,26 @@ trait HandlesAttributes
      */
     protected function parseTestMethodAttributes(ApplicationContract $app, string $attribute): FeaturesCollection
     {
-        $attributes = $this->resolvePhpUnitAttributes()
-            ->filter(static fn ($attributes, string $key) => $key === $attribute && $attributes->isNotEmpty())
-            ->flatten()
-            ->map(function ($instance) use ($app) {
-                if ($instance instanceof Invokable) {
-                    return $instance($app);
-                }
+        $results = new FeaturesCollection;
 
-                if ($instance instanceof Actionable) {
-                    return $instance->handle(
-                        $app,
-                        fn (Closure|string $method, array $parameters) => $method instanceof Closure
-                            ? $method(...$parameters)
-                            : $this->{$method}(...$parameters)
-                    );
-                }
+        foreach ($this->resolvePhpUnitAttributes()->get($attribute, []) as $instance) {
+            $result = match (true) {
+                $instance instanceof Invokable => $instance($app),
+                $instance instanceof Actionable => $instance->handle(
+                    $app,
+                    fn (Closure|string $method, array $parameters) => $method instanceof Closure
+                        ? $method(...$parameters)
+                        : $this->{$method}(...$parameters)
+                ),
+                default => null,
+            };
 
-                return null;
-            })
-            ->filter()
-            ->values();
+            if ($result) {
+                $results->push($result);
+            }
+        }
 
-        return new FeaturesCollection($attributes);
+        return $results;
     }
 
     /**

@@ -13,7 +13,6 @@ use RuntimeException;
 
 class QueuePayloadStorageTest extends DatabaseTestCase
 {
-    // DatabaseMigrations rolls back before this trait removes the generated files.
     use InteractsWithPublishedFiles;
 
     public function testGeneratedTablesPreserveRawPayloadsAndSuppliedIdentifiers(): void

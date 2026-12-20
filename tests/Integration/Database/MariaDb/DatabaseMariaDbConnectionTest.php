@@ -44,11 +44,6 @@ class DatabaseMariaDbConnectionTest extends MariaDbTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop(self::TABLE);
-    }
-
     #[DataProvider('floatComparisonsDataProvider')]
     public function testJsonFloatComparison(float $value, string $operator, bool $shouldMatch): void
     {

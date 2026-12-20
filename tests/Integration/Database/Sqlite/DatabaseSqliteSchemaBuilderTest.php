@@ -50,11 +50,6 @@ class DatabaseSqliteSchemaBuilderTest extends SqliteTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('users');
-    }
-
     public function testGetTablesAndColumnListing(): void
     {
         $tables = Schema::getTables();

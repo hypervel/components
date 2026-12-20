@@ -17,7 +17,7 @@ use Hypervel\Permission\Models\Role as RoleModel;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
@@ -148,7 +148,7 @@ class PermissionCacheBuildTest extends TestCase
         );
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItBuildsTheSameCacheAsEagerLoadingTheRolesWithTeams(): void
     {
         $this->setUpTeams();
@@ -354,7 +354,7 @@ class PermissionCacheBuildTest extends TestCase
         $this->assertWildcardAuthorizationAfterRebuildingAndReloadingTheCache();
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItPreservesWildcardAuthorizationAfterRebuildingAndReloadingTheCacheWithTeams(): void
     {
         $this->setUpTeams();

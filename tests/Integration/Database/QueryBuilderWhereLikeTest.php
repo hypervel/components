@@ -19,11 +19,6 @@ class QueryBuilderWhereLikeTest extends DatabaseTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('users');
-    }
-
     protected function setUpInCoroutine(): void
     {
         DB::table('users')->insert([

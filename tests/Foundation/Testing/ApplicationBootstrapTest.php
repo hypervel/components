@@ -9,6 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
+use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
 use Hypervel\Support\Facades\Config;
@@ -18,6 +19,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
+use PDO;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_key_exists;
 
@@ -81,9 +84,11 @@ declare(strict_types=1);
 
 return [
     'name' => 'Foundation Bootstrap Test',
+    'env' => 'testing',
     'providers' => [
         // Keep this Hypervel-prefixed provider first so it boots before DatabaseServiceProvider.
         \Hypervel\Tests\Foundation\Testing\DatabaseQueryingTestServiceProvider::class,
+        \Hypervel\Testing\TestingServiceProvider::class,
         ...\Hypervel\Support\ServiceProvider::defaultProviders()->toArray(),
     ],
 ];
@@ -93,13 +98,16 @@ PHP);
 
 declare(strict_types=1);
 
+$file = dirname(__DIR__) . '/testing.sqlite';
+
 return [
     'default' => 'testing',
     'connections' => [
         'testing' => [
             'driver' => 'sqlite',
-            'database' => ':memory:',
+            'database' => is_file($file) ? $file : ':memory:',
             'pool' => [
+                'testing_enabled' => is_file($file),
                 'min_retained_connections' => 1,
                 'max_connections' => 1,
                 'wait_timeout' => 0.05,
@@ -187,6 +195,95 @@ PHP);
                 $testCase->runTearDown();
             }
         }
+    }
+
+    public function testFixtureCleanupCanQueryTheDatabaseBeforeMigrationTeardown(): void
+    {
+        $testCase = new class('runMigrationLifecycle') extends FoundationTestCase {
+            use DatabaseMigrations;
+
+            public bool $tableAvailable = false;
+
+            public bool $lateTableAvailable = false;
+
+            /**
+             * Run Foundation's setup and teardown in their normal order.
+             */
+            public function runMigrationLifecycle(): void
+            {
+                try {
+                    $this->setUp();
+                    Schema::create('late_fixtures', static fn (Blueprint $table) => $table->id());
+                    $this->beforeApplicationDestroyed(function (): void {
+                        $this->lateTableAvailable = Schema::hasTable('late_fixtures');
+                    });
+                } finally {
+                    $this->tearDown();
+                }
+            }
+
+            /**
+             * Check the fixture table from the application's destruction callback.
+             */
+            protected function afterRefreshingDatabase(): void
+            {
+                Schema::create('fixtures', static fn (Blueprint $table) => $table->id());
+                $this->beforeApplicationDestroyed(function (): void {
+                    $this->tableAvailable = Schema::hasTable('fixtures');
+                });
+            }
+        };
+
+        $testCase->runMigrationLifecycle();
+        $this->assertTrue($testCase->tableAvailable);
+        $this->assertTrue($testCase->lateTableAvailable);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testApplicationRefreshKeepsTheMigratedDatabaseWithASinglePooledSession(bool $withoutDatabases): void
+    {
+        $path = $this->appBasePath . '/testing.sqlite';
+        $base = new PDO('sqlite:' . $path);
+        $base->exec('create table original (id integer)');
+        $testCase = new class('testRefresh') extends FoundationTestCase {
+            use DatabaseMigrations;
+
+            /**
+             * Run the application refresh in the test coroutine.
+             */
+            public function runLifecycleWithDatabase(): void
+            {
+                try {
+                    $this->setUp();
+                    $this->invokeTestMethod('testRefresh', []);
+                } finally {
+                    $this->tearDown();
+                }
+            }
+
+            public function testRefresh(): void
+            {
+                $this->refreshApplication();
+                $this->assertTrue(Schema::hasTable('migrations'));
+            }
+        };
+
+        $previous = $_SERVER['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES'] ?? null;
+        $_SERVER['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES'] = $withoutDatabases;
+
+        try {
+            $testCase->runLifecycleWithDatabase();
+        } finally {
+            if ($previous === null) {
+                unset($_SERVER['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES']);
+            } else {
+                $_SERVER['HYPERVEL_PARALLEL_TESTING_WITHOUT_DATABASES'] = $previous;
+            }
+        }
+
+        $parallel = ! empty($_SERVER['HYPERVEL_PARALLEL_TESTING']) && isset($_SERVER['TEST_TOKEN']) && ! $withoutDatabases;
+        $this->assertSame((int) $parallel, $base->query("select count(*) from sqlite_master where name = 'original'")->fetchColumn());
     }
 
     public function testFoundationTestCaseSharesItsDatabaseConnectionWithNestedRequests(): void

@@ -31,7 +31,7 @@ class StatusCommand extends BaseCommand
     protected string $description = 'Show the status of each migration';
 
     /**
-     * Create a new migration rollback command instance.
+     * Create a new migration status command instance.
      */
     public function __construct(Migrator $migrator)
     {

@@ -17,7 +17,6 @@ use Hypervel\Queue\RedisQueue;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -37,7 +36,6 @@ use function sort;
 use function str_contains;
 use function str_starts_with;
 
-#[ResetRefreshDatabaseState]
 abstract class OutboxClaimTestCase extends TestCase
 {
     use DatabaseTruncation;

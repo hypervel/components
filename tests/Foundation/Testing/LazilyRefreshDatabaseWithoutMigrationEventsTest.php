@@ -9,12 +9,10 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Testing\Fixtures\ConsoleKernelSpy;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[ResetRefreshDatabaseState]
 #[WithoutMigrationEvents]
 class LazilyRefreshDatabaseWithoutMigrationEventsTest extends TestCase
 {

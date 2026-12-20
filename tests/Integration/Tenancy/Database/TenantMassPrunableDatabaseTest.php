@@ -48,16 +48,6 @@ class TenantMassPrunableDatabaseTest extends TestCase
         });
     }
 
-    /**
-     * Remove dependent fixtures before migration rollback.
-     */
-    protected function tearDownInCoroutine(): void
-    {
-        // Rollback runs before callbacks registered in afterRefreshingDatabase.
-        Schema::dropIfExists('joined_prunable_items');
-        Schema::dropIfExists('joined_prune_groups');
-    }
-
     #[Group('tenancy-security-invariant-write-ownership')]
     public function testJoinedSoftDeletableMassPrunableScopesCandidateBatchesToCurrentTenant(): void
     {

@@ -8,6 +8,7 @@ use Hypervel\Ai\Exceptions\ApprovalNotResumableException;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Streaming\Events\ToolApprovalRequest;
 use Hypervel\Ai\Vercel\Vercel;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingApprovableAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\StatelessApprovableAgent;
@@ -20,6 +21,8 @@ use function array_filter;
 
 class ToolApprovalGuardTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     public function testAGatedToolOnANonConversationalAgentThrowsWhenItPauses(): void
     {
         $this->expectException(ApprovalNotResumableException::class);

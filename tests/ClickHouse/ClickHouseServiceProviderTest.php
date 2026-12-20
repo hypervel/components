@@ -11,12 +11,14 @@ use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Console\Migrations\FreshDatabaseConnections;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
+use RuntimeException;
 
 use function dirname;
 use function Hypervel\Coroutine\parallel;
@@ -46,6 +48,21 @@ class ClickHouseServiceProviderTest extends TestCase
             'password' => '',
             'pool' => ['testing_enabled' => true],
         ]);
+    }
+
+    public function testFreshDatabaseCleanupRejectsAChangedCluster(): void
+    {
+        $database = $this->app->make('db');
+        $config = $this->app->make('config');
+        $connections = new FreshDatabaseConnections;
+        $connections->record($database, ['clickhouse'], false, false);
+
+        $database->purge('clickhouse');
+        $config->set('database.connections.clickhouse.cluster', 'replicas');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Refusing to wipe the replacement database on connection [clickhouse].');
+        $connections->resolve($database, 'clickhouse');
     }
 
     public function testConfigurationIsMergedAndPublished(): void

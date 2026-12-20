@@ -39,6 +39,7 @@ use Hypervel\Ai\Streaming\Events\ToolInputError;
 use Hypervel\Ai\Streaming\Events\ToolInputStart;
 use Hypervel\Ai\Streaming\Events\ToolResult;
 use Hypervel\Ai\Streaming\Protocols\AgentUserInteractionProtocol;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -125,6 +126,8 @@ function agUiRunFinished(string $reason = 'stop'): array
 #[WithConfig('database.default', 'testing')]
 class AgentUserInteractionProtocolStreamTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     public function testATextStreamEmitsRunStepAndTextMessageEvents(): void
     {
         $events = agUiProtocolEvents([
@@ -241,7 +244,6 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
 
     public function testAStoredRunReportsTheRowItWroteForThePrompt(): void
     {
-        $this->loadMigrationsFrom(__DIR__ . '/../../../src/ai/database/migrations');
         RememberingAssistantAgent::fake(['Fake response']);
 
         $user = new class {
@@ -259,7 +261,6 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
 
     public function testAStoredRunAlsoReportsItsMessageIdsInTheRunFinishedMetadata(): void
     {
-        $this->loadMigrationsFrom(__DIR__ . '/../../../src/ai/database/migrations');
         RememberingAssistantAgent::fake(['Fake response']);
 
         $user = new class {
@@ -643,7 +644,6 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
 
     public function testAResumeTheStoreRejectsMidStreamEndsTheRealStreamWithTheMismatchCode(): void
     {
-        $this->loadMigrationsFrom(__DIR__ . '/../../../src/ai/database/migrations');
         config(['ai.conversations.generate_title' => false]);
 
         Exceptions::fake();

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Testbench\Databases;
 
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
@@ -37,6 +38,7 @@ class DatabaseTruncationWithMethodMigrationTest extends TestCase
     public function itIsolatesMethodSpecificMigrationSets(): void
     {
         $this->assertTrue(Schema::hasTable('notifications'));
+        $this->truncateTablesForAllConnections();
     }
 
     #[Test]
@@ -45,5 +47,9 @@ class DatabaseTruncationWithMethodMigrationTest extends TestCase
     {
         $this->assertTrue(Schema::hasTable('testbench_users'));
         $this->assertFalse(Schema::hasTable('notifications'));
+
+        DB::table('testbench_users')->insert(['email' => 'fixture@example.com', 'password' => 'secret']);
+        $this->truncateTablesForAllConnections();
+        $this->assertSame(0, DB::table('testbench_users')->count());
     }
 }

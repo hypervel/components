@@ -41,7 +41,10 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function afterRefreshingDatabase(): void
+    /**
+     * Create the tables before the transaction to avoid implicit commits on MySQL.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('binary_identifiers', function (Blueprint $table): void {
             $table->increments('id');
@@ -407,6 +410,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
     {
         foreach ([1, 2, 3] as $id) {
             AsBinaryIdentifierModel::create([
+                'id' => $id,
                 'uuid' => '00000000-0000-0000-0000-00000000000' . $id,
                 'ulid' => $id < 3 ? '00000000000000000000000001' : '00000000000000000000000002',
             ]);

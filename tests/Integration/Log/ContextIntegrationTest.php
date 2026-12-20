@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Log\Context\Repository;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -26,7 +25,6 @@ class User extends Model
     protected array $fillable = ['name', 'email', 'password'];
 }
 
-#[ResetRefreshDatabaseState]
 #[WithMigration]
 class ContextIntegrationTest extends TestCase
 {

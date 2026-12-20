@@ -34,8 +34,6 @@ class DatabaseFailedJobProviderTest extends TestCase
 
     protected ?ConnectionResolverInterface $resolver = null;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Set up the test environment.
      */
@@ -67,7 +65,7 @@ class DatabaseFailedJobProviderTest extends TestCase
     {
         $this->assertEmpty($this->provider->ids());
 
-        array_map(fn () => $this->createFailedJobsRecord(), range(1, 4));
+        array_map(fn (int $id) => $this->createFailedJobsRecord(['id' => $id]), range(1, 4));
 
         $this->assertCount(4, $this->provider->ids());
         $this->assertSame([4, 3, 2, 1], $this->provider->ids());
@@ -95,7 +93,7 @@ class DatabaseFailedJobProviderTest extends TestCase
     {
         $this->assertEmpty($this->provider->all());
 
-        array_map(fn () => $this->createFailedJobsRecord(), range(1, 4));
+        array_map(fn (int $id) => $this->createFailedJobsRecord(['id' => $id]), range(1, 4));
 
         $this->assertCount(4, $this->provider->all());
         $this->assertSame(3, $this->provider->all()[1]->id);
@@ -104,7 +102,7 @@ class DatabaseFailedJobProviderTest extends TestCase
 
     public function testCanRetrieveFailedJobsById(): void
     {
-        array_map(fn () => $this->createFailedJobsRecord(), range(1, 2));
+        array_map(fn (int $id) => $this->createFailedJobsRecord(['id' => $id]), range(1, 2));
 
         $this->assertNotNull($this->provider->find(1));
         $this->assertNotNull($this->provider->find(2));
@@ -113,7 +111,7 @@ class DatabaseFailedJobProviderTest extends TestCase
 
     public function testCanRemoveFailedJobsById(): void
     {
-        $this->createFailedJobsRecord();
+        $this->createFailedJobsRecord(['id' => 1]);
 
         $this->assertFalse($this->provider->forget(2));
         $this->assertSame(1, $this->failedJobsTable()->count());

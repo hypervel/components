@@ -18,7 +18,7 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use PHPUnit\Framework\Attributes\TestWith;
 use WeakReference;
@@ -142,7 +142,7 @@ class CacheTest extends TestCase
         $this->assertFalse($user->hasPermissionTo('edit-articles'));
     }
 
-    #[DefineEnvironment('useDatabaseCacheStore')]
+    #[DefineDatabase('useDatabaseCacheStore', defer: false)]
     public function testAWarmPermissionCheckReadsADatabaseCacheStoreTwice(): void
     {
         $this->testUser->assignRole('testRole');

@@ -28,8 +28,6 @@ class ModelNormalizerTest extends TestCase
 
     // Spatie's ModelNormalizer class is not included; Hypervel reads models through its fixed source handling.
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get package providers for the test application.
      */

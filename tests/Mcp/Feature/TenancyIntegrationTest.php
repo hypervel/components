@@ -18,7 +18,6 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenancyServiceProvider;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Mcp\Fixtures\Client\FakeTransport;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
@@ -28,7 +27,6 @@ use function Hypervel\Tests\Mcp\Fixtures\listToolsMessage;
 use function Hypervel\Tests\Mcp\Fixtures\mcpHeaders;
 use function ucfirst;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 class TenancyIntegrationTest extends TestCase
 {

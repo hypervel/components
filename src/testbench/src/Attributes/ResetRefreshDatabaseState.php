@@ -37,7 +37,9 @@ final class ResetRefreshDatabaseState implements AfterAll, BeforeAll
     public static function run(): void
     {
         RefreshDatabaseState::$inMemoryConnections = [];
+        RefreshDatabaseState::$inMemoryConnectionConfigurations = [];
         RefreshDatabaseState::$migrated = false;
+        RefreshDatabaseState::$migratedParallelDatabase = null;
         RefreshDatabaseState::$lazilyRefreshed = false;
     }
 }

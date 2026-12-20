@@ -58,8 +58,6 @@ class DataCollectionEloquentCastTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get package providers for the data collection cast test application.
      */

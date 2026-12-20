@@ -31,7 +31,7 @@ class ResetCommand extends BaseCommand
     protected string $description = 'Rollback all database migrations';
 
     /**
-     * Create a new migration rollback command instance.
+     * Create a new migration reset command instance.
      */
     public function __construct(Migrator $migrator)
     {

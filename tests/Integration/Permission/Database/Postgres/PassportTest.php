@@ -34,7 +34,10 @@ class PassportTest extends TestCase
         ]);
     }
 
-    protected function afterRefreshingDatabase(): void
+    /**
+     * Create UUID users and morph columns before starting the test transaction.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('users', function (Blueprint $table): void {
             $table->uuid('id')->primary();
@@ -57,6 +60,13 @@ class PassportTest extends TestCase
         }
 
         (require dirname(__DIR__, 5) . '/src/passport/database/migrations/2016_06_01_000004_create_oauth_clients_table.php')->up();
+    }
+
+    /**
+     * Configure the client model for each application.
+     */
+    protected function afterRefreshingDatabase(): void
+    {
         Passport::useClientModel(Client::class);
         $this->flushPermissionState();
     }

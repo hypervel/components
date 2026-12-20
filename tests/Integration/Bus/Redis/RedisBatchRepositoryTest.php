@@ -30,7 +30,6 @@ use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Bus\Fixtures\TestsBatchReopening;
@@ -60,7 +59,6 @@ use function str_starts_with;
 use function strtolower;
 use function touch;
 
-#[ResetRefreshDatabaseState]
 class RedisBatchRepositoryTest extends TestCase
 {
     use DatabaseTruncation;

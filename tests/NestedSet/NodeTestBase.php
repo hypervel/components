@@ -17,7 +17,6 @@ use Hypervel\NestedSet\Eloquent\DescendantsRelation;
 use Hypervel\NestedSet\Eloquent\SiblingsRelation;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\NestedSet\Fixtures\Models\Category;
 use InvalidArgumentException;
@@ -39,7 +38,6 @@ use function str_contains;
 use function strtolower;
 use function substr_count;
 
-#[ResetRefreshDatabaseState]
 abstract class NodeTestBase extends TestCase
 {
     use RefreshDatabase;
