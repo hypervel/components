@@ -15,20 +15,12 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
+use RuntimeException;
 
 use function str_ends_with;
 
 trait TestDatabases
 {
-    /**
-     * Indicates if the test database schema is up to date.
-     *
-     * Intentionally process-lifetime during a parallel test worker run. The
-     * worker should migrate its test database once, not before every test that
-     * uses DatabaseTransactions.
-     */
-    protected static bool $schemaIsUpToDate = false;
-
     /**
      * Boot a test database.
      */
@@ -116,10 +108,12 @@ trait TestDatabases
      */
     protected function ensureSchemaIsUpToDate(): void
     {
-        if (! static::$schemaIsUpToDate) {
-            Artisan::call('migrate');
+        if (! Testing\RefreshDatabaseState::$parallelDatabaseMigrated) {
+            if (Artisan::call('migrate') !== 0) {
+                throw new RuntimeException('Unable to migrate the parallel test database.');
+            }
 
-            static::$schemaIsUpToDate = true;
+            Testing\RefreshDatabaseState::$parallelDatabaseMigrated = true;
         }
     }
 

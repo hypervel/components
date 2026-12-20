@@ -13,7 +13,6 @@ use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use PDO;
 
 use function array_column;
-use function Hypervel\Testbench\remote;
 
 class SchemaStateTest extends SqliteTestCase
 {
@@ -22,16 +21,6 @@ class SchemaStateTest extends SqliteTestCase
     protected $files = [
         'database/schema/*',
     ];
-
-    protected function tearDown(): void
-    {
-        remote('db:wipe')->mustRun();
-
-        // Restore migrations table for parent's migrate:rollback
-        remote('migrate:install')->mustRun();
-
-        parent::tearDown();
-    }
 
     public function testSchemaDumpOnSqlite(): void
     {

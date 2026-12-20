@@ -76,6 +76,9 @@ trait DatabaseTruncation
 
         // Migrate and seed the database on first run...
         if (! RefreshDatabaseState::$migrated || $this->hasMissingInMemoryDatabaseForTruncation()) {
+            RefreshDatabaseState::$parallelDatabaseMigrated = false;
+            static::$allTables = [];
+
             // Run internal migrations and seeding unmocked so this trait works without Mockery.
             $this->realArtisan('migrate:fresh', $this->migrateFreshUsing());
 

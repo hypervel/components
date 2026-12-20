@@ -34,14 +34,6 @@ class DatabaseSchemaBlueprintTest extends SqliteTestCase
         $app->make('config')->set('database.connections.sqlite.foreign_key_constraints', false);
     }
 
-    protected function setUpInCoroutine(): void
-    {
-        // Purge and reconnect to apply the foreign_key_constraints config
-        DB::purge();
-        Schema::dropAllTables();
-        $this->artisan('migrate:install');
-    }
-
     public function testRenamingAndChangingColumnsWork(): void
     {
         DB::connection()->getSchemaBuilder()->create('users', function ($table) {
@@ -1757,7 +1749,11 @@ SQL);
         $connection = DB::connection();
         $connection->setSchemaGrammar(new $grammarClass($connection));
 
-        return new Blueprint($connection, $table, $callback);
+        try {
+            return new Blueprint($connection, $table, $callback);
+        } finally {
+            $connection->useDefaultSchemaGrammar();
+        }
     }
 
     /**

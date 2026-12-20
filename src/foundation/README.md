@@ -52,4 +52,6 @@ Service providers register in four tiers: framework, discovered packages, [modul
 
 `RouteCacheCommand` compiles routes in a fresh subprocess and passes the compiled route array to `protected function buildRouteCacheFile(array $compiled): string` instead of Laravel's `RouteCollection` parameter and `getFreshApplicationRoutes()` hook.
 
+Laravel's `DatabaseMigrations` trait runs `migrate:rollback` during teardown. Hypervel [drops the tables on each database it refreshed](https://hypervel.org/docs/database-testing). Use disposable test databases and clean up external resources in the test.
+
 Ported from: https://github.com/laravel/framework

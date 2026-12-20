@@ -56,14 +56,10 @@ class DatabaseMigrationsTest extends TestCase
         $this->app->singleton('config', fn () => new Repository(['database' => ['default' => 'default']]));
         $this->app->singleton(KernelContract::class, fn () => $kernel);
 
-        // beforeApplicationDestroyed() callbacks run most-recently-registered
-        // first, so registering ours before runDatabaseMigrations() ensures
-        // its own migrate:rollback callback has already fired by the time
-        // this one checks the full call list.
+        // A kernel spy rebuilds no databases, so teardown must issue no further commands.
         $this->beforeApplicationDestroyed(function () use ($kernel): void {
             $this->assertSame([
                 ['migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false]],
-                ['migrate:rollback', []],
             ], $kernel->calls);
         });
 
@@ -87,7 +83,6 @@ class DatabaseMigrationsTest extends TestCase
         $this->beforeApplicationDestroyed(function () use ($kernel): void {
             $this->assertSame([
                 ['migrate:fresh', ['--drop-views' => true, '--drop-types' => false, '--seed' => false]],
-                ['migrate:rollback', []],
             ], $kernel->calls);
         });
 
@@ -111,7 +106,6 @@ class DatabaseMigrationsTest extends TestCase
         $this->beforeApplicationDestroyed(function () use ($kernel): void {
             $this->assertSame([
                 ['migrate:fresh', ['--drop-views' => false, '--drop-types' => true, '--seed' => false]],
-                ['migrate:rollback', []],
             ], $kernel->calls);
         });
 
@@ -135,7 +129,6 @@ class DatabaseMigrationsTest extends TestCase
         $this->beforeApplicationDestroyed(function () use ($kernel): void {
             $this->assertSame([
                 ['migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => true]],
-                ['migrate:rollback', []],
             ], $kernel->calls);
         });
 
@@ -159,7 +152,6 @@ class DatabaseMigrationsTest extends TestCase
         $this->beforeApplicationDestroyed(function () use ($kernel): void {
             $this->assertSame([
                 ['migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seeder' => 'seeder']],
-                ['migrate:rollback', []],
             ], $kernel->calls);
         });
 
@@ -180,9 +172,6 @@ class DatabaseMigrationsTest extends TestCase
             ->with('migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false])
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
-        $kernel->expects('call')
-            ->with('migrate:rollback', [])
-            ->returns(0);
 
         $this->app = new Application;
         $this->app->singleton('config', fn () => new Repository(['database' => ['default' => 'default']]));
