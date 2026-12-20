@@ -6,6 +6,8 @@ namespace Hypervel\Sentry\Tracing;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\Engine;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
@@ -15,6 +17,8 @@ use function basename;
 
 final class ViewEngineDecorator implements Engine
 {
+    use WorksWithSpans;
+
     public const string CONTEXT_KEY = '__sentry.view_name';
 
     /**
@@ -30,10 +34,10 @@ final class ViewEngineDecorator implements Engine
      */
     public function get(string $path, array $data = []): string
     {
-        $parentSpan = SentrySdk::getCurrentHub()->getSpan();
+        $parentSpan = $this->getParentSpanIfSampled();
 
         // If there is no sampled span there is no need to wrap the engine call
-        if ($parentSpan === null || ! $parentSpan->getSampled()) {
+        if ($parentSpan === null) {
             return $this->engine->get($path, $data);
         }
 
@@ -51,7 +55,11 @@ final class ViewEngineDecorator implements Engine
         } catch (Throwable $exception) {
             // Keep a status that was set explicitly while the view was rendering
             if ($span->getStatus() === null) {
-                $span->setStatus(SpanStatus::internalError());
+                $span->setStatus(
+                    Coroutine::causedByCancellation($exception)
+                        ? $this->cancellationStatus($exception)
+                        : SpanStatus::internalError()
+                );
             }
 
             throw $exception;
