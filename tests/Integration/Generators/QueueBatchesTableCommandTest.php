@@ -44,13 +44,14 @@ class QueueBatchesTableCommandTest extends TestCase
         $this->artisan('queue:batches-table')->expectsOutputToContain('Migrations already exist.')->assertExitCode(1);
     }
 
-    public function testBundledJobsMigrationNeedsOnlyTheResultAndDeletionMigrations(): void
+    public function testOnlyMissingBatchMigrationsAreCreated(): void
     {
-        $this->app->make('files')->put(database_path('migrations/0001_01_01_000002_create_jobs_table.php'), '<?php');
+        $this->app->make('files')->put(database_path('migrations/0001_01_01_000005_create_job_batches_table.php'), '<?php');
 
-        $this->artisan(BatchesTableCommand::class)->assertExitCode(0);
+        $this->artisan(BatchesTableCommand::class)
+            ->expectsOutputToContain('Migration for [job_batches] table already exists.')
+            ->assertSuccessful();
 
-        $this->assertMigrationFileDoesNotExists('create_job_batches_table.php');
         $this->assertMigrationFileExists('create_job_batch_results_table.php');
         $this->assertMigrationFileExists('create_job_batch_deletions_table.php');
     }

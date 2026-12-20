@@ -25,6 +25,18 @@ class QueueTableCommandTest extends TestCase
         ], 'create_jobs_table.php');
     }
 
+    public function testJobsMigrationDoesNotPreventCreatingBatchAndFailedJobTables(): void
+    {
+        $this->app->make('files')->put(database_path('migrations/0001_01_01_000002_create_jobs_table.php'), '<?php');
+
+        $this->artisan('make:queue-table')->expectsOutputToContain('Migration already exists.')->assertFailed();
+        $this->artisan('make:queue-batches-table')->assertSuccessful();
+        $this->artisan('make:queue-failed-table')->assertSuccessful();
+
+        $this->assertMigrationFileExists('create_job_batches_table.php');
+        $this->assertMigrationFileExists('create_failed_jobs_table.php');
+    }
+
     public function testCreateMakesMigrationInTheSelectedModule(): void
     {
         $module = $this->createTemporaryModule('shop');
