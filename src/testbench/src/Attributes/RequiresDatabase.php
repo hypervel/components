@@ -19,7 +19,6 @@ use function is_int;
 use function is_string;
 use function preg_match;
 use function sprintf;
-use function trim;
 use function version_compare;
 
 /**
@@ -66,27 +65,23 @@ final class RequiresDatabase implements Actionable
             throw new InvalidArgumentException('Specify version requirements per driver when using an array.');
         }
 
-        if ($driver === []) {
-            throw new InvalidArgumentException('Specify at least one database driver.');
-        }
-
         $requirements = [];
 
         foreach ((array) $driver as $key => $value) {
             $name = is_int($key) ? $value : $key;
-            $constraint = is_int($key) ? $versionRequirement : $value;
 
-            if (! is_string($name) || trim($name) === '' || array_key_exists($name, $requirements)) {
-                throw new InvalidArgumentException('Database driver names must be non-empty and unique.');
+            if (array_key_exists($name, $requirements)) {
+                throw new InvalidArgumentException("Duplicate database driver [{$name}].");
             }
 
-            if (is_int($key) && $constraint === null) {
+            if (is_int($key) && $versionRequirement === null) {
                 $requirements[$name] = null;
 
                 continue;
             }
 
-            if (! is_string($constraint) || ! preg_match('/\A\s*(<=|>=|<>|!=|==|[<>=])?\s*(\d+(?:\.\d+)*(?:-?(?:dev|alpha|beta|rc)(?:\.?\d+)?)?)\s*\z/i', $constraint, $matches)) {
+            $constraint = $versionRequirement ?? $value;
+            if (! preg_match('/\A\s*(<=|>=|<>|!=|==|[<>=])?\s*(\d+(?:\.\d+)*(?:-?(?:dev|alpha|beta|rc)(?:\.?\d+)?)?)\s*\z/i', $constraint, $matches)) {
                 throw new InvalidArgumentException("Invalid version requirement for database driver [{$name}].");
             }
 

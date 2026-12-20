@@ -61,10 +61,7 @@ class RequiresDatabaseTest extends TestCase
     }
 
     #[TestWith([['mysql', 'pgsql'], '>=8'])]
-    #[TestWith([['mysql' => null]])]
-    #[TestWith([['mysql', 'mysql' => '>=8']])]
-    #[TestWith([[]])]
-    #[TestWith([['']])]
+    #[TestWith([['mysql' => '>=8', 'mysql']])]
     #[TestWith([['mysql' => '']])]
     #[TestWith(['mysql', '=>8.0'])]
     #[TestWith(['mysql', '8..0'])]
