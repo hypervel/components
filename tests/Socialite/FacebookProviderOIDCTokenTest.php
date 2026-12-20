@@ -21,10 +21,9 @@ use UnexpectedValueException;
 use function array_filter;
 use function array_map;
 use function count;
-use function Hypervel\Coroutine\parallel;
+use function Hypervel\Coroutine\wait;
 use function json_encode;
 use function time;
-use function usleep;
 
 class FacebookProviderOIDCTokenTest extends TestCase
 {
@@ -110,30 +109,26 @@ class FacebookProviderOIDCTokenTest extends TestCase
         $provider = $this->getProvider();
         $key = $this->createRsaKeyPair('current-key');
 
-        [$nonceA, $nonceB] = parallel([
-            function () use ($provider, $key): string {
-                $httpClient = Double::for(Client::class)->strict();
-                $httpClient->expects('get')->resolves(function () use ($key): Response {
-                    // Suspend this verification after its nonce is set.
-                    usleep(5000);
+        $httpClient = Double::for(Client::class)->strict();
+        $httpClient->expects('get')
+            ->with('https://limited.facebook.com/.well-known/oauth/openid/jwks/')
+            ->resolves(function () use ($provider, $key): Response {
+                // Run a concurrent verification in a fresh coroutine after this verification sets its nonce.
+                $nonceB = wait(function () use ($provider, $key): string {
+                    $this->expectJwksResponses($provider, [$key]);
 
-                    return new Response(body: json_encode($this->jwks($key)));
+                    return $provider->userFromToken($this->createSignedToken($key, nonce: 'nonce-b'), 'nonce-b')->getRaw()['nonce'];
                 });
-                $provider->setHttpClient($httpClient);
 
-                return $provider->userFromToken($this->createSignedToken($key, nonce: 'nonce-a'), 'nonce-a')->getRaw()['nonce'];
-            },
-            function () use ($provider, $key): string {
-                usleep(2500);
+                $this->assertSame('nonce-b', $nonceB);
 
-                $this->expectJwksResponses($provider, [$key]);
+                return new Response(body: json_encode($this->jwks($key)));
+            });
+        $provider->setHttpClient($httpClient);
 
-                return $provider->userFromToken($this->createSignedToken($key, nonce: 'nonce-b'), 'nonce-b')->getRaw()['nonce'];
-            },
-        ]);
+        $nonceA = $provider->userFromToken($this->createSignedToken($key, nonce: 'nonce-a'), 'nonce-a')->getRaw()['nonce'];
 
         $this->assertSame('nonce-a', $nonceA);
-        $this->assertSame('nonce-b', $nonceB);
     }
 
     public function testItAcceptsConfiguredTrustedAudiences(): void
