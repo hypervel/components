@@ -43,7 +43,7 @@ class MercureBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;
 
-    public const string DEFAULT_TOPIC_PREFIX = 'https://laravel.alt/echo/';
+    public const string DEFAULT_TOPIC_PREFIX = 'https://hypervel.alt/echo/';
 
     /**
      * Create a new broadcaster instance.
@@ -60,7 +60,7 @@ class MercureBroadcaster extends Broadcaster
      * The topic prefix namespaces every hub topic: it keeps Hypervel topics
      * from colliding with other publishers sharing the hub, and lets two
      * applications sharing one hub (and one JWT secret) stay apart. The
-     * default is a "laravel.alt" URL: ".alt" is reserved outside the DNS
+     * default is a "hypervel.alt" URL: ".alt" is reserved outside the DNS
      * ([RFC 9476](https://www.rfc-editor.org/rfc/rfc9476.html)), so the
      * IRI is guaranteed non-resolvable and unsquattable.
      */
