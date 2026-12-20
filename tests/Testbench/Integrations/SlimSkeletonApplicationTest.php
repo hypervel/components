@@ -9,7 +9,7 @@ use Hypervel\Routing\Router;
 use Hypervel\Testbench\Attributes\DefineRoute;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\WithWorkbench;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 #[WithConfig('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class WrapperCollapseTest extends FacadeDocumenterTestCase
+class WrapperCollapseTest extends TestCase
 {
     public function testClassStringCollapsesToString(): void
     {

@@ -10,7 +10,6 @@ use Hypervel\Data\Attributes\Hidden;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Eloquent\DataCollectionEloquentCast;
 use Hypervel\Data\Exceptions\CannotCastData;
@@ -26,7 +25,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Crypt;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Fluent;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\AbstractData\AbstractData;
 use Hypervel\Tests\Data\Fixtures\AbstractData\AbstractDataA;
 use Hypervel\Tests\Data\Fixtures\AbstractData\AbstractDataB;
@@ -43,6 +41,7 @@ use Hypervel\Tests\Data\Fixtures\PropertyMorphableDataA;
 use Hypervel\Tests\Data\Fixtures\PropertyMorphableDataB;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataCollection;
+use Hypervel\Tests\Data\TestCase;
 use JsonException;
 use RuntimeException;
 use stdClass;
@@ -57,14 +56,6 @@ use function str_repeat;
 class DataCollectionEloquentCastTest extends TestCase
 {
     use RefreshDatabase;
-
-    /**
-     * Get package providers for the data collection cast test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Define deterministic encryption configuration before providers boot.

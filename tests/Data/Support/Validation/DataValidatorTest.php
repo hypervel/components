@@ -10,7 +10,6 @@ use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\Access\Response as AuthorizationResponse;
 use Hypervel\Container\Attributes\Config;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Validation\ValidationRule as ValidationRuleContract;
 use Hypervel\Data\Attributes\Computed;
@@ -37,7 +36,6 @@ use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
@@ -61,8 +59,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\Factory as ValidationFactory;
 use Hypervel\Validation\Rule as NativeRule;
 use Hypervel\Validation\Rules\Confirmed as ConfirmedRule;
@@ -88,14 +86,6 @@ use function usleep;
 
 class DataValidatorTest extends TestCase
 {
-    /**
-     * Get package providers for the validation test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test request-only validation leaves ordinary arrays on the lean path.
      */

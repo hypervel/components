@@ -9,6 +9,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
+use Hypervel\Testbench\TestCase;
 
 use function Hypervel\Coroutine\parallel;
 use function serialize;
@@ -16,7 +17,7 @@ use function spl_object_id;
 use function unserialize;
 use function usleep;
 
-class RouteCoroutineIsolationTest extends RoutingTestCase
+class RouteCoroutineIsolationTest extends TestCase
 {
     public function testParametersAreIsolatedBetweenCoroutines(): void
     {

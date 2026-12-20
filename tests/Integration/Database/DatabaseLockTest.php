@@ -12,6 +12,7 @@ use Hypervel\Database\QueryException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -19,7 +20,6 @@ use JMac\Testing\Matching\Argument;
 use PDOException;
 use PHPUnit\Framework\Attributes\TestWith;
 
-use function in_array;
 use function str_repeat;
 
 #[WithMigration('cache')]
@@ -53,12 +53,10 @@ class DatabaseLockTest extends DatabaseTestCase
         $otherLock->release();
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb'])]
     public function testOverlongLockNamesFailWithoutLeavingATruncatedLock(): void
     {
-        if (! in_array($this->driver, ['mysql', 'mariadb'], true)) {
-            $this->markTestSkipped('Only MySQL and MariaDB truncate overlong names with INSERT IGNORE.');
-        }
-
+        // INSERT IGNORE would silently truncate the lock name on MySQL and MariaDB.
         try {
             Cache::store('database')->lock(str_repeat('a', 300))->get();
             $this->fail('The overlong lock name was accepted.');
@@ -98,14 +96,12 @@ class DatabaseLockTest extends DatabaseTestCase
         $this->assertFalse($lock->refresh());
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb'])]
     #[TestWith(['get'])]
     #[TestWith(['refresh'])]
     public function testAnUnchangedUpdateIsConfirmedAgainstTheCurrentRowRatherThanATransactionSnapshot(string $operation): void
     {
-        if (! in_array($this->driver, ['mysql', 'mariadb'], true)) {
-            $this->markTestSkipped('Only MySQL and MariaDB count changed rows, so only they read the lock back after an update.');
-        }
-
+        // MySQL and MariaDB count only changed rows, so the lock must be read back after a no-op update.
         $config = $this->app->make('config');
         $config->set('database.connections.other', $config->array('database.connections.' . $config->string('database.default')));
         CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfSecond());

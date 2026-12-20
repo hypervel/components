@@ -4,24 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Console;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Artisan;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Saloon\TestCase;
 
 class ListCommandTest extends TestCase
 {
     protected string $integrationsPath;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test environment.

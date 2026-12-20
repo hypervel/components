@@ -10,12 +10,12 @@ use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 /**
  * Tests for Scout's queue dispatch behavior, including after_commit support.
  */
-class QueueDispatchTest extends ScoutTestCase
+class QueueDispatchTest extends TestCase
 {
     public function testQueueMakeSearchableDispatchesJobWhenQueueEnabled(): void
     {

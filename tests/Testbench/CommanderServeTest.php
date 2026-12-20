@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Testbench;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Concerns\Database\InteractsWithSqliteDatabaseFile;
 use Hypervel\Testbench\Foundation\Process\ProcessDecorator;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Testbench\Fixtures\ServeMasterReadyServiceProvider;
 use Hypervel\Tests\Testbench\Fixtures\ServeWorkerConfigurationServiceProvider;

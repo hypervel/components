@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Http\Client\StrayRequestException;
 use Hypervel\Saloon\Facades\Saloon;
@@ -13,24 +12,15 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Hypervel has no process-global Saloon configuration. Global middleware belongs to the Saloon manager, and requests
 // are sent through named Hypervel HTTP connections rather than configurable senders.
 class ConfigTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testTheConfigCanSpecifyGlobalMiddleware(): void
     {
         $mockClient = new MockClient([

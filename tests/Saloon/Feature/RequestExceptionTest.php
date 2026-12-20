@@ -9,7 +9,6 @@ use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as PsrResponse;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Http\Client\RequestException as HttpRequestException;
@@ -21,9 +20,7 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\BadResponseConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomExceptionConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomFailHandlerConnector;
@@ -35,6 +32,7 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\CustomExceptionUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\CustomFailHandlerRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\NotFoundFailedRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
@@ -45,14 +43,6 @@ use function sprintf;
 // prepareMessage().
 class RequestExceptionTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     // The real-transport case runs against the engine test server in tests/Integration/Saloon/Feature.
 
     public function testYouCanUseTheToExceptionMethodToGetTheDefaultRequestExceptionException(): void

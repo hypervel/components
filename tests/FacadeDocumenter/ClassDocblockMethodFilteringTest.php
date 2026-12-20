@@ -8,7 +8,7 @@ use function implode;
 use function preg_match;
 use function preg_match_all;
 
-class ClassDocblockMethodFilteringTest extends FacadeDocumenterTestCase
+class ClassDocblockMethodFilteringTest extends TestCase
 {
     /**
      * Filter class-level methods by their structured metadata.

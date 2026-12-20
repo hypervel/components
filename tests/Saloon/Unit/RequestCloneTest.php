@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit;
 
 use GuzzleHttp\Cookie\CookieJar;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Cache\Traits\HasCaching;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Faking\MockClient;
@@ -13,23 +12,14 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function array_unique;
 
 class RequestCloneTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testCloningARequestAfterQueryIsInitializedGivesIndependentQueryBags(): void
     {
         $original = (new UserRequest)->withQueryParameters(['key' => 'value']);

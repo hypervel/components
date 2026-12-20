@@ -27,7 +27,7 @@ use Swoole\Server;
 
 use function array_replace;
 
-class EventDispatcherTest extends ReverbTestCase
+class EventDispatcherTest extends TestCase
 {
     public function testCanPublishAnEventWhenEnabled(): void
     {

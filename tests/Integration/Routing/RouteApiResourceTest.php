@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\ApiResourceTaskController;
 use Hypervel\Tests\Routing\Fixtures\ApiResourceTestController;
 
-class RouteApiResourceTest extends RoutingTestCase
+class RouteApiResourceTest extends TestCase
 {
     public function testApiResource(): void
     {

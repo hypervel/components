@@ -16,12 +16,12 @@ use Hypervel\Routing\ImplicitRouteBinding;
 use Hypervel\Routing\Route;
 use Hypervel\Tests\Routing\Fixtures\CategoryBackedEnum;
 use Hypervel\Tests\Routing\Fixtures\CategoryEnum;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use LogicException;
 use ReflectionProperty;
 use WeakMap;
 
-class ImplicitRouteBindingTest extends RoutingTestCase
+class ImplicitRouteBindingTest extends TestCase
 {
     public function testItDoesNotInspectTheActionWhenTheRouteHasNoParameters(): void
     {

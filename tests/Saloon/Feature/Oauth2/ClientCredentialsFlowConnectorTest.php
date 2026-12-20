@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Feature\Oauth2;
 
 use DateTimeImmutable;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Contracts\OAuthAuthenticator;
 use Hypervel\Saloon\Exceptions\OAuthConfigValidationException;
 use Hypervel\Saloon\Facades\Saloon;
@@ -14,15 +13,14 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Authenticators\CustomOAuthAuthenticator;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\ClientCredentialsBasicAuthConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\ClientCredentialsConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomRequestClientCredentialsConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\NoConfigClientCredentialsConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\OAuth\CustomClientCredentialsAccessTokenRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
@@ -33,14 +31,6 @@ use function base64_encode;
 // the connector. Upstream's global clock is the framework Date clock.
 class ClientCredentialsFlowConnectorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testYouCanGetTheAuthenticatorFromTheConnector(): void
     {
         $mockClient = new MockClient([

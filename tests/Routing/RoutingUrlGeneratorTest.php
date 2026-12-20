@@ -21,7 +21,7 @@ use Hypervel\Tests\Routing\Fixtures\CategoryBackedEnum;
 use Hypervel\Tests\Routing\Fixtures\CategoryEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteDomainEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteNameEnum;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -40,7 +40,7 @@ use function str_replace;
 use function urldecode;
 use function usleep;
 
-class RoutingUrlGeneratorTest extends RoutingTestCase
+class RoutingUrlGeneratorTest extends TestCase
 {
     public function testBasicGeneration(): void
     {

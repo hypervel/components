@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Sanctum;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\TestCase;
 
 abstract class DatabaseTestCase extends TestCase
 {

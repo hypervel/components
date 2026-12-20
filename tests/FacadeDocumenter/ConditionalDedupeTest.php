@@ -9,7 +9,7 @@ use function count;
 use function explode;
 use function preg_match;
 
-class ConditionalDedupeTest extends FacadeDocumenterTestCase
+class ConditionalDedupeTest extends TestCase
 {
     public function testDuplicateNullAcrossBranchesIsDeduped(): void
     {

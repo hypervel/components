@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class StaticPrefixGuardTest extends FacadeDocumenterTestCase
+class StaticPrefixGuardTest extends TestCase
 {
     /**
      * When the proxy's @method tag is explicitly static, the AST-based

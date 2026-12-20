@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
 use Hypervel\Reverb\Servers\Hypervel\Connection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use Swoole\WebSocket\Server as WebSocketServer;
 
-class ConnectionTest extends ReverbTestCase
+class ConnectionTest extends TestCase
 {
     public function testIdReturnsFd(): void
     {

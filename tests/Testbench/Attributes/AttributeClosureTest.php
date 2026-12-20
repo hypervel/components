@@ -11,7 +11,7 @@ use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\DefineRoute;
 use Hypervel\Testbench\Attributes\ResolvesHypervel;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 #[DefineEnvironment(static function (ApplicationContract $app): void {

@@ -9,7 +9,7 @@ use Hypervel\Reverb\Jobs\PingInactiveConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use RuntimeException;
@@ -17,7 +17,7 @@ use Swoole\WebSocket\Server;
 
 use function time;
 
-class PingInactiveConnectionsTest extends ReverbTestCase
+class PingInactiveConnectionsTest extends TestCase
 {
     public function testPingsInactiveConnectionsIncludingConnectionsWithoutSubscriptions(): void
     {

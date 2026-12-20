@@ -9,12 +9,9 @@ use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\OpenTelemetryManager;
-use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
-use Hypervel\Testbench\TestCase;
 use OpenTelemetry\API\Globals;
 use OpenTelemetry\SDK\Logs\NoopLoggerProvider;
 use OpenTelemetry\SDK\Metrics\NoopMeterProvider;
@@ -71,11 +68,6 @@ class DisabledOpenTelemetryServiceProviderTest extends TestCase
                 unset($_ENV['OTEL_SDK_DISABLED']);
             }
         }
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [OpenTelemetryServiceProvider::class];
     }
 
     public function testDisabledSdkInstallsNoopProvidersAndLazyCoroutineContextStorage(): void

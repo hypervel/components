@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Routing\Router;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -18,13 +17,6 @@ use function password_hash;
 
 class AuthenticateRequestsTest extends DatabaseTestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
-
     protected function defineEnvironment(ApplicationContract $app): void
     {
         parent::defineEnvironment($app);

@@ -9,6 +9,7 @@ use Hypervel\Support\Facades\Log;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Exceptions\DeprecatedException;
 use Hypervel\Testbench\Foundation\Env;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function str_contains;

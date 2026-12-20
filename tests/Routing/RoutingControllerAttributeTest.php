@@ -9,10 +9,10 @@ use Hypervel\Routing\Attributes\Controllers\Middleware;
 use Hypervel\Routing\Controller as RoutingController;
 use Hypervel\Routing\Controllers\HasMiddleware;
 use Hypervel\Routing\Route;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use Override;
 
-class RoutingControllerAttributeTest extends RoutingTestCase
+class RoutingControllerAttributeTest extends TestCase
 {
     public function testControllerMiddlewareAttributesAreInherited(): void
     {

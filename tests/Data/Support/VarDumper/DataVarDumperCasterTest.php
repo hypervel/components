@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support\VarDumper\DataVarDumperCasterTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Contracts\TransformableData;
 use Hypervel\Data\CursorPaginatedDataCollection;
@@ -18,9 +17,9 @@ use Hypervel\Data\Resource;
 use Hypervel\Data\Support\VarDumper\DataVarDumperCaster;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\Paginator;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDto;
+use Hypervel\Tests\Data\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
@@ -33,14 +32,6 @@ use function array_key_exists;
 
 class DataVarDumperCasterTest extends TestCase
 {
-    /**
-     * Get package providers for the VarDumper caster test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCasterReturnsTheCurrentMappedLogicalView(): void
     {
         $data = new DumpData(

@@ -34,24 +34,4 @@ abstract class DatabaseTestCase extends TestCase
 
         $this->driver = $config->string("database.connections.{$connection}.driver", 'sqlite');
     }
-
-    /**
-     * Skip this test if not running on the specified driver.
-     */
-    protected function skipUnlessDriver(string $driver): void
-    {
-        if ($this->driver !== $driver) {
-            $this->markTestSkipped("This test requires the {$driver} database driver.");
-        }
-    }
-
-    /**
-     * Skip this test if running on the specified driver.
-     */
-    protected function skipIfDriver(string $driver): void
-    {
-        if ($this->driver === $driver) {
-            $this->markTestSkipped("This test cannot run on the {$driver} database driver.");
-        }
-    }
 }

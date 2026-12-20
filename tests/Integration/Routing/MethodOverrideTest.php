@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 
-class MethodOverrideTest extends RoutingTestCase
+class MethodOverrideTest extends TestCase
 {
     public function testPostBodyMethodOverrideDispatchesToPutRoute(): void
     {

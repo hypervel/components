@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Horizon;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\DevCommands;
 use Hypervel\Horizon\Horizon;
-use Hypervel\Horizon\HorizonServiceProvider;
-use Hypervel\Testbench\TestCase;
 
 use function array_column;
 use function Hypervel\Coroutine\parallel;
@@ -16,13 +13,6 @@ use function usleep;
 
 class HorizonTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
-    }
-
     public function testCspNonceIsNotRenderedWhenNotSet(): void
     {
         $this->assertStringContainsString('<style data-scheme="light">', (string) Horizon::css());

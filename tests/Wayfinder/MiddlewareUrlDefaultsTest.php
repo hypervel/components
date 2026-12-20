@@ -9,50 +9,13 @@ use Hypervel\Contracts\Http\Kernel;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Wayfinder\Fixtures\Middleware\GlobalUrlDefaultsMiddleware;
 use Hypervel\Tests\Wayfinder\Fixtures\Middleware\UrlDefaultsMiddleware;
-use Hypervel\Wayfinder\WayfinderServiceProvider;
 
 use function Hypervel\Filesystem\join_paths;
 
-class MiddlewareUrlDefaultsTest extends TestCase
+class MiddlewareUrlDefaultsTest extends GenerateCommandTestCase
 {
-    private string $tempPath;
-
-    private Filesystem $files;
-
-    /**
-     * Get package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [WayfinderServiceProvider::class];
-    }
-
-    /**
-     * Set up the test environment.
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->files = new Filesystem;
-        $this->tempPath = ParallelTesting::tempDir('wayfinder-middleware');
-        $this->files->deleteDirectory($this->tempPath);
-    }
-
-    /**
-     * Clean up the test environment.
-     */
-    protected function tearDown(): void
-    {
-        $this->files->deleteDirectory($this->tempPath);
-
-        parent::tearDown();
-    }
-
     /**
      * Generate the named routes and return the given directory's index file.
      */
@@ -63,7 +26,7 @@ class MiddlewareUrlDefaultsTest extends TestCase
             '--skip-actions' => true,
         ])->assertSuccessful();
 
-        return $this->files->get(join_paths($this->tempPath, 'routes', $directory, 'index.ts'));
+        return (new Filesystem)->get(join_paths($this->tempPath, 'routes', $directory, 'index.ts'));
     }
 
     #[DefineEnvironment('aliasUrlDefaultsMiddleware')]

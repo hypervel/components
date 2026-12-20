@@ -6,8 +6,8 @@ namespace Hypervel\Tests\Testbench\Foundation\Console\Actions;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Foundation\Console\Actions\EnsureDirectoryExists;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Console\Fixtures\ComponentsFactory;
-use Hypervel\Tests\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;

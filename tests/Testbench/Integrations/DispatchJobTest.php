@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Testbench\Integrations;
 use Hypervel\Contracts\Bus\QueueingDispatcher;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Testing\Fakes\BusFake;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Workbench\App\Jobs\RegisterUser;
 

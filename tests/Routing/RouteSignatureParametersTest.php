@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Routing\RouteSignatureParametersTest;
 use Closure;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Routing\RouteSignatureParameters;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionException;
 use ReflectionFunction;
@@ -18,7 +18,7 @@ use WeakMap;
 
 use function serialize;
 
-class RouteSignatureParametersTest extends RoutingTestCase
+class RouteSignatureParametersTest extends TestCase
 {
     public function testItCanExtractTheRouteActionSignatureParameters(): void
     {

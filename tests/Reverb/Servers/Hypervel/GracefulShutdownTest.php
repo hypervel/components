@@ -23,7 +23,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -39,7 +39,7 @@ use function ini_set;
 use function substr_count;
 use function usleep;
 
-class GracefulShutdownTest extends ReverbTestCase
+class GracefulShutdownTest extends TestCase
 {
     // ── Drain connections ─────────────────────────────────────────────
 

@@ -15,7 +15,7 @@ use Hypervel\Scout\Scout;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\go;
@@ -27,7 +27,7 @@ use function usleep;
  * Scout uses Context::set/get for per-coroutine state, ensuring that one
  * coroutine's import, sync-disable, or force-save state doesn't affect another.
  */
-class CoroutineSafetyTest extends ScoutTestCase
+class CoroutineSafetyTest extends TestCase
 {
     public function testDisableSyncingIsCoroutineIsolated(): void
     {

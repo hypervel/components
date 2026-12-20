@@ -8,7 +8,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Testbench\Attributes\ResolvesHypervel;
 use Hypervel\Testbench\Foundation\Env;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\package_path;

@@ -11,25 +11,16 @@ use Hypervel\RateLimiter\LimitResult;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\RateLimit\Exceptions\RateLimitReachedException;
 use Hypervel\Saloon\RateLimit\Queue\ReleaseOnRateLimit;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Queue;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Jobs\ApiRateLimitedJob;
+use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
 
 // ReleaseOnRateLimit is the job middleware in place of upstream's Helpers\ApiRateLimited.
 class JobMiddlewareTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Define the environment setup.
      */

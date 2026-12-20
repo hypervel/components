@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\CreatableSingletonTestController;
 use Hypervel\Tests\Routing\Fixtures\NestedSingletonTestController;
 use Hypervel\Tests\Routing\Fixtures\SingletonTestController;
 
-class RouteSingletonTest extends RoutingTestCase
+class RouteSingletonTest extends TestCase
 {
     public function testSingletonDefaults(): void
     {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Testbench\Attributes\UsesVendor;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\Process;
 

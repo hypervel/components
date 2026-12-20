@@ -11,13 +11,13 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Support\Facades\Queue;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use ReflectionProperty;
 
 use function array_replace;
 
-class DeferredWebhookManagerTest extends ReverbTestCase
+class DeferredWebhookManagerTest extends TestCase
 {
     protected DeferredWebhookManager $manager;
 

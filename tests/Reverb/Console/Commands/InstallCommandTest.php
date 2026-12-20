@@ -7,14 +7,14 @@ namespace Hypervel\Tests\Reverb\Console\Commands;
 use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\ParallelTesting;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use RuntimeException;
 
 use function file_get_contents;
 use function file_put_contents;
 
-class InstallCommandTest extends ReverbTestCase
+class InstallCommandTest extends TestCase
 {
     private string $envDirectory;
 

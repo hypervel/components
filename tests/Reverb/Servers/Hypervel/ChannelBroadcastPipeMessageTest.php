@@ -12,14 +12,14 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\MetricsRequestPipeMessage;
 use Hypervel\Reverb\Servers\Hypervel\MetricsResponsePipeMessage;
 use Hypervel\Reverb\Servers\Hypervel\TerminateUserPipeMessage;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Server;
 
-class ChannelBroadcastPipeMessageTest extends ReverbTestCase
+class ChannelBroadcastPipeMessageTest extends TestCase
 {
     public function testPipeMessageBroadcastsToLocalConnections(): void
     {

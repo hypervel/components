@@ -10,8 +10,12 @@ use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
+use PHPUnit\Framework\Attributes\Large;
 
-abstract class QueryTimeoutTestCase extends DatabaseTestCase
+#[Large]
+#[RequiresDatabase(['mysql', 'mariadb'])]
+class QueryTimeoutTest extends DatabaseTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void
     {
@@ -100,12 +104,12 @@ abstract class QueryTimeoutTestCase extends DatabaseTestCase
             $callback();
             $this->fail('Expected the database statement timeout to interrupt the query.');
         } catch (QueryException $exception) {
-            $this->assertMatchesRegularExpression($this->timeoutErrorPattern(), $exception->getMessage());
+            $pattern = match ($this->driver) {
+                'mysql' => '/(?:3024|maximum statement execution time exceeded)/i',
+                'mariadb' => '/(?:1969|max_statement_time exceeded)/i',
+            };
+
+            $this->assertMatchesRegularExpression($pattern, $exception->getMessage());
         }
     }
-
-    /**
-     * Get the database-specific timeout error pattern.
-     */
-    abstract protected function timeoutErrorPattern(): string;
 }

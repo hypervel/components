@@ -6,11 +6,12 @@ namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\Integration\CategoryBackedEnum;
 
 use function str_repeat;
 
-class ImplicitBackedEnumRouteBindingTest extends RoutingTestCase
+class ImplicitBackedEnumRouteBindingTest extends TestCase
 {
     /**
      * Define the application environment.

@@ -12,12 +12,12 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Scout\Fixtures\Models\ConditionalSearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\UuidSearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 /**
  * Tests for MakeRangeSearchable job.
  */
-class MakeRangeSearchableTest extends ScoutTestCase
+class MakeRangeSearchableTest extends TestCase
 {
     public function testJobFailsOnTimeout(): void
     {

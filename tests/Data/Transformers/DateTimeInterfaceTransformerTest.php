@@ -10,26 +10,19 @@ use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
-use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Transformers\DateTimeInterfaceTransformer;
 use Hypervel\Support\Carbon as HypervelCarbon;
 use Hypervel\Support\CarbonImmutable as HypervelCarbonImmutable;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 class DateTimeInterfaceTransformerTest extends TestCase
 {
     use VerifiesDoubles;
-
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanTransformDates(): void
     {

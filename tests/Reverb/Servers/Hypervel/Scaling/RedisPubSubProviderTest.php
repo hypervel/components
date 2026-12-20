@@ -29,7 +29,7 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisPubSubProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Matching\Argument;
@@ -48,7 +48,7 @@ use function is_int;
 use function json_decode;
 use function usleep;
 
-class RedisPubSubProviderTest extends ReverbTestCase
+class RedisPubSubProviderTest extends TestCase
 {
     protected Logger $logger;
 

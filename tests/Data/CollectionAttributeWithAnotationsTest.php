@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\CollectionAttributeWithAnotationsTest;
 
-use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Collections\SimpleDataCollectionWithAnotations;
 use Hypervel\Tests\Data\Fixtures\DataValidationAsserter;
 use Hypervel\Tests\Data\Fixtures\DataWithSimpleDataCollectionWithAnotations;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 
 class CollectionAttributeWithAnotationsTest extends TestCase
 {
@@ -21,14 +19,6 @@ class CollectionAttributeWithAnotationsTest extends TestCase
             ['string' => 'string3'],
         ],
     ];
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanCreateADataObjectWithACollectionAttributeFromArrayAndBack(): void
     {

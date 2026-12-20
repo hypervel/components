@@ -8,12 +8,10 @@ use __PHP_Incomplete_Class;
 use ErrorException;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\WithCast;
 use Hypervel\Data\Casts\Uncastable;
 use Hypervel\Data\Casts\UnserializeCast;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Annotations\DataIterableAnnotationReader;
 use Hypervel\Data\Support\Creation\CreationContext;
 use Hypervel\Data\Support\DataConfig;
@@ -22,9 +20,9 @@ use Hypervel\Data\Support\Factories\DataPropertyFactory;
 use Hypervel\Data\Support\Factories\DataTypeFactory;
 use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use LogicException;
 use ReflectionClass;
 use Swoole\Coroutine\CanceledException;
@@ -34,14 +32,6 @@ use function serialize;
 
 class UnserializeCastTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testWillUnserializeAnObject(): void
     {
         $value = serialize(DummyBackedEnum::FOO);

@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\MagicalCreationTest;
 
 use Closure;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateDataCollectable;
 use Hypervel\Data\PaginatedDataCollection;
 use Hypervel\Data\Support\Creation\CreationContext;
@@ -19,7 +17,6 @@ use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\DataCollections\CustomDataCollection;
 use Hypervel\Tests\Data\Fixtures\DataWithMultipleArgumentCreationMethod;
 use Hypervel\Tests\Data\Fixtures\DummyDto;
@@ -28,6 +25,7 @@ use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\Models\DummyModel;
 use Hypervel\Tests\Data\Fixtures\Models\DummyModelWithCasts;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SplObjectStorage;
 
@@ -38,14 +36,6 @@ use function strtoupper;
 
 class MagicalCreationTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanCreateDataUsingAMagicalMethod(): void
     {
         $data = new class('') extends Data {

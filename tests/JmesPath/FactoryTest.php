@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\JmesPath;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\Factory;
-use Hypervel\JmesPath\JmesPathServiceProvider;
-use Hypervel\Testbench\TestCase;
 use WeakReference;
 
 use function json_decode;
@@ -23,16 +20,6 @@ use function unserialize;
 
 class FactoryTest extends TestCase
 {
-    /**
-     * Get package providers.
-     *
-     * @return array<int, class-string>
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [JmesPathServiceProvider::class];
-    }
-
     public function testReusesCompiledExpressionsForTheSameModeAndLimits(): void
     {
         $factory = $this->app->make(Factory::class);

@@ -12,12 +12,12 @@ use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Tests\Scout\Fixtures\Models\BookmarkWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\ChirpWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\NoteWithSearchUsing;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function substr_count;
 
-class SearchUsingAliasesTest extends ScoutTestCase
+class SearchUsingAliasesTest extends TestCase
 {
     /**
      * Configure Scout to use the database engine.

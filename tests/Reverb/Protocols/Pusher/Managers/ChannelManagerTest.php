@@ -12,7 +12,7 @@ use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ScopedChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelConnectionManager;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,7 +23,7 @@ use Throwable;
 use function array_keys;
 use function json_encode;
 
-class ChannelManagerTest extends ReverbTestCase
+class ChannelManagerTest extends TestCase
 {
     protected FakeConnection $connection;
 

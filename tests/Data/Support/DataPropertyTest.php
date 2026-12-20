@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Data\Support;
 
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\AutoClosureLazy;
 use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
@@ -25,7 +24,6 @@ use Hypervel\Data\Attributes\WithTransformer;
 use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Casts\DateTimeInterfaceCast;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Mappers\KebabCaseMapper;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
@@ -44,10 +42,10 @@ use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
 use Hypervel\Data\Transformers\DateTimeInterfaceTransformer;
 use Hypervel\Data\Transformers\Transformer;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Models\DummyModel;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
+use Hypervel\Tests\Data\TestCase;
 use ReflectionAttribute;
 use ReflectionClass;
 
@@ -57,14 +55,6 @@ use function strtoupper;
 
 class DataPropertyTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanGetTheCastAttributeWithArguments(): void
     {
         $helper = $this->resolveHelper(new class {

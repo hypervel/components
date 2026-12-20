@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 class DontDiscoverPackagesTest extends TestCase

@@ -13,7 +13,6 @@ use Hypervel\Cache\Repository;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Engine\Channel;
@@ -41,11 +40,10 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\Sender;
 use Hypervel\Saloon\RateLimit\Traits\HasRateLimits;
 use Hypervel\Saloon\SaloonManager;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -71,14 +69,6 @@ use function usleep;
 class PoolTest extends TestCase
 {
     use VerifiesDoubles;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     public function testAcceptsAnArrayForRequests(): void
     {

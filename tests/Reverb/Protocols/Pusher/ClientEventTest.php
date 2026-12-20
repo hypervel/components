@@ -11,13 +11,13 @@ use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 
 use function array_replace;
 use function json_encode;
 
-class ClientEventTest extends ReverbTestCase
+class ClientEventTest extends TestCase
 {
     protected ChannelConnectionManager $channelConnectionManager;
 

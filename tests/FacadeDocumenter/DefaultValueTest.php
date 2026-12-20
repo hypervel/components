@@ -14,7 +14,7 @@ use PHPStan\PhpDocParser\ParserConfig;
 
 use function preg_match;
 
-class DefaultValueTest extends FacadeDocumenterTestCase
+class DefaultValueTest extends TestCase
 {
     /**
      * Render string defaults without changing their values.

@@ -7,10 +7,10 @@ namespace Hypervel\Tests\Integration\Routing\RouteCanBackedEnumTest;
 use Hypervel\Auth\GenericUser;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\AbilityBackedEnum;
 
-class RouteCanBackedEnumTest extends RoutingTestCase
+class RouteCanBackedEnumTest extends TestCase
 {
     public function testSimpleRouteWithStringBackedEnumCanAbilityGuestForbiddenThroughTheFramework(): void
     {

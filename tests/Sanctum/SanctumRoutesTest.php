@@ -5,20 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 
 class SanctumRoutesTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
-
     protected function useCustomPrefix(ApplicationContract $app): void
     {
         $app->make('config')->set('sanctum.prefix', 'auth');

@@ -9,29 +9,15 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Database\Fixtures\Models\Integration\Post;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use Hypervel\Tests\Integration\Database\Fixtures\PostStringyKey;
 
-use function in_array;
 use function str_replace;
-use function version_compare;
 
 class EloquentDeleteTest extends DatabaseTestCase
 {
-    /**
-     * Check if the current MariaDB version supports DELETE with JOIN + ORDER BY + LIMIT.
-     * MariaDB 11.8.1 added support for multi-table DELETE with ORDER BY and LIMIT.
-     */
-    protected function mariaDbSupportsDeleteJoinLimit(): bool
-    {
-        if ($this->driver !== 'mariadb') {
-            return false;
-        }
-
-        return version_compare($this->getConnection()->getServerVersion(), '11.8.1', '>=');
-    }
-
     protected function afterRefreshingDatabase(): void
     {
         Schema::create('posts', function (Blueprint $table) {
@@ -69,17 +55,9 @@ class EloquentDeleteTest extends DatabaseTestCase
         $this->assertEquals($totalPosts - $deleteLimit, Post::query()->count());
     }
 
+    #[RequiresDatabase(['mariadb' => '>=11.8.1', 'pgsql', 'sqlite'])]
     public function testDeleteUseLimitWithJoins(): void
     {
-        // MySQL and MariaDB before 11.8.1 do not support limited joined deletes.
-        if ($this->driver === 'mysql') {
-            $this->markTestSkipped('MySQL does not support LIMIT on DELETE statements with JOIN clauses.');
-        }
-
-        if ($this->driver === 'mariadb' && ! $this->mariaDbSupportsDeleteJoinLimit()) {
-            $this->markTestSkipped('MariaDB < 11.8.1 does not support LIMIT on DELETE statements with JOIN clauses.');
-        }
-
         $totalPosts = 10;
         $deleteLimit = 1;
         $whereThreshold = 8;
@@ -101,16 +79,9 @@ class EloquentDeleteTest extends DatabaseTestCase
         $this->assertEquals($totalPosts - $deleteLimit, Post::query()->count());
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb' => '<11.8.1'])]
     public function testDeleteWithLimitAndJoinThrowsExceptionOnMySql(): void
     {
-        if (! in_array($this->driver, ['mysql', 'mariadb'], true)) {
-            $this->markTestSkipped('This test only applies to MySQL/MariaDB.');
-        }
-
-        if ($this->mariaDbSupportsDeleteJoinLimit()) {
-            $this->markTestSkipped('MariaDB 11.8.1+ supports LIMIT on DELETE statements with JOIN clauses.');
-        }
-
         $this->expectException(QueryException::class);
 
         for ($i = 0; $i < 10; ++$i) {

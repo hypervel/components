@@ -16,7 +16,7 @@ use Hypervel\Scout\Jobs\RemoveFromSearchUniquely;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Scout\Fixtures\Models\CustomScoutKeyModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -29,7 +29,7 @@ use function unserialize;
 /**
  * Tests for RemoveFromSearch job.
  */
-class RemoveFromSearchTest extends ScoutTestCase
+class RemoveFromSearchTest extends TestCase
 {
     use VerifiesDoubles;
 

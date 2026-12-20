@@ -21,14 +21,14 @@ use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteSignatureParameters;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 use WeakMap;
 
 use function array_unshift;
 
-class RouterExtensionTest extends RoutingTestCase
+class RouterExtensionTest extends TestCase
 {
     public function testBothDispatchPathsUseThePipelineAndMiddlewareHooks(): void
     {

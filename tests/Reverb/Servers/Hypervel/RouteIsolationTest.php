@@ -6,10 +6,10 @@ namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
 use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketServer;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use ReflectionMethod;
 
-class RouteIsolationTest extends ReverbTestCase
+class RouteIsolationTest extends TestCase
 {
     public function testReverbRouterRejectsNonReverbPaths(): void
     {

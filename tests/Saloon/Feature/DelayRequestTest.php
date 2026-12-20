@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Saloon\Feature;
 use DateInterval;
 use DateTimeInterface;
 use Exception;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Saloon\Cache\Contracts\Cacheable;
 use Hypervel\Saloon\Cache\Traits\HasCaching;
@@ -17,13 +16,12 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\RequestProperties\HasDelay;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 
 use function intdiv;
@@ -34,14 +32,6 @@ use function intdiv;
 // API use Http::fake(), which keeps Saloon's transport path.
 class DelayRequestTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     // REMOVED: async request delay works. sendAsync() is replaced by connector pools.
 
     public function testRequestDelayTakesPriorityOverConnectorDelay(): void

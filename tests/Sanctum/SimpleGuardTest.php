@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Routing\Router;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 
 use function hash;
@@ -28,13 +27,6 @@ class SimpleGuardTest extends DatabaseTestCase
                 'token_id' => $user?->currentAccessToken()?->id,
             ]);
         });
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
     }
 
     protected function defineEnvironment(ApplicationContract $app): void

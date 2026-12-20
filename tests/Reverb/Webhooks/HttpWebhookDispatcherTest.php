@@ -15,7 +15,7 @@ use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -24,7 +24,7 @@ use Swoole\Coroutine\CanceledException;
 
 use function array_replace;
 
-class HttpWebhookDispatcherTest extends ReverbTestCase
+class HttpWebhookDispatcherTest extends TestCase
 {
     public function testDispatchesJobForAllowedEvent(): void
     {

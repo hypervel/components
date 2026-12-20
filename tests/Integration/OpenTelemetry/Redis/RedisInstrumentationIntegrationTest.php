@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\OpenTelemetry\Redis;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\OpenTelemetry\Contracts\ExporterFactory;
 use Hypervel\OpenTelemetry\Instrumentation\RedisInstrumentation;
 use Hypervel\OpenTelemetry\OpenTelemetryManager;
-use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Support\Facades\Redis;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\OpenTelemetry\Fixtures\RecordingExporterFactory;
+use Hypervel\Tests\OpenTelemetry\TestCase;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
 
 use function array_map;
@@ -22,11 +20,6 @@ use function array_map;
 class RedisInstrumentationIntegrationTest extends TestCase
 {
     use InteractsWithRedis;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [OpenTelemetryServiceProvider::class];
-    }
 
     public function testBindingRefreshesAWarmedPoolAndRecordsTheNextRealCommand(): void
     {

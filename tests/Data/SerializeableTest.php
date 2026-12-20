@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateData;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Support\Lazy\DefaultLazy;
 use Hypervel\Http\Request;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\LazyData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
@@ -25,14 +22,6 @@ use function unserialize;
 class SerializeableTest extends TestCase
 {
     // Spatie's snapshots are inline expected strings, so a change to what an object serializes still fails.
-
-    /**
-     * Get package providers for the serialization test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanSerializeAndUnserializeADataObject(): void
     {

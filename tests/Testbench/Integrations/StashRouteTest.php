@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 

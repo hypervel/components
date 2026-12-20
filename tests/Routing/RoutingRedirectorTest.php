@@ -12,12 +12,13 @@ use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\Uri;
+use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
-class RoutingRedirectorTest extends RoutingTestCase
+class RoutingRedirectorTest extends TestCase
 {
     use VerifiesDoubles;
 

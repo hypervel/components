@@ -7,20 +7,11 @@ namespace Hypervel\Tests\Sanctum;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Sanctum\Sanctum;
-use Hypervel\Sanctum\SanctumServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TokenAbility;
 use Hypervel\Tests\Sanctum\Fixtures\User;
 
 class ActingAsTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
-
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set([

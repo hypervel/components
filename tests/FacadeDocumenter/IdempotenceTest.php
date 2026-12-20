@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class IdempotenceTest extends FacadeDocumenterTestCase
+class IdempotenceTest extends TestCase
 {
     public function testSecondRunProducesByteIdenticalOutput(): void
     {

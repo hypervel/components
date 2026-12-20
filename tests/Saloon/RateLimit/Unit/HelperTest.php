@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\RateLimit\Unit;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function date_default_timezone_get;
@@ -22,14 +21,6 @@ use function str_repeat;
 // HTTP-date formats, so a value strtotime() would read, such as an ISO date, gets the 60-second default.
 class HelperTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Define the environment setup.
      */

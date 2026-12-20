@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Support\Creation;
 
 use ArrayIterator;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\LoadRelation;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateDataCollectable;
 use Hypervel\Data\PaginatedDataCollection;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -21,7 +19,7 @@ use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use stdClass;
@@ -33,14 +31,6 @@ use function is_array;
 class DataCollectTest extends TestCase
 {
     use VerifiesDoubles;
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCollectsArraysAndExplicitDataCollectionsWithKeysPreserved(): void
     {

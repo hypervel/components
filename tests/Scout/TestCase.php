@@ -7,12 +7,9 @@ namespace Hypervel\Tests\Scout;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\ScoutServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Testbench\TestCase as BaseTestCase;
 
-/**
- * Base test case for Scout feature tests.
- */
-class ScoutTestCase extends TestCase
+abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
 

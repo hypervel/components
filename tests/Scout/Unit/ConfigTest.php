@@ -14,12 +14,12 @@ use Hypervel\Scout\Scout;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 /**
  * Tests for Scout configuration options.
  */
-class ConfigTest extends ScoutTestCase
+class ConfigTest extends TestCase
 {
     public function testCommandConcurrencyConfigIsUsed(): void
     {

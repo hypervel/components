@@ -5,28 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Tests\JmesPath;
 
 use Hypervel\Contracts\Console\Kernel;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Testbench\TestCase;
 
 use function dirname;
 
 class JmesPathServiceProviderTest extends TestCase
 {
-    /**
-     * Get package providers.
-     *
-     * @return array<int, class-string>
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [JmesPathServiceProvider::class];
-    }
-
     public function testMergesTheShippedPackageDefaults(): void
     {
         $this->assertSame(ExpressionLimits::DEFAULT_BYTES, config('jmespath.limits.bytes'));

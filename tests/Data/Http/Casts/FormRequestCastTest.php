@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Http\Casts\FormRequestCastTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Http\Casts\AsDataCollection;
 use Hypervel\Data\Resource;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Routing\Redirector;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use InvalidArgumentException;
 use stdClass;
 
@@ -22,14 +20,6 @@ use function array_keys;
 
 class FormRequestCastTest extends TestCase
 {
-    /**
-     * Get package providers for the FormRequest cast test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test Data, Dto, and Resource classes cast validated request input directly.
      */

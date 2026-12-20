@@ -10,7 +10,7 @@ use Hypervel\Reverb\Jobs\PruneStaleConnections;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use Swoole\WebSocket\Server;
@@ -18,7 +18,7 @@ use Swoole\WebSocket\Server;
 use function range;
 use function time;
 
-class PruneStaleConnectionsTest extends ReverbTestCase
+class PruneStaleConnectionsTest extends TestCase
 {
     public function testCleansUpStaleConnectionsIncludingConnectionsWithoutSubscriptions(): void
     {

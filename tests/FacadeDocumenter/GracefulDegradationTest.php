@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class GracefulDegradationTest extends FacadeDocumenterTestCase
+class GracefulDegradationTest extends TestCase
 {
     public function testPrototypeTypeResolutionErrorsAreNotTreatedAsMissingPrototypes(): void
     {

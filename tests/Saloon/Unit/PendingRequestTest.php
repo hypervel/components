@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Saloon\Contracts\Body\BodyRepository;
 use Hypervel\Saloon\Enums\Method;
@@ -21,16 +20,15 @@ use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Repositories\Body\StringBodyRepository;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\Auth\RequiresAuth;
 use Hypervel\Saloon\Traits\Body\HasJsonBody;
 use Hypervel\Saloon\Traits\Body\HasStringBody;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Stringable;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\StreamInterface;
 use stdClass;
@@ -365,14 +363,6 @@ class PendingRequestTest extends TestCase
             'Authorization' => 'Bearer second',
             'X-Api-Key' => 'new',
         ], $pendingRequest->headers());
-    }
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
     }
 
     /**

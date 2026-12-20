@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class GenericPreservationTest extends FacadeDocumenterTestCase
+class GenericPreservationTest extends TestCase
 {
     public function testArrayWithKeyAndValueTypes(): void
     {

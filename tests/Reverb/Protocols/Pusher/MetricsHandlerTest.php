@@ -14,7 +14,7 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\MetricsRequestPipeMessage;
 use Hypervel\Reverb\Servers\Hypervel\MetricsResponsePipeMessage;
 use Hypervel\Support\Facades\Log;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
@@ -28,7 +28,7 @@ use function is_scalar;
 use function sprintf;
 use function usleep;
 
-class MetricsHandlerTest extends ReverbTestCase
+class MetricsHandlerTest extends TestCase
 {
     protected MetricsHandler $metrics;
 

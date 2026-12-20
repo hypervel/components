@@ -8,14 +8,14 @@ use Attribute;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\ConnectionInterface;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 use InvalidArgumentException;
 
-use function call_user_func;
+use function array_key_exists;
+use function implode;
 use function is_array;
+use function is_int;
 use function is_string;
 use function preg_match;
 use function sprintf;
@@ -28,6 +28,11 @@ use function version_compare;
 final class RequiresDatabase implements Actionable
 {
     /**
+     * @var array<string, null|array{string, string}>
+     */
+    private readonly array $requirements;
+
+    /**
      * Determine if currently the default connection.
      */
     public readonly ?bool $default;
@@ -35,7 +40,7 @@ final class RequiresDatabase implements Actionable
     /**
      * Construct a new attribute.
      *
-     * @param array<string>|string $driver The required database driver(s)
+     * @param array<array-key, string>|string $driver Driver names or driver => version requirement pairs
      * @param null|string $versionRequirement Optional version requirement (e.g., ">=8.0")
      * @param null|string $connection Optional connection name to check
      * @param null|bool $default Whether to check the default connection
@@ -55,6 +60,35 @@ final class RequiresDatabase implements Actionable
         if (is_array($driver) && $default === true) {
             throw new InvalidArgumentException('Unable to validate default connection when given an array of database drivers');
         }
+
+        if (is_array($driver) && $versionRequirement !== null) {
+            throw new InvalidArgumentException('Specify version requirements per driver when using an array.');
+        }
+
+        $requirements = [];
+
+        foreach ((array) $driver as $key => $value) {
+            $name = is_int($key) ? $value : $key;
+
+            if (array_key_exists($name, $requirements)) {
+                throw new InvalidArgumentException("Duplicate database driver [{$name}].");
+            }
+
+            if (is_int($key) && $versionRequirement === null) {
+                $requirements[$name] = null;
+
+                continue;
+            }
+
+            $constraint = $versionRequirement ?? $value;
+            if (! preg_match('/\A\s*(<=|>=|<>|!=|==|[<>=])?\s*(\d+(?:\.\d+)*(?:-?(?:dev|alpha|beta|rc)(?:\.?\d+)?)?)\s*\z/i', $constraint, $matches)) {
+                throw new InvalidArgumentException("Invalid version requirement for database driver [{$name}].");
+            }
+
+            $requirements[$name] = [$matches[1] ?: '>=', $matches[2]];
+        }
+
+        $this->requirements = $requirements;
     }
 
     /**
@@ -66,26 +100,16 @@ final class RequiresDatabase implements Actionable
     {
         $connection = DB::connection($this->connection);
 
-        if (
-            ($this->default ?? false) === true
-            && is_string($this->driver)
-            && $connection->getDriverName() !== $this->driver
-        ) {
-            call_user_func($action, 'markTestSkipped', [sprintf('Requires %s to be configured for "%s" database connection', $this->driver, $connection->getName())]);
+        $driver = $connection->getDriverName();
 
-            return null;
-        }
+        if (! array_key_exists($driver, $this->requirements)) {
+            $drivers = [];
+            foreach ($this->requirements as $name => $version) {
+                $drivers[] = $version === null ? $name : $name . ':' . implode('', $version);
+            }
 
-        $drivers = (new Collection(
-            Arr::wrap($this->driver)
-        ))->filter(fn ($driver) => $driver === $connection->getDriverName());
-
-        if ($drivers->isEmpty()) {
-            call_user_func(
-                $action,
-                'markTestSkipped',
-                [sprintf('Requires [%s] to be configured for "%s" database connection', Arr::join(Arr::wrap($this->driver), '/'), $connection->getName())]
-            );
+            $required = is_string($this->driver) && $this->default ? $this->driver : '[' . implode('/', $drivers) . ']';
+            $action('markTestSkipped', [sprintf('Requires %s to be configured for "%s" database connection', $required, $connection->getName())]);
 
             return null;
         }
@@ -96,21 +120,11 @@ final class RequiresDatabase implements Actionable
             $connection = DB::connection($this->connection);
         }
 
-        if (
-            is_string($this->driver)
-            && $this->versionRequirement !== null
-            && preg_match('/(?P<operator>[<>=!]{0,2})\s*(?P<version>[\d\.-]+(dev|(RC|alpha|beta)[\d\.])?)[ \t]*\r?$/m', $this->versionRequirement, $matches)
-        ) {
-            if (empty($matches['operator'])) {
-                $matches['operator'] = '>=';
-            }
-
-            if (! version_compare($connection->getServerVersion(), $matches['version'], $matches['operator'])) {
-                call_user_func(
-                    $action,
-                    'markTestSkipped',
-                    [sprintf('Requires %s:%s to be configured for "%s" database connection', $this->driver, $this->versionRequirement, $connection->getName())]
-                );
+        $version = $this->requirements[$driver];
+        if ($version !== null) {
+            [$operator, $required] = $version;
+            if (! version_compare($connection->getServerVersion(), $required, $operator)) {
+                $action('markTestSkipped', [sprintf('Requires %s:%s%s to be configured for "%s" database connection', $driver, $operator, $required, $connection->getName())]);
             }
         }
 

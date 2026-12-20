@@ -4,32 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Cache\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Events\SendingSaloonRequest;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Connectors\CachedConnector;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CachedConnectorRequest;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CachedUserRequest;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CustomKeyCachedUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
+use Hypervel\Tests\Saloon\TestCase;
 
 class ClearCacheTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Set up the test environment.
      */

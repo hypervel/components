@@ -4,27 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Concerns\WrappableDataTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Http\Request;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
-abstract class WrappingTestCase extends TestCase
-{
-    /**
-     * Get package providers for the wrapping test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-}
-
-class WrappableDataTest extends WrappingTestCase
+class WrappableDataTest extends TestCase
 {
     /**
      * Test a wrapped data collection keeps its own wrapper in responses, including inside another collection,

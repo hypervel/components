@@ -15,7 +15,7 @@ use Hypervel\Reverb\Servers\Hypervel\Connection;
 use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Routing\Route;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use ReflectionClass;
@@ -29,7 +29,7 @@ use function Hypervel\Coroutine\go;
 use function str_repeat;
 use function usleep;
 
-class WebSocketHandlerTest extends ReverbTestCase
+class WebSocketHandlerTest extends TestCase
 {
     protected PusherServer $pusherServer;
 

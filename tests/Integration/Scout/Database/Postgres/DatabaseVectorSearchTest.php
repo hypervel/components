@@ -16,7 +16,7 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 use function array_keys;
 use function json_encode;
@@ -25,7 +25,7 @@ use function str_contains;
 use function version_compare;
 
 #[RequiresDatabase('pgsql')]
-class DatabaseVectorSearchTest extends ScoutTestCase
+class DatabaseVectorSearchTest extends TestCase
 {
     /**
      * Register Scout and its optional embedding provider.

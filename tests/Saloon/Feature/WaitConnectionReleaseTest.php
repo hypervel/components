@@ -4,19 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Feature;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector as RateLimitedConnector;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 #[WithConfig('database.connections.wait', [
@@ -27,14 +25,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 #[WithConfig('saloon.rate_limiter.store', 'worker-array')]
 class WaitConnectionReleaseTest extends TestCase
 {
-    /**
-     * Register Saloon's application services.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     #[TestWith(['delay'])]
     #[TestWith(['retry'])]
     #[TestWith(['rate-limit'])]

@@ -6,9 +6,9 @@ namespace Hypervel\Tests\Scout\Feature;
 
 use Hypervel\Scout\Engines\CollectionEngine;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
-class CollectionEngineTest extends ScoutTestCase
+class CollectionEngineTest extends TestCase
 {
     public function testSearchReturnsMatchingModels(): void
     {

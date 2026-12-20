@@ -571,6 +571,8 @@ class CourierLiveApiTest extends TestCase
 }
 ```
 
+`#[RequiresHypervel]` accepts Composer version constraints. For example, `^0.4` accepts Hypervel 0.4 releases and excludes 0.5. A bare version such as `0.4` sets a minimum, just like `>=0.4`.
+
 If a test runs a command in a subprocess and that command needs the package's Composer dependencies inside the runtime skeleton, use the `#[UsesVendor]` attribute:
 
 ```php
@@ -810,16 +812,6 @@ class PostgresCourierTest extends TestCase
 }
 ```
 
-You may provide multiple acceptable drivers:
-
-```php
-#[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
-class SqlCourierTest extends TestCase
-{
-    //
-}
-```
-
 A version requirement may be supplied as the second argument:
 
 ```php
@@ -829,6 +821,26 @@ public function test_vector_indexes(): void
     // ...
 }
 ```
+
+You may provide multiple acceptable drivers:
+
+```php
+#[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
+class SqlCourierTest extends TestCase
+{
+    //
+}
+
+#[RequiresDatabase(['mysql' => '>=8.0.13', 'pgsql', 'sqlite'])]
+class ExpressionIndexTest extends TestCase
+{
+    //
+}
+```
+
+When passing an array, omit the second argument and list each driver once. Use the driver name as the key for any version requirement. For example, `ExpressionIndexTest` runs on MySQL 8.0.13 or later and on any supported version of PostgreSQL or SQLite.
+
+Each database version requirement accepts a single comparison such as `>=8.0.13` or `<18`. A bare version sets a minimum. To check a named connection, pass `connection: 'reporting'`.
 
 Testbench resets the refresh state before and after each class that uses a refresh or truncation trait. To reset this state for another test class, use `#[ResetRefreshDatabaseState]`:
 
