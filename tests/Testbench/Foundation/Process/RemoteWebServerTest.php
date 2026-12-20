@@ -13,12 +13,14 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
 use function fsockopen;
 use function hrtime;
 use function parse_url;
+use function str_contains;
 use function stream_socket_get_name;
 use function stream_socket_server;
 use function usleep;
@@ -31,10 +33,13 @@ class RemoteWebServerTest extends TestCase
     use InteractsWithSqliteDatabaseFile;
 
     #[Test]
-    public function itCanStartAndStopARemoteWebServer(): void
+    #[TestWith(['127.0.0.1'], 'ipv4')]
+    #[TestWith(['::1'], 'ipv6')]
+    public function itCanStartAndStopARemoteWebServer(string $host): void
     {
-        $this->withoutSqliteDatabase(function (): void {
-            $server = new RemoteWebServer(port: $this->getAvailablePort());
+        $this->withoutSqliteDatabase(function () use ($host): void {
+            $authorityHost = str_contains($host, ':') ? "[{$host}]" : $host;
+            $server = new RemoteWebServer(host: $host, port: $this->getAvailablePort($host));
 
             try {
                 $server->start();
@@ -43,7 +48,7 @@ class RemoteWebServerTest extends TestCase
 
                 $this->assertInstanceOf(Process::class, $process);
                 $this->assertTrue($process->isRunning());
-                $this->assertSame('Hello world', file_get_contents("http://{$server->host}:{$server->port}/hello-world"));
+                $this->assertSame('Hello world', file_get_contents("http://{$authorityHost}:{$server->port}/hello-world"));
             } finally {
                 $server->stop();
             }
@@ -56,9 +61,16 @@ class RemoteWebServerTest extends TestCase
     }
 
     #[Test]
-    public function itCannotStartWhenAServerIsAlreadyRunningOnThePort(): void
+    #[TestWith(['127.0.0.1'], 'ipv4')]
+    #[TestWith(['::1'], 'ipv6')]
+    public function itCannotStartWhenAServerIsAlreadyRunningOnThePort(string $host): void
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0', $errorNumber, $errorString);
+        $authorityHost = str_contains($host, ':') ? "[{$host}]" : $host;
+        $socket = @stream_socket_server("tcp://{$authorityHost}:0", $errorNumber, $errorString);
+
+        if ($socket === false && $host === '::1') {
+            $this->markTestSkipped('IPv6 loopback is unavailable on this host.');
+        }
 
         $this->assertNotFalse($socket, 'Unable to reserve a local TCP port.');
 
@@ -70,9 +82,9 @@ class RemoteWebServerTest extends TestCase
 
         try {
             $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessageIsOrContains("127.0.0.1:{$port}");
+            $this->expectExceptionMessageIsOrContains("{$authorityHost}:{$port}");
 
-            (new RemoteWebServer(port: $port))->start();
+            (new RemoteWebServer(host: $host, port: $port))->start();
         } finally {
             fclose($socket);
         }
@@ -268,9 +280,14 @@ class RemoteWebServerTest extends TestCase
     /**
      * Get an available TCP port on the local machine.
      */
-    private function getAvailablePort(): int
+    private function getAvailablePort(string $host = '127.0.0.1'): int
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0', $errorNumber, $errorString);
+        $authorityHost = str_contains($host, ':') ? "[{$host}]" : $host;
+        $socket = @stream_socket_server("tcp://{$authorityHost}:0", $errorNumber, $errorString);
+
+        if ($socket === false && $host === '::1') {
+            $this->markTestSkipped('IPv6 loopback is unavailable on this host.');
+        }
 
         $this->assertNotFalse($socket, 'Unable to reserve a local TCP port.');
 

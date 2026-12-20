@@ -14,6 +14,8 @@ use function Hypervel\Testbench\remote;
 use function is_resource;
 use function register_shutdown_function;
 use function sprintf;
+use function str_contains;
+use function str_starts_with;
 use function trim;
 use function usleep;
 
@@ -142,14 +144,25 @@ class RemoteWebServer
     }
 
     /**
+     * Format the host for socket connections and endpoint error messages.
+     */
+    protected function socketHost(): string
+    {
+        return str_contains($this->host, ':') && ! str_starts_with($this->host, '[')
+            ? "[{$this->host}]"
+            : $this->host;
+    }
+
+    /**
      * Wait until the web server is accepting connections.
      */
     protected function waitUntilWebserverIsRunning(): void
     {
+        $host = $this->socketHost();
         $deadline = hrtime(true) + self::STARTUP_TIMEOUT * 1_000_000_000;
 
         do {
-            $socket = @fsockopen($this->host, $this->port, $errorNumber, $errorString, 0.1);
+            $socket = @fsockopen($host, $this->port, $errorNumber, $errorString, 0.1);
 
             if ($socket !== false) {
                 fclose($socket);
@@ -164,7 +177,7 @@ class RemoteWebServer
 
                 throw new RuntimeException(sprintf(
                     'Unable to start web server on %s:%d.%s',
-                    $this->host,
+                    $host,
                     $this->port,
                     $output === '' ? '' : "\n{$output}",
                 ));
@@ -176,7 +189,7 @@ class RemoteWebServer
 
         throw new RuntimeException(sprintf(
             'Timed out waiting for web server on %s:%d after %d seconds.',
-            $this->host,
+            $host,
             $this->port,
             self::STARTUP_TIMEOUT,
         ));
@@ -191,10 +204,11 @@ class RemoteWebServer
      */
     protected function waitUntilWebserverIsStopped(): void
     {
+        $host = $this->socketHost();
         $deadline = hrtime(true) + self::SHUTDOWN_TIMEOUT * 1_000_000_000;
 
         do {
-            $socket = @fsockopen($this->host, $this->port, $errorNumber, $errorString, 0.1);
+            $socket = @fsockopen($host, $this->port, $errorNumber, $errorString, 0.1);
 
             if ($socket === false) {
                 return;
@@ -216,13 +230,15 @@ class RemoteWebServer
      */
     protected function guardHostAndPortBeforeStartingWebServer(): void
     {
+        $host = $this->socketHost();
+
         /** @var null|false|resource $socket */
-        $socket = rescue(function () {
+        $socket = rescue(function () use ($host) {
             $errorNumber = 0;
             $errorString = '';
             $timeout = 1;
 
-            return @fsockopen($this->host, $this->port, $errorNumber, $errorString, $timeout);
+            return @fsockopen($host, $this->port, $errorNumber, $errorString, $timeout);
         }, null, false);
 
         if (is_resource($socket)) {
@@ -240,8 +256,7 @@ class RemoteWebServer
     protected function throwUnableToStartWebServer(): never
     {
         throw new RuntimeException(
-            "A server is already running on {$this->host}:{$this->port}. Please stop it before proceeding. \n"
-            . "It is likely to be a php server, so you can search your existing processes for 'php -L'. \n"
+            "A server is already running on {$this->socketHost()}:{$this->port}. Please stop it before proceeding.\n"
             . 'Alternatively you can change the setup for your tests to use a different host or port.'
         );
     }
