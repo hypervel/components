@@ -8,7 +8,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 

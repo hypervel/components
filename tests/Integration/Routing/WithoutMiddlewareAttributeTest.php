@@ -6,8 +6,9 @@ namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Routing\Attributes\Controllers\WithoutMiddleware;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 
-class WithoutMiddlewareAttributeTest extends RoutingTestCase
+class WithoutMiddlewareAttributeTest extends TestCase
 {
     public function testAttributeWithoutMiddlewareIsRespected(): void
     {

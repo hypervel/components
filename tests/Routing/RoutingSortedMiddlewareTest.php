@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RoutingSortedMiddlewareTest;
 
 use Hypervel\Routing\SortedMiddleware;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 
-class RoutingSortedMiddlewareTest extends RoutingTestCase
+class RoutingSortedMiddlewareTest extends TestCase
 {
     public function testMiddlewareCanBeSortedByPriority(): void
     {

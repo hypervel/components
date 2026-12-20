@@ -17,13 +17,13 @@ use Hypervel\Tests\Routing\Fixtures\CategoryBackedEnum;
 use Hypervel\Tests\Routing\Fixtures\IntegerEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteDomainEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteNameEnum;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use Stringable;
 
 use function ltrim;
 
-class RouteRegistrarTest extends RoutingTestCase
+class RouteRegistrarTest extends TestCase
 {
     protected Router $router;
 

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing\FluentRoutingTest;
 
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 
-class FluentRoutingTest extends RoutingTestCase
+class FluentRoutingTest extends TestCase
 {
     public static string $value = '';
 

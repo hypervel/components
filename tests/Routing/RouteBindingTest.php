@@ -10,10 +10,10 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteBinding;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use LogicException;
 
-class RouteBindingTest extends RoutingTestCase
+class RouteBindingTest extends TestCase
 {
     public function testItCanResolveTheExplicitModelForTheGivenRoute(): void
     {

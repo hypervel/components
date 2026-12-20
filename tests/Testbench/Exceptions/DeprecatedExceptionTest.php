@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Testbench\Exceptions;
 use Hypervel\Foundation\Bootstrap\HandleExceptions as FoundationHandleExceptions;
 use Hypervel\Testbench\Bootstrap\HandleExceptions;
 use Hypervel\Testbench\Exceptions\DeprecatedException;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
 use ReflectionProperty;

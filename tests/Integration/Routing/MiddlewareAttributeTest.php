@@ -10,10 +10,10 @@ use Hypervel\Routing\Attributes\Controllers\Middleware;
 use Hypervel\Routing\Attributes\Controllers\WithoutMiddleware;
 use Hypervel\Routing\Controller;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
-class MiddlewareAttributeTest extends RoutingTestCase
+class MiddlewareAttributeTest extends TestCase
 {
     public function testAttributeMiddlewareIsRespected(): void
     {

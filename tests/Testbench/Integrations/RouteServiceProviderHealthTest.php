@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Testbench\Integrations;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Filesystem\join_paths;

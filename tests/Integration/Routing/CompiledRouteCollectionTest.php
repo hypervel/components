@@ -12,6 +12,7 @@ use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Arr;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Http\Request as SwooleRequest;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -21,7 +22,7 @@ use Symfony\Component\Routing\RequestContext as SymfonyRequestContext;
 
 use function explode;
 
-class CompiledRouteCollectionTest extends RoutingTestCase
+class CompiledRouteCollectionTest extends TestCase
 {
     protected RouteCollection $routeCollection;
 

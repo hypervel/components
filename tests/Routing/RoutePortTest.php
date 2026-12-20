@@ -18,12 +18,13 @@ use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\RouteGroup;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\UrlGenerator;
+use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-class RoutePortTest extends RoutingTestCase
+class RoutePortTest extends TestCase
 {
     public function testPortDefaultsToNull(): void
     {

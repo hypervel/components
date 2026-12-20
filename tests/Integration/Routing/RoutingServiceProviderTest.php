@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Routing;
 
+use Hypervel\Testbench\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
-class RoutingServiceProviderTest extends RoutingTestCase
+class RoutingServiceProviderTest extends TestCase
 {
     public function testResolvingPsrRequest(): void
     {

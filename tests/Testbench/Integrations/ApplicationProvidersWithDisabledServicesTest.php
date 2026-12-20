@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use Hypervel\View\ViewServiceProvider;
 use Override;
 use PHPUnit\Framework\Attributes\Test;

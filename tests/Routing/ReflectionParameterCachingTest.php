@@ -17,7 +17,7 @@ use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\RouteActionParameters;
 use Hypervel\Routing\Router;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use ReflectionFunction;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -27,7 +27,7 @@ use function array_map;
 use function spl_autoload_register;
 use function spl_autoload_unregister;
 
-class ReflectionParameterCachingTest extends RoutingTestCase
+class ReflectionParameterCachingTest extends TestCase
 {
     public function testClosureParametersAreCached(): void
     {

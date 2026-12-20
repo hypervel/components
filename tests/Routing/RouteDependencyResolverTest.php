@@ -12,12 +12,13 @@ use Hypervel\Routing\CallableDispatcher;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Route;
+use Hypervel\Tests\TestCase;
 use ReflectionException;
 use ReflectionFunction;
 use ReflectionParameter;
 use TypeError;
 
-class RouteDependencyResolverTest extends RoutingTestCase
+class RouteDependencyResolverTest extends TestCase
 {
     public function testInjectedModelsAreFreshWhileOrdinaryServicesRemainShared(): void
     {

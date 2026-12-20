@@ -7,14 +7,14 @@ namespace Hypervel\Tests\Routing\RouteActionTest;
 use Closure;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Routing\RouteAction;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
 
 use function serialize;
 
-class RouteActionTest extends RoutingTestCase
+class RouteActionTest extends TestCase
 {
     public function testItCanDetectASerializedClosure(): void
     {

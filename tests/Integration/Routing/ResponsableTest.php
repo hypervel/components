@@ -7,10 +7,10 @@ namespace Hypervel\Tests\Integration\Routing\ResponsableTest;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
-class ResponsableTest extends RoutingTestCase
+class ResponsableTest extends TestCase
 {
     public function testResponsableObjectsAreRendered(): void
     {

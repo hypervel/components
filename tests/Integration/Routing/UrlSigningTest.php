@@ -13,14 +13,14 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Uri;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 use function parse_url;
 
-class UrlSigningTest extends RoutingTestCase
+class UrlSigningTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void
     {

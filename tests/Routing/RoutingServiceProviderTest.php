@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Routing;
 
 use Hypervel\Http\Request;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 
 class RoutingServiceProviderTest extends TestCase

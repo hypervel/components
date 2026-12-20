@@ -18,8 +18,8 @@ use Hypervel\Testbench\Foundation\Console\SyncSkeletonCommand;
 use Hypervel\Testbench\Foundation\Console\TestCommand;
 use Hypervel\Testbench\Foundation\Console\VendorPublishCommand;
 use Hypervel\Testbench\TestbenchServiceProvider;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Testbench\Workbench\Workbench;
-use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 

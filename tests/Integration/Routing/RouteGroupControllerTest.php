@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function class_alias;
 use function class_exists;
 
-class RouteGroupControllerTest extends RoutingTestCase
+class RouteGroupControllerTest extends TestCase
 {
     public function testGroupControllerMethodIsUsed(): void
     {

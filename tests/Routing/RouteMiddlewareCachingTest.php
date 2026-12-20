@@ -18,11 +18,11 @@ use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 
 use function array_merge;
 
-class RouteMiddlewareCachingTest extends RoutingTestCase
+class RouteMiddlewareCachingTest extends TestCase
 {
     public function testResolvedMiddlewareIsCachedOnRoute(): void
     {

@@ -12,6 +12,7 @@ use Hypervel\Routing\CompiledRouteCollection;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
+use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function array_keys;
 
-class RouteCollectionTest extends RoutingTestCase
+class RouteCollectionTest extends TestCase
 {
     protected RouteCollection $routeCollection;
 

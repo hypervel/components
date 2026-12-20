@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Routing\Router;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 

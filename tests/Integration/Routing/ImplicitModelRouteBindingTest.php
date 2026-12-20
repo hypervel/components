@@ -13,13 +13,13 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 
 use function str_repeat;
 
 #[WithConfig('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]
 #[WithConfig('database.default', 'testing')]
-class ImplicitModelRouteBindingTest extends RoutingTestCase
+class ImplicitModelRouteBindingTest extends TestCase
 {
     use InteractsWithPublishedFiles;
 

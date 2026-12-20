@@ -19,7 +19,7 @@ use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Validator;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 function fail()
@@ -27,7 +27,7 @@ function fail()
     throw new Exception('This code should not be reached.');
 }
 
-class PrecognitionTest extends RoutingTestCase
+class PrecognitionTest extends TestCase
 {
     public function testItDoesntInvokeControllerMethodByDefault(): void
     {

@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Testbench\Integrations;
 
 use Faker\Generator;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Tests\Testbench\TestCase;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function array_map;
