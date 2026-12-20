@@ -19,6 +19,7 @@ use Hypervel\Data\Mappers\StudlyCaseMapper;
 use Hypervel\Data\Mappers\UpperCaseMapper;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Support\Collection;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\DataWithMapper;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
@@ -384,5 +385,19 @@ class MappingTest extends TestCase
         $this->assertSame('lowercase input', $created->lowercase);
         $this->assertSame('UPPERCASE input', $created->uppercase);
         $this->assertSame('provided input', $created->provided);
+    }
+
+    #[WithConfig('data.name_mapping_strategy.input', SnakeCaseMapper::class)]
+    #[WithConfig('data.name_mapping_strategy.output', SnakeCaseMapper::class)]
+    public function testPrefersAClassLevelMapNameAttributeOverTheConfiguredDefaults(): void
+    {
+        $dataClass = new #[MapName(CamelCaseMapper::class)] class extends Data {
+            public string $some_property;
+        };
+
+        $data = $dataClass::from(['someProperty' => 'value']);
+
+        $this->assertSame('value', $data->some_property);
+        $this->assertSame(['someProperty' => 'value'], $data->toArray());
     }
 }

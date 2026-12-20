@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\SearchableInterface;
+use Hypervel\Scout\Engines\Concerns\ConstrainsSearchableFields;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
@@ -20,6 +21,7 @@ use function call_user_func;
 use function count;
 use function get_class;
 use function in_array;
+use function is_array;
 use function is_scalar;
 use function json_encode;
 
@@ -30,6 +32,8 @@ use function json_encode;
  */
 class CollectionEngine extends Engine
 {
+    use ConstrainsSearchableFields;
+
     /**
      * Update the given models in the search index.
      */
@@ -111,22 +115,8 @@ class CollectionEngine extends Engine
             ->when($builder->callback !== null, function ($query) use ($builder) {
                 call_user_func($builder->callback, $query, $builder, $builder->query);
             })
-            ->when($builder->callback === null && count($builder->wheres) > 0, function ($query) use ($builder) {
-                foreach ($builder->wheres as $where) {
-                    if ($where['field'] !== '__soft_deleted') {
-                        $query->where($where['field'], $where['operator'], $where['value']);
-                    }
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereIns) > 0, function ($query) use ($builder) {
-                foreach ($builder->whereIns as $key => $values) {
-                    $query->whereIn($key, $values);
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereNotIns) > 0, function ($query) use ($builder) {
-                foreach ($builder->whereNotIns as $key => $values) {
-                    $query->whereNotIn($key, $values);
-                }
+            ->when($builder->callback === null, function (EloquentBuilder $query) use ($builder): void {
+                $this->applySearchableFieldConstraints($query, $builder);
             })
             ->when(count($builder->orders) > 0, function ($query) use ($builder) {
                 foreach ($builder->orders as $order) {
@@ -153,8 +143,10 @@ class CollectionEngine extends Engine
 
         $searchableModels = $firstModel->makeSearchableUsing($models);
 
+        $needle = $builder->query === '' ? '' : Str::lower($builder->query);
+
         return $searchableModels
-            ->filter(function ($model) use ($builder) {
+            ->filter(function ($model) use ($builder, $needle) {
                 /** @var Model&SearchableInterface $model */
                 if (! $model->shouldBeSearchable()) {
                     return false;
@@ -164,14 +156,8 @@ class CollectionEngine extends Engine
                     return true;
                 }
 
-                $searchables = $model->toSearchableArray();
-
-                foreach ($searchables as $value) {
-                    if (! is_scalar($value)) {
-                        $value = json_encode($value);
-                    }
-
-                    if (Str::contains(Str::lower((string) $value), Str::lower($builder->query))) {
+                foreach ($model->toSearchableArray() as $value) {
+                    if ($this->searchableValueContains($value, $needle)) {
                         return true;
                     }
                 }
@@ -179,6 +165,32 @@ class CollectionEngine extends Engine
                 return false;
             })
             ->values();
+    }
+
+    /**
+     * Determine if a searchable value or any of its nested leaves contains the search query.
+     */
+    protected function searchableValueContains(mixed $value, string $needle): bool
+    {
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if ($this->searchableValueContains($item, $needle)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if ($value === null) {
+            return false;
+        }
+
+        if (! is_scalar($value)) {
+            $value = json_encode($value, JSON_UNESCAPED_UNICODE);
+        }
+
+        return Str::contains(Str::lower((string) $value), $needle);
     }
 
     /**

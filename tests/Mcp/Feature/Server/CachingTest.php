@@ -6,8 +6,13 @@ namespace Hypervel\Tests\Mcp\Feature\Server\CachingTest;
 
 use Closure;
 use Hypervel\Mcp\Enums\CacheScope;
+use Hypervel\Mcp\Request;
+use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Attributes\Cacheable;
+use Hypervel\Mcp\Server\Contracts\Transport;
+use Hypervel\Mcp\Server\Resource;
+use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\Fixtures\CacheableResource;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
@@ -77,8 +82,12 @@ class CachingTest extends TestCase
     }
 
     #[DataProvider('retryParameters')]
-    public function testLeavesCachingHintsOffARequestRetriedWithInputResponses(array $params): void
+    public function testLeavesCachingHintsOffARequestRetriedWithInputResponses(string $case): void
     {
+        $params = $case === 'inputResponses'
+            ? ['inputResponses' => ['login' => ['action' => 'accept']]]
+            : ['requestState' => stateFor('resources/read', ['uri' => 'file://resources/last-log-line-resource'])];
+
         $result = resultFor([
             'jsonrpc' => '2.0',
             'id' => 1,
@@ -100,9 +109,51 @@ class CachingTest extends TestCase
     public static function retryParameters(): array
     {
         return [
-            'inputResponses' => [['inputResponses' => ['login' => ['action' => 'accept']]]],
-            'requestState' => [['requestState' => 'eyJ...']],
+            'inputResponses' => ['inputResponses'],
+            'requestState' => ['requestState'],
         ];
+    }
+
+    public function testLeavesCachingHintsOffAnInputRequiredResult(): void
+    {
+        $resource = new class extends Resource {
+            protected string $uri = 'file://resources/eliciting-resource';
+
+            /**
+             * Elicit a locale before reading the resource.
+             */
+            public function handle(Request $request): Response
+            {
+                return Response::text((string) $request->ask('Pick a locale', ['type' => 'object'])->get('locale'));
+            }
+        };
+
+        $result = resultFor([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'resources/read',
+            'params' => [
+                '_meta' => [
+                    ...protocolMeta(),
+                    'io.modelcontextprotocol/clientCapabilities' => ['elicitation' => []],
+                ],
+                'uri' => 'file://resources/eliciting-resource',
+            ],
+        ], fn (ArrayTransport $transport): Server => new class($transport, $resource) extends ExampleServer {
+            /**
+             * Register the eliciting resource on the server.
+             */
+            public function __construct(Transport $transport, Resource $resource)
+            {
+                parent::__construct($transport);
+
+                $this->resources = [$resource];
+            }
+        })['result'];
+
+        $this->assertSame('input_required', $result['resultType']);
+        $this->assertArrayNotHasKey('ttlMs', $result);
+        $this->assertArrayNotHasKey('cacheScope', $result);
     }
 
     public function testUsesTheHintTheServerAttributeDeclares(): void
@@ -177,4 +228,16 @@ class CachingTest extends TestCase
         $this->assertSame($names(), $names());
         $this->assertNotEmpty($names());
     }
+}
+
+/**
+ * Create an encrypted request state bound to the example server.
+ *
+ * @param array<string, mixed> $params
+ */
+function stateFor(string $method, array $params): string
+{
+    return (new JsonRpcRequest(id: 1, method: $method, params: $params))
+        ->forServer(ExampleServer::class)
+        ->encodeRequestState([]);
 }

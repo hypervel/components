@@ -14,6 +14,7 @@ use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Assert;
+use UnitEnum;
 
 use function array_map;
 use function is_object;
@@ -46,9 +47,11 @@ class DataValidationAsserter
     /**
      * Assert the payload passes validation.
      */
-    public function assertOk(array $payload): self
-    {
-        $this->dataClass::validate($payload);
+    public function assertOk(
+        array $payload,
+        string|UnitEnum|null $scenario = null,
+    ): self {
+        $this->dataClass::factory()->withScenario($scenario)->validate($payload);
 
         Assert::assertTrue(true);
 
@@ -58,9 +61,12 @@ class DataValidationAsserter
     /**
      * Assert the payload fails validation, optionally with exactly the given errors.
      */
-    public function assertErrors(array $payload, ?array $errors = null): self
-    {
-        $exception = $this->validationException($payload);
+    public function assertErrors(
+        array $payload,
+        ?array $errors = null,
+        string|UnitEnum|null $scenario = null,
+    ): self {
+        $exception = $this->validationException($payload, $scenario);
 
         if ($errors === null) {
             Assert::assertNotEmpty($exception->errors());
@@ -74,13 +80,18 @@ class DataValidationAsserter
     /**
      * Assert the rules compiled for the payload, expanded against the payload like the validator does.
      */
-    public function assertRules(array $rules, array $payload = []): self
-    {
+    public function assertRules(
+        array $rules,
+        array $payload = [],
+        string|UnitEnum|null $scenario = null,
+    ): self {
         $parser = new ValidationRuleParser($payload);
 
         Assert::assertEquals(
             $this->normalizeDatabaseRules($rules),
-            $this->normalizeDatabaseRules($parser->explode($this->dataClass::getValidationRules($payload))->rules),
+            $this->normalizeDatabaseRules(
+                $parser->explode($this->dataClass::factory()->withScenario($scenario)->getValidationRules($payload))->rules,
+            ),
         );
 
         return $this;
@@ -129,10 +140,12 @@ class DataValidationAsserter
     /**
      * Validate the payload and return the exception it must fail with.
      */
-    protected function validationException(array $payload): ValidationException
-    {
+    protected function validationException(
+        array $payload,
+        string|UnitEnum|null $scenario = null,
+    ): ValidationException {
         try {
-            $this->dataClass::validate($payload);
+            $this->dataClass::factory()->withScenario($scenario)->validate($payload);
         } catch (ValidationException $exception) {
             return $exception;
         }

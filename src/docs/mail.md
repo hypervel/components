@@ -1155,6 +1155,9 @@ class OrderShipped extends Mailable implements ShouldQueue
 }
 ```
 
+> [!WARNING]
+> The Amazon SQS queue service has a maximum delay time of 15 minutes.
+
 <a name="pushing-to-specific-queues"></a>
 #### Pushing to Specific Queues
 

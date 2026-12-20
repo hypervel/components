@@ -6,6 +6,11 @@ namespace Hypervel\Mcp\Server\Tools;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Mcp\Enums\ErrorCode;
+use Hypervel\Mcp\Enums\MetaKey;
+use Hypervel\Mcp\Exceptions\InputRequiredException;
+use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\RequestContext;
@@ -22,6 +27,7 @@ use function array_filter;
 use function array_push;
 use function array_values;
 use function count;
+use function in_array;
 use function is_array;
 use function is_string;
 use function is_subclass_of;
@@ -197,6 +203,10 @@ class ToolSearch
 
         $meta = Arr::except($parentRequest->meta() ?? [], 'progressToken');
 
+        if (is_array($meta[MetaKey::CLIENT_CAPABILITIES->value] ?? null)) {
+            $meta[MetaKey::CLIENT_CAPABILITIES->value] = Arr::except($meta[MetaKey::CLIENT_CAPABILITIES->value], ['elicitation', 'sampling', 'roots']);
+        }
+
         if ($meta !== []) {
             $params['_meta'] = $meta;
         }
@@ -215,27 +225,43 @@ class ToolSearch
                 return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] was not found in the catalog.")];
             }
 
-            $toolResponses = (new ToolInvoker(mirrorStructuredContent: false))->invoke($tool, $request);
-            $toolResponses = $toolResponses instanceof JsonRpcResponse ? [$toolResponses] : $toolResponses;
             $notifications = [];
-            $result = null;
 
-            foreach ($toolResponses as $toolResponse) {
-                $payload = $toolResponse->toArray();
+            try {
+                $toolResponses = (new ToolInvoker(mirrorStructuredContent: false))->invoke($tool, $request);
+                $toolResponses = $toolResponses instanceof JsonRpcResponse ? [$toolResponses] : $toolResponses;
+                $result = null;
 
-                if (isset($payload['method'])) {
-                    $notifications[] = Response::notification($payload['method'], is_array($payload['params']) ? $payload['params'] : []);
+                foreach ($toolResponses as $toolResponse) {
+                    $payload = $toolResponse->toArray();
 
-                    continue;
+                    if (isset($payload['method'])) {
+                        $notifications[] = Response::notification($payload['method'], is_array($payload['params']) ? $payload['params'] : []);
+
+                        continue;
+                    }
+
+                    $result = $payload['result'];
                 }
 
-                $result = $payload['result'];
-            }
+                return [
+                    'notifications' => $notifications,
+                    'result' => $result ?? $this->failedResult("Tool [{$name}] returned no result."),
+                ];
+            } catch (InputRequiredException $inputRequiredException) {
+                if (Coroutine::causedByCancellation($inputRequiredException)) {
+                    throw $inputRequiredException;
+                }
 
-            return [
-                'notifications' => $notifications,
-                'result' => $result ?? $this->failedResult("Tool [{$name}] returned no result."),
-            ];
+                return $this->inputNotSupported($name, $notifications);
+            } catch (JsonRpcException $jsonRpcException) {
+                if (Coroutine::causedByCancellation($jsonRpcException)
+                    || ! in_array($jsonRpcException->getCode(), [ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value, ErrorCode::INVALID_REQUEST->value], true)) {
+                    throw $jsonRpcException;
+                }
+
+                return $this->inputNotSupported($name, $notifications);
+            }
         });
     }
 
@@ -282,6 +308,20 @@ class ToolSearch
         return [
             'content' => [['type' => 'text', 'text' => $message]],
             'isError' => true,
+        ];
+    }
+
+    /**
+     * Build a failure result for catalog tools that request user input.
+     *
+     * @param array<int, Response> $notifications
+     * @return array{notifications: array<int, Response>, result: array<string, mixed>}
+     */
+    protected function inputNotSupported(string $name, array $notifications = []): array
+    {
+        return [
+            'notifications' => $notifications,
+            'result' => $this->failedResult("Tool [{$name}] requested user input, which is not supported through tool search."),
         ];
     }
 

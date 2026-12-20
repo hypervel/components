@@ -103,6 +103,22 @@ class DataCollectionTest extends TestCase
         $this->assertCount(4, $collection);
     }
 
+    public function testCastsOffsetSetValueToTheCollectionDataClass(): void
+    {
+        $collection = SimpleData::collect([
+            'A', 'B',
+        ], DataCollection::class);
+
+        $anonymousData = new class extends Data {
+            public string $string = 'test';
+        };
+
+        $collection[1] = $anonymousData;
+
+        $this->assertInstanceOf(SimpleData::class, $collection[1]);
+        $this->assertEquals('test', $collection[1]->string);
+    }
+
     public function testCanUpdateDataPropertiesWithinACollection(): void
     {
         LazyData::setAllowedIncludes(null);

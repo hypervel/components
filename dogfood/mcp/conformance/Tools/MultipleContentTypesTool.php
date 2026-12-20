@@ -16,7 +16,7 @@ class MultipleContentTypesTool extends Tool
     protected string $description = 'Tests response with multiple content types';
 
     /**
-     * Return text, image and resource link content together.
+     * Return text, image and embedded resource content together.
      *
      * @return array<int, Response>
      */
@@ -25,9 +25,8 @@ class MultipleContentTypesTool extends Tool
         return [
             Response::text('Multiple content types test:'),
             Response::image(Fixtures::IMAGE_BASE64, 'image/png'),
-            Response::resourceLink(
+            Response::text('{"test":"data","value":123}')->asResource(
                 uri: 'test://mixed-content-resource',
-                name: 'mixed-content-resource',
                 mimeType: 'application/json',
             ),
         ];

@@ -9,6 +9,7 @@ use Closure;
 use Countable;
 use DateTime;
 use DateTimeImmutable;
+use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Data\Attributes\AutoClosureLazy;
@@ -44,6 +45,7 @@ use Hypervel\Data\Support\Lazy\InertiaDeferred;
 use Hypervel\Data\Support\Lazy\InertiaLazy;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Inertia\DeferProp;
 use Hypervel\Inertia\Inertia;
@@ -396,6 +398,34 @@ class CreationTest extends TestCase
 
         $this->assertInstanceOf($dataClass::class, $data);
         $this->assertEquals('Hello world', $data->string);
+    }
+
+    public function testHasSupportForReadonlyPropertiesWithoutConstructorPromotion(): void
+    {
+        $dataClass = new class extends Data {
+            public readonly string $string;
+
+            public readonly ?string $nullable;
+
+            public readonly ?string $missingNullable;
+
+            public readonly string|Optional $missingOptional;
+
+            public function __construct()
+            {
+                $this->nullable = null;
+            }
+        };
+
+        $data = $dataClass::from([
+            'string' => 'Hello world',
+            'nullable' => 'Hello world',
+        ]);
+
+        $this->assertEquals('Hello world', $data->string);
+        $this->assertNull($data->nullable);
+        $this->assertNull($data->missingNullable);
+        $this->assertInstanceOf(Optional::class, $data->missingOptional);
     }
 
     public function testHasSupportForIntersectionTypes(): void
@@ -985,6 +1015,64 @@ class CreationTest extends TestCase
 
         $this->assertInstanceOf(NestedModelData::class, $withModelData);
         $this->assertEquals(10, $withModelData->model->id);
+    }
+
+    public function testRestoresTheDataClassOfTheCreationContextAfterCreatingNestedData(): void
+    {
+        $dataClass = new class extends Data {
+            public int $id;
+
+            public ?string $string;
+
+            public SimpleData $nested;
+
+            #[DataCollectionOf(SimpleData::class)]
+            public array $collection;
+        };
+
+        $data = $dataClass::from(
+            ['nested' => 'Hello', 'collection' => ['World']],
+            new DummyModel(['id' => 10, 'string' => 'From model']),
+        );
+
+        $this->assertSame([
+            'id' => 10,
+            'string' => 'From model',
+            'nested' => ['string' => 'Hello'],
+            'collection' => [
+                ['string' => 'World'],
+            ],
+        ], $data->toArray());
+    }
+
+    public function testRestoresTheDataClassOfTheCreationContextWhenCreatingANestedCollectionItemFails(): void
+    {
+        $dataClass = new class extends Data {
+            public ?int $id;
+
+            #[DataCollectionOf(MultiData::class)]
+            public array|string $collection;
+        };
+
+        // Unlike Spatie, Hypervel surfaces construction failures in union properties instead of falling back (README).
+        $factory = $dataClass::factory();
+
+        try {
+            $factory->from(
+                ['collection' => [['first' => 'Only first']]],
+                new DummyModel(['id' => 10]),
+            );
+            $this->fail('Expected incomplete nested collection item to fail creation.');
+        } catch (CannotCreateData) {
+        }
+
+        $data = $factory->from(
+            ['collection' => 'fallback'],
+            new DummyModel(['id' => 10]),
+        );
+
+        $this->assertSame(10, $data->id);
+        $this->assertSame('fallback', $data->collection);
     }
 
     public function testWillAllowANestedCollectionObjectToCastPropertiesHoweverItWants(): void
@@ -1633,6 +1721,24 @@ class CreationTest extends TestCase
         $this->assertContainsOnlyInstancesOf(FakeNestedModelData::class, $models);
     }
 
+    public function testUsesTheChildConstructorDefaultForAPropertyPromotedInAParentConstructor(): void
+    {
+        $child = new class extends TestCreationInheritedDefaultParentData {
+            /**
+             * Create the child data object with overridden defaults.
+             */
+            public function __construct(string $enum = 'foo', string $string = 'child')
+            {
+                parent::__construct(DummyBackedEnum::from($enum), $string);
+            }
+        };
+
+        $data = $child::from([]);
+
+        $this->assertSame('child', $data->string);
+        $this->assertSame(DummyBackedEnum::FOO, $data->enum);
+    }
+
     public function testCanCreateADataObjectWithInertiaDeferredProperties(): void
     {
         $dataClass = new class extends Data {
@@ -1842,13 +1948,64 @@ class CreationTest extends TestCase
         $this->assertEquals(DummyBackedEnum::FOO, $dataA->enum);
     }
 
-    public function testWillThrowAnExceptionWhenAPropertyMorphableDataClassIsNotFound(): void
+    #[DataProvider('unresolvedPropertyMorphableCases')]
+    public function testWillThrowAnExceptionWhenAPropertyMorphableDataClassIsNotFound(Closure $create, string $exception): void
     {
-        $this->expectException(CannotCreateAbstractClass::class);
+        $this->expectException($exception);
 
-        AbstractPropertyMorphableData::from([
-            'variant' => 'c',
-        ]);
+        $create();
+    }
+
+    /**
+     * Get unresolved property-morphable creation cases and their expected exceptions.
+     */
+    public static function unresolvedPropertyMorphableCases(): iterable
+    {
+        yield 'missing variant' => [
+            static fn (): Data => AbstractPropertyMorphableData::from([]),
+            CannotCreateAbstractClass::class,
+        ];
+
+        // Unvalidated creation rejects unresolved morphs immediately instead of running abstract-class casts.
+        yield 'unknown variant' => [
+            static fn (): Data => AbstractPropertyMorphableData::from(['variant' => 'c']),
+            CannotCreateAbstractClass::class,
+        ];
+
+        yield 'request without validation' => [
+            static fn (): Data => AbstractPropertyMorphableData::factory()->withoutValidation()->from(Request::create('/', 'POST', [])),
+            CannotCreateAbstractClass::class,
+        ];
+
+        yield 'missing variant with validation' => [
+            static fn (): Data => AbstractPropertyMorphableData::validateAndCreate([]),
+            ValidationException::class,
+        ];
+
+        yield 'unknown variant with validation' => [
+            static fn (): Data => AbstractPropertyMorphableData::validateAndCreate(['variant' => 'c']),
+            ValidationException::class,
+        ];
+
+        yield 'array variant with validation' => [
+            static fn (): Data => AbstractPropertyMorphableData::validateAndCreate(['variant' => ['a']]),
+            ValidationException::class,
+        ];
+
+        yield 'unknown variant from a request' => [
+            static fn (): Data => AbstractPropertyMorphableData::from(Request::create('/', 'POST', ['variant' => 'c'])),
+            ValidationException::class,
+        ];
+
+        yield 'unauthorized request' => [
+            static fn (): Data => TestUnauthorizedPropertyMorphableData::from(Request::create('/', 'POST', ['variant' => 'c'])),
+            AuthorizationException::class,
+        ];
+
+        yield 'validation passes' => [
+            static fn (): Data => TestPropertyMorphableDataWithoutRules::validateAndCreate(['variant' => 'c']),
+            CannotCreateAbstractClass::class,
+        ];
     }
 
     /**
@@ -2257,5 +2414,73 @@ class OptionalValuesCast implements Cast
         static::$received = $properties;
 
         return strtoupper($value);
+    }
+}
+
+abstract class TestCreationInheritedDefaultParentData extends Data
+{
+    /**
+     * Create the parent data object with promoted defaults.
+     */
+    public function __construct(
+        public DummyBackedEnum $enum,
+        public string $string = 'parent',
+    ) {
+    }
+}
+
+abstract class TestUnauthorizedPropertyMorphableData extends Data implements PropertyMorphableData
+{
+    /**
+     * Create the unauthorized property-morphable fixture.
+     */
+    public function __construct(
+        #[PropertyForMorph]
+        public string $variant,
+    ) {
+    }
+
+    /**
+     * Deny authorization for the request.
+     */
+    public static function authorize(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Return no concrete class.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return null;
+    }
+}
+
+abstract class TestPropertyMorphableDataWithoutRules extends Data implements PropertyMorphableData
+{
+    /**
+     * Create the property-morphable fixture without discriminator validation rules.
+     */
+    public function __construct(
+        #[PropertyForMorph]
+        public string $variant,
+    ) {
+    }
+
+    /**
+     * Override rules so validation passes despite an unresolved morph.
+     */
+    public static function rules(): array
+    {
+        return ['variant' => []];
+    }
+
+    /**
+     * Return no concrete class.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return null;
     }
 }

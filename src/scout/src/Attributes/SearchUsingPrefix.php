@@ -10,15 +10,15 @@ use Hypervel\Support\Arr;
 /**
  * Mark columns for prefix search in the DatabaseEngine.
  *
- * Apply this attribute to the toSearchableArray() method to specify which
- * columns should use prefix search (query%) instead of full wildcard (%query%).
+ * Apply this attribute to the model class or toSearchableArray() method to
+ * specify which columns should use prefix search (query%) instead of full wildcard (%query%).
  * Prefix search can utilize indexes more effectively.
  *
  * @example
  * #[SearchUsingPrefix(['email', 'username'])]
  * public function toSearchableArray(): array
  */
-#[Attribute(Attribute::TARGET_METHOD)]
+#[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
 class SearchUsingPrefix
 {
     /**

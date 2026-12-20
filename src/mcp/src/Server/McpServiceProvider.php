@@ -130,6 +130,8 @@ class McpServiceProvider extends ServiceProvider
                 $request->setMeta($currentRequest->meta());
                 $request->setUri($currentRequest->uri());
                 $request->setSource($currentRequest->source());
+                $request->setInputResponses($currentRequest->inputResponses());
+                $request->shareStateWith($currentRequest);
             }
         });
     }

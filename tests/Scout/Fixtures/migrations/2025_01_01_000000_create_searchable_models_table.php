@@ -44,5 +44,24 @@ return new class extends Migration {
             $table->string('title');
             $table->timestamps();
         });
+
+        Schema::create('chirps', function (Blueprint $table): void {
+            $table->id();
+            $table->text('content');
+            $table->timestamps();
+        });
+
+        Schema::create('bookmarks', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('chirp_id');
+            $table->string('label');
+            $table->timestamps();
+        });
+
+        Schema::create('notes', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('chirp_id')->nullable();
+            $table->jsonb('meta');
+        });
     }
 };

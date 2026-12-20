@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Support\Validation;
 
+use function array_filter;
 use function array_push;
 use function array_unshift;
 use function array_values;
+use function in_array;
 
 class PropertyRules
 {
@@ -29,28 +31,24 @@ class PropertyRules
     }
 
     /**
-     * Append rules, replacing existing rules of the same type.
+     * Append rules.
      *
      * @return $this
      */
     public function add(ValidationRule ...$rules): static
     {
-        $this->removeType(...$rules);
-
         array_push($this->rules, ...$rules);
 
         return $this;
     }
 
     /**
-     * Prepend rules, replacing existing rules of the same type.
+     * Prepend rules.
      *
      * @return $this
      */
     public function prepend(ValidationRule ...$rules): static
     {
-        $this->removeType(...$rules);
-
         array_unshift($this->rules, ...$rules);
 
         return $this;
@@ -59,8 +57,6 @@ class PropertyRules
     /**
      * Remove rules of the given types.
      *
-     * A requiring rule instance removes every requiring rule; a class name removes only rules of that class.
-     *
      * @param class-string<ValidationRule>|ValidationRule ...$classes
      * @return $this
      */
@@ -68,12 +64,6 @@ class PropertyRules
     {
         foreach ($this->rules as $i => $rule) {
             foreach ($classes as $class) {
-                if ($class instanceof RequiringRule && $rule instanceof RequiringRule) {
-                    unset($this->rules[$i]);
-
-                    continue 2;
-                }
-
                 if ($rule instanceof $class) {
                     unset($this->rules[$i]);
 
@@ -83,6 +73,21 @@ class PropertyRules
         }
 
         $this->rules = array_values($this->rules);
+
+        return $this;
+    }
+
+    /**
+     * Remove specific rule instances.
+     *
+     * @return $this
+     */
+    public function remove(ValidationRule ...$rules): static
+    {
+        $this->rules = array_values(array_filter(
+            $this->rules,
+            static fn (ValidationRule $rule): bool => ! in_array($rule, $rules, true),
+        ));
 
         return $this;
     }

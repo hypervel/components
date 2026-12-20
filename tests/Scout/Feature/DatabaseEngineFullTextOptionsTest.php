@@ -9,6 +9,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Scout\Attributes\SearchUsingFullText;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Engines\DatabaseEngine;
+use Hypervel\Scout\Searchable;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -16,6 +17,7 @@ use Hypervel\Tests\Scout\ScoutTestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use UnitEnum;
 
 class DatabaseEngineFullTextOptionsTest extends ScoutTestCase
 {
@@ -24,6 +26,18 @@ class DatabaseEngineFullTextOptionsTest extends ScoutTestCase
         $this->assertSame(
             ['mode' => 'natural', 'rank' => 'foo', 'expand' => true],
             $this->fullTextOptions(new LegacyFullTextOptionsModel)
+        );
+    }
+
+    public function testOptionsCanBePlacedOnTheClass(): void
+    {
+        $this->assertSame(
+            ['mode' => 'boolean', 'expanded' => true],
+            $this->fullTextOptions(new ClassFullTextOptionsModel)
+        );
+        $this->assertSame(
+            ['title', 'body'],
+            (fn () => $this->getFullTextColumns(new Builder(new ClassFullTextOptionsModel, 'query')))->call(new DatabaseEngine)
         );
     }
 
@@ -70,4 +84,12 @@ class LegacyFullTextOptionsModel extends Model
     {
         return [];
     }
+}
+
+#[SearchUsingFullText(['title', 'body'], ['mode' => 'boolean', 'expanded' => true])]
+class ClassFullTextOptionsModel extends Model
+{
+    use Searchable;
+
+    protected UnitEnum|string|null $connection = 'testing';
 }

@@ -169,7 +169,7 @@ final class ConstructionState
      */
     public function writeNodeValue(mixed $value): void
     {
-        $this->writeAtPath($this->path(), $value, false);
+        $this->writeAtPath($this->path(), $value, true);
     }
 
     /**
@@ -773,9 +773,29 @@ final class ConstructionState
      */
     public function isCurrentCollectionUniform(): bool
     {
+        $override = $this->overrideNodeAtCurrentPath();
+
+        if ($override !== null && ($override['uniform'] ?? true) === false) {
+            return false;
+        }
+
         $node = $this->structureNodeAtCurrentPath();
 
         return $node === null || ($node['uniform'] ?? true);
+    }
+
+    /**
+     * Mark the current concrete collection path as non-uniform after wildcard compilation diverges.
+     */
+    public function markCurrentCollectionNonUniform(): void
+    {
+        if ($this->pathContainsItem()) {
+            $node = &$this->ensureOverrideNodeAtCurrentPath();
+        } else {
+            $node = &$this->ensureStructureNodeAtCurrentPath();
+        }
+
+        $node['uniform'] = false;
     }
 
     /**
@@ -893,7 +913,7 @@ final class ConstructionState
      *
      * @param non-empty-list<array-key> $path
      */
-    private function writeAtPath(array $path, mixed $value, bool $finished): void
+    private function writeAtPath(array $path, mixed $value, bool $markNonUniform): void
     {
         $slot = &$this->payload;
         $lastKey = array_pop($path);
@@ -908,7 +928,7 @@ final class ConstructionState
 
         $slot[$lastKey] = $value;
 
-        if ($finished && $this->pathContainsItem()) {
+        if ($markNonUniform && $this->pathContainsItem()) {
             $this->markEnclosingCollectionsNonUniform();
         }
     }

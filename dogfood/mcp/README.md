@@ -20,7 +20,7 @@ Each run prints its output directory. Logs, raw results and summary badges go in
 
 `conformance/conformance-baseline.yml` lists known failures. A successful command means no unexpected failures or stale baseline entries were reported; it does not mean every protocol check passed. The score includes passing and failing checks, excluding warnings and skipped checks.
 
-The server fixtures exercise the package's supported tools, prompts, resources, completions and progress notifications. Several runner scenarios require optional features the package does not implement, such as Tasks, multi-round input requests and embedded-resource content.
+The server fixtures exercise the package's supported tools, prompts, resources, embedded-resource content, completions, multi-round input requests and progress notifications. Several runner scenarios require optional features the package does not implement, such as Tasks.
 
 The client fixture exercises discovery, tool calls, schema preservation, HTTP header mirroring and OAuth against the runner's local servers. Authorization runs headlessly: the mock authorization endpoint redirects directly to a callback, which the fixture passes to the package's OAuth client. An array session holds the pending exchange. The fixture allows initial authorization and one reauthorization, including scope step-up and authorization-server migration.
 

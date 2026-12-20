@@ -68,9 +68,16 @@ class ResourceInvoker
      */
     public function readUsing(Resource $resource, string $uri, callable $callback): mixed
     {
-        // The calling invocation's arguments belong to it, not the resource; only its metadata carries over.
+        // The calling invocation's arguments belong to it, not the resource; metadata, answers, and state carry over.
         $parentRequest = CoroutineContext::get(Request::class);
-        $request = $this->withUri(new Request(meta: $parentRequest instanceof Request ? $parentRequest->meta() : null), $resource, $uri);
+        $request = new Request(meta: $parentRequest instanceof Request ? $parentRequest->meta() : null);
+
+        if ($parentRequest instanceof Request) {
+            $request->setInputResponses($parentRequest->inputResponses());
+            $request->shareStateWith($parentRequest);
+        }
+
+        $request = $this->withUri($request, $resource, $uri);
 
         return RequestContext::run($request, function () use ($resource, $uri, $callback): mixed {
             $result = $this->invoke($resource, $uri);

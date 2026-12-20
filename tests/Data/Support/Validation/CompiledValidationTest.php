@@ -125,4 +125,45 @@ class CompiledValidationTest extends TestCase
         $this->assertSame('star', $payload['items']['*']['secret']);
         $this->assertArrayNotHasKey('secret', $payload['items']['other']);
     }
+
+    /**
+     * Test missing container shells are restored without leaking raw keys or materializing excluded paths.
+     */
+    public function testRestoresEmptyContainerShellsOnlyWhenValidatorRetainsAnArrayLeaf(): void
+    {
+        $compiled = new CompiledValidation(
+            rules: [],
+            containerPaths: [
+                ValidationPath::create('nested'),
+                ValidationPath::create('excluded.nested'),
+                ValidationPath::create('items'),
+                ValidationPath::create('items')->wildcard(),
+                ValidationPath::create('items')->wildcard()->property('child'),
+            ],
+        );
+
+        $payload = $compiled->restorePreservedValues(
+            [
+                'items' => [
+                    1 => ['mapped' => 'valid'],
+                    'literal.key' => ['child' => null],
+                ],
+            ],
+            ValidationData::encodeKeys([
+                'nested' => ['unvalidated' => 'stripped'],
+                'excluded' => [],
+                'items' => [
+                    0 => ['unvalidated' => 'stripped', 'child' => ['unvalidated' => 'stripped']],
+                    1 => ['mapped' => 'valid'],
+                    'literal.key' => ['child' => null],
+                ],
+            ]),
+        );
+
+        $this->assertSame([], $payload['nested']);
+        $this->assertArrayNotHasKey('excluded', $payload);
+        $this->assertSame(['child' => []], $payload['items'][0]);
+        $this->assertSame(['mapped' => 'valid'], $payload['items'][1]);
+        $this->assertSame(['child' => null], $payload['items']['literal.key']);
+    }
 }

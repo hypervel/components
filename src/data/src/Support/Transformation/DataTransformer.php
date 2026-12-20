@@ -707,9 +707,7 @@ class DataTransformer
             return WrapExecutionType::TemporarilyDisabled;
         }
 
-        return $context->wrapExecutionType === WrapExecutionType::Enabled
-            ? WrapExecutionType::Enabled
-            : WrapExecutionType::TemporarilyDisabled;
+        return WrapExecutionType::Enabled;
     }
 
     /**

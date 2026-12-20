@@ -430,7 +430,6 @@ class DataClassTest extends TestCase
     public static function invalidDeclarationProvider(): array
     {
         return [
-            'unbound readonly property' => [UnboundReadonlyDataFixture::class, 'cannot assign unbound readonly property'],
             'computed constructor property' => [ComputedConstructorDataFixture::class, 'declares output-only property'],
             'write-only virtual property' => [WriteOnlyVirtualDataFixture::class, 'declares write-only virtual property'],
             'contextual property collision' => [ContextualCollisionDataFixture::class, 'conflicts with public data property'],
@@ -898,11 +897,6 @@ class DefaultedConstructorOnlyContextualDataFixture
         ?int $userId = null,
     ) {
     }
-}
-
-class UnboundReadonlyDataFixture
-{
-    public readonly string $name;
 }
 
 class ComputedConstructorDataFixture

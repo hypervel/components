@@ -16,7 +16,7 @@ class PromptWithEmbeddedResource extends Prompt
     protected string $description = 'A prompt that includes an embedded resource';
 
     /**
-     * Return a resource reference with the prompt text.
+     * Return an embedded resource with the prompt text.
      *
      * @return array<int, Response>
      */
@@ -25,10 +25,9 @@ class PromptWithEmbeddedResource extends Prompt
         $validated = $request->validate(['resourceUri' => ['required', 'string']]);
 
         return [
-            Response::resourceLink(
+            Response::text('Embedded resource content for testing.')->asResource(
                 uri: $validated['resourceUri'],
-                name: 'embedded-resource',
-                description: 'Embedded resource content for testing.',
+                mimeType: 'text/plain',
             ),
             Response::text('Please process the embedded resource above.'),
         ];

@@ -9,7 +9,9 @@ use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Mcp\Client\Methods\Tools\ListTools;
 use Hypervel\Mcp\Client\ResponseCache;
+use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Facades\Mcp;
+use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Routing\Router;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
@@ -298,6 +300,43 @@ class TenancyIntegrationTest extends TestCase
             $tenancy->forTenant($beta, static fn (): array => $publicCache->remember($method, $transport, $fetchPublic))['tools'][0]['name'],
         );
         $this->assertSame(1, $publicFetches);
+    }
+
+    public function testRequestStateIsScopedByTenant(): void
+    {
+        $acme = $this->tenant('acme');
+        $beta = $this->tenant('beta');
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        $params = ['name' => 'example-tool'];
+
+        $issued = $tenancy->forTenant(
+            $acme,
+            static fn (): string => (new JsonRpcRequest(id: 1, method: 'tools/call', params: $params))
+                ->forServer(ExampleServer::class)
+                ->encodeRequestState([], ['step' => 1]),
+        );
+
+        $replay = static fn (): array => JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 2,
+            'method' => 'tools/call',
+            'params' => [...$params, 'requestState' => $issued],
+        ])->forServer(ExampleServer::class)->toRequest()->state();
+
+        $this->assertSame(['step' => 1], $tenancy->forTenant($acme, $replay));
+
+        foreach ([
+            static fn (): array => $tenancy->forTenant($beta, $replay),
+            static fn (): array => $tenancy->withoutTenant($replay),
+        ] as $wrongScope) {
+            try {
+                $wrongScope();
+                $this->fail('Expected requestState issued for another tenant scope to be rejected.');
+            } catch (JsonRpcException $exception) {
+                $this->assertStringContainsString('issued for a different request', $exception->getMessage());
+            }
+        }
     }
 
     protected function tenant(string $slug): Tenant

@@ -9,10 +9,12 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ContextualAttribute;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
+use Hypervel\Data\Attributes\Validation\Max;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Validation\ValidationException;
 
 class InjectPropertyValuesTest extends TestCase
 {
@@ -96,6 +98,32 @@ class InjectPropertyValuesTest extends TestCase
 
         $this->assertSame('Rick', $data->name);
         $this->assertSame(2, $data->userId);
+    }
+
+    public function testValidatesAndKeepsInjectedValuesForDottedMappedInputNames(): void
+    {
+        $dataClass = new class extends Data {
+            /**
+             * Create the data object with a dotted mapped contextual parameter.
+             */
+            public function __construct(
+                #[FromTestPayload('song_id')]
+                #[MapInputName('song.id')]
+                #[Max(10)]
+                public ?int $id = null,
+            ) {
+            }
+        };
+
+        FromTestPayload::$payload = ['song_id' => 5];
+
+        $this->assertSame(5, $dataClass::validateAndCreate([])->id);
+
+        FromTestPayload::$payload = ['song_id' => 50];
+
+        $this->expectException(ValidationException::class);
+
+        $dataClass::validateAndCreate([]);
     }
 }
 

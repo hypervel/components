@@ -7,11 +7,14 @@ namespace Hypervel\Mcp\Server\Testing;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Mcp\Enums\ElicitationAction;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
+use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Primitive;
 use Hypervel\Mcp\Server\Prompt;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Tool;
+use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Json;
@@ -25,11 +28,14 @@ use stdClass;
 
 use function array_filter;
 use function array_key_exists;
+use function array_key_first;
 use function count;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_iterable;
 use function is_null;
+use function is_object;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function ksort;
@@ -56,7 +62,8 @@ class TestResponse
     public function __construct(
         protected Primitive $primitive,
         iterable|JsonRpcResponse $response,
-        protected ?string $requestedUri = null,
+        protected ?Server $server = null,
+        protected ?JsonRpcRequest $request = null,
     ) {
         try {
             foreach (is_iterable($response) ? $response : [$response] as $message) {
@@ -72,6 +79,20 @@ class TestResponse
             // Lazy prompt and resource failures surface after earlier notifications.
             $this->response = $exception->toJsonRpcResponse();
         }
+    }
+
+    /**
+     * Assert that the response requires additional client input.
+     */
+    public function assertInputRequired(): static
+    {
+        Assert::assertSame(
+            'input_required',
+            $this->result()['resultType'] ?? null,
+            'The response does not require additional input.',
+        );
+
+        return $this;
     }
 
     /**
@@ -95,6 +116,127 @@ class TestResponse
         }
 
         return $this;
+    }
+
+    /**
+     * Assert that the response contains an elicitation request with the given message.
+     */
+    public function assertElicits(string $message): static
+    {
+        Assert::assertTrue(
+            collect($this->inputRequests())->contains(
+                fn (array $request): bool => ($request['method'] ?? null) === 'elicitation/create'
+                    && ($request['params']['message'] ?? null) === $message,
+            ),
+            "The response does not elicit [{$message}].",
+        );
+
+        return $this;
+    }
+
+    /**
+     * Get the decoded JSON-RPC result payload.
+     *
+     * @return array<string, mixed>
+     */
+    protected function result(): array
+    {
+        return $this->response->toArray()['result'] ?? [];
+    }
+
+    /**
+     * Get the pending input requests from the response result.
+     *
+     * @return array<array-key, array<string, mixed>>
+     */
+    protected function inputRequests(): array
+    {
+        $inputRequests = $this->result()['inputRequests'] ?? [];
+
+        return is_array($inputRequests) || is_object($inputRequests) ? (array) $inputRequests : [];
+    }
+
+    /**
+     * Reply to a pending elicitation with a decline action.
+     */
+    public function decline(int|string|null $key = null): static
+    {
+        return $this->respond(null, ElicitationAction::Decline, $key);
+    }
+
+    /**
+     * Reply to a pending elicitation with a cancel action.
+     */
+    public function cancel(int|string|null $key = null): static
+    {
+        return $this->respond(null, ElicitationAction::Cancel, $key);
+    }
+
+    /**
+     * Reply to a pending elicitation request.
+     */
+    public function respond(mixed $content, ElicitationAction|string $action = ElicitationAction::Accept, int|string|null $key = null): static
+    {
+        $inputResponse = ['action' => $action instanceof ElicitationAction ? $action->value : $action];
+
+        if ($content !== null) {
+            $inputResponse['content'] = $content;
+        }
+
+        return $this->respondWith($inputResponse, $key);
+    }
+
+    /**
+     * Reply to a pending input request and execute the continuation round.
+     *
+     * @param array<string, mixed> $inputResponse
+     */
+    public function respondWith(array $inputResponse, int|string|null $key = null): static
+    {
+        if (! $this->server instanceof Server || ! $this->request instanceof JsonRpcRequest) {
+            throw new RuntimeException('This response cannot be retried.');
+        }
+
+        $inputRequests = $this->inputRequests();
+        $key ??= array_key_first($inputRequests);
+
+        if ($key === null) {
+            throw new RuntimeException('The response does not contain an input request.');
+        }
+
+        if (! array_key_exists($key, $inputRequests)) {
+            throw new RuntimeException("The response does not contain an input request for [{$key}].");
+        }
+
+        $requestState = $this->result()['requestState'] ?? null;
+
+        $request = clone $this->request;
+        $inputResponses = $this->request->params['inputResponses'] ?? [];
+        $merged = is_array($inputResponses) || $inputResponses instanceof stdClass ? (array) $inputResponses : [];
+        $merged[$key] = $inputResponse;
+        $request->params['inputResponses'] = (object) $merged;
+
+        if (is_string($requestState)) {
+            $request->params['requestState'] = $requestState;
+        }
+
+        return new static($this->primitive, static::execute($this->server, $request), $this->server, $request);
+    }
+
+    /**
+     * Execute a request against a server and capture protocol errors.
+     *
+     * @internal
+     *
+     * @return iterable<int, JsonRpcResponse>|JsonRpcResponse
+     */
+    public static function execute(Server $server, JsonRpcRequest $request): iterable|JsonRpcResponse
+    {
+        try {
+            return (fn (): iterable|JsonRpcResponse => $this->runMethodHandle($request, $this->createContext()))->call($server);
+        } catch (JsonRpcException $jsonRpcException) {
+            return $jsonRpcException->toJsonRpcResponse();
+        }
     }
 
     /**
@@ -531,10 +673,12 @@ class TestResponse
      */
     public function assertNotRegistered(): static
     {
+        $requestedUri = $this->request?->get('uri');
+
         [$primitiveType, $primitiveIdentifier] = match (true) {
             $this->primitive instanceof Tool => ['tool', $this->primitive->name()],
             $this->primitive instanceof Prompt => ['prompt', $this->primitive->name()],
-            $this->primitive instanceof Resource => ['resource', $this->requestedUri ?? $this->primitive->uri()],
+            $this->primitive instanceof Resource => ['resource', is_string($requestedUri) ? $requestedUri : $this->primitive->uri()],
             default => throw new RuntimeException('This primitive type is not supported.'),
         };
 

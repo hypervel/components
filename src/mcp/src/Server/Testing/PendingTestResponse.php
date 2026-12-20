@@ -7,7 +7,7 @@ namespace Hypervel\Mcp\Server\Testing;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Mcp\Enums\MetaKey;
-use Hypervel\Mcp\Exceptions\JsonRpcException;
+use Hypervel\Mcp\Enums\ProtocolVersion;
 use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Contracts\HasUriTemplate;
 use Hypervel\Mcp\Server\Primitive;
@@ -231,7 +231,7 @@ class PendingTestResponse
 
         $response = $this->executeRequest($server, $request);
 
-        return new TestResponse($primitive, $response);
+        return new TestResponse($primitive, $response, $server, $request);
     }
 
     /**
@@ -288,7 +288,10 @@ class PendingTestResponse
      */
     protected function meta(): array
     {
-        return [MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities];
+        return [
+            MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value,
+            MetaKey::CLIENT_CAPABILITIES->value => $this->clientCapabilities,
+        ];
     }
 
     /**
@@ -296,11 +299,7 @@ class PendingTestResponse
      */
     protected function executeRequest(Server $server, JsonRpcRequest $request): mixed
     {
-        try {
-            return (fn (): iterable|JsonRpcResponse => $this->runMethodHandle($request, $this->createContext()))->call($server);
-        } catch (JsonRpcException $jsonRpcException) {
-            return $jsonRpcException->toJsonRpcResponse();
-        }
+        return TestResponse::execute($server, $request);
     }
 
     /**
@@ -324,8 +323,6 @@ class PendingTestResponse
      *
      * @param class-string<Primitive>|Primitive $primitive
      * @param array<string, mixed> $arguments
-     *
-     * @throws JsonRpcException
      */
     protected function run(string $method, Primitive|string $primitive, array $arguments = []): TestResponse
     {
@@ -349,7 +346,7 @@ class PendingTestResponse
 
         $response = $this->executeRequest($server, $request);
 
-        return new TestResponse($primitive, $response, is_string($params['uri'] ?? null) ? $params['uri'] : null);
+        return new TestResponse($primitive, $response, $server, $request);
     }
 
     /**
