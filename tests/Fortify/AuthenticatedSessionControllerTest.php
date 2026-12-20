@@ -117,6 +117,7 @@ class AuthenticatedSessionControllerTest extends TestCase
             'password' => 'secret',
         ])->assertSessionHasErrors('email');
 
+        Sleep::assertSleptTimes(1);
         Sleep::assertSlept(
             static fn (CarbonInterval $duration): bool => $duration->totalMicroseconds > 540_000_000
                 && $duration->totalMicroseconds <= 600_000_000
