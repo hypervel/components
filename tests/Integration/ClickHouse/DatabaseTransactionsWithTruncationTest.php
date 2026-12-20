@@ -9,10 +9,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Tests\Integration\ClickHouse\Fixtures\NativeRecordSeeder;
 
-#[ResetRefreshDatabaseState]
 class DatabaseTransactionsWithTruncationTest extends TestCase
 {
     use DatabaseTransactions;

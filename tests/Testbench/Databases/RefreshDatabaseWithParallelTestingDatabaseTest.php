@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Testbench\Fixtures\InteractsWithParallelTestingEnvironment;
 use Override;
@@ -16,7 +15,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\workbench_path;
 
-#[ResetRefreshDatabaseState]
 class RefreshDatabaseWithParallelTestingDatabaseTest extends TestCase
 {
     use InteractsWithParallelTestingEnvironment;

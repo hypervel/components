@@ -10,7 +10,6 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Testing\Fixtures\ConsoleKernelSpy;
@@ -20,7 +19,6 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.connections.testing2', ['driver' => 'sqlite', 'database' => ':memory:'])]
 class LazilyRefreshDatabaseTest extends TestCase
 {

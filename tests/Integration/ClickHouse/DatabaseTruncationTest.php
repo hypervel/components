@@ -9,10 +9,8 @@ use Hypervel\ClickHouse\Query\InsertOptions;
 use Hypervel\ClickHouse\Schema\Blueprint;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Tests\Integration\ClickHouse\Fixtures\NativeRecordSeeder;
 
-#[ResetRefreshDatabaseState]
 class DatabaseTruncationTest extends TestCase
 {
     use DatabaseTruncation;

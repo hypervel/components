@@ -8,13 +8,11 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', true)]
 class PooledLazilyRefreshDatabaseTest extends TestCase

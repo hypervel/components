@@ -13,7 +13,6 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Bus\Fixtures\TestsBatchReopening;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -26,7 +25,6 @@ use function str_contains;
 use function str_repeat;
 use function str_starts_with;
 
-#[ResetRefreshDatabaseState]
 abstract class DatabaseBatchRepositoryTestCase extends TestCase
 {
     use DatabaseTruncation;

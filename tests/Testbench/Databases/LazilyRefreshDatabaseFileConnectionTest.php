@@ -12,7 +12,6 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\DefineDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
@@ -25,7 +24,6 @@ use PHPUnit\Framework\Attributes\Test;
 use function Hypervel\Testbench\workbench_path;
 use function touch;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', false)]
 class LazilyRefreshDatabaseFileConnectionTest extends TestCase

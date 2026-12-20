@@ -16,7 +16,6 @@ use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -28,7 +27,6 @@ use function Hypervel\Coroutine\parallel;
 use function usleep;
 
 #[RequiresDatabase('pgsql')]
-#[ResetRefreshDatabaseState]
 class SigningKeyConcurrencyTest extends TestCase
 {
     use DatabaseTruncation;
