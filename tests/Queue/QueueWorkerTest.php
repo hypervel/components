@@ -1903,7 +1903,7 @@ class QueueWorkerTest extends TestCase
         );
         $manager->allows('getPausedQueues')->with(['queue'], 'default')->returns(['queue']);
         $cache = Double::for(CacheContract::class)->strict();
-        $cache->allows('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->returns(null);
+        $cache->allows('get')->with('hypervel:queue:restart')->returns(null);
         $worker = new InsomniacWorker($manager, $this->events, $this->exceptionHandler, static fn (): bool => false);
         $worker->setCache($cache);
         $options = new WorkerOptions(sleep: 0, stopWhenEmpty: true, memory: 1024);

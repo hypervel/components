@@ -12,6 +12,7 @@ use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Coroutine\WaitConcurrent;
 use Hypervel\Coroutine\Waiter;
 use Hypervel\Queue\MemoryLimit;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\Sleep;
 use InvalidArgumentException;
@@ -225,7 +226,7 @@ class OutboxWorker
         }
 
         return (new Waiter(-1))->wait(function (): ?int {
-            $timestamp = $this->cache->store()->get(Worker::RESTART_SIGNAL_CACHE_KEY);
+            $timestamp = $this->cache->store()->get(Queue::protocol()->restartSignalKey);
 
             return $timestamp === null ? null : (int) $timestamp;
         }, waitForChildTermination: true);

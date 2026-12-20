@@ -94,13 +94,6 @@ class Worker
     public const int EXIT_MEMORY_LIMIT = 12;
 
     /**
-     * The cache key for the restart signal.
-     *
-     * IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
-     */
-    public const string RESTART_SIGNAL_CACHE_KEY = 'illuminate:queue:restart';
-
-    /**
      * Signals installed when the worker daemon starts.
      */
     protected const array HANDLED_SIGNALS = [
@@ -1978,7 +1971,7 @@ class Worker
         }
 
         if ($this->cache) {
-            $timestamp = $this->cache->get(self::RESTART_SIGNAL_CACHE_KEY);
+            $timestamp = $this->cache->get(Queue::protocol()->restartSignalKey);
 
             return is_null($timestamp) ? null : (int) $timestamp;
         }

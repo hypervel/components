@@ -306,11 +306,11 @@ class WorkCommandTest extends QueueTestCase
         Worker::$restartable = false;
 
         $cache = Double::for(Repository::class)->strict();
-        $cache->expects('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->never();
-        $cache->expects('get')->with('illuminate:queues:paused', false)->returns(false);
+        $cache->expects('get')->with('hypervel:queue:restart')->never();
+        $cache->expects('get')->with('hypervel:queues:paused', false)->returns(false);
         $cache->expects('get')
-            ->with(['illuminate:queue:paused:database:default'])
-            ->returns(['illuminate:queue:paused:database:default' => false]);
+            ->with(['hypervel:queue:paused:database:default'])
+            ->returns(['hypervel:queue:paused:database:default' => false]);
 
         Cache::expects('store')->twice()->andReturn($cache);
         Cache::shouldNotReceive('driver');
@@ -337,7 +337,7 @@ class WorkCommandTest extends QueueTestCase
 
         $cache = Double::for(Repository::class)->strict();
 
-        $cache->expects('get')->times(2)->with(Worker::RESTART_SIGNAL_CACHE_KEY)->returns(null);
+        $cache->expects('get')->times(2)->with('hypervel:queue:restart')->returns(null);
 
         Cache::expects('store')->andReturn($cache);
         Cache::shouldNotReceive('driver');

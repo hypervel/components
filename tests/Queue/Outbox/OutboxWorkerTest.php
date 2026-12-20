@@ -236,7 +236,7 @@ class OutboxWorkerTest extends TestCase
         CoroutineContext::set('request-only', true);
         $borrowed = false;
         $reads = 0;
-        $this->cache->allows('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->resolves(function () use (&$borrowed, &$reads): int {
+        $this->cache->allows('get')->with('hypervel:queue:restart')->resolves(function () use (&$borrowed, &$reads): int {
             $this->assertFalse(CoroutineContext::has('request-only'));
             $borrowed = true;
             Coroutine::defer(static function () use (&$borrowed): void { $borrowed = false; });
@@ -252,7 +252,7 @@ class OutboxWorkerTest extends TestCase
 
         $this->assertSame(0, $worker->run(null, new OutboxWorkerOptions(memory: 1024)));
         $this->assertFalse($borrowed);
-        $this->cache->received('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->times(3);
+        $this->cache->received('get')->with('hypervel:queue:restart')->times(3);
     }
 
     public function testRestartSignalIsNotReadWithoutInterruptionPolling(): void
@@ -348,7 +348,7 @@ class OutboxWorkerTest extends TestCase
         $this->relay = Double::for(OutboxRelay::class)->strict();
         $this->exceptions = Double::for(ExceptionHandler::class)->strict();
         $this->cache = Double::for(Cache::class)->strict();
-        $this->cache->allows('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->returns(null);
+        $this->cache->allows('get')->with('hypervel:queue:restart')->returns(null);
         $cacheFactory = Double::for(CacheFactory::class)->strict();
         $cacheFactory->allows('store')->returns($this->cache);
         $signals = Double::for(SignalRegistry::class)->strict();
