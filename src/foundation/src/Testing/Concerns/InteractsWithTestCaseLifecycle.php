@@ -32,6 +32,13 @@ use function method_exists;
 trait InteractsWithTestCaseLifecycle
 {
     /**
+     * Attributed lifecycle methods in declaration order for each loaded test trait.
+     *
+     * @var array<class-string, list<array{string, bool, bool}>>
+     */
+    private static array $traitLifecycleMethods = [];
+
+    /**
      * The application instance.
      */
     protected ?ApplicationContract $app = null;
@@ -246,26 +253,50 @@ trait InteractsWithTestCaseLifecycle
                 continue;
             }
 
-            if (method_exists($this, $method = 'setUp' . class_basename($trait))) {
+            $name = class_basename($trait);
+
+            if (method_exists($this, $method = 'setUp' . $name)) {
                 $this->{$method}();
             }
 
-            if (method_exists($this, $method = 'tearDown' . class_basename($trait))) {
+            if (method_exists($this, $method = 'tearDown' . $name)) {
                 $this->beforeApplicationDestroyed(fn () => $this->{$method}());
             }
 
-            foreach ((new ReflectionClass($trait))->getMethods() as $method) {
-                if ($method->getAttributes(SetUp::class) !== []) {
-                    $this->{$method->getName()}();
+            foreach (self::$traitLifecycleMethods[$trait] ??= self::traitLifecycleMethods($trait) as [$method, $setUp, $tearDown]) {
+                if ($setUp) {
+                    $this->{$method}();
                 }
 
-                if ($method->getAttributes(TearDown::class) !== []) {
-                    $this->beforeApplicationDestroyed(fn () => $this->{$method->getName()}());
+                if ($tearDown) {
+                    $this->beforeApplicationDestroyed(fn () => $this->{$method}());
                 }
             }
         }
 
         return $uses;
+    }
+
+    /**
+     * Find setup and teardown hooks without retaining the test instance.
+     *
+     * @param class-string $trait
+     * @return list<array{string, bool, bool}>
+     */
+    private static function traitLifecycleMethods(string $trait): array
+    {
+        $hooks = [];
+
+        foreach ((new ReflectionClass($trait))->getMethods() as $method) {
+            $setUp = $method->getAttributes(SetUp::class) !== [];
+            $tearDown = $method->getAttributes(TearDown::class) !== [];
+
+            if ($setUp || $tearDown) {
+                $hooks[] = [$method->getName(), $setUp, $tearDown];
+            }
+        }
+
+        return $hooks;
     }
 
     /**

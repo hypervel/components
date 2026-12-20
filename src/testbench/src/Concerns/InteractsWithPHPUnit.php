@@ -125,17 +125,38 @@ trait InteractsWithPHPUnit
             static::$cachedTestCaseClassAttributes[$className] = AttributeParser::forClass($className);
         }
 
-        if ($methodName !== null && ! isset(static::$cachedTestCaseMethodAttributes["{$className}:{$methodName}"])) {
-            static::$cachedTestCaseMethodAttributes["{$className}:{$methodName}"] = AttributeParser::forMethod($className, $methodName);
-        }
+        $groups = [];
 
-        return (new Collection(array_merge(
+        foreach (array_merge(
             static::$testCaseTestingFeatures,
             static::$cachedTestCaseClassAttributes[$className],
-            static::$testCaseMethodTestingFeatures,
-            $methodName !== null ? static::$cachedTestCaseMethodAttributes["{$className}:{$methodName}"] : [],
-        )))->groupBy('key')
-            ->map(static fn (Collection $attributes): Collection => $attributes->pluck('instance'));
+            self::resolvedMethodTestingFeatures($className, $methodName),
+        ) as $attribute) {
+            $groups[$attribute['key']] ??= new Collection;
+            $groups[$attribute['key']]->push($attribute['instance']);
+        }
+
+        return new Collection($groups);
+    }
+
+    /**
+     * Get programmatic and declared method features without class defaults.
+     *
+     * @param class-string $className
+     * @return array<int, array{key: class-string, instance: object}>
+     */
+    private static function resolvedMethodTestingFeatures(string $className, ?string $methodName): array
+    {
+        if ($methodName === null) {
+            return static::$testCaseMethodTestingFeatures;
+        }
+
+        $attributes = static::$cachedTestCaseMethodAttributes["{$className}:{$methodName}"]
+            ??= AttributeParser::forMethod($className, $methodName);
+
+        return static::$testCaseMethodTestingFeatures === []
+            ? $attributes
+            : array_merge(static::$testCaseMethodTestingFeatures, $attributes);
     }
 
     /**
