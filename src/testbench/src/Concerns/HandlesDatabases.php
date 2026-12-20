@@ -72,10 +72,11 @@ trait HandlesDatabases
 
         // Migration hooks may query before the database traits run.
         $uses = static::cachedUsesForTestCase();
-        if (isset($uses[RefreshDatabase::class])
+        $usesMigrations = isset($uses[RefreshDatabase::class])
             || isset($uses[DatabaseMigrations::class])
-            || isset($uses[DatabaseTruncation::class])
-            || isset($uses[DatabaseTransactions::class])) {
+            || isset($uses[DatabaseTruncation::class]);
+
+        if ($usesMigrations || isset($uses[DatabaseTransactions::class])) {
             $prepareDatabase();
         }
 
@@ -83,23 +84,29 @@ trait HandlesDatabases
             $this->defineDatabaseMigrationsAfterDatabaseRefreshed();
         });
 
-        if (static::usesTestingConcern(WithHypervelMigrations::class)) {
-            $this->prepareHypervelMigrations(); /* @phpstan-ignore method.notFound (provided by WithHypervelMigrations, checked above) */
+        $this->registeringMigrationPaths = $usesMigrations;
+
+        try {
+            if (isset($uses[WithHypervelMigrations::class])) {
+                $this->prepareHypervelMigrations(); /* @phpstan-ignore method.notFound (provided by WithHypervelMigrations, checked above) */
+            }
+
+            TestingFeature::run(
+                testCase: $this,
+                attribute: fn () => $this->parseTestMethodAttributes($app, WithMigration::class),
+            );
+
+            $attributeCallbacks = TestingFeature::run(
+                testCase: $this,
+                default: function () {
+                    $this->defineDatabaseMigrations();
+                    $this->beforeApplicationDestroyed(fn () => $this->destroyDatabaseMigrations());
+                },
+                attribute: fn () => $this->parseTestMethodAttributes($app, DefineDatabase::class),
+            )->get('attribute');
+        } finally {
+            $this->registeringMigrationPaths = false;
         }
-
-        TestingFeature::run(
-            testCase: $this,
-            attribute: fn () => $this->parseTestMethodAttributes($app, WithMigration::class),
-        );
-
-        $attributeCallbacks = TestingFeature::run(
-            testCase: $this,
-            default: function () {
-                $this->defineDatabaseMigrations();
-                $this->beforeApplicationDestroyed(fn () => $this->destroyDatabaseMigrations());
-            },
-            attribute: fn () => $this->parseTestMethodAttributes($app, DefineDatabase::class),
-        )->get('attribute');
 
         $callback();
 

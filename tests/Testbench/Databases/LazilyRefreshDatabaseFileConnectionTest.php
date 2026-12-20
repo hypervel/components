@@ -7,11 +7,13 @@ namespace Hypervel\Tests\Testbench\Databases;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -84,10 +86,30 @@ class LazilyRefreshDatabaseFileConnectionTest extends TestCase
     #[Depends('itRunsTheTriggeringStatementInsideTheLazyTransaction')]
     public function itRollsBackTheStatementThatTriggeredLazyRefresh(): void
     {
+        $this->assertSame([], $this->cachedTestMigratorProcessors);
+        $this->assertFalse(RefreshDatabaseState::$lazilyRefreshed);
+
         $this->assertSame(
             0,
             DB::table('users')->where('email', 'lazy-refresh@example.com')->count(),
         );
+    }
+
+    #[Test]
+    #[WithMigration('notifications')]
+    #[Depends('itRollsBackTheStatementThatTriggeredLazyRefresh')]
+    public function itLoadsMethodMigrationsOnFirstUse(): void
+    {
+        $this->assertFalse(RefreshDatabaseState::$lazilyRefreshed);
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('notifications'));
+    }
+
+    #[Test]
+    #[Depends('itLoadsMethodMigrationsOnFirstUse')]
+    public function itRestoresTheOrdinaryLazySchema(): void
+    {
+        $this->assertFalse(DB::getSchemaBuilder()->hasTable('notifications'));
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('users'));
     }
 
     #[Test]

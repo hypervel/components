@@ -1001,6 +1001,8 @@ Laravel tests often rely on loose PHPDoc types or mocks that return values too b
 
 Unlike Laravel, `Sleep::fake()` evaluates `while()` predicates; ensure they can terminate, using `syncWithCarbon: true` when they depend on Carbon time.
 
+During teardown, Laravel's `DatabaseMigrations` trait runs `migrate:rollback`. Hypervel's [`DatabaseMigrations` trait](/docs/{{version}}/database-testing) drops all tables on each database it refreshed. If your tests rely on a migration's `down` method to clean up resources outside the database, move that cleanup into the test.
+
 <a name="application-tests"></a>
 ### Application Tests
 
@@ -1014,6 +1016,8 @@ For more information, see the [testing documentation](/docs/{{version}}/testing#
 ### Package Tests
 
 Package unit tests that do not boot an application should use `Hypervel\Testing\UnitTestCase`. Package feature tests should use `Hypervel\Testbench\TestCase`. Testbench boots a disposable Hypervel application around your package, registers your service providers, and provides an isolated runtime skeleton for tests that publish files, cache routes, run migrations, or generate application files.
+
+Testbench [reuses migrated schemas within a class](/docs/{{version}}/testbench#loading-migrations), even with SQLite in memory. Move fixture table creation from `setUp` to `defineDatabaseMigrationsAfterDatabaseRefreshed`. If data sets require different schemas, use separate test classes or force a fresh migration for each test.
 
 ```php
 <?php

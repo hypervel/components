@@ -678,7 +678,11 @@ protected function defineDatabaseMigrations(): void
 }
 ```
 
-Testbench registers these paths for `DatabaseMigrations`, for `RefreshDatabase` when a refresh is pending, and for `DatabaseTruncation` before its first migration or when the default database is in memory. Otherwise, the migrations are run immediately and rolled back during teardown. Passing an array of command options, such as `['--path' => $paths, '--database' => 'secondary']`, always runs the migrations immediately on the selected connection and rolls them back during teardown.
+When you use `DatabaseMigrations`, `RefreshDatabase`, `LazilyRefreshDatabase`, or `DatabaseTruncation`, Testbench registers these paths before the trait prepares your database. Calling `loadMigrationsFrom` after setup, passing command options such as `['--path' => $paths, '--database' => 'secondary']`, or loading migrations without one of these traits runs the migrations immediately and rolls them back during teardown.
+
+The refresh and truncation traits reuse the migrated schema within a test class, including when using SQLite in memory. Each test still gets its own transaction or truncation. To create extra fixture tables whenever the database is rebuilt, define a `defineDatabaseMigrationsAfterDatabaseRefreshed` method on your test class.
+
+Methods with `#[WithMigration]`, `#[DefineDatabase]`, `#[DefineEnvironment]`, `#[WithConfig]`, or `#[WithEnv]` get their own schema. This also applies to the `#[Define('env', ...)]` and `#[Define('db', ...)]` shorthands. If your data sets change the schema, group them into separate test classes or set `protected bool $migrateRefresh = true;` on your `RefreshDatabase` or `LazilyRefreshDatabase` test class.
 
 You may also define database migrations with the `#[DefineDatabase]` attribute:
 
@@ -815,13 +819,13 @@ public function test_vector_indexes(): void
 }
 ```
 
-If a test class shares refresh database state across methods and needs to force a clean refresh state before and after the class runs, use `#[ResetRefreshDatabaseState]`:
+Testbench resets the refresh state before and after each class that uses a refresh or truncation trait. To reset this state for another test class, use `#[ResetRefreshDatabaseState]`:
 
 ```php
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 
 #[ResetRefreshDatabaseState]
-class CourierRefreshDatabaseTest extends TestCase
+class CourierDatabaseTest extends TestCase
 {
     //
 }

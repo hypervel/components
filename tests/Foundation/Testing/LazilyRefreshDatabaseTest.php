@@ -31,6 +31,9 @@ class LazilyRefreshDatabaseTest extends TestCase
 
     protected array $connectionsToTransact = ['testing', 'testing2'];
 
+    // Each test observes the first migration through its own kernel spy.
+    protected bool $migrateRefresh = true;
+
     protected int $refreshCount = 0;
 
     protected int $transactionCount = 0;

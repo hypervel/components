@@ -29,6 +29,8 @@ Hypervel's `serve` command creates and removes the Workbench `sync` links itself
 
 Orchestra Testbench resets framework static state from its test case. Hypervel resets it after each test from the `Hypervel\Testing\PHPUnit\AfterEachTestExtension` PHPUnit extension, so a package's `phpunit.xml` file needs to register it. See [Test State Cleanup](https://hypervel.org/docs/testing#test-state-cleanup).
 
+Testbench reuses the migrated schema within a test class when refreshing or truncating databases. See [Loading Migrations](https://hypervel.org/docs/testbench#loading-migrations) for tests that vary the schema between data sets.
+
 Ported from:
 
 - https://github.com/orchestral/testbench-core

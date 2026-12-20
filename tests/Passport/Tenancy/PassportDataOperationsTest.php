@@ -47,6 +47,9 @@ class PassportDataOperationsTest extends PassportTestCase
 {
     use VerifiesDoubles;
 
+    // Each data set selects its own client and server schema.
+    protected bool $migrateRefresh = true;
+
     /**
      * Configure the two independently supported schema layouts.
      */

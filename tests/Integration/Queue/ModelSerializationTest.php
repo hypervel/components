@@ -36,6 +36,8 @@ class ModelSerializationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected array $connectionsToTransact = [null, 'custom'];
+
     /**
      * Define the additional database connection.
      */
@@ -49,14 +51,20 @@ class ModelSerializationTest extends TestCase
     }
 
     /**
-     * Set up the model serialization tables.
+     * Allow the serialized models to reload their relations.
      */
     protected function setUp(): void
     {
         parent::setUp();
 
         Model::preventLazyLoading(false);
+    }
 
+    /**
+     * Create the serialization tables once, before the transaction on each connection.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
+    {
         Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email');
