@@ -24,11 +24,6 @@ class DatabaseEloquentPostgresIntegrationTest extends PostgresTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('database_eloquent_postgres_integration_users');
-    }
-
     public function testIntegerRouteKeysOutsideAColumnsRangeDoNotMatch(): void
     {
         $user = DatabaseEloquentPostgresIntegrationUser::create(['id' => 3000000000, 'narrow_id' => 1, 'email' => 'test@example.com']);

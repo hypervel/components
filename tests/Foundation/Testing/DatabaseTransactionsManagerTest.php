@@ -12,6 +12,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
+use RuntimeException;
 
 class DatabaseTransactionsManagerTest extends TestCase
 {
@@ -139,6 +140,28 @@ class DatabaseTransactionsManagerTest extends TestCase
 
         $this->assertCount(1, $manager->getPendingTransactions());
         $this->assertFalse($manager->hasApplicableTransaction('foo'));
+    }
+
+    public function testFailedBeginUnwindsPreviouslyStartedTransactions(): void
+    {
+        $database = Double::for(DatabaseManager::class)->strict();
+        $first = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'first']);
+        $second = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'second']);
+        $database->expects('connection')->with('first')->returns($first);
+        $database->expects('connection')->with('second')->returns($second);
+        $failure = new RuntimeException('Second connection failed.');
+        $second->beforeStartingTransaction(static fn () => throw $failure);
+
+        $manager = new DatabaseTransactionsManager(['first', 'second']);
+        try {
+            $manager->beginTransactions($database);
+            $this->fail('Expected the second transaction to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertFalse($first->inTransaction());
+        $this->assertTrue($manager->getPendingTransactions()->isEmpty());
     }
 
     public function testRoleWrappersExcludeOnlyTheirResolvedOwnersTransaction(): void

@@ -11,7 +11,6 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\NestedSet\Eloquent\BaseRelation;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\NestedSet\Fixtures\Models\MenuItem;
 use LogicException;
@@ -27,7 +26,6 @@ use function preg_match;
 use function range;
 use function str_starts_with;
 
-#[ResetRefreshDatabaseState]
 abstract class ScopedNodeTestBase extends TestCase
 {
     use RefreshDatabase;

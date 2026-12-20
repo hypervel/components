@@ -22,8 +22,6 @@ class SearchableDispatchTest extends TestCase
 {
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = false;
-
     public function testDispatchRunsImmediatelyOutsideARequest(): void
     {
         $executed = false;

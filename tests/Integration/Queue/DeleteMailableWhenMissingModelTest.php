@@ -42,14 +42,6 @@ class DeleteMailableWhenMissingModelTest extends QueueTestCase
         });
     }
 
-    /**
-     * Remove the model table.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('delete_mailable_test_models');
-    }
-
     public function testDeleteModelWhenMissingOnQueuedMailable(): void
     {
         $model = DeleteMailableTestModel::query()->create(['name' => 'test']);

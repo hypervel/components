@@ -32,9 +32,13 @@ use function sprintf;
 use function strlen;
 use function unserialize;
 
+// Serialized payloads include the connection name. Keep it fixed while the class reuses its tables.
+#[WithConfig('database.default', 'testing')]
 class ModelSerializationTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected array $connectionsToTransact = [null, 'custom'];
 
     /**
      * Define the additional database connection.
@@ -49,14 +53,20 @@ class ModelSerializationTest extends TestCase
     }
 
     /**
-     * Set up the model serialization tables.
+     * Allow the serialized models to reload their relations.
      */
     protected function setUp(): void
     {
         parent::setUp();
 
         Model::preventLazyLoading(false);
+    }
 
+    /**
+     * Create the serialization tables once, before the transaction on each connection.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
+    {
         Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email');
@@ -470,7 +480,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('taylor@laravel.com', $unSerialized->users[1]->email);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testModelSerializationStructure(): void
     {
         $user = ModelSerializationTestUser::create([
@@ -482,7 +491,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame($this->expectedParentAccessibleSerialization(), $serialized);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testParentPrivatePropertiesAreSerializedAndRestored(): void
     {
         $user = ModelSerializationTestUser::create([
@@ -502,7 +510,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('child', $unserialized->childMarker());
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttribute(): void
     {
         $user = User::create([
@@ -514,7 +521,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame($this->expectedWithoutRelationsSerialization(), $serialized);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttributeAppliedToClass(): void
     {
         $user = User::create([
@@ -532,7 +538,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('hello', $unserialized->value->value);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttributeAppliedToParentClass(): void
     {
         $user = User::create([
@@ -562,7 +567,6 @@ class ModelSerializationTest extends TestCase
         $this->assertCount(0, $restored->collection);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItUsesMorphMapForSerialization(): void
     {
         Relation::morphMap([
@@ -587,7 +591,6 @@ class ModelSerializationTest extends TestCase
         $this->assertTrue($unserialized->user->is($user));
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItUsesMorphMapForSerializationOfCollection(): void
     {
         Relation::morphMap([
@@ -622,7 +625,6 @@ class ModelSerializationTest extends TestCase
         $this->assertTrue($unserialized->users->sole()->is($user));
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRestoresMorphMappedCollectionsInOrder(): void
     {
         Relation::morphMap([

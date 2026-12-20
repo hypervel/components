@@ -55,7 +55,6 @@ class MySqlFamilyPrepareModeTest extends DatabaseTestCase
     protected function destroyDatabaseMigrations(): void
     {
         DB::unprepared('drop procedure if exists prepare_mode_result_sets');
-        Schema::drop('prepare_mode_values');
     }
 
     public function testPreparesAreEmulatedUnlessTheConnectionAsksForNativeOnes(): void

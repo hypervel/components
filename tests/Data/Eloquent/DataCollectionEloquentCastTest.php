@@ -57,8 +57,6 @@ class DataCollectionEloquentCastTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Define deterministic encryption configuration before providers boot.
      */

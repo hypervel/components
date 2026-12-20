@@ -77,6 +77,32 @@ class DatabaseTransactionsTest extends TestCase
         }
     }
 
+    public function testThrowingRollbackCallbackDoesNotStrandTheOtherTransaction(): void
+    {
+        $database = Double::for(DatabaseManager::class)->strict();
+        $first = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'first']);
+        $second = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'second']);
+        $database->expects('connection')->with('first')->times(2)->returns($first);
+        $database->expects('connection')->with('second')->times(2)->returns($second);
+        $app = new Container;
+        $app->instance('db', $database);
+        $testCase = new DatabaseTransactionsTestCase($app);
+        $testCase->connectionsToTransact = ['first', 'second'];
+        $testCase->beginDatabaseTransactionWork();
+        $first->beginTransaction();
+        $failure = new RuntimeException('Rollback callback failed.');
+        $first->afterRollBack(static fn () => throw $failure);
+
+        try {
+            $testCase->rollbackDatabaseTransactionWork();
+            $this->fail('Expected the rollback callback to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertFalse($second->inTransaction());
+    }
+
     /**
      * Create a test case for the given connection.
      */
@@ -97,6 +123,8 @@ class DatabaseTransactionsTestCase
         beginDatabaseTransactionWork as public;
         rollbackDatabaseTransactionWork as public;
     }
+
+    public array $connectionsToTransact = [null];
 
     /**
      * Create a test case without automatic database lifecycle hooks.

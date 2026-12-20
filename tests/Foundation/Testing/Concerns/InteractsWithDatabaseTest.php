@@ -28,8 +28,6 @@ class InteractsWithDatabaseTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     protected function migrateFreshUsing(): array
     {
         return [

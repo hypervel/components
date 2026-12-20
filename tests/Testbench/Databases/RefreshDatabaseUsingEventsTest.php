@@ -6,13 +6,11 @@ namespace Hypervel\Tests\Testbench\Databases;
 
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\WithWorkbench;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 class RefreshDatabaseUsingEventsTest extends TestCase
 {

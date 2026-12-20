@@ -47,14 +47,6 @@ class NestedSetSchemaTest extends TestCase
         );
     }
 
-    /**
-     * Drop the schema fixture on the test coroutine's connection.
-     */
-    protected function tearDownInCoroutine(): void
-    {
-        Schema::dropIfExists('nested_set_schema');
-    }
-
     public function testNestedSetMacroCreatesExpectedColumnsAndIndexes(): void
     {
         Schema::create('nested_set_schema', function (Blueprint $table): void {

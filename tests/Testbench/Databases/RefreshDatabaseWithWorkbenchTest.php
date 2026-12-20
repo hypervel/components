@@ -6,12 +6,10 @@ namespace Hypervel\Tests\Testbench\Databases;
 
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\WithWorkbench;
 use Hypervel\Testbench\TestCase;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 class RefreshDatabaseWithWorkbenchTest extends TestCase
 {

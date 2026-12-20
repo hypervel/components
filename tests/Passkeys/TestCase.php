@@ -21,8 +21,6 @@ abstract class TestCase extends TestbenchTestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get package providers.
      */
@@ -85,7 +83,7 @@ abstract class TestCase extends TestbenchTestCase
     /**
      * Create fixture tables after refreshing the database.
      */
-    protected function afterRefreshingDatabase(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('users', function (Blueprint $table): void {
             $table->id();

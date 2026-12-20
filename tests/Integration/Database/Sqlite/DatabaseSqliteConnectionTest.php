@@ -37,11 +37,6 @@ class DatabaseSqliteConnectionTest extends SqliteTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('json_table');
-    }
-
     #[DataProvider('jsonUpdates')]
     public function testJsonUpdatesPreserveValues(string $document, array $values, array $expected): void
     {

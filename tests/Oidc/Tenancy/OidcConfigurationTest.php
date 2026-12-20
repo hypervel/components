@@ -53,6 +53,9 @@ use function is_bool;
 
 class OidcConfigurationTest extends OidcTestCase
 {
+    // Data sets select different indexes and ownership columns.
+    protected bool $migrateRefresh = true;
+
     /**
      * Vary provider registration order when exercised by providerOrders().
      */

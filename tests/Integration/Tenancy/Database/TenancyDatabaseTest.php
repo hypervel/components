@@ -70,16 +70,6 @@ class TenancyDatabaseTest extends TestCase
     }
 
     /**
-     * Remove dependent fixtures before migration rollback.
-     */
-    protected function tearDownInCoroutine(): void
-    {
-        // Rollback runs before callbacks registered in afterRefreshingDatabase.
-        Schema::dropIfExists('tenancy_database_children');
-        Schema::dropIfExists('tenancy_database_parents');
-    }
-
-    /**
      * Assert the landlord migration and object-shaped settings are portable.
      */
     public function testCoreTenantMigrationIsPortable(): void
@@ -222,30 +212,26 @@ class TenancyDatabaseTest extends TestCase
             $table->uuid('parent_id')->nullable();
         });
 
-        try {
-            Schema::table('tenancy_database_alter_children', function (Blueprint $table): void {
-                $table->sameTenantForeign(
-                    'tenancy_database_parents',
-                    'parent_id',
-                    name: 'tenancy_database_alter_children_parent_fk',
-                )->restrictOnDelete();
-            });
+        Schema::table('tenancy_database_alter_children', function (Blueprint $table): void {
+            $table->sameTenantForeign(
+                'tenancy_database_parents',
+                'parent_id',
+                name: 'tenancy_database_alter_children_parent_fk',
+            )->restrictOnDelete();
+        });
 
-            $columns = collect(Schema::getColumns('tenancy_database_alter_children'))
-                ->keyBy('name');
+        $columns = collect(Schema::getColumns('tenancy_database_alter_children'))
+            ->keyBy('name');
 
-            $this->assertTrue($columns['parent_id']['nullable']);
-            $this->assertTrue(
-                collect(Schema::getForeignKeys('tenancy_database_alter_children'))
-                    ->contains(
-                        fn (array $foreignKey): bool => $foreignKey['columns'] === ['tenant_id', 'parent_id']
-                            && $foreignKey['foreign_table'] === 'tenancy_database_parents'
-                            && $foreignKey['foreign_columns'] === ['tenant_id', 'id'],
-                    ),
-            );
-        } finally {
-            Schema::dropIfExists('tenancy_database_alter_children');
-        }
+        $this->assertTrue($columns['parent_id']['nullable']);
+        $this->assertTrue(
+            collect(Schema::getForeignKeys('tenancy_database_alter_children'))
+                ->contains(
+                    fn (array $foreignKey): bool => $foreignKey['columns'] === ['tenant_id', 'parent_id']
+                        && $foreignKey['foreign_table'] === 'tenancy_database_parents'
+                        && $foreignKey['foreign_columns'] === ['tenant_id', 'id'],
+                ),
+        );
     }
 
     /**
@@ -265,29 +251,24 @@ class TenancyDatabaseTest extends TestCase
             $table->sameTenantForeign('tenancy_database_int_parents', 'parent_id');
         });
 
-        try {
-            [$firstTenant, $secondTenant] = $this->tenantKeys();
-            $parentId = DB::table('tenancy_database_int_parents')->insertGetId([
-                'tenant_id' => $firstTenant,
-            ]);
+        [$firstTenant, $secondTenant] = $this->tenantKeys();
+        $parentId = DB::table('tenancy_database_int_parents')->insertGetId([
+            'tenant_id' => $firstTenant,
+        ]);
 
-            DB::table('tenancy_database_int_children')->insert([
-                'tenant_id' => $firstTenant,
-                'parent_id' => $parentId,
-            ]);
+        DB::table('tenancy_database_int_children')->insert([
+            'tenant_id' => $firstTenant,
+            'parent_id' => $parentId,
+        ]);
 
-            $this->assertSame(1, DB::table('tenancy_database_int_children')->count());
+        $this->assertSame(1, DB::table('tenancy_database_int_children')->count());
 
-            $this->expectException(QueryException::class);
+        $this->expectException(QueryException::class);
 
-            DB::table('tenancy_database_int_children')->insert([
-                'tenant_id' => $secondTenant,
-                'parent_id' => $parentId,
-            ]);
-        } finally {
-            Schema::dropIfExists('tenancy_database_int_children');
-            Schema::dropIfExists('tenancy_database_int_parents');
-        }
+        DB::table('tenancy_database_int_children')->insert([
+            'tenant_id' => $secondTenant,
+            'parent_id' => $parentId,
+        ]);
     }
 
     /**
@@ -323,34 +304,30 @@ class TenancyDatabaseTest extends TestCase
             )->restrictOnDelete();
         });
 
-        try {
-            [$tenant] = $this->tenantKeys();
-            $parent = (string) Str::uuid7();
-            DB::table('tenancy_database_parents')->insert([
-                'id' => $parent,
-                'tenant_id' => $tenant,
-                'name' => 'parent',
-            ]);
-            DB::table('tenancy_database_anchored_children')->insert([
-                'id' => (string) Str::uuid7(),
-                'tenant_id' => $tenant,
-                'parent_id' => $parent,
-            ]);
+        [$tenant] = $this->tenantKeys();
+        $parent = (string) Str::uuid7();
+        DB::table('tenancy_database_parents')->insert([
+            'id' => $parent,
+            'tenant_id' => $tenant,
+            'name' => 'parent',
+        ]);
+        DB::table('tenancy_database_anchored_children')->insert([
+            'id' => (string) Str::uuid7(),
+            'tenant_id' => $tenant,
+            'parent_id' => $parent,
+        ]);
 
-            foreach ([
-                'tenancy_database_parents' => $parent,
-                'tenants' => $tenant,
-            ] as $table => $key) {
-                try {
-                    DB::table($table)->where('id', $key)->delete();
+        foreach ([
+            'tenancy_database_parents' => $parent,
+            'tenants' => $tenant,
+        ] as $table => $key) {
+            try {
+                DB::table($table)->where('id', $key)->delete();
 
-                    $this->fail("Deleting [{$table}] should have been restricted.");
-                } catch (QueryException) {
-                    $this->addToAssertionCount(1);
-                }
+                $this->fail("Deleting [{$table}] should have been restricted.");
+            } catch (QueryException) {
+                $this->addToAssertionCount(1);
             }
-        } finally {
-            Schema::dropIfExists('tenancy_database_anchored_children');
         }
     }
 

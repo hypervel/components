@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Routing\Router;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
@@ -16,19 +15,8 @@ use function get_class;
 use function hash;
 use function password_hash;
 
-class AuthenticateRequestsTest extends TestCase
+class AuthenticateRequestsTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
-
-    protected bool $migrateRefresh = true;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->createUsersTable();
-    }
-
     protected function defineEnvironment(ApplicationContract $app): void
     {
         parent::defineEnvironment($app);
@@ -53,33 +41,6 @@ class AuthenticateRequestsTest extends TestCase
             'auth.providers.users.driver' => 'eloquent',
             'sanctum.stateful_domains' => ['localhost', '127.0.0.1'],
         ]);
-    }
-
-    /**
-     * Get the migrations to run for the test.
-     */
-    protected function migrateFreshUsing(): array
-    {
-        return [
-            '--realpath' => true,
-            '--path' => [
-                __DIR__ . '/../../src/sanctum/database/migrations',
-            ],
-        ];
-    }
-
-    /**
-     * Create the users table for testing.
-     */
-    protected function createUsersTable(): void
-    {
-        $this->app->make('db')->connection()->getSchemaBuilder()->create('users', function ($table) {
-            $table->increments('id');
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
     }
 
     protected function defineRoutes(Router $router): void

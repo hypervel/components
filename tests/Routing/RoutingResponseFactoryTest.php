@@ -28,9 +28,6 @@ class RoutingResponseFactoryTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // PHPUnit's output capture runs outside the test coroutine.
-    protected bool $runTestsInCoroutine = false;
-
     public function testRedirectToIntendedForwardsTheLazyFallback(): void
     {
         $fallback = static fn (): string => '/account';

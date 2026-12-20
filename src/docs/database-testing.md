@@ -47,9 +47,17 @@ The `Hypervel\Foundation\Testing\RefreshDatabase` trait does not migrate your da
 
 Hypervel application tests run inside a coroutine by default. When a transaction-based trait such as `RefreshDatabase` is used, database transactions are started and rolled back inside the test coroutine so transaction state remains isolated across pooled database connections.
 
+If you want fixture data to roll back with each test, create it in `setUpInCoroutine` or, when using `RefreshDatabase`, in `afterRefreshingDatabase`. PHPUnit's `setUp` runs before the test coroutine starts.
+
 If you would like to totally reset the database, you may use the `Hypervel\Foundation\Testing\DatabaseMigrations` or `Hypervel\Foundation\Testing\DatabaseTruncation` traits instead. However, both of these options are significantly slower than the `RefreshDatabase` trait.
 
+`DatabaseMigrations` runs `migrate:fresh` before each test. During teardown, it drops tables on each database it refreshed, including tables created by the test or by a migration that failed. It also drops views when `$dropViews` is enabled and PostgreSQL types when `$dropTypes` is enabled. Use dedicated test databases for every connection your migrations target.
+
+Keep each connection pointed at the same disposable database until teardown, including when using multiple writers. Teardown uses the same schema settings as `db:wipe`. On PostgreSQL, include every test schema in the connection's `search_path`.
+
 By default, database tests reuse one shared connection per connection name. For tests that issue queries concurrently, use a file-backed or server database and set `database.connections.{name}.pool.testing_enabled` to `true` in your test environment configuration. Each coroutine then borrows its own connection. Use `DatabaseTruncation` or `DatabaseMigrations` for these tests, since writes committed by child coroutines are not rolled back by the test coroutine's transaction.
+
+If you [disable test coroutines](/docs/{{version}}/testing#running-tests-in-coroutines), leave `pool.testing_enabled` disabled on connections wrapped in a test transaction.
 
 An in-memory SQLite pool uses a single session, so its database queries run one at a time even when pooling is enabled. Use a file-backed or server database when your test needs simultaneous database sessions.
 

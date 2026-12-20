@@ -21,8 +21,6 @@ abstract class TypesenseScoutIntegrationTestCase extends TypesenseIntegrationTes
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     protected string $basePrefix = 'scout_int_';
 
     protected TypesenseEngine $engine;

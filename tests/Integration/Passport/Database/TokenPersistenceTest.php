@@ -13,7 +13,6 @@ use Hypervel\Passport\Bridge\DeviceCodeRepository;
 use Hypervel\Passport\DeviceCode;
 use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,7 +20,6 @@ use RuntimeException;
 
 use function array_replace;
 
-#[ResetRefreshDatabaseState]
 class TokenPersistenceTest extends TestCase
 {
     use DatabaseTruncation;

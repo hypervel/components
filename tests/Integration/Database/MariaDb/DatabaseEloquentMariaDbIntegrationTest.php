@@ -23,11 +23,6 @@ class DatabaseEloquentMariaDbIntegrationTest extends MariaDbTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('database_eloquent_mariadb_integration_users');
-    }
-
     public function testCreateOrFirst(): void
     {
         $user1 = DatabaseEloquentMariaDbIntegrationUser::createOrFirst(['email' => 'taylorotwell@gmail.com']);

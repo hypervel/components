@@ -22,11 +22,6 @@ class FulltextTest extends MariaDbTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('articles');
-    }
-
     protected function setUpInCoroutine(): void
     {
         DB::table('articles')->insert([

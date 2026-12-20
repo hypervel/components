@@ -18,7 +18,6 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Database\Fixtures\UsesFileBackedSqlite;
 use JMac\Testing\Double;
@@ -39,7 +38,6 @@ use function sort;
 use function str_contains;
 use function str_starts_with;
 
-#[ResetRefreshDatabaseState]
 class OutboxClaimTest extends TestCase
 {
     use DatabaseTruncation;

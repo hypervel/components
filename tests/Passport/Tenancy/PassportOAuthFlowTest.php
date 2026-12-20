@@ -52,6 +52,9 @@ use function substr_count;
 
 class PassportOAuthFlowTest extends PassportTestCase
 {
+    // Methods and data sets switch between tenant-owned and shared client schemas.
+    protected bool $migrateRefresh = true;
+
     /**
      * Render consent data directly so tests can complete the real flow.
      */

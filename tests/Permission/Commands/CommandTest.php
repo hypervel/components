@@ -13,7 +13,7 @@ use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
@@ -286,7 +286,7 @@ class CommandTest extends TestCase
         $this->assertSame($this->existingTeamsMigrations, $this->teamsMigrations());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItLabelsTeamColumnsWithTheTeamIds(): void
     {
         Role::query()->delete();
@@ -299,7 +299,7 @@ class CommandTest extends TestCase
         $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|/', $output);
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItCanShowRolesByTeams(): void
     {
         Role::where('name', 'testRole2')->delete();
@@ -315,7 +315,7 @@ class CommandTest extends TestCase
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|\s+testRole_Team\s+\|\s+testRole_Team\s+\|/', $output);
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItShowsTeamIdsAndAlignsPermissionsWithRolesWhenShowingRolesByTeams(): void
     {
         $this->setUpTeams();
@@ -465,7 +465,7 @@ class CommandTest extends TestCase
         $this->assertSame($currentTeamId, getPermissionsTeamId());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItWarnsWhenCreatingARoleWithTeamIdAndTheRoleAlreadyExistsOnTheGlobalTeam(): void
     {
         Artisan::call('permission:create-role', ['name' => 'new-role']);

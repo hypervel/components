@@ -48,8 +48,6 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
 
     protected ?DatabaseQueue $queue = null;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Set up the test environment.
      */

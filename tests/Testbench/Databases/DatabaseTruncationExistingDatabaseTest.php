@@ -10,7 +10,6 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\TestCase;
 use Override;
@@ -18,7 +17,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\workbench_path;
 
-#[ResetRefreshDatabaseState]
 class DatabaseTruncationExistingDatabaseTest extends TestCase
 {
     use DatabaseTruncation;
@@ -26,11 +24,23 @@ class DatabaseTruncationExistingDatabaseTest extends TestCase
 
     private static string $databaseDirectory;
 
+    /**
+     * Start with a migrated database from a previous test class.
+     */
     #[Override]
-    protected function defineEnvironment(ApplicationContract $app): void
+    public static function setUpBeforeClass(): void
     {
         RefreshDatabaseState::$migrated = true;
 
+        parent::setUpBeforeClass();
+
+        // Set this after the class reset to check that truncation clears it.
+        RefreshDatabaseState::$migratedParallelDatabase = ['testing', 'previous_test_1'];
+    }
+
+    #[Override]
+    protected function defineEnvironment(ApplicationContract $app): void
+    {
         self::$databaseDirectory = ParallelTesting::tempDir('database-truncation-existing');
 
         $files = new Filesystem;
@@ -52,7 +62,8 @@ class DatabaseTruncationExistingDatabaseTest extends TestCase
     #[Test]
     public function itRunsNewMigrationPathsWhenThePersistentDatabaseWasAlreadyMigrated(): void
     {
-        $this->assertCount(2, $this->cachedTestMigratorProcessors);
+        $this->assertSame([], $this->cachedTestMigratorProcessors);
+        $this->assertNull(RefreshDatabaseState::$migratedParallelDatabase);
         $this->assertTrue(Schema::hasTable('users'));
         $this->assertTrue(Schema::hasTable('testbench_users'));
     }

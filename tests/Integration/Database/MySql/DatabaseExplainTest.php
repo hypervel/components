@@ -24,14 +24,6 @@ class DatabaseExplainTest extends MySqlTestCase
         }
     }
 
-    /**
-     * Remove the table for query explanations.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('db_explain_tbl');
-    }
-
     public function testResultIsAnObject(): void
     {
         DB::table('db_explain_tbl')->insert(['name' => 'taylor']);

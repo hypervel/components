@@ -10,14 +10,12 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Hash;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\Concerns\WithWorkbench;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 class RefreshDatabaseTest extends TestCase
 {

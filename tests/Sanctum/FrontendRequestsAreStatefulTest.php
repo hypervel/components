@@ -21,8 +21,6 @@ class FrontendRequestsAreStatefulTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get the migration options.
      */

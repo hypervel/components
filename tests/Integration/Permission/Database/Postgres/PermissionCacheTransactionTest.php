@@ -29,6 +29,9 @@ class PermissionCacheTransactionTest extends PermissionTestCase
 
     protected array $connectionsToTransact = [];
 
+    // Without a test transaction, we need a fresh migration to clear committed rows.
+    protected bool $migrateRefresh = true;
+
     protected function defineEnvironment(ApplicationContract $app): void
     {
         parent::defineEnvironment($app);

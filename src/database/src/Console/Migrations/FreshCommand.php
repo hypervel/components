@@ -116,6 +116,13 @@ class FreshCommand extends BaseCommand
             });
         }
 
+        FreshDatabaseConnections::current()?->record(
+            $this->hypervel->make('db'),
+            $connections,
+            $this->option('drop-views'),
+            $this->option('drop-types'),
+        );
+
         $this->newLine();
 
         if ($this->call('migrate', array_filter([

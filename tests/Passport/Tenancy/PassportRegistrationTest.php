@@ -55,6 +55,9 @@ use function json_encode;
 
 class PassportRegistrationTest extends PassportTestCase
 {
+    // The provider combinations change which migrations run and which tables are tenant-owned.
+    protected bool $migrateRefresh = true;
+
     /**
      * Exercise provider ordering and optional package combinations.
      */

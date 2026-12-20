@@ -34,9 +34,10 @@ class TenantModelPruningTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
-    protected function setUpInCoroutine(): void
+    /**
+     * Create the tables used by the pruning models.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('prunable_tenant_records', static function (Blueprint $table): void {
             $table->id();

@@ -28,7 +28,7 @@ class DatabaseMigrationsTest extends TestCase
     }
 
     /**
-     * Let the native trait own migration and rollback execution.
+     * Let the native trait own migration and cleanup.
      */
     protected function defineDatabaseMigrations(): void
     {

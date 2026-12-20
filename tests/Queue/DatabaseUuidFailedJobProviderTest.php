@@ -23,8 +23,6 @@ class DatabaseUuidFailedJobProviderTest extends TestCase
 
     protected ?ConnectionResolverInterface $resolver = null;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Set up the test environment.
      */

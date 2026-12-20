@@ -680,7 +680,13 @@ protected function defineDatabaseMigrations(): void
 }
 ```
 
-Testbench registers these paths for `DatabaseMigrations`, for `RefreshDatabase` when a refresh is pending, and for `DatabaseTruncation` before its first migration or when the default database is in memory. Otherwise, the migrations are run immediately and rolled back during teardown. Passing an array of command options, such as `['--path' => $paths, '--database' => 'secondary']`, always runs the migrations immediately on the selected connection and rolls them back during teardown.
+When you use `DatabaseMigrations`, `RefreshDatabase`, `LazilyRefreshDatabase`, or `DatabaseTruncation`, Testbench registers these paths before the trait prepares your database. Calling `loadMigrationsFrom` after setup, passing command options such as `['--path' => $paths, '--database' => 'secondary']`, or loading migrations without one of these traits runs the migrations immediately and rolls them back during teardown.
+
+The refresh and truncation traits reuse the migrated schema within a test class, including when using SQLite in memory. Each test still gets its own transaction or truncation. To create extra fixture tables whenever the database is rebuilt, define a `defineDatabaseMigrationsAfterDatabaseRefreshed` method on your test class.
+
+Methods with `#[WithMigration]`, `#[DefineDatabase]`, or the `#[Define('db', ...)]` shorthand get their own schema. Testbench reuses the class schema for `#[WithConfig]`, `#[WithEnv]`, and `#[DefineEnvironment]` overrides. If you change an in-memory SQLite connection's settings, Testbench rebuilds the database so settings such as foreign key enforcement take effect.
+
+If a setting changes the tables your migrations create, apply it with `#[DefineDatabase]` and `defer: false` as shown below. If a test needs a different default database connection, put it in a separate class.
 
 You may also define database migrations with the `#[DefineDatabase]` attribute:
 
@@ -703,17 +709,26 @@ class CourierDatabaseTest extends TestCase
 }
 ```
 
-By default, `#[DefineDatabase]` defers the callback until after the database refresh callback has run. You may disable this behavior by passing `defer: false`:
+By default, `#[DefineDatabase]` defers the callback until the database traits are ready. With `LazilyRefreshDatabase`, register migration paths before the callback's first query or transaction so the refresh includes them. Testbench runs migrations loaded afterward immediately. On MySQL and MariaDB, schema changes such as creating a table can [implicitly commit](/docs/{{version}}/database#implicit-commits-in-transactions) the test transaction.
+
+In this example, Testbench enables teams before running the migrations.
 
 ```php
-#[DefineDatabase('loadCourierMigrations', defer: false)]
-public function test_courier_tables_exist(): void
+#[DefineDatabase('enableTeams', defer: false)]
+public function test_messages_belong_to_teams(): void
 {
     // ...
 }
+
+protected function enableTeams(Application $app): void
+{
+    $app->make('config')->set('courier.teams', true);
+}
 ```
 
-If your package needs to seed the database after migrations have run, override `defineDatabaseSeeders`:
+Service providers have already booted when the callback runs. If a provider needs the setting during boot, put the test in a separate class and set it in `defineEnvironment`. If your data sets require different schemas, group them into separate test classes or set `protected bool $migrateRefresh = true;` on your `RefreshDatabase` or `LazilyRefreshDatabase` test class.
+
+If your package needs to seed the database after migrations have run, override `defineDatabaseSeeders`. With `RefreshDatabase`, the seeder runs inside each test's transaction after `afterRefreshingDatabase`. With `LazilyRefreshDatabase`, it waits until the test first uses the database.
 
 ```php
 use Workbench\Database\Seeders\CourierSeeder;
@@ -829,13 +844,13 @@ public function test_expression_indexes(): void
 
 Each database version requirement accepts a single comparison such as `>=8.0.13` or `<18`. A bare version sets a minimum. List each driver once and omit the second argument when passing an array. To check a named connection, pass `connection: 'reporting'`.
 
-If a test class shares refresh database state across methods and needs to force a clean refresh state before and after the class runs, use `#[ResetRefreshDatabaseState]`:
+Testbench resets the refresh state before and after each class that uses a refresh or truncation trait. To reset this state for another test class, use `#[ResetRefreshDatabaseState]`:
 
 ```php
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 
 #[ResetRefreshDatabaseState]
-class CourierRefreshDatabaseTest extends TestCase
+class CourierDatabaseTest extends TestCase
 {
     //
 }
@@ -932,6 +947,8 @@ PHP);
 ```
 
 The `defineCacheRoutes` method writes a temporary route file into the runtime skeleton, runs `route:cache`, reloads the application, and removes the generated files during teardown.
+
+If you use a transaction-based database testing trait, reloading the application rolls back the current test transaction. Create any records you need after the reload or use `defineDatabaseSeeders` with `RefreshDatabase` to seed each application.
 
 Reloading creates a new application without running your test's `setUp` method again. If the reloaded application also needs setup from that method, register it with `afterApplicationRefreshed` before calling `parent::setUp()`. These callbacks run before the test case's traits are set up, and again each time the application is reloaded:
 

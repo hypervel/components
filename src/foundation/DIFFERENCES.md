@@ -17,6 +17,7 @@
 - Laravel's default Pail process is omitted because Hypervel has no Pail-equivalent command. Application logging remains controlled by the application's logging configuration.
 - Laravel's optional Whoops exception renderer is omitted. Hypervel's built-in renderer provides framework-aware query details and Blade source mapping while applications may still bind a custom `ExceptionRenderer` implementation.
 - Laravel's deprecated `HandleExceptions::forgetApp()` is omitted. Use `HandleExceptions::flushState()` for test cleanup.
+- Laravel's `DatabaseMigrations` trait runs `migrate:rollback` during teardown. Hypervel [drops the tables on each database it refreshed](https://hypervel.org/docs/database-testing#resetting-the-database-after-each-test). Use disposable test databases and clean up external resources in the test.
 - Laravel Mix and the `mix()` helper are not ported; use Vite instead.
 - Laravel's `docs` command is not ported because it searches and opens the Laravel documentation. The Hypervel documentation is available at https://hypervel.org/docs.
 - `FailOnUnknownFields` accepts the contents of an `array` field without child rules. Define child rules or allowed array keys to restrict those contents.

@@ -28,12 +28,10 @@ class TwoFactorLoginRequestTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Create fixture tables after refreshing the database.
      */
-    protected function afterRefreshingDatabase(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         $this->createAuthenticatableTable('users');
         $this->createAuthenticatableTable('admins');

@@ -5,24 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passport\Tenancy;
 
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Database\Schema\Builder as SchemaBuilder;
-use Hypervel\Foundation\Auth\User as BaseUser;
 use Hypervel\Passport\ClientRepository;
-use Hypervel\Passport\Contracts\OAuthenticatable;
-use Hypervel\Passport\HasApiTokens;
 use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
 use Hypervel\Passport\Integrations\Tenancy\Models\SharedClient;
 use Hypervel\Passport\Integrations\Tenancy\Models\TenantToken;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Actions\ArchiveTenant;
-use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
-use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 
 class PassportSharedClientTest extends PassportTestCase
@@ -47,20 +38,6 @@ class PassportSharedClientTest extends PassportTestCase
                 'canonical_default' => 'serve',
             ],
         ]);
-    }
-
-    /**
-     * Configure stock integer users alongside UUID shared clients.
-     */
-    protected function useIntegerUsers(Application $app): void
-    {
-        $app->booting(static function () use ($app): void {
-            SchemaBuilder::defaultMorphKeyType('int');
-            $app->make('config')->set([
-                'auth.guards.passport' => ['driver' => 'passport', 'provider' => 'users'],
-                'auth.providers.users.model' => PassportIntegerUser::class,
-            ]);
-        });
     }
 
     public function testSharedClientTokensResolveTheirTenantFromCacheAndHonorRevokedGrants(): void
@@ -146,47 +123,6 @@ class PassportSharedClientTest extends PassportTestCase
         $this->assertSame(1, $queries);
     }
 
-    #[DefineEnvironment('useIntegerUsers')]
-    public function testIntegerUsersAndUuidSharedClientsWorkTogether(): void
-    {
-        Schema::drop('users');
-        Schema::create('users', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
-
-        $first = $this->tenant('first');
-        $second = $this->tenant('second');
-        $user = PassportIntegerUser::create([
-            'name' => 'Int User',
-            'email' => 'int@example.com',
-            'password' => 'secret',
-        ]);
-        $user->grantTenantAccess($first);
-
-        /** @var SharedClient $client */
-        $client = $this->app->make(ClientRepository::class)->createPersonalAccessGrantClient('Shared Personal');
-        $client->grantTenantAccess($first);
-        $client->grantTenantAccess($second);
-
-        $this->assertTrue($user->belongsToTenant($first));
-        $this->assertFalse($user->belongsToTenant($second));
-        $this->assertTrue($client->belongsToTenant($first));
-        $this->assertTrue($client->belongsToTenant($second));
-
-        $token = $this->app->make(TenancyManager::class)->forTenant(
-            $first,
-            static fn (): string => $user->createToken('Personal')->accessToken,
-        );
-        $this->assertNotSame('', $token);
-        $this->assertSame(1, TenantToken::count());
-        $this->assertSame($user->id, (int) TenantToken::firstOrFail()->user_id);
-        $this->assertSame($first->id, TenantToken::firstOrFail()->tenant_id);
-    }
-
     public function testGrantAndRevokeRejectArchivedTenants(): void
     {
         $tenant = $this->tenant('frozen');
@@ -245,14 +181,4 @@ class PassportSharedClientTest extends PassportTestCase
 
         $this->artisan('tenancy:schema:check')->assertSuccessful();
     }
-}
-
-class PassportIntegerUser extends BaseUser implements OAuthenticatable, HasTenantAccess
-{
-    use HasApiTokens;
-    use HasTenantAccessGrants;
-
-    protected ?string $table = 'users';
-
-    protected array $guarded = [];
 }

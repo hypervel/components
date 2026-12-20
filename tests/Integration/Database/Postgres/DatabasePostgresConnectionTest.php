@@ -31,11 +31,6 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('json_table');
-    }
-
     public function testBoundStringsContainingNullBytesAreRejected(): void
     {
         // @TODO Remove this skip once PDO_PGSQL rejects NUL-containing strings instead of silently truncating them upstream.

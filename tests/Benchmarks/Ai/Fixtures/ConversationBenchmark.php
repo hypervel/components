@@ -71,6 +71,14 @@ class ConversationBenchmark extends TestCase
     private array $statements = [];
 
     /**
+     * Prepare committed conversation tables outside the measured transactions.
+     */
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(self::CONVERSATION_MIGRATIONS);
+    }
+
+    /**
      * Require a disposable database.
      */
     protected function setUp(): void

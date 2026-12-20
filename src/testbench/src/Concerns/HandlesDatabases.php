@@ -14,11 +14,14 @@ use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Env;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
+use Hypervel\Testbench\Features\FeaturesCollection;
 use Hypervel\Testbench\Features\TestingFeature;
 
 use function array_replace;
@@ -46,6 +49,15 @@ trait HandlesDatabases
     protected static array $parallelTestingDatabases = [];
 
     /**
+     * Callbacks that may make the first query on a lazily refreshed database.
+     *
+     * @var null|FeaturesCollection<int, mixed>
+     */
+    private ?FeaturesCollection $deferredDatabaseCallbacks = null;
+
+    private bool $databaseSeedersPending = false;
+
+    /**
      * Setup database requirements.
      *
      * @internal
@@ -55,6 +67,9 @@ trait HandlesDatabases
     protected function setUpDatabaseRequirements(Closure $callback): void
     {
         $app = hypervel_or_fail($this->app);
+        $uses = static::cachedUsesForTestCase();
+        $this->deferredDatabaseCallbacks = null;
+        $this->databaseSeedersPending = false;
 
         $prepareDatabase = TestingFeature::once($this->ensureParallelDatabaseExists(...));
         // Dispatch directly so matching requirements can prepare the worker database before checking its version.
@@ -71,11 +86,11 @@ trait HandlesDatabases
         }
 
         // Migration hooks may query before the database traits run.
-        $uses = static::cachedUsesForTestCase();
-        if (isset($uses[RefreshDatabase::class])
+        $usesMigrations = isset($uses[RefreshDatabase::class])
             || isset($uses[DatabaseMigrations::class])
-            || isset($uses[DatabaseTruncation::class])
-            || isset($uses[DatabaseTransactions::class])) {
+            || isset($uses[DatabaseTruncation::class]);
+
+        if ($usesMigrations || isset($uses[DatabaseTransactions::class])) {
             $prepareDatabase();
         }
 
@@ -83,32 +98,86 @@ trait HandlesDatabases
             $this->defineDatabaseMigrationsAfterDatabaseRefreshed();
         });
 
-        if (static::usesTestingConcern(WithHypervelMigrations::class)) {
-            $this->prepareHypervelMigrations(); /* @phpstan-ignore method.notFound (provided by WithHypervelMigrations, checked above) */
+        $this->registeringMigrationPaths = $usesMigrations;
+
+        try {
+            if (isset($uses[WithHypervelMigrations::class])) {
+                $this->prepareHypervelMigrations(); /* @phpstan-ignore method.notFound (provided by WithHypervelMigrations, checked above) */
+            }
+
+            TestingFeature::run(
+                testCase: $this,
+                attribute: fn () => $this->parseTestMethodAttributes($app, WithMigration::class),
+            );
+
+            $attributeCallbacks = TestingFeature::run(
+                testCase: $this,
+                default: function () {
+                    $this->defineDatabaseMigrations();
+                    $this->beforeApplicationDestroyed(fn () => $this->destroyDatabaseMigrations());
+                },
+                attribute: fn () => $this->parseTestMethodAttributes($app, DefineDatabase::class),
+            )->get('attribute');
+        } finally {
+            $this->registeringMigrationPaths = false;
         }
 
-        TestingFeature::run(
-            testCase: $this,
-            attribute: fn () => $this->parseTestMethodAttributes($app, WithMigration::class),
-        );
-
-        $attributeCallbacks = TestingFeature::run(
-            testCase: $this,
-            default: function () {
-                $this->defineDatabaseMigrations();
-                $this->beforeApplicationDestroyed(fn () => $this->destroyDatabaseMigrations());
-            },
-            attribute: fn () => $this->parseTestMethodAttributes($app, DefineDatabase::class),
-        )->get('attribute');
+        if (isset($uses[LazilyRefreshDatabase::class])) {
+            $this->deferredDatabaseCallbacks = $attributeCallbacks;
+            $callback();
+            return;
+        }
 
         $callback();
-
         $attributeCallbacks->handle();
 
-        TestingFeature::run(
-            testCase: $this,
-            default: fn () => $this->defineDatabaseSeeders(),
-        );
+        $this->setUpDatabaseSeeders(defer: isset($uses[RefreshDatabase::class]) && $this->runsTestsInCoroutine());
+    }
+
+    /**
+     * Run deferred definitions once the first query can start the test transaction.
+     */
+    protected function afterRegisteringLazyDatabaseRefresh(): void
+    {
+        $callbacks = $this->deferredDatabaseCallbacks;
+        $this->deferredDatabaseCallbacks = null;
+
+        if ($callbacks === null) {
+            return;
+        }
+
+        $this->registeringMigrationPaths = ! RefreshDatabaseState::$migrated;
+
+        try {
+            $callbacks->handle();
+        } finally {
+            $this->registeringMigrationPaths = false;
+        }
+
+        $this->setUpDatabaseSeeders(defer: ! RefreshDatabaseState::$lazilyRefreshed);
+    }
+
+    /**
+     * Wait for the wrapper transaction if database refresh is still pending.
+     */
+    private function setUpDatabaseSeeders(bool $defer): void
+    {
+        if ($defer) {
+            $this->databaseSeedersPending = true;
+        } else {
+            $this->defineDatabaseSeeders();
+        }
+    }
+
+    /**
+     * Run deferred seeders inside the test transaction, keeping them pending if refresh fails.
+     */
+    protected function runPendingDatabaseSeeders(): void
+    {
+        if ($this->databaseSeedersPending) {
+            $this->defineDatabaseSeeders();
+            $this->databaseSeedersPending = false;
+        }
     }
 
     /**

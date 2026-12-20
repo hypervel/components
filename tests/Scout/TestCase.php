@@ -16,8 +16,6 @@ abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get the package providers.
      */

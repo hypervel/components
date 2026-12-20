@@ -11,14 +11,12 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
-use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -42,21 +40,11 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 
-class PersonalAccessTokenCacheTest extends TestCase
+class PersonalAccessTokenCacheTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     protected bool $tokenCacheEnabled = true;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->createUsersTable();
-    }
 
     protected function tearDown(): void
     {
@@ -206,19 +194,6 @@ class PersonalAccessTokenCacheTest extends TestCase
     protected function usePartialTokenCacheConfig(ApplicationContract $app): void
     {
         $app->make('config')->set('sanctum.cache', ['enabled' => true]);
-    }
-
-    /**
-     * Get the migrations to run for the test.
-     */
-    protected function migrateFreshUsing(): array
-    {
-        return [
-            '--realpath' => true,
-            '--path' => [
-                __DIR__ . '/../../src/sanctum/database/migrations',
-            ],
-        ];
     }
 
     public function testInvalidTokenIdCachesNullResult(): void
@@ -405,7 +380,7 @@ class PersonalAccessTokenCacheTest extends TestCase
 
         $this->assertNull($this->modelCacheValue('sanctum:1'));
 
-        $token = $this->createToken();
+        $token = $this->createToken(id: 1);
 
         $this->assertSame(1, $token->id);
         $this->assertNull($this->cacheRepository()->getRaw('sanctum:1'));
@@ -418,7 +393,7 @@ class PersonalAccessTokenCacheTest extends TestCase
 
         DB::transaction(function (): void {
             DB::transaction(function (): void {
-                $this->createToken();
+                $this->createToken(id: 1);
 
                 $this->assertNull($this->modelCacheValue('sanctum:1'));
             });
@@ -435,7 +410,7 @@ class PersonalAccessTokenCacheTest extends TestCase
 
         try {
             DB::transaction(function (): never {
-                $this->createToken();
+                $this->createToken(id: 1);
 
                 throw new RuntimeException('rollback');
             });
@@ -452,7 +427,7 @@ class PersonalAccessTokenCacheTest extends TestCase
         $this->assertNull(PersonalAccessToken::findToken('1|missing'));
         PersonalAccessToken::creating(static fn (): false => false);
 
-        $this->createToken();
+        $this->createToken(id: 1);
 
         $this->assertNull($this->modelCacheValue('sanctum:1'));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => 1]);
@@ -1670,20 +1645,6 @@ class PersonalAccessTokenCacheTest extends TestCase
     }
 
     /**
-     * Create the users table for testing.
-     */
-    protected function createUsersTable(): void
-    {
-        $this->app->make('db')->connection()->getSchemaBuilder()->create('users', function (Blueprint $table): void {
-            $table->increments('id');
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
-    }
-
-    /**
      * Create the string-key personal access token table for testing.
      */
     protected function createStringKeyTokenTable(): void
@@ -1740,7 +1701,7 @@ class PersonalAccessTokenCacheTest extends TestCase
     /**
      * Create a user token.
      */
-    protected function createToken(): PersonalAccessToken
+    protected function createToken(?int $id = null): PersonalAccessToken
     {
         $user = TestUser::create([
             'name' => 'Test User',
@@ -1748,11 +1709,15 @@ class PersonalAccessTokenCacheTest extends TestCase
             'password' => password_hash('password', PASSWORD_DEFAULT),
         ]);
 
-        return $user->tokens()->create([
+        $attributes = [
             'name' => 'Test Token',
             'token' => hash('sha256', 'secret'),
             'abilities' => ['*'],
-        ]);
+        ];
+
+        return $id === null
+            ? $user->tokens()->create($attributes)
+            : $user->tokens()->forceCreate(['id' => $id, ...$attributes]);
     }
 
     /**
