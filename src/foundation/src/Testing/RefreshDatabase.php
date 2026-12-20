@@ -212,6 +212,8 @@ trait RefreshDatabase
             }
 
             RefreshDatabaseState::$inMemoryConnections[$connectionName] = $connection->getPdo();
+            RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = $this->app->make('config')
+                ->array("database.connections.{$connectionName}");
         }
     }
 

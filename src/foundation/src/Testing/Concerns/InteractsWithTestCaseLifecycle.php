@@ -385,10 +385,26 @@ trait InteractsWithTestCaseLifecycle
     }
 
     /**
-     * Forget retained migration state when a selected in-memory database is missing.
+     * Forget retained migration state when an in-memory database is missing or its settings changed.
      */
     protected function forgetStaleMigrationState(array $uses): void
     {
+        if (! isset($uses[RefreshDatabase::class]) && ! isset($uses[DatabaseTruncation::class])) {
+            return;
+        }
+
+        // SQLite applies settings such as foreign key enforcement when opening the PDO.
+        // Rebuild all fixture tables together so none survive on a second connection.
+        foreach (RefreshDatabaseState::$inMemoryConnectionConfigurations as $name => $configuration) {
+            if (isset(RefreshDatabaseState::$inMemoryConnections[$name])
+                && $this->app->make('config')->nullableArray("database.connections.{$name}", null) !== $configuration) {
+                RefreshDatabaseState::$inMemoryConnections = [];
+                RefreshDatabaseState::$inMemoryConnectionConfigurations = [];
+                RefreshDatabaseState::$migrated = false;
+                return;
+            }
+        }
+
         if (! RefreshDatabaseState::$migrated) {
             return;
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Databases;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\QueryException;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\DB;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\Attributes\Test;
 use function Hypervel\Testbench\workbench_path;
 
 #[WithConfig('database.default', 'testing')]
+#[WithConfig('database.connections.testing.foreign_key_constraints', false)]
 class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
 {
     use RefreshDatabase;
@@ -131,5 +133,24 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     {
         $this->assertSame('', DB::connection()->getTablePrefix());
         $this->assertTrue(Schema::hasTable('users'));
+    }
+
+    #[Test]
+    #[Depends('itRestoresTheUnprefixedClassSchema')]
+    #[WithConfig('database.connections.testing.foreign_key_constraints', true)]
+    public function itEnforcesForeignKeysWhenTheConnectionSettingsChange(): void
+    {
+        DB::statement('create table messages (user_id integer references users(id))');
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('FOREIGN KEY constraint failed');
+        DB::statement('insert into messages (user_id) values (123)');
+    }
+
+    #[Test]
+    #[Depends('itEnforcesForeignKeysWhenTheConnectionSettingsChange')]
+    public function itRestoresTheClassForeignKeySetting(): void
+    {
+        $this->assertSame(0, DB::scalar('pragma foreign_keys'));
     }
 }

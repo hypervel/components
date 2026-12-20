@@ -14,6 +14,7 @@ use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\default_migration_path;
@@ -21,6 +22,7 @@ use function Hypervel\Testbench\workbench_path;
 
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', true)]
+#[WithConfig('database.connections.testing.busy_timeout', 1000)]
 class MigrateWithHypervelMigrationsUsingDatabaseTruncationTest extends TestCase
 {
     use DatabaseTruncation;
@@ -91,5 +93,20 @@ class MigrateWithHypervelMigrationsUsingDatabaseTruncationTest extends TestCase
             'first application' => [1],
             'second application' => [2],
         ];
+    }
+
+    #[Test]
+    #[Depends('itMigratesOnceAndThenTruncatesAcrossApplicationLifecycles')]
+    #[WithConfig('database.connections.testing.busy_timeout', 250)]
+    public function itAppliesTheMethodTimeoutToThePooledDatabase(): void
+    {
+        $this->assertSame(250, DB::scalar('pragma busy_timeout'));
+    }
+
+    #[Test]
+    #[Depends('itAppliesTheMethodTimeoutToThePooledDatabase')]
+    public function itRestoresTheClassTimeout(): void
+    {
+        $this->assertSame(1000, DB::scalar('pragma busy_timeout'));
     }
 }

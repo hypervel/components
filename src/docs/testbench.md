@@ -682,7 +682,9 @@ When you use `DatabaseMigrations`, `RefreshDatabase`, `LazilyRefreshDatabase`, o
 
 The refresh and truncation traits reuse the migrated schema within a test class, including when using SQLite in memory. Each test still gets its own transaction or truncation. To create extra fixture tables whenever the database is rebuilt, define a `defineDatabaseMigrationsAfterDatabaseRefreshed` method on your test class.
 
-Methods with `#[WithMigration]`, `#[DefineDatabase]`, or the `#[Define('db', ...)]` shorthand get their own schema. Testbench reuses the class schema for `#[WithConfig]`, `#[WithEnv]`, and `#[DefineEnvironment]` overrides. If a setting changes the tables your migrations create, apply it with `#[DefineDatabase]` and `defer: false` as shown below. If a test needs a different default database connection, put it in a separate class.
+Methods with `#[WithMigration]`, `#[DefineDatabase]`, or the `#[Define('db', ...)]` shorthand get their own schema. Testbench reuses the class schema for `#[WithConfig]`, `#[WithEnv]`, and `#[DefineEnvironment]` overrides. If you change an in-memory SQLite connection's settings, Testbench rebuilds the database so settings such as foreign key enforcement take effect.
+
+If a setting changes the tables your migrations create, apply it with `#[DefineDatabase]` and `defer: false` as shown below. If a test needs a different default database connection, put it in a separate class.
 
 You may also define database migrations with the `#[DefineDatabase]` attribute:
 

@@ -161,6 +161,7 @@ trait DatabaseTruncation
                 }
 
                 RefreshDatabaseState::$inMemoryConnections[$connectionName] = $connection->getPdo();
+                RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = $config->array("database.connections.{$connectionName}");
             }
         }
     }
