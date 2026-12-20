@@ -37,7 +37,7 @@ trait Testing
      */
     protected function reloadApplication(): void
     {
-        // A reload inside a test replaces its database wrapper without rerunning user hooks.
+        // Restart the database hooks without repeating the test's setUpInCoroutine or tearDownInCoroutine.
         $databaseTrait = null;
 
         if (Coroutine::inCoroutine() && $this->runsTestsInCoroutine() && $this->shouldBootFrameworkForTest()) {

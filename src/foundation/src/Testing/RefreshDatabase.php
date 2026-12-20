@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
-use Closure;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
@@ -16,6 +15,7 @@ use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use LogicException;
 use Throwable;
 
+use function method_exists;
 use function property_exists;
 
 trait RefreshDatabase
@@ -23,13 +23,6 @@ trait RefreshDatabase
     use CanConfigureMigrationCommands;
     use InteractsWithDatabaseTransactions;
     use InteractsWithParallelDatabase;
-
-    /**
-     * Seed fixtures that need the test's wrapper transaction.
-     *
-     * @var null|(Closure($this): void)
-     */
-    protected ?Closure $seedAfterRefresh = null;
 
     /**
      * Define hooks to migrate the database before and after each test.
@@ -282,9 +275,8 @@ trait RefreshDatabase
         try {
             $this->afterRefreshingDatabase();
 
-            if ($this->seedAfterRefresh !== null) {
-                ($this->seedAfterRefresh)($this);
-                $this->seedAfterRefresh = null;
+            if (method_exists($this, 'runPendingDatabaseSeeders')) {
+                $this->runPendingDatabaseSeeders();
             }
         } catch (Throwable $error) {
             try {

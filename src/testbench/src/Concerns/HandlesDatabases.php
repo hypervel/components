@@ -55,6 +55,8 @@ trait HandlesDatabases
      */
     private ?FeaturesCollection $deferredDatabaseCallbacks = null;
 
+    private bool $databaseSeedersPending = false;
+
     /**
      * Setup database requirements.
      *
@@ -67,10 +69,7 @@ trait HandlesDatabases
         $app = hypervel_or_fail($this->app);
         $uses = static::cachedUsesForTestCase();
         $this->deferredDatabaseCallbacks = null;
-
-        if (isset($uses[RefreshDatabase::class])) {
-            $this->seedAfterRefresh = null; // @phpstan-ignore property.notFound (provided by RefreshDatabase, checked above)
-        }
+        $this->databaseSeedersPending = false;
 
         $prepareDatabase = TestingFeature::once($this->ensureParallelDatabaseExists(...));
         // Dispatch directly so matching requirements can prepare the worker database before checking its version.
@@ -164,10 +163,20 @@ trait HandlesDatabases
     private function setUpDatabaseSeeders(bool $defer): void
     {
         if ($defer) {
-            // @phpstan-ignore property.notFound (only deferred for tests using RefreshDatabase)
-            $this->seedAfterRefresh = static fn (self $test) => $test->defineDatabaseSeeders();
+            $this->databaseSeedersPending = true;
         } else {
             $this->defineDatabaseSeeders();
+        }
+    }
+
+    /**
+     * Run deferred seeders inside the test transaction, keeping them pending if refresh fails.
+     */
+    protected function runPendingDatabaseSeeders(): void
+    {
+        if ($this->databaseSeedersPending) {
+            $this->defineDatabaseSeeders();
+            $this->databaseSeedersPending = false;
         }
     }
 
