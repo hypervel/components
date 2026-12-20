@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class PhpstanTagResolutionTest extends FacadeDocumenterTestCase
+class PhpstanTagResolutionTest extends TestCase
 {
     /**
      * Prefer PHPStan parameter and return tags over standard tags.

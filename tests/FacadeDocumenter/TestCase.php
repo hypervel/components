@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\FacadeDocumenter;
 
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Testbench\TestCase as BaseTestCase;
 use Symfony\Component\Process\Process;
 
 use function array_keys;
@@ -19,7 +19,7 @@ use function str_replace;
 use function strlen;
 use function substr;
 
-abstract class FacadeDocumenterTestCase extends TestCase
+abstract class TestCase extends BaseTestCase
 {
     /**
      * Subprocess tests don't need coroutines.

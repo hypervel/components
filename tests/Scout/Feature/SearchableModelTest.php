@@ -16,14 +16,14 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableAsChildModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableAsModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SoftDeletableSearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use RuntimeException;
 
-class SearchableModelTest extends ScoutTestCase
+class SearchableModelTest extends TestCase
 {
     use VerifiesDoubles;
 

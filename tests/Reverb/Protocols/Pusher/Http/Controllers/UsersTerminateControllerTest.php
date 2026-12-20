@@ -8,14 +8,14 @@ use Hypervel\Reverb\ServerProviderManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\TerminateUserPipeMessage;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use Swoole\Server;
 
 use function json_encode;
 
-class UsersTerminateControllerTest extends ReverbTestCase
+class UsersTerminateControllerTest extends TestCase
 {
     public function testReturns404ForNonMatchingRoute(): void
     {

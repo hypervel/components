@@ -18,12 +18,12 @@ use Hypervel\Tests\Scout\Fixtures\Models\BookmarkWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\ChirpWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\NoteWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use UnitEnum;
 
 use function substr_count;
 
-class SearchUsingTest extends ScoutTestCase
+class SearchUsingTest extends TestCase
 {
     /**
      * Configure Scout to use the database engine.

@@ -18,7 +18,7 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 use UnitEnum;
@@ -30,7 +30,7 @@ use function str_contains;
 use function str_repeat;
 
 #[RequiresDatabase('pgsql')]
-class DatabasePgsqlSearchTest extends ScoutTestCase
+class DatabasePgsqlSearchTest extends TestCase
 {
     /**
      * Configure database search and the prefixed and tenant connections.

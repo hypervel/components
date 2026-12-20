@@ -27,7 +27,7 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
@@ -41,7 +41,7 @@ use function json_decode;
 use function json_encode;
 use function str_repeat;
 
-class ServerTest extends ReverbTestCase
+class ServerTest extends TestCase
 {
     protected Server $server;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class RelativeTypeResolutionTest extends FacadeDocumenterTestCase
+class RelativeTypeResolutionTest extends TestCase
 {
     /**
      * resolveType() used to return self/static names early, short-circuiting

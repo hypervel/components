@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class ClassDocblockResolutionTest extends FacadeDocumenterTestCase
+class ClassDocblockResolutionTest extends TestCase
 {
     /**
      * Render magic method unions without redundant parentheses.

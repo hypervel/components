@@ -15,7 +15,7 @@ use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
 use Hypervel\Reverb\Servers\Hypervel\HttpServer;
 use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -31,7 +31,7 @@ use function array_keys;
 use function array_replace;
 use function str_repeat;
 
-class HttpServerTest extends ReverbTestCase
+class HttpServerTest extends TestCase
 {
     /**
      * Clean up the worker-start coordinator.

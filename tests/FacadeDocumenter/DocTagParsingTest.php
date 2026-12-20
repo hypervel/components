@@ -7,7 +7,7 @@ namespace Hypervel\Tests\FacadeDocumenter;
 use function str_repeat;
 use function str_replace;
 
-class DocTagParsingTest extends FacadeDocumenterTestCase
+class DocTagParsingTest extends TestCase
 {
     /**
      * Parse supported tags regardless of docblock line layout.

@@ -18,13 +18,13 @@ use Hypervel\Scout\Scout;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 
-class ImportCommandTest extends ScoutTestCase
+class ImportCommandTest extends TestCase
 {
     use VerifiesDoubles;
 

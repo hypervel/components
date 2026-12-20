@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class FilePublicationTest extends FacadeDocumenterTestCase
+class FilePublicationTest extends TestCase
 {
     /**
      * Preserve facade permissions when publishing a generated docblock.

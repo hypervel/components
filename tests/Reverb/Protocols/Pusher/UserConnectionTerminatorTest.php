@@ -8,10 +8,10 @@ use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\UserConnectionTerminator;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use RuntimeException;
 
-class UserConnectionTerminatorTest extends ReverbTestCase
+class UserConnectionTerminatorTest extends TestCase
 {
     public function testTerminatesEveryMatchingConnectionAndPreservesTheFirstFailure(): void
     {

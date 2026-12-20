@@ -10,7 +10,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Http\Request;
 use Hypervel\Scout\Searchable;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -18,7 +18,7 @@ use RuntimeException;
 
 use function is_int;
 
-class SearchableDispatchTest extends ScoutTestCase
+class SearchableDispatchTest extends TestCase
 {
     use VerifiesDoubles;
 

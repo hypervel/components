@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Reverb\Servers\Hypervel\Scaling;
 use Hypervel\Core\Swoole\StripedLock;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SwooleTableSharedState;
 use Hypervel\Support\Facades\Log;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Table;
@@ -25,7 +25,7 @@ use function strlen;
 use function swoole_clear_error;
 use function usleep;
 
-class SwooleTableSharedStateTest extends ReverbTestCase
+class SwooleTableSharedStateTest extends TestCase
 {
     protected SwooleTableSharedState $state;
 

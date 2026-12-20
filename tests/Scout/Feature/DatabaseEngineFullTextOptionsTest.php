@@ -13,13 +13,13 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use UnitEnum;
 
-class DatabaseEngineFullTextOptionsTest extends ScoutTestCase
+class DatabaseEngineFullTextOptionsTest extends TestCase
 {
     public function testOptionsOnOtherDriversArePassedThroughUnvalidated(): void
     {

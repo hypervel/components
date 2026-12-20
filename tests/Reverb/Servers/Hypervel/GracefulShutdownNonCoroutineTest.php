@@ -15,7 +15,7 @@ use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -24,7 +24,7 @@ use Swoole\Event;
 use Swoole\Server;
 use Swoole\WebSocket\Server as WebSocketServer;
 
-class GracefulShutdownNonCoroutineTest extends ReverbTestCase
+class GracefulShutdownNonCoroutineTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;
 

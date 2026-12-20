@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class DynamicParameterTest extends FacadeDocumenterTestCase
+class DynamicParameterTest extends TestCase
 {
     /**
      * Render trailing parameters declared only in PHPDoc.

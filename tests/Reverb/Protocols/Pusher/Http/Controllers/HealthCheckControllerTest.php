@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 
-class HealthCheckControllerTest extends ReverbTestCase
+class HealthCheckControllerTest extends TestCase
 {
     public function testCanRespondToAHealthCheckRequest(): void
     {

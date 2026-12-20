@@ -24,7 +24,7 @@ use Hypervel\Reverb\Servers\Hypervel\Scaling\SubscriptionResult;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
@@ -34,7 +34,7 @@ use function array_replace;
 use function array_slice;
 use function Hypervel\Coroutine\go;
 
-class ChannelTest extends ReverbTestCase
+class ChannelTest extends TestCase
 {
     protected FakeConnection $connection;
 

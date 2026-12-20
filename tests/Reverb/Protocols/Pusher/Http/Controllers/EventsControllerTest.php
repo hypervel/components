@@ -8,7 +8,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Reverb\ServerProviderManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 
 use function explode;
@@ -20,7 +20,7 @@ use function sort;
 use function strlen;
 use function time;
 
-class EventsControllerTest extends ReverbTestCase
+class EventsControllerTest extends TestCase
 {
     public function testCanReceiveAnEventTrigger(): void
     {

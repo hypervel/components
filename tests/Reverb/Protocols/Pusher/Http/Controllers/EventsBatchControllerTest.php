@@ -6,12 +6,12 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 
 use Hypervel\Reverb\ServerProviderManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 
 use function json_encode;
 
-class EventsBatchControllerTest extends ReverbTestCase
+class EventsBatchControllerTest extends TestCase
 {
     public function testCanReceiveAnEventBatchTrigger(): void
     {

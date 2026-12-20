@@ -12,7 +12,7 @@ use Hypervel\Scout\Jobs\MakeSearchable;
 use Hypervel\Scout\Jobs\MakeSearchableUniquely;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SoftDeletableSearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -21,7 +21,7 @@ use JsonException;
 use function hash;
 use function json_encode;
 
-class MakeSearchableTest extends ScoutTestCase
+class MakeSearchableTest extends TestCase
 {
     use VerifiesDoubles;
 

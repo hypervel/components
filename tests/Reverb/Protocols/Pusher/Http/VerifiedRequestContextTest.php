@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http;
 
 use Hypervel\Reverb\Protocols\Pusher\Http\Controllers\Controller;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use ReflectionClass;
 
-class VerifiedRequestContextTest extends ReverbTestCase
+class VerifiedRequestContextTest extends TestCase
 {
     public function testControllerHasNoMutableRequestState(): void
     {

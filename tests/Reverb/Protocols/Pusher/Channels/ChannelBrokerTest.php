@@ -11,9 +11,9 @@ use Hypervel\Reverb\Protocols\Pusher\Channels\PresenceCacheChannel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\PresenceChannel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\PrivateCacheChannel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\PrivateChannel;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 
-class ChannelBrokerTest extends ReverbTestCase
+class ChannelBrokerTest extends TestCase
 {
     public function testCanReturnAChannelInstance(): void
     {

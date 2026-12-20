@@ -6,11 +6,11 @@ namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
 use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
 use Hypervel\Routing\UrlGenerator;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 
 use function array_map;
 
-class ReverbRouterTest extends ReverbTestCase
+class ReverbRouterTest extends TestCase
 {
     public function testReverbRouterIsSeparateFromGlobalRouter(): void
     {

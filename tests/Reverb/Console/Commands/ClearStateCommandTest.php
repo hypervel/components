@@ -9,11 +9,11 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
-class ClearStateCommandTest extends ReverbTestCase
+class ClearStateCommandTest extends TestCase
 {
     public function testDryRunCountsKeysWithoutConfirmationOrDeletion(): void
     {

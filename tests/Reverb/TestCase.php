@@ -26,7 +26,7 @@ use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithEnv;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Testbench\TestCase as BaseTestCase;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use JMac\Testing\Double;
@@ -50,7 +50,7 @@ use function time;
 
 #[WithEnv('REVERB_SWOOLE_SHARED_STATE_ROWS', '64')]
 #[WithEnv('REVERB_SWOOLE_SHARED_STATE_LOCK_ROWS', '64')]
-class ReverbTestCase extends TestCase
+abstract class TestCase extends BaseTestCase
 {
     use InteractsWithSwooleTables;
     use VerifiesDoubles;

@@ -14,7 +14,7 @@ use PHPStan\PhpDocParser\ParserConfig;
 
 use function preg_match;
 
-class TypePrecedenceTest extends FacadeDocumenterTestCase
+class TypePrecedenceTest extends TestCase
 {
     /**
      * Render composite types with their original PHPDoc meaning.
