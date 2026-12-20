@@ -30,7 +30,6 @@ use Hypervel\Data\Casts\Uncastable;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
 use Hypervel\Data\Exceptions\CannotCreateData;
 use Hypervel\Data\Exceptions\CannotSetComputedValue;
@@ -57,7 +56,6 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\AbstractPropertyMorphableData;
 use Hypervel\Tests\Data\Fixtures\Casts\ConfidentialDataCast;
 use Hypervel\Tests\Data\Fixtures\Casts\MeaningOfLifeCast;
@@ -78,6 +76,7 @@ use Hypervel\Tests\Data\Fixtures\PropertyMorphableDataA;
 use Hypervel\Tests\Data\Fixtures\PropertyMorphableDataB;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
@@ -95,14 +94,6 @@ class CreationTest extends TestCase
     use RefreshDatabase;
 
     protected bool $migrateRefresh = true;
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Get the migration options.

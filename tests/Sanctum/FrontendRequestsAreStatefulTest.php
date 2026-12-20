@@ -12,8 +12,6 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Hypervel\Sanctum\Sanctum;
-use Hypervel\Sanctum\SanctumServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -36,16 +34,6 @@ class FrontendRequestsAreStatefulTest extends TestCase
                 __DIR__ . '/../../src/sanctum/database/migrations',
                 __DIR__ . '/Fixtures/migrations',
             ],
-        ];
-    }
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
         ];
     }
 

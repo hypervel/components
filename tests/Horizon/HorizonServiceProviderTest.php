@@ -5,23 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Http\Middleware\TrustProxies;
 use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
-use Hypervel\Testbench\TestCase;
 
 class HorizonServiceProviderTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
-    }
-
     /**
      * Define the test environment.
      */

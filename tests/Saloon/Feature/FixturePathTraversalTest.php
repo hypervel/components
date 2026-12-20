@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Saloon\Data\RecordedResponse;
 use Hypervel\Saloon\Exceptions\FixtureException;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\Fixture;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function file_put_contents;
 use function json_encode;
@@ -27,14 +25,6 @@ class FixturePathTraversalTest extends TestCase
     protected string $directory;
 
     protected string $fixtureBaseDir;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test environment.

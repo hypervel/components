@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Saloon\Data\RecordedResponse;
 use Hypervel\Saloon\Exceptions\FixtureException;
@@ -12,11 +11,10 @@ use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Repositories\Body\JsonBodyRepository;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\DTORequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_merge_recursive;
@@ -25,14 +23,6 @@ use function json_encode;
 
 class FixtureDataTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Set up the test environment.
      */

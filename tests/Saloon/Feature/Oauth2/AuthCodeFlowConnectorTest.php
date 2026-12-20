@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Saloon\Feature\Oauth2;
 
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use DateTimeImmutable;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\InvalidStateException;
 use Hypervel\Saloon\Exceptions\OAuthConfigValidationException;
 use Hypervel\Saloon\Exceptions\PendingRequestException;
@@ -20,10 +19,8 @@ use Hypervel\Saloon\Http\OAuth2\GetUserRequest;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Authenticators\CustomOAuthAuthenticator;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomRequestOAuth2Connector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomResponseOAuth2Connector;
@@ -32,6 +29,7 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\OAuth2Connector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\OAuth\CustomAccessTokenRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\OAuth\CustomOAuthUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\OAuth\CustomRefreshTokenRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
@@ -45,14 +43,6 @@ use function substr_count;
 // Upstream's global clock is the framework Date clock.
 class AuthCodeFlowConnectorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testYouCanGetTheRedirectUrlFromAConnector(): void
     {
         $connector = new OAuth2Connector;

@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\MissingAuthenticatorException;
 use Hypervel\Saloon\Http\Auth\TokenAuthenticator;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Authenticators\PizzaAuthenticator;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\DefaultAuthenticatorConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
@@ -21,17 +18,10 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\DefaultAuthenticatorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\DefaultPizzaAuthenticatorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\RequiresAuthRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 class AuthenticatorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testYouCanAddAnAuthenticatorToARequestAndItWillBeApplied(): void
     {
         $request = new DefaultAuthenticatorRequest;

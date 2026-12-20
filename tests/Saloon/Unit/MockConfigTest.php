@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Saloon\Exceptions\FixtureMissingException;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Upstream's MockConfig maps to the saloon.fixtures configuration and the manager's tests-only overrides.
 class MockConfigTest extends TestCase
@@ -23,14 +21,6 @@ class MockConfigTest extends TestCase
     protected Filesystem $files;
 
     protected string $fixturePath;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test environment.

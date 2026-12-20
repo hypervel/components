@@ -9,7 +9,6 @@ use Exception;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Utils;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Saloon\Exceptions\BodyException;
 use Hypervel\Saloon\Exceptions\Request\FatalRequestException;
@@ -19,13 +18,12 @@ use Hypervel\Saloon\Http\Auth\TokenAuthenticator;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\RetryUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -39,14 +37,6 @@ use function rewind;
 // callback receives the failed attempt's pending request; changes to its request() apply to the next attempt.
 class RetryRequestTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testAFailedRequestCanBeRetried(): void
     {
         $mockClient = new MockClient([

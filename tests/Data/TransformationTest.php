@@ -6,14 +6,12 @@ namespace Hypervel\Tests\Data\TransformationTest;
 
 use DateTime;
 use DateTimeInterface;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\Hidden;
 use Hypervel\Data\Attributes\WithTransformer;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\MaxTransformationDepthReached;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Optional;
@@ -26,7 +24,6 @@ use Hypervel\Data\Transformers\Transformer;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\CircData;
 use Hypervel\Tests\Data\Fixtures\EnumData;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
@@ -35,6 +32,7 @@ use Hypervel\Tests\Data\Fixtures\Transformers\ConfidentialDataCollectionTransfor
 use Hypervel\Tests\Data\Fixtures\Transformers\ConfidentialDataTransformer;
 use Hypervel\Tests\Data\Fixtures\Transformers\StringToUpperTransformer;
 use Hypervel\Tests\Data\Fixtures\UlarData;
+use Hypervel\Tests\Data\TestCase;
 use stdClass;
 
 use function array_keys;
@@ -44,14 +42,6 @@ use function range;
 
 class TransformationTest extends TestCase
 {
-    /**
-     * Get package providers for the transformation test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanTransformADataObject(): void
     {
         $data = new SimpleData('Ruben');

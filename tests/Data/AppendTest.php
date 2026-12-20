@@ -4,21 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
 
 class AppendTest extends TestCase
 {
-    /**
-     * Get package providers for the append test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanAppendDataViaMethodOverwriting(): void
     {
         $data = new class('Freek') extends Data {

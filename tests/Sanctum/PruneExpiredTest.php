@@ -6,14 +6,11 @@ namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Kernel;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Sanctum\Console\Commands\PruneExpired;
 use Hypervel\Sanctum\PersonalAccessToken;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -25,13 +22,6 @@ class PruneExpiredTest extends TestCase
     use RefreshDatabase;
 
     protected bool $migrateRefresh = true;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
 
     protected function migrateFreshUsing(): array
     {

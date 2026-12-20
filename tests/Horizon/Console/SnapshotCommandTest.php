@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon\Console;
 
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Horizon\Console\SnapshotCommand;
 use Hypervel\Horizon\Contracts\MetricsRepository;
-use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Horizon\Lock;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Horizon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -20,13 +18,6 @@ use function array_values;
 class SnapshotCommandTest extends TestCase
 {
     use VerifiesDoubles;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
-    }
 
     public function testDefaultSnapshotLockLeavesAThirtySecondSafetyMargin(): void
     {

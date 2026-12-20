@@ -10,11 +10,10 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Foundation\Testing\RedisTestConfiguration;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\Contracts\TagRepository;
-use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Horizon\Http\Middleware\Authenticate;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Horizon\TestCase;
 
 abstract class IntegrationTestCase extends TestCase
 {
@@ -30,13 +29,6 @@ abstract class IntegrationTestCase extends TestCase
         $config->set('queue', $this->originalQueueConfig);
 
         parent::tearDown();
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
     }
 
     protected function resolveApplicationConfiguration(ApplicationContract $app): void

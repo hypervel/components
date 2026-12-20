@@ -9,8 +9,6 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Routing\Router;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
-use Hypervel\Sanctum\SanctumServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -29,13 +27,6 @@ class AuthenticateRequestsTest extends TestCase
         parent::setUp();
 
         $this->createUsersTable();
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
     }
 
     protected function defineEnvironment(ApplicationContract $app): void

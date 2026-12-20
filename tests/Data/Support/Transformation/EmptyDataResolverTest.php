@@ -4,33 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support\Transformation;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\DataPropertyCanOnlyHaveOneType;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Optional;
 use Hypervel\Data\Support\Transformation\EmptyDataResolver;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 
 use function array_keys;
 
 class EmptyDataResolverTest extends TestCase
 {
-    /**
-     * Get package providers for the empty data test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testWillReturnNullIfThePropertyHasNoType(): void
     {
         $this->assertEmptyPropertyValue(null, new class extends Data {

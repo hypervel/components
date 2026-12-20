@@ -14,10 +14,9 @@ use Hypervel\Saloon\Http\Auth\AccessTokenAuthenticator;
 use Hypervel\Saloon\Http\Auth\TokenAcquisition;
 use Hypervel\Saloon\OAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
@@ -29,14 +28,6 @@ class OAuthAccountRenewalTest extends TestCase
     use InteractsWithRedis;
 
     protected ?string $migration = null;
-
-    /**
-     * Register Saloon for shared-store renewal tests.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Use the isolated Redis connection for credentials and renewal locks.

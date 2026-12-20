@@ -7,13 +7,11 @@ namespace Hypervel\Tests\Data\InjectPropertyValuesTest;
 use Attribute;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ContextualAttribute;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\Validation\Max;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 
 class InjectPropertyValuesTest extends TestCase
@@ -21,14 +19,6 @@ class InjectPropertyValuesTest extends TestCase
     // REMOVED: Spatie's InjectsPropertyValue contract; a custom Hypervel contextual attribute supplies a constructor value instead.
     // REMOVED: 'can fill data properties from injected parameter properties' and 'can fill data properties from injected parameters using custom property mapping'; property paths are covered through RouteParameter and CurrentUser in the From* attribute tests.
     // REMOVED: 'skips replacing properties when route parameter properties exist and replacing is disabled' and 'skips properties it cannot find a route parameter for'; a contextual value always wins, including null.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Clean up the test environment.

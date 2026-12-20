@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Feature\Body;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Saloon\Contracts\Body\BodyRepository;
 use Hypervel\Saloon\Data\MultipartValue;
@@ -16,14 +15,13 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Repositories\Body\MultipartBodyRepository;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Stringable;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\HasMultipartBodyConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\HasMultipartBodyRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function fwrite;
@@ -35,14 +33,6 @@ use function substr;
 
 class HasMultipartBodyTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testTheDefaultBodyIsLoadedWithTheContentTypeHeader(): void
     {
         $request = new HasMultipartBodyRequest;

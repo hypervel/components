@@ -9,7 +9,6 @@ use ArrayIterator;
 use BackedEnum;
 use Closure;
 use DateTimeImmutable;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\AutoInertiaDeferred;
 use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
@@ -22,7 +21,6 @@ use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Contracts\BaseDataCollectable;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Exceptions\CannotPerformPartialOnDataField;
 use Hypervel\Data\Exceptions\CannotTransformData;
@@ -44,7 +42,7 @@ use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 use Traversable;
@@ -55,14 +53,6 @@ use function strtoupper;
 
 class DataTransformerTest extends TestCase
 {
-    /**
-     * Get package providers for the transformation test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test ordinary values transform through the fixed metadata path.
      */

@@ -7,26 +7,17 @@ namespace Hypervel\Tests\Saloon\RateLimit\Feature;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Saloon\Facades\Saloon;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\CachedUserRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Upstream simulates the cache plugin with request middleware returning a fake response. Hypervel reads the cache
 // before rate limiting, so these cases send a cacheable request instead. Saloon fakes consume no capacity, so real
 // requests are faked with Http::fake(), and the limits are inspected with Saloon::inspectRateLimit().
 class CacheHitRateLimitTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Define the environment setup.
      */

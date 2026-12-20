@@ -6,11 +6,9 @@ namespace Hypervel\Tests\Data\Attributes\FromRouteParameterPropertyTest;
 
 use Hypervel\Container\Attributes\RouteParameter;
 use Hypervel\Contracts\Container\BindingResolutionException;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
+use Hypervel\Tests\Data\TestCase;
 
 class FromRouteParameterPropertyTest extends TestCase
 {
@@ -18,14 +16,6 @@ class FromRouteParameterPropertyTest extends TestCase
 
     // Spatie's FromRouteParameterProperty is not included; RouteParameter takes an explicit property path.
     // REMOVED: 'can get a route parameter property value based upon the property name'; the path is never inferred from the parameter name.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanGetAUserPropertyValueBasedUponAKeyDefinedInTheAttribute(): void
     {

@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\QueryParameterConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\OverwrittenQueryParameterConnectorRequest;
@@ -19,19 +16,12 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorBlankRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function array_keys;
 
 class QueryParameterTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testARequestWithQueryParamsAddedSendsTheQueryParams(): void
     {
         $request = new QueryParameterRequest;

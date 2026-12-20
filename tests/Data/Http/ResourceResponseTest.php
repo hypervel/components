@@ -15,7 +15,6 @@ use Hypervel\Data\Contracts\TransformableData as TransformableDataContract;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Http\Resources\DataCollectionResource;
 use Hypervel\Data\Http\Resources\DataResource;
@@ -31,24 +30,13 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 use function array_keys;
 use function Hypervel\Coroutine\parallel;
 use function usleep;
 
-abstract class ResourceResponseTestCase extends TestCase
-{
-    /**
-     * Get package providers for the resource response test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-}
-
-class ResourceResponseTest extends ResourceResponseTestCase
+class ResourceResponseTest extends TestCase
 {
     public function testDataAndResourceResponsesAreUnwrappedByDefault(): void
     {
@@ -337,7 +325,7 @@ class ResourceResponseTest extends ResourceResponseTestCase
     }
 }
 
-class GlobalWrappingResourceResponseTest extends ResourceResponseTestCase
+class GlobalWrappingResourceResponseTest extends TestCase
 {
     /**
      * Define the test environment.

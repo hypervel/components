@@ -8,20 +8,11 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
-use Hypervel\Testbench\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 
 class FrontendCookieHardeningTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
-
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set([

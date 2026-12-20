@@ -4,25 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Http\RequestQueryStringPartialsResolverTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Lazy;
 use Hypervel\Http\Request;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use stdClass;
 
 class RequestQueryStringPartialsResolverTest extends TestCase
 {
-    /**
-     * Get package providers for the query string partials test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testIncludeAppliesAllowedRootAndNestedLazyProperties(): void
     {
         $response = $this->makeData()->toResponse($this->request([

@@ -37,7 +37,6 @@ use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotFindDataClass;
 use Hypervel\Data\Exceptions\InvalidDataDeclaration;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
@@ -61,7 +60,6 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Validator as ValidatorFacade;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\AbstractPropertyMorphableData;
 use Hypervel\Tests\Data\Fixtures\CircData;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
@@ -80,6 +78,7 @@ use Hypervel\Tests\Data\Fixtures\SimpleDataWithExplicitValidationRuleAttributeDa
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithOverwrittenRules;
 use Hypervel\Tests\Data\Fixtures\Support\FakeInjectable;
 use Hypervel\Tests\Data\Fixtures\ValidationAttributes\PassThroughCustomValidationAttribute;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\Rule;
 use Hypervel\Validation\Rules\Enum;
 use Hypervel\Validation\Rules\Exists as HypervelExists;
@@ -97,14 +96,6 @@ use function usleep;
 class ValidationTest extends TestCase
 {
     use BindsRouteParameters;
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanValidateAString(): void
     {

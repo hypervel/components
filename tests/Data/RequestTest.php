@@ -4,29 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\RequestTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithExplicitValidationRuleAttributeData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 
 class RequestTest extends TestCase
 {
-    /**
-     * Get package providers for the request test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Register the route shared by the request tests.
      */

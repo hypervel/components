@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Feature;
 
 use Exception;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\Request\FatalRequestException;
 use Hypervel\Saloon\Exceptions\Request\RequestException;
 use Hypervel\Saloon\Exceptions\Request\Statuses\InternalServerErrorException;
@@ -13,26 +12,17 @@ use Hypervel\Saloon\Http\Auth\TokenAuthenticator;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Sleep;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\RetryConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\RetryUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Upstream's connector retry properties ($tries, $retryInterval, $throwOnMaxTries) and handleRetry() map to the
 // connector's default retry policy, which applies to requests without their own policy. Connectors are read-only,
 // so the middleware in these cases is registered on the request.
 class RetryConnectorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testAFailedRequestCanBeRetried(): void
     {
         $mockClient = new MockClient([

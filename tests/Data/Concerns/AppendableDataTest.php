@@ -4,21 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Concerns;
 
-use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Resource;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class AppendableDataTest extends TestCase
 {
-    /**
-     * Get package providers for the appendable data test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test resources expose the same append behavior as data objects (AppendTest).
      */

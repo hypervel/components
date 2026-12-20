@@ -4,32 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Http\Faking\FakeResponse;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Repositories\Body\JsonBodyRepository;
 use Hypervel\Saloon\Repositories\Body\StringBodyRepository;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequestWithCustomResponse;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserData;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserResponse;
+use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
 
 class MockResponseTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testPullingAResponseFromTheSequenceWillReturnTheCorrectResponse(): void
     {
         $responseA = MockResponse::make();

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support\Validation\FieldReferenceMappingTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\PropertyForMorph;
 use Hypervel\Data\Attributes\Validation\AcceptedIf;
@@ -32,7 +31,6 @@ use Hypervel\Data\Attributes\Validation\Same;
 use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
 use Hypervel\Data\RuleInferrers\RuleInferrer;
 use Hypervel\Data\Support\DataProperty;
@@ -42,7 +40,7 @@ use Hypervel\Data\Support\Validation\ValidationContext;
 use Hypervel\Data\Support\Validation\ValidationRule;
 use Hypervel\Http\Request;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\Rules\AcceptedIf as AcceptedIfRule;
 use Hypervel\Validation\Rules\RequiredWith as RequiredWithRule;
 use Hypervel\Validation\ValidationException;
@@ -52,14 +50,6 @@ use function array_keys;
 
 class FieldReferenceMappingTest extends TestCase
 {
-    /**
-     * Register the data provider for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     #[DataProvider('mappedClasses')]
     public function testMappedReferencesEnforceConditionsForRequestsAndExplicitValidation(string $class): void
     {

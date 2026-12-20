@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon\Console;
 
 use Hypervel\Console\Command as HypervelCommand;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Horizon\Console\InstallCommand;
-use Hypervel\Horizon\HorizonServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Horizon\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -66,13 +64,6 @@ class InstallCommandTest extends TestCase
         $actions[] = fn () => parent::tearDown();
 
         CleanupActions::run(...$actions);
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
     }
 
     public function testInstallCommandPublishesHorizonResources(): void

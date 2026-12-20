@@ -4,22 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Concerns\EmptyDataTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Resource;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class EmptyDataTest extends TestCase
 {
-    /**
-     * Get package providers for the empty data test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test a custom empty value replaces null without replacing supplied values.
      */

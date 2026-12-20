@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Saloon\Feature;
 use Closure;
 use Exception;
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Saloon\Cache\Contracts\Cacheable;
 use Hypervel\Saloon\Cache\Traits\HasCaching;
@@ -21,9 +20,7 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\DifferentServiceConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\QueryParameterConnector;
@@ -42,6 +39,7 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\FileDownloadRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\PagedSuperheroRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function json_decode;
 use function json_encode;
@@ -59,14 +57,6 @@ class MockRequestTest extends TestCase
     protected Filesystem $files;
 
     protected string $fixturePath;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test environment.

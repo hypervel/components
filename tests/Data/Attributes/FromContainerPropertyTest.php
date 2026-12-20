@@ -6,23 +6,13 @@ namespace Hypervel\Tests\Data\Attributes\FromContainerPropertyTest;
 
 use Hypervel\Container\Attributes\Give;
 use Hypervel\Contracts\Container\BindingResolutionException;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class FromContainerPropertyTest extends TestCase
 {
     // Spatie's FromContainerProperty is not included; Give takes an explicit property path.
     // REMOVED: 'can get a container property value based upon the property name'; the path is never inferred from the parameter name.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanGetAUserPropertyValueBasedUponAKeyDefinedInTheAttribute(): void
     {

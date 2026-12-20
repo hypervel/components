@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Feature;
 
 use Generator;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Engine\Channel;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Saloon\Exceptions\PoolException;
@@ -15,11 +14,9 @@ use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Exceptions\TestResponseException;
 use Hypervel\Tests\Saloon\Fixtures\Requests\CustomFailHandlerRequest;
@@ -28,6 +25,7 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequestWithCustomResponse;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserData;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserResponse;
+use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
 
 use function array_keys;
@@ -40,14 +38,6 @@ use function array_keys;
 // testPooledRequestsRunTheirMiddlewareWhenSentAndReturnCustomResponses.
 class PoolTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     // Upstream's live "you can create a pool on a connector" case is in Integration/Saloon/Feature/PoolTest.
 
     // Upstream connects to a host that does not resolve; a refused loopback port fails the same way without DNS.

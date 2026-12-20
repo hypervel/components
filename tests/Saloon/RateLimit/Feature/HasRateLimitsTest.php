@@ -15,12 +15,10 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\RateLimit\Exceptions\RateLimitReachedException;
 use Hypervel\Saloon\RateLimit\Traits\HasRateLimits;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\Plugins\AlwaysThrowOnErrors;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\BaseConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\CustomPrefixConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\CustomTooManyRequestsConnector;
@@ -30,6 +28,7 @@ use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\LimitedRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\LimitedSoloRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function sprintf;
@@ -39,14 +38,6 @@ use function sprintf;
 // Http::fake(). A resource's waitForRateLimits() replaces upstream's sleep() on each limit.
 class HasRateLimitsTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Define the environment setup.
      */

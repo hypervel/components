@@ -4,31 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Feature\Oauth2;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Data\OAuthConfig;
 use Hypervel\Saloon\Exceptions\PendingRequestException;
 use Hypervel\Saloon\Http\OAuth2\GetClientCredentialsTokenRequest;
 use Hypervel\Saloon\Http\OAuth2\GetUserRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\AbsoluteTokenOAuthConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\AbsoluteTokenOAuthConnectorWithoutAllow;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\AuthorizeUrlOAuthConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\AuthorizeUrlOAuthConnectorWithConnectorAllowOnly;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Rejected endpoints throw PendingRequestException, and requests opt in by overriding allowsBaseUrlOverride(). The URL
 // is resolved after request middleware may change it, so the rejection cases read the pending request's URI.
 class AbsoluteOAuthEndpointTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testOAuthClientCredentialsPendingRequestUsesAbsoluteTokenUrlWhenOAuthConfigAllowsBaseOverride(): void
     {
         $connector = new AbsoluteTokenOAuthConnector;

@@ -4,28 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Contracts\DataObjects\WithResponse;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Data\User;
 use Hypervel\Tests\Saloon\Fixtures\Data\UserWithResponse;
 use Hypervel\Tests\Saloon\Fixtures\Requests\DTORequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\DTOWithResponseRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 class DataObjectWrapperTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testIfADtoDoesNotImplementTheWithResponseInterfaceAndHasResponseTraitSaloonWillNotAddTheOriginalResponse(): void
     {
         $mockClient = new MockClient([

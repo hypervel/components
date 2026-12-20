@@ -6,9 +6,7 @@ namespace Hypervel\Tests\Data\Saloon\SaloonIntegrationTest;
 
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use GuzzleHttp\Psr7\Response as PsrResponse;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Http\Client\Response as HttpResponse;
 use Hypervel\Saloon\Contracts\DataObjects\WithResponse;
 use Hypervel\Saloon\Enums\Method;
@@ -17,18 +15,10 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Traits\Responses\HasResponse;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class SaloonIntegrationTest extends TestCase
 {
-    /**
-     * Get package providers for the Saloon integration test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testRequestDataTakesPriorityAndReceivesItsResponse(): void
     {
         $response = $this->response(

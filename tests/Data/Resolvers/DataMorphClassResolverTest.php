@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Resolvers\DataMorphClassResolverTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\PropertyForMorph;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use stdClass;
 use Stringable;
 
@@ -23,14 +21,6 @@ class DataMorphClassResolverTest extends TestCase
 {
     // Spatie's DataMorphClassResolver class is not included; creation selects the morphed class, which must be
     // a concrete subclass, so each case asserts the class from() creates.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testReturnsNullForNonAbstractClasses(): void
     {

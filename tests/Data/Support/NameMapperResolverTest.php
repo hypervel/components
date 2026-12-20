@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Mappers\CamelCaseMapper;
 use Hypervel\Data\Mappers\ProvidedNameMapper;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
@@ -19,20 +17,12 @@ use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\Factories\DataAttributesCollectionFactory;
 use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
 
 class NameMapperResolverTest extends TestCase
 {
-    /**
-     * Get package providers for the name mapper test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanGetAnInputAndOutputMapper(): void
     {
         $this->assertEquals([

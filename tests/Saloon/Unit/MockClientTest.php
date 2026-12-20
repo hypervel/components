@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit;
 
 use Exception;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\NoMockResponseFoundException;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\DifferentServiceConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\QueryParameterConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
@@ -24,19 +21,12 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // match() replaces upstream's guessNextResponse() and getNextFromSequence(), and recorded() with a filter replaces
 // getRecordedResponses(), findResponseByRequest() and findResponseByRequestUrl().
 class MockClientTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testYouCanCreateSequenceMocks(): void
     {
         $responseA = MockResponse::make(['name' => 'Sammyjo20']);

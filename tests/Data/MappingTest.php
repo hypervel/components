@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\MappingTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Mappers\CamelCaseMapper;
 use Hypervel\Data\Mappers\LowerCaseMapper;
 use Hypervel\Data\Mappers\ProvidedNameMapper;
@@ -20,23 +18,15 @@ use Hypervel\Data\Mappers\UpperCaseMapper;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\DataWithMapper;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithMappedProperty;
+use Hypervel\Tests\Data\TestCase;
 
 use function array_map;
 
 class MappingTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanMapPropertyNamesWhenTransforming(): void
     {
         $data = new SimpleDataWithMappedProperty('hello');

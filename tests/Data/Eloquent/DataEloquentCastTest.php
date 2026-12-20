@@ -15,7 +15,6 @@ use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Eloquent\DataEloquentCast;
 use Hypervel\Data\Exceptions\CannotCastData;
@@ -29,7 +28,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Crypt;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\AbstractData\AbstractDataA;
 use Hypervel\Tests\Data\Fixtures\AbstractData\AbstractDataB;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
@@ -40,6 +38,7 @@ use Hypervel\Tests\Data\Fixtures\Models\DummyModelWithEncryptedCasts;
 use Hypervel\Tests\Data\Fixtures\Models\DummyModelWithJson;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithDefaultValue;
+use Hypervel\Tests\Data\TestCase;
 use JsonException;
 use stdClass;
 
@@ -53,14 +52,6 @@ class DataEloquentCastTest extends TestCase
     use RefreshDatabase;
 
     protected bool $migrateRefresh = true;
-
-    /**
-     * Get package providers for the data cast test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Define deterministic encryption configuration before providers boot.

@@ -4,35 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\WrapTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Data\Fixtures\MultiNestedData;
 use Hypervel\Tests\Data\Fixtures\NestedData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithWrap;
+use Hypervel\Tests\Data\TestCase;
 
 use function strtoupper;
 
 class WrapTest extends TestCase
 {
-    /**
-     * Get package providers for the wrap test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanWrapDataObjectsByMethodCall(): void
     {
         $this->assertSame(
