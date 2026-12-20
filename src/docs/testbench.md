@@ -705,7 +705,9 @@ class CourierDatabaseTest extends TestCase
 }
 ```
 
-By default, `#[DefineDatabase]` defers the callback until the database traits are ready. With `LazilyRefreshDatabase`, the callback's first query or transaction triggers the refresh. Testbench includes paths registered before that point in the refresh and runs migrations loaded afterward immediately. You may disable deferral by passing `defer: false`:
+By default, `#[DefineDatabase]` defers the callback until the database traits are ready. With `LazilyRefreshDatabase`, register migration paths before the callback's first query or transaction so the refresh includes them. Testbench runs migrations loaded afterward immediately. On MySQL and MariaDB, schema changes such as creating a table can [implicitly commit](/docs/{{version}}/database#implicit-commits-in-transactions) the test transaction.
+
+You may disable deferral by passing `defer: false`:
 
 ```php
 #[DefineDatabase('loadCourierMigrations', defer: false)]

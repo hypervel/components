@@ -207,8 +207,8 @@ trait InteractsWithMigrations
         } catch (Throwable $throwable) {
             try {
                 $migrator->rollback();
-            } catch (Throwable) {
-                // Preserve the migration failure when compensating rollback also fails.
+            } catch (Throwable $rollbackException) {
+                $throwable = Coroutine::preferCancellation($throwable, $rollbackException);
             }
 
             throw $throwable;
