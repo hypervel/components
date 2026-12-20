@@ -571,6 +571,8 @@ class CourierLiveApiTest extends TestCase
 }
 ```
 
+`#[RequiresHypervel]` accepts Composer version constraints. For example, `^0.4` accepts Hypervel 0.4 releases and excludes 0.5. A bare version such as `0.4` sets a minimum, just like `>=0.4`.
+
 If a test runs a command in a subprocess and that command needs the package's Composer dependencies inside the runtime skeleton, use the `#[UsesVendor]` attribute:
 
 ```php
@@ -805,7 +807,7 @@ class SqlCourierTest extends TestCase
 }
 ```
 
-A version requirement may be supplied as the second argument:
+For a single driver, you may pass a version requirement as the second argument.
 
 ```php
 #[RequiresDatabase('pgsql', '>=18')]
@@ -814,6 +816,18 @@ public function test_vector_indexes(): void
     // ...
 }
 ```
+
+When a test supports several drivers, use the driver name as the key for any version requirement. The following test runs on MySQL 8.0.13 or later and on any supported version of PostgreSQL or SQLite.
+
+```php
+#[RequiresDatabase(['mysql' => '>=8.0.13', 'pgsql', 'sqlite'])]
+public function test_expression_indexes(): void
+{
+    // ...
+}
+```
+
+Each database version requirement accepts a single comparison such as `>=8.0.13` or `<18`. A bare version sets a minimum. List each driver once and omit the second argument when passing an array. To check a named connection, pass `connection: 'reporting'`.
 
 If a test class shares refresh database state across methods and needs to force a clean refresh state before and after the class runs, use `#[ResetRefreshDatabaseState]`:
 
