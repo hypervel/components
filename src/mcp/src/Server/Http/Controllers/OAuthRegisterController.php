@@ -122,7 +122,7 @@ class OAuthRegisterController
                 return $this->registerStatelessClient($clients, $statelessClient, $validated);
             }
 
-            [$client, $secret, $metadata] = Passport::client()->getConnection()->transaction(function () use ($clients, $validated, $confidential): array {
+            [$client, $secret, $metadata] = Passport::client()->getConnection()->transaction(function () use ($clients, $validated, $authMethod, $confidential): array {
                 $client = $clients->createAuthorizationCodeGrantClient(
                     name: $this->resolveClientName($validated),
                     redirectUris: $validated['redirect_uris'],
@@ -137,7 +137,13 @@ class OAuthRegisterController
                 }
 
                 // Commit registration only after the client is classified as untrusted.
-                if (! $client->forceFill(['third_party' => true])->save()) {
+                $attributes = ['third_party' => true];
+
+                if ($confidential) {
+                    $attributes['token_endpoint_auth_method'] = $authMethod;
+                }
+
+                if (! $client->forceFill($attributes)->save()) {
                     throw new RuntimeException('The client trust classification could not be saved.');
                 }
 

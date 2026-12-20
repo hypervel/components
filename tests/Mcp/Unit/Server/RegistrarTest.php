@@ -1948,6 +1948,10 @@ class RegistrarTest extends TestCase
             'client_secret' => 'test-secret',
             'client_secret_expires_at' => 0,
         ])->assertHeader('Cache-Control', 'no-store, private');
+
+        $stored = Passport::client()->newQuery()->findOrFail('test-client-id');
+
+        $this->assertSame($method, $stored->token_endpoint_auth_method);
     }
 
     #[TestWith([['token_endpoint_auth_method' => 'none']], 'none')]
@@ -1965,6 +1969,10 @@ class RegistrarTest extends TestCase
             ->assertJsonPath('token_endpoint_auth_method', 'none')
             ->assertJsonMissingPath('client_secret')
             ->assertJsonMissingPath('client_secret_expires_at');
+
+        $stored = Passport::client()->newQuery()->findOrFail('test-client-id');
+
+        $this->assertNull($stored->token_endpoint_auth_method);
     }
 
     public function testStoresConfidentialClientsEvenWhenStatelessClientsAreAvailable(): void
