@@ -2082,7 +2082,7 @@ Form schemas must use a root `object` with primitive (`string`, `number`, `integ
 
 On an `ElicitResponse`, inspect the user's decision with `accepted()`, `declined()`, `cancelled()`, or `action()`, and read accepted fields via array access, `get($key, $default)`, `content()`, or custom `validate($rules)`.
 
-Because handlers replay on each continuation round, wrap one-time work whose result should carry across rounds in `$request->remember($key, $callback)`. Remembered values must be JSON-serializable and are sealed inside `requestState`:
+Because handlers replay on each continuation round, use `$request->remember($key, $callback)` to reuse a result across continuation rounds. Remembered values are sealed inside `requestState` and must be scalars, `null`, or nested arrays of those values:
 
 ```php
 $deploymentId = $request->remember('deployment_id', fn (): string => (string) Str::uuid());

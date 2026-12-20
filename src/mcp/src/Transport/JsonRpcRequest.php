@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Transport;
 
+use Closure;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Mcp\Enums\ErrorCode;
@@ -13,7 +14,7 @@ use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server\Elicitations\ElicitResponse;
 use Hypervel\Mcp\Support\ValidationMessages;
-use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\ValidationException;
 use JsonException;
@@ -22,6 +23,8 @@ use stdClass;
 use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
+use function array_map;
+use function get_object_vars;
 use function hash;
 use function hash_equals;
 use function in_array;
@@ -32,14 +35,24 @@ use function json_decode;
 use function json_encode;
 use function ksort;
 use function method_exists;
+use function property_exists;
 
 class JsonRpcRequest
 {
     protected const int REQUEST_STATE_TTL = 3600;
 
+    /**
+     * The callback used to resolve an additional scope for sealed request state.
+     *
+     * @var null|Closure(): ?string
+     */
+    protected static ?Closure $stateScopeResolver = null;
+
     private ?string $scope = null;
 
     private ?string $server = null;
+
+    private ?stdClass $decodedSource = null;
 
     /**
      * @internal
@@ -306,14 +319,10 @@ class JsonRpcRequest
         }
 
         $inputResponses = $this->params['inputResponses'];
-        $rawInputResponses = null;
-
-        if ($this->source !== null) {
-            $decoded = json_decode($this->source, flags: JSON_THROW_ON_ERROR);
-            $rawInputResponses = $decoded instanceof stdClass && ($decoded->params ?? null) instanceof stdClass
-                ? ($decoded->params->inputResponses ?? null)
-                : null;
-        }
+        $decoded = $this->decodedSource();
+        $rawInputResponses = ($decoded->params ?? null) instanceof stdClass
+            ? ($decoded->params->inputResponses ?? null)
+            : null;
 
         $isValidContainer = match (true) {
             $inputResponses instanceof stdClass => true,
@@ -403,6 +412,24 @@ class JsonRpcRequest
     }
 
     /**
+     * Decode the raw JSON-RPC message lazily so wire shapes can be inspected without re-parsing.
+     */
+    private function decodedSource(): ?stdClass
+    {
+        if ($this->source === null) {
+            return null;
+        }
+
+        if ($this->decodedSource !== null) {
+            return $this->decodedSource;
+        }
+
+        $decoded = json_decode($this->source, flags: JSON_THROW_ON_ERROR);
+
+        return $this->decodedSource = $decoded instanceof stdClass ? $decoded : null;
+    }
+
+    /**
      * Compute the request binding hash used to scope sealed state.
      */
     private function scope(): string
@@ -412,12 +439,18 @@ class JsonRpcRequest
         }
 
         $user = (new Request)->user();
-        $arguments = $this->get('arguments');
-        $arguments = match (true) {
-            is_array($arguments) => $arguments,
-            $arguments instanceof stdClass => (array) $arguments,
-            default => [],
-        };
+        $decoded = $this->decodedSource();
+
+        if ($decoded !== null && ($decoded->params ?? null) instanceof stdClass && property_exists($decoded->params, 'arguments')) {
+            $arguments = $decoded->params->arguments;
+        } else {
+            $arguments = $this->get('arguments');
+            $arguments = match (true) {
+                $arguments === null || $arguments === [] => (object) [],
+                is_array($arguments), $arguments instanceof stdClass => $arguments,
+                default => (object) [],
+            };
+        }
 
         return $this->scope = hash('sha256', json_encode([
             $this->server,
@@ -427,20 +460,27 @@ class JsonRpcRequest
             self::canonicalize($arguments),
             $user?->getAuthIdentifier(),
             $user instanceof Authenticatable && method_exists($user, 'token') ? data_get($user->token(), 'client_id') : null,
+            static::$stateScopeResolver !== null ? (static::$stateScopeResolver)() : null,
         ], JSON_THROW_ON_ERROR));
     }
 
     /**
-     * Sort argument keys recursively so equivalent objects hash identically.
-     *
-     * @param array<array-key, mixed> $arguments
-     * @return array<array-key, mixed>
+     * Normalize values recursively so equivalent objects hash identically while preserving object vs list shapes.
      */
-    private static function canonicalize(array $arguments): array
+    private static function canonicalize(mixed $value): mixed
     {
-        ksort($arguments);
+        if (is_array($value) && array_is_list($value)) {
+            return array_map(self::canonicalize(...), $value);
+        }
 
-        return Arr::map($arguments, fn (mixed $value): mixed => is_array($value) ? self::canonicalize($value) : $value);
+        if ($value instanceof stdClass || is_array($value)) {
+            $properties = $value instanceof stdClass ? get_object_vars($value) : $value;
+            ksort($properties, SORT_STRING);
+
+            return (object) array_map(self::canonicalize(...), $properties);
+        }
+
+        return $value;
     }
 
     /**
@@ -464,5 +504,29 @@ class JsonRpcRequest
     public function toJson(int $options = 0): string
     {
         return json_encode($this->toArray(), $options | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Register the callback that resolves an additional scope for sealed request state.
+     *
+     * The callback persists in shared static state for the worker lifetime and
+     * runs on every request state scope calculation across all coroutines.
+     *
+     * @internal
+     *
+     * @param null|Closure(): ?string $resolver
+     */
+    #[BootOnly]
+    public static function resolveStateScopeUsing(?Closure $resolver): void
+    {
+        static::$stateScopeResolver = $resolver;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$stateScopeResolver = null;
     }
 }

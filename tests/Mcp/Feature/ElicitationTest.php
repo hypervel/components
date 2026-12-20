@@ -17,11 +17,14 @@ use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server;
+use Hypervel\Mcp\Server\Contracts\Method;
 use Hypervel\Mcp\Server\Elicitations\ElicitResponse;
 use Hypervel\Mcp\Server\Prompt;
 use Hypervel\Mcp\Server\Resource;
+use Hypervel\Mcp\Server\ServerContext;
 use Hypervel\Mcp\Server\Tool;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
+use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
@@ -32,6 +35,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
+use Swoole\Coroutine\CanceledException;
 
 use function array_column;
 use function array_key_first;
@@ -444,6 +448,30 @@ function elicitationMeta(array $elicitation = ['form' => []]): array
         MetaKey::PROTOCOL_VERSION->value => ProtocolVersion::LATEST->value,
         MetaKey::CLIENT_CAPABILITIES->value => ['elicitation' => $elicitation],
     ];
+}
+
+class LazyInputCallToolMethod implements Method
+{
+    /**
+     * Yield a notification, remember request state, and request confirmation lazily.
+     *
+     * @return Generator<JsonRpcResponse>
+     */
+    public function handle(JsonRpcRequest $request, ServerContext $context): Generator
+    {
+        yield JsonRpcResponse::notification('stream/step', ['phase' => 1]);
+
+        $mcpRequest = app(Request::class);
+        $firstId = $mcpRequest->remember('first_id', static fn (): int|string => $request->id);
+        $confirm = $mcpRequest->ask('Confirm?', fn (JsonSchema $schema): array => [
+            'ok' => $schema->boolean()->required(),
+        ], 'confirm');
+
+        yield JsonRpcResponse::result($request->id, [
+            'content' => [['type' => 'text', 'text' => "{$firstId}:" . ($confirm['ok'] ? 'yes' : 'no')]],
+            'isError' => false,
+        ]);
+    }
 }
 
 class ElicitationTest extends TestCase
@@ -1214,16 +1242,29 @@ class ElicitationTest extends TestCase
         $rules = ElicitResponse::rulesFor([
             'nickname' => ['type' => 'string'],
             'name' => ['type' => 'string', 'minLength' => 1],
+            'code' => ['type' => 'string', 'maxLength' => 2],
         ], ['nickname', 'name']);
 
         $this->assertSame(
             ['nickname' => '', 'name' => 'a'],
             ElicitResponse::from(['action' => 'accept', 'content' => ['nickname' => '', 'name' => 'a']])->validate($rules),
         );
+        $this->assertSame(
+            ['nickname' => '', 'name' => ' ', 'code' => '  '],
+            ElicitResponse::from(['action' => 'accept', 'content' => ['nickname' => '', 'name' => ' ', 'code' => '  ']])->validate($rules),
+        );
 
-        $this->expectException(ValidationException::class);
-
-        ElicitResponse::from(['action' => 'accept', 'content' => ['nickname' => '', 'name' => '']])->validate($rules);
+        foreach ([
+            ['nickname' => '', 'name' => ''],
+            ['nickname' => '', 'name' => 'a', 'code' => '   '],
+        ] as $invalid) {
+            try {
+                ElicitResponse::from(['action' => 'accept', 'content' => $invalid])->validate($rules);
+                $this->fail('Expected string length violation to throw ValidationException.');
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     #[DataProvider('malformedMultiRoundTripParameters')]
@@ -1282,6 +1323,10 @@ class ElicitationTest extends TestCase
             ],
             'empty enum array' => [
                 ['type' => 'object', 'properties' => ['tags' => ['type' => 'array', 'items' => ['enum' => []]]]],
+                'The [tags] property must be an enum array.',
+            ],
+            'anyOf without const' => [
+                ['type' => 'object', 'properties' => ['tags' => ['type' => 'array', 'items' => ['anyOf' => [['type' => 'string']]]]]],
                 'The [tags] property must be an enum array.',
             ],
             'undeclared required' => [
@@ -1476,6 +1521,154 @@ class ElicitationTest extends TestCase
         $this->expectExceptionMessage('issued for a different request');
 
         $replay();
+    }
+
+    public function testValidatesSpecialPropertyKeysFormatsAndWholeFloatIntegers(): void
+    {
+        $rules = ElicitResponse::rulesFor([
+            '0' => ['type' => 'string', 'minLength' => 1],
+            'contact.email' => ['type' => 'string', 'format' => 'email'],
+            'a*b' => ['type' => 'string'],
+            'uri' => ['type' => 'string', 'format' => 'uri'],
+            'timestamp' => ['type' => 'string', 'format' => 'date-time'],
+            'count' => ['type' => 'integer', 'minimum' => 1],
+            'user.tags' => ['type' => 'array', 'items' => ['enum' => ['alpha', 'beta']]],
+        ], ['0', 'contact.email', 'a*b', 'uri', 'timestamp', 'count', 'user.tags']);
+
+        $valid = [
+            '0' => 'zero',
+            'contact.email' => 'dev@example.com',
+            'a*b' => 'literal',
+            'uri' => 'mailto:dev@example.com',
+            'timestamp' => '2026-09-30T12:30:45Z',
+            'count' => 1.0,
+            'user.tags' => ['alpha'],
+        ];
+
+        $this->assertSame($valid, ElicitResponse::from(['action' => 'accept', 'content' => $valid])->validate($rules));
+
+        $alternateValid = [
+            ...$valid,
+            'uri' => 'urn:isbn:0451450523',
+            'timestamp' => '2026-09-30t12:30:45.5+02:00',
+            'count' => 1e0,
+        ];
+        $this->assertSame($alternateValid, ElicitResponse::from(['action' => 'accept', 'content' => $alternateValid])->validate($rules));
+
+        foreach ([
+            ['user.tags' => ['gamma']],
+            ['uri' => '/relative/path'],
+            ['timestamp' => '2026-09-30'],
+            ['timestamp' => 'tomorrow'],
+            ['timestamp' => '2026-09-30T12:30:45'],
+            ['timestamp' => '2026-09-30T24:00:00Z'],
+            ['timestamp' => '2026-02-30T12:30:45Z'],
+            ['timestamp' => "2026-09-30T12:30:45Z\n"],
+            ['count' => 1.5],
+            ['count' => '1'],
+        ] as $override) {
+            try {
+                ElicitResponse::from(['action' => 'accept', 'content' => [...$valid, ...$override]])->validate($rules);
+                $this->fail('Expected validation failure for ' . json_encode($override));
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testBindsRequestStateToWireObjectAndListArgumentShapes(): void
+    {
+        $fromWire = static function (string $argumentsJson, ?string $requestState = null): JsonRpcRequest {
+            $statePart = $requestState !== null ? ',"requestState":' . json_encode($requestState, JSON_THROW_ON_ERROR) : '';
+            $raw = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"elicitation-tool","arguments":' . $argumentsJson . $statePart . '}}';
+            $request = JsonRpcRequest::from(json_decode($raw, true, flags: JSON_THROW_ON_ERROR));
+            $request->source = $raw;
+
+            return $request;
+        };
+
+        $state = $fromWire('{"payload":{},"b":1,"a":2}')->encodeRequestState([]);
+
+        $this->assertSame([], $fromWire('{"a":2,"b":1,"payload":{}}', $state)->toRequest()->state());
+
+        try {
+            $fromWire('{"a":2,"b":1,"payload":[]}', $state)->toRequest();
+            $this->fail('Expected empty object vs empty list arguments to fail requestState scope verification.');
+        } catch (JsonRpcException $exception) {
+            $this->assertStringContainsString('issued for a different request', $exception->getMessage());
+        }
+
+        $numericState = $fromWire('{"items":{"0":"child"}}')->encodeRequestState([]);
+
+        $this->expectException(JsonRpcException::class);
+        $this->expectExceptionMessage('issued for a different request');
+
+        $fromWire('{"items":["child"]}', $numericState)->toRequest();
+    }
+
+    public function testConvertsInputRequiredFromCustomStreamingMethodAndPropagatesCancellation(): void
+    {
+        $transport = new ArrayTransport;
+        $server = new class($transport) extends Server {
+            protected function boot(): void
+            {
+                $this->addMethod('tools/call', LazyInputCallToolMethod::class);
+            }
+        };
+        $server->start();
+
+        $server->handle(json_encode([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'lazy',
+                '_meta' => elicitationMeta(),
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertCount(2, $transport->sent);
+        $this->assertSame('stream/step', json_decode($transport->sent[0], true, flags: JSON_THROW_ON_ERROR)['method']);
+
+        $firstResult = json_decode($transport->sent[1], true, flags: JSON_THROW_ON_ERROR)['result'];
+        $this->assertSame('input_required', $firstResult['resultType']);
+
+        $server->handle(json_encode([
+            'jsonrpc' => '2.0',
+            'id' => 2,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'lazy',
+                '_meta' => elicitationMeta(),
+                'requestState' => $firstResult['requestState'],
+                'inputResponses' => [
+                    'confirm' => ['action' => 'accept', 'content' => ['ok' => true]],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $finalResult = json_decode($transport->sent[3], true, flags: JSON_THROW_ON_ERROR)['result'];
+        $this->assertSame('1:yes', $finalResult['content'][0]['text']);
+
+        $chained = null;
+
+        try {
+            try {
+                throw new CanceledException('cancelled');
+            } finally {
+                throw new InputRequiredException([
+                    'confirm' => ['method' => 'elicitation/create', 'params' => ['mode' => 'form', 'message' => 'Confirm']],
+                ]);
+            }
+        } catch (InputRequiredException $exception) {
+            $chained = $exception;
+        }
+
+        $this->expectExceptionObject($chained);
+
+        $chained->toJsonRpcResponse(
+            new JsonRpcRequest(id: 3, method: 'tools/call', params: ['name' => 'lazy', '_meta' => elicitationMeta()]),
+        );
     }
 
     public function testRefusesInputRequestsTheSpecificationDoesNotDefine(): void

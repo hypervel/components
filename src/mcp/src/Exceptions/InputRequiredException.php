@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Exceptions;
 
 use Exception;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Mcp\Enums\ClientCapability;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Mcp\Enums\ProtocolVersion;
@@ -69,6 +70,10 @@ class InputRequiredException extends Exception
      */
     public function toJsonRpcResponse(JsonRpcRequest $request, ?Request $carried = null): JsonRpcResponse
     {
+        if (Coroutine::causedByCancellation($this)) {
+            throw $this;
+        }
+
         if (! in_array($request->method, static::SUPPORTED_METHODS, true)) {
             throw new JsonRpcException(
                 "The [{$request->method}] method may not request additional input.",

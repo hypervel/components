@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Mcp\Client\ResponseCache;
 use Hypervel\Mcp\Server\Middleware\ValidateOrigin;
+use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Tenancy\Http\Middleware\HandleTenantCors;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
@@ -27,7 +28,7 @@ class TenancyIntegration
     }
 
     /**
-     * Wire tenant origin validation and private response-cache scoping.
+     * Wire tenant origin validation, private response-cache scoping and request-state scoping.
      */
     public function boot(): void
     {
@@ -52,6 +53,10 @@ class TenancyIntegration
         );
 
         ResponseCache::resolvePrivateScopeUsing(
+            static fn (): ?string => $tenancy->tenantKey(),
+        );
+
+        JsonRpcRequest::resolveStateScopeUsing(
             static fn (): ?string => $tenancy->tenantKey(),
         );
 

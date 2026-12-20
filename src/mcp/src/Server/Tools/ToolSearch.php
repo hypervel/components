@@ -6,6 +6,7 @@ namespace Hypervel\Mcp\Server\Tools;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Mcp\Exceptions\InputRequiredException;
@@ -224,10 +225,11 @@ class ToolSearch
                 return ['notifications' => [], 'result' => $this->failedResult("Tool [{$name}] was not found in the catalog.")];
             }
 
+            $notifications = [];
+
             try {
                 $toolResponses = (new ToolInvoker(mirrorStructuredContent: false))->invoke($tool, $request);
                 $toolResponses = $toolResponses instanceof JsonRpcResponse ? [$toolResponses] : $toolResponses;
-                $notifications = [];
                 $result = null;
 
                 foreach ($toolResponses as $toolResponse) {
@@ -246,14 +248,19 @@ class ToolSearch
                     'notifications' => $notifications,
                     'result' => $result ?? $this->failedResult("Tool [{$name}] returned no result."),
                 ];
-            } catch (InputRequiredException) {
-                return $this->inputNotSupported($name);
+            } catch (InputRequiredException $inputRequiredException) {
+                if (Coroutine::causedByCancellation($inputRequiredException)) {
+                    throw $inputRequiredException;
+                }
+
+                return $this->inputNotSupported($name, $notifications);
             } catch (JsonRpcException $jsonRpcException) {
-                if (! in_array($jsonRpcException->getCode(), [ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value, ErrorCode::INVALID_REQUEST->value], true)) {
+                if (Coroutine::causedByCancellation($jsonRpcException)
+                    || ! in_array($jsonRpcException->getCode(), [ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY->value, ErrorCode::INVALID_REQUEST->value], true)) {
                     throw $jsonRpcException;
                 }
 
-                return $this->inputNotSupported($name);
+                return $this->inputNotSupported($name, $notifications);
             }
         });
     }
@@ -307,12 +314,13 @@ class ToolSearch
     /**
      * Build a failure result for catalog tools that request user input.
      *
+     * @param array<int, Response> $notifications
      * @return array{notifications: array<int, Response>, result: array<string, mixed>}
      */
-    protected function inputNotSupported(string $name): array
+    protected function inputNotSupported(string $name, array $notifications = []): array
     {
         return [
-            'notifications' => [],
+            'notifications' => $notifications,
             'result' => $this->failedResult("Tool [{$name}] requested user input, which is not supported through tool search."),
         ];
     }

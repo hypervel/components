@@ -58,6 +58,7 @@ use InvalidArgumentException;
 use JsonException;
 use stdClass;
 use Throwable;
+use Traversable;
 
 use function array_is_list;
 use function array_key_exists;
@@ -574,13 +575,26 @@ abstract class Server
 
         $invocationRequest = $request->forServer(static::class)->toRequest();
 
-        return RequestContext::run($invocationRequest, function () use ($methodClass, $request, $context, $invocationRequest): iterable|JsonRpcResponse {
+        /** @var iterable<JsonRpcResponse>|JsonRpcResponse $response */
+        $response = RequestContext::run($invocationRequest, function () use ($methodClass, $request, $context, $invocationRequest): iterable|JsonRpcResponse {
             try {
                 return $methodClass->handle($request, $context);
             } catch (InputRequiredException $inputRequiredException) {
                 return $inputRequiredException->toJsonRpcResponse($request, $invocationRequest);
             }
         });
+
+        if (! $response instanceof Traversable) {
+            return $response;
+        }
+
+        return (static function () use ($response, $request, $invocationRequest): Generator {
+            try {
+                yield from $response;
+            } catch (InputRequiredException $inputRequiredException) {
+                yield $inputRequiredException->toJsonRpcResponse($request, $invocationRequest);
+            }
+        })();
     }
 
     /**

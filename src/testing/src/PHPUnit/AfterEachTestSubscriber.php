@@ -524,6 +524,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Mcp\Client\ClientManager::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Client\OAuth\AuthServerDiscovery::class);
         $this->callIfLoaded(\Hypervel\Mcp\Client\ResponseCache::class);
+        $this->callIfLoaded(\Hypervel\Mcp\Transport\JsonRpcRequest::class);
         $this->callIfLoaded(\Hypervel\Mcp\Server\Registrar::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Server\Testing\TestResponse::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Server\Testing\TestListResponse::class, 'flushMacros');

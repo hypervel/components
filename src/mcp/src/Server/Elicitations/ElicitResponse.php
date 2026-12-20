@@ -7,6 +7,7 @@ namespace Hypervel\Mcp\Server\Elicitations;
 use ArrayAccess;
 use Closure;
 use Hypervel\Contracts\Validation\ValidationRule;
+use Hypervel\JsonSchema\Rules\Uri;
 use Hypervel\Mcp\Enums\ElicitationAction;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Support\Arr;
@@ -30,7 +31,9 @@ use function is_int;
 use function is_null;
 use function is_scalar;
 use function is_string;
+use function mb_strlen;
 use function sprintf;
+use function str_replace;
 
 /**
  * @implements ArrayAccess<string, mixed>
@@ -147,9 +150,8 @@ class ElicitResponse implements ArrayAccess
 
             if ($type === 'array') {
                 $items = is_array($property['items'] ?? null) ? $property['items'] : [];
-                $allowed = $items['enum'] ?? $items['anyOf'] ?? null;
 
-                if (! is_array($allowed) || $allowed === []) {
+                if (static::allowedValues(Arr::only($items, ['enum', 'anyOf'])) === null) {
                     throw new InvalidArgumentException("The [{$name}] property must be an enum array. Form elicitation schemas only allow arrays of enum values.");
                 }
 
@@ -171,7 +173,7 @@ class ElicitResponse implements ArrayAccess
     /**
      * Build validation rules for the declared form schema properties.
      *
-     * @param array<string, mixed> $properties
+     * @param array<array-key, mixed> $properties
      * @param array<array-key, mixed> $required
      * @return array<string, array<int, mixed>>
      */
@@ -185,35 +187,44 @@ class ElicitResponse implements ArrayAccess
             'array' => 'array',
         ];
 
-        return Arr::mapWithKeys($properties, function (mixed $property, string $name) use ($required, $types): array {
+        return Arr::mapWithKeys($properties, function (mixed $property, int|string $name) use ($required, $types): array {
+            $name = (string) $name;
+            $key = str_replace(['.', '*'], ['\.', '\*'], $name);
             $property = is_array($property) ? $property : [];
             $type = $property['type'] ?? null;
             $allowed = static::allowedValues($property);
-            $min = $property['minLength'] ?? $property['minimum'] ?? $property['minItems'] ?? null;
-            $max = $property['maxLength'] ?? $property['maximum'] ?? $property['maxItems'] ?? null;
+            $minLength = is_int($property['minLength'] ?? null) ? $property['minLength'] : null;
+            $maxLength = is_int($property['maxLength'] ?? null) ? $property['maxLength'] : null;
+            $min = $property['minimum'] ?? $property['minItems'] ?? null;
+            $max = $property['maximum'] ?? $property['maxItems'] ?? null;
 
             $format = match ($property['format'] ?? null) {
-                'email' => 'email',
-                'uri' => 'url',
-                'date' => 'date_format:Y-m-d',
-                'date-time' => 'date',
-                default => null,
+                'email' => ['email'],
+                'uri' => [new Uri],
+                'date' => ['date_format:Y-m-d'],
+                'date-time' => [
+                    'regex:/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i',
+                    'date',
+                ],
+                default => [],
             };
 
-            $rules = [$name => array_values(array_filter([
+            $rules = [$key => array_values(array_filter([
                 in_array($name, $required, true) ? 'present' : 'sometimes',
-                (is_int($property['minLength'] ?? null) && $property['minLength'] > 0) || $format !== null ? 'required' : null,
+                $format !== [] ? 'required' : null,
                 is_string($type) ? $types[$type] ?? null : null,
-                is_string($type) || ! is_null($allowed) ? static::strictValue(is_string($type) ? $type : null, $allowed) : null,
+                is_string($type) || ! is_null($allowed) || $minLength !== null || $maxLength !== null
+                    ? static::strictValue(is_string($type) ? $type : null, $allowed, $minLength, $maxLength)
+                    : null,
                 is_scalar($min) ? "min:{$min}" : null,
                 is_scalar($max) ? "max:{$max}" : null,
-                $format,
+                ...$format,
             ]))];
 
             $items = static::allowedValues(is_array($property['items'] ?? null) ? $property['items'] : []);
 
             if (! is_null($items)) {
-                $rules["{$name}.*"] = [static::strictValue(null, $items)];
+                $rules["{$key}.*"] = [static::strictValue(null, $items)];
             }
 
             return $rules;
@@ -221,13 +232,13 @@ class ElicitResponse implements ArrayAccess
     }
 
     /**
-     * Create an implicit strict-type and allowed-value rule so blank strings cannot bypass schema constraints.
+     * Create an implicit strict-type, length and allowed-value rule so blank strings cannot bypass schema constraints.
      *
      * @param null|array<int, mixed> $allowed
      */
-    protected static function strictValue(?string $type, ?array $allowed): ValidationRule
+    protected static function strictValue(?string $type, ?array $allowed, ?int $minLength = null, ?int $maxLength = null): ValidationRule
     {
-        return new class($type, $allowed) implements ValidationRule {
+        return new class($type, $allowed, $minLength, $maxLength) implements ValidationRule {
             public bool $implicit = true;
 
             /**
@@ -238,18 +249,20 @@ class ElicitResponse implements ArrayAccess
             public function __construct(
                 protected readonly ?string $type,
                 protected readonly ?array $allowed,
+                protected readonly ?int $minLength,
+                protected readonly ?int $maxLength,
             ) {
             }
 
             /**
-             * Validate the value against the declared JSON type and allowed enum values.
+             * Validate the value against the declared JSON type, string length and allowed enum values.
              */
             public function validate(string $attribute, mixed $value, Closure $fail): void
             {
                 if ($this->type !== null) {
                     $valid = match ($this->type) {
                         'string' => is_string($value),
-                        'integer' => is_int($value),
+                        'integer' => is_int($value) || (is_float($value) && Number::tryConvertFloatToInteger($value) !== null),
                         'number' => is_int($value) || is_float($value),
                         'boolean' => is_bool($value),
                         'array' => is_array($value) && array_is_list($value),
@@ -258,6 +271,22 @@ class ElicitResponse implements ArrayAccess
 
                     if (! $valid) {
                         $fail("The {$attribute} field must be of type {$this->type}.");
+
+                        return;
+                    }
+                }
+
+                if (is_string($value) && ($this->minLength !== null || $this->maxLength !== null)) {
+                    $length = mb_strlen($value);
+
+                    if ($this->minLength !== null && $length < $this->minLength) {
+                        $fail("The {$attribute} field must be at least {$this->minLength} characters.");
+
+                        return;
+                    }
+
+                    if ($this->maxLength !== null && $length > $this->maxLength) {
+                        $fail("The {$attribute} field must not be greater than {$this->maxLength} characters.");
 
                         return;
                     }

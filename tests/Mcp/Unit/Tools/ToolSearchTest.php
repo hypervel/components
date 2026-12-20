@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Mcp\Unit\Tools;
 
 use Generator;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
+use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Mcp\Enums\MetaKey;
+use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\ResponseFactory;
@@ -32,6 +34,7 @@ use Hypervel\Tests\Mcp\TestCase;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
 
 use function array_column;
 use function array_key_last;
@@ -586,13 +589,21 @@ class ToolSearchTest extends TestCase
             ],
         ]);
 
-        $response = RequestContext::run($request->toRequest(), static function () use ($request, $context): JsonRpcResponse {
+        $responses = RequestContext::run($request->toRequest(), static function () use ($request, $context): array {
             $response = (new CallTool)->handle($request, $context);
+            $responses = $response instanceof JsonRpcResponse ? [$response] : iterator_to_array($response);
 
-            return $response instanceof JsonRpcResponse ? $response : iterator_to_array($response)[0];
+            return array_map(fn (JsonRpcResponse $response): array => $response->toArray(), $responses);
         });
 
-        $result = $response->toArray()['result'];
+        if ($name === 'streaming-eliciting-catalog-tool') {
+            $this->assertCount(2, $responses);
+            $this->assertSame('stream/progress', $responses[0]['method']);
+        } else {
+            $this->assertCount(1, $responses);
+        }
+
+        $result = $responses[array_key_last($responses)]['result'];
 
         $this->assertTrue($result['isError']);
         $this->assertStringContainsString(
@@ -641,6 +652,35 @@ class ToolSearchTest extends TestCase
         $this->assertStringContainsString('Hi stranger', $encoded);
         $this->assertStringNotContainsString('requested user input', $encoded);
     }
+
+    public function testRethrowsCancellationFromCatalogTool(): void
+    {
+        $cancelingTool = new class extends Tool {
+            protected string $name = 'canceling_tool';
+
+            /**
+             * Throw a cancellation-chained JsonRpcException with an input-related code.
+             */
+            public function handle(Request $request): Response
+            {
+                try {
+                    throw new CanceledException('cancelled');
+                } finally {
+                    throw new JsonRpcException('cleanup interrupted', ErrorCode::INVALID_REQUEST->value);
+                }
+            }
+        };
+
+        $context = toolSearchContext([$cancelingTool]);
+        $executeTools = toolFromContext($context, 'execute_tools');
+
+        $this->expectException(JsonRpcException::class);
+        $this->expectExceptionMessage('cleanup interrupted');
+
+        callContextToolResponses($context, $executeTools, [
+            'calls' => [['name' => 'canceling_tool', 'arguments' => []]],
+        ]);
+    }
 }
 
 class ElicitingCatalogTool extends Tool
@@ -673,6 +713,8 @@ class StreamingElicitingCatalogTool extends Tool
      */
     public function handle(Request $request): Generator
     {
+        yield Response::notification('stream/progress', ['step' => 1]);
+
         $response = $request->ask('Your name', fn (JsonSchema $schema): array => [
             'name' => $schema->string()->required(),
         ]);
