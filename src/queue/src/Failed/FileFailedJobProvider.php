@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Failed;
 
 use Closure;
 use DateTimeInterface;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
@@ -171,11 +172,8 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
         }
 
         return ($this->lockProviderResolver)()
-            // IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
-            ->lock('laravel-failed-jobs', 5)
-            ->block(10, function () use ($callback) {
-                return $callback();
-            });
+            ->lock(Queue::protocol()->fileFailedJobsLockKey, 5)
+            ->block(10, $callback);
     }
 
     /**
