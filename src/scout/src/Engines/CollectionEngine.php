@@ -21,6 +21,7 @@ use function call_user_func;
 use function count;
 use function get_class;
 use function in_array;
+use function is_array;
 use function is_scalar;
 use function json_encode;
 
@@ -142,8 +143,10 @@ class CollectionEngine extends Engine
 
         $searchableModels = $firstModel->makeSearchableUsing($models);
 
+        $needle = $builder->query === '' ? '' : Str::lower($builder->query);
+
         return $searchableModels
-            ->filter(function ($model) use ($builder) {
+            ->filter(function ($model) use ($builder, $needle) {
                 /** @var Model&SearchableInterface $model */
                 if (! $model->shouldBeSearchable()) {
                     return false;
@@ -153,14 +156,8 @@ class CollectionEngine extends Engine
                     return true;
                 }
 
-                $searchables = $model->toSearchableArray();
-
-                foreach ($searchables as $value) {
-                    if (! is_scalar($value)) {
-                        $value = json_encode($value);
-                    }
-
-                    if (Str::contains(Str::lower((string) $value), Str::lower($builder->query))) {
+                foreach ($model->toSearchableArray() as $value) {
+                    if ($this->searchableValueContains($value, $needle)) {
                         return true;
                     }
                 }
@@ -168,6 +165,32 @@ class CollectionEngine extends Engine
                 return false;
             })
             ->values();
+    }
+
+    /**
+     * Determine if a searchable value or any of its nested leaves contains the search query.
+     */
+    protected function searchableValueContains(mixed $value, string $needle): bool
+    {
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if ($this->searchableValueContains($item, $needle)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if ($value === null) {
+            return false;
+        }
+
+        if (! is_scalar($value)) {
+            $value = json_encode($value, JSON_UNESCAPED_UNICODE);
+        }
+
+        return Str::contains(Str::lower((string) $value), $needle);
     }
 
     /**

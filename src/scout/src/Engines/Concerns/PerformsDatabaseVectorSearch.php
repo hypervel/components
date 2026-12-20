@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Engines\Concerns;
 
+use Closure;
 use Hypervel\Ai\Embeddings;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -116,13 +117,14 @@ trait PerformsDatabaseVectorSearch
 
         $baseQuery = $this->newSearchQuery($builder);
 
-        $textResults = $this->searchWithTrigramFallback($builder, function (Builder $builder) use ($baseQuery): EloquentCollection {
+        $textResults = $this->searchWithTrigramFallback($builder, function (Builder $builder, array $columns, ?Closure $onTrigramFallback) use ($baseQuery): EloquentCollection {
             $textQuery = $this->constrainSearchQuery($builder, $this->addTextSearchConstraints(
                 clone $baseQuery,
                 $builder,
-                $this->getSearchableColumns($builder),
+                $columns,
                 $this->getPrefixColumns($builder),
-                $this->getFullTextColumns($builder)
+                $this->getFullTextColumns($builder),
+                onTrigramFallback: $onTrigramFallback,
             )->take(1000));
 
             if (! $this->getFullTextColumns($builder)) {

@@ -431,6 +431,51 @@ class DatabasePgsqlSearchTest extends ScoutTestCase
         $this->assertSame([$comment->id], PgsqlJsonComment::search('HAPP')->get()->modelKeys());
     }
 
+    public function testRelatedFieldsGroupCompositeFullTextAndFallBackToTrigrams(): void
+    {
+        $this->createComments();
+
+        $splitPost = PgsqlClassExpressionPost::create(['title' => 'Hypervel', 'body' => 'Coroutines']);
+        $splitComment = PgsqlCompositeComment::create(['post_id' => $splitPost->id, 'body' => 'Nice']);
+        PgsqlCompositeComment::create(['post_id' => PgsqlClassExpressionPost::create(['title' => 'Hypervel', 'body' => 'Other'])->id, 'body' => 'Meh']);
+
+        $this->assertSame([$splitComment->id], PgsqlCompositeComment::search('hypervel coroutines')->get()->modelKeys());
+
+        $godfatherPost = PgsqlPost::create(['title' => 'The Godfather']);
+        $godfatherComment = PgsqlComment::create(['post_id' => $godfatherPost->id, 'body' => 'Classic']);
+
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->assertSame([$godfatherComment->id], PgsqlComment::search('godfather')->get()->modelKeys());
+        $this->assertCount(0, array_filter($queries, fn (string $sql): bool => str_contains($sql, '% ?')));
+
+        $this->assertSame([$godfatherComment->id], PgsqlComment::search('godfathr')->get()->modelKeys());
+        $this->assertSame([$godfatherComment->id], PgsqlBlendParentComment::search('godfathr')->get()->modelKeys());
+    }
+
+    public function testAliasedTrigramColumnsMatchOnPostgres(): void
+    {
+        $this->createComments();
+
+        $titleMatch = PgsqlPost::create(['title' => 'The Godfather', 'body' => 'Classic crime drama']);
+        $bodyMatch = PgsqlPost::create(['title' => 'Godzilla', 'body' => 'The Godfather']);
+
+        $this->assertSame(['The Godfather'], PgsqlAliasedTrigramPost::search('godfathr')->get()->pluck('title')->all());
+        $this->assertSame(
+            ['Godzilla'],
+            PgsqlAliasedTrigramPost::search('godfathr')->options(['trigram' => ['summary']])->get()->pluck('title')->all(),
+        );
+
+        $titleComment = PgsqlCollidingAliasComment::create(['post_id' => $titleMatch->id, 'body' => 'First']);
+        PgsqlCollidingAliasComment::create(['post_id' => $bodyMatch->id, 'body' => 'Second']);
+
+        // Searching post.title resolves the related model's "heading => title" alias once without re-aliasing "title => body".
+        $this->assertSame([$titleComment->id], PgsqlCollidingAliasComment::search('godfathr')->get()->modelKeys());
+    }
+
     /**
      * Create the comments table used by related SearchUsing tests.
      */
@@ -587,4 +632,44 @@ class PgsqlBlendPost extends Model
     use Searchable;
 
     protected ?string $table = 'scout_posts';
+}
+
+#[SearchUsing(['body', 'post.title', 'post.body'])]
+class PgsqlCompositeComment extends PgsqlComment
+{
+    public static string $postModel = PgsqlClassExpressionPost::class;
+}
+
+#[SearchUsing(['body', 'post.title'])]
+#[SearchUsingFullText(['body'], ['trigram' => ['body'], 'trigram_mode' => 'blend'])]
+class PgsqlBlendParentComment extends PgsqlComment
+{
+}
+
+#[SearchUsing(['heading' => 'title', 'summary' => 'body', 'search_vector'])]
+#[SearchUsingFullText(['search_vector'], ['vector' => true, 'trigram' => ['heading']])]
+class PgsqlAliasedTrigramPost extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'scout_posts';
+
+    protected array $guarded = [];
+}
+
+#[SearchUsing(['heading' => 'title', 'title' => 'body', 'search_vector'])]
+#[SearchUsingFullText(['search_vector'], ['vector' => true, 'trigram' => ['heading']])]
+class PgsqlCollidingAliasPost extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'scout_posts';
+
+    protected array $guarded = [];
+}
+
+#[SearchUsing(['body', 'post.title'])]
+class PgsqlCollidingAliasComment extends PgsqlComment
+{
+    public static string $postModel = PgsqlCollidingAliasPost::class;
 }

@@ -7,11 +7,15 @@ namespace Hypervel\Tests\Scout\Feature;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Scout\Attributes\SearchUsing;
 use Hypervel\Scout\Attributes\SearchUsingPrefix;
+use Hypervel\Scout\Builder;
+use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Tests\Scout\Fixtures\Models\BookmarkWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\ChirpWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\NoteWithSearchUsing;
 use Hypervel\Tests\Scout\ScoutTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function substr_count;
 
 class SearchUsingAliasesTest extends ScoutTestCase
 {
@@ -113,6 +117,29 @@ class SearchUsingAliasesTest extends ScoutTestCase
 
         $this->assertSame([$bookmark->id], BookmarkWithAliases::search('')->where('label', 'news')->get()->modelKeys());
     }
+
+    public function testMultipleAliasesAndUnaliasedFieldsMayShareASourcePath(): void
+    {
+        $chirp = ChirpWithSearchUsing::create(['content' => 'Hypervel 0.4']);
+        $bookmark = BookmarkWithSearchUsing::create(['chirp_id' => $chirp->id, 'label' => 'news']);
+
+        $this->assertSame(
+            [
+                'label' => 'news',
+                'tag' => 'news',
+                'heading' => 'news',
+                'chirp' => ['content' => 'Hypervel 0.4'],
+                'summary' => 'Hypervel 0.4',
+            ],
+            BookmarkWithDuplicateSourceAliases::find($bookmark->id)->toSearchableArray(),
+        );
+
+        $sql = (fn () => $this->buildSearchQuery(new Builder(new BookmarkWithDuplicateSourceAliases, 'news'))->toSql())
+            ->call(new DatabaseEngine);
+
+        $this->assertSame(1, substr_count($sql, 'label'));
+        $this->assertSame(1, substr_count($sql, 'exists ('));
+    }
 }
 
 #[SearchUsing(['label', 'chirp' => 'chirp.content'])]
@@ -133,5 +160,10 @@ class ChirpWithAliases extends ChirpWithSearchUsing
 
 #[SearchUsing(['title' => 'meta->title'])]
 class NoteWithAliases extends NoteWithSearchUsing
+{
+}
+
+#[SearchUsing(['label', 'tag' => 'label', 'heading' => 'label', 'chirp.content', 'summary' => 'chirp.content'])]
+class BookmarkWithDuplicateSourceAliases extends BookmarkWithSearchUsing
 {
 }

@@ -307,7 +307,7 @@ class Post extends Model
 }
 ```
 
-An aliased field is indexed under its alias, so the searchable array for this model contains `subtitle`, `author`, and `tags` keys. You may use the alias in [where clauses](#where-clauses) on every engine, and anywhere the field's path is accepted, such as the `SearchUsingPrefix` attribute. When using the database or collection engines, Scout translates a where clause on an alias into a query against the related model or JSON column:
+An aliased field is indexed under its alias, so the searchable array for this model contains `subtitle`, `author`, and `tags` keys. You may use the alias in [where clauses](#where-clauses) on every engine and in search strategy attributes such as `SearchUsingPrefix` and `SearchUsingFullText`. When ordering with the database or collection engines, pass a sortable database column (such as `meta->subtitle`) rather than an alias or relation path. When using the database or collection engines, Scout translates a where clause on an alias into a query against the related model or JSON column:
 
 ```php
 $posts = Post::search('Hypervel')->where('author', 'Taylor Otwell')->get();
@@ -501,7 +501,7 @@ class User extends Model
 }
 ```
 
-When searching a related field, such as `company.name`, Scout uses the search strategies of the related model. For example, if the `Company` model assigns the `SearchUsingFullText` attribute to its `name` column, the `company.name` field will be searched using the full-text index. You may also assign the `SearchUsingPrefix` attribute to a related field directly.
+When searching a related field, such as `company.name`, Scout uses the search strategies of the related model. For example, if the `Company` model assigns the `SearchUsingFullText` attribute to its `name` column, the `company.name` field will be searched using the full-text index. On MySQL and MariaDB, if the related model defines a composite full-text index across multiple columns, all of those columns must be included on the relationship for full-text search to apply; otherwise, Scout falls back to `LIKE` matching for that subset. You may also assign the `SearchUsingPrefix` attribute to a related field directly.
 
 Integer primary keys and integer Scout keys are searched using exact equality and should not be listed in `SearchUsingPrefix` or `SearchUsingFullText`. String, UUID, and ULID keys may still use partial matching.
 

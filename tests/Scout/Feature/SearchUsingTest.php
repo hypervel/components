@@ -9,13 +9,19 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Scout\Attributes\SearchUsing;
+use Hypervel\Scout\Attributes\SearchUsingFullText;
 use Hypervel\Scout\Attributes\SearchUsingPrefix;
+use Hypervel\Scout\Builder;
+use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Scout\Searchable;
 use Hypervel\Tests\Scout\Fixtures\Models\BookmarkWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\ChirpWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\NoteWithSearchUsing;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\ScoutTestCase;
+use UnitEnum;
+
+use function substr_count;
 
 class SearchUsingTest extends ScoutTestCase
 {
@@ -148,11 +154,13 @@ class SearchUsingTest extends ScoutTestCase
         config(['scout.driver' => 'collection']);
 
         $chirp = ChirpWithSearchUsing::create(['content' => 'Hypervel 0.4 is out']);
-        $other = ChirpWithSearchUsing::create(['content' => 'Other']);
+        $unicode = ChirpWithSearchUsing::create(['content' => 'José wrote this']);
         $bookmark = BookmarkWithSearchUsing::create(['chirp_id' => $chirp->id, 'label' => 'news']);
-        BookmarkWithSearchUsing::create(['chirp_id' => $other->id, 'label' => 'food']);
+        $unicodeBookmark = BookmarkWithSearchUsing::create(['chirp_id' => $unicode->id, 'label' => 'food']);
 
         $this->assertSame([$bookmark->id], BookmarkWithSearchUsing::search('hypervel')->get()->modelKeys());
+        $this->assertSame([$unicodeBookmark->id], BookmarkWithSearchUsing::search('josé')->get()->modelKeys());
+        $this->assertSame([], BookmarkWithSearchUsing::search('content')->get()->modelKeys());
     }
 
     public function testFieldsMayReachThroughNestedRelationships(): void
@@ -179,6 +187,10 @@ class SearchUsingTest extends ScoutTestCase
         $this->assertSame([$note->id], NoteWithSearchUsing::search('release')->get()->modelKeys());
         $this->assertSame(['meta' => ['title' => 'Release notes'], 'chirp' => ['content' => null]], $note->toSearchableArray());
         $this->assertSame('Release notes', NoteWithoutCast::find($note->id)->toSearchableArray()['meta']['title']);
+
+        $dotted = NoteWithDottedJson::create(['meta' => ['display.name' => 'Release notes']]);
+
+        $this->assertSame(['meta' => ['display.name' => 'Release notes']], $dotted->toSearchableArray());
     }
 
     public function testFieldsMayReadAJsonValueOnARelatedModel(): void
@@ -205,6 +217,28 @@ class SearchUsingTest extends ScoutTestCase
         NoteWithSearchUsing::create(['meta' => ['title' => 'Groceries']]);
 
         $this->assertSame([$note->id], NoteWithSearchUsing::search('release')->get()->modelKeys());
+    }
+
+    public function testTheDatabaseEngineGroupsRelatedColumnsAndHandlesMysqlFullTextSubsets(): void
+    {
+        $engine = new DatabaseEngine;
+        $buildSql = fn (Model $model, string $query): array => (function () use ($model, $query): array {
+            $built = $this->buildSearchQuery(new Builder($model, $query));
+
+            return [$built->toSql(), $built->getBindings()];
+        })->call($engine);
+
+        [$groupedSql, $groupedBindings] = $buildSql(new BookmarkWithGroupedRelatedColumns, 'hypervel');
+
+        $this->assertSame(1, substr_count($groupedSql, 'exists ('));
+        $this->assertSame(['%hypervel%', 'hypervel%', '%hypervel%'], $groupedBindings);
+
+        [$fullSql] = $buildSql(new MysqlBookmarkWithFullRelatedFullText, 'hypervel');
+        [$partialSql] = $buildSql(new MysqlBookmarkWithPartialRelatedFullText, 'hypervel');
+
+        $this->assertStringContainsString('match (`searchable_models`.`title`, `searchable_models`.`body`) against (? in natural language mode)', $fullSql);
+        $this->assertStringNotContainsString('match (', $partialSql);
+        $this->assertStringContainsString('`searchable_models`.`title` like ?', $partialSql);
     }
 }
 
@@ -240,6 +274,63 @@ class BookmarkWithRelatedJson extends BookmarkWithSearchUsing
 class NoteWithoutCast extends NoteWithSearchUsing
 {
     protected array $casts = [];
+}
+
+#[SearchUsing(['meta->display.name'])]
+class NoteWithDottedJson extends NoteWithSearchUsing
+{
+}
+
+#[SearchUsingFullText(['title', 'body'])]
+class MysqlCompositeFullTextArticle extends Model
+{
+    protected ?string $table = 'searchable_models';
+
+    protected UnitEnum|string|null $connection = 'mysql';
+}
+
+#[SearchUsing(['label', 'article.title', 'article.body'])]
+#[SearchUsingPrefix(['article.title'])]
+class BookmarkWithGroupedRelatedColumns extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'bookmarks';
+
+    /**
+     * Get the related article.
+     *
+     * @return BelongsTo<SearchableModel, $this>
+     */
+    public function article(): BelongsTo
+    {
+        return $this->belongsTo(SearchableModel::class, 'chirp_id');
+    }
+}
+
+#[SearchUsing(['label', 'article.title', 'article.body'])]
+class MysqlBookmarkWithFullRelatedFullText extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'bookmarks';
+
+    protected UnitEnum|string|null $connection = 'mysql';
+
+    /**
+     * Get the related composite full-text article.
+     *
+     * @return BelongsTo<MysqlCompositeFullTextArticle, $this>
+     */
+    public function article(): BelongsTo
+    {
+        return $this->belongsTo(MysqlCompositeFullTextArticle::class, 'chirp_id');
+    }
+}
+
+#[SearchUsing(['label', 'article.title'])]
+class MysqlBookmarkWithPartialRelatedFullText extends MysqlBookmarkWithFullRelatedFullText
+{
 }
 
 #[SearchUsingPrefix(['content'])]

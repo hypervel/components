@@ -30,14 +30,12 @@ use LogicException;
 use Throwable;
 
 use function array_filter;
-use function array_flip;
 use function array_merge;
 use function array_slice;
 use function array_values;
 use function call_user_func;
 use function explode;
 use function get_class;
-use function implode;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -561,25 +559,23 @@ trait Searchable
      */
     public function toSearchableArray(): array
     {
-        $fields = $this->searchableFields();
+        $fields = static::resolveSearchAttribute(SearchUsing::class)?->fields;
 
         if ($fields === null) {
             return $this->toArray();
         }
 
-        $aliases = array_flip($this->searchableFieldAliases());
-
         $searchable = [];
 
-        foreach ($fields as $field) {
+        foreach ($fields as $key => $field) {
             $segments = $this->searchableFieldSegments($field);
 
             $value = $this->resolveSearchableFieldValue($this, $segments);
 
-            if (isset($aliases[$field])) {
-                $searchable[$aliases[$field]] = $value;
+            if (is_string($key)) {
+                $searchable[$key] = $value;
             } else {
-                data_set($searchable, implode('.', $segments), $value);
+                data_set($searchable, $segments, $value);
             }
         }
 
@@ -606,7 +602,7 @@ trait Searchable
     public function searchableFieldAliases(): array
     {
         return array_filter(
-            static::resolveSearchAttribute(SearchUsing::class)?->fields ?? [],
+            static::resolveSearchAttribute(SearchUsing::class)->fields ?? [],
             fn (int|string $key): bool => is_string($key),
             ARRAY_FILTER_USE_KEY,
         );
@@ -676,7 +672,7 @@ trait Searchable
                 $target = $decoded;
             }
 
-            $target = data_get($target, $segment);
+            $target = data_get($target, [$segment]);
         }
 
         return $target;
