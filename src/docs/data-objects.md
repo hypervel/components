@@ -89,9 +89,9 @@ You may create the object directly, or use `from` to convert input values to the
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 
 $user->age; // 39
@@ -142,7 +142,7 @@ For trusted internal values that only need typed construction and array or JSON 
 Data objects are ordinary PHP objects, so you may construct one directly when you already have values of the correct types:
 
 ```php
-$user = new UserData('Taylor Otwell', 39, 'taylor@example.com');
+$user = new UserData('John Doe', 39, 'john@example.com');
 ```
 
 <a name="creating-instances"></a>
@@ -152,9 +152,9 @@ Create an object with `from`:
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 ```
 
@@ -752,7 +752,7 @@ class UserData extends Data
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'address' => [
         'street' => '123 Main Street',
         'city' => 'Chicago',
@@ -1090,7 +1090,7 @@ use Hypervel\Data\Support\Creation\ValidationStrategy;
 <a name="inferred-rules"></a>
 ### Inferred Rules
 
-Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules.
+Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules. When inferring item rules or applying explicit rules targeting fields beneath an item, collection keys containing dots or asterisks are supported, while keys ending with a backslash fail validation because `\.` escapes literal dots in validation rule paths.
 
 For example, `public int $age` requires an integer, while `public ?string $phone` accepts a string or `null`. Defaults and `Optional` allow input to be omitted unless a declared presence rule applies. Use `getValidationRules($payload)` to inspect the rules for a particular input; nested rules depend on which values are present.
 
@@ -1236,7 +1236,7 @@ public static function rules(ValidationContext $context): array
 }
 ```
 
-The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, the object's input `path`, and the active validation `scenario` (or `null` when none is set). A class rule replaces inferred rules for that property. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
+The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, the object's input `path`, and the active validation `scenario` (or `null` when none is set). A class rule replaces inferred rules for that property; a rule ending in `.*` (such as `'items.*'`, `'nested.items.*'`, or `'collection.*.items.*'`) replaces the targeted collection's inferred item rules. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
 
 Validation attributes can refer to another property by its PHP name. Hypervel maps that name to the input path, including in rule strings and builders passed to `#[Rule]`. Date rules treat a plain string as written, so use `new FieldReference('lastName')` to reference a property.
 
@@ -1384,7 +1384,7 @@ class UserData extends Data
 }
 
 $user = new UserData(
-    'Taylor Otwell',
+    'John Doe',
     Lazy::create(fn () => ProfileData::from($profile)),
 );
 
@@ -1552,7 +1552,7 @@ Responses use Hypervel's JSON resources. To wrap the output in a `data` key, cal
 ```php
 return UserData::from($user)->wrap('data');
 
-// {"data": {"name": "Taylor", ...}}
+// {"data": {"name": "John", ...}}
 ```
 
 Call `withoutWrapping()` to disable wrapping for an object or collection. Define `defaultWrap(): string` on a class, or set `data.wrap` in configuration, to choose a default.
@@ -1577,7 +1577,7 @@ A paginated data collection, or a paginator property on a data object, is always
 
 ```json
 {
-    "data": [{"name": "Taylor"}],
+    "data": [{"name": "John"}],
     "links": [
         {"url": null, "label": "&laquo; Previous", "page": null, "active": false},
         {"url": "https://example.com/users?page=1", "label": "1", "page": 1, "active": true},
@@ -1878,7 +1878,7 @@ class MessageEnvelope extends DataObject
 $message = MessageEnvelope::from([
     'id' => 'msg_01',
     'type' => 'created',
-    'payload' => ['name' => 'Taylor'],
+    'payload' => ['name' => 'John'],
     'receivedAt' => '2026-09-05 12:34:56',
 ]);
 ```
@@ -1938,11 +1938,11 @@ class Contact extends DataObject
     }
 }
 
-$contact = Contact::from(['display_name' => 'Taylor', 'user_id' => 1]);
+$contact = Contact::from(['display_name' => 'John', 'user_id' => 1]);
 
 $contact->toArray();
 
-// ['display_name' => 'Taylor', 'user_id' => 1, 'meta' => []]
+// ['display_name' => 'John', 'user_id' => 1, 'meta' => []]
 ```
 
 `KeyCase` provides `Camel`, `Kebab`, `Lower`, `Snake`, `Studly`, and `Upper`. Use the `input` and `output` arguments to map only one direction, such as `#[MapKeys(input: KeyCase::Snake)]`. A property name is still accepted as input when its mapped key is missing.

@@ -388,7 +388,7 @@ The `json` method will automatically set the `Content-Type` header to `applicati
 
 ```php
 return response()->json([
-    'name' => 'Abigail',
+    'name' => 'Jane',
     'state' => 'CA',
 ]);
 ```
@@ -399,7 +399,7 @@ If you would like to create a JSONP response, you may use the `json` method in c
 
 ```php
 return response()
-    ->json(['name' => 'Abigail', 'state' => 'CA'])
+    ->json(['name' => 'Jane', 'state' => 'CA'])
     ->withCallback($request->input('callback'));
 ```
 
@@ -409,7 +409,7 @@ You may also create a JSONP response directly using the `jsonp` method:
 $callback = (string) $request->input('callback');
 
 return response()->jsonp($callback, [
-    'name' => 'Abigail',
+    'name' => 'Jane',
     'state' => 'CA',
 ]);
 ```
@@ -886,7 +886,7 @@ function App() {
 
     const loadUsers = () => {
         send({
-            query: "taylor",
+            query: "john",
         });
     };
 
@@ -919,7 +919,7 @@ const { data, send } = useJsonStream<{ users: User[] }>("users");
 
 const loadUsers = () => {
     send({
-        query: "taylor",
+        query: "john",
     });
 };
 </script>
@@ -944,7 +944,7 @@ const stream = useJsonStream("users");
 
 const loadUsers = () => {
     stream.send({
-        query: "taylor",
+        query: "john",
     });
 };
 </script>

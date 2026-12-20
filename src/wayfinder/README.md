@@ -1,14 +1,9 @@
-Wayfinder for Hypervel
-===
+# Hypervel Wayfinder
 
-Documentation: https://hypervel.org/docs/wayfinder
+Generate TypeScript representations of your Hypervel actions and routes.
 
-Differences From Laravel
----
+- Documentation: https://hypervel.org/docs/wayfinder
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/wayfinder
 
-- Forced root generation is not supported. Hypervel uses request-scoped
-  `URL::useOrigin()` overrides instead of Laravel's global forced root state, so
-  Wayfinder generates relative URLs with the configured `app.url` base path and
-  explicit route domains.
-
-Ported from: https://github.com/laravel/wayfinder
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

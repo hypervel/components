@@ -1,12 +1,9 @@
-Tinker for Hypervel
-===
+# Hypervel Tinker
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/tinker)
+Interactive PsySH REPL for Hypervel applications.
 
-## Differences From Laravel
+- Documentation: https://hypervel.org/docs/artisan#tinker
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/tinker
 
-Hypervel disables PsySH process forking because it is incompatible with Swoole. A fatal error ends the Tinker session instead of only ending the current evaluation.
-
-Hypervel uses PsySH's prompt project-trust mode by default, while Laravel Tinker trusts `.psysh.php` configuration automatically. Interactive sessions ask before loading an unfamiliar project, and non-interactive sessions skip its configuration.
-
-Ported from: https://github.com/laravel/tinker
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

@@ -47,10 +47,10 @@ class ArtisanCommandTest extends TestCase
         $this->registerSurveyCommand();
 
         $this->artisan('survey')
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsQuestion('Which language do you prefer?', 'PHP')
-            ->expectsOutput('Your name is Albert Chen and you prefer PHP.')
-            ->doesntExpectOutput('Your name is Albert Chen and you prefer Ruby.')
+            ->expectsOutput('Your name is John Doe and you prefer PHP.')
+            ->doesntExpectOutput('Your name is John Doe and you prefer Ruby.')
             ->assertExitCode(0);
     }
 
@@ -59,13 +59,13 @@ class ArtisanCommandTest extends TestCase
         $this->registerSlimCommand();
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
-            ->expectsQuestion('What?', 'Albert')
-            ->expectsQuestion('Huh?', 'Albert')
-            ->expectsOutput('Albert')
-            ->doesntExpectOutput('Chen')
-            ->expectsOutput('Albert')
-            ->expectsOutput('Albert')
+            ->expectsQuestion('Who?', 'John')
+            ->expectsQuestion('What?', 'John')
+            ->expectsQuestion('Huh?', 'John')
+            ->expectsOutput('John')
+            ->doesntExpectOutput('Doe')
+            ->expectsOutput('John')
+            ->expectsOutput('John')
             ->assertExitCode(0);
     }
 
@@ -73,27 +73,27 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerSurveyCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "Your name is Albert and you prefer PHP." was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "Your name is John and you prefer PHP." was printed.'));
 
         $this->artisan('survey')
-            ->expectsQuestion('What is your name?', 'Albert')
+            ->expectsQuestion('What is your name?', 'John')
             ->expectsQuestion('Which language do you prefer?', 'PHP')
-            ->doesntExpectOutput('Your name is Albert and you prefer PHP.')
+            ->doesntExpectOutput('Your name is John and you prefer PHP.')
             ->assertExitCode(0);
     }
 
     #[TestWith([null, null])]
     #[TestWith(['expectsOutputToContain', 'My name'])]
-    #[TestWith(['expectsOutput', 'My name is Albert Chen'])]
+    #[TestWith(['expectsOutput', 'My name is John Doe'])]
     #[TestWith(['expectsOutput', null])]
     public function testConsoleCommandFailsFromUnexpectedOutputSubstring(?string $method, ?string $output): void
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "Albert Chen" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "John Doe" was printed.'));
 
         $command = $this->artisan('contains')
-            ->doesntExpectOutputToContain('Albert Chen')
+            ->doesntExpectOutputToContain('John Doe')
             ->assertExitCode(0);
 
         if ($method !== null) {
@@ -107,12 +107,12 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerSurveyCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "Your name is Albert Chen and you prefer PHP." was not printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "Your name is John Doe and you prefer PHP." was not printed.'));
 
         $this->artisan('survey')
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsQuestion('Which language do you prefer?', 'Ruby')
-            ->expectsOutput('Your name is Albert Chen and you prefer PHP.')
+            ->expectsOutput('Your name is John Doe and you prefer PHP.')
             ->assertExitCode(0);
     }
 
@@ -123,7 +123,7 @@ class ArtisanCommandTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Expected status code 1 but received 0.'));
 
         $this->artisan('survey')
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsQuestion('Which language do you prefer?', 'PHP')
             ->assertExitCode(1);
     }
@@ -132,14 +132,14 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerSlimCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "Danger" was printed before "Chen".'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "Danger" was printed before "Doe".'));
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
+            ->expectsQuestion('Who?', 'John')
             ->expectsQuestion('What?', 'Danger')
-            ->expectsQuestion('Huh?', 'Chen')
-            ->expectsOutput('Albert')
-            ->expectsOutput('Chen')
+            ->expectsQuestion('Huh?', 'Doe')
+            ->expectsOutput('John')
+            ->expectsOutput('Doe')
             ->expectsOutput('Danger')
             ->assertExitCode(0);
     }
@@ -149,7 +149,7 @@ class ArtisanCommandTest extends TestCase
         $this->registerContainsCommand();
 
         $this->artisan('contains')
-            ->expectsOutputToContain('Albert Chen')
+            ->expectsOutputToContain('John Doe')
             ->expectsOutputToContain('My name')
             ->assertExitCode(0);
     }
@@ -159,9 +159,9 @@ class ArtisanCommandTest extends TestCase
         $this->registerContainsCommand();
 
         $this->artisan('contains')
-            ->expectsOutput('My name is Albert Chen')
-            ->expectsOutputToContain('Albert')
-            ->doesntExpectOutput('Chen')
+            ->expectsOutput('My name is John Doe')
+            ->expectsOutputToContain('John')
+            ->doesntExpectOutput('Doe')
             ->doesntExpectOutputToContain('Ruby')
             ->run();
 
@@ -173,8 +173,8 @@ class ArtisanCommandTest extends TestCase
         $this->registerSlimCommand();
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
-            ->expectsQuestion('What?', 'Chen')
+            ->expectsQuestion('Who?', 'John')
+            ->expectsQuestion('What?', 'Doe')
             ->expectsQuestion('Huh?', 'PHP')
             ->run();
 
@@ -196,7 +196,7 @@ class ArtisanCommandTest extends TestCase
 
         $this->artisan('contains')
             ->expectsOutput()
-            ->expectsOutput('My name is Albert Chen')
+            ->expectsOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -215,11 +215,11 @@ class ArtisanCommandTest extends TestCase
     {
         Artisan::command('exit {code}', fn (): int => (int) $this->argument('code'));
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "My name is Albert Chen" was not printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "My name is John Doe" was not printed.'));
 
         $this->artisan('exit', ['code' => 0])
             ->expectsOutput()
-            ->expectsOutput('My name is Albert Chen')
+            ->expectsOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -238,7 +238,7 @@ class ArtisanCommandTest extends TestCase
 
         $this->artisan('exit')
             ->doesntExpectOutput()
-            ->doesntExpectOutput('My name is Albert Chen')
+            ->doesntExpectOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -248,7 +248,7 @@ class ArtisanCommandTest extends TestCase
 
         $this->artisan('interactions', ['--no-interaction' => true])
             ->expectsOutput()
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'PHP', 'PHP'])
             ->expectsConfirmation('Do you want to continue?', 'no')
             ->assertExitCode(0);
@@ -258,11 +258,11 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerInteractionsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "+-------------+---------------------+" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "+----------+------------------+" was printed.'));
 
         $this->artisan('interactions', ['--no-interaction' => true])
             ->doesntExpectOutput()
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'PHP', 'PHP'])
             ->expectsConfirmation('Do you want to continue?', 'no')
             ->assertExitCode(0);
@@ -272,7 +272,7 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "My name is Albert Chen" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "My name is John Doe" was printed.'));
 
         $this->artisan('contains')
             ->doesntExpectOutput()
@@ -283,11 +283,11 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "My name is Albert Chen" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "My name is John Doe" was printed.'));
 
         $this->artisan('contains')
             ->doesntExpectOutput()
-            ->doesntExpectOutput('My name is Albert Chen')
+            ->doesntExpectOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -295,10 +295,10 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output does not contain "Chen Albert".'));
+        $this->expectExceptionObject(new AssertionFailedError('Output does not contain "Doe John".'));
 
         $this->artisan('contains')
-            ->expectsOutputToContain('Chen Albert')
+            ->expectsOutputToContain('Doe John')
             ->assertExitCode(0);
     }
 
@@ -309,7 +309,7 @@ class ArtisanCommandTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Unexpected question "What?" was asked.'));
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert');
+            ->expectsQuestion('Who?', 'John');
     }
 
     public function testConsoleCommandFailsFromUnaskedQuestion(): void
@@ -319,9 +319,9 @@ class ArtisanCommandTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Question "When?" was not asked.'));
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
+            ->expectsQuestion('Who?', 'John')
             ->expectsQuestion('What?', 'Danger')
-            ->expectsQuestion('Huh?', 'Chen')
+            ->expectsQuestion('Huh?', 'Doe')
             ->expectsQuestion('When?', 'Now');
     }
 
@@ -332,8 +332,8 @@ class ArtisanCommandTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Question "What?" was asked before "Huh?".'));
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
-            ->expectsQuestion('Huh?', 'Chen')
+            ->expectsQuestion('Who?', 'John')
+            ->expectsQuestion('Huh?', 'Doe')
             ->expectsQuestion('What?', 'Danger');
     }
 
@@ -356,9 +356,9 @@ class ArtisanCommandTest extends TestCase
         $this->registerContainsCommand();
 
         $this->artisan('contains')
-            ->expectsOutput('My name is Albert Chen')
-            ->expectsOutputToContain('Albert')
-            ->expectsOutputToContain('Chen')
+            ->expectsOutput('My name is John Doe')
+            ->expectsOutputToContain('John')
+            ->expectsOutputToContain('Doe')
             ->assertExitCode(0);
     }
 
@@ -366,11 +366,11 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "Chen" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "Doe" was printed.'));
 
         $this->artisan('contains')
-            ->expectsOutputToContain('Albert')
-            ->doesntExpectOutputToContain('Chen')
+            ->expectsOutputToContain('John')
+            ->doesntExpectOutputToContain('Doe')
             ->assertExitCode(0);
     }
 
@@ -378,11 +378,11 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerContainsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "My name is Albert Chen" was printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "My name is John Doe" was printed.'));
 
         $this->artisan('contains')
             ->expectsOutput()
-            ->doesntExpectOutput('My name is Albert Chen')
+            ->doesntExpectOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -391,11 +391,11 @@ class ArtisanCommandTest extends TestCase
         $this->registerSlimCommand();
 
         $this->artisan('slim')
-            ->expectsQuestion('Who?', 'Albert')
-            ->expectsQuestion('What?', 'Chen')
-            ->expectsQuestion('Huh?', 'Albert')
-            ->expectsOutput('Albert')
-            ->expectsOutput('Chen')
+            ->expectsQuestion('Who?', 'John')
+            ->expectsQuestion('What?', 'Doe')
+            ->expectsQuestion('Huh?', 'John')
+            ->expectsOutput('John')
+            ->expectsOutput('Doe')
             ->assertExitCode(0);
     }
 
@@ -404,10 +404,10 @@ class ArtisanCommandTest extends TestCase
         $this->registerInteractionsCommand();
 
         $this->artisan('interactions', ['--no-interaction' => true])
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'PHP', 'PHP'])
             ->expectsTable(['Name', 'Email'], [
-                ['Albert Chen', 'albert@hypervel.org'],
+                ['John Doe', 'john@example.com'],
             ])
             ->expectsConfirmation('Do you want to continue?', 'yes')
             ->assertExitCode(0);
@@ -417,13 +417,13 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerInteractionsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "| Albert Chen | albert@hypervel.net |" was not printed.'));
+        $this->expectExceptionObject(new AssertionFailedError('Output "| John Doe | john@example.net |" was not printed.'));
 
         $this->artisan('interactions', ['--no-interaction' => true])
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'PHP', 'PHP'])
             ->expectsTable(['Name', 'Email'], [
-                ['Albert Chen', 'albert@hypervel.net'],
+                ['John Doe', 'john@example.net'],
             ])
             ->expectsConfirmation('Do you want to continue?', 'yes')
             ->assertExitCode(0);
@@ -437,7 +437,7 @@ class ArtisanCommandTest extends TestCase
         $this->expectExceptionMessage('Question "Which language do you prefer?" has different options.');
 
         $this->artisan('survey')
-            ->expectsQuestion('What is your name?', 'Albert Chen')
+            ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'Ruby', 'Go']);
     }
 
@@ -466,7 +466,7 @@ class ArtisanCommandTest extends TestCase
             $this->line('Outer');
 
             $outerOutput = app(OutputStyle::class);
-            $test->artisan('contains')->expectsOutput('My name is Albert Chen');
+            $test->artisan('contains')->expectsOutput('My name is John Doe');
             $test->assertSame($outerOutput, app(OutputStyle::class));
 
             $this->line('Done');
@@ -488,7 +488,7 @@ class ArtisanCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->artisan('contains')
-            ->expectsOutput('My name is Albert Chen')
+            ->expectsOutput('My name is John Doe')
             ->assertExitCode(0);
     }
 
@@ -785,7 +785,7 @@ class ArtisanCommandTest extends TestCase
     protected function registerContainsCommand(): void
     {
         Artisan::command('contains', function () {
-            $this->line('My name is Albert Chen');
+            $this->line('My name is John Doe');
         });
     }
 
@@ -800,7 +800,7 @@ class ArtisanCommandTest extends TestCase
             ]);
 
             $this->table(['Name', 'Email'], [
-                ['Albert Chen', 'albert@hypervel.org'],
+                ['John Doe', 'john@example.com'],
             ]);
 
             $this->confirm('Do you want to continue?', true);

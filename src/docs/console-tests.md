@@ -86,14 +86,14 @@ You may test this command with the following test:
 public function test_console_command(): void
 {
     $this->artisan('question')
-        ->expectsQuestion('What is your name?', 'Taylor Otwell')
+        ->expectsQuestion('What is your name?', 'John Doe')
         ->expectsChoice('Which language do you prefer?', 'PHP', [
             'PHP',
             'Ruby',
             'Python',
         ])
-        ->expectsOutput('Your name is Taylor Otwell and you prefer PHP.')
-        ->doesntExpectOutput('Your name is Taylor Otwell and you prefer Ruby.')
+        ->expectsOutput('Your name is John Doe and you prefer PHP.')
+        ->doesntExpectOutput('Your name is John Doe and you prefer Ruby.')
         ->assertExitCode(0);
 }
 ```
@@ -109,11 +109,11 @@ If you are utilizing the `search` or `multisearch` functions provided by [Hyperv
 public function test_console_command(): void
 {
     $this->artisan('example')
-        ->expectsSearch('What is your name?', search: 'Tay', answers: [
-            'Taylor Otwell',
-            'Taylor Swift',
-            'Darian Taylor'
-        ], answer: 'Taylor Otwell')
+        ->expectsSearch('What is your name?', search: 'Joh', answers: [
+            'John Doe',
+            'John Smith',
+            'Elton John'
+        ], answer: 'John Doe')
         ->assertExitCode(0);
 }
 ```
@@ -141,7 +141,7 @@ The `expectsOutputToContain` and `doesntExpectOutputToContain` methods may be us
 public function test_console_command(): void
 {
     $this->artisan('example')
-        ->expectsOutputToContain('Taylor')
+        ->expectsOutputToContain('John')
         ->assertExitCode(0);
 }
 ```
@@ -168,8 +168,8 @@ $this->artisan('users:all')
         'ID',
         'Email',
     ], [
-        [1, 'taylor@example.com'],
-        [2, 'abigail@example.com'],
+        [1, 'john@example.com'],
+        [2, 'jane@example.com'],
     ]);
 ```
 
@@ -189,8 +189,8 @@ $this->artisan('report:generate')
     ->expectsPromptsTable(
         headers: ['Name', 'Email'],
         rows: [
-            ['Taylor Otwell', 'taylor@example.com'],
-            ['Jason Beggs', 'jason@example.com'],
+            ['John Doe', 'john@example.com'],
+            ['Jane Doe', 'jane@example.com'],
         ]
     )
     ->assertExitCode(0);

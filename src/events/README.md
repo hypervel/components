@@ -1,12 +1,9 @@
-Events for Hypervel
-===
+# Hypervel Events
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/events)
+Event dispatcher, listeners, subscribers, and queued event handling for Hypervel.
 
-Documentation: https://hypervel.org/docs/events
+- Documentation: https://hypervel.org/docs/events
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Events
 
-## Differences From Laravel
-
-Hypervel queued listeners accept the current array payload produced by the event dispatcher. Laravel's pre-2017 serialized-string compatibility path is intentionally omitted because Hypervel 0.4 has no legacy listener payloads and every supported producer uses the array form.
-
-Ported from: https://github.com/laravel/framework
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

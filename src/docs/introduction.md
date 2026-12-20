@@ -58,7 +58,7 @@ For a complete overview of application startup and request handling, consult the
 <a name="laravel-compatibility"></a>
 ## Laravel Compatibility
 
-Hypervel aims for Laravel API compatibility wherever it fits. However, Hypervel is not a Laravel clone or drop-in replacement. Many Hypervel components are ports of Laravel packages, adapted for Hypervel's asynchronous runtime, performance requirements, and coroutine safety, but the framework itself has its own architecture, features, supported integrations, and direction.
+Hypervel aims for Laravel API compatibility wherever it fits, while having its own architecture, features, supported integrations, and direction. Many Hypervel components are adapted from Laravel packages for Hypervel's asynchronous runtime, performance requirements, and coroutine safety.
 
 Moving an existing Laravel application or package to Hypervel is a deliberate port, not a namespace replacement. Hypervel differs in its runtime, service lifecycles, supported drivers, package structure, and some public APIs. The [porting guide](/docs/{{version}}/porting-from-laravel) explains the differences that commonly affect application and package code.
 

@@ -51,21 +51,6 @@ class NotificationsIntegrationTest extends TestCase
         $this->assertEquals(SpanStatus::ok(), $span->getStatus());
     }
 
-    public function testFailedNotificationFinishesItsSpanWithAnError(): void
-    {
-        $notification = new NotificationsIntegrationTestNotification;
-        $notification->id = 'notification-id';
-        $transaction = $this->startTransaction();
-
-        $this->dispatchHypervelEvent(new NotificationSending('notifiable', $notification, 'mail'));
-        $this->dispatchHypervelEvent(new NotificationFailed('notifiable', $notification, 'mail'));
-
-        $span = $transaction->getSpanRecorder()->getSpans()[1];
-
-        $this->assertNotNull($span->getEndTimestamp());
-        $this->assertSame(SpanStatus::internalError(), $span->getStatus());
-    }
-
     public function testSkippedNotificationFinishesItsSpanSuccessfully(): void
     {
         $notification = new NotificationsIntegrationTestNotification;
@@ -88,6 +73,66 @@ class NotificationsIntegrationTest extends TestCase
         ]);
 
         $this->sendNotificationAndExpectNoSpan();
+    }
+
+    public function testSpanIsFinishedWithErrorWhenChannelReportsFailureAndThrows(): void
+    {
+        $this->assertFailedSpanIsFinished(NotificationsIntegrationTestReportingAndThrowingChannel::class, true);
+    }
+
+    public function testSpanKeepsErrorStatusWhenChannelReportsFailureAndReturns(): void
+    {
+        $this->assertFailedSpanIsFinished(NotificationsIntegrationTestReportingChannel::class, false);
+    }
+
+    public function testSpanIsFinishedWithErrorWhenChannelThrows(): void
+    {
+        $this->assertFailedSpanIsFinished(NotificationsIntegrationTestThrowingChannel::class, true);
+    }
+
+    public function testNestedFailureDoesNotFinishOuterSpan(): void
+    {
+        $transaction = $this->startTransaction();
+        NotificationsIntegrationTestNestingChannel::$spanAfterNestedSend = null;
+
+        try {
+            Notification::route(NotificationsIntegrationTestNestingChannel::class, 'sentry')
+                ->notifyNow(new NotificationsIntegrationTestChannelNotification(NotificationsIntegrationTestNestingChannel::class));
+
+            [, $outer, $inner] = $transaction->getSpanRecorder()->getSpans();
+
+            $this->assertSame($outer, NotificationsIntegrationTestNestingChannel::$spanAfterNestedSend);
+            $this->assertSame(SpanStatus::internalError(), $inner->getStatus());
+            $this->assertSame(SpanStatus::ok(), $outer->getStatus());
+            $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
+        } finally {
+            NotificationsIntegrationTestNestingChannel::$spanAfterNestedSend = null;
+        }
+    }
+
+    /**
+     * Assert that a failing notification channel finishes its span with an error status and restores the parent span.
+     */
+    private function assertFailedSpanIsFinished(string $channel, bool $expectException): void
+    {
+        $transaction = $this->startTransaction();
+        $caught = false;
+
+        try {
+            Notification::route($channel, 'sentry')->notifyNow(new NotificationsIntegrationTestChannelNotification($channel));
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Delivery failed', $exception->getMessage());
+            $caught = true;
+        }
+
+        $this->assertSame($expectException, $caught);
+
+        $spans = $transaction->getSpanRecorder()->getSpans();
+
+        $this->assertCount(2, $spans);
+        $this->assertNotNull($spans[1]->getEndTimestamp());
+        $this->assertSame(SpanStatus::internalError(), $spans[1]->getStatus());
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
     }
 
     public function testBreadcrumbIsRecorded(): void
@@ -298,5 +343,75 @@ class NotificationsIntegrationTestFailingNotification extends NotificationsInteg
     public function shouldSend(mixed $notifiable, string $channel): never
     {
         throw $this->exception;
+    }
+}
+
+class NotificationsIntegrationTestChannelNotification extends BaseNotification
+{
+    /**
+     * Create a new channel notification instance.
+     */
+    public function __construct(
+        private readonly string $channel,
+    ) {
+    }
+
+    /**
+     * Get the notification's delivery channels.
+     */
+    public function via(mixed $notifiable): array
+    {
+        return [$this->channel];
+    }
+}
+
+class NotificationsIntegrationTestThrowingChannel
+{
+    /**
+     * Throw an exception during delivery.
+     */
+    public function send(mixed $notifiable, BaseNotification $notification): never
+    {
+        throw new RuntimeException('Delivery failed');
+    }
+}
+
+class NotificationsIntegrationTestReportingChannel
+{
+    /**
+     * Report delivery failure without throwing.
+     */
+    public function send(mixed $notifiable, BaseNotification $notification): void
+    {
+        event(new NotificationFailed($notifiable, $notification, self::class));
+    }
+}
+
+class NotificationsIntegrationTestReportingAndThrowingChannel
+{
+    /**
+     * Report delivery failure and throw an exception.
+     */
+    public function send(mixed $notifiable, BaseNotification $notification): never
+    {
+        event(new NotificationFailed($notifiable, $notification, self::class));
+
+        throw new RuntimeException('Delivery failed');
+    }
+}
+
+class NotificationsIntegrationTestNestingChannel
+{
+    public static ?Span $spanAfterNestedSend = null;
+
+    /**
+     * Send a failing nested notification and record the active span afterward.
+     */
+    public function send(mixed $notifiable, BaseNotification $notification): void
+    {
+        Notification::route(NotificationsIntegrationTestReportingChannel::class, 'sentry')
+            ->notifyNow(new NotificationsIntegrationTestChannelNotification(NotificationsIntegrationTestReportingChannel::class));
+
+        self::$spanAfterNestedSend = SentrySdk::getCurrentHub()->getSpan();
     }
 }

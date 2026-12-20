@@ -152,8 +152,8 @@ Fluent rule builders quote parameter values for you. When writing a rule string 
 use Hypervel\Validation\Rule;
 
 $request->validate([
-    'name' => [Rule::in(['Taylor, "Otwell"'])],
-    'alias' => ['in:"Taylor, ""Otwell"""'],
+    'name' => [Rule::in(['John, "Doe"'])],
+    'alias' => ['in:"John, ""Doe"""'],
 ]);
 ```
 
@@ -706,7 +706,7 @@ Likewise, if you need to normalize any request data after validation is complete
  */
 protected function passedValidation(): void
 {
-    $this->replace(['name' => 'Taylor']);
+    $this->replace(['name' => 'John']);
 }
 ```
 
@@ -1222,7 +1222,7 @@ $email = $validated['email'];
 If you would like to add additional fields to the validated data, you may call the `merge` method:
 
 ```php
-$validated = $request->safe()->merge(['name' => 'Taylor Otwell']);
+$validated = $request->safe()->merge(['name' => 'John Doe']);
 ```
 
 If you would like to retrieve the validated data as a [collection](/docs/{{version}}/collections) instance, you may call the `collect` method:
@@ -1737,8 +1737,8 @@ use Hypervel\Support\Facades\Validator;
 
 $input = [
     'user' => [
-        'name' => 'Taylor Otwell',
-        'username' => 'taylorotwell',
+        'name' => 'John Doe',
+        'username' => 'johndoe',
         'admin' => true,
     ],
 ];
@@ -3201,7 +3201,7 @@ $input = [
     'channels' => [
         [
             'type' => 'email',
-            'address' => 'abigail@example.com',
+            'address' => 'jane@example.com',
         ],
         [
             'type' => 'url',
@@ -3231,8 +3231,8 @@ use Hypervel\Support\Facades\Validator;
 
 $input = [
     'user' => [
-        'name' => 'Taylor Otwell',
-        'username' => 'taylorotwell',
+        'name' => 'John Doe',
+        'username' => 'johndoe',
         'admin' => true,
     ],
 ];

@@ -1,6 +1,7 @@
-Api Client for Hypervel
-===
+# Hypervel API Client
 
-Documentation: https://hypervel.org/docs/api-client
+Reusable API client integrations for Hypervel applications.
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/api-client)
+- Documentation: https://hypervel.org/docs/api-client
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

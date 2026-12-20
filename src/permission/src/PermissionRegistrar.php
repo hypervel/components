@@ -24,6 +24,7 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\PermissionsTeamResolver;
 use Hypervel\Permission\Contracts\Role as RoleContract;
@@ -37,6 +38,7 @@ use Hypervel\Permission\Exceptions\TeamNotSelected;
 use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
+use Hypervel\Permission\Scopes\PermissionPartitionScope;
 use Hypervel\Permission\Support\PermissionCacheSettlement;
 use Hypervel\Permission\Support\PermissionCatalog;
 use Hypervel\Permission\Support\PermissionCatalogModels;
@@ -2276,6 +2278,33 @@ class PermissionRegistrar
     }
 
     /**
+     * Determine whether role-permission links can be streamed directly for the cache payload.
+     */
+    private function canStreamRolePermissionLinksForCache(): bool
+    {
+        // Custom hydration, scopes and observers can change the attributes or pivot data being cached.
+        if ($this::class !== self::class
+            || $this->permissionClass !== Permission::class
+            || $this->roleClass !== Role::class) {
+            return false;
+        }
+
+        foreach ([new Permission, new Role] as $model) {
+            foreach ($model->getGlobalScopes() as $identifier => $scope) {
+                if ($identifier !== PermissionPartitionScope::class || ! ($scope instanceof PermissionPartitionScope)) {
+                    return false;
+                }
+            }
+
+            if ($model::getEventDispatcher()?->hasListeners('eloquent.retrieved: ' . $model::class)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Serialize permissions for cache.
      *
      * @return array{permissions: array<int, array<string, mixed>>, roles: array<int, array<string, mixed>>, hasDeniedRolePermissions: bool}
@@ -2288,8 +2317,10 @@ class PermissionRegistrar
         );
         $hasDeniedRolePermissions = false;
 
-        return [
-            'permissions' => $this->getPermissionsWithRoles()
+        if ($this->canStreamRolePermissionLinksForCache()) {
+            $permissions = $this->serializeStockPermissionsForCache($except, $hasDeniedRolePermissions);
+        } else {
+            $permissions = $this->getPermissionsWithRoles()
                 ->map(function (Model $permission) use ($except, &$hasDeniedRolePermissions): array {
                     $roleKeys = [];
                     $deniedRoleKeys = [];
@@ -2312,7 +2343,11 @@ class PermissionRegistrar
                     ];
                 })
                 ->values()
-                ->all(),
+                ->all();
+        }
+
+        return [
+            'permissions' => $permissions,
             'roles' => $this->getRolesForCache()
                 ->map(fn (Model $role): array => [
                     'attributes' => Arr::except($role->getAttributes(), $except),
@@ -2321,6 +2356,64 @@ class PermissionRegistrar
                 ->all(),
             'hasDeniedRolePermissions' => $hasDeniedRolePermissions,
         ];
+    }
+
+    /**
+     * Serialize stock permissions and their role links without hydrating a Role and Pivot per link.
+     *
+     * @param array<int, string> $except
+     * @return array<int, array<string, mixed>>
+     */
+    private function serializeStockPermissionsForCache(array $except, bool &$hasDeniedRolePermissions): array
+    {
+        $permissions = $this->permissionClass::select()->get();
+
+        if ($permissions->isEmpty()) {
+            return [];
+        }
+
+        /** @var Permission $firstPermission */
+        $firstPermission = $permissions->first();
+        $relation = Relation::noConstraints(static fn (): BelongsToMany => $firstPermission->roles());
+        $relation->addEagerConstraints($permissions->all());
+
+        $roleInstance = $relation->getRelated();
+        $roleKeyCast = $roleInstance->getCasts()[$roleInstance->getKeyName()] ?? null;
+        $castsRoleKeyToInt = $roleKeyCast === 'int' || $roleKeyCast === 'integer';
+        $query = $relation->getQuery()->select([
+            $roleInstance->getQualifiedKeyName() . ' as role_key',
+            $relation->getQualifiedForeignPivotKeyName() . ' as permission_key',
+            $relation->qualifyPivotColumn('is_denied') . ' as is_denied',
+        ])->toBase();
+
+        $roleKeysByPermission = [];
+        $deniedRoleKeysByPermission = [];
+
+        foreach ($query->cursor() as $row) {
+            $attributes = (array) $row;
+            $permissionKey = (string) $attributes['permission_key'];
+            $roleKey = $castsRoleKeyToInt ? (int) $attributes['role_key'] : $attributes['role_key'];
+            $roleKeysByPermission[$permissionKey][] = $roleKey;
+
+            if ($attributes['is_denied']) {
+                $deniedRoleKeysByPermission[$permissionKey][] = $roleKey;
+                $hasDeniedRolePermissions = true;
+            }
+        }
+
+        $parentKey = $relation->getParentKeyName();
+        $serialized = [];
+
+        foreach ($permissions as $permission) {
+            $permissionKey = (string) $permission->getAttribute($parentKey);
+            $serialized[] = [
+                'attributes' => Arr::except($permission->getAttributes(), $except),
+                'roles' => $roleKeysByPermission[$permissionKey] ?? [],
+                'denied_roles' => $deniedRoleKeysByPermission[$permissionKey] ?? [],
+            ];
+        }
+
+        return $serialized;
     }
 
     /**
@@ -2429,7 +2522,11 @@ class PermissionRegistrar
             $catalog->defaultConnection,
         );
         $keyName = $prototype->getKeyName();
-        $keyLookups = self::readsStoredValue($prototype, $keyName, $prototype->getKeyType());
+        $readsStoredKey = self::readsStoredValue($prototype, $keyName, $prototype->getKeyType());
+        $keyCast = $prototype->getCasts()[$keyName] ?? null;
+        $castsKeyToInt = $keyCast === 'int' || $keyCast === 'integer';
+        $castsKeyToString = $keyCast === 'string';
+        $keyLookups = $readsStoredKey;
         $names = self::readsStoredValue($prototype, 'name') && self::readsStoredValue($prototype, 'guard_name')
             ? []
             : null;
@@ -2437,16 +2534,49 @@ class PermissionRegistrar
 
         foreach ($index->items as $position => $item) {
             $attributes = (array) $item['attributes'];
-            $byKey[(string) ($keyLookups
-                ? $attributes[$keyName]
-                : (clone $prototype)->setRawAttributes($attributes, true)->getKey())] = $position;
+
+            if ($keyLookups || $roles) {
+                if ($readsStoredKey) {
+                    $rawKey = $attributes[$keyName] ?? null;
+                    $validStoredKey = match (true) {
+                        $castsKeyToInt => is_int($rawKey) || (is_string($rawKey) && (string) (int) $rawKey === $rawKey),
+                        $castsKeyToString => is_string($rawKey),
+                        default => is_int($rawKey) || is_string($rawKey),
+                    };
+
+                    if ($validStoredKey) {
+                        $key = $rawKey;
+                    } else {
+                        $keyLookups = false;
+                        $key = $roles ? (clone $prototype)->setRawAttributes($attributes, true)->getKey() : null;
+                    }
+                } else {
+                    $key = (clone $prototype)->setRawAttributes($attributes, true)->getKey();
+                }
+
+                if (is_int($key) || is_string($key) || $key instanceof Stringable) {
+                    $keyString = (string) $key;
+
+                    if (isset($byKey[$keyString])) {
+                        $keyLookups = false;
+                    } else {
+                        $byKey[$keyString] = $position;
+                    }
+                }
+            }
 
             if ($names === null) {
                 continue;
             }
 
-            $guard = $attributes['guard_name'];
-            $name = $attributes['name'];
+            $guard = $attributes['guard_name'] ?? null;
+            $name = $attributes['name'] ?? null;
+
+            if (! is_string($guard) || ! is_string($name)) {
+                $names = null;
+
+                continue;
+            }
 
             // Only repeated names, such as roles shared across teams, need a list.
             if (! isset($names[$guard][$name])) {

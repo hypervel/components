@@ -790,8 +790,8 @@ When both a connector and request define a body, their body repositories must be
 You may select or replace the body fluently:
 
 ```php
-$request->asJson(['name' => 'Taylor']);
-$request->asForm(['name' => 'Taylor']);
+$request->asJson(['name' => 'John']);
+$request->asForm(['name' => 'John']);
 $request->withBody($stream, 'application/octet-stream');
 $request->withBody($stream, null);
 ```
@@ -1916,7 +1916,7 @@ Create a pool through a connector and call `send` to collect successful response
 
 ```php
 $pool = $github->pool([
-    'taylor' => new GetUser('taylorotwell'),
+    'john' => new GetUser('johndoe'),
     'hypervel' => new GetUser('hypervel'),
 ], concurrency: 5);
 
@@ -2941,7 +2941,7 @@ Hypervel Saloon keeps the connector, request, middleware, authentication, respon
 
 </div>
 
-The [package README](https://github.com/hypervel/components/blob/0.4/src/saloon/README.md) documents API differences and their Hypervel equivalents.
+The package's [DIFFERENCES.md](https://github.com/hypervel/components/blob/0.4/src/saloon/DIFFERENCES.md) documents API differences and their Hypervel equivalents.
 
 <a name="credits"></a>
 ## Credits

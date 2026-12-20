@@ -407,23 +407,23 @@ Consider the following project structure:
 
 ```text
 public/
-  taylor.png
+  logo.png
 resources/
   js/
     Pages/
       Welcome.vue
   images/
-    abigail.png
+    banner.png
 ```
 
 The following example demonstrates how Vite will treat relative and absolute URLs:
 
 ```html
 <!-- This asset is not handled by Vite and will not be included in the build -->
-<img src="/taylor.png">
+<img src="/logo.png">
 
 <!-- This asset will be re-written, versioned, and bundled by Vite -->
-<img src="../../images/abigail.png">
+<img src="../../images/banner.png">
 ```
 
 <a name="working-with-stylesheets"></a>

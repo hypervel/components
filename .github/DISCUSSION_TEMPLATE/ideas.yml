@@ -3,7 +3,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please read the [contribution guide](https://github.com/hypervel/components/blob/0.4/src/docs/contributions.md) in full before submitting. Incomplete or ineligible submissions will be closed without a detailed review.
+        Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Incomplete or ineligible submissions will be closed without a detailed review.
 
         Use this category to propose new Hypervel-specific features. Please wait for explicit maintainer approval before opening a pull request; opening a discussion is not approval.
 

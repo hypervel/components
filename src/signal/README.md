@@ -1,6 +1,7 @@
-Signal for Hypervel
-===
+# Hypervel Signal
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/signal)
+Operating system signal handling for Hypervel.
 
-Documentation: https://hypervel.org/docs/signals
+- Documentation: https://hypervel.org/docs/signals
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

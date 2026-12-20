@@ -123,7 +123,7 @@ Alternatively, you may wrap a string in an instance of `Hypervel\Support\HtmlStr
 ```php
 use Hypervel\Support\HtmlString;
 
-$name = new HtmlString('<strong>Taylor</strong>');
+$name = new HtmlString('<strong>John</strong>');
 ```
 
 ```blade

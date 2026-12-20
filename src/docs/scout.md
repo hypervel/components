@@ -310,7 +310,7 @@ class Post extends Model
 An aliased field is indexed under its alias, so the searchable array for this model contains `subtitle`, `author`, and `tags` keys. You may use the alias in [where clauses](#where-clauses) on every engine and in search strategy attributes such as `SearchUsingPrefix` and `SearchUsingFullText`. When ordering with the database or collection engines, pass a sortable database column (such as `meta->subtitle`) rather than an alias or relation path. When using the database or collection engines, Scout translates a where clause on an alias into a query against the related model or JSON column:
 
 ```php
-$posts = Post::search('Hypervel')->where('author', 'Taylor Otwell')->get();
+$posts = Post::search('Hypervel')->where('author', 'John Doe')->get();
 ```
 
 > [!NOTE]

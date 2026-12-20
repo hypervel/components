@@ -1,20 +1,9 @@
-Mail for Hypervel
-===
+# Hypervel Mail
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/mail)
+Mailable classes, Markdown email templates, and mail transports for Hypervel.
 
-Documentation: https://hypervel.org/docs/mail
+- Documentation: https://hypervel.org/docs/mail
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Mail
 
-## Differences From Laravel
-
-Subclasses of `MailServiceProvider` should override `registerHypervelMailer()` in place of Laravel's `registerIlluminateMailer()`.
-
-Hypervel uses `mail.default` and named `mail.mailers` entries. Laravel 6-style `mail.driver` and top-level transport configuration are not supported.
-
-Hypervel omits Laravel's legacy `Attachment::fromCloudStorage()` helper. Use `Attachment::fromStorageDisk(...)` with a named disk instead.
-
-Hypervel supports Amazon SES through SES v2 only. The `ses` mailer uses the `ses-v2` transport.
-
-The Postmark and Cloudflare transports read their credential only from `key`. Laravel's legacy `token` name is not supported in mailer or `services` configuration.
-
-Ported from: https://github.com/laravel/framework
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

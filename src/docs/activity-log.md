@@ -240,7 +240,7 @@ activity()
     ->log(':causer.name paid :subject.number through :properties.gateway');
 ```
 
-Scalar and stringable values expand in descriptions. Enums expand to their backing value or case name. For a missing value, null, an array, or an object without a string representation, the placeholder stays in the description.
+Scalar and stringable values expand in descriptions. Enums expand to their backing value or case name. Explicitly present `null` values in `properties` expand to an empty string. For a missing value, a `null` subject or causer attribute, an array, or an object without a string representation, the placeholder stays in the description.
 
 Use `tap()` when the pending activity needs a change that is not covered by the fluent methods:
 

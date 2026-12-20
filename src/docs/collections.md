@@ -18,7 +18,7 @@
 The `Hypervel\Support\Collection` class provides a fluent, convenient wrapper for working with arrays of data. For example, check out the following code. We'll use the `collect` helper to create a new collection instance from the array, run the `strtoupper` function on each element, and then remove all empty elements:
 
 ```php
-$collection = collect(['Taylor', 'Abigail', null])->map(function (?string $name) {
+$collection = collect(['John', 'Jane', ''])->map(function (string $name) {
     return strtoupper($name);
 })->reject(function (string $name) {
     return empty($name);
@@ -973,7 +973,7 @@ If the collection contains arrays or objects, you can pass the key of the attrib
 
 ```php
 $employees = collect([
-    ['email' => 'abigail@example.com', 'position' => 'Developer'],
+    ['email' => 'jane@example.com', 'position' => 'Developer'],
     ['email' => 'james@example.com', 'position' => 'Designer'],
     ['email' => 'victoria@example.com', 'position' => 'Developer'],
 ]);
@@ -1230,7 +1230,7 @@ The `flatten` method flattens a multi-dimensional collection into a single dimen
 
 ```php
 $collection = collect([
-    'name' => 'Taylor',
+    'name' => 'John',
     'languages' => [
         'PHP', 'JavaScript'
     ]
@@ -1240,7 +1240,7 @@ $flattened = $collection->flatten();
 
 $flattened->all();
 
-// ['Taylor', 'PHP', 'JavaScript'];
+// ['John', 'PHP', 'JavaScript'];
 ```
 
 If necessary, you may pass the `flatten` method a "depth" argument:
@@ -1281,13 +1281,13 @@ In this example, calling `flatten` without providing the depth would have also f
 The `flip` method swaps the collection's keys with their corresponding values:
 
 ```php
-$collection = collect(['name' => 'Taylor', 'framework' => 'Hypervel']);
+$collection = collect(['name' => 'John', 'framework' => 'Hypervel']);
 
 $flipped = $collection->flip();
 
 $flipped->all();
 
-// ['Taylor' => 'name', 'Hypervel' => 'framework']
+// ['John' => 'name', 'Hypervel' => 'framework']
 ```
 
 <a name="method-forget"></a>
@@ -1296,7 +1296,7 @@ $flipped->all();
 The `forget` method removes an item from the collection by its key:
 
 ```php
-$collection = collect(['name' => 'Taylor', 'framework' => 'Hypervel']);
+$collection = collect(['name' => 'John', 'framework' => 'Hypervel']);
 
 // Forget a single key...
 $collection->forget('name');
@@ -1336,7 +1336,7 @@ The static `fromJson` method creates a new collection instance by decoding a giv
 use Hypervel\Support\Collection;
 
 $json = json_encode([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'role' => 'Developer',
     'status' => 'Active',
 ]);
@@ -1350,17 +1350,17 @@ $collection = Collection::fromJson($json);
 The `get` method returns the item at a given key. If the key does not exist, `null` is returned:
 
 ```php
-$collection = collect(['name' => 'Taylor', 'framework' => 'Hypervel']);
+$collection = collect(['name' => 'John', 'framework' => 'Hypervel']);
 
 $value = $collection->get('name');
 
-// Taylor
+// John
 ```
 
 You may optionally pass a default value as the second argument:
 
 ```php
-$collection = collect(['name' => 'Taylor', 'framework' => 'Hypervel']);
+$collection = collect(['name' => 'John', 'framework' => 'Hypervel']);
 
 $value = $collection->get('age', 34);
 
@@ -1371,10 +1371,10 @@ You may even pass a callback as the method's default value. The result of the ca
 
 ```php
 $collection->get('email', function () {
-    return 'taylor@example.com';
+    return 'john@example.com';
 });
 
-// taylor@example.com
+// john@example.com
 ```
 
 <a name="method-getcachingiterator"></a>
@@ -1398,7 +1398,7 @@ foreach ($iterator as $value) {
 The `getOrPut` method returns the value for the given key. If the key does not exist, the method will store the given value in the collection and return it:
 
 ```php
-$collection = collect(['name' => 'Taylor']);
+$collection = collect(['name' => 'John']);
 
 $framework = $collection->getOrPut('framework', 'Hypervel');
 
@@ -1406,7 +1406,7 @@ $framework = $collection->getOrPut('framework', 'Hypervel');
 
 $collection->all();
 
-// ['name' => 'Taylor', 'framework' => 'Hypervel']
+// ['name' => 'John', 'framework' => 'Hypervel']
 ```
 
 You may also pass a callback as the value. The result of the callback will be stored and returned if the specified key does not exist:
@@ -2425,7 +2425,7 @@ $collection = collect([
     [
         'name' => 'VueConf',
         'speakers' => [
-            'first_day' => ['Abigail', 'Joey'],
+            'first_day' => ['Jane', 'Joey'],
         ],
     ],
 ]);
@@ -2434,7 +2434,7 @@ $plucked = $collection->pluck('speakers.first_day');
 
 $plucked->all();
 
-// [['Rosa', 'Judith'], ['Abigail', 'Joey']]
+// [['Rosa', 'Judith'], ['Jane', 'Joey']]
 ```
 
 If duplicate keys exist, the last matching element will be inserted into the plucked collection:
@@ -2791,13 +2791,13 @@ For the inverse of the `reject` method, see the [filter](#method-filter) method.
 The `replace` method behaves similarly to `merge`; however, in addition to overwriting matching items that have string keys, the `replace` method will also overwrite items in the collection that have matching numeric keys:
 
 ```php
-$collection = collect(['Taylor', 'Abigail', 'James']);
+$collection = collect(['John', 'Jane', 'James']);
 
 $replaced = $collection->replace([1 => 'Victoria', 3 => 'Finn']);
 
 $replaced->all();
 
-// ['Taylor', 'Victoria', 'James', 'Finn']
+// ['John', 'Victoria', 'James', 'Finn']
 ```
 
 <a name="method-replacerecursive"></a>
@@ -2807,8 +2807,8 @@ The `replaceRecursive` method behaves similarly to `replace`, but it will recur 
 
 ```php
 $collection = collect([
-    'Taylor',
-    'Abigail',
+    'John',
+    'Jane',
     [
         'James',
         'Victoria',
@@ -2823,7 +2823,7 @@ $replaced = $collection->replaceRecursive([
 
 $replaced->all();
 
-// ['Charlie', 'Abigail', ['James', 'King', 'Finn']]
+// ['Charlie', 'Jane', ['James', 'King', 'Finn']]
 ```
 
 <a name="method-reverse"></a>
@@ -2887,7 +2887,7 @@ The `select` method selects the given keys from the collection, similar to an SQ
 
 ```php
 $users = collect([
-    ['name' => 'Taylor Otwell', 'role' => 'Developer', 'status' => 'active'],
+    ['name' => 'John Doe', 'role' => 'Developer', 'status' => 'active'],
     ['name' => 'Victoria Faith', 'role' => 'Researcher', 'status' => 'active'],
 ]);
 
@@ -2895,7 +2895,7 @@ $users->select(['name', 'role']);
 
 /*
     [
-        ['name' => 'Taylor Otwell', 'role' => 'Developer'],
+        ['name' => 'John Doe', 'role' => 'Developer'],
         ['name' => 'Victoria Faith', 'role' => 'Researcher'],
     ],
 */
@@ -3216,10 +3216,10 @@ If you would like to sort your collection by multiple attributes, you may pass a
 
 ```php
 $collection = collect([
-    ['name' => 'Taylor Otwell', 'age' => 34],
-    ['name' => 'Abigail Otwell', 'age' => 30],
-    ['name' => 'Taylor Otwell', 'age' => 36],
-    ['name' => 'Abigail Otwell', 'age' => 32],
+    ['name' => 'John Doe', 'age' => 34],
+    ['name' => 'Jane Doe', 'age' => 30],
+    ['name' => 'John Doe', 'age' => 36],
+    ['name' => 'Jane Doe', 'age' => 32],
 ]);
 
 $sorted = $collection->sortBy([
@@ -3231,10 +3231,10 @@ $sorted->values()->all();
 
 /*
     [
-        ['name' => 'Abigail Otwell', 'age' => 32],
-        ['name' => 'Abigail Otwell', 'age' => 30],
-        ['name' => 'Taylor Otwell', 'age' => 36],
-        ['name' => 'Taylor Otwell', 'age' => 34],
+        ['name' => 'Jane Doe', 'age' => 32],
+        ['name' => 'Jane Doe', 'age' => 30],
+        ['name' => 'John Doe', 'age' => 36],
+        ['name' => 'John Doe', 'age' => 34],
     ]
 */
 ```
@@ -3243,10 +3243,10 @@ When sorting a collection by multiple attributes, you may also provide closures 
 
 ```php
 $collection = collect([
-    ['name' => 'Taylor Otwell', 'age' => 34],
-    ['name' => 'Abigail Otwell', 'age' => 30],
-    ['name' => 'Taylor Otwell', 'age' => 36],
-    ['name' => 'Abigail Otwell', 'age' => 32],
+    ['name' => 'John Doe', 'age' => 34],
+    ['name' => 'Jane Doe', 'age' => 30],
+    ['name' => 'John Doe', 'age' => 36],
+    ['name' => 'Jane Doe', 'age' => 32],
 ]);
 
 $sorted = $collection->sortBy([
@@ -3258,10 +3258,10 @@ $sorted->values()->all();
 
 /*
     [
-        ['name' => 'Abigail Otwell', 'age' => 32],
-        ['name' => 'Abigail Otwell', 'age' => 30],
-        ['name' => 'Taylor Otwell', 'age' => 36],
-        ['name' => 'Taylor Otwell', 'age' => 34],
+        ['name' => 'Jane Doe', 'age' => 32],
+        ['name' => 'Jane Doe', 'age' => 30],
+        ['name' => 'John Doe', 'age' => 36],
+        ['name' => 'John Doe', 'age' => 34],
     ]
 */
 ```
@@ -3971,12 +3971,12 @@ $collection = collect(['Michael', 'Tom']);
 $collection->whenEmpty(function (Collection $collection) {
     return $collection->push('Adam');
 }, function (Collection $collection) {
-    return $collection->push('Taylor');
+    return $collection->push('John');
 });
 
 $collection->all();
 
-// ['Michael', 'Tom', 'Taylor']
+// ['Michael', 'Tom', 'John']
 ```
 
 For the inverse of `whenEmpty`, see the [whenNotEmpty](#method-whennotempty) method.
@@ -4016,12 +4016,12 @@ $collection = collect();
 $collection->whenNotEmpty(function (Collection $collection) {
     return $collection->push('Adam');
 }, function (Collection $collection) {
-    return $collection->push('Taylor');
+    return $collection->push('John');
 });
 
 $collection->all();
 
-// ['Taylor']
+// ['John']
 ```
 
 For the inverse of `whenNotEmpty`, see the [whenEmpty](#method-whenempty) method.

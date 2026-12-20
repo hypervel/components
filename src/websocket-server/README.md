@@ -1,4 +1,7 @@
-WebSocket Server for Hypervel
-===
+# Hypervel WebSocket Server
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/websocket-server)
+Native Swoole WebSocket server integrated with Hypervel's routing, middleware, dependency injection, and events.
+
+- Documentation: https://hypervel.org/docs/websockets
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

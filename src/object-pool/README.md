@@ -1,6 +1,7 @@
-Object Pool for Hypervel
-===
+# Hypervel Object Pool
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/object-pool)
+Coroutine-safe object pooling for Hypervel applications and packages.
 
-Documentation: https://hypervel.org/docs/pools#object-pools
+- Documentation: https://hypervel.org/docs/pools#object-pools
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

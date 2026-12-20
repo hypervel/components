@@ -1,6 +1,8 @@
-Log for Hypervel
-===
+# Hypervel Log
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/log)
+Structured logging channels, stacks, and context-aware log formatting for Hypervel.
 
-Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Log
+- Documentation: https://hypervel.org/docs/logging
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Log
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

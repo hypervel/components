@@ -178,7 +178,7 @@ class LogActivityAction
 
             $value = enum_value($value);
 
-            return is_scalar($value) || $value instanceof Stringable ? (string) $value : $match;
+            return $value === null || is_scalar($value) || $value instanceof Stringable ? (string) $value : $match;
         }, $description);
 
         return $resolved;

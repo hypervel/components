@@ -1,14 +1,9 @@
-Pagination for Hypervel
-===
+# Hypervel Pagination
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/pagination)
+Length-aware, simple, and cursor pagination for Hypervel queries and collections.
 
-Documentation: https://hypervel.org/docs/pagination
+- Documentation: https://hypervel.org/docs/pagination
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Pagination
 
-## Differences From Laravel
-
-- Hypervel ships Tailwind pagination views only; Laravel's Bootstrap view selectors are intentionally omitted. Use `Paginator::defaultView()` and `Paginator::defaultSimpleView()` to configure custom pagination views.
-- Length-aware paginator JSON includes `current_page_url`.
-- Default request resolvers read `RequestContext`; replacing the container's `request` binding does not change pagination state.
-
-Ported from: https://github.com/laravel/framework
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

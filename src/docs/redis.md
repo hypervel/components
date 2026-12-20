@@ -350,7 +350,7 @@ As mentioned above, you may call any of Redis' commands on the `Redis` facade. H
 ```php
 use Hypervel\Support\Facades\Redis;
 
-Redis::set('name', 'Taylor');
+Redis::set('name', 'John');
 
 $values = Redis::lrange('names', 5, 10);
 ```
@@ -452,8 +452,8 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Redis;
 
 $values = Redis::withConnection(function (RedisConnection $connection): array {
-    $connection->set('first', 'Taylor');
-    $connection->set('second', 'Abigail');
+    $connection->set('first', 'John');
+    $connection->set('second', 'Jane');
 
     return $connection->mget(['first', 'second']);
 });
@@ -705,8 +705,8 @@ When passing serialized values to Lua scripts as `ARGV` values, the `pack` metho
 ```php
 $packed = Redis::withConnection(function (RedisConnection $connection): array {
     return $connection->pack([
-        'Taylor',
-        'Abigail',
+        'John',
+        'Jane',
     ]);
 });
 ```
@@ -760,7 +760,7 @@ Route::get('/publish', function () {
     // ...
 
     Redis::publish('test-channel', json_encode([
-        'name' => 'Taylor',
+        'name' => 'John',
     ]));
 });
 ```

@@ -7,6 +7,7 @@ namespace Hypervel\Permission\Traits;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -1916,20 +1917,57 @@ trait HasPermissions
         }
 
         if (is_array($permissions)) {
-            $permissions = array_map(function ($permission) use ($partition) {
+            $ids = [];
+            $names = [];
+
+            foreach ($permissions as $permission) {
                 if ($permission instanceof Permission) {
                     $this->ensurePermissionMatchesPartition($permission, $partition);
-
                     /** @var Model&Permission $permission */
-                    return $this->permissionName($permission);
+                    $ids[] = $this->requireModelKey($permission);
+
+                    continue;
                 }
 
-                return enum_value($permission);
-            }, $permissions);
+                $permission = enum_value($permission);
 
-            return $this->getPermissionClass()::whereIn('name', $permissions)
-                ->whereIn('guard_name', $this->getGuardNames())
-                ->get();
+                if (is_int($permission) || PermissionRegistrar::isUid($permission)) {
+                    $ids[] = $permission;
+                } else {
+                    $names[] = $permission;
+                }
+            }
+
+            if ($ids === [] && $names === []) {
+                return new EloquentCollection;
+            }
+
+            $permissionClass = $this->getPermissionClass();
+            $query = $permissionClass::query();
+
+            if ($ids !== [] && $names !== []) {
+                $keyName = Guard::getModelKeyName($permissionClass);
+                $defaultGuardName = $this->getDefaultGuardName();
+                $guardNames = $this->getGuardNames();
+
+                $query->where(
+                    static fn (Builder $subQuery) => $subQuery
+                        ->where(static fn (Builder $nameQuery) => $nameQuery
+                            ->whereIn('name', $names)
+                            ->where('guard_name', $defaultGuardName))
+                        ->orWhere(static fn (Builder $idQuery) => $idQuery
+                            ->whereIn($keyName, $ids)
+                            ->whereIn('guard_name', $guardNames))
+                );
+            } elseif ($ids !== []) {
+                $query->whereIn(Guard::getModelKeyName($permissionClass), $ids)
+                    ->whereIn('guard_name', $this->getGuardNames());
+            } else {
+                $query->whereIn('name', $names)
+                    ->where('guard_name', $this->getDefaultGuardName());
+            }
+
+            return $query->get();
         }
 
         if ($permissions instanceof Permission) {

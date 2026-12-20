@@ -599,7 +599,7 @@ The `withData` method replaces a request's structured data, while the `mergeData
 
 ```php
 $request
-    ->withData(['name' => 'Taylor'])
+    ->withData(['name' => 'John'])
     ->mergeData(['role' => 'Administrator'])
     ->withoutData('role');
 ```

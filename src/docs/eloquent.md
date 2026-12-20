@@ -1094,8 +1094,8 @@ The `isDirty` method determines if any of the model's attributes have been chang
 use App\Models\User;
 
 $user = User::create([
-    'first_name' => 'Taylor',
-    'last_name' => 'Otwell',
+    'first_name' => 'John',
+    'last_name' => 'Doe',
     'title' => 'Developer',
 ]);
 
@@ -1121,8 +1121,8 @@ The `wasChanged` method determines if any attributes were changed when the model
 
 ```php
 $user = User::create([
-    'first_name' => 'Taylor',
-    'last_name' => 'Otwell',
+    'first_name' => 'John',
+    'last_name' => 'Doe',
     'title' => 'Developer',
 ]);
 

@@ -644,7 +644,7 @@ The `Arr::hasAll` method determines if all of the specified keys exist in the gi
 ```php
 use Hypervel\Support\Arr;
 
-$array = ['name' => 'Taylor', 'language' => 'PHP'];
+$array = ['name' => 'John', 'language' => 'PHP'];
 
 Arr::hasAll($array, ['name']); // true
 Arr::hasAll($array, ['name', 'language']); // true
@@ -947,13 +947,13 @@ The `Arr::pluck` method retrieves all of the values for a given key from an arra
 use Hypervel\Support\Arr;
 
 $array = [
-    ['developer' => ['id' => 1, 'name' => 'Taylor']],
-    ['developer' => ['id' => 2, 'name' => 'Abigail']],
+    ['developer' => ['id' => 1, 'name' => 'John']],
+    ['developer' => ['id' => 2, 'name' => 'Jane']],
 ];
 
 $names = Arr::pluck($array, 'developer.name');
 
-// ['Taylor', 'Abigail']
+// ['John', 'Jane']
 ```
 
 You may also specify how you wish the resulting list to be keyed:
@@ -963,7 +963,7 @@ use Hypervel\Support\Arr;
 
 $names = Arr::pluck($array, 'developer.name', 'developer.id');
 
-// [1 => 'Taylor', 2 => 'Abigail']
+// [1 => 'John', 2 => 'Jane']
 ```
 
 <a name="method-array-prepend"></a>
@@ -1065,7 +1065,7 @@ The `Arr::query` method converts the array into a query string:
 use Hypervel\Support\Arr;
 
 $array = [
-    'name' => 'Taylor',
+    'name' => 'John',
     'order' => [
         'column' => 'created_at',
         'direction' => 'desc'
@@ -1074,7 +1074,7 @@ $array = [
 
 Arr::query($array);
 
-// name=Taylor&order%5Bcolumn%5D=created_at&order%5Bdirection%5D=desc
+// name=John&order%5Bcolumn%5D=created_at&order%5Bdirection%5D=desc
 ```
 
 <a name="method-array-random"></a>
@@ -1285,7 +1285,7 @@ The `Arr::sortRecursive` method recursively sorts an array using the `sort` func
 use Hypervel\Support\Arr;
 
 $array = [
-    ['Roman', 'Taylor', 'Li'],
+    ['Roman', 'John', 'Li'],
     ['PHP', 'Ruby', 'JavaScript'],
     ['one' => 1, 'two' => 2, 'three' => 3],
 ];
@@ -1296,7 +1296,7 @@ $sorted = Arr::sortRecursive($array);
     [
         ['JavaScript', 'PHP', 'Ruby'],
         ['one' => 1, 'three' => 3, 'two' => 2],
-        ['Li', 'Roman', 'Taylor'],
+        ['John', 'Li', 'Roman'],
     ]
 */
 ```
@@ -2545,7 +2545,7 @@ $traits = class_uses_recursive(App\Models\User::class);
 The `collect` function creates a [collection](/docs/{{version}}/collections) instance from the given value:
 
 ```php
-$collection = collect(['Taylor', 'Abigail']);
+$collection = collect(['John', 'Jane']);
 ```
 
 <a name="method-config"></a>
@@ -3223,7 +3223,7 @@ The `tap` function accepts two arguments: an arbitrary `$value` and a closure. T
 
 ```php
 $user = tap(User::first(), function (User $user) {
-    $user->name = 'Taylor';
+    $user->name = 'John';
 
     $user->save();
 });
@@ -3348,9 +3348,9 @@ Additional arguments may be passed to the `value` function. If the first argumen
 ```php
 $result = value(function (string $name) {
     return $name;
-}, 'Taylor');
+}, 'John');
 
-// 'Taylor'
+// 'John'
 ```
 
 <a name="method-view"></a>

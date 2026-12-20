@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\ActivityLog\Commands;
 
 use Hypervel\ActivityLog\Models\Activity;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\ActivityLog\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -161,5 +163,30 @@ class CleanActivityLogCommandTest extends TestCase
             'zero' => [0],
             'negative' => [-1],
         ];
+    }
+
+    public function testRespectsARenamedCreatedAtColumnWhenLoggingAndCleaning(): void
+    {
+        Schema::table('activity_log', static function (Blueprint $table): void {
+            $table->renameColumn('created_at', 'logged_at');
+        });
+
+        $activityClass = new class extends Activity {
+            public const ?string CREATED_AT = 'logged_at';
+        };
+
+        config()->set('activity-log.activity_model', $activityClass::class);
+
+        activity()->createdAt(CarbonImmutable::now()->subDays(60))->log('old');
+        activity()->log('recent');
+
+        $this->assertSame(
+            CarbonImmutable::now()->subDays(60)->toDateString(),
+            $activityClass::query()->orderBy('id')->firstOrFail()->logged_at->toDateString(),
+        );
+
+        Artisan::call('activity-log:clean');
+
+        $this->assertSame(['recent'], $activityClass::query()->pluck('description')->all());
     }
 }

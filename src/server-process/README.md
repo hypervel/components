@@ -1,6 +1,7 @@
-Server Process for Hypervel
-===
+# Hypervel Server Process
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/server-process)
+Manages custom Swoole server processes for Hypervel.
 
-Documentation: https://hypervel.org/docs/server-processes
+- Documentation: https://hypervel.org/docs/server-processes
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

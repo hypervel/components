@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Features;
 
+use Hypervel\Contracts\View\Engine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Sentry\Tracing\ViewEngineDecorator;
@@ -12,9 +13,15 @@ use Hypervel\Tests\Sentry\TestCase;
 use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Factory;
 use Override;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+use RuntimeException;
+use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
+use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
+use Swoole\Coroutine\CanceledException;
+use Throwable;
 
 use function array_filter;
 use function count;
@@ -150,6 +157,78 @@ class ViewEngineDecoratorTest extends TestCase
         $this->app->make('view')->file($this->viewPath . '/hello.blade.php')->render();
 
         $this->assertSame($this->viewPath . '/hello.blade.php', $this->lastViewSpanDescription($transaction));
+    }
+
+    #[TestWith(['error'])]
+    #[TestWith(['direct_cancellation'])]
+    #[TestWith(['wrapped_cancellation'])]
+    public function testSpanIsFinishedAndParentSpanIsRestoredWhenViewRenderingThrows(string $case): void
+    {
+        $transaction = $this->startTransaction();
+        $expected = match ($case) {
+            'direct_cancellation' => new CanceledException('View rendering canceled'),
+            'wrapped_cancellation' => new RuntimeException('View cleanup failed', 0, new CanceledException('View rendering canceled')),
+            default => new RuntimeException('View rendering failed'),
+        };
+
+        $throwingEngine = new class($expected) implements Engine {
+            public function __construct(
+                private readonly Throwable $exception,
+            ) {
+            }
+
+            public function get(string $path, array $data = []): string
+            {
+                throw $this->exception;
+            }
+        };
+
+        $decorator = new ViewEngineDecorator($throwingEngine);
+        $caught = null;
+
+        try {
+            $decorator->get($this->viewPath . '/hello.blade.php');
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($expected, $caught);
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
+
+        $spans = $transaction->getSpanRecorder()->getSpans();
+
+        $this->assertCount(2, $spans);
+        $this->assertSame('view.render', $spans[1]->getOp());
+        $this->assertNotNull($spans[1]->getEndTimestamp());
+        $this->assertSame(
+            $case === 'direct_cancellation' ? null : SpanStatus::internalError(),
+            $spans[1]->getStatus(),
+        );
+    }
+
+    public function testExplicitlySetSpanStatusIsKeptWhenViewRenderingThrows(): void
+    {
+        $transaction = $this->startTransaction();
+
+        $throwingEngine = new class implements Engine {
+            public function get(string $path, array $data = []): string
+            {
+                SentrySdk::getCurrentHub()->getSpan()->setStatus(SpanStatus::notFound());
+
+                throw new RuntimeException('View rendering failed');
+            }
+        };
+
+        $decorator = new ViewEngineDecorator($throwingEngine);
+
+        try {
+            $decorator->get($this->viewPath . '/hello.blade.php');
+            $this->fail('Expected RuntimeException to be thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('View rendering failed', $exception->getMessage());
+        }
+
+        $this->assertSame(SpanStatus::notFound(), $transaction->getSpanRecorder()->getSpans()[1]->getStatus());
     }
 
     public function testViewNamesAreIsolatedBetweenConcurrentRenders(): void

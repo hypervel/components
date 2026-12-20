@@ -144,7 +144,7 @@ test('closes an inactive external draft with an explanation and no branch deleti
         ['issues.createComment', 'pulls.update'],
     );
     assert.match(mutations[0].body, /seven days/);
-    assert.match(mutations[0].body, /contributions\.md/);
+    assert.match(mutations[0].body, /https:\/\/hypervel\.org\/docs\/contributions#pull-request-requirements/);
     assert.equal(mutations[1].state, 'closed');
 });
 

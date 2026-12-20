@@ -8,6 +8,8 @@ use Hypervel\Routing\Router;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Sentry\Profiling\Profile;
+use Sentry\Profiling\ProfilerInterface;
 
 class RouteIntegrationTest extends TestCase
 {
@@ -75,5 +77,60 @@ class RouteIntegrationTest extends TestCase
         $this->get('/sentry/non-existent-route')->assertNotFound();
 
         $this->assertSentryTransactionCount(0);
+    }
+
+    public function testProfilerIsReleasedForUndefinedRoute(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.traces_sample_rate' => 1.0,
+            'sentry.profiles_sample_rate' => 1.0,
+            'sentry.profiler_factory' => static fn (): ProfilerInterface => new RouteIntegrationTestProfiler,
+        ]);
+
+        RouteIntegrationTestProfiler::$released = false;
+
+        try {
+            $this->get('/sentry/non-existent-route')->assertNotFound();
+
+            $this->assertSentryTransactionCount(0);
+            $this->assertTrue(RouteIntegrationTestProfiler::$released);
+        } finally {
+            RouteIntegrationTestProfiler::$released = false;
+        }
+    }
+}
+
+class RouteIntegrationTestProfiler implements ProfilerInterface
+{
+    public static bool $released = false;
+
+    /**
+     * Start profiling.
+     */
+    public function start(): void
+    {
+    }
+
+    /**
+     * Stop profiling.
+     */
+    public function stop(): void
+    {
+    }
+
+    /**
+     * Return the captured profile.
+     */
+    public function getProfile(): ?Profile
+    {
+        return null;
+    }
+
+    /**
+     * Mark the profiler as released when garbage-collected.
+     */
+    public function __destruct()
+    {
+        self::$released = true;
     }
 }

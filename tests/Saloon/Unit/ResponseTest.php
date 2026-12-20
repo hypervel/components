@@ -295,7 +295,7 @@ class ResponseTest extends TestCase
         $this->assertInstanceOf(SimpleXMLElement::class, $simpleXml);
     }
 
-    // REMOVED: xmlReader(). It only wraps XML Wrangler, which does not fit Hypervel; see the package README.
+    // REMOVED: xmlReader(). It only wraps XML Wrangler, which does not fit Hypervel; see src/saloon/DIFFERENCES.md.
 
     // Upstream returns an ArrayStore. Saloon responses keep the HTTP client's headers() method.
     public function testTheHeadersMethodReturnsAnArray(): void

@@ -1451,8 +1451,8 @@ Eloquent methods that accept a column, such as `where`, `firstWhere`, `value`, `
 ```php
 // Parameter #1 $attributes of static method ...::create() expects array<model property of App\Models\User, mixed>...
 User::create([
-    'name' => 'Taylor',
-    'emial' => 'taylor@example.com',
+    'name' => 'John',
+    'emial' => 'john@example.com',
 ]);
 ```
 
@@ -1561,9 +1561,9 @@ A model's static `make` method builds a query for the model before creating it, 
 
 ```php
 // Called 'Model::make()' which performs unnecessary work, use 'new Model()'.
-$user = User::make(['name' => 'Taylor']);
+$user = User::make(['name' => 'John']);
 
-$user = new User(['name' => 'Taylor']);
+$user = new User(['name' => 'John']);
 ```
 
 This suggestion applies only when direct construction preserves the behavior of `make`. Models using the default connection, global scopes such as `SoftDeletes`, boot methods or custom construction are excluded, as are calls through `static` in extensible classes. You may disable the check using `noModelMake`.

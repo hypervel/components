@@ -341,7 +341,7 @@ class MockClient
     }
 
     // The plugin's deprecated MockClient subclass, with startMocking(), isMocking() and resolve(), is not included;
-    // Saloon::fake() and global() manage the global mock client. See the package README.
+    // Saloon::fake() and global() manage the global mock client. See DIFFERENCES.md.
 
     /**
      * Register or retrieve the manager-backed global mock client.

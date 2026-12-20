@@ -315,6 +315,23 @@ class CommandTest extends TestCase
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|\s+testRole_Team\s+\|\s+testRole_Team\s+\|/', $output);
     }
 
+    #[DefineEnvironment('usesTeams')]
+    public function testItShowsTeamIdsAndAlignsPermissionsWithRolesWhenShowingRolesByTeams(): void
+    {
+        $this->setUpTeams();
+
+        Role::create(['name' => 'team-5-role', 'team_test_id' => 5])->givePermissionTo('edit-articles');
+        Role::create(['name' => 'team-9-role', 'team_test_id' => 9]);
+
+        Artisan::call('permission:show', ['guard' => 'web']);
+
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/^\|\s+\|\s+Team ID: NULL\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|$/m', $output);
+        $this->assertMatchesRegularExpression('/^\|\s+\|\s+testRole\s+\|\s+testRole2\s+\|\s+team-5-role\s+\|\s+team-9-role\s+\|$/m', $output);
+        $this->assertMatchesRegularExpression('/^\|\s+edit-articles\s+\|\s+·\s+\|\s+·\s+\|\s+✔\s+\|\s+·\s+\|$/m', $output);
+    }
+
     public function testItCanRespondToAboutCommandWithDefault(): void
     {
         app(PermissionRegistrar::class)->initializeCache();

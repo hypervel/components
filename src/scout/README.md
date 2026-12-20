@@ -1,17 +1,9 @@
-Scout for Hypervel
-===
+# Hypervel Scout
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/scout)
+Driver-based full-text search for Hypervel Eloquent models.
 
-Documentation: https://hypervel.org/docs/scout
+- Documentation: https://hypervel.org/docs/scout
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/scout
 
-## Differences From Laravel
-
-- Algolia 4 is the only supported Algolia client.
-- Numeric values passed to Algolia `where`, `whereIn`, and `whereNotIn` compile as numeric comparisons; numeric-looking strings remain facet values.
-- Without a queue, indexing is deferred until after the HTTP response is sent, and runs immediately outside a request.
-- Pausing search syncing with `withoutSyncingToSearch()` or `disableSearchSyncing()` applies only to the current coroutine, so other requests keep indexing. See [Pausing Indexing](https://hypervel.org/docs/scout#pausing-indexing).
-- `MeilisearchEngine::generateTenantToken()` takes the search rules, the parent key's UID, the key itself and an optional expiry. Laravel's engine forwards the call to the Meilisearch client, whose method takes the UID, the search rules and an options array. See [Tenant Tokens](https://hypervel.org/docs/scout#meilisearch-tenant-tokens).
-- `scout:delete-all-indexes` refuses to run without a configured Scout prefix unless you pass `--force`.
-
-Ported from: https://github.com/laravel/scout
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).
