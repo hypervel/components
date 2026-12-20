@@ -11,12 +11,15 @@ use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Console\Migrations\FreshDatabaseConnections;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function dirname;
 use function Hypervel\Coroutine\parallel;
@@ -46,6 +49,24 @@ class ClickHouseServiceProviderTest extends TestCase
             'password' => '',
             'pool' => ['testing_enabled' => true],
         ]);
+    }
+
+    #[TestWith(['write', [['host' => 'writer.invalid'], ['url' => 'clickhouse://replacement.invalid/analytics']]])]
+    #[TestWith(['cluster', 'replicas'])]
+    public function testFreshDatabaseCleanupRejectsAChangedWriteTarget(string $option, array|string $value): void
+    {
+        $database = $this->app->make('db');
+        $config = $this->app->make('config');
+        $config->set('database.connections.clickhouse.write', ['host' => 'writer.invalid']);
+        $connections = new FreshDatabaseConnections;
+        $connections->record($database, $config, ['clickhouse'], false, false);
+
+        $database->purge('clickhouse');
+        $config->set("database.connections.clickhouse.{$option}", $value);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Refusing to wipe the replacement database on connection [clickhouse].');
+        $connections->resolve($database, 'clickhouse');
     }
 
     public function testConfigurationIsMergedAndPublished(): void

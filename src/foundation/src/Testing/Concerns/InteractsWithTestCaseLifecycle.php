@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
@@ -126,15 +127,29 @@ trait InteractsWithTestCaseLifecycle
         $exception = null;
         $app = $this->app;
 
+        // The teardown coroutine may need the only session in the test's pool.
+        try {
+            if ($app !== null && ! Coroutine::inCoroutine() && $app->resolved('db.resolver')) {
+                $resolver = $app->make('db.resolver');
+                if ($resolver instanceof ConnectionResolver) {
+                    $resolver->releaseConnections();
+                }
+            }
+        } catch (Throwable $throwable) {
+            $exception = $throwable;
+        }
+
         try {
             $this->runInCoroutine(
                 fn () => $this->callBeforeApplicationDestroyedCallbacks()
             );
         } catch (Throwable $throwable) {
-            $exception = $throwable;
+            $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
-        $exception ??= $this->callbackException;
+        if ($this->callbackException !== null) {
+            $exception = Coroutine::preferCancellation($exception, $this->callbackException);
+        }
 
         if ($app !== null) {
             try {
@@ -235,6 +250,14 @@ trait InteractsWithTestCaseLifecycle
 
         if (isset($uses[WithFaker::class])) {
             $this->setUpFaker();
+        }
+
+        if (! $this->runsTestsInCoroutine() && (isset($uses[RefreshDatabase::class]) || isset($uses[DatabaseTransactions::class]))) {
+            $resolver = $this->app->make('db.resolver');
+            if ($resolver instanceof DatabaseConnectionResolver) {
+                // @phpstan-ignore method.notFound (provided by both transaction traits, checked above)
+                $resolver->ensureSharedConnections($this->connectionsToTransact());
+            }
         }
 
         $this->setUpDatabaseTraits($uses);
@@ -405,9 +428,7 @@ trait InteractsWithTestCaseLifecycle
             try {
                 $callback();
             } catch (Throwable $e) {
-                if (! $this->callbackException) {
-                    $this->callbackException = $e;
-                }
+                $this->callbackException = Coroutine::preferCancellation($this->callbackException, $e);
             }
         }
     }

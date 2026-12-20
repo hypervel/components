@@ -25,8 +25,16 @@ trait DatabaseMigrations
         $this->ensureParallelDatabaseExists();
 
         $this->beforeRefreshingDatabase();
-        $this->refreshTestDatabase();
-        $this->afterRefreshingDatabase();
+        $connections = new FreshDatabaseConnections;
+
+        try {
+            // Artisan would otherwise start a separate coroutine when called directly from setUp().
+            $this->runInCoroutine(fn () => $connections->capture($this->refreshTestDatabase(...)));
+            $this->afterRefreshingDatabase();
+        } finally {
+            // Append after fixture cleanup in both Foundation and Testbench, even if setup failed.
+            $this->beforeApplicationDestroyedCallbacks[] = fn () => $this->wipeRefreshedDatabases($connections);
+        }
     }
 
     /**
@@ -34,50 +42,50 @@ trait DatabaseMigrations
      */
     protected function refreshTestDatabase(): void
     {
-        $options = $this->migrateFreshUsing();
-        $connections = new FreshDatabaseConnections;
-
-        // Run after package destroy hooks, even when Testbench prepends later callbacks.
-        $this->beforeApplicationDestroyedCallbacks[] = function () use ($connections, $options): void {
-            // A refresh can fail after wiping one database but before running migrations.
-            RefreshDatabaseState::$migrated = false;
-            RefreshDatabaseState::$parallelDatabaseMigrated = false;
-            $failure = null;
-
-            foreach ($connections->names() as $name) {
-                try {
-                    $connection = $connections->resolve($this->app->make('db'), $name);
-
-                    if ($connection->transactionLevel() > 0) {
-                        $connection->rollBack(0);
-                    }
-
-                    $schema = $connection->getSchemaBuilder();
-
-                    if ($options['--drop-views'] ?? false) {
-                        $schema->dropAllViews();
-                    }
-
-                    $schema->dropAllTables();
-
-                    if ($options['--drop-types'] ?? false) {
-                        $schema->dropAllTypes();
-                    }
-                } catch (Throwable $exception) {
-                    $failure = Coroutine::preferCancellation($failure, $exception);
-                }
-            }
-
-            if ($failure !== null) {
-                throw $failure;
-            }
-        };
-
-        if ($connections->capture(fn () => $this->realArtisan('migrate:fresh', $options)) !== 0) {
+        if ($this->realArtisan('migrate:fresh', $this->migrateFreshUsing()) !== 0) {
             throw new RuntimeException('Unable to refresh the test database.');
         }
 
         $this->app->make(Kernel::class)->setArtisan(null);
+    }
+
+    /**
+     * Clean up every refreshed database even if one connection fails.
+     */
+    private function wipeRefreshedDatabases(FreshDatabaseConnections $connections): void
+    {
+        // A refresh can fail after wiping one database but before running migrations.
+        RefreshDatabaseState::$migrated = false;
+        RefreshDatabaseState::$parallelDatabaseMigrated = false;
+        $failure = null;
+
+        foreach ($connections->names() as $name) {
+            try {
+                $connection = $connections->resolve($this->app->make('db'), $name);
+
+                if ($connection->transactionLevel() > 0) {
+                    $connection->rollBack(0);
+                }
+
+                $schema = $connection->getSchemaBuilder();
+
+                if ($connections->dropViews) {
+                    $schema->dropAllViews();
+                }
+
+                $schema->dropAllTables();
+
+                if ($connections->dropTypes) {
+                    $schema->dropAllTypes();
+                }
+            } catch (Throwable $exception) {
+                $failure = Coroutine::preferCancellation($failure, $exception);
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
     }
 
     /**

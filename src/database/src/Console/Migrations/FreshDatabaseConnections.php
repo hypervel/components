@@ -12,11 +12,14 @@ use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\PdoConnection;
 use RuntimeException;
 
+use function array_all;
 use function array_keys;
 use function array_replace;
 use function array_reverse;
+use function filter_var;
 use function in_array;
 use function sort;
 
@@ -30,22 +33,26 @@ class FreshDatabaseConnections implements NonCopyableContext
     private const string CONTEXT_KEY = '__database.fresh_connections';
 
     /**
-     * @var array<string, array{string, string, list<string>, list<array<mixed>>}>
+     * @var array<string, array{array<mixed>, list<array<mixed>>}>
      */
     private array $targets = [];
+
+    public private(set) bool $dropViews;
+
+    public private(set) bool $dropTypes;
 
     /**
      * Capture only the command running in this coroutine.
      *
-     * @param Closure(): int $command
+     * @param Closure(): void $command
      */
-    public function capture(Closure $command): int
+    public function capture(Closure $command): void
     {
         $previous = CoroutineContext::get(self::CONTEXT_KEY);
         CoroutineContext::set(self::CONTEXT_KEY, $this);
 
         try {
-            return $command();
+            $command();
         } finally {
             if ($previous === null) {
                 CoroutineContext::forget(self::CONTEXT_KEY);
@@ -68,38 +75,40 @@ class FreshDatabaseConnections implements NonCopyableContext
      *
      * @param list<string> $names
      */
-    public function record(DatabaseManager $database, Repository $config, array $names): void
-    {
+    public function record(
+        DatabaseManager $database,
+        Repository $config,
+        array $names,
+        bool $dropViews,
+        bool $dropTypes,
+    ): void {
+        $this->dropViews = $dropViews;
+        $this->dropTypes = $dropTypes;
+
         foreach ($names as $name) {
             $connection = $database->connection($name);
-            $address = $this->address($connection->getConfig());
-            $addresses = [$address];
-
-            // Reconnecting can select another writer from the same configured set.
             $parsed = ConnectionName::parse($name);
-            $parser = new ConfigurationUrlParser;
-            $configuration = $parser->parseConfiguration($config->array("database.connections.{$parsed->base}"));
-            $endpoints = $configuration[$parsed->isRead() ? 'read' : 'write'] ?? [];
+            $addresses = $this->connectionAddresses($connection, $parsed);
 
-            if (isset($configuration['read'], $endpoints[0])) {
-                $candidates = [];
-                foreach ($endpoints as $endpoint) {
-                    $candidates[] = $this->address($parser->parseConfiguration(array_replace($configuration, $endpoint)));
-                }
-
-                if (in_array($address, $candidates, true)) {
-                    $addresses = $candidates;
+            // PDO resolves a single endpoint. A reconnect may select another configured writer.
+            if ($connection instanceof PdoConnection) {
+                $configuration = $config->array("database.connections.{$parsed->base}");
+                if (isset($configuration['read'])) {
+                    $candidates = $this->addresses($configuration, $parsed);
+                    if (in_array($addresses[0], $candidates, true)) {
+                        $addresses = $candidates;
+                    }
                 }
             }
 
-            $this->targets[$name] = [...$this->identity($connection), $addresses];
+            $this->targets[$name] = [$this->identity($connection), $addresses];
         }
     }
 
     /**
      * Identify the database and the schemas targeted by a wipe.
      *
-     * @return array{string, string, list<string>}
+     * @return array<mixed>
      */
     private function identity(Connection $connection): array
     {
@@ -109,7 +118,41 @@ class FreshDatabaseConnections implements NonCopyableContext
             $driver,
             $connection->getDatabaseName(),
             $driver === 'pgsql' ? $connection->getSchemaBuilder()->getCurrentSchemaListing() : [],
+            $connection->getConfig('cluster'),
         ];
+    }
+
+    /**
+     * Resolve the endpoints that can execute schema statements on this connection.
+     *
+     * @return list<array<mixed>>
+     */
+    private function connectionAddresses(Connection $connection, ConnectionName $name): array
+    {
+        return $connection instanceof PdoConnection
+            ? [$this->address($connection->getConfig())]
+            : $this->addresses($connection->getConfig(), $name);
+    }
+
+    /**
+     * Expand single and multiple endpoint overrides, including connection URLs.
+     *
+     * @param array<string, mixed> $config
+     * @return list<array<mixed>>
+     */
+    private function addresses(array $config, ConnectionName $name): array
+    {
+        $parser = new ConfigurationUrlParser;
+        $config = $parser->parseConfiguration($config);
+        $role = $name->isRead() && ! empty($config['read']) ? 'read' : 'write';
+        $endpoints = $config[$role] ?? [];
+        $addresses = [];
+
+        foreach (isset($endpoints[0]) ? $endpoints : [$endpoints] as $endpoint) {
+            $addresses[] = $this->address($parser->parseConfiguration(array_replace($config, $endpoint)));
+        }
+
+        return $addresses;
     }
 
     /**
@@ -127,7 +170,12 @@ class FreshDatabaseConnections implements NonCopyableContext
         $hosts = (array) ($config['host'] ?? []);
         sort($hosts, SORT_STRING);
 
-        return [$hosts, (string) ($config['connect_via_port'] ?? $config['port'] ?? ''), $config['connect_via_database'] ?? null];
+        return [
+            $hosts,
+            (string) ($config['connect_via_port'] ?? $config['port'] ?? ''),
+            $config['connect_via_database'] ?? null,
+            filter_var($config['secure'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        ];
     }
 
     /**
@@ -147,9 +195,11 @@ class FreshDatabaseConnections implements NonCopyableContext
     {
         $connection = $database->connection($name);
 
-        [$driver, $databaseName, $schemas, $addresses] = $this->targets[$name];
-        if ([$driver, $databaseName, $schemas] !== $this->identity($connection)
-            || ! in_array($this->address($connection->getConfig()), $addresses, true)) {
+        [$identity, $addresses] = $this->targets[$name];
+        $current = $this->connectionAddresses($connection, ConnectionName::parse($name));
+
+        if ($identity !== $this->identity($connection)
+            || ! array_all($current, static fn (array $address): bool => in_array($address, $addresses, true))) {
             throw new RuntimeException("Refusing to wipe the replacement database on connection [{$name}].");
         }
 

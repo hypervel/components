@@ -9,6 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
+use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
 use Hypervel\Support\Facades\Config;
@@ -81,6 +82,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'Foundation Bootstrap Test',
+    'env' => 'testing',
     'providers' => [
         // Keep this Hypervel-prefixed provider first so it boots before DatabaseServiceProvider.
         \Hypervel\Tests\Foundation\Testing\DatabaseQueryingTestServiceProvider::class,
@@ -187,6 +189,41 @@ PHP);
                 $testCase->runTearDown();
             }
         }
+    }
+
+    public function testFixtureCleanupCanQueryTheDatabaseBeforeMigrationTeardown(): void
+    {
+        $testCase = new class('runMigrationLifecycle') extends FoundationTestCase {
+            use DatabaseMigrations;
+
+            public bool $tableAvailable = false;
+
+            /**
+             * Run Foundation's setup and teardown in their normal order.
+             */
+            public function runMigrationLifecycle(): void
+            {
+                try {
+                    $this->setUp();
+                } finally {
+                    $this->tearDown();
+                }
+            }
+
+            /**
+             * Check the fixture table from the application's destruction callback.
+             */
+            protected function afterRefreshingDatabase(): void
+            {
+                Schema::create('fixtures', static fn (Blueprint $table) => $table->id());
+                $this->beforeApplicationDestroyed(function (): void {
+                    $this->tableAvailable = Schema::hasTable('fixtures');
+                });
+            }
+        };
+
+        $testCase->runMigrationLifecycle();
+        $this->assertTrue($testCase->tableAvailable);
     }
 
     public function testFoundationTestCaseSharesItsDatabaseConnectionWithNestedRequests(): void
