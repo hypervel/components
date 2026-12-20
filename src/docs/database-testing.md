@@ -53,7 +53,7 @@ If you would like to totally reset the database, you may use the `Hypervel\Found
 
 `DatabaseMigrations` runs `migrate:fresh` before each test. During teardown, it drops tables on each database it refreshed, including tables created by the test or by a migration that failed. It also drops views when `$dropViews` is enabled and PostgreSQL types when `$dropTypes` is enabled. Use dedicated test databases for every connection your migrations target.
 
-Teardown uses the same schema settings as `db:wipe`. On PostgreSQL, include every test schema in the connection's `search_path`. If you configure multiple writers for one connection, they must serve the same test database.
+Keep each connection pointed at the same disposable database until teardown, including when using multiple writers. Teardown uses the same schema settings as `db:wipe`. On PostgreSQL, include every test schema in the connection's `search_path`.
 
 By default, database tests reuse one shared connection per connection name. For tests that issue queries concurrently, use a file-backed or server database and set `database.connections.{name}.pool.testing_enabled` to `true` in your test environment configuration. Each coroutine then borrows its own connection. Use `DatabaseTruncation` or `DatabaseMigrations` for these tests, since writes committed by child coroutines are not rolled back by the test coroutine's transaction.
 

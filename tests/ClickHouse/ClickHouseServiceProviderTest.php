@@ -18,7 +18,6 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
-use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function dirname;
@@ -51,18 +50,15 @@ class ClickHouseServiceProviderTest extends TestCase
         ]);
     }
 
-    #[TestWith(['write', [['host' => 'writer.invalid'], ['url' => 'clickhouse://replacement.invalid/analytics']]])]
-    #[TestWith(['cluster', 'replicas'])]
-    public function testFreshDatabaseCleanupRejectsAChangedWriteTarget(string $option, array|string $value): void
+    public function testFreshDatabaseCleanupRejectsAChangedCluster(): void
     {
         $database = $this->app->make('db');
         $config = $this->app->make('config');
-        $config->set('database.connections.clickhouse.write', ['host' => 'writer.invalid']);
         $connections = new FreshDatabaseConnections;
-        $connections->record($database, $config, ['clickhouse'], false, false);
+        $connections->record($database, ['clickhouse'], false, false);
 
         $database->purge('clickhouse');
-        $config->set("database.connections.clickhouse.{$option}", $value);
+        $config->set('database.connections.clickhouse.cluster', 'replicas');
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Refusing to wipe the replacement database on connection [clickhouse].');

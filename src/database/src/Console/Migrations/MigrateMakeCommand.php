@@ -46,7 +46,7 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
     // migration creation no longer dumps autoload.
 
     /**
-     * Create a new migration install command instance.
+     * Create a new migration make command instance.
      */
     public function __construct(MigrationCreator $creator)
     {

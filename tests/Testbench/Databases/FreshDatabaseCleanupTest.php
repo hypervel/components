@@ -80,24 +80,6 @@ class FreshDatabaseCleanupTest extends TestCase
         DB::connection('secondary')->beginTransaction();
     }
 
-    #[WithConfig('database.connections.secondary.database', 'file:cleanup_options?mode=memory&cache=shared')]
-    public function testCleanupAllowsAConnectionOptionChangeOnTheSameDatabase(): void
-    {
-        $this->path = workbench_path('database/migrations');
-        config(['database.connections.secondary.url' => 'sqlite://null?read[host]=reader&write[0][host]=first&write[1][host]=second']);
-        $this->runDatabaseMigrations();
-        $this->refreshed = DB::connection('secondary')->getPdo();
-        $writer = DB::connection('secondary')->getConfig('host') === 'first' ? 'second' : 'first';
-
-        DB::purge('secondary');
-        config([
-            'database.connections.secondary.foreign_key_constraints' => true,
-            'database.connections.secondary.url' => "sqlite://null?read[host]=reader&write[host]={$writer}",
-        ]);
-        $this->assertSame($writer, DB::connection('secondary')->getConfig('host'));
-        $this->assertTrue(DB::connection('secondary')->getSchemaBuilder()->hasTable('testbench_users'));
-    }
-
     public function testCleanupUsesTheViewOptionFromEachRefresh(): void
     {
         $this->path = workbench_path('database/migrations');

@@ -39,6 +39,7 @@ trait DatabaseMigrations
      */
     protected function refreshTestDatabase(): void
     {
+        // Run internal migrations unmocked so this trait works without Mockery.
         if ($this->realArtisan('migrate:fresh', $this->migrateFreshUsing()) !== 0) {
             throw new RuntimeException('Unable to refresh the test database.');
         }
