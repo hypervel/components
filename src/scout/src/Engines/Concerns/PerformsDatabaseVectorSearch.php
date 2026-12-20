@@ -120,7 +120,7 @@ trait PerformsDatabaseVectorSearch
             $textQuery = $this->constrainSearchQuery($builder, $this->addTextSearchConstraints(
                 clone $baseQuery,
                 $builder,
-                array_keys($builder->model->toSearchableArray()),
+                $this->getSearchableColumns($builder),
                 $this->getPrefixColumns($builder),
                 $this->getFullTextColumns($builder)
             )->take(1000));

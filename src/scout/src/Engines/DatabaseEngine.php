@@ -19,19 +19,22 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\PaginatesEloquentModelsUsingDatabase;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
+use Hypervel\Scout\Engines\Concerns\ConstrainsSearchableFields;
 use Hypervel\Scout\Engines\Concerns\PaginatesDatabaseVectorSearch;
 use Hypervel\Scout\Engines\Concerns\PerformsDatabaseVectorSearch;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Support\Arr;
+use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
-use ReflectionMethod;
 use RuntimeException;
 
 use function array_diff;
 use function array_fill;
 use function array_filter;
+use function array_intersect;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -50,6 +53,7 @@ use function ltrim;
 use function method_exists;
 use function min;
 use function preg_match;
+use function str_contains;
 use function str_starts_with;
 use function substr;
 
@@ -60,6 +64,7 @@ use function substr;
  */
 class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatabase, SupportsSemanticSearch
 {
+    use ConstrainsSearchableFields;
     use PaginatesDatabaseVectorSearch;
     use PerformsDatabaseVectorSearch;
 
@@ -227,7 +232,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     {
         $query = $this->initializeSearchQuery(
             $builder,
-            array_keys($builder->model->toSearchableArray()),
+            $this->getSearchableColumns($builder),
             $this->getPrefixColumns($builder),
             $this->getFullTextColumns($builder)
         );
@@ -312,7 +317,10 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         return $query->where(function (EloquentBuilder $query) use ($connectionType, $builder, $columns, $prefixColumns, $fullTextColumns): void {
             $integerKeyColumns = $this->integerKeyColumns($builder);
             $searchableIntegerKeyColumns = array_values(array_unique(array_filter(
-                array_map($builder->model->qualifyColumn(...), $columns),
+                array_map(
+                    $builder->model->qualifyColumn(...),
+                    array_filter($columns, fn (string $column): bool => ! $this->isRelationColumn($builder, $column)),
+                ),
                 fn (string $column): bool => in_array($column, $integerKeyColumns, true)
             )));
             $integerKeyValue = $builder->query;
@@ -343,6 +351,14 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
             foreach ($columns as $column) {
                 if (in_array($column, $fullTextColumns, true)) {
+                    continue;
+                }
+
+                if ($this->isRelationColumn($builder, $column)) {
+                    $query->orWhereHas(Str::beforeLast(Str::before($column, '->'), '.'), function (EloquentBuilder $query) use ($column, $builder, $prefixColumns): void {
+                        $this->addRelatedTextSearchConstraints($query, $builder, $column, in_array($column, $prefixColumns, true));
+                    });
+
                     continue;
                 }
 
@@ -638,22 +654,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             ->when($builder->callback !== null, function (EloquentBuilder $query) use ($builder): void {
                 call_user_func($builder->callback, $query, $builder, $builder->query);
             })
-            ->when($builder->callback === null && count($builder->wheres) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->wheres as $where) {
-                    if ($where['field'] !== '__soft_deleted') {
-                        $query->where($where['field'], $where['operator'], $where['value']);
-                    }
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereIns) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->whereIns as $key => $values) {
-                    $query->whereIn($key, $values);
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereNotIns) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->whereNotIns as $key => $values) {
-                    $query->whereNotIn($key, $values);
-                }
+            ->when($builder->callback === null, function (EloquentBuilder $query) use ($builder): void {
+                $this->applySearchableFieldConstraints($query, $builder);
             })
             ->when($builder->queryCallback !== null, function (EloquentBuilder $query) use ($builder): void {
                 call_user_func($builder->queryCallback, $query);
@@ -697,13 +699,68 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     }
 
     /**
+     * Add the search constraints for a field on a related model, such as "author.name", using the related model's search strategies.
+     *
+     * @template TModel of Model
+     * @param EloquentBuilder<TModel> $query
+     * @param Builder<*> $builder
+     * @return EloquentBuilder<TModel>
+     */
+    protected function addRelatedTextSearchConstraints(EloquentBuilder $query, Builder $builder, string $column, bool $prefix): EloquentBuilder
+    {
+        $column = Str::after($column, Str::beforeLast(Str::before($column, '->'), '.') . '.');
+
+        $related = new Builder($query->getModel(), $builder->query);
+
+        $options = $this->getFullTextOptions($related);
+
+        $related->options(array_merge(
+            Arr::only($builder->options, ['trigram_mode']),
+            ['trigram' => array_values(array_intersect(Arr::wrap($options['trigram'] ?? []), [$column]))],
+        ));
+
+        return $this->addTextSearchConstraints(
+            $query,
+            $related,
+            [$column],
+            $prefix || in_array($column, $this->getPrefixColumns($related), true) ? [$column] : [],
+            array_values(array_intersect($this->getFullTextColumns($related), [$column])),
+        );
+    }
+
+    /**
+     * Get the columns to search: the model's searchable fields, or the keys of its searchable array.
+     *
+     * @return array<int, string>
+     */
+    protected function getSearchableColumns(Builder $builder): array
+    {
+        $fields = method_exists($builder->model, 'searchableFields') ? $builder->model->searchableFields() : null;
+
+        return $fields ?? array_keys($builder->model->toSearchableArray());
+    }
+
+    /**
+     * Determine if the column is on a related model, such as "author.name", rather than a qualified column.
+     */
+    protected function isRelationColumn(Builder $builder, string $column): bool
+    {
+        $path = Str::before($column, '->');
+
+        return str_contains($path, '.') && $builder->model->isRelation(Str::before($path, '.'));
+    }
+
+    /**
      * Get the full-text columns for the query.
      *
      * @return array<string>
      */
     protected function getFullTextColumns(Builder $builder): array
     {
-        return $this->getAttributeColumns($builder, SearchUsingFullText::class);
+        return array_values(array_filter(
+            $this->getAttributeColumns($builder, SearchUsingFullText::class),
+            fn (string $column): bool => ! $this->isRelationColumn($builder, $column),
+        ));
     }
 
     /**
@@ -719,7 +776,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the columns marked with a given attribute.
      *
-     * @param class-string $attributeClass
+     * @param class-string<SearchUsingFullText|SearchUsingPrefix> $attributeClass
      * @return array<string>
      */
     protected function getAttributeColumns(Builder $builder, string $attributeClass): array
@@ -732,17 +789,13 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         $columns = [];
 
-        $reflection = new ReflectionMethod($builder->model, 'toSearchableArray');
-
-        foreach ($reflection->getAttributes() as $attribute) {
-            if ($attribute->getName() !== $attributeClass) {
-                continue;
-            }
-
-            /** @var SearchUsingFullText|SearchUsingPrefix $attributeInstance */
-            $attributeInstance = $attribute->newInstance();
-            $columns = array_merge($columns, $attributeInstance->columns);
+        foreach ($this->getSearchAttributes($builder, $attributeClass) as $attribute) {
+            $columns = array_merge($columns, $attribute->columns);
         }
+
+        $aliases = method_exists($builder->model, 'searchableFieldAliases') ? $builder->model->searchableFieldAliases() : [];
+
+        $columns = array_map(fn (string $column): string => $aliases[$column] ?? $column, $columns);
 
         $integerKeyColumns = $this->integerKeyColumns($builder);
 
@@ -750,11 +803,41 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             // Unlike upstream, integer keys are excluded from prefix/full-text attributes (see addTextSearchConstraints).
             $columns = array_values(array_filter(
                 $columns,
-                fn (string $column): bool => ! in_array($builder->model->qualifyColumn($column), $integerKeyColumns, true)
+                fn (string $column): bool => $this->isRelationColumn($builder, $column)
+                    || ! in_array($builder->model->qualifyColumn($column), $integerKeyColumns, true)
             ));
         }
 
         return $this->attributeColumns[$modelClass][$attributeClass] = $columns;
+    }
+
+    /**
+     * Get the given attribute from the model's "toSearchableArray" method, falling back to the model class or its nearest parent.
+     *
+     * @template TAttribute of object
+     *
+     * @param class-string<TAttribute> $attributeClass
+     * @return array<int, TAttribute>
+     */
+    protected function getSearchAttributes(Builder $builder, string $attributeClass): array
+    {
+        /** @var Model $model */
+        $model = $builder->model;
+
+        $attributes = method_exists($model, 'toSearchableArray')
+            ? ClassMetadataCache::reflectMethod($model, 'toSearchableArray')->getAttributes($attributeClass)
+            : [];
+
+        if ($attributes !== []) {
+            return array_map(fn ($attribute): object => $attribute->newInstance(), $attributes);
+        }
+
+        /** @var null|TAttribute $attribute */
+        $attribute = method_exists($model, 'resolveSearchAttribute')
+            ? $model->resolveSearchAttribute($attributeClass)
+            : ClassMetadataCache::getAttribute($model::class, $attributeClass)?->instance;
+
+        return $attribute !== null ? [$attribute] : [];
     }
 
     /**
@@ -764,15 +847,22 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      */
     protected function integerKeyColumns(Builder $builder): array
     {
-        $columns = [];
-        $primaryKey = $builder->model->getKeyName();
+        /** @var Model $model */
+        $model = $builder->model;
 
-        if ($primaryKey !== null && in_array($builder->model->getKeyType(), ['int', 'integer'], true)) {
-            $columns[] = $builder->model->qualifyColumn($primaryKey);
+        $columns = [];
+        $primaryKey = $model->getKeyName();
+
+        if ($primaryKey !== null && in_array($model->getKeyType(), ['int', 'integer'], true)) {
+            $columns[] = $model->qualifyColumn($primaryKey);
         }
 
-        if (in_array($builder->model->getScoutKeyType(), ['int', 'integer'], true)) {
-            $scoutKey = $builder->model->qualifyColumn($builder->model->getScoutKeyName());
+        // Related models queried through SearchUsing do not have to use the Searchable trait.
+        if (method_exists($model, 'getScoutKeyType')
+            && method_exists($model, 'getScoutKeyName')
+            && in_array($model->getScoutKeyType(), ['int', 'integer'], true)
+        ) {
+            $scoutKey = $model->qualifyColumn($model->getScoutKeyName());
 
             if (! in_array($scoutKey, $columns, true)) {
                 $columns[] = $scoutKey;
@@ -794,12 +884,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         if (! array_key_exists($modelClass, $this->fullTextOptions)) {
             $options = [];
 
-            $reflection = new ReflectionMethod($builder->model, 'toSearchableArray');
-
-            foreach ($reflection->getAttributes(SearchUsingFullText::class) as $attribute) {
-                /** @var SearchUsingFullText $attributeInstance */
-                $attributeInstance = $attribute->newInstance();
-                $options = array_merge($options, $attributeInstance->options);
+            foreach ($this->getSearchAttributes($builder, SearchUsingFullText::class) as $attribute) {
+                $options = array_merge($options, $attribute->options);
             }
 
             $this->fullTextOptions[$modelClass] = $options;

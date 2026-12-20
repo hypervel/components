@@ -7,10 +7,12 @@ namespace Hypervel\Tests\Integration\Scout\Database\Postgres;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
+use Hypervel\Scout\Attributes\SearchUsing;
 use Hypervel\Scout\Attributes\SearchUsingFullText;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\DB;
@@ -358,6 +360,90 @@ class DatabasePgsqlSearchTest extends ScoutTestCase
         $this->assertFalse($schema->hasColumn($table, 'search_vector'));
     }
 
+    public function testSearchUsingMatchesRelatedModelsCaseInsensitively(): void
+    {
+        $this->createComments();
+
+        $post = PgsqlPost::create(['title' => 'Hypervel Scout']);
+        $comment = PgsqlComment::create(['post_id' => $post->id, 'body' => 'Nice']);
+        PgsqlComment::create(['post_id' => PgsqlPost::create(['title' => 'Other'])->id, 'body' => 'Meh']);
+
+        $this->assertSame([$comment->id], PgsqlComment::search('SCOUT')->get()->modelKeys());
+        $this->assertSame([$comment->id], PgsqlComment::search('nic')->get()->modelKeys());
+    }
+
+    public function testFullTextAttributesCanBePlacedOnTheClass(): void
+    {
+        $post = PgsqlClassExpressionPost::create(['title' => 'Running fast', 'body' => 'Quick']);
+        PgsqlClassExpressionPost::create(['title' => 'Walking', 'body' => 'Slow']);
+
+        $this->assertSame([$post->id], PgsqlClassExpressionPost::search('runs')->get()->modelKeys());
+    }
+
+    public function testRelatedFieldsUseTheRelatedModelsFullTextSearch(): void
+    {
+        $this->createComments();
+
+        $post = PgsqlClassExpressionPost::create(['title' => 'Running fast', 'body' => 'Quick']);
+        $comment = PgsqlStemmedComment::create(['post_id' => $post->id, 'body' => 'Nice']);
+        PgsqlStemmedComment::create(['post_id' => PgsqlClassExpressionPost::create(['title' => 'Walking'])->id, 'body' => 'Meh']);
+
+        $this->assertSame([$comment->id], PgsqlStemmedComment::search('runs')->get()->modelKeys());
+    }
+
+    public function testRelatedFieldsMaySearchAStoredVector(): void
+    {
+        $this->createComments();
+
+        $post = PgsqlPost::create(['title' => 'Running fast']);
+        $comment = PgsqlVectorComment::create(['post_id' => $post->id, 'body' => 'Nice']);
+        PgsqlVectorComment::create(['post_id' => PgsqlPost::create(['title' => 'Walking'])->id, 'body' => 'Meh']);
+
+        $this->assertSame([$comment->id], PgsqlVectorComment::search('runs')->get()->modelKeys());
+    }
+
+    public function testRelatedFieldsOnlyBlendTrigramsForTheSearchedColumn(): void
+    {
+        $this->createComments();
+
+        $sql = function (string $model): string {
+            $captured = '';
+
+            $model::search('scout')->query(function (EloquentBuilder $query) use (&$captured): void {
+                $captured = $query->toSql();
+            })->get();
+
+            return $captured;
+        };
+
+        $this->assertStringNotContainsString('% ?', $sql(PgsqlBlendBodyComment::class));
+        $this->assertStringContainsString('"scout_posts"."title" % ?', $sql(PgsqlBlendTitleComment::class));
+    }
+
+    public function testSearchUsingMatchesJsonValuesCaseInsensitively(): void
+    {
+        $this->createComments();
+
+        $post = PgsqlPost::create(['title' => 'Hypervel Scout']);
+        $comment = PgsqlJsonComment::create(['post_id' => $post->id, 'body' => 'Nice', 'meta' => ['mood' => 'Happy']]);
+        PgsqlJsonComment::create(['post_id' => $post->id, 'body' => 'Meh', 'meta' => ['mood' => 'Grumpy']]);
+
+        $this->assertSame([$comment->id], PgsqlJsonComment::search('HAPP')->get()->modelKeys());
+    }
+
+    /**
+     * Create the comments table used by related SearchUsing tests.
+     */
+    protected function createComments(): void
+    {
+        Schema::create('scout_comments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('post_id');
+            $table->string('body');
+            $table->jsonb('meta')->nullable();
+        });
+    }
+
     /**
      * Get the definitions of the given table's indexes other than its primary key, keyed by name.
      *
@@ -427,4 +513,78 @@ class PgsqlSearchPathPost extends PgsqlPost
 class PgsqlPrefixedPost extends PgsqlPost
 {
     protected UnitEnum|string|null $connection = 'pgsql_prefixed';
+}
+
+#[SearchUsing(['title', 'body'])]
+#[SearchUsingFullText(['title', 'body'], ['language' => 'english'])]
+class PgsqlClassExpressionPost extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'scout_posts';
+
+    protected array $guarded = [];
+}
+
+#[SearchUsing(['body', 'post.title'])]
+class PgsqlComment extends Model
+{
+    use Searchable;
+
+    public bool $timestamps = false;
+
+    protected ?string $table = 'scout_comments';
+
+    protected array $guarded = [];
+
+    /**
+     * @var class-string<Model>
+     */
+    public static string $postModel = PgsqlPost::class;
+
+    /**
+     * Get the post this comment belongs to.
+     *
+     * @return BelongsTo<Model, $this>
+     */
+    public function post(): BelongsTo
+    {
+        return $this->belongsTo(static::$postModel, 'post_id');
+    }
+}
+
+class PgsqlStemmedComment extends PgsqlComment
+{
+    public static string $postModel = PgsqlClassExpressionPost::class;
+}
+
+#[SearchUsing(['meta->mood'])]
+class PgsqlJsonComment extends PgsqlComment
+{
+    protected array $casts = ['meta' => 'array'];
+}
+
+#[SearchUsing(['body', 'post.search_vector'])]
+class PgsqlVectorComment extends PgsqlComment
+{
+}
+
+#[SearchUsing(['post.body'])]
+class PgsqlBlendBodyComment extends PgsqlComment
+{
+    public static string $postModel = PgsqlBlendPost::class;
+}
+
+#[SearchUsing(['post.title'])]
+class PgsqlBlendTitleComment extends PgsqlComment
+{
+    public static string $postModel = PgsqlBlendPost::class;
+}
+
+#[SearchUsingFullText(['body'], ['trigram' => ['title'], 'trigram_mode' => 'blend'])]
+class PgsqlBlendPost extends Model
+{
+    use Searchable;
+
+    protected ?string $table = 'scout_posts';
 }

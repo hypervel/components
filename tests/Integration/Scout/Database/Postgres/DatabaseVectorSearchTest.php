@@ -9,11 +9,13 @@ use Hypervel\Ai\Embeddings;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\AsVector;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Scout\Attributes\SearchUsing;
+use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\ScoutTestCase;
 
 use function array_keys;
@@ -122,8 +124,15 @@ class DatabaseVectorSearchTest extends ScoutTestCase
     }
 }
 
-class VectorSearchModel extends SearchableModel
+#[SearchUsing(['headline' => 'title'])]
+class VectorSearchModel extends Model
 {
+    use Searchable;
+
+    protected ?string $table = 'searchable_models';
+
+    protected array $guarded = [];
+
     protected array $casts = ['embedding' => AsVector::class];
 
     /**

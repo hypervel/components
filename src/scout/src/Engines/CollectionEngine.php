@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\SearchableInterface;
+use Hypervel\Scout\Engines\Concerns\ConstrainsSearchableFields;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
@@ -30,6 +31,8 @@ use function json_encode;
  */
 class CollectionEngine extends Engine
 {
+    use ConstrainsSearchableFields;
+
     /**
      * Update the given models in the search index.
      */
@@ -111,22 +114,8 @@ class CollectionEngine extends Engine
             ->when($builder->callback !== null, function ($query) use ($builder) {
                 call_user_func($builder->callback, $query, $builder, $builder->query);
             })
-            ->when($builder->callback === null && count($builder->wheres) > 0, function ($query) use ($builder) {
-                foreach ($builder->wheres as $where) {
-                    if ($where['field'] !== '__soft_deleted') {
-                        $query->where($where['field'], $where['operator'], $where['value']);
-                    }
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereIns) > 0, function ($query) use ($builder) {
-                foreach ($builder->whereIns as $key => $values) {
-                    $query->whereIn($key, $values);
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereNotIns) > 0, function ($query) use ($builder) {
-                foreach ($builder->whereNotIns as $key => $values) {
-                    $query->whereNotIn($key, $values);
-                }
+            ->when($builder->callback === null, function (EloquentBuilder $query) use ($builder): void {
+                $this->applySearchableFieldConstraints($query, $builder);
             })
             ->when(count($builder->orders) > 0, function ($query) use ($builder) {
                 foreach ($builder->orders as $order) {

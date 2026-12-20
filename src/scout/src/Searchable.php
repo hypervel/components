@@ -16,6 +16,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Attributes\SearchableAs;
+use Hypervel\Scout\Attributes\SearchUsing;
 use Hypervel\Scout\Console\ConcurrentImportRunner;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Engines\Engine;
@@ -24,13 +25,25 @@ use Hypervel\Scout\Events\ModelsImported;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\Str;
 use LogicException;
 use Throwable;
 
+use function array_filter;
+use function array_flip;
+use function array_merge;
+use function array_slice;
+use function array_values;
 use function call_user_func;
+use function explode;
 use function get_class;
+use function implode;
 use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
 use function sprintf;
+use function str_contains;
 
 /**
  * Provides full-text search capabilities to Eloquent models.
@@ -329,6 +342,12 @@ trait Searchable
      */
     public function makeSearchableUsing(Collection $models): Collection
     {
+        $relations = $this->searchableRelations();
+
+        if ($relations !== []) {
+            $models->loadMissing($relations);
+        }
+
         return $models;
     }
 
@@ -542,7 +561,125 @@ trait Searchable
      */
     public function toSearchableArray(): array
     {
-        return $this->toArray();
+        $fields = $this->searchableFields();
+
+        if ($fields === null) {
+            return $this->toArray();
+        }
+
+        $aliases = array_flip($this->searchableFieldAliases());
+
+        $searchable = [];
+
+        foreach ($fields as $field) {
+            $segments = $this->searchableFieldSegments($field);
+
+            $value = $this->resolveSearchableFieldValue($this, $segments);
+
+            if (isset($aliases[$field])) {
+                $searchable[$aliases[$field]] = $value;
+            } else {
+                data_set($searchable, implode('.', $segments), $value);
+            }
+        }
+
+        return $searchable;
+    }
+
+    /**
+     * Get the fields named by the SearchUsing attribute, if the model has one.
+     *
+     * @return null|array<int, string>
+     */
+    public function searchableFields(): ?array
+    {
+        $fields = static::resolveSearchAttribute(SearchUsing::class)?->fields;
+
+        return $fields === null ? null : array_values($fields);
+    }
+
+    /**
+     * Get the fields given an alias by the SearchUsing attribute, keyed by their alias.
+     *
+     * @return array<string, string>
+     */
+    public function searchableFieldAliases(): array
+    {
+        return array_filter(
+            static::resolveSearchAttribute(SearchUsing::class)?->fields ?? [],
+            fn (int|string $key): bool => is_string($key),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * Resolve the given attribute from the model class or its nearest parent that declares it.
+     *
+     * @template TAttribute of object
+     *
+     * @param class-string<TAttribute> $attributeClass
+     * @return null|TAttribute
+     */
+    public static function resolveSearchAttribute(string $attributeClass): ?object
+    {
+        // Reuse the worker-lifetime class metadata cache so no trait-local static cache is needed.
+        /** @var null|TAttribute $instance */
+        $instance = ClassMetadataCache::getAttribute(static::class, $attributeClass)?->instance;
+
+        return $instance;
+    }
+
+    /**
+     * Get the relationships the searchable fields read from, such as "author" for "author.name".
+     *
+     * @return array<int, string>
+     */
+    public function searchableRelations(): array
+    {
+        return collect($this->searchableFields() ?? [])
+            ->map(fn (string $field): string => Str::before($field, '->'))
+            ->filter(fn (string $path): bool => str_contains($path, '.') && $this->isRelation(Str::before($path, '.')))
+            ->map(fn (string $path): string => Str::beforeLast($path, '.'))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Split a searchable field, such as "author.meta->title", into its relationships, attribute, and JSON keys.
+     *
+     * @return array<int, string>
+     */
+    protected function searchableFieldSegments(string $field): array
+    {
+        return array_merge(
+            explode('.', Str::before($field, '->')),
+            str_contains($field, '->') ? explode('->', Str::after($field, '->')) : [],
+        );
+    }
+
+    /**
+     * Resolve the value of a searchable field, collecting it from each model of a "many" relationship.
+     *
+     * @param array<int, string> $segments
+     */
+    protected function resolveSearchableFieldValue(mixed $target, array $segments): mixed
+    {
+        foreach ($segments as $index => $segment) {
+            if ($target instanceof BaseCollection) {
+                return $target->map(fn (mixed $item): mixed => $this->resolveSearchableFieldValue($item, array_slice($segments, $index)))
+                    ->flatten()
+                    ->all();
+            }
+
+            if (is_string($target) && is_array($decoded = json_decode($target, true))) {
+                $target = $decoded;
+            }
+
+            $target = data_get($target, $segment);
+        }
+
+        return $target;
     }
 
     /**

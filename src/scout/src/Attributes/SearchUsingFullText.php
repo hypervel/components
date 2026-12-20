@@ -10,8 +10,8 @@ use Hypervel\Support\Arr;
 /**
  * Mark columns for full-text search in the DatabaseEngine.
  *
- * Apply this attribute to the toSearchableArray() method to specify which
- * columns should use full-text search instead of LIKE queries.
+ * Apply this attribute to the model class or toSearchableArray() method to
+ * specify which columns should use full-text search instead of LIKE queries.
  *
  * @example
  * #[SearchUsingFullText(['title', 'body'])]
@@ -21,7 +21,7 @@ use Hypervel\Support\Arr;
  * #[SearchUsingFullText(['title', 'body'], ['mode' => 'websearch', 'language' => 'english'])]
  * public function toSearchableArray(): array
  */
-#[Attribute(Attribute::TARGET_METHOD)]
+#[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
 class SearchUsingFullText
 {
     /**
