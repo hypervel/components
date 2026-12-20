@@ -66,10 +66,8 @@ use function Hypervel\Support\enum_try_from;
 use function in_array;
 use function is_a;
 use function is_array;
-use function is_float;
 use function is_int;
 use function is_object;
-use function is_string;
 
 /**
  * Creates data objects by filling, validating, and constructing them over one ConstructionState.
@@ -3259,12 +3257,10 @@ class DataCreator
 
             if ($value === null || is_array($value) || (is_object($value) && ! $value instanceof UnitEnum)) {
                 $value = null;
-            } elseif (($enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class)) !== null
-                && ! $value instanceof $enum
+            } elseif (! $property->type->acceptsValue($value)
+                && ($enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class)) !== null
             ) {
-                $value = is_string($value) || is_int($value) || is_float($value)
-                    ? enum_try_from($enum, $value)
-                    : null;
+                $value = enum_try_from($enum, $value);
             }
 
             $properties[$property->name] = $value;

@@ -613,6 +613,8 @@ class DataValidationCompiler
 
                 return;
             }
+
+            $state->markCurrentCollectionNonUniform();
         }
 
         foreach ($values as $key => $value) {

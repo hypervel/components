@@ -17,6 +17,8 @@ use Hypervel\Tests\Data\Fixtures\SimpleData;
 use stdClass;
 use Stringable;
 
+use function is_string;
+
 class DataMorphClassResolverTest extends TestCase
 {
     // Spatie's DataMorphClassResolver class is not included; creation selects the morphed class, which must be
@@ -125,6 +127,10 @@ class DataMorphClassResolverTest extends TestCase
             TestAbstractMorphableDataWithIntBackedEnum::from(['size' => 1]),
         );
         $this->assertInstanceOf(
+            TestMorphableIntEnumOneData::class,
+            TestAbstractMorphableDataWithIntBackedEnum::from(['size' => true]),
+        );
+        $this->assertInstanceOf(
             TestMorphableIntEnumTwoData::class,
             TestAbstractMorphableDataWithIntBackedEnum::from(['size' => '2']),
         );
@@ -136,6 +142,22 @@ class DataMorphClassResolverTest extends TestCase
             } catch (CannotCreateAbstractClass) {
             }
         }
+    }
+
+    public function testPreservesAcceptedUnionMorphValuesBeforeEnumCoercion(): void
+    {
+        $this->assertInstanceOf(
+            TestMorphableUnionSecondEnumData::class,
+            TestAbstractMorphableDataWithUnionEnums::from(['type' => TestMorphIntBackedEnum::One]),
+        );
+        $this->assertInstanceOf(
+            TestMorphableUnionStringData::class,
+            TestAbstractMorphableDataWithEnumOrString::from(['type' => 'custom']),
+        );
+        $this->assertInstanceOf(
+            TestMorphableUnionStringData::class,
+            TestAbstractMorphableDataWithEnumOrString::from(['type' => 'foo']),
+        );
     }
 }
 
@@ -309,5 +331,45 @@ class TestMorphableIntEnumOneData extends TestAbstractMorphableDataWithIntBacked
 }
 
 class TestMorphableIntEnumTwoData extends TestAbstractMorphableDataWithIntBackedEnum
+{
+}
+
+abstract class TestAbstractMorphableDataWithUnionEnums extends Data implements PropertyMorphableData
+{
+    #[PropertyForMorph]
+    public DummyBackedEnum|TestMorphIntBackedEnum $type;
+
+    /**
+     * Get the subclass for an accepted enum union discriminator.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return $properties['type'] === TestMorphIntBackedEnum::One
+            ? TestMorphableUnionSecondEnumData::class
+            : null;
+    }
+}
+
+class TestMorphableUnionSecondEnumData extends TestAbstractMorphableDataWithUnionEnums
+{
+}
+
+abstract class TestAbstractMorphableDataWithEnumOrString extends Data implements PropertyMorphableData
+{
+    #[PropertyForMorph]
+    public DummyBackedEnum|string $type;
+
+    /**
+     * Get the subclass when the string branch is preserved directly.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return is_string($properties['type'])
+            ? TestMorphableUnionStringData::class
+            : null;
+    }
+}
+
+class TestMorphableUnionStringData extends TestAbstractMorphableDataWithEnumOrString
 {
 }

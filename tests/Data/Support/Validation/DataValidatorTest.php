@@ -2958,6 +2958,58 @@ class DataValidatorTest extends TestCase
             $this->assertSame(['1.nested'], array_keys($exception->errors()));
         }
     }
+
+    public function testRecursiveCollectionsBoundRuleCompilationAndPreserveUniformWildcards(): void
+    {
+        RecursiveCollectionNodeDataFixture::$ruleCalls = 0;
+
+        $uniformRules = RecursiveCollectionNodeDataFixture::getValidationRules([
+            'children' => [
+                ['children' => []],
+                ['children' => []],
+            ],
+        ]);
+
+        $this->assertArrayHasKey('children.*.children', $uniformRules);
+        $this->assertArrayNotHasKey('children.0.children', $uniformRules);
+
+        $tree = ['children' => []];
+
+        for ($depth = 0; $depth < 14; ++$depth) {
+            $tree = ['children' => [$tree, ['children' => []]]];
+        }
+
+        RecursiveCollectionNodeDataFixture::$ruleCalls = 0;
+
+        $validated = RecursiveCollectionNodeDataFixture::validate($tree);
+
+        $this->assertSame($tree, $validated);
+        $this->assertLessThan(500, RecursiveCollectionNodeDataFixture::$ruleCalls);
+    }
+}
+
+class RecursiveCollectionNodeDataFixture extends Data
+{
+    public static int $ruleCalls = 0;
+
+    /**
+     * @param list<self> $children
+     */
+    public function __construct(
+        #[DataCollectionOf(self::class)]
+        public array $children = [],
+    ) {
+    }
+
+    /**
+     * Count node rule compilations across recursive validation passes.
+     */
+    public static function rules(): array
+    {
+        ++self::$ruleCalls;
+
+        return [];
+    }
 }
 
 class EmptyContainerChildDataFixture extends Data

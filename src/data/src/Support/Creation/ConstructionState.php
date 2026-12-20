@@ -773,9 +773,29 @@ final class ConstructionState
      */
     public function isCurrentCollectionUniform(): bool
     {
+        $override = $this->overrideNodeAtCurrentPath();
+
+        if ($override !== null && ($override['uniform'] ?? true) === false) {
+            return false;
+        }
+
         $node = $this->structureNodeAtCurrentPath();
 
         return $node === null || ($node['uniform'] ?? true);
+    }
+
+    /**
+     * Mark the current concrete collection path as non-uniform after wildcard compilation diverges.
+     */
+    public function markCurrentCollectionNonUniform(): void
+    {
+        if ($this->pathContainsItem()) {
+            $node = &$this->ensureOverrideNodeAtCurrentPath();
+        } else {
+            $node = &$this->ensureStructureNodeAtCurrentPath();
+        }
+
+        $node['uniform'] = false;
     }
 
     /**
