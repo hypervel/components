@@ -380,7 +380,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
 
         $this->assertNull($this->modelCacheValue('sanctum:1'));
 
-        $token = $this->createToken();
+        $token = $this->createToken(id: 1);
 
         $this->assertSame(1, $token->id);
         $this->assertNull($this->cacheRepository()->getRaw('sanctum:1'));
@@ -393,7 +393,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
 
         DB::transaction(function (): void {
             DB::transaction(function (): void {
-                $this->createToken();
+                $this->createToken(id: 1);
 
                 $this->assertNull($this->modelCacheValue('sanctum:1'));
             });
@@ -410,7 +410,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
 
         try {
             DB::transaction(function (): never {
-                $this->createToken();
+                $this->createToken(id: 1);
 
                 throw new RuntimeException('rollback');
             });
@@ -427,7 +427,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $this->assertNull(PersonalAccessToken::findToken('1|missing'));
         PersonalAccessToken::creating(static fn (): false => false);
 
-        $this->createToken();
+        $this->createToken(id: 1);
 
         $this->assertNull($this->modelCacheValue('sanctum:1'));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => 1]);
@@ -1701,7 +1701,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
     /**
      * Create a user token.
      */
-    protected function createToken(): PersonalAccessToken
+    protected function createToken(?int $id = null): PersonalAccessToken
     {
         $user = TestUser::create([
             'name' => 'Test User',
@@ -1709,11 +1709,15 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
             'password' => password_hash('password', PASSWORD_DEFAULT),
         ]);
 
-        return $user->tokens()->create([
+        $attributes = [
             'name' => 'Test Token',
             'token' => hash('sha256', 'secret'),
             'abilities' => ['*'],
-        ]);
+        ];
+
+        return $id === null
+            ? $user->tokens()->create($attributes)
+            : $user->tokens()->forceCreate(['id' => $id, ...$attributes]);
     }
 
     /**

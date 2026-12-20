@@ -121,8 +121,10 @@ class GuardTest extends DatabaseTestCase
     /**
      * Create the alternate users table for provider matching tests.
      */
-    protected function createSanctumTestUsersTable(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
+        parent::defineDatabaseMigrationsAfterDatabaseRefreshed();
+
         $this->app->make('db')->connection()->getSchemaBuilder()->create('sanctum_test_users', function ($table) {
             $table->increments('id');
             $table->string('name');
@@ -649,8 +651,6 @@ class GuardTest extends DatabaseTestCase
 
     public function testStatefulUserMustMatchProvider(): void
     {
-        $this->createSanctumTestUsersTable();
-
         $config = $this->app->make('config');
         $config->set('auth.providers.admins', [
             'driver' => 'eloquent',
@@ -837,8 +837,6 @@ class GuardTest extends DatabaseTestCase
 
     public function testProviderMismatchDoesNotUpdateLastUsedAt(): void
     {
-        $this->createSanctumTestUsersTable();
-
         $user = SanctumTestUser::create([
             'name' => 'Other User',
             'email' => 'other@example.com',
