@@ -29,7 +29,9 @@ LARAVEL_BRIDGE_QUEUE=true
 ```
 
 > [!NOTE]
-> The bridge applies to **all queue connections** in your Hypervel application, including queues that only process Hypervel jobs.
+> The bridge applies to **all queue connections** in your Hypervel application. Use the same setting for every Hypervel process that shares those queues, including dispatchers, workers, outbox relays, and Artisan commands.
+>
+> Before changing the setting, stop dispatching new jobs and finish processing pending and delayed jobs, outbox messages, and any failed jobs you intend to retry. Then stop workers and relays through your process manager since `queue:restart` uses a different cache key when the bridge is enabled.
 
 You may also publish the `laravel-bridge.php` configuration file using the `vendor:publish` Artisan command.
 
@@ -64,7 +66,7 @@ REDIS_CACHE_DB=1
 REDIS_CACHE_LOCK_CONNECTION=default
 ```
 
-Notice that the example sets both `REDIS_CACHE_DB` and `REDIS_CACHE_LOCK_CONNECTION`. By default, a new Laravel 13 application stores cached values in database `1` and acquires locks on the `default` connection. Hypervel uses the database specified by `REDIS_DB` for cached values and the `cache` connection for locks.
+In this example, both applications store cached values on the `cache` connection (database `1`) and acquire locks on the `default` connection (database `0`). These are Laravel 13's Redis defaults. Without the `REDIS_CACHE_DB` and `REDIS_CACHE_LOCK_CONNECTION` overrides, Hypervel uses the `cache` connection for both and selects the database specified by `REDIS_DB`.
 
 If you have customized your Redis connections, make sure the host, database, prefixes, and serialization settings match in both applications. When using Redis Cluster, both frameworks automatically add a hash tag to queue names that don't already have one.
 
