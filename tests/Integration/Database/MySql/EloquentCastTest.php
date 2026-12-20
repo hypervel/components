@@ -36,15 +36,6 @@ class EloquentCastTest extends MySqlTestCase
         });
     }
 
-    /**
-     * Remove the database tables.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('users');
-        Schema::drop('users_nullable_timestamps');
-    }
-
     public function testItCastTimestampsCreatedByTheBuilderWhenTimeHasNotPassed(): void
     {
         CarbonImmutable::setTestNow($now = CarbonImmutable::now());

@@ -32,14 +32,6 @@ class JsonSelectorTest extends MariaDbTestCase
         ]);
     }
 
-    /**
-     * Drop the test schema.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('json_selector');
-    }
-
     public function testSelectingObjectsAndArrays(): void
     {
         $row = DB::table('json_selector')->select('data->options as options', 'data->tags as tags', 'data->name as name')->where('id', 1)->first();

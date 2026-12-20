@@ -35,11 +35,6 @@ class DeleteModelWhenMissingTest extends QueueTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('delete_model_test_models');
-    }
-
     #[Override]
     protected function tearDown(): void
     {

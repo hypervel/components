@@ -37,12 +37,6 @@ class JoinLateralTest extends PostgresTestCase
         ]);
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('posts');
-        Schema::drop('users');
-    }
-
     public function testJoinLateral(): void
     {
         $subquery = DB::table('posts')

@@ -20,11 +20,6 @@ class JsonLikeTest extends MariaDbTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('tasks');
-    }
-
     public function testJsonLikeWithEmoji(): void
     {
         // Test that LIKE queries work correctly with emojis in JSON fields

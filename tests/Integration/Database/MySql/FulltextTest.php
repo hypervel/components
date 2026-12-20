@@ -31,11 +31,6 @@ class FulltextTest extends MySqlTestCase
         ]);
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('articles');
-    }
-
     /** @link https://dev.mysql.com/doc/refman/8.0/en/fulltext-natural-language.html */
     public function testWhereFulltext(): void
     {

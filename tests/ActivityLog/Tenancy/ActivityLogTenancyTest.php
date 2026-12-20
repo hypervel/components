@@ -127,7 +127,6 @@ class ActivityLogTenancyTest extends TestCase
     {
         $this->runActivityLogMigration();
 
-        Schema::dropIfExists('activity_tenancy_users');
         Schema::create('activity_tenancy_users', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
@@ -136,16 +135,7 @@ class ActivityLogTenancyTest extends TestCase
     }
 
     /**
-     * Drop ad-hoc test tables referencing tenants before DatabaseMigrations rolls back.
-     */
-    protected function tearDownInCoroutine(): void
-    {
-        Schema::dropIfExists('activity_log');
-        Schema::dropIfExists('activity_tenancy_articles');
-    }
-
-    /**
-     * Clean up any temporary separate-database SQLite files after migrations roll back.
+     * Remove temporary SQLite files after the database connections close.
      */
     protected function tearDown(): void
     {
@@ -341,23 +331,19 @@ class ActivityLogTenancyTest extends TestCase
             $table->timestamps();
         });
 
-        try {
-            foreach ([
-                'attributed-key-type' => AttributedKeyTypeIntegerTenantActivity::class,
-                'property-incrementing' => PropertyIncrementingIntegerTenantActivity::class,
-            ] as $description => $activityClass) {
-                $integerActivity = $activityClass::create([
-                    'log_name' => 'default',
-                    'description' => $description,
-                ]);
-                $this->assertFalse($integerActivity->usesUniqueIds());
-                $this->assertTrue($integerActivity->getIncrementing());
-                $this->assertSame('int', $integerActivity->getKeyType());
-                $this->assertIsInt($integerActivity->id);
-                $this->assertSame($tenantA->id, $integerActivity->tenant_id);
-            }
-        } finally {
-            Schema::dropIfExists('integer_tenant_activities');
+        foreach ([
+            'attributed-key-type' => AttributedKeyTypeIntegerTenantActivity::class,
+            'property-incrementing' => PropertyIncrementingIntegerTenantActivity::class,
+        ] as $description => $activityClass) {
+            $integerActivity = $activityClass::create([
+                'log_name' => 'default',
+                'description' => $description,
+            ]);
+            $this->assertFalse($integerActivity->usesUniqueIds());
+            $this->assertTrue($integerActivity->getIncrementing());
+            $this->assertSame('int', $integerActivity->getKeyType());
+            $this->assertIsInt($integerActivity->id);
+            $this->assertSame($tenantA->id, $integerActivity->tenant_id);
         }
 
         // Subclass targeting an explicitly declared global table keeps auto-incrementing int keys and global access.
@@ -1192,7 +1178,6 @@ class ActivityLogTenancyTest extends TestCase
             $this->assertTrue($restoredActivity->causer?->is($user));
         } finally {
             SchemaBuilder::defaultMorphKeyType('int');
-            Schema::dropIfExists('notifications');
             $files->deleteDirectory($exportDir);
         }
     }

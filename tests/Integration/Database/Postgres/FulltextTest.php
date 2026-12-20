@@ -30,11 +30,6 @@ class FulltextTest extends PostgresTestCase
         ]);
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('articles');
-    }
-
     public function testWhereFulltext(): void
     {
         $articles = DB::table('articles')->whereFullText(['title', 'body'], 'database')->orderBy('id')->get();

@@ -24,14 +24,6 @@ class InsertOrIgnoreReturningTest extends MariaDbTestCase
         });
     }
 
-    /**
-     * Drop the test schema.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('users');
-    }
-
     public function testInsertOrIgnoreReturningOnlyReturnsInsertedRows(): void
     {
         DB::table('users')->insert(['email' => 'taylor@hypervel.com', 'name' => 'Taylor']);
