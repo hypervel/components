@@ -3474,7 +3474,7 @@ class ProcessPodcast implements ShouldQueue
 The `Backoff` attribute also accepts the same sequence as separate arguments: `#[Backoff(1, 5, 10)]`.
 
 > [!NOTE]
-> When using Amazon SQS, a job's backoff may be up to 12 hours.
+> When using Amazon SQS, a message's combined elapsed processing time and backoff delay may be up to 12 hours.
 
 <a name="cleaning-up-after-failed-jobs"></a>
 ### Cleaning Up After Failed Jobs
