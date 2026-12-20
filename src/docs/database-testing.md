@@ -312,7 +312,7 @@ To assert that several records exist, pass a list of key / value constraints:
 ```php
 $this->assertDatabaseHas('users', [
     ['email' => 'sally@example.com'],
-    ['email' => 'tim@example.com'],
+    ['email' => 'jane@example.com'],
 ]);
 ```
 

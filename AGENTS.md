@@ -716,7 +716,7 @@ $this->related->expects('newInstance');
 
 // Test attributes on the double itself (passthru keeps real Model behavior)
 $result = $relation->getResults();
-$this->assertSame('taylor', $result->username);
+$this->assertSame('john', $result->username);
 ```
 
 **When distinct instances are required:**

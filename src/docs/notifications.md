@@ -487,7 +487,7 @@ Sometimes you may need to send a notification to someone who is not stored as a 
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Support\Facades\Notification;
 
-Notification::route('mail', 'taylor@example.com')
+Notification::route('mail', 'john@example.com')
     ->route('slack', '#slack-channel')
     ->route('broadcast', [new Channel('channel-name')])
     ->notify(new InvoicePaid($invoice));

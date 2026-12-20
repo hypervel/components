@@ -89,9 +89,9 @@ You may create the object directly, or use `from` to convert input values to the
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 
 $user->age; // 39
@@ -142,7 +142,7 @@ For trusted internal values that only need typed construction and array or JSON 
 Data objects are ordinary PHP objects, so you may construct one directly when you already have values of the correct types:
 
 ```php
-$user = new UserData('Taylor Otwell', 39, 'taylor@example.com');
+$user = new UserData('John Doe', 39, 'john@example.com');
 ```
 
 <a name="creating-instances"></a>
@@ -152,9 +152,9 @@ Create an object with `from`:
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 ```
 
@@ -752,7 +752,7 @@ class UserData extends Data
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'address' => [
         'street' => '123 Main Street',
         'city' => 'Chicago',
@@ -1384,7 +1384,7 @@ class UserData extends Data
 }
 
 $user = new UserData(
-    'Taylor Otwell',
+    'John Doe',
     Lazy::create(fn () => ProfileData::from($profile)),
 );
 
@@ -1552,7 +1552,7 @@ Responses use Hypervel's JSON resources. To wrap the output in a `data` key, cal
 ```php
 return UserData::from($user)->wrap('data');
 
-// {"data": {"name": "Taylor", ...}}
+// {"data": {"name": "John", ...}}
 ```
 
 Call `withoutWrapping()` to disable wrapping for an object or collection. Define `defaultWrap(): string` on a class, or set `data.wrap` in configuration, to choose a default.
@@ -1577,7 +1577,7 @@ A paginated data collection, or a paginator property on a data object, is always
 
 ```json
 {
-    "data": [{"name": "Taylor"}],
+    "data": [{"name": "John"}],
     "links": [
         {"url": null, "label": "&laquo; Previous", "page": null, "active": false},
         {"url": "https://example.com/users?page=1", "label": "1", "page": 1, "active": true},
@@ -1878,7 +1878,7 @@ class MessageEnvelope extends DataObject
 $message = MessageEnvelope::from([
     'id' => 'msg_01',
     'type' => 'created',
-    'payload' => ['name' => 'Taylor'],
+    'payload' => ['name' => 'John'],
     'receivedAt' => '2026-09-05 12:34:56',
 ]);
 ```
@@ -1938,11 +1938,11 @@ class Contact extends DataObject
     }
 }
 
-$contact = Contact::from(['display_name' => 'Taylor', 'user_id' => 1]);
+$contact = Contact::from(['display_name' => 'John', 'user_id' => 1]);
 
 $contact->toArray();
 
-// ['display_name' => 'Taylor', 'user_id' => 1, 'meta' => []]
+// ['display_name' => 'John', 'user_id' => 1, 'meta' => []]
 ```
 
 `KeyCase` provides `Camel`, `Kebab`, `Lower`, `Snake`, `Studly`, and `Upper`. Use the `input` and `output` arguments to map only one direction, such as `#[MapKeys(input: KeyCase::Snake)]`. A property name is still accepted as input when its mapped key is missing.

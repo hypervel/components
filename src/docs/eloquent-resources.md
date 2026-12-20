@@ -1173,7 +1173,7 @@ This produces a response with resource identifier objects in the `relationships`
             "id": "1",
             "type": "users",
             "attributes": {
-                "name": "Taylor Otwell"
+                "name": "John Doe"
             }
         },
         {

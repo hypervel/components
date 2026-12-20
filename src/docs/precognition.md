@@ -684,7 +684,7 @@ public function test_it_validates_registration_form_with_precognition(): void
 {
     $response = $this->withPrecognition()
         ->post('/register', [
-            'name' => 'Taylor Otwell',
+            'name' => 'John Doe',
         ]);
 
     $response->assertSuccessfulPrecognition();

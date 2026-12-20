@@ -227,7 +227,7 @@ When making `GET` requests, you may either append a query string to the URL dire
 
 ```php
 $response = Http::get('http://example.com/users', [
-    'name' => 'Taylor',
+    'name' => 'John',
     'page' => 1,
 ]);
 ```
@@ -236,7 +236,7 @@ Alternatively, the `withQueryParameters` method may be used:
 
 ```php
 Http::retry(3, 100)->withQueryParameters([
-    'name' => 'Taylor',
+    'name' => 'John',
     'page' => 1,
 ])->get('http://example.com/users');
 ```
@@ -302,7 +302,7 @@ $response = Http::withHeaders([
     'X-First' => 'foo',
     'X-Second' => 'bar'
 ])->post('http://example.com/users', [
-    'name' => 'Taylor',
+    'name' => 'John',
 ]);
 ```
 
@@ -327,7 +327,7 @@ $response = Http::withHeaders([
 ])->replaceHeaders([
     'X-Original' => 'replacement',
 ])->post('http://example.com/users', [
-    'name' => 'Taylor',
+    'name' => 'John',
 ]);
 ```
 
@@ -1399,14 +1399,14 @@ Http::fake();
 Http::withHeaders([
     'X-First' => 'foo',
 ])->post('http://example.com/users', [
-    'name' => 'Taylor',
+    'name' => 'John',
     'role' => 'Developer',
 ]);
 
 Http::assertSent(function (Request $request) {
     return $request->hasHeader('X-First', 'foo') &&
            $request->url() === 'http://example.com/users' &&
-           $request['name'] === 'Taylor' &&
+           $request['name'] === 'John' &&
            $request['role'] === 'Developer';
 });
 ```
@@ -1422,7 +1422,7 @@ use Hypervel\Support\Facades\Http;
 Http::fake();
 
 Http::post('http://example.com/users', [
-    'name' => 'Taylor',
+    'name' => 'John',
     'role' => 'Developer',
 ]);
 

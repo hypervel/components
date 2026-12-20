@@ -1182,7 +1182,7 @@ use App\Models\User;
 use Hypervel\Support\Facades\Event;
 
 Event::defer(function () {
-    $user = User::create(['name' => 'Victoria Otwell']);
+    $user = User::create(['name' => 'Jane Doe']);
 
     $user->posts()->create(['title' => 'My first post!']);
 });
@@ -1197,7 +1197,7 @@ use App\Models\User;
 use Hypervel\Support\Facades\Event;
 
 Event::defer(function () {
-    $user = User::create(['name' => 'Victoria Otwell']);
+    $user = User::create(['name' => 'Jane Doe']);
 
     $user->posts()->create(['title' => 'My first post!']);
 }, ['eloquent.created: '.User::class]);

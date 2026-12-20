@@ -178,7 +178,7 @@ protected function gate(): void
 {
     Gate::define('viewTelescope', function (User $user) {
         return in_array($user->email, [
-            'albert@hypervel.org',
+            'john@example.com',
         ]);
     });
 }

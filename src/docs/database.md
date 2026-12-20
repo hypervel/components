@@ -867,7 +867,7 @@ DB::table('users')
     ->update(['uuid' => $uuid]);
 
 DB::table('users')->upsert(
-    [['uuid' => $uuid, 'name' => 'Taylor']],
+    [['uuid' => $uuid, 'name' => 'John']],
     uniqueBy: ['uuid'],
     update: ['name'],
 );
@@ -955,7 +955,7 @@ DB::statement('drop table users');
 Sometimes you may want to execute an SQL statement without binding any values. You may use the `DB` facade's `unprepared` method to accomplish this:
 
 ```php
-DB::unprepared('update users set votes = 100 where name = "Dries"');
+DB::unprepared("update users set votes = 100 where name = 'Jane'");
 ```
 
 > [!WARNING]

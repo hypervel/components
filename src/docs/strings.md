@@ -822,13 +822,13 @@ The `Str::initials` method will return the initials of a given string, optionall
 ```php
 use Hypervel\Support\Str;
 
-$initials = Str::initials('taylor otwell');
+$initials = Str::initials('john doe');
 
-// to
+// jd
 
-$initials = Str::initials('taylor otwell', capitalize: true);
+$initials = Str::initials('john doe', capitalize: true);
 
-// TO
+// JD
 ```
 
 <a name="method-str-inline-markdown"></a>
@@ -894,7 +894,7 @@ The `Str::isAscii` method determines if a given string is 7-bit ASCII:
 ```php
 use Hypervel\Support\Str;
 
-$isAscii = Str::isAscii('Taylor');
+$isAscii = Str::isAscii('John');
 
 // true
 
@@ -1088,11 +1088,11 @@ $html = Str::markdown('# Hypervel');
 
 // <h1>Hypervel</h1>
 
-$html = Str::markdown('# Taylor <b>Otwell</b>', [
+$html = Str::markdown('# John <b>Doe</b>', [
     'html_input' => 'strip',
 ]);
 
-// <h1>Taylor Otwell</h1>
+// <h1>John Doe</h1>
 ```
 
 The `markdown` and `inlineMarkdown` methods, including their fluent equivalents, accept [CommonMark extensions](https://commonmark.thephpleague.com/extensions/overview/) through the `extensions` argument:
@@ -1129,17 +1129,17 @@ The `Str::mask` method masks a portion of a string with a repeated character, an
 ```php
 use Hypervel\Support\Str;
 
-$string = Str::mask('taylor@example.com', '*', 3);
+$string = Str::mask('john@example.com', '*', 3);
 
-// tay***************
+// joh*************
 ```
 
 If needed, you may provide a negative number as the third argument to the `mask` method, which will instruct the method to begin masking at the given distance from the end of the string:
 
 ```php
-$string = Str::mask('taylor@example.com', '*', -15, 3);
+$string = Str::mask('john@example.com', '*', -14, 2);
 
-// tay***@example.com
+// jo**@example.com
 ```
 
 <a name="method-str-match"></a>
@@ -2194,9 +2194,9 @@ Str::wrap('is', before: 'This ', after: ' Hypervel!');
 The `str` function returns a new `Hypervel\Support\Stringable` instance of the given string. This function is equivalent to the `Str::of` method:
 
 ```php
-$string = str('Taylor')->append(' Otwell');
+$string = str('John')->append(' Doe');
 
-// 'Taylor Otwell'
+// 'John Doe'
 ```
 
 If no argument is provided to the `str` function, the function returns an object that proxies method calls to `Hypervel\Support\Str`:
@@ -2281,9 +2281,9 @@ The `append` method appends the given values to the string:
 ```php
 use Hypervel\Support\Str;
 
-$string = Str::of('Taylor')->append(' Otwell');
+$string = Str::of('John')->append(' Doe');
 
-// 'Taylor Otwell'
+// 'John Doe'
 ```
 
 <a name="method-fluent-str-ascii"></a>
@@ -2842,9 +2842,9 @@ The `headline` method will convert strings delimited by casing, hyphens, or unde
 ```php
 use Hypervel\Support\Str;
 
-$headline = Str::of('taylor_otwell')->headline();
+$headline = Str::of('john_doe')->headline();
 
-// Taylor Otwell
+// John Doe
 
 $headline = Str::of('EmailNotificationSent')->headline();
 
@@ -2859,13 +2859,13 @@ The `initials` method will convert the string to its initials, optionally capita
 ```php
 use Hypervel\Support\Str;
 
-$initials = Str::of('taylor otwell')->initials();
+$initials = Str::of('john doe')->initials();
 
-// to
+// jd
 
-$initials = Str::of('taylor otwell')->initials(capitalize: true);
+$initials = Str::of('john doe')->initials(capitalize: true);
 
-// TO
+// JD
 ```
 
 <a name="method-fluent-str-inline-markdown"></a>
@@ -2931,7 +2931,7 @@ The `isAscii` method determines if a given string is an ASCII string:
 ```php
 use Hypervel\Support\Str;
 
-$result = Str::of('Taylor')->isAscii();
+$result = Str::of('John')->isAscii();
 
 // true
 
@@ -3045,7 +3045,7 @@ $result = Str::of('01gd6r360bp37zj17nxb55yv40')->isUlid();
 
 // true
 
-$result = Str::of('Taylor')->isUlid();
+$result = Str::of('John')->isUlid();
 
 // false
 ```
@@ -3062,7 +3062,7 @@ $result = Str::of('http://example.com')->isUrl();
 
 // true
 
-$result = Str::of('Taylor')->isUrl();
+$result = Str::of('John')->isUrl();
 
 // false
 ```
@@ -3085,7 +3085,7 @@ $result = Str::of('5ace9ab9-e9cf-4ec6-a19d-5881212a452c')->isUuid();
 
 // true
 
-$result = Str::of('Taylor')->isUuid();
+$result = Str::of('John')->isUuid();
 
 // false
 ```
@@ -3197,11 +3197,11 @@ $html = Str::of('# Hypervel')->markdown();
 
 // <h1>Hypervel</h1>
 
-$html = Str::of('# Taylor <b>Otwell</b>')->markdown([
+$html = Str::of('# John <b>Doe</b>')->markdown([
     'html_input' => 'strip',
 ]);
 
-// <h1>Taylor Otwell</h1>
+// <h1>John Doe</h1>
 ```
 
 #### Markdown Security
@@ -3227,21 +3227,21 @@ The `mask` method masks a portion of a string with a repeated character, and may
 ```php
 use Hypervel\Support\Str;
 
-$string = Str::of('taylor@example.com')->mask('*', 3);
+$string = Str::of('john@example.com')->mask('*', 3);
 
-// tay***************
+// joh*************
 ```
 
-If needed, you may provide negative numbers as the second or third argument to the `mask` method, which will instruct the method to begin masking at the given distance from the end of the string:
+If needed, you may provide a negative number as the second argument (`$index`) to begin masking at a given distance from the end of the string, or a negative third argument (`$length`) to leave that many characters unmasked at the end of the string:
 
 ```php
-$string = Str::of('taylor@example.com')->mask('*', -15, 3);
+$string = Str::of('john@example.com')->mask('*', -14, 2);
 
-// tay***@example.com
+// jo**@example.com
 
-$string = Str::of('taylor@example.com')->mask('*', 4, -4);
+$string = Str::of('john@example.com')->mask('*', 4, -4);
 
-// tayl**********.com
+// john********.com
 ```
 
 <a name="method-fluent-str-match"></a>
@@ -3837,13 +3837,13 @@ The `stripTags` method removes all HTML and PHP tags from a string:
 ```php
 use Hypervel\Support\Str;
 
-$result = Str::of('<a href="https://hypervel.org">Taylor <b>Otwell</b></a>')->stripTags();
+$result = Str::of('<a href="https://hypervel.org">John <b>Doe</b></a>')->stripTags();
 
-// Taylor Otwell
+// John Doe
 
-$result = Str::of('<a href="https://hypervel.org">Taylor <b>Otwell</b></a>')->stripTags('<b>');
+$result = Str::of('<a href="https://hypervel.org">John <b>Doe</b></a>')->stripTags('<b>');
 
-// Taylor <b>Otwell</b>
+// John <b>Doe</b>
 ```
 
 <a name="method-fluent-str-studly"></a>
@@ -4043,7 +4043,7 @@ The `toHtmlString` method converts the given string to an instance of `Hypervel\
 ```php
 use Hypervel\Support\Str;
 
-$htmlString = Str::of('Nuno Maduro')->toHtmlString();
+$htmlString = Str::of('John Doe')->toHtmlString();
 ```
 
 <a name="method-fluent-str-to-integer"></a>
@@ -4246,12 +4246,12 @@ The `when` method invokes the given closure if a given condition is `true`. The 
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 
-$string = Str::of('Taylor')
+$string = Str::of('John')
     ->when(true, function (Stringable $string) {
-        return $string->append(' Otwell');
+        return $string->append(' Doe');
     });
 
-// 'Taylor Otwell'
+// 'John Doe'
 ```
 
 If necessary, you may pass another closure as the third parameter to the `when` method. This closure will execute if the condition parameter evaluates to `false`.

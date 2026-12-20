@@ -15484,17 +15484,17 @@ class PodcastsControllerTest extends TestCase
                 ->component('Podcasts/Show')
                 ->has('podcast', fn (Assert $page) => $page
                     ->where('id', 41)
-                    ->where('subject', 'The Laravel Podcast')
-                    ->where('description', 'The Laravel Podcast brings you Laravel and PHP development news and discussion.')
+                    ->where('subject', 'The Hypervel Podcast')
+                    ->where('description', 'The Hypervel Podcast brings you Hypervel and PHP development news and discussion.')
                     ->has('seasons', 4)
                     ->has('seasons.4.episodes', 21)
                     ->has('host', fn (Assert $page) => $page
                         ->where('id', 1)
-                        ->where('name', 'Matt Stauffer')
+                        ->where('name', 'John Doe')
                     )
                     ->has('subscribers', 7, fn (Assert $page) => $page
                         ->where('id', 2)
-                        ->where('name', 'Claudio Dekker')
+                        ->where('name', 'Jane Doe')
                         ->where('platform', 'Apple Podcasts')
                         ->etc()
                         ->missing('email')

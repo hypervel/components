@@ -224,14 +224,14 @@ If you wish, you may define placeholders in your translation strings. All placeh
 To replace the placeholders when retrieving a translation string, you may pass an array of replacements as the second argument to the `__` function:
 
 ```php
-echo __('messages.welcome', ['name' => 'dayle']);
+echo __('messages.welcome', ['name' => 'john']);
 ```
 
 If your placeholder contains all capital letters, or only has its first letter capitalized, the translated value will be capitalized accordingly:
 
 ```php
-'welcome' => 'Welcome, :NAME', // Welcome, DAYLE
-'goodbye' => 'Goodbye, :Name', // Goodbye, Dayle
+'welcome' => 'Welcome, :NAME', // Welcome, JOHN
+'goodbye' => 'Goodbye, :Name', // Goodbye, John
 ```
 
 You may also pass enum cases as replacements. Backed enums use their value and pure enums use their case name, unless you register a custom formatting handler for the enum as described below.

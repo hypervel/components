@@ -928,10 +928,10 @@ class GreeterServiceTest extends TestCase
     {
         $service = $this->app->make(GreeterService::class);
         $reply = $service->sayHello(
-            (new HelloRequest)->setName('Taylor'),
+            (new HelloRequest)->setName('John'),
         );
 
-        $this->assertSame('Hello Taylor', $reply->getMessage());
+        $this->assertSame('Hello John', $reply->getMessage());
     }
 }
 ```

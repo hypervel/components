@@ -1008,7 +1008,7 @@ For example:
 ```yaml
 workbench:
   start: /dashboard
-  user: taylor@example.com
+  user: john@example.com
   install: true
   auth: true
   health: true

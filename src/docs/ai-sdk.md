@@ -2022,7 +2022,7 @@ If your files have [metadata](#adding-files-to-stores), you may filter the searc
 
 ```php
 new FileSearch(stores: ['store_id'], where: [
-    'author' => 'Taylor Otwell',
+    'author' => 'John Doe',
     'year' => 2026,
 ]);
 ```
@@ -2035,7 +2035,7 @@ For more complex filters, you may pass a closure that receives a `FileSearchQuer
 use Hypervel\Ai\Providers\Tools\FileSearchQuery;
 
 new FileSearch(stores: ['store_id'], where: fn (FileSearchQuery $query) =>
-    $query->where('author', 'Taylor Otwell')
+    $query->where('author', 'John Doe')
         ->whereNot('status', 'draft')
         ->whereIn('category', ['news', 'updates'])
 );
@@ -3708,7 +3708,7 @@ You may attach metadata to files when adding them to a store. This metadata can 
 
 ```php
 $store->add(Document::fromPath('/path/to/document.pdf'), metadata: [
-    'author' => 'Taylor Otwell',
+    'author' => 'John Doe',
     'department' => 'Engineering',
     'year' => 2026,
 ]);

@@ -40,7 +40,7 @@ class RequestWatchersTest extends FeatureTestCase
     {
         CarbonImmutable::setTestNow('2026-08-06 12:00:00 UTC');
 
-        $result = ['email' => 'albert@hypervel.org'];
+        $result = ['email' => 'john@example.com'];
         Route::get('/emails', fn () => $result);
 
         $this->call('GET', '/emails', server: [

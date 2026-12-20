@@ -140,7 +140,7 @@ public function test_values_are_stored_in_cache(): void
 
     $response->assertStatus(200);
 
-    Cache::shouldHaveReceived('put')->with('name', 'Taylor', 10);
+    Cache::shouldHaveReceived('put')->with('name', 'John', 10);
 }
 ```
 
