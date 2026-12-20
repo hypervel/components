@@ -5,36 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Routing\Router;
 use Hypervel\Sanctum\SanctumServiceProvider;
-use Hypervel\Support\Facades\Route;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 
 use function hash;
 use function password_hash;
 
-class SimpleGuardTest extends TestCase
+class SimpleGuardTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
-
-    protected bool $migrateRefresh = true;
-
-    protected function setUp(): void
+    /**
+     * Register the authentication endpoint for each application.
+     */
+    protected function defineRoutes(Router $router): void
     {
-        parent::setUp();
-
-        // Create users table
-        $this->app->make('db')->connection()->getSchemaBuilder()->create('users', function ($table) {
-            $table->increments('id');
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
-
-        // Define a test route
-        Route::get('/test-sanctum-auth', function () {
+        $router->get('/test-sanctum-auth', function () {
             $user = auth('sanctum')->user();
             return response()->json([
                 'authenticated' => $user !== null,
@@ -65,19 +50,6 @@ class SimpleGuardTest extends TestCase
             'auth.providers.users.model' => TestUser::class,
             'auth.providers.users.driver' => 'eloquent',
         ]);
-    }
-
-    /**
-     * Get the migrations to run for the test.
-     */
-    protected function migrateFreshUsing(): array
-    {
-        return [
-            '--realpath' => true,
-            '--path' => [
-                __DIR__ . '/../../src/sanctum/database/migrations',
-            ],
-        ];
     }
 
     public function testAuthenticationWithTokenIfNoSessionPresent(): void

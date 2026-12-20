@@ -11,14 +11,12 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
-use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -42,21 +40,11 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 
-class PersonalAccessTokenCacheTest extends TestCase
+class PersonalAccessTokenCacheTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     protected bool $tokenCacheEnabled = true;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->createUsersTable();
-    }
 
     protected function tearDown(): void
     {
@@ -206,19 +194,6 @@ class PersonalAccessTokenCacheTest extends TestCase
     protected function usePartialTokenCacheConfig(ApplicationContract $app): void
     {
         $app->make('config')->set('sanctum.cache', ['enabled' => true]);
-    }
-
-    /**
-     * Get the migrations to run for the test.
-     */
-    protected function migrateFreshUsing(): array
-    {
-        return [
-            '--realpath' => true,
-            '--path' => [
-                __DIR__ . '/../../src/sanctum/database/migrations',
-            ],
-        ];
     }
 
     public function testInvalidTokenIdCachesNullResult(): void
@@ -1667,20 +1642,6 @@ class PersonalAccessTokenCacheTest extends TestCase
         $this->assertSame(1, $user->tokens()->delete());
 
         $this->assertSame(1, $this->countAllQueriesForTable('personal_access_tokens'));
-    }
-
-    /**
-     * Create the users table for testing.
-     */
-    protected function createUsersTable(): void
-    {
-        $this->app->make('db')->connection()->getSchemaBuilder()->create('users', function (Blueprint $table): void {
-            $table->increments('id');
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
     }
 
     /**

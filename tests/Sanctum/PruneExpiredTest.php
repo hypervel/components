@@ -24,8 +24,6 @@ class PruneExpiredTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     protected function getPackageProviders(ApplicationContract $app): array
     {
         return [

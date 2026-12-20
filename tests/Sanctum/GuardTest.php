@@ -14,8 +14,8 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
+use Hypervel\Routing\Router;
 use Hypervel\Sanctum\Events\TokenAuthenticated;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
@@ -26,7 +26,6 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use Hypervel\Tests\Sanctum\Fixtures\User as SanctumTestUser;
 use InvalidArgumentException;
@@ -46,21 +45,9 @@ use function strtolower;
 use function urlencode;
 use function usleep;
 
-class GuardTest extends TestCase
+class GuardTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
-
-    protected bool $migrateRefresh = true;
-
     protected bool $tokenCacheEnabled = true;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->createUsersTable();
-        $this->defineTestRoutes();
-    }
 
     protected function tearDown(): void
     {
@@ -132,33 +119,6 @@ class GuardTest extends TestCase
     }
 
     /**
-     * Get the migrations to run for the test.
-     */
-    protected function migrateFreshUsing(): array
-    {
-        return [
-            '--realpath' => true,
-            '--path' => [
-                __DIR__ . '/../../src/sanctum/database/migrations',
-            ],
-        ];
-    }
-
-    /**
-     * Create the users table for testing.
-     */
-    protected function createUsersTable(): void
-    {
-        $this->app->make('db')->connection()->getSchemaBuilder()->create('users', function ($table) {
-            $table->increments('id');
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->timestamps();
-        });
-    }
-
-    /**
      * Create the alternate users table for provider matching tests.
      */
     protected function createSanctumTestUsersTable(): void
@@ -175,9 +135,9 @@ class GuardTest extends TestCase
     /**
      * Define test routes.
      */
-    protected function defineTestRoutes(): void
+    protected function defineRoutes(Router $router): void
     {
-        Route::get('/test/user', function () {
+        $router->get('/test/user', function () {
             $user = auth('sanctum')->user();
             return response()->json([
                 'authenticated' => $user !== null,
@@ -189,7 +149,7 @@ class GuardTest extends TestCase
             ]);
         });
 
-        Route::get('/test/custom-header', function () {
+        $router->get('/test/custom-header', function () {
             $user = auth('sanctum')->user();
             return response()->json([
                 'authenticated' => $user !== null,
@@ -197,7 +157,7 @@ class GuardTest extends TestCase
             ]);
         });
 
-        Route::post('/test/input-token', function () {
+        $router->post('/test/input-token', function () {
             $user = auth('sanctum')->user();
 
             return response()->json([
@@ -206,7 +166,7 @@ class GuardTest extends TestCase
             ]);
         });
 
-        Route::get('/test/last-used-at', function () {
+        $router->get('/test/last-used-at', function () {
             $user = auth('sanctum')->user();
             $token = $user?->currentAccessToken();
             return response()->json([
