@@ -18,6 +18,7 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDeprecationHandling;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithEnvironment;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithExceptionHandling;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRouteMiddleware;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithSession;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTestCaseLifecycle;
@@ -27,6 +28,7 @@ use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Foundation\Testing\Concerns\MocksApplicationServices;
 use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
 use Hypervel\Testing\Concerns\InteractsWithMockery;
+use Hypervel\Testing\ParallelTesting;
 use ReflectionMethod;
 use Throwable;
 
@@ -92,6 +94,16 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         $app = require Application::inferBasePath() . '/bootstrap/app.php';
 
         $this->prepareApplicationForCachedState($app);
+
+        // Parallel setup provisions the database only once. A replacement app still needs the worker name before providers boot.
+        if ($this->app !== null
+            && isset($this->traitsUsedByTest[InteractsWithParallelDatabase::class])
+            && $this->app->resolved(ParallelTesting::class)
+            && ($parallelTesting = $this->app->make(ParallelTesting::class))->inParallel()
+            && ! $parallelTesting->option('without_databases')) {
+            // @phpstan-ignore method.notFound (provided by InteractsWithParallelDatabase, checked above)
+            $app->beforeBootstrapping(BootProviders::class, $this->configureParallelDatabaseName(...));
+        }
 
         // Install after proxy generation so resolving db cannot preload an aspect
         // target, but before provider boot. Rebinding after a boot query strands the

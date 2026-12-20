@@ -94,6 +94,11 @@ trait InteractsWithTestCaseLifecycle
         // and rebinding hooks are registered on the current container.
         DatabaseConnectionResolver::resetCachedConnections();
 
+        // A provider's boot query may still hold the only session the setup coroutine can borrow.
+        if (! Coroutine::inCoroutine() && $this->app->resolved('db.resolver')) {
+            ConnectionResolver::releaseIdleConnections();
+        }
+
         $this->runInCoroutine(function () {
             $this->afterApplicationRefreshedCallbacksStarted = true;
 
