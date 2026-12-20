@@ -33,6 +33,7 @@ use Hypervel\Ai\Streaming\Events\TextStart;
 use Hypervel\Ai\Streaming\Events\ToolApprovalRequest;
 use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
@@ -54,6 +55,8 @@ use function json_encode;
 
 class AgentFakeTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     /**
      * Clear serialized callback results.
      */

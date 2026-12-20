@@ -65,6 +65,14 @@ use function strtolower;
 
 class ConversationBenchmark extends TestCase
 {
+    /**
+     * Prepare committed conversation tables outside the measured transactions.
+     */
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(self::CONVERSATION_MIGRATIONS);
+    }
+
     private bool $recording = false;
 
     /** @var array<string, int> */
