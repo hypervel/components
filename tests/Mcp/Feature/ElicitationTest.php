@@ -1242,7 +1242,7 @@ class ElicitationTest extends TestCase
         $rules = ElicitResponse::rulesFor([
             'nickname' => ['type' => 'string'],
             'name' => ['type' => 'string', 'minLength' => 1],
-            'code' => ['type' => 'string', 'maxLength' => 2],
+            'code' => ['type' => 'string', 'maxLength' => 2.0],
         ], ['nickname', 'name']);
 
         $this->assertSame(
@@ -1551,7 +1551,7 @@ class ElicitationTest extends TestCase
             ...$valid,
             'uri' => 'urn:isbn:0451450523',
             'timestamp' => '2026-09-30t12:30:45.5+02:00',
-            'count' => 1e0,
+            'count' => 1e18,
         ];
         $this->assertSame($alternateValid, ElicitResponse::from(['action' => 'accept', 'content' => $alternateValid])->validate($rules));
 

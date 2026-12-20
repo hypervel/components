@@ -181,20 +181,26 @@ class ElicitResponse implements ArrayAccess
     {
         $types = [
             'string' => 'string',
-            'integer' => 'integer',
+            'integer' => 'numeric',
             'number' => 'numeric',
             'boolean' => 'boolean',
             'array' => 'array',
         ];
 
-        return Arr::mapWithKeys($properties, function (mixed $property, int|string $name) use ($required, $types): array {
+        $wholeNumber = static fn (mixed $value): ?int => match (true) {
+            is_int($value) => $value,
+            is_float($value) => Number::tryConvertFloatToInteger($value),
+            default => null,
+        };
+
+        return Arr::mapWithKeys($properties, function (mixed $property, int|string $name) use ($required, $types, $wholeNumber): array {
             $name = (string) $name;
             $key = str_replace(['.', '*'], ['\.', '\*'], $name);
             $property = is_array($property) ? $property : [];
             $type = $property['type'] ?? null;
             $allowed = static::allowedValues($property);
-            $minLength = is_int($property['minLength'] ?? null) ? $property['minLength'] : null;
-            $maxLength = is_int($property['maxLength'] ?? null) ? $property['maxLength'] : null;
+            $minLength = $wholeNumber($property['minLength'] ?? null);
+            $maxLength = $wholeNumber($property['maxLength'] ?? null);
             $min = $property['minimum'] ?? $property['minItems'] ?? null;
             $max = $property['maximum'] ?? $property['maxItems'] ?? null;
 
