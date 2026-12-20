@@ -112,7 +112,13 @@ class DataInstantiator
                 && array_key_exists($property->name, $properties)
                 && ! $value instanceof Optional
             ) {
-                $data->{$property->name} = $value;
+                if ($property->isReadonly) {
+                    if (! $property->reflection->isInitialized($data)) {
+                        $property->reflection->setValue($data, $value);
+                    }
+                } else {
+                    $data->{$property->name} = $value;
+                }
 
                 continue;
             }
@@ -123,11 +129,17 @@ class DataInstantiator
             }
 
             if ($property->type->isOptional && ($useOptionalValues || ! $property->type->isNullable)) {
-                $data->{$property->name} = Optional::create();
+                $missingValue = Optional::create();
             } elseif ($property->type->isNullable) {
-                $data->{$property->name} = null;
+                $missingValue = null;
             } else {
                 throw CannotCreateData::propertyMissing($dataClass, $property);
+            }
+
+            if ($property->isReadonly) {
+                $property->reflection->setValue($data, $missingValue);
+            } else {
+                $data->{$property->name} = $missingValue;
             }
         }
 

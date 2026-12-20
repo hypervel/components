@@ -47,7 +47,9 @@ use Hypervel\Pagination\AbstractPaginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
+use Stringable;
 use Traversable;
+use UnitEnum;
 
 use function array_diff_key;
 use function array_intersect_key;
@@ -64,8 +66,10 @@ use function Hypervel\Support\enum_try_from;
 use function in_array;
 use function is_a;
 use function is_array;
+use function is_float;
 use function is_int;
 use function is_object;
+use function is_string;
 
 /**
  * Creates data objects by filling, validating, and constructing them over one ConstructionState.
@@ -120,6 +124,7 @@ class DataCreator
         if ($creationContext !== null) {
             return (new CreationContextFactory($this, $this->config, $class))
                 ->validationStrategy($creationContext->validationStrategy)
+                ->withScenario($creationContext->scenario)
                 ->withPropertyNameMapping($creationContext->mapPropertyNames)
                 ->withoutMagicalCreation($creationContext->disableMagicalCreation)
                 ->withOptionalValues($creationContext->useOptionalValues)
@@ -3248,10 +3253,18 @@ class DataCreator
                 throw CannotCreateAbstractClass::morphClassWasNotResolved($dataClass->name);
             }
 
-            $enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class);
+            if ($value instanceof Stringable) {
+                $value = (string) $value;
+            }
 
-            if ($enum !== null) {
-                $value = enum_try_from($enum, $value) ?? $value;
+            if ($value === null || is_array($value) || (is_object($value) && ! $value instanceof UnitEnum)) {
+                $value = null;
+            } elseif (($enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class)) !== null
+                && ! $value instanceof $enum
+            ) {
+                $value = is_string($value) || is_int($value) || is_float($value)
+                    ? enum_try_from($enum, $value)
+                    : null;
             }
 
             $properties[$property->name] = $value;

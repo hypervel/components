@@ -19,6 +19,8 @@ use Hypervel\Data\Support\VarDumper\DataVarDumperCaster;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\Fixtures\SimpleDto;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
@@ -99,6 +101,17 @@ class DataVarDumperCasterTest extends TestCase
         $this->assertStringNotContainsString('_additional', $output);
         $this->assertStringNotContainsString('partialDefinitions', $output);
         $this->assertStringNotContainsString('secret', $output);
+
+        $simpleOutput = $this->dump(SimpleData::from('Hello'));
+        $this->assertStringContainsString('+string: "Hello"', $simpleOutput);
+        $this->assertStringNotContainsString('items', $simpleOutput);
+
+        $collectionOutput = $this->dump(new DataCollection(SimpleData::class, ['Hello']));
+        $this->assertStringContainsString('+items: array:1', $collectionOutput);
+        $this->assertStringContainsString('+string: "Hello"', $collectionOutput);
+
+        $dtoOutput = $this->dump(new SimpleDto('Hello'));
+        $this->assertStringContainsString('+string: "Hello"', $dtoOutput);
     }
 
     public function testProviderPreservesAnExistingApplicationCaster(): void

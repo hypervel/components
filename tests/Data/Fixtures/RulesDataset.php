@@ -39,6 +39,7 @@ use Hypervel\Data\Attributes\Validation\DoesntStartWith;
 use Hypervel\Data\Attributes\Validation\Email;
 use Hypervel\Data\Attributes\Validation\EndsWith;
 use Hypervel\Data\Attributes\Validation\Enum;
+use Hypervel\Data\Attributes\Validation\Exclude;
 use Hypervel\Data\Attributes\Validation\ExcludeIf;
 use Hypervel\Data\Attributes\Validation\ExcludeUnless;
 use Hypervel\Data\Attributes\Validation\ExcludeWith;
@@ -247,6 +248,12 @@ function attributes(): Generator
         attribute: new Enum(DummyBackedEnum::class, except: [DummyBackedEnum::FOO]),
         expected: (new EnumRule(DummyBackedEnum::class))->except([DummyBackedEnum::FOO]),
         expectCreatedAttribute: new Enum((new EnumRule(DummyBackedEnum::class))->except(DummyBackedEnum::FOO))
+    );
+
+    yield fixature(
+        attribute: new Exclude,
+        expected: 'exclude',
+        expectCreatedAttribute: new Exclude
     );
 
     yield fixature(
@@ -1059,6 +1066,12 @@ function prohibitedIfAttributes(): Generator
         attribute: new ProhibitedIf('field', 'key', 'other'),
         expected: 'prohibited_if:field,key,other',
     );
+
+    yield fixature(
+        attribute: new ProhibitedIf('field', true),
+        expected: 'prohibited_if:field,true',
+        expectCreatedAttribute: new ProhibitedIf('field', 'true'),
+    );
 }
 
 function prohibitedUnlessAttributes(): Generator
@@ -1082,6 +1095,12 @@ function prohibitedUnlessAttributes(): Generator
     yield fixature(
         attribute: new ProhibitedUnless('field', 'key', 'other'),
         expected: 'prohibited_unless:field,key,other',
+    );
+
+    yield fixature(
+        attribute: new ProhibitedUnless('field', false),
+        expected: 'prohibited_unless:field,false',
+        expectCreatedAttribute: new ProhibitedUnless('field', 'false'),
     );
 }
 
@@ -1148,6 +1167,12 @@ function requiredIfAttributes(): Generator
         attribute: new RequiredIf('field', 'key', 'other'),
         expected: 'required_if:field,key,other',
     );
+
+    yield fixature(
+        attribute: new RequiredIf('field', true),
+        expected: 'required_if:field,true',
+        expectCreatedAttribute: new RequiredIf('field', 'true'),
+    );
 }
 
 function requiredUnlessAttributes(): Generator
@@ -1175,6 +1200,12 @@ function requiredUnlessAttributes(): Generator
     yield fixature(
         attribute: new RequiredUnless('key', 'null'),
         expected: 'required_unless:key,null',
+    );
+
+    yield fixature(
+        attribute: new RequiredUnless('field', false),
+        expected: 'required_unless:field,false',
+        expectCreatedAttribute: new RequiredUnless('field', 'false'),
     );
 }
 

@@ -11,7 +11,6 @@ use Hypervel\Support\ClassMetadataCache;
 
 use function array_key_exists;
 use function array_keys;
-use function count;
 use function is_a;
 
 class DataClassRepository
@@ -100,23 +99,23 @@ class DataClassRepository
                 continue;
             }
 
-            $nestedClasses = [];
+            if ($property->type->isUnion
+                || ($property->hasDefaultValue && ! $property->type->isNullable && ! $property->type->isOptional)
+                || $property->type->getDataCollectableTypes() !== []
+            ) {
+                return $this->dynamicRuleGraphs[$class] = true;
+            }
+
             $dataObjectTypes = $property->type->getDataObjectTypes();
-            $dataCollectableTypes = $property->type->getDataCollectableTypes();
 
-            if (count($dataObjectTypes) === 1 && $dataObjectTypes[0]->dataClass !== null) {
-                $nestedClasses[$dataObjectTypes[0]->dataClass] = true;
-            }
-
-            // Each collection type of a container union can be selected by its input value.
-            foreach ($dataCollectableTypes as $dataCollectableType) {
-                if ($dataCollectableType->dataClass !== null) {
-                    $nestedClasses[$dataCollectableType->dataClass] = true;
+            if ($dataObjectTypes !== []) {
+                if ($property->type->isNullable || $property->type->isOptional || $property->hasDefaultValue) {
+                    return $this->dynamicRuleGraphs[$class] = true;
                 }
-            }
 
-            foreach (array_keys($nestedClasses) as $nestedClass) {
-                if ($this->resolveDynamicRuleGraph($nestedClass, $visited)) {
+                if ($dataObjectTypes[0]->dataClass !== null
+                    && $this->resolveDynamicRuleGraph($dataObjectTypes[0]->dataClass, $visited)
+                ) {
                     return $this->dynamicRuleGraphs[$class] = true;
                 }
             }

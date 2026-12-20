@@ -33,6 +33,7 @@ class DataCollectionResource extends ResourceCollection implements ProvidesResou
         protected readonly array $transformed,
         protected readonly ?string $wrapper,
         protected readonly DataTransformer $transformer,
+        protected readonly ?int $responseStatus = null,
     ) {
         // A paginator holding the transformed rows would derive its cursors from them, so pagination is added by with().
         parent::__construct($transformed);
@@ -85,6 +86,10 @@ class DataCollectionResource extends ResourceCollection implements ProvidesResou
     {
         // Collections have no item-owned response hook, so retain the original Data objects.
         $response->original = $this->originalItems;
+
+        if ($this->responseStatus !== null) {
+            $response->setStatusCode($this->responseStatus);
+        }
 
         $this->data->withResponse($request, $response);
     }

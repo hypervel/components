@@ -39,6 +39,16 @@ class CreationContextFactoryTest extends TestCase
         $this->assertTrue($context->useOptionalValues);
         $this->assertSame([], $context->ignoredMagicalMethods);
         $this->assertSame([], $context->casts);
+        $this->assertNull($context->scenario);
+    }
+
+    public function testWithScenarioPreservesValidationStrategyAndPropagatesThroughFactoryCopy(): void
+    {
+        $context = SimpleData::factory()->withScenario('store')->get();
+
+        $this->assertSame('store', $context->scenario);
+        $this->assertSame(ValidationStrategy::OnlyRequests, $context->validationStrategy);
+        $this->assertSame('store', SimpleData::factory($context)->get()->scenario);
     }
 
     #[DataProvider('factoryOptions')]
@@ -94,6 +104,12 @@ class CreationContextFactoryTest extends TestCase
             static fn (CreationContextFactory $factory): CreationContextFactory => $factory->alwaysValidate(),
             'validationStrategy',
             ValidationStrategy::Always,
+        ];
+
+        yield 'is possible to set a validation scenario' => [
+            static fn (CreationContextFactory $factory): CreationContextFactory => $factory->withScenario('store'),
+            'scenario',
+            'store',
         ];
 
         yield 'is possible to disable property name mapping' => [

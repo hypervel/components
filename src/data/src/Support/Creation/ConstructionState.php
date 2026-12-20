@@ -169,7 +169,7 @@ final class ConstructionState
      */
     public function writeNodeValue(mixed $value): void
     {
-        $this->writeAtPath($this->path(), $value, false);
+        $this->writeAtPath($this->path(), $value, true);
     }
 
     /**
@@ -893,7 +893,7 @@ final class ConstructionState
      *
      * @param non-empty-list<array-key> $path
      */
-    private function writeAtPath(array $path, mixed $value, bool $finished): void
+    private function writeAtPath(array $path, mixed $value, bool $markNonUniform): void
     {
         $slot = &$this->payload;
         $lastKey = array_pop($path);
@@ -908,7 +908,7 @@ final class ConstructionState
 
         $slot[$lastKey] = $value;
 
-        if ($finished && $this->pathContainsItem()) {
+        if ($markNonUniform && $this->pathContainsItem()) {
             $this->markEnclosingCollectionsNonUniform();
         }
     }

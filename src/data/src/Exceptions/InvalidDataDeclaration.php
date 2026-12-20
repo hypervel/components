@@ -13,20 +13,6 @@ use LogicException;
 class InvalidDataDeclaration extends LogicException
 {
     /**
-     * Create an exception for a non-promoted readonly input property.
-     *
-     * @param class-string $class
-     */
-    public static function unassignableReadonlyProperty(string $class, DataProperty $property): self
-    {
-        return new self(
-            "Data class [{$class}] cannot assign unbound readonly property "
-            . "[{$property->className}::\${$property->name}]. Promote the property, declare a same-name "
-            . 'constructor parameter, or mark it as computed.'
-        );
-    }
-
-    /**
      * Create an exception for an output-only constructor property.
      *
      * @param class-string $class

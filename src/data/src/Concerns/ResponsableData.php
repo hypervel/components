@@ -30,6 +30,18 @@ use function iterator_to_array;
  */
 trait ResponsableData
 {
+    protected ?int $responseStatus = null;
+
+    /**
+     * Set the HTTP status code for the outgoing response.
+     */
+    public function withResponseStatus(int $statusCode): static
+    {
+        $this->responseStatus = $statusCode;
+
+        return $this;
+    }
+
     /**
      * Create an HTTP response that represents the data object.
      */
@@ -61,6 +73,7 @@ trait ResponsableData
                 $transformed,
                 $wrapper,
                 $transformer,
+                $this->responseStatus,
             ))->toResponse($request);
         }
 
@@ -68,6 +81,7 @@ trait ResponsableData
             $data,
             $transformer->transformForResourceResponse($data, $context),
             $wrapper,
+            $this->responseStatus,
         ))->toResponse($request);
     }
 

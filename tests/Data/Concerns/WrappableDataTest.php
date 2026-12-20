@@ -27,8 +27,8 @@ abstract class WrappingTestCase extends TestCase
 class WrappableDataTest extends WrappingTestCase
 {
     /**
-     * Test a wrapped data collection on the returned object keeps its own wrapper, unlike one inside a collection
-     * item or toArray() output.
+     * Test a wrapped data collection keeps its own wrapper in responses, including inside another collection,
+     * while toArray() stays unwrapped.
      */
     public function testWrapsNestedDataCollectionsInResponses(): void
     {
@@ -42,7 +42,7 @@ class WrappableDataTest extends WrappingTestCase
             ],
         ], $album->toResponse(Request::create('/'))->getData(true));
         $this->assertSame([
-            ['title' => 'Album', 'songs' => [['value' => 'song']]],
+            ['title' => 'Album', 'songs' => ['data' => [['value' => 'song']]]],
         ], (new DataCollection(WrappingAlbumData::class, [$album]))->toResponse(Request::create('/'))->getData(true));
         $this->assertSame([
             'title' => 'Album',

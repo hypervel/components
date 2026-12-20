@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Data\RequestTest;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Data;
+use Hypervel\Data\DataCollection;
 use Hypervel\Data\DataServiceProvider;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
@@ -85,6 +86,31 @@ class RequestTest extends TestCase
         ])
             ->assertStatus(301)
             ->assertJson(['string' => 'Hello']);
+    }
+
+    public function testCanSetTheResponseStatusCode(): void
+    {
+        Route::post('/example-route', function (): SimpleData {
+            return SimpleData::from('Hello')->withResponseStatus(202);
+        });
+
+        $this->postJson('/example-route')
+            ->assertStatus(202)
+            ->assertJson(['string' => 'Hello']);
+    }
+
+    public function testCanSetTheResponseStatusCodeOfADataCollection(): void
+    {
+        Route::post('/example-route', function (): DataCollection {
+            return SimpleData::collect(['Hello', 'World'], DataCollection::class)->withResponseStatus(202);
+        });
+
+        $this->postJson('/example-route')
+            ->assertStatus(202)
+            ->assertJson([
+                ['string' => 'Hello'],
+                ['string' => 'World'],
+            ]);
     }
 
     public function testCanFailValidation(): void

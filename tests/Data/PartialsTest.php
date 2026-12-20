@@ -1567,6 +1567,38 @@ class PartialsTest extends TestCase
         ], $data);
     }
 
+    public function testHandlesParsingIncludesOfNestedDataFromRequestWithMappedOutputName(): void
+    {
+        LazyData::setAllowedIncludes(['name']);
+
+        $dataClass = new class(Lazy::create(fn () => LazyData::from('Rick Astley'))) extends Data {
+            /**
+             * Create a data object with a mapped nested lazy property.
+             */
+            public function __construct(
+                #[MapOutputName('main_artist')]
+                public Lazy|LazyData $mainArtist,
+            ) {
+            }
+
+            /**
+             * Get the allowed request includes.
+             */
+            public static function allowedRequestIncludes(): ?array
+            {
+                return ['mainArtist'];
+            }
+        };
+
+        $request = Request::create('/', 'GET', ['include' => 'main_artist.name']);
+
+        $data = $dataClass->toResponse($request)->getData(true);
+
+        $this->assertSame([
+            'main_artist' => ['name' => 'Rick Astley'],
+        ], $data);
+    }
+
     public function testHandlesCircularDependencies(): void
     {
         $dataClass = new CircData(

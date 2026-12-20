@@ -25,6 +25,7 @@ class DataResource extends JsonResource implements ProvidesResourceWrapper
         protected readonly BaseData&AppendableData&ResponsableData $data,
         protected readonly array $transformed,
         protected readonly ?string $wrapper,
+        protected readonly ?int $responseStatus = null,
     ) {
         parent::__construct($data);
     }
@@ -66,6 +67,10 @@ class DataResource extends JsonResource implements ProvidesResourceWrapper
      */
     public function withResponse(Request $request, JsonResponse $response): void
     {
+        if ($this->responseStatus !== null) {
+            $response->setStatusCode($this->responseStatus);
+        }
+
         $this->data->withResponse($request, $response);
     }
 }

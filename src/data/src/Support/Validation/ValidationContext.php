@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Support\Validation;
 
+use UnitEnum;
+
 final readonly class ValidationContext
 {
     /**
@@ -13,6 +15,7 @@ final readonly class ValidationContext
         public mixed $payload,
         public mixed $fullPayload,
         public ValidationPath $path,
+        public string|UnitEnum|null $scenario = null,
     ) {
     }
 }

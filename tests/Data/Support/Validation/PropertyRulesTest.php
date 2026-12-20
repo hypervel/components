@@ -24,13 +24,13 @@ class PropertyRulesTest extends TestCase
         $this->assertEquals([new Required, new Prohibited, new Min(0)], $rules->all());
     }
 
-    public function testWillRemoveTheRuleIfANewVersionIsAdded(): void
+    public function testWillKeepRulesOfTheSameTypeWithDifferentParameters(): void
     {
         $rules = PropertyRules::create()
             ->add(new Min(10))
             ->add(new Min(314));
 
-        $this->assertEquals([new Min(314)], $rules->all());
+        $this->assertEquals([new Min(10), new Min(314)], $rules->all());
     }
 
     public function testCanRemoveRulesByType(): void
@@ -59,13 +59,25 @@ class PropertyRulesTest extends TestCase
         $this->assertEquals([new Required, new Nullable, new StringType], $rules->all());
     }
 
-    public function testAnyRequiringRuleReplacesEveryRequiringRule(): void
+    public function testCanRemoveSpecificRuleInstances(): void
+    {
+        $min = new Min(10);
+
+        $rules = PropertyRules::create()
+            ->add($min, new Min(10))
+            ->remove($min);
+
+        $this->assertEquals([new Min(10)], $rules->all());
+        $this->assertNotSame($min, $rules->all()[0]);
+    }
+
+    public function testMultipleRequiringRulesStack(): void
     {
         $rules = PropertyRules::create(new Required, new StringType)
             ->add(new RequiredIf('other', 'value'));
 
-        $this->assertEquals([new StringType, new RequiredIf('other', 'value')], $rules->all());
+        $this->assertEquals([new Required, new StringType, new RequiredIf('other', 'value')], $rules->all());
+        $this->assertTrue($rules->hasType(Required::class));
         $this->assertTrue($rules->hasType(RequiredIf::class));
-        $this->assertFalse($rules->hasType(Required::class));
     }
 }

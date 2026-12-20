@@ -17,6 +17,7 @@ use Hypervel\Data\Attributes\Validation\Numeric;
 use Hypervel\Data\Attributes\Validation\Present;
 use Hypervel\Data\Attributes\Validation\Required;
 use Hypervel\Data\Attributes\Validation\Rule;
+use Hypervel\Data\Attributes\Validation\RulesWhenScenario;
 use Hypervel\Data\Attributes\Validation\Sometimes;
 use Hypervel\Data\Attributes\Validation\StringType;
 use Hypervel\Data\Attributes\Validation\ValidationAttribute;
@@ -142,6 +143,7 @@ class DataValidationCompiler
             messages: $accumulator->messages,
             attributes: $accumulator->attributes,
             preservedPaths: $this->preservedPaths($accumulator),
+            containerPaths: $accumulator->containerPaths,
             additionalFields: $accumulator->additionalFields,
             allowedSubtrees: $accumulator->allowedSubtrees,
         );
@@ -182,6 +184,7 @@ class DataValidationCompiler
             messages: $accumulator->messages,
             attributes: $accumulator->attributes,
             preservedPaths: $this->preservedPaths($accumulator),
+            containerPaths: $accumulator->containerPaths,
             additionalFields: $accumulator->additionalFields,
             allowedSubtrees: $accumulator->allowedSubtrees,
         );
@@ -251,6 +254,11 @@ class DataValidationCompiler
         bool $observed = true,
     ): void {
         $dataClass = $this->dataClasses->get($class);
+
+        if ($observed && ! $path->isRoot()) {
+            $accumulator->containerPaths[] = $path;
+        }
+
         $resolveField = fn (FieldReference $reference, ValidationPath $referencePath): string => $this->resolveFieldReference(
             $reference,
             $referencePath,
@@ -267,6 +275,7 @@ class DataValidationCompiler
                 payload: $observed ? $state->currentPayload() : [],
                 fullPayload: $state->payload(),
                 path: $observed ? new ValidationPath($state->path()) : $path,
+                scenario: $state->context->scenario,
             )
             : null;
 
@@ -327,7 +336,7 @@ class DataValidationCompiler
                 // property's declared rules, such as an exclusion, still apply to it.
                 $declaredRules = [];
 
-                foreach ($this->declaredRuleAttributes($property) as $attribute) {
+                foreach ($this->declaredRuleAttributes($property, $state->context->scenario) as $attribute) {
                     array_push($declaredRules, ...$this->ruleDenormalizer->execute($attribute, $path, $resolveField));
                 }
 
@@ -495,6 +504,7 @@ class DataValidationCompiler
         bool $compileUnknownFields,
         ?DataClass $rootDataClass,
     ): void {
+        $accumulator->containerPaths[] = $path;
         $wireKey = $state->originalKey($property->name);
         $state->enterProperty($property->name, $property->inputPath($wireKey));
 
@@ -721,7 +731,7 @@ class DataValidationCompiler
         bool &$inferredRequired,
         Closure $resolveField,
     ): array {
-        $attributes = $this->declaredRuleAttributes($property);
+        $attributes = $this->declaredRuleAttributes($property, $state->context->scenario);
         $generatedRules = null;
 
         foreach ($state->context->beforeRulesHooks as $hook) {
@@ -799,7 +809,7 @@ class DataValidationCompiler
                     $hasValue,
                 );
 
-                // A declared attribute replaces the inferred rule of its type, as PropertyRules does for inferrers.
+                // A declared attribute replaces the inferred rule of its type.
                 foreach ($generatedRules as $index => $generatedRule) {
                     if (! is_string($generatedRule)) {
                         continue;
@@ -837,12 +847,24 @@ class DataValidationCompiler
      *
      * @return list<ValidationRule>
      */
-    protected function declaredRuleAttributes(DataProperty $property): array
-    {
+    protected function declaredRuleAttributes(
+        DataProperty $property,
+        string|UnitEnum|null $scenario = null,
+    ): array {
         $attributes = [];
 
         foreach ($property->attributes->all(ValidationRule::class) as $recipe) {
             $attribute = $recipe->newInstance();
+
+            if ($attribute instanceof RulesWhenScenario) {
+                if ($attribute->appliesTo($scenario)) {
+                    foreach ($attribute->rules as $rule) {
+                        array_push($attributes, ...$this->ruleNormalizer->execute($rule));
+                    }
+                }
+
+                continue;
+            }
 
             if ($attribute instanceof Rule) {
                 array_push($attributes, ...$this->ruleNormalizer->execute($attribute));
@@ -914,15 +936,18 @@ class DataValidationCompiler
         ValidationContext $context,
         ConstructionState $state,
     ): PropertyRules {
-        $rules = new PropertyRules;
+        $inferred = [];
 
         foreach ($inferredRules as $inferredRule) {
-            $rules->add(is_string($inferredRule) ? new (self::INFERRED_RULE_TYPES[$inferredRule]) : $inferredRule);
+            $inferred[] = is_string($inferredRule)
+                ? new (self::INFERRED_RULE_TYPES[$inferredRule])
+                : $inferredRule;
         }
 
+        $rules = PropertyRules::create(...$inferred);
+
         if ($attributes !== []) {
-            // Added together, so several declared requiring rules all remain.
-            $rules->add(...$attributes);
+            $rules->removeType(...$attributes)->add(...$attributes);
         }
 
         foreach ($state->ruleInferrers() as $inferrer) {

@@ -780,9 +780,10 @@ Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
 - In rule arrays, write `['required', 'string']` for two rules. The validator reads `['required|string']` as one rule named `required|string`. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
+- Omitted properties with default values still apply declared presence rules, including active `#[RulesWhenScenario]` presence rules, whereas Spatie skips omitted defaulted properties. See [validation scenarios](/docs/{{version}}/data-objects#validation-scenarios).
 - A named factory that receives a request and returns the finished object must validate the request itself.
 - When `from()` receives several payloads, the combined input is validated once, and a later explicit `null` replaces an earlier value.
-- Responses use the `200` status code for `POST` requests. Set `201` in `withResponse()` instead of overriding `calculateResponseStatus()`.
+- Responses use the `200` status code for `POST` requests. Set `201` with `withResponseStatus()` or in `withResponse()` instead of overriding `calculateResponseStatus()`.
 - Data classes whose properties share an input path or output key are rejected when first used.
 - Custom `pipeline()` overrides and `DataPipe` classes are not supported. Rebuild them with named factories, `prepareForPipeline()`, or factory hooks.
 - A value that a union property already accepts is kept, such as a string for `string|SongData` or an array for `array|Collection`, and validation applies the rules of the declared type that holds it. Declare `Collection` alone when the property should always hold a collection. See [type conversion](/docs/{{version}}/data-objects#type-conversion).

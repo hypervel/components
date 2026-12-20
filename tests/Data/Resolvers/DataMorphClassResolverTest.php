@@ -10,9 +10,12 @@ use Hypervel\Data\Attributes\PropertyForMorph;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataServiceProvider;
+use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use stdClass;
+use Stringable;
 
 class DataMorphClassResolverTest extends TestCase
 {
@@ -79,6 +82,60 @@ class DataMorphClassResolverTest extends TestCase
             TestMorphableNullableFooData::class,
             TestAbstractMorphableDataWithNullableBackedEnum::from(['type' => DummyBackedEnum::FOO]),
         );
+    }
+
+    public function testCanResolveMorphClassWithUnitEnumType(): void
+    {
+        $this->assertInstanceOf(
+            TestMorphableUnitFooData::class,
+            TestAbstractMorphableDataWithUnitEnum::from(['type' => TestMorphUnitEnum::Foo]),
+        );
+    }
+
+    public function testNormalizesStringableArrayAndObjectMorphValues(): void
+    {
+        $value = new class implements Stringable {
+            /**
+             * Convert the value to a discriminator string.
+             */
+            public function __toString(): string
+            {
+                return 'user';
+            }
+        };
+
+        $this->assertInstanceOf(
+            TestMorphableStringableUserData::class,
+            TestAbstractMorphableDataWithStringableInput::from(['type' => $value]),
+        );
+
+        foreach ([['user'], new stdClass] as $invalid) {
+            try {
+                TestAbstractMorphableDataWithStringableInput::from(['type' => $invalid]);
+                $this->fail('Expected CannotCreateAbstractClass.');
+            } catch (CannotCreateAbstractClass) {
+            }
+        }
+    }
+
+    public function testCanResolveMorphClassWithIntBackedEnumType(): void
+    {
+        $this->assertInstanceOf(
+            TestMorphableIntEnumOneData::class,
+            TestAbstractMorphableDataWithIntBackedEnum::from(['size' => 1]),
+        );
+        $this->assertInstanceOf(
+            TestMorphableIntEnumTwoData::class,
+            TestAbstractMorphableDataWithIntBackedEnum::from(['size' => '2']),
+        );
+
+        foreach (['small', '1.5'] as $invalid) {
+            try {
+                TestAbstractMorphableDataWithIntBackedEnum::from(['size' => $invalid]);
+                $this->fail('Expected CannotCreateAbstractClass.');
+            } catch (CannotCreateAbstractClass) {
+            }
+        }
     }
 }
 
@@ -170,5 +227,87 @@ abstract class TestAbstractMorphableDataWithNullableBackedEnum extends Data impl
 }
 
 class TestMorphableNullableFooData extends TestAbstractMorphableDataWithNullableBackedEnum
+{
+}
+
+enum TestMorphUnitEnum
+{
+    case Foo;
+    case Boo;
+}
+
+abstract class TestAbstractMorphableDataWithUnitEnum extends Data implements PropertyMorphableData
+{
+    #[PropertyForMorph]
+    public TestMorphUnitEnum $type;
+
+    /**
+     * Get the subclass for the given unit enum discriminator.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return $properties['type'] === TestMorphUnitEnum::Foo ? TestMorphableUnitFooData::class : null;
+    }
+}
+
+class TestMorphableUnitFooData extends TestAbstractMorphableDataWithUnitEnum
+{
+}
+
+abstract class TestAbstractMorphableDataWithStringableInput extends Data implements PropertyMorphableData
+{
+    #[PropertyForMorph]
+    public string $type;
+
+    /**
+     * Get the subclass for the normalized string discriminator.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return self::resolveClass($properties['type']);
+    }
+
+    /**
+     * Enforce a nullable string discriminator type and resolve the concrete class.
+     */
+    protected static function resolveClass(?string $type): ?string
+    {
+        return $type === 'user' ? TestMorphableStringableUserData::class : null;
+    }
+}
+
+class TestMorphableStringableUserData extends TestAbstractMorphableDataWithStringableInput
+{
+}
+
+enum TestMorphIntBackedEnum: int
+{
+    case One = 1;
+    case Two = 2;
+}
+
+abstract class TestAbstractMorphableDataWithIntBackedEnum extends Data implements PropertyMorphableData
+{
+    #[PropertyForMorph]
+    public TestMorphIntBackedEnum $size;
+
+    /**
+     * Get the subclass for the normalized int-backed enum discriminator.
+     */
+    public static function morph(array $properties): ?string
+    {
+        return match ($properties['size']?->name) {
+            'One' => TestMorphableIntEnumOneData::class,
+            'Two' => TestMorphableIntEnumTwoData::class,
+            default => null,
+        };
+    }
+}
+
+class TestMorphableIntEnumOneData extends TestAbstractMorphableDataWithIntBackedEnum
+{
+}
+
+class TestMorphableIntEnumTwoData extends TestAbstractMorphableDataWithIntBackedEnum
 {
 }
