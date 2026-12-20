@@ -705,7 +705,7 @@ class CourierDatabaseTest extends TestCase
 }
 ```
 
-By default, `#[DefineDatabase]` defers the callback until after the database traits have been set up. With `LazilyRefreshDatabase`, paths registered by the callback are included in the refresh on the first query. You may disable deferral by passing `defer: false`:
+By default, `#[DefineDatabase]` defers the callback until the database traits are ready. With `LazilyRefreshDatabase`, the callback's first query or transaction triggers the refresh. Testbench includes paths registered before that point in the refresh and runs migrations loaded afterward immediately. You may disable deferral by passing `defer: false`:
 
 ```php
 #[DefineDatabase('loadCourierMigrations', defer: false)]
@@ -922,6 +922,8 @@ PHP);
 ```
 
 The `defineCacheRoutes` method writes a temporary route file into the runtime skeleton, runs `route:cache`, reloads the application, and removes the generated files during teardown.
+
+If you use a transaction-based database testing trait, reloading the application rolls back the current test transaction. Create any records you need after the reload or use `defineDatabaseSeeders` with `RefreshDatabase` to seed each application.
 
 Reloading creates a new application without running your test's `setUp` method again. If the reloaded application also needs setup from that method, register it with `afterApplicationRefreshed` before calling `parent::setUp()`. These callbacks run before the test case's traits are set up, and again each time the application is reloaded:
 

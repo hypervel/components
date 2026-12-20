@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Concerns;
 
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Foundation\Testing\DatabaseTransactions;
+use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabase;
+use Throwable;
+
 /**
  * Composes the Testbench testing concerns into a single upstream-facing trait.
  *
@@ -31,7 +37,39 @@ trait Testing
      */
     protected function reloadApplication(): void
     {
-        $this->tearDownTheTestbenchEnvironment();
+        // A reload inside a test replaces its database wrapper without rerunning user hooks.
+        $databaseTrait = null;
+
+        if (Coroutine::inCoroutine() && $this->runsTestsInCoroutine() && $this->shouldBootFrameworkForTest()) {
+            $uses = static::cachedUsesForTestCase();
+            $trait = $uses[LazilyRefreshDatabase::class] ?? $uses[RefreshDatabase::class] ?? $uses[DatabaseTransactions::class] ?? null;
+            $databaseTrait = $trait === null ? null : class_basename($trait);
+        }
+
+        $exception = null;
+
+        try {
+            if ($databaseTrait !== null && $this->app !== null) {
+                $this->{'tearDown' . $databaseTrait . 'InCoroutine'}();
+            }
+        } catch (Throwable $throwable) {
+            $exception = $throwable;
+        }
+
+        try {
+            $this->tearDownTheTestbenchEnvironment();
+        } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
+        if ($exception !== null) {
+            throw $exception;
+        }
+
         $this->setUpTheTestbenchEnvironment();
+
+        if ($databaseTrait !== null) {
+            $this->{'setUp' . $databaseTrait . 'InCoroutine'}();
+        }
     }
 }

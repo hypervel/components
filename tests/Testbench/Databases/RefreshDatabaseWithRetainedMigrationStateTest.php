@@ -87,6 +87,21 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     }
 
     #[Test]
+    #[WithConfig('database.connections.testing.pool.testing_enabled', true)]
+    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWrites')]
+    public function itRestartsTheTransactionAndSeedsTheReloadedApplication(): void
+    {
+        $original = DB::connection();
+        $original->table('testbench_users')->where('id', 42)->delete();
+
+        $this->reloadApplication();
+
+        $this->assertNotSame($original, DB::connection());
+        $this->assertSame(1, DB::transactionLevel());
+        $this->assertSame('seed@example.org', DB::table('testbench_users')->where('id', 42)->value('email'));
+    }
+
+    #[Test]
     #[Depends('itReusesTheMigratedSchemaWithoutKeepingWrites')]
     #[WithMigration('notifications')]
     public function itAddsMethodSpecificMigrations(): void
