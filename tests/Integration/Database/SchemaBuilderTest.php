@@ -1015,6 +1015,7 @@ class SchemaBuilderTest extends DatabaseTestCase
         ));
     }
 
+    // PostgreSQL added virtual columns in 18. The other drivers already support them.
     #[RequiresDatabase(['mysql', 'mariadb', 'sqlite', 'pgsql' => '>=18'])]
     public function testGettingGeneratedColumns(): void
     {

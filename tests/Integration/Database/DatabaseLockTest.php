@@ -56,6 +56,7 @@ class DatabaseLockTest extends DatabaseTestCase
     #[RequiresDatabase(['mysql', 'mariadb'])]
     public function testOverlongLockNamesFailWithoutLeavingATruncatedLock(): void
     {
+        // INSERT IGNORE would silently truncate the lock name on MySQL and MariaDB.
         try {
             Cache::store('database')->lock(str_repeat('a', 300))->get();
             $this->fail('The overlong lock name was accepted.');

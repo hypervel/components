@@ -21,6 +21,7 @@ class SchemaBuilderSchemaNameTest extends DatabaseTestCase
         parent::setUp();
 
         if ($this->usesSqliteInMemoryDatabaseConnection()) {
+            // Our shared suite already runs on file-backed SQLite, so Laravel's SQLite subclass would run these tests twice.
             $this->markTestSkipped('SQLite schema names require a file-backed database.');
         }
     }
