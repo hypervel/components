@@ -12,6 +12,7 @@ use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Arr;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Database\MigrateProcessor;
@@ -99,7 +100,7 @@ trait InteractsWithMigrations
      */
     protected function shouldRegisterMigrationPaths(): bool
     {
-        return $this->registeringMigrationPaths;
+        return $this->registeringMigrationPaths && ! RefreshDatabaseState::$lazilyRefreshed;
     }
 
     /**

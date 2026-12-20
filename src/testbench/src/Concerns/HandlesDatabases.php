@@ -21,6 +21,7 @@ use Hypervel\Support\Env;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
+use Hypervel\Testbench\Features\FeaturesCollection;
 use Hypervel\Testbench\Features\TestingFeature;
 
 use function array_replace;
@@ -48,6 +49,13 @@ trait HandlesDatabases
     protected static array $parallelTestingDatabases = [];
 
     /**
+     * Callbacks that may make the first query on a lazily refreshed database.
+     *
+     * @var null|FeaturesCollection<int, mixed>
+     */
+    private ?FeaturesCollection $deferredDatabaseCallbacks = null;
+
+    /**
      * Setup database requirements.
      *
      * @internal
@@ -57,6 +65,12 @@ trait HandlesDatabases
     protected function setUpDatabaseRequirements(Closure $callback): void
     {
         $app = hypervel_or_fail($this->app);
+        $uses = static::cachedUsesForTestCase();
+        $this->deferredDatabaseCallbacks = null;
+
+        if (isset($uses[RefreshDatabase::class])) {
+            $this->seedAfterRefresh = null; // @phpstan-ignore property.notFound (provided by RefreshDatabase, checked above)
+        }
 
         $prepareDatabase = TestingFeature::once($this->ensureParallelDatabaseExists(...));
         // Dispatch directly so matching requirements can prepare the worker database before checking its version.
@@ -73,7 +87,6 @@ trait HandlesDatabases
         }
 
         // Migration hooks may query before the database traits run.
-        $uses = static::cachedUsesForTestCase();
         $usesMigrations = isset($uses[RefreshDatabase::class])
             || isset($uses[DatabaseMigrations::class])
             || isset($uses[DatabaseTruncation::class]);
@@ -110,26 +123,52 @@ trait HandlesDatabases
             $this->registeringMigrationPaths = false;
         }
 
-        $callback();
+        if (isset($uses[LazilyRefreshDatabase::class])) {
+            $this->deferredDatabaseCallbacks = $attributeCallbacks;
+            $callback();
+            return;
+        }
 
-        // A deferred migration path still belongs to the first lazy refresh.
-        $lazy = isset($uses[LazilyRefreshDatabase::class]);
-        $this->registeringMigrationPaths = $lazy && ! RefreshDatabaseState::$migrated && ! RefreshDatabaseState::$lazilyRefreshed;
+        $callback();
+        $attributeCallbacks->handle();
+
+        $this->setUpDatabaseSeeders(defer: isset($uses[RefreshDatabase::class]) && $this->runsTestsInCoroutine());
+    }
+
+    /**
+     * Run deferred definitions once the first query can start the test transaction.
+     */
+    protected function afterRegisteringLazyDatabaseRefresh(): void
+    {
+        $callbacks = $this->deferredDatabaseCallbacks;
+        $this->deferredDatabaseCallbacks = null;
+
+        if ($callbacks === null) {
+            return;
+        }
+
+        $this->registeringMigrationPaths = ! RefreshDatabaseState::$migrated;
 
         try {
-            $attributeCallbacks->handle();
+            $callbacks->handle();
         } finally {
             $this->registeringMigrationPaths = false;
         }
 
-        if (isset($uses[RefreshDatabase::class])
-            && ($this->runsTestsInCoroutine() || ($lazy && ! RefreshDatabaseState::$lazilyRefreshed))) {
-            // @phpstan-ignore property.notFound (provided by RefreshDatabase, checked above)
-            $this->seedAfterRefresh = static fn (self $test) => $test->defineDatabaseSeeders();
-            return;
-        }
+        $this->setUpDatabaseSeeders(defer: ! RefreshDatabaseState::$lazilyRefreshed);
+    }
 
-        $this->defineDatabaseSeeders();
+    /**
+     * Wait for the wrapper transaction if database refresh is still pending.
+     */
+    private function setUpDatabaseSeeders(bool $defer): void
+    {
+        if ($defer) {
+            // @phpstan-ignore property.notFound (only deferred for tests using RefreshDatabase)
+            $this->seedAfterRefresh = static fn (self $test) => $test->defineDatabaseSeeders();
+        } else {
+            $this->defineDatabaseSeeders();
+        }
     }
 
     /**

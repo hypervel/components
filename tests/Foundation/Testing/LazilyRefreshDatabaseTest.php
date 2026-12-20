@@ -115,6 +115,7 @@ class LazilyRefreshDatabaseTest extends TestCase
 
         $this->refreshDatabase();
         $this->app->make('db')->connection('optout')->select('select 1');
+        $this->app->make('db')->connection('testing')->select('select 1');
 
         $this->assertSame([
             ['migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false]],
@@ -140,6 +141,11 @@ class LazilyRefreshDatabaseTest extends TestCase
             $this->assertSame(0, $this->transactionCount);
             $this->assertSame(0, $this->rollbackCount);
         }
+
+        $this->refreshFailure = null;
+        $this->app->instance(KernelContract::class, new ConsoleKernelSpy);
+        $this->app->make('db')->connection('testing2')->select('select 1');
+        $this->assertSame(1, $this->transactionCount);
     }
 
     public function testLazyTeardownRunsOnlyAfterSuccessfulRefresh(): void

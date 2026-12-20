@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Testing;
 
 use Throwable;
 
+use function method_exists;
 use function property_exists;
 
 trait LazilyRefreshDatabase
@@ -42,11 +43,14 @@ trait LazilyRefreshDatabase
 
         $database = $this->app->make('db');
 
-        $callback = function (): void {
-            if (RefreshDatabaseState::$lazilyRefreshed) {
+        // Teardown can reset the shared schema state before its own queries finish.
+        $refreshed = false;
+        $callback = function () use (&$refreshed): void {
+            if ($refreshed || RefreshDatabaseState::$lazilyRefreshed) {
                 return;
             }
 
+            $refreshed = true;
             RefreshDatabaseState::$lazilyRefreshed = true;
             $hasMockConsoleOutput = property_exists($this, 'mockConsoleOutput');
             $shouldMockOutput = $hasMockConsoleOutput ? $this->mockConsoleOutput : null;
@@ -62,6 +66,7 @@ trait LazilyRefreshDatabase
                     $this->baseSetUpRefreshDatabaseInCoroutine();
                 }
             } catch (Throwable $throwable) {
+                $refreshed = false;
                 RefreshDatabaseState::$lazilyRefreshed = false;
 
                 throw $throwable;
@@ -75,6 +80,10 @@ trait LazilyRefreshDatabase
         foreach ($this->connectionsToTransact() as $connection) {
             $database->connection($connection)->beforeStartingTransaction($callback);
             $database->connection($connection)->beforeExecuting($callback);
+        }
+
+        if (method_exists($this, 'afterRegisteringLazyDatabaseRefresh')) {
+            $this->afterRegisteringLazyDatabaseRefresh();
         }
     }
 

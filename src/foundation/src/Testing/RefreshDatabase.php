@@ -280,8 +280,11 @@ trait RefreshDatabase
     {
         $this->afterRefreshingDatabase();
 
-        if ($this->seedAfterRefresh !== null) {
-            ($this->seedAfterRefresh)($this);
+        $seeder = $this->seedAfterRefresh;
+        $this->seedAfterRefresh = null;
+
+        if ($seeder !== null) {
+            $seeder($this);
         }
     }
 
