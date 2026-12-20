@@ -26,7 +26,6 @@ use Hypervel\Support\Facades\ParallelTesting;
 use ReflectionClass;
 use Throwable;
 
-use function Hypervel\Coroutine\run;
 use function method_exists;
 
 trait InteractsWithTestCaseLifecycle
@@ -425,33 +424,5 @@ trait InteractsWithTestCaseLifecycle
     protected function preserveTransactionContext(): void
     {
         DatabaseTransactionsManager::copyToNonCoroutineState();
-    }
-
-    /**
-     * Ensure callback is executed in coroutine.
-     *
-     * Exceptions are captured and re-thrown outside the coroutine context
-     * so they propagate correctly to PHPUnit (e.g., for markTestSkipped).
-     */
-    protected function runInCoroutine(callable $callback): void
-    {
-        if (Coroutine::inCoroutine()) {
-            $callback();
-            return;
-        }
-
-        $exception = null;
-
-        run(function () use ($callback, &$exception) {
-            try {
-                $callback();
-            } catch (Throwable $e) {
-                $exception = $e;
-            }
-        });
-
-        if ($exception !== null) {
-            throw $exception;
-        }
     }
 }

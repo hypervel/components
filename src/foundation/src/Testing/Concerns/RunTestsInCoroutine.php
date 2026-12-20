@@ -103,7 +103,7 @@ trait RunTestsInCoroutine
                     $this->invokeSetupInCoroutine();
                 }
 
-                $testResult = $this->{$methodName}(...$testArguments);
+                $testResult = parent::invokeTestMethod($methodName, $testArguments);
             } catch (Throwable $e) {
                 $exception = $e;
             } finally {
@@ -143,6 +143,41 @@ trait RunTestsInCoroutine
     }
 
     /**
+     * Run a test or lifecycle callback with PHPUnit's output buffer in the active coroutine.
+     */
+    protected function runInCoroutine(callable $callback): void
+    {
+        if (Coroutine::getCid() !== -1) {
+            $callback();
+            return;
+        }
+
+        $exception = null;
+        $this->suspendOutputBuffering();
+
+        try {
+            run(function () use ($callback, &$exception): void {
+                $this->resumeOutputBuffering();
+
+                try {
+                    $callback();
+                } catch (Throwable $throwable) {
+                    // Rethrow outside Swoole so PHPUnit handles failures and skips.
+                    $exception = $throwable;
+                } finally {
+                    $this->suspendOutputBuffering();
+                }
+            });
+        } finally {
+            $this->resumeOutputBuffering();
+        }
+
+        if ($exception !== null) {
+            throw $exception;
+        }
+    }
+
+    /**
      * Run the test while preserving PHPUnit's native deadline for non-yielding code.
      *
      * @param Closure(?float): void $test
@@ -152,7 +187,7 @@ trait RunTestsInCoroutine
         $handler = pcntl_signal_get_handler(SIGALRM);
         $remaining = is_callable($handler) ? pcntl_alarm(0) : 0;
         if ($remaining === 0) {
-            run(static fn () => $test(null));
+            $this->runInCoroutine(static fn () => $test(null));
             return;
         }
 
@@ -172,7 +207,7 @@ trait RunTestsInCoroutine
 
         try {
             pcntl_alarm($remaining);
-            run(static fn () => $test($deadline));
+            $this->runInCoroutine(static fn () => $test($deadline));
         } finally {
             try {
                 if ($timeoutException !== null) {
