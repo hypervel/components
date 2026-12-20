@@ -211,7 +211,7 @@ class PasskeysTenancyIntegrationTest extends TestCase
         ]);
         $this->assertSame('shared.example.test', Passkeys::relyingPartyId());
         $this->assertSame(['https://shared.example.test'], Passkeys::allowedOrigins());
-        $this->assertFalse(Passkeys::hasRequestAwareAllowedOrigins());
+        $this->assertFalse(Passkeys::hasDynamicAllowedOrigins());
 
         config([
             'passkeys.relying_party_id' => '',
@@ -222,12 +222,12 @@ class PasskeysTenancyIntegrationTest extends TestCase
 
         // Tier 1: explicit app resolver overrides everything and fails closed on empty result.
         Passkeys::resolveRelyingPartyIdUsing(static fn (): string => 'callback.example.test');
-        Passkeys::resolveAllowedOriginsUsing(static fn (): array => ['https://callback.example.test']);
+        Passkeys::allowedOriginsUsing(static fn (): array => ['https://callback.example.test']);
         $this->assertSame('callback.example.test', Passkeys::relyingPartyId());
         $this->assertSame(['https://callback.example.test'], Passkeys::allowedOrigins());
 
         Passkeys::resolveRelyingPartyIdUsing(static fn (): string => '');
-        Passkeys::resolveAllowedOriginsUsing(static fn (): array => []);
+        Passkeys::allowedOriginsUsing(static fn (): array => []);
         $this->assertThrows(fn () => Passkeys::relyingPartyId(), RuntimeException::class);
         $this->assertThrows(fn () => Passkeys::allowedOrigins(), RuntimeException::class);
     }
@@ -267,7 +267,7 @@ class PasskeysTenancyIntegrationTest extends TestCase
                 ),
             ));
 
-            $this->assertTrue(Passkeys::hasRequestAwareAllowedOrigins());
+            $this->assertTrue(Passkeys::hasDynamicAllowedOrigins());
 
             WebAuthn::assertionValidator()->check(
                 credentialRecord: $source,

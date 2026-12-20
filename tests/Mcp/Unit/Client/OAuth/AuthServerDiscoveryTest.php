@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
+use function str_starts_with;
 
 class AuthServerDiscoveryTest extends TestCase
 {
@@ -127,6 +128,47 @@ class AuthServerDiscoveryTest extends TestCase
         $this->assertSame('https://auth.test', (new AuthServerDiscovery)->discover('https://mcp.test/mcp')->server->issuer);
     }
 
+    #[TestWith(['https://auth.test/', 'https://auth.test'], 'advertised with slash')]
+    #[TestWith(['https://auth.test', 'https://auth.test/'], 'issuer with slash')]
+    #[TestWith(['https://auth.test/tenant/', 'https://auth.test/tenant'], 'path advertised with slash')]
+    public function testAcceptsAnIssuerThatDiffersFromTheAdvertisedAuthorizationServerOnlyByATrailingSlash(string $advertised, string $issuer): void
+    {
+        $this->resolveHosts(['mcp.test' => ['93.184.216.34'], 'auth.test' => ['93.184.216.34']]);
+
+        Http::fake([
+            'https://mcp.test/.well-known/oauth-protected-resource/mcp' => Http::response(['authorization_servers' => [$advertised]]),
+            'https://auth.test/.well-known/oauth-authorization-server*' => Http::response([
+                'issuer' => $issuer,
+                'authorization_endpoint' => 'https://auth.test/authorize',
+                'token_endpoint' => 'https://auth.test/token',
+            ]),
+        ]);
+
+        $this->assertSame($issuer, (new AuthServerDiscovery)->discover('https://mcp.test/mcp')->server->issuer);
+    }
+
+    #[TestWith(['https://auth.test/', 'https://auth.test/tenant'], 'different path')]
+    #[TestWith(['https://auth.test//', 'https://auth.test'], 'double slash')]
+    #[TestWith(['https://auth.test/', 'https://other.test'], 'different host')]
+    public function testRejectsAnIssuerThatDiffersFromTheAdvertisedAuthorizationServerByMoreThanATrailingSlash(string $advertised, string $issuer): void
+    {
+        $this->resolveHosts(['mcp.test' => ['93.184.216.34'], 'auth.test' => ['93.184.216.34']]);
+
+        Http::fake([
+            'https://mcp.test/.well-known/oauth-protected-resource/mcp' => Http::response(['authorization_servers' => [$advertised]]),
+            'https://auth.test/.well-known/oauth-authorization-server*' => Http::response([
+                'issuer' => $issuer,
+                'authorization_endpoint' => 'https://auth.test/authorize',
+                'token_endpoint' => 'https://auth.test/token',
+            ]),
+        ]);
+
+        $this->expectException(OAuthException::class);
+        $this->expectExceptionMessageIsOrContains('did not match the expected issuer');
+
+        (new AuthServerDiscovery)->discover('https://mcp.test/mcp');
+    }
+
     public function testRejectsHostsThatDoNotResolve(): void
     {
         $this->resolveHosts(['mcp.test' => ['93.184.216.34'], 'meta.test' => []]);
@@ -210,6 +252,28 @@ class AuthServerDiscoveryTest extends TestCase
 
     // REMOVED: skipping resolution behind an HTTPS proxy, and rejecting local names unresolved there.
     // DNS is resolved and validated locally behind ordinary proxies; a policy selects proxies that resolve themselves.
+
+    #[TestWith(['payments.prod.svc', '10.0.0.5'], 'private service name')]
+    #[TestWith(['2130706433', '127.0.0.1'], 'decimal loopback')]
+    public function testRejectsHostsResolvingToPrivateAddressesWhenAnHttpsProxyIsConfigured(string $host, string $address): void
+    {
+        $this->resolveHosts(['mcp.example.com' => ['93.184.216.34'], $host => [$address]]);
+
+        Http::fake([
+            'https://mcp.example.com/.well-known/oauth-protected-resource/mcp' => Http::response([
+                'authorization_servers' => ["https://{$host}"],
+            ]),
+        ]);
+
+        $this->withEnvironmentValues(
+            ['HTTPS_PROXY' => 'http://proxy.test:3128'],
+            function () use ($host, $address): void {
+                $this->assertDiscoveryRejects($address, 'https://mcp.example.com/mcp');
+
+                Http::assertNotSent(static fn (Request $request): bool => str_starts_with($request->url(), "https://{$host}/"));
+            },
+        );
+    }
 
     public function testStillResolvesHostsWhenOnlyAnHttpProxyIsConfigured(): void
     {

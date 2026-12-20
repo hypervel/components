@@ -24,6 +24,7 @@ class Providers
     public static function embeddings(): array
     {
         return [
+            'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY', 1024],
             'openai' => ['openai', 'OPENAI_API_KEY', 1536],
             'voyageai' => ['voyageai', 'VOYAGEAI_API_KEY', 1024],
         ];
@@ -125,6 +126,7 @@ class Providers
     {
         return [
             'gemini' => ['gemini', 'GEMINI_API_KEY'],
+            'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY'],
             'openai' => ['openai', 'OPENAI_API_KEY'],
             'openrouter' => ['openrouter', 'OPENROUTER_API_KEY'],
             'typesafe' => ['typesafe', 'TYPESAFE_API_KEY'],
@@ -138,6 +140,7 @@ class Providers
     {
         return [
             'gemini' => ['gemini', 'GEMINI_API_KEY'],
+            'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY'],
             'openai' => ['openai', 'OPENAI_API_KEY'],
             'openrouter' => ['openrouter', 'OPENROUTER_API_KEY'],
             'typesafe' => ['typesafe', 'TYPESAFE_API_KEY'],

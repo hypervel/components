@@ -372,6 +372,8 @@ SQLite URI databases cannot be automatically isolated for parallel testing. Conf
 
 Read and write endpoints that define their own `database` or `url` values cannot be automatically isolated either. Configure the endpoints to inherit one database identity from the primary connection, or use the `--without-databases` option.
 
+PostgreSQL connections that set `connect_via_database` cannot be automatically isolated either, because the connector opens the configured alias instead of the suffixed database name. Remove `connect_via_database`, or use the `--without-databases` option.
+
 By default, test databases persist between calls to the `test` Artisan command so that they can be used again by subsequent `test` invocations. However, you may re-create them using the `--recreate-databases` option:
 
 ```shell

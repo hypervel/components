@@ -386,7 +386,7 @@ Configure your region using `AWS_BEDROCK_REGION`. You may authenticate with `AWS
 <a name="laravel-cloud-ai-gateway"></a>
 ### Laravel Cloud AI Gateway
 
-The `laravel-cloud` provider sends text generation through the Laravel Cloud AI gateway using `LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY`. Name models by their gateway catalog IDs, such as `anthropic/claude-sonnet-5` or `openai/gpt-5-4`. Claude models use the gateway's Anthropic Messages endpoint and every other model uses its Open Responses endpoint:
+The `laravel-cloud` provider sends text generation, embeddings, and classification through the Laravel Cloud AI gateway using `LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY`. Name models by their gateway catalog IDs, such as `anthropic/claude-sonnet-5-5` or `openai/gpt-5-4`. Claude models use the gateway's Anthropic Messages endpoint, other text models and embeddings use its OpenAI-compatible endpoints, and classification uses its Cloudflare Clef endpoint:
 
 ```php
 $response = (new SalesCoach)->prompt('Analyze this sales transcript...', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
@@ -407,9 +407,9 @@ The AI SDK supports a variety of providers across its features. The following ta
 | Images | OpenAI, Gemini, xAI, Azure, Bedrock, OpenRouter |
 | TTS | OpenAI, ElevenLabs, Gemini, Mistral, OpenRouter |
 | STT | OpenAI, OpenAI Compatible, ElevenLabs, Groq, Mistral, Gemini, OpenRouter |
-| Embeddings | OpenAI, OpenAI Compatible, Gemini, Azure, Bedrock, Cohere, Mistral, Jina, VoyageAI, Ollama, OpenRouter |
+| Embeddings | OpenAI, OpenAI Compatible, Gemini, Azure, Bedrock, Cohere, Mistral, Jina, VoyageAI, Ollama, OpenRouter, Laravel Cloud |
 | Reranking | Cohere, Jina, VoyageAI, Bedrock, OpenRouter |
-| Classification | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter |
+| Classification | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter, Laravel Cloud |
 | Files | OpenAI, Anthropic, Gemini, Azure, OpenRouter |
 | Vector Stores | OpenAI, Gemini, Azure |
 
@@ -2976,6 +2976,7 @@ The `Hypervel\Ai\Transcription` class may be used to generate a transcript of th
 use Hypervel\Ai\Transcription;
 
 $transcript = Transcription::fromPath('/home/hypervel/audio.mp3')->generate();
+$transcript = Transcription::fromUrl('https://example.com/audio.mp3')->generate();
 $transcript = Transcription::fromStorage('audio.mp3')->generate();
 $transcript = Transcription::fromUpload($request->file('audio'))->generate();
 

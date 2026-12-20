@@ -228,6 +228,31 @@ class StorePasskeyTest extends TestCase
         app(StorePasskey::class)($user, 'Test Passkey', $credential, $options);
     }
 
+    public function testItRejectsAnAttestationCreatedForADifferentChallenge(): void
+    {
+        config()->set('passkeys.allowed_origins', ['https://localhost']);
+        config()->set('passkeys.relying_party_id', 'localhost');
+
+        $user = User::create([
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
+        ]);
+
+        $credential = WebAuthn::fromJson(
+            json_encode($this->createRegistrationCredential(), JSON_THROW_ON_ERROR),
+            PublicKeyCredential::class,
+        );
+
+        try {
+            $this->expectException(InvalidPasskeyException::class);
+            $this->expectExceptionMessageIsOrContains('Unable to register passkey');
+
+            app(StorePasskey::class)($user, 'My MacBook', $credential, $this->createRegistrationOptions($user));
+        } finally {
+            $this->assertSame(0, $user->passkeys()->count());
+        }
+    }
+
     public function testItUsesTheRelyingPartyIdStoredInRegistrationOptions(): void
     {
         $user = User::create([

@@ -306,6 +306,81 @@ class TestDatabasesTest extends TestCase
         ]];
     }
 
+    #[DataProvider('unsupportedPostgresConnectViaDatabaseConfigurations')]
+    public function testPostgresConnectViaDatabaseIsRejectedBeforeConnectionResolution(
+        array $configuration
+    ): void {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(
+            'PostgreSQL connections using connect_via_database cannot be automatically managed during parallel testing. '
+            . 'Remove connect_via_database or run with --without-databases.'
+        );
+
+        $this->whenNotUsingInMemoryDatabase(
+            'pgsql',
+            'testing',
+            false,
+            static function (): void {
+            },
+            $configuration,
+            false,
+        );
+    }
+
+    public static function unsupportedPostgresConnectViaDatabaseConfigurations(): iterable
+    {
+        yield 'top-level alias' => [[
+            'connect_via_database' => 'testing_pool',
+        ]];
+
+        yield 'associative write alias' => [[
+            'write' => ['connect_via_database' => 'testing_pool'],
+        ]];
+
+        yield 'list read alias' => [[
+            'read' => [
+                ['host' => 'read-one'],
+                ['connect_via_database' => 'testing_pool'],
+            ],
+        ]];
+
+        yield 'query-derived alias' => [[
+            'url' => 'pgsql://worker:secret@host/testing?connect_via_database=testing_pool',
+        ]];
+    }
+
+    public function testPostgresPortOnlyOverrideAndWithoutDatabasesRemainSupported(): void
+    {
+        $callbackDatabase = null;
+
+        $this->whenNotUsingInMemoryDatabase(
+            'pgsql',
+            'testing',
+            false,
+            function (string $database) use (&$callbackDatabase): void {
+                $callbackDatabase = $database;
+            },
+            ['connect_via_port' => 6432, 'connect_via_database' => null],
+        );
+
+        $this->assertSame('testing', $callbackDatabase);
+
+        $called = false;
+
+        $this->whenNotUsingInMemoryDatabase(
+            'pgsql',
+            'testing',
+            true,
+            function () use (&$called): void {
+                $called = true;
+            },
+            ['connect_via_database' => 'testing_pool'],
+            false,
+        );
+
+        $this->assertFalse($called);
+    }
+
     protected function switchToDatabase(string $database): void
     {
         $instance = new class {

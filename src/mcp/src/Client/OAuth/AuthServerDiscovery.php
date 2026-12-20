@@ -18,6 +18,7 @@ use Hypervel\Mcp\Client\Middleware\RestrictHeadersToOrigin;
 use Hypervel\Mcp\Client\OAuth\Concerns\InteractsWithOAuthEndpoints;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Support\Str;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
@@ -97,7 +98,7 @@ class AuthServerDiscovery
 
         $serverMetadata = $this->fetchMetadata($issuer);
 
-        if (! hash_equals($issuer, $serverMetadata->issuer)) {
+        if (! hash_equals(Str::chopEnd($issuer, '/'), Str::chopEnd($serverMetadata->issuer, '/'))) {
             throw new OAuthException("Authorization server issuer [{$serverMetadata->issuer}] did not match the expected issuer [{$issuer}].");
         }
 

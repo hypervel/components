@@ -14,6 +14,7 @@ use Hypervel\Passport\Bridge\DeviceCodeRepository as BridgeDeviceCodeRepository;
 use Hypervel\Passport\Bridge\RefreshToken;
 use Hypervel\Passport\Bridge\RefreshTokenRepository as BridgeRefreshTokenRepository;
 use Hypervel\Passport\Database\Factories\ClientFactory;
+use Hypervel\Passport\Passport;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 
@@ -94,6 +95,29 @@ class RevokedTest extends PassportTestCase
         $this->persistNewRefreshToken($repository, 'tokenId');
 
         $this->assertFalse($repository->isRefreshTokenRevoked('tokenId'));
+    }
+
+    public function testARefreshTokenIsRevokedIfItsAccessTokenCannotBeFound(): void
+    {
+        $repository = $this->refreshTokenRepository();
+        $this->persistNewRefreshToken($repository, 'tokenId');
+
+        Passport::token()->newQuery()->whereKey('accessTokenId')->delete();
+
+        $this->assertTrue($repository->isRefreshTokenRevoked('tokenId'));
+    }
+
+    public function testReplayingARevokedRefreshTokenStillRevokesItsFamilyAfterItsAccessTokenIsDeleted(): void
+    {
+        $repository = $this->refreshTokenRepository();
+        $this->persistNewRefreshToken($repository, 'tokenId');
+        $familyId = Passport::refreshToken()->newQuery()->whereKey('tokenId')->value('family_id');
+
+        $repository->revokeRefreshToken('tokenId');
+        Passport::token()->newQuery()->whereKey('accessTokenId')->delete();
+
+        $this->assertTrue($repository->isRefreshTokenRevoked('tokenId'));
+        $this->assertNotNull(Passport::refreshTokenFamily()->newQuery()->whereKey($familyId)->value('revoked_at'));
     }
 
     public function testItCanDetermineIfADeviceCodeIsRevoked(): void
@@ -179,6 +203,9 @@ class RevokedTest extends PassportTestCase
     {
         $accessToken = new AccessToken('1', [], new Client('clientId'));
         $accessToken->setIdentifier('accessTokenId');
+        $accessToken->setExpiryDateTime(CarbonImmutable::now());
+
+        $this->accessTokenRepository()->persistNewAccessToken($accessToken);
 
         $refreshToken = new RefreshToken;
         $refreshToken->setIdentifier($id);

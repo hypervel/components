@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testbench\Attributes;
 
 use Attribute;
+use Closure;
 use Hypervel\Testbench\Contracts\Attributes\Resolvable;
 use Hypervel\Testbench\Contracts\Attributes\TestingFeature;
 
@@ -23,7 +24,7 @@ final class Define implements Resolvable
      */
     public function __construct(
         public readonly string $group,
-        public readonly string $method
+        public readonly Closure|string $method
     ) {
     }
 

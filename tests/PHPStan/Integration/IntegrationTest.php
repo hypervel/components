@@ -354,6 +354,26 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
+        yield 'chunk-by-id' => [
+            __DIR__ . '/data/model-property-chunk-by-id.php',
+            [
+                6 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Builder<App\User>::chunkById() expects model property of App\User|null, string given.'],
+                7 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Builder<App\User>::chunkByIdDesc() expects model property of App\User|null, string given.'],
+                8 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Builder<App\User>::eachById() expects model property of App\User|null, string given.'],
+                9 => ['Parameter #2 $column of method Hypervel\Database\Eloquent\Builder<App\User>::lazyById() expects model property of App\User|null, string given.'],
+                10 => ['Parameter #2 $column of method Hypervel\Database\Eloquent\Builder<App\User>::lazyByIdDesc() expects model property of App\User|null, string given.'],
+                11 => ['Parameter #3 $column of static method App\User::chunkById() expects model property of App\User|null, string given.'],
+                12 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Relations\HasMany<App\Account,App\User>::chunkById() expects model property of App\Account|null, string given.'],
+                13 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::chunkById() expects model property of App\Role|null, string given.'],
+                14 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::eachById() expects model property of App\Role|null, string given.'],
+                15 => ['Parameter #2 $column of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::lazyById() expects model property of App\Role|null, string given.'],
+                16 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough<App\Transaction,App\Account,App\User,Hypervel\Database\Eloquent\Collection<int, App\Transaction>>::chunkById() expects model property of App\Transaction|null, string given.'],
+                17 => ['Parameter #3 $column of method Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough<App\Transaction,App\Account,App\User,Hypervel\Database\Eloquent\Collection<int, App\Transaction>>::eachById() expects model property of App\Transaction|null, string given.'],
+                18 => ['Parameter #2 $column of method Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough<App\Transaction,App\Account,App\User,Hypervel\Database\Eloquent\Collection<int, App\Transaction>>::lazyById() expects model property of App\Transaction|null, string given.'],
+                19 => ['Parameter #2 $column of method Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough<App\Transaction,App\Account,App\User,Hypervel\Database\Eloquent\Collection<int, App\Transaction>>::lazyByIdDesc() expects model property of App\Transaction|null, string given.'],
+            ],
+        ];
+
         yield 'force-create-quietly' => [
             __DIR__ . '/data/model-property-force-create-quietly.php',
             [
@@ -496,7 +516,23 @@ class IntegrationTest extends PHPStanTestCase
             [
                 7 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Factories\Factory<App\User>::createOne() expects array<model property of App\User, mixed>|(callable(array<string, mixed>): array<string, mixed>), array{foo: \'bar\'} given.'],
                 8 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Factories\Factory<App\User>::createQuietly() expects array<model property of App\User, mixed>|(callable(array<string, mixed>): array<string, mixed>), array{foo: \'bar\'} given.'],
-                9 => ['Parameter #1 $records of method Hypervel\Database\Eloquent\Factories\Factory<App\User>::createMany() expects int|iterable<int, array<model property of App\User, mixed>>|null, array<int, array<string, string>> given.'],
+                11 => ['Parameter #1 $records of method Hypervel\Database\Eloquent\Factories\Factory<App\User>::createMany() expects int|iterable<int, array<model property of App\User, mixed>>|null, array<int, array<string, string>> given.'],
+            ],
+        ];
+
+        yield 'belongs-to-many' => [
+            __DIR__ . '/data/model-property-belongs-to-many.php',
+            [
+                4 => ['Parameter #2 $columns of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::findSole() expects array<int, \'*\'|Hypervel\Contracts\Database\Query\Expression|model property of App\Role>, array{\'foo\'} given.'],
+                5 => ['Parameter #2 $columns of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::findOr() expects \'*\'|array<int, \'*\'|Hypervel\Contracts\Database\Query\Expression|model property of App\Role>|(Closure(): null)|model property of App\Role, array{\'foo\'} given.'],
+                6 => ['Parameter #2 $columns of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::findOr() expects \'*\'|array<int, \'*\'|Hypervel\Contracts\Database\Query\Expression|model property of App\Role>|(Closure(): null)|model property of App\Role, \'foo\' given.'],
+                7 => ['Parameter #1 $columns of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::firstOr() expects array<int, \'*\'|Hypervel\Contracts\Database\Query\Expression|model property of App\Role>|(Closure(): null), array{\'foo\'} given.'],
+                8 => ['Parameter #1 $records of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::createMany() expects iterable<(int|string), array<model property of App\Role, mixed>>, array<int, array<string, string>> given.'],
+                18 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::createQuietly() expects array<model property of App\Role, mixed>, array<string, string> given.'],
+                19 => ['Parameter #1 $records of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::createManyQuietly() expects iterable<(int|string), array<model property of App\Role, mixed>>, array<int, array<string, string>> given.'],
+                20 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::forceCreate() expects array<model property of App\Role, mixed>, array<string, string> given.'],
+                21 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Relations\BelongsToMany<App\Role,App\User,Hypervel\Database\Eloquent\Relations\Pivot,string>::forceCreateQuietly() expects array<model property of App\Role, mixed>, array<string, string> given.'],
+                22 => ['Parameter #2 $columns of method Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough<App\Transaction,App\Account,App\User,Hypervel\Database\Eloquent\Collection<int, App\Transaction>>::findSole() expects array<int, \'*\'|Hypervel\Contracts\Database\Query\Expression|model property of App\Transaction>, array{\'foo\'} given.'],
             ],
         ];
 

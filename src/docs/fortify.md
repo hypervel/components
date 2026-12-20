@@ -537,9 +537,10 @@ When your application sets `app.url` to `null` because it has no canonical URL, 
 
 Set `PASSKEYS_ALLOWED_ORIGINS` to a comma-separated list when WebAuthn ceremonies should be accepted from more than one origin, such as `https://example.com,https://www.example.com`.
 
-If the relying party ID or allowed origins depend on the current request, such as for custom domains or multi-tenant applications, register request-aware callbacks during boot:
+If the relying party ID or allowed origins are resolved dynamically, such as for custom domains, multiple clients, or multi-tenant applications, register callbacks during boot:
 
 ```php
+use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Passkeys\Passkeys;
 
@@ -549,13 +550,17 @@ public function boot(): void
         fn (Request $request): string => $request->getHost(),
     );
 
-    Passkeys::resolveAllowedOriginsUsing(
-        fn (Request $request): array => ['https://' . $request->getHost()],
-    );
+    Passkeys::allowedOriginsUsing(function (): array {
+        $request = RequestContext::getOrNull();
+
+        return $request instanceof Request
+            ? ['https://' . $request->getHost()]
+            : ['https://example.com'];
+    });
 }
 ```
 
-These callbacks take priority over the static config values when a request is available. Without a current request, Passkeys falls back to `passkeys.relying_party_id` and `passkeys.allowed_origins`. The relying party ID and allowed origins are separate WebAuthn settings, so register `resolveAllowedOriginsUsing()` whenever allowed origins vary by request. Static config uses cached WebAuthn ceremony managers; request-aware origins are resolved for each ceremony so origin-specific state does not leak between requests.
+`Passkeys::resolveRelyingPartyIdUsing()` takes priority over `passkeys.relying_party_id` when a request is available, falling back to config without a current request. `Passkeys::allowedOriginsUsing()` always takes priority over `passkeys.allowed_origins` and takes a callback returning an iterable (such as an array or `Collection`) of trusted origins. The relying party ID and allowed origins are separate WebAuthn settings, so register `allowedOriginsUsing()` whenever allowed origins vary at runtime. Static config uses cached WebAuthn ceremony managers; dynamic origins are resolved for each ceremony so origin-specific state does not leak between requests.
 
 The resolved relying party ID must be a registrable-domain suffix of the resolved origins. Otherwise, browsers will reject the WebAuthn ceremony before the server can verify it.
 
@@ -955,7 +960,7 @@ Call these only during application boot or tests:
 - `Passkeys::usePasskeyModel()`
 - `Passkeys::authorizeLoginUsing()`
 - `Passkeys::resolveRelyingPartyIdUsing()`
-- `Passkeys::resolveAllowedOriginsUsing()`
+- `Passkeys::allowedOriginsUsing()`
 - `Passkeys::redirectUsing()`
 - `Passkeys::ignoreRoutes()`
 - `WebAuthn::configureCeremonyStepManagerFactoryUsing()`

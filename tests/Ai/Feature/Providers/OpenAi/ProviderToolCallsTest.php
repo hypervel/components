@@ -38,7 +38,7 @@ class ProviderToolCallsTest extends TestCase
                 'model' => 'gpt-5.4',
                 'output' => [
                     ['type' => 'web_search_call', 'id' => 'ws_1', 'status' => 'completed', 'action' => ['type' => 'search', 'query' => 'hypervel ai']],
-                    ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'ignored', 'arguments' => '{}'],
+                    ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'ignored', 'arguments' => '{}', 'status' => 'incomplete'],
                     ['type' => 'message', 'status' => 'completed', 'content' => [['type' => 'output_text', 'text' => 'Found it.']]],
                 ],
                 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
@@ -47,6 +47,7 @@ class ProviderToolCallsTest extends TestCase
 
         $response = (new OpenAiAgent)->prompt('Search');
 
+        $this->assertSame([], $response->steps[0]->toolCalls);
         $this->assertCount(1, $response->steps[0]->providerToolCalls);
         $this->assertInstanceOf(ProviderToolCall::class, $response->steps[0]->providerToolCalls[0]);
         $this->assertSame([

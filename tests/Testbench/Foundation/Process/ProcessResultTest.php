@@ -10,6 +10,7 @@ use Hypervel\Tests\Concurrency\Fixtures\ConcurrentProcessExceptionFixtures;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
 use function base64_encode;
@@ -70,6 +71,21 @@ class ProcessResultTest extends TestCase
         $result = new ProcessResult($process, ['php', '--version']);
 
         $this->assertSame($output, $result->output());
+    }
+
+    public function testItRejectsClosureResultsWithoutAnHmacKey(): void
+    {
+        $process = Double::for(Process::class)->strict();
+        // Symfony's destructor stops the process even when no child was started.
+        $process->allows('stop')->with(0.0);
+        $process->expects('getOutput')->returns('');
+        $process->expects('getEnv')->returns([]);
+        $result = new ProcessResult($process, static fn (): null => null);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The remote process did not return a valid result envelope.');
+
+        $result->output();
     }
 
     /**

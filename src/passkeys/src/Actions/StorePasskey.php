@@ -73,6 +73,8 @@ class StorePasskey
 
     /**
      * Validate the credential and return the source.
+     *
+     * @throws InvalidPasskeyException
      */
     protected function validate(
         AuthenticatorAttestationResponse $response,

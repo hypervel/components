@@ -28,6 +28,9 @@ return [
     | reports one of these origins. When null, Passkeys falls back to
     | `app.url` (or the current tenant origin when Tenancy is enabled).
     |
+    | To override this list, pass a callback to Passkeys::allowedOriginsUsing()
+    | that returns an array or collection of trusted origin strings.
+    |
     */
 
     'allowed_origins' => env('PASSKEYS_ALLOWED_ORIGINS') === null
