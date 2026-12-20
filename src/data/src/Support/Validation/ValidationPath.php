@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Support\Validation;
 
+use ArrayAccess;
 use Stringable;
 
 use function array_key_exists;
@@ -61,13 +62,21 @@ class ValidationPath implements Stringable
     /**
      * Append one raw collection key.
      */
-    public function item(string|int $key): self
+    public function key(int|string $key): self
     {
         $newPath = $this->path;
 
         $newPath[] = $key;
 
         return new self($newPath);
+    }
+
+    /**
+     * Append one raw collection key.
+     */
+    public function item(string|int $key): self
+    {
+        return $this->key($key);
     }
 
     /**
@@ -128,8 +137,12 @@ class ValidationPath implements Stringable
     /**
      * Get the path in dot notation.
      */
-    public function get(): string
+    public function get(bool $escaped = true): string
     {
+        if (! $escaped) {
+            return implode('.', $this->segments());
+        }
+
         return implode('.', array_map(
             fn (string|int|null $segment): string => match (true) {
                 $segment === null => '*',
@@ -138,6 +151,60 @@ class ValidationPath implements Stringable
             },
             $this->path,
         ));
+    }
+
+    /**
+     * Determine if this path exists in the given payload.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public function existsIn(array $payload): bool
+    {
+        $value = $payload;
+
+        foreach ($this->path as $segment) {
+            if ($segment === null || ! $this->hasKey($value, $segment)) {
+                return false;
+            }
+
+            $value = $value[$segment];
+        }
+
+        return true;
+    }
+
+    /**
+     * Get the value at this path from the given payload.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public function valueIn(array $payload, mixed $default = null): mixed
+    {
+        $value = $payload;
+
+        foreach ($this->path as $segment) {
+            if ($segment === null || ! $this->hasKey($value, $segment)) {
+                return $default;
+            }
+
+            $value = $value[$segment];
+        }
+
+        return $value;
+    }
+
+    /**
+     * Determine if the given value has the specified key.
+     *
+     * @phpstan-assert-if-true array<array-key, mixed>|ArrayAccess<array-key, mixed> $value
+     */
+    protected function hasKey(mixed $value, int|string $key): bool
+    {
+        return match (true) {
+            is_array($value) => array_key_exists($key, $value),
+            $value instanceof ArrayAccess => $value->offsetExists($key),
+            default => false,
+        };
     }
 
     /**

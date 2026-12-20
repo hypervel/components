@@ -1090,7 +1090,7 @@ use Hypervel\Data\Support\Creation\ValidationStrategy;
 <a name="inferred-rules"></a>
 ### Inferred Rules
 
-Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules.
+Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules. When inferring item rules, collection keys containing dots or asterisks are supported, while keys ending with a backslash fail validation because `\.` escapes literal dots in validation rule paths.
 
 For example, `public int $age` requires an integer, while `public ?string $phone` accepts a string or `null`. Defaults and `Optional` allow input to be omitted unless a declared presence rule applies. Use `getValidationRules($payload)` to inspect the rules for a particular input; nested rules depend on which values are present.
 
@@ -1236,7 +1236,7 @@ public static function rules(ValidationContext $context): array
 }
 ```
 
-The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, the object's input `path`, and the active validation `scenario` (or `null` when none is set). A class rule replaces inferred rules for that property. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
+The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, the object's input `path`, and the active validation `scenario` (or `null` when none is set). A class rule replaces inferred rules for that property; a rule ending in `.*` (such as `'items.*'`, `'nested.items.*'`, or `'collection.*.items.*'`) replaces the targeted collection's inferred item rules. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
 
 Validation attributes can refer to another property by its PHP name. Hypervel maps that name to the input path, including in rule strings and builders passed to `#[Rule]`. Date rules treat a plain string as written, so use `new FieldReference('lastName')` to reference a property.
 

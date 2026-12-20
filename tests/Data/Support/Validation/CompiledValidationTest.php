@@ -21,7 +21,7 @@ class CompiledValidationTest extends TestCase
         $compiled = new CompiledValidation(
             rules: [],
             preservedPaths: [
-                ValidationPath::create('items')->item('first.item'),
+                ValidationPath::create('items')->key('first.item'),
             ],
         );
 
@@ -103,7 +103,7 @@ class CompiledValidationTest extends TestCase
         $compiled = new CompiledValidation(
             rules: [],
             preservedPaths: [
-                ValidationPath::create('items')->item('*')->property('secret'),
+                ValidationPath::create('items')->key('*')->property('secret'),
             ],
         );
 

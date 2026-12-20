@@ -275,6 +275,7 @@ trait FormatsMessages
      */
     protected function getWildcardMessagePattern(string $key, bool $multipleSegments = false): string
     {
+        $key = static::encodeAttributeWithPlaceholder($key);
         $segments = [];
 
         foreach (explode('.', $key) as $segment) {

@@ -9530,6 +9530,28 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame('Required Custom label.', $validator->errors()->first());
     }
 
+    public function testEscapedAsteriskMessagesAndLabelsMatchOnlyLiteralAsterisks(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['items' => ['a*b' => ['name' => ''], 'axb' => ['name' => '']]],
+            ['items.a\*b.name' => 'required', 'items.axb.name' => 'required'],
+            [
+                'items.a\*b.name.required' => 'Special :attribute.',
+                'items.axb.name.required' => 'Sibling :attribute.',
+            ],
+            [
+                'items.a\*b.name' => 'special name',
+                'items.axb.name' => 'sibling name',
+            ],
+        );
+
+        $this->assertSame([
+            'items.a*b.name' => ['Special special name.'],
+            'items.axb.name' => ['Sibling sibling name.'],
+        ], $validator->errors()->toArray());
+    }
+
     #[TestWith(['items.list.*.required', ['items.list' => ['']], 'items\.list.*'])]
     #[TestWith(['a.*.required', ['a' => ['b' => ['c' => '']]], 'a.b.c'])]
     #[TestWith(['a.*.required', ['a' => ["line\nbreak" => '']], "a.line\nbreak"])]

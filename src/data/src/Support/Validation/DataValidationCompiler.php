@@ -47,6 +47,7 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_push;
+use function array_slice;
 use function array_values;
 use function count;
 use function explode;
@@ -59,6 +60,8 @@ use function reset;
 use function spl_object_id;
 use function sprintf;
 use function str_contains;
+use function str_ends_with;
+use function str_replace;
 use function str_starts_with;
 use function strcasecmp;
 use function trim;
@@ -241,6 +244,7 @@ class DataValidationCompiler
      *
      * @param class-string<BaseData> $class
      * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
+     * @param array<string, true> $overwrittenCollections
      */
     protected function compileNode(
         string $class,
@@ -252,6 +256,7 @@ class DataValidationCompiler
         bool $compileUnknownFields,
         ?DataClass $rootDataClass,
         bool $observed = true,
+        array $overwrittenCollections = [],
     ): void {
         $dataClass = $this->dataClasses->get($class);
 
@@ -278,6 +283,21 @@ class DataValidationCompiler
                 scenario: $state->context->scenario,
             )
             : null;
+        $classRules = $dataClass->hasLifecycleMethod('rules')
+            ? $this->callArrayLifecycleMethod($dataClass, 'rules', ['context' => $context])
+            : null;
+
+        if ($classRules !== null && ! $dataClass->mergeValidationRules) {
+            $overwrittenCollections = $this->registerOverwrittenCollections(
+                $classRules,
+                $dataClass,
+                $state,
+                $path,
+                $structuralPath,
+                $observed,
+                $overwrittenCollections,
+            );
+        }
 
         foreach ($dataClass->constructorInputs as $input) {
             $inputPath = $path->property($input);
@@ -408,6 +428,7 @@ class DataValidationCompiler
                         $compileUnknownFields,
                         $rootDataClass,
                         observed: false,
+                        overwrittenCollections: $overwrittenCollections,
                     );
                 }
 
@@ -427,6 +448,7 @@ class DataValidationCompiler
                         $lifecycleDeclarations,
                         $compileUnknownFields,
                         $rootDataClass,
+                        overwrittenCollections: $overwrittenCollections,
                     );
                 } finally {
                     $state->leave();
@@ -447,6 +469,7 @@ class DataValidationCompiler
                     $lifecycleDeclarations,
                     $compileUnknownFields,
                     $rootDataClass,
+                    $overwrittenCollections,
                 );
 
                 continue;
@@ -461,16 +484,18 @@ class DataValidationCompiler
             }
         }
 
-        $this->applyClassRules(
-            $dataClass,
-            $state,
-            $path,
-            $context,
-            $structuralPath,
-            $accumulator,
-            $observed,
-            $resolveField,
-        );
+        if ($classRules !== null) {
+            $this->applyClassRules(
+                $classRules,
+                $dataClass,
+                $state,
+                $path,
+                $structuralPath,
+                $accumulator,
+                $observed,
+                $resolveField,
+            );
+        }
 
         if ($state->context->mode !== CreationMode::Rules) {
             $this->applyClassMessagesAndAttributes(
@@ -491,6 +516,7 @@ class DataValidationCompiler
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
      * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
+     * @param array<string, true> $overwrittenCollections
      */
     protected function compileDataIterable(
         DataProperty $property,
@@ -503,12 +529,17 @@ class DataValidationCompiler
         array &$lifecycleDeclarations,
         bool $compileUnknownFields,
         ?DataClass $rootDataClass,
+        array $overwrittenCollections = [],
     ): void {
         $accumulator->containerPaths[] = $path;
         $wireKey = $state->originalKey($property->name);
         $state->enterProperty($property->name, $property->inputPath($wireKey));
 
         try {
+            if ($this->isOverwrittenCollection($path, $structuralPath, $state, $overwrittenCollections)) {
+                return;
+            }
+
             $this->compileDataIterableValues(
                 $dataClass,
                 $values,
@@ -519,10 +550,31 @@ class DataValidationCompiler
                 $lifecycleDeclarations,
                 $compileUnknownFields,
                 $rootDataClass,
+                $overwrittenCollections,
             );
         } finally {
             $state->leave();
         }
+    }
+
+    /**
+     * Determine if a collection's item inference is replaced by an ancestor's wildcard rule.
+     *
+     * @param array<string, true> $overwrittenCollections
+     */
+    protected function isOverwrittenCollection(
+        ValidationPath $path,
+        ValidationPath $structuralPath,
+        ConstructionState $state,
+        array $overwrittenCollections,
+    ): bool {
+        if ($overwrittenCollections === []) {
+            return false;
+        }
+
+        return isset($overwrittenCollections[$path->get()])
+            || isset($overwrittenCollections[$structuralPath->get()])
+            || isset($overwrittenCollections[(new ValidationPath($state->path()))->get()]);
     }
 
     /**
@@ -531,6 +583,7 @@ class DataValidationCompiler
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
      * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
+     * @param array<string, true> $overwrittenCollections
      */
     protected function compileDataIterableValues(
         string $dataClass,
@@ -542,18 +595,8 @@ class DataValidationCompiler
         array &$lifecycleDeclarations,
         bool $compileUnknownFields,
         ?DataClass $rootDataClass,
+        array $overwrittenCollections = [],
     ): void {
-        // A finished object, or input Fill could not read, is checked at its own item path.
-        $hasNonArrayValues = false;
-
-        foreach ($values as $value) {
-            if (! is_array($value)) {
-                $hasNonArrayValues = true;
-
-                break;
-            }
-        }
-
         if ($values === []) {
             $this->compileNode(
                 $dataClass,
@@ -565,14 +608,13 @@ class DataValidationCompiler
                 $compileUnknownFields,
                 $rootDataClass,
                 observed: false,
+                overwrittenCollections: $overwrittenCollections,
             );
 
             return;
         }
 
-        if ($state->isCurrentCollectionUniform()
-            && ! $hasNonArrayValues
-        ) {
+        if ($this->canUseWildcardCollectionPath($values, $state)) {
             $firstKey = array_key_first($values);
             $state->enterItem($firstKey);
 
@@ -589,6 +631,7 @@ class DataValidationCompiler
                         $lifecycleDeclarations,
                         $compileUnknownFields,
                         $rootDataClass,
+                        overwrittenCollections: $overwrittenCollections,
                     );
 
                     return;
@@ -606,6 +649,7 @@ class DataValidationCompiler
                 $lifecycleDeclarations,
                 $compileUnknownFields,
                 $rootDataClass,
+                $overwrittenCollections,
             );
 
             if ($speculative !== null) {
@@ -618,7 +662,14 @@ class DataValidationCompiler
         }
 
         foreach ($values as $key => $value) {
-            $itemPath = $path->item($key);
+            $itemPath = $path->key($key);
+
+            if (! EnsureSupportedCollectionKey::supports($key)) {
+                $state->markCurrentCollectionNonUniform();
+                $accumulator->rules[$itemPath->get()] = [new EnsureSupportedCollectionKey];
+
+                continue;
+            }
 
             if ($value instanceof $dataClass) {
                 $accumulator->preservedPaths[] = $itemPath;
@@ -651,6 +702,7 @@ class DataValidationCompiler
                     $lifecycleDeclarations,
                     $compileUnknownFields,
                     $rootDataClass,
+                    overwrittenCollections: $overwrittenCollections,
                 );
             } finally {
                 $state->leave();
@@ -666,6 +718,7 @@ class DataValidationCompiler
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
      * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
+     * @param array<string, true> $overwrittenCollections
      */
     protected function compileUniformDynamicIterable(
         string $dataClass,
@@ -676,6 +729,7 @@ class DataValidationCompiler
         array &$lifecycleDeclarations,
         bool $compileUnknownFields,
         ?DataClass $rootDataClass,
+        array $overwrittenCollections = [],
     ): ?ValidationAccumulator {
         $compiled = null;
 
@@ -693,6 +747,7 @@ class DataValidationCompiler
                     $lifecycleDeclarations,
                     $compileUnknownFields,
                     $rootDataClass,
+                    overwrittenCollections: $overwrittenCollections,
                 );
             } finally {
                 $state->leave();
@@ -979,29 +1034,88 @@ class DataValidationCompiler
     }
 
     /**
-     * Apply class-owned rule replacements in PHP property-name space.
+     * Determine if a collection's items can share a wildcard validation path.
      *
-     * @param Closure(FieldReference, ValidationPath): string $resolveField
+     * @param array<array-key, mixed> $values
      */
-    protected function applyClassRules(
+    protected function canUseWildcardCollectionPath(array $values, ConstructionState $state): bool
+    {
+        if (! $state->isCurrentCollectionUniform()) {
+            return false;
+        }
+
+        // A finished object, unsupported key, or input Fill could not read is checked at its own item path.
+        foreach ($values as $key => $value) {
+            if (! is_array($value) || ! EnsureSupportedCollectionKey::supports($key)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Record collection paths whose item inference is replaced by non-merge wildcard class rules.
+     *
+     * @param array<array-key, mixed> $classRules
+     * @param array<string, true> $overwrittenCollections
+     * @return array<string, true>
+     */
+    protected function registerOverwrittenCollections(
+        array $classRules,
         DataClass $dataClass,
         ConstructionState $state,
         ValidationPath $path,
-        ?ValidationContext $context,
+        ValidationPath $structuralPath,
+        bool $observed,
+        array $overwrittenCollections,
+    ): array {
+        foreach (array_keys($classRules) as $key) {
+            $key = (string) $key;
+
+            if (! str_ends_with($key, '.*')) {
+                continue;
+            }
+
+            $segments = ValidationPath::create($key)->rawSegments();
+            $count = count($segments);
+
+            if ($count < 2 || $segments[$count - 1] !== null) {
+                continue;
+            }
+
+            foreach ($this->translateRuleSegments(
+                array_slice($segments, 0, -1),
+                0,
+                $dataClass,
+                $state,
+                $path,
+                $structuralPath,
+                $observed,
+            ) as $translatedPath) {
+                $overwrittenCollections[$translatedPath->path->get()] = true;
+            }
+        }
+
+        return $overwrittenCollections;
+    }
+
+    /**
+     * Apply class-owned rule replacements in PHP property-name space.
+     *
+     * @param array<array-key, mixed> $classRules
+     * @param Closure(FieldReference, ValidationPath): string $resolveField
+     */
+    protected function applyClassRules(
+        array $classRules,
+        DataClass $dataClass,
+        ConstructionState $state,
+        ValidationPath $path,
         ValidationPath $structuralPath,
         ValidationAccumulator $accumulator,
         bool $observed,
         Closure $resolveField,
     ): void {
-        if (! $dataClass->hasLifecycleMethod('rules')) {
-            return;
-        }
-
-        $classRules = $this->callArrayLifecycleMethod(
-            $dataClass,
-            'rules',
-            ['context' => $context],
-        );
         $classOwnedRules = [];
 
         foreach ($classRules as $key => $declaration) {
@@ -1142,7 +1256,8 @@ class DataValidationCompiler
                 }
 
                 foreach ($paths as $messagePath) {
-                    $key = $messagePath->path->get();
+                    // Unescape literal dots to match Validator display keys while keeping \* escaped so FormatsMessages does not treat it as a wildcard.
+                    $key = str_replace('\.', '.', $messagePath->path->get());
 
                     if (! array_key_exists($key, $accumulator->messages)) {
                         $accumulator->messages[$key] = $message;
@@ -1174,7 +1289,7 @@ class DataValidationCompiler
                 $structuralPath,
                 $observed,
             ) as $attributePath) {
-                $key = $attributePath->path->get();
+                $key = str_replace('\.', '.', $attributePath->path->get());
 
                 if (! array_key_exists($key, $accumulator->attributes)) {
                     $accumulator->attributes[$key] = $attribute;
@@ -1257,7 +1372,7 @@ class DataValidationCompiler
 
             if ($type->kind->isDataCollectable()) {
                 $item = $segments[++$index];
-                $path = $item === null ? $path->wildcard() : $path->item($item);
+                $path = $item === null ? $path->wildcard() : $path->key($item);
             }
 
             $dataClass = $this->dataClasses->get($type->dataClass);
@@ -1396,8 +1511,8 @@ class DataValidationCompiler
 
                 if ($itemValue instanceof $itemDataClass) {
                     return $this->finishedValuePaths(
-                        $path->item($itemSegment),
-                        $structuralPath->item($itemSegment),
+                        $path->key($itemSegment),
+                        $structuralPath->key($itemSegment),
                         $segments,
                         $offset + 2,
                         $allowsRuleSuffix,
@@ -1412,8 +1527,8 @@ class DataValidationCompiler
                         $offset + 2,
                         $this->dataClasses->get($state->nodeClass() ?? $itemDataClass),
                         $state,
-                        $path->item($itemSegment),
-                        $structuralPath->item($itemSegment),
+                        $path->key($itemSegment),
+                        $structuralPath->key($itemSegment),
                         array_key_exists($itemSegment, $values) && is_array($itemValue),
                         $allowsRuleSuffix,
                     );
@@ -1435,18 +1550,7 @@ class DataValidationCompiler
                 );
             }
 
-            // As in compilation, a finished object or input Fill could not read has its own item path.
-            $hasNonArrayValues = false;
-
-            foreach ($values as $itemValue) {
-                if (! is_array($itemValue)) {
-                    $hasNonArrayValues = true;
-
-                    break;
-                }
-            }
-
-            if ($state->isCurrentCollectionUniform() && ! $hasNonArrayValues) {
+            if ($this->canUseWildcardCollectionPath($values, $state)) {
                 $firstKey = array_key_first($values);
                 $state->enterItem($firstKey);
 
@@ -1471,11 +1575,16 @@ class DataValidationCompiler
             }
 
             $paths = [];
+            $hasRemainingSegments = array_key_exists($offset + 2, $segments);
 
             foreach ($values as $itemKey => $itemValue) {
+                if ($hasRemainingSegments && ! EnsureSupportedCollectionKey::supports($itemKey)) {
+                    continue;
+                }
+
                 if ($itemValue instanceof $itemDataClass) {
                     array_push($paths, ...$this->finishedValuePaths(
-                        $path->item($itemKey),
+                        $path->key($itemKey),
                         $structuralPath->wildcard(),
                         $segments,
                         $offset + 2,
@@ -1493,7 +1602,7 @@ class DataValidationCompiler
                         $offset + 2,
                         $this->dataClasses->get($state->nodeClass() ?? $itemDataClass),
                         $state,
-                        $path->item($itemKey),
+                        $path->key($itemKey),
                         $structuralPath->wildcard(),
                         is_array($itemValue),
                         $allowsRuleSuffix,
@@ -1550,7 +1659,7 @@ class DataValidationCompiler
         for ($index = $offset; $index < count($segments); ++$index) {
             $path = $segments[$index] === null
                 ? $path->wildcard()
-                : $path->item($segments[$index]);
+                : $path->key($segments[$index]);
         }
 
         return $path;
