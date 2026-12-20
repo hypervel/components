@@ -48,7 +48,7 @@ abstract class TestCase extends TestbenchTestCase
     }
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
+    protected bool $migrateRefresh = false;
 
     protected User $testUser;
 
@@ -84,6 +84,9 @@ abstract class TestCase extends TestbenchTestCase
      */
     protected function defineEnvironment(ApplicationContract $app): void
     {
+        // Race tests opt out of the wrapper transaction and need fresh fixtures each time.
+        $this->migrateRefresh = $this->connectionsToTransact() === [];
+
         Model::preventLazyLoading();
 
         $app->make('config')->set([
@@ -198,7 +201,6 @@ abstract class TestCase extends TestbenchTestCase
      */
     protected function afterRefreshingDatabase(): void
     {
-        $this->createFixtureTables();
         $this->flushPermissionState();
 
         $this->testUser = User::create(['email' => 'test@user.com']);
@@ -211,7 +213,7 @@ abstract class TestCase extends TestbenchTestCase
     /**
      * Create fixture tables.
      */
-    protected function createFixtureTables(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
