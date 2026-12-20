@@ -1017,7 +1017,7 @@ For more information, see the [testing documentation](/docs/{{version}}/testing#
 
 Package unit tests that do not boot an application should use `Hypervel\Testing\UnitTestCase`. Package feature tests should use `Hypervel\Testbench\TestCase`. Testbench boots a disposable Hypervel application around your package, registers your service providers, and provides an isolated runtime skeleton for tests that publish files, cache routes, run migrations, or generate application files.
 
-Testbench [reuses migrated schemas within a class](/docs/{{version}}/testbench#loading-migrations), even with SQLite in memory. Move fixture table creation from `setUp` to `defineDatabaseMigrationsAfterDatabaseRefreshed`. If data sets require different schemas, use separate test classes or force a fresh migration for each test.
+When you use `RefreshDatabase`, `LazilyRefreshDatabase`, or `DatabaseTruncation`, Testbench [reuses migrated schemas within a class](/docs/{{version}}/testbench#loading-migrations), even with SQLite in memory. Move fixture table creation from `setUp` to `defineDatabaseMigrationsAfterDatabaseRefreshed`. If data sets require different schemas, use separate test classes or force a fresh migration for each test.
 
 ```php
 <?php
