@@ -17,6 +17,8 @@ trait DatabaseMigrations
     use CanConfigureMigrationCommands;
     use InteractsWithParallelDatabase;
 
+    private ?FreshDatabaseConnections $freshDatabaseConnections = null;
+
     /**
      * Define hooks to migrate the database before and after each test.
      */
@@ -25,16 +27,11 @@ trait DatabaseMigrations
         $this->ensureParallelDatabaseExists();
 
         $this->beforeRefreshingDatabase();
-        $connections = new FreshDatabaseConnections;
+        $connections = $this->freshDatabaseConnections ??= new FreshDatabaseConnections;
 
-        try {
-            // Artisan would otherwise start a separate coroutine when called directly from setUp().
-            $this->runInCoroutine(fn () => $connections->capture($this->refreshTestDatabase(...)));
-            $this->afterRefreshingDatabase();
-        } finally {
-            // Append after fixture cleanup in both Foundation and Testbench, even if setup failed.
-            $this->beforeApplicationDestroyedCallbacks[] = fn () => $this->wipeRefreshedDatabases($connections);
-        }
+        // Artisan would otherwise start a separate coroutine when called directly from setUp().
+        $this->runInCoroutine(fn () => $connections->capture($this->refreshTestDatabase(...)));
+        $this->afterRefreshingDatabase();
     }
 
     /**
@@ -52,8 +49,15 @@ trait DatabaseMigrations
     /**
      * Clean up every refreshed database even if one connection fails.
      */
-    private function wipeRefreshedDatabases(FreshDatabaseConnections $connections): void
+    protected function wipeRefreshedDatabases(): void
     {
+        $connections = $this->freshDatabaseConnections;
+        $this->freshDatabaseConnections = null;
+
+        if ($connections === null) {
+            return;
+        }
+
         // A refresh can fail after wiping one database but before running migrations.
         RefreshDatabaseState::$migrated = false;
         RefreshDatabaseState::$parallelDatabaseMigrated = false;
@@ -61,23 +65,7 @@ trait DatabaseMigrations
 
         foreach ($connections->names() as $name) {
             try {
-                $connection = $connections->resolve($this->app->make('db'), $name);
-
-                if ($connection->transactionLevel() > 0) {
-                    $connection->rollBack(0);
-                }
-
-                $schema = $connection->getSchemaBuilder();
-
-                if ($connections->dropViews) {
-                    $schema->dropAllViews();
-                }
-
-                $schema->dropAllTables();
-
-                if ($connections->dropTypes) {
-                    $schema->dropAllTypes();
-                }
+                $connections->wipe($this->app->make('db'), $name);
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
             }

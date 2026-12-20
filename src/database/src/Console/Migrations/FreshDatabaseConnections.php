@@ -33,13 +33,9 @@ class FreshDatabaseConnections implements NonCopyableContext
     private const string CONTEXT_KEY = '__database.fresh_connections';
 
     /**
-     * @var array<string, array{array<mixed>, list<array<mixed>>}>
+     * @var array<string, array{identity: array<mixed>, addresses: list<array<mixed>>, dropViews: bool, dropTypes: bool}>
      */
     private array $targets = [];
-
-    public private(set) bool $dropViews;
-
-    public private(set) bool $dropTypes;
 
     /**
      * Capture only the command running in this coroutine.
@@ -82,9 +78,6 @@ class FreshDatabaseConnections implements NonCopyableContext
         bool $dropViews,
         bool $dropTypes,
     ): void {
-        $this->dropViews = $dropViews;
-        $this->dropTypes = $dropTypes;
-
         foreach ($names as $name) {
             $connection = $database->connection($name);
             $parsed = ConnectionName::parse($name);
@@ -92,7 +85,10 @@ class FreshDatabaseConnections implements NonCopyableContext
 
             // PDO resolves a single endpoint. A reconnect may select another configured writer.
             if ($connection instanceof PdoConnection) {
-                $configuration = $config->array("database.connections.{$parsed->base}");
+                $configuration = (new ConfigurationUrlParser)->parseConfiguration(
+                    $config->array("database.connections.{$parsed->base}")
+                );
+
                 if (isset($configuration['read'])) {
                     $candidates = $this->addresses($configuration, $parsed);
                     if (in_array($addresses[0], $candidates, true)) {
@@ -101,7 +97,12 @@ class FreshDatabaseConnections implements NonCopyableContext
                 }
             }
 
-            $this->targets[$name] = [$this->identity($connection), $addresses];
+            $this->targets[$name] = [
+                'identity' => $this->identity($connection),
+                'addresses' => $addresses,
+                'dropViews' => $dropViews,
+                'dropTypes' => $dropTypes,
+            ];
         }
     }
 
@@ -131,7 +132,7 @@ class FreshDatabaseConnections implements NonCopyableContext
     {
         return $connection instanceof PdoConnection
             ? [$this->address($connection->getConfig())]
-            : $this->addresses($connection->getConfig(), $name);
+            : $this->addresses((new ConfigurationUrlParser)->parseConfiguration($connection->getConfig()), $name);
     }
 
     /**
@@ -143,7 +144,6 @@ class FreshDatabaseConnections implements NonCopyableContext
     private function addresses(array $config, ConnectionName $name): array
     {
         $parser = new ConfigurationUrlParser;
-        $config = $parser->parseConfiguration($config);
         $role = $name->isRead() && ! empty($config['read']) ? 'read' : 'write';
         $endpoints = $config[$role] ?? [];
         $addresses = [];
@@ -195,14 +195,38 @@ class FreshDatabaseConnections implements NonCopyableContext
     {
         $connection = $database->connection($name);
 
-        [$identity, $addresses] = $this->targets[$name];
+        $target = $this->targets[$name];
         $current = $this->connectionAddresses($connection, ConnectionName::parse($name));
 
-        if ($identity !== $this->identity($connection)
-            || ! array_all($current, static fn (array $address): bool => in_array($address, $addresses, true))) {
+        if ($target['identity'] !== $this->identity($connection)
+            || ! array_all($current, static fn (array $address): bool => in_array($address, $target['addresses'], true))) {
             throw new RuntimeException("Refusing to wipe the replacement database on connection [{$name}].");
         }
 
         return $connection;
+    }
+
+    /**
+     * Wipe a database using the options of the command that refreshed it.
+     */
+    public function wipe(DatabaseManager $database, string $name): void
+    {
+        $connection = $this->resolve($database, $name);
+
+        if ($connection->transactionLevel() > 0) {
+            $connection->rollBack(0);
+        }
+
+        $schema = $connection->getSchemaBuilder();
+
+        if ($this->targets[$name]['dropViews']) {
+            $schema->dropAllViews();
+        }
+
+        $schema->dropAllTables();
+
+        if ($this->targets[$name]['dropTypes']) {
+            $schema->dropAllTypes();
+        }
     }
 }

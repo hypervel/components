@@ -198,6 +198,8 @@ PHP);
 
             public bool $tableAvailable = false;
 
+            public bool $lateTableAvailable = false;
+
             /**
              * Run Foundation's setup and teardown in their normal order.
              */
@@ -205,6 +207,10 @@ PHP);
             {
                 try {
                     $this->setUp();
+                    Schema::create('late_fixtures', static fn (Blueprint $table) => $table->id());
+                    $this->beforeApplicationDestroyed(function (): void {
+                        $this->lateTableAvailable = Schema::hasTable('late_fixtures');
+                    });
                 } finally {
                     $this->tearDown();
                 }
@@ -224,6 +230,7 @@ PHP);
 
         $testCase->runMigrationLifecycle();
         $this->assertTrue($testCase->tableAvailable);
+        $this->assertTrue($testCase->lateTableAvailable);
     }
 
     public function testFoundationTestCaseSharesItsDatabaseConnectionWithNestedRequests(): void

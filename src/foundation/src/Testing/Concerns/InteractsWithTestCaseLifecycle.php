@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
@@ -27,6 +28,7 @@ use Hypervel\Support\Facades\ParallelTesting;
 use ReflectionClass;
 use Throwable;
 
+use function array_keys;
 use function method_exists;
 
 trait InteractsWithTestCaseLifecycle
@@ -222,6 +224,25 @@ trait InteractsWithTestCaseLifecycle
             );
         } catch (Throwable $throwable) {
             $exception = $throwable;
+        }
+
+        // An application reload keeps the test coroutine and its connection keys alive.
+        try {
+            if (Coroutine::inCoroutine() && $this->app->resolved('db') && $this->app->resolved(PoolManager::class)) {
+                $database = $this->app->make('db');
+
+                if ($database instanceof DatabaseManager) {
+                    foreach (array_keys($this->app->make(PoolManager::class)->getPools()) as $name) {
+                        try {
+                            $database->purge($name);
+                        } catch (Throwable $throwable) {
+                            $exception = Coroutine::preferCancellation($exception, $throwable);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
         try {
@@ -429,6 +450,15 @@ trait InteractsWithTestCaseLifecycle
                 $callback();
             } catch (Throwable $e) {
                 $this->callbackException = Coroutine::preferCancellation($this->callbackException, $e);
+            }
+        }
+
+        // Fixture callbacks can still need their tables, regardless of registration order.
+        if (method_exists($this, 'wipeRefreshedDatabases')) {
+            try {
+                $this->wipeRefreshedDatabases();
+            } catch (Throwable $exception) {
+                $this->callbackException = Coroutine::preferCancellation($this->callbackException, $exception);
             }
         }
     }

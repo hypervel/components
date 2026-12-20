@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Databases;
 
+use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\DB;
@@ -83,12 +84,38 @@ class FreshDatabaseCleanupTest extends TestCase
     public function testCleanupAllowsAConnectionOptionChangeOnTheSameDatabase(): void
     {
         $this->path = workbench_path('database/migrations');
+        config(['database.connections.secondary.url' => 'sqlite://null?read[host]=reader&write[0][host]=first&write[1][host]=second']);
         $this->runDatabaseMigrations();
         $this->refreshed = DB::connection('secondary')->getPdo();
+        $writer = DB::connection('secondary')->getConfig('host') === 'first' ? 'second' : 'first';
 
         DB::purge('secondary');
-        config(['database.connections.secondary.foreign_key_constraints' => true]);
+        config([
+            'database.connections.secondary.foreign_key_constraints' => true,
+            'database.connections.secondary.url' => "sqlite://null?read[host]=reader&write[host]={$writer}",
+        ]);
+        $this->assertSame($writer, DB::connection('secondary')->getConfig('host'));
         $this->assertTrue(DB::connection('secondary')->getSchemaBuilder()->hasTable('testbench_users'));
+    }
+
+    public function testCleanupUsesTheViewOptionFromEachRefresh(): void
+    {
+        $this->path = workbench_path('database/migrations');
+        $this->app->make('events')->listen(DatabaseRefreshed::class, function (DatabaseRefreshed $event): void {
+            if ($event->database === 'secondary') {
+                $this->realArtisan('migrate:fresh', ['--database' => 'testing']);
+            }
+        });
+
+        $this->runDatabaseMigrations();
+        $this->refreshed = DB::connection('secondary')->getPdo();
+        $this->refreshed->exec('create view drop_me as select 1');
+        $default = DB::connection()->getPdo();
+        $default->exec('create view keep_me as select 1');
+
+        $this->reloadApplication();
+
+        $this->assertSame(1, $default->query('select * from keep_me')->fetchColumn());
     }
 
     public function testCleanupRefusesAReplacementDatabaseAndStillCleansTheOtherTarget(): void

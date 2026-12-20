@@ -91,6 +91,7 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
             });
 
             $app = Double::for(ApplicationContract::class, override: true)->strict();
+            $app->expects('resolved')->with('db')->returns(false);
             $app->expects('resolved')->with(PoolManager::class)->returns(true);
             $app->expects('make')->with(PoolManager::class)->returns($poolManager);
             $app->expects('resolved')->with(ObjectPoolManager::class)->returns(true);
