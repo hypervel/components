@@ -33,8 +33,6 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     protected Engine $engine;
 
     /**
@@ -81,9 +79,9 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
     }
 
     /**
-     * Create the searchable table and resolve the selected engine.
+     * Create the searchable table.
      */
-    protected function setUpInCoroutine(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('tenant_scout_documents', function (Blueprint $table): void {
             $table->id();
@@ -91,7 +89,13 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
             $table->string('title');
             $table->string('category');
         });
+    }
 
+    /**
+     * Prepare the search engine and its index for the test.
+     */
+    protected function setUpInCoroutine(): void
+    {
         $this->engine = $this->app
             ->make(EngineManager::class)
             ->engine($this->searchDriver());

@@ -37,8 +37,6 @@ class VisibleDataFieldsResolverTest extends TestCase
     // transforming, so each case asserts the transformed output, which upstream also checks, instead of the
     // resolver's field contexts. Upstream's default-instance resolver checks become default-instance transformations.
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get package providers for the test application.
      */

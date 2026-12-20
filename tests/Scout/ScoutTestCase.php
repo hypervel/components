@@ -16,8 +16,6 @@ class ScoutTestCase extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get the package providers.
      */

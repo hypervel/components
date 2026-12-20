@@ -72,8 +72,6 @@ class BusBatchTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Get the migration options for the batch repository.
      */

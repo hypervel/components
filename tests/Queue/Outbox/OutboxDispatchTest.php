@@ -60,8 +60,6 @@ class OutboxDispatchTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Configure the outbox source for the test database.
      */

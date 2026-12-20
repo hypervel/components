@@ -24,6 +24,17 @@ class ConfirmablePasswordControllerTest extends TestCase
 
     protected TestConfirmPasswordUser $user;
 
+    /**
+     * Create the table for the second guard.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
+    {
+        $this->createAdminsTable();
+    }
+
+    /**
+     * Create the user for the current test.
+     */
     protected function afterRefreshingDatabase(): void
     {
         $this->user = TestConfirmPasswordUser::forceCreate([
@@ -31,8 +42,6 @@ class ConfirmablePasswordControllerTest extends TestCase
             'email' => 'taylor@laravel.com',
             'password' => bcrypt('secret'),
         ]);
-
-        $this->createAdminsTable();
     }
 
     public function testTheConfirmPasswordViewIsReturned(): void

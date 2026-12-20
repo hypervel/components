@@ -35,8 +35,6 @@ class OutboxCommandsTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Configure an explicitly named in-process lock store.
      */
