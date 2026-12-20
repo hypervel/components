@@ -9,7 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\Fixtures\Models\SoftDeletingUser;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
@@ -318,7 +318,7 @@ class HasAssignedModelsTest extends TestCase
             ->count());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItAppliesTheCurrentTeamIdWhenAssigningModelsWithTeamsEnabled(): void
     {
         $this->setUpTeams();

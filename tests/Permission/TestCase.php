@@ -48,8 +48,6 @@ abstract class TestCase extends TestbenchTestCase
     }
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = false;
-
     protected User $testUser;
 
     protected Admin $testAdmin;
@@ -84,9 +82,6 @@ abstract class TestCase extends TestbenchTestCase
      */
     protected function defineEnvironment(ApplicationContract $app): void
     {
-        // Race tests opt out of the wrapper transaction and need fresh fixtures each time.
-        $this->migrateRefresh = $this->connectionsToTransact() === [];
-
         Model::preventLazyLoading();
 
         $app->make('config')->set([

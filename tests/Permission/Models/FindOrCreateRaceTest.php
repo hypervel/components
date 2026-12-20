@@ -14,6 +14,9 @@ class FindOrCreateRaceTest extends TestCase
 {
     protected array $connectionsToTransact = [];
 
+    // Without a test transaction, we need a fresh migration to clear committed rows.
+    protected bool $migrateRefresh = true;
+
     public function testPermissionFindOrCreateReturnsExistingRowAfterUniqueRace(): void
     {
         $permissionClass = $this->app->make(PermissionContract::class);

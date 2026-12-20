@@ -682,7 +682,7 @@ When you use `DatabaseMigrations`, `RefreshDatabase`, `LazilyRefreshDatabase`, o
 
 The refresh and truncation traits reuse the migrated schema within a test class, including when using SQLite in memory. Each test still gets its own transaction or truncation. To create extra fixture tables whenever the database is rebuilt, define a `defineDatabaseMigrationsAfterDatabaseRefreshed` method on your test class.
 
-Methods with `#[WithMigration]`, `#[DefineDatabase]`, `#[DefineEnvironment]`, `#[WithConfig]`, or `#[WithEnv]` get their own schema. This also applies to the `#[Define('env', ...)]` and `#[Define('db', ...)]` shorthands. If your data sets change the schema, group them into separate test classes or set `protected bool $migrateRefresh = true;` on your `RefreshDatabase` or `LazilyRefreshDatabase` test class.
+Methods with `#[WithMigration]`, `#[DefineDatabase]`, or the `#[Define('db', ...)]` shorthand get their own schema. Testbench reuses the class schema for `#[WithConfig]`, `#[WithEnv]`, and `#[DefineEnvironment]` overrides. If a setting changes the tables your migrations create, apply it with `#[DefineDatabase]` and `defer: false` as shown below. If a test needs a different default database connection, put it in a separate class.
 
 You may also define database migrations with the `#[DefineDatabase]` attribute:
 
@@ -707,15 +707,22 @@ class CourierDatabaseTest extends TestCase
 
 By default, `#[DefineDatabase]` defers the callback until the database traits are ready. With `LazilyRefreshDatabase`, register migration paths before the callback's first query or transaction so the refresh includes them. Testbench runs migrations loaded afterward immediately. On MySQL and MariaDB, schema changes such as creating a table can [implicitly commit](/docs/{{version}}/database#implicit-commits-in-transactions) the test transaction.
 
-You may disable deferral by passing `defer: false`:
+In this example, Testbench enables teams before running the migrations.
 
 ```php
-#[DefineDatabase('loadCourierMigrations', defer: false)]
-public function test_courier_tables_exist(): void
+#[DefineDatabase('enableTeams', defer: false)]
+public function test_messages_belong_to_teams(): void
 {
     // ...
 }
+
+protected function enableTeams(Application $app): void
+{
+    $app->make('config')->set('courier.teams', true);
+}
 ```
+
+Service providers have already booted when the callback runs. If a provider needs the setting during boot, put the test in a separate class and set it in `defineEnvironment`. If your data sets require different schemas, group them into separate test classes or set `protected bool $migrateRefresh = true;` on your `RefreshDatabase` or `LazilyRefreshDatabase` test class.
 
 If your package needs to seed the database after migrations have run, override `defineDatabaseSeeders`. With `RefreshDatabase`, the seeder runs inside each test's transaction after `afterRefreshingDatabase`. With `LazilyRefreshDatabase`, it waits until the test first uses the database.
 

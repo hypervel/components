@@ -41,7 +41,6 @@ use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\QueueFake;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -66,7 +65,9 @@ use function str_contains;
 use function str_starts_with;
 use function unserialize;
 
-#[ResetRefreshDatabaseState]
+// The outbox test needs the base connection and its ::write alias to share one in-memory database.
+#[WithConfig('database.default', 'testing')]
+#[WithConfig('queue.batching.database', 'testing')]
 class BusBatchTest extends TestCase
 {
     use RefreshDatabase;
@@ -217,8 +218,6 @@ class BusBatchTest extends TestCase
         $this->assertCount(2, $batch->jobs);
     }
 
-    #[WithConfig('database.default', 'testing')]
-    #[WithConfig('queue.batching.database', 'testing')]
     public function testStoredOutboxDefaultsApplyToNewJobsWithoutReplacingExplicitChoices(): void
     {
         Queue::fake();

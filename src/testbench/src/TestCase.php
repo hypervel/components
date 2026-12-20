@@ -18,10 +18,7 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as BaseTestCase;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Testbench\Attributes\DefineDatabase;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
-use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\Attributes\WithMigration;
 use RuntimeException;
 use Swoole\Timer;
@@ -198,14 +195,14 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
             return;
         }
 
-        // Method-level configuration can change the schema even when the paths are identical.
+        // Most config and environment changes don't affect tables. Rebuilding for each
+        // would defeat schema reuse. Tests that change the schema declare it explicitly.
         foreach (self::resolvedMethodTestingFeatures(static::class, $this->name()) as $feature) {
-            if (! in_array($feature['key'], [
-                WithMigration::class, DefineDatabase::class, DefineEnvironment::class, WithConfig::class, WithEnv::class,
-            ], true)) {
+            if (! in_array($feature['key'], [WithMigration::class, DefineDatabase::class], true)) {
                 continue;
             }
 
+            // DefineDatabase's beforeEach hook runs after the database traits.
             ResetRefreshDatabaseState::run();
 
             $this->beforeApplicationDestroyed(static function (): void {

@@ -9,19 +9,16 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\Define;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
-use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\TestCase;
 use Override;
 use PDO;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
-use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\workbench_path;
 
 #[WithConfig('database.default', 'testing')]
@@ -50,10 +47,6 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(workbench_path('database/migrations'));
-
-        if (Env::get('TESTBENCH_NOTIFICATIONS')) {
-            $this->loadMigrationsFrom(default_migration_path('notifications'));
-        }
     }
 
     /**
@@ -78,8 +71,10 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
 
     #[Test]
     #[Depends('itMigratesDefaultAndPackageTablesDespiteRetainedPersistentState')]
-    public function itReusesTheMigratedSchemaWithoutKeepingWrites(PDO $database): void
+    #[WithConfig('app.name', 'Courier')]
+    public function itReusesTheMigratedSchemaWithoutKeepingWritesWhenConfigChanges(PDO $database): void
     {
+        $this->assertSame('Courier', config()->string('app.name'));
         $this->assertSame($database, DB::connection()->getPdo());
         $this->assertSame('seed@example.org', DB::table('testbench_users')->where('id', 42)->value('email'));
         $this->assertSame(0, DB::table('users')->count());
@@ -88,7 +83,7 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
 
     #[Test]
     #[WithConfig('database.connections.testing.pool.testing_enabled', true)]
-    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWrites')]
+    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWritesWhenConfigChanges')]
     public function itRestartsTheTransactionAndSeedsTheReloadedApplication(): void
     {
         $original = DB::connection();
@@ -102,7 +97,7 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     }
 
     #[Test]
-    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWrites')]
+    #[Depends('itReusesTheMigratedSchemaWithoutKeepingWritesWhenConfigChanges')]
     #[WithMigration('notifications')]
     public function itAddsMethodSpecificMigrations(): void
     {
@@ -120,26 +115,10 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
 
     #[Test]
     #[Depends('itRestoresTheClassSchema')]
-    #[WithEnv('TESTBENCH_NOTIFICATIONS', '1')]
-    public function itMigratesUsingMethodEnvironmentVariables(): void
-    {
-        $this->assertTrue(Schema::hasTable('notifications'));
-    }
-
-    #[Test]
-    #[Depends('itMigratesUsingMethodEnvironmentVariables')]
-    public function itRestoresTheClassSchemaAfterMethodEnvironmentVariables(): void
-    {
-        $this->assertFalse(Schema::hasTable('notifications'));
-        $this->assertTrue(Schema::hasTable('users'));
-    }
-
-    #[Test]
-    #[Depends('itRestoresTheClassSchemaAfterMethodEnvironmentVariables')]
-    #[Define('env', static function (Application $app): void {
+    #[DefineDatabase(static function (Application $app): void {
         $app->make('config')->set('database.connections.testing.prefix', 'custom_');
-    })]
-    public function itIsolatesTheSchemaSelectedByAShorthandEnvironmentAttribute(): void
+    }, defer: false)]
+    public function itMigratesWithTheMethodTablePrefix(): void
     {
         $this->assertSame('custom_', DB::connection()->getTablePrefix());
         $this->assertTrue(Schema::hasTable('users'));
@@ -147,7 +126,7 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     }
 
     #[Test]
-    #[Depends('itIsolatesTheSchemaSelectedByAShorthandEnvironmentAttribute')]
+    #[Depends('itMigratesWithTheMethodTablePrefix')]
     public function itRestoresTheUnprefixedClassSchema(): void
     {
         $this->assertSame('', DB::connection()->getTablePrefix());
