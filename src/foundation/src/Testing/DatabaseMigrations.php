@@ -61,7 +61,7 @@ trait DatabaseMigrations
 
         // A refresh can fail after wiping one database but before running migrations.
         RefreshDatabaseState::$migrated = false;
-        RefreshDatabaseState::$parallelDatabaseMigrated = false;
+        RefreshDatabaseState::$migratedParallelDatabase = null;
         $failure = null;
 
         foreach ($connections->names() as $name) {

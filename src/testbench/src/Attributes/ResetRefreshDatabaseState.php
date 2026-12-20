@@ -39,6 +39,7 @@ final class ResetRefreshDatabaseState implements AfterAll, BeforeAll
         RefreshDatabaseState::$inMemoryConnections = [];
         RefreshDatabaseState::$inMemoryConnectionConfigurations = [];
         RefreshDatabaseState::$migrated = false;
+        RefreshDatabaseState::$migratedParallelDatabase = null;
         RefreshDatabaseState::$lazilyRefreshed = false;
     }
 }

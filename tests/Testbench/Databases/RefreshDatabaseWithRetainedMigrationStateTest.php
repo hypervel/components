@@ -38,7 +38,7 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
 
         // Persistent database classes retain this flag without an in-memory PDO.
         RefreshDatabaseState::$migrated = true;
-        RefreshDatabaseState::$parallelDatabaseMigrated = true;
+        RefreshDatabaseState::$migratedParallelDatabase = ['testing', 'previous_test_1'];
         RefreshDatabaseState::$inMemoryConnections = [];
     }
 
@@ -63,7 +63,7 @@ class RefreshDatabaseWithRetainedMigrationStateTest extends TestCase
     #[Test]
     public function itMigratesDefaultAndPackageTablesDespiteRetainedPersistentState(): PDO
     {
-        $this->assertFalse(RefreshDatabaseState::$parallelDatabaseMigrated);
+        $this->assertNull(RefreshDatabaseState::$migratedParallelDatabase);
         $this->assertTrue(Schema::hasTable('users'));
         $this->assertTrue(Schema::hasTable('testbench_users'));
         DB::table('users')->insert(['name' => 'Alice', 'email' => 'alice@example.org', 'password' => 'secret']);

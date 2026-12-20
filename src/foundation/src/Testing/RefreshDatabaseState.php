@@ -29,9 +29,12 @@ class RefreshDatabaseState
     public static bool $migrated = false;
 
     /**
-     * Whether DatabaseTransactions has migrated the parallel worker's database.
+     * The last connection and database migrated by DatabaseTransactions in this worker.
+     *
+     * @internal
+     * @var null|array{string, string}
      */
-    public static bool $parallelDatabaseMigrated = false;
+    public static ?array $migratedParallelDatabase = null;
 
     /**
      * Indicates if a lazy refresh hook has been invoked.

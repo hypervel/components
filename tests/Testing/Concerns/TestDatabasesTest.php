@@ -6,9 +6,11 @@ namespace Hypervel\Tests\Testing\Concerns;
 
 use Hypervel\Config\Repository as Config;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Support\Facades\Facade;
+use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testing\Concerns\TestDatabases;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
@@ -153,6 +155,40 @@ class TestDatabasesTest extends TestCase
                 'charset' => 'utf8',
             ],
         ];
+    }
+
+    public function testWorkerMigratesOnlyWhenTheDatabaseChangesOrStateIsReset(): void
+    {
+        $databases = new class {
+            use TestDatabases {
+                ensureSchemaIsUpToDate as public;
+            }
+        };
+
+        $container = Container::getInstance();
+        $config = $container->make('config');
+        $migrations = [];
+        $kernel = Double::for(Kernel::class)->strict();
+        $kernel->allows('call')->with('migrate')->resolves(function () use ($config, &$migrations): int {
+            $migrations[] = $config->string('database.connections.mysql.database');
+            return 0;
+        });
+        $container->instance(Kernel::class, $kernel);
+
+        ResetRefreshDatabaseState::run();
+
+        try {
+            $databases->ensureSchemaIsUpToDate();
+            $databases->ensureSchemaIsUpToDate();
+            $config->set('database.connections.mysql.database', 'other_database');
+            $databases->ensureSchemaIsUpToDate();
+            ResetRefreshDatabaseState::run();
+            $databases->ensureSchemaIsUpToDate();
+
+            $this->assertSame(['my_database', 'other_database', 'other_database'], $migrations);
+        } finally {
+            ResetRefreshDatabaseState::run();
+        }
     }
 
     public function testDatabaseNameDoesNotReuseCustomNameFromPreviousCall(): void

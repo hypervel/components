@@ -139,7 +139,7 @@ trait RefreshDatabase
                 || $this->hasMissingInMemoryDatabaseForRefresh()
             ) {
                 RefreshDatabaseState::$migrated = false;
-                RefreshDatabaseState::$parallelDatabaseMigrated = false;
+                RefreshDatabaseState::$migratedParallelDatabase = null;
 
                 if (isset(class_uses_recursive(static::class)[DatabaseTruncation::class])) {
                     static::$allTables = [];

@@ -45,7 +45,7 @@ class FreshDatabaseCleanupTest extends TestCase
 
         if (isset($this->refreshed)) {
             $this->assertSame([], $this->refreshed->query("select name from sqlite_master where name not like 'sqlite_%'")->fetchAll());
-            $this->assertFalse(RefreshDatabaseState::$parallelDatabaseMigrated);
+            $this->assertNull(RefreshDatabaseState::$migratedParallelDatabase);
         }
 
         if (isset($this->untouched)) {
@@ -72,7 +72,7 @@ class FreshDatabaseCleanupTest extends TestCase
         DB::statement('create table untouched (id integer)');
         $this->untouched = DB::connection()->getPdo();
         $this->runDatabaseMigrations();
-        RefreshDatabaseState::$parallelDatabaseMigrated = true;
+        RefreshDatabaseState::$migratedParallelDatabase = ['secondary', 'previous_test_1'];
         $this->refreshed = DB::connection('secondary')->getPdo();
         $this->assertTrue(DB::connection('secondary')->getSchemaBuilder()->hasTable('testbench_users'));
         $this->refreshed->exec('create table extra (id integer)');

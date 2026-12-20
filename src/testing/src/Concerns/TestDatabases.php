@@ -53,6 +53,7 @@ trait TestDatabases
                     $this->switchToDatabase($testDatabase);
 
                     if ($created) {
+                        Testing\RefreshDatabaseState::$migratedParallelDatabase = null;
                         ParallelTesting::callSetUpTestDatabaseBeforeMigratingCallbacks($testDatabase);
                     }
 
@@ -108,13 +109,19 @@ trait TestDatabases
      */
     protected function ensureSchemaIsUpToDate(): void
     {
-        if (! Testing\RefreshDatabaseState::$parallelDatabaseMigrated) {
-            if (Artisan::call('migrate') !== 0) {
-                throw new RuntimeException('Unable to migrate the parallel test database.');
-            }
+        $config = config();
+        $connection = $config->string('database.default');
+        $target = [$connection, $config->string("database.connections.{$connection}.database")];
 
-            Testing\RefreshDatabaseState::$parallelDatabaseMigrated = true;
+        if (Testing\RefreshDatabaseState::$migratedParallelDatabase === $target) {
+            return;
         }
+
+        if (Artisan::call('migrate') !== 0) {
+            throw new RuntimeException('Unable to migrate the parallel test database.');
+        }
+
+        Testing\RefreshDatabaseState::$migratedParallelDatabase = $target;
     }
 
     /**

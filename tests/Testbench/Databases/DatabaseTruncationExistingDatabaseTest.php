@@ -31,9 +31,11 @@ class DatabaseTruncationExistingDatabaseTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         RefreshDatabaseState::$migrated = true;
-        RefreshDatabaseState::$parallelDatabaseMigrated = true;
 
         parent::setUpBeforeClass();
+
+        // Set this after the class reset to check that truncation clears it.
+        RefreshDatabaseState::$migratedParallelDatabase = ['testing', 'previous_test_1'];
     }
 
     #[Override]
@@ -61,7 +63,7 @@ class DatabaseTruncationExistingDatabaseTest extends TestCase
     public function itRunsNewMigrationPathsWhenThePersistentDatabaseWasAlreadyMigrated(): void
     {
         $this->assertSame([], $this->cachedTestMigratorProcessors);
-        $this->assertFalse(RefreshDatabaseState::$parallelDatabaseMigrated);
+        $this->assertNull(RefreshDatabaseState::$migratedParallelDatabase);
         $this->assertTrue(Schema::hasTable('users'));
         $this->assertTrue(Schema::hasTable('testbench_users'));
     }
